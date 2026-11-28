@@ -508,3 +508,34 @@ add_task(async function a_token_service_asks_once_under_a_grant() {
     d.close();
   });
 });
+
+// Delivery 6: a write of a token service asks every time, even once `a` covers the service's
+// reads, and its question says the token goes with it. A token removed while the question waits
+// sends nothing after the yes (behaviour 18).
+add_task(async function a_write_asks_under_the_cover_and_a_token_gone_meanwhile_sends_nothing() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await storeToken("gh");
+    const c = await agentClient();
+    const id = c.request("agent-api-call", { service: "gh", operation: "listPets" });
+    AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+    Assert.equal((await c.response(id)).result?.status, 200);
+    const write = { service: "gh", operation: "addPet", body: { name: "Rex" } };
+    const sent = await callAsked(c, write);
+    Assert.equal(sent.q.what.token, true, "the write's question says the token goes with it");
+    Assert.ok(sent.q.what.write, "asked as a write under the cover");
+    Assert.equal(sent.r.result?.status, 200);
+    const echoed = String(sent.r.result?.body ?? "");
+    Assert.ok(!holdsToken(echoed), "the echo of the write's Authorization is scrubbed");
+    Assert.stringContains(echoed, "Bearer [token]");
+    const before = (await served()).count;
+    const waitId = c.request("agent-api-call", write);
+    const q = await question();
+    await ApiHost.forgetToken("gh");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(waitId);
+    Assert.equal(r.error?.code, "failed");
+    Assert.stringContains(r.error?.message ?? "", "nothing was sent");
+    Assert.equal((await served()).count, before, "nothing was sent");
+    c.close();
+  });
+});

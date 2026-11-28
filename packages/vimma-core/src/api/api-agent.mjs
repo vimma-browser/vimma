@@ -16,6 +16,7 @@
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
+import { truncate } from "../ui/statusbar.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
@@ -118,6 +119,18 @@ export function callWhat(request, { token = false } = {}) {
     host: new URL(request.url).host,
     ...(token ? { token: true } : {}),
   };
+  if (!request.read) {
+    // Behaviours 17 and 19: a write's question and its log row show each top-level field of the
+    // body that its yes sends, so that the user answers for the values, not only the address.
+    const write = writeFields(request);
+    const shown = write.fields.map((f) => `${f.name} ${f.value}`);
+    if (write.more) shown.push(`+ ${write.more} more`);
+    return {
+      ...head,
+      write,
+      detail: `${request.service} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
+    };
+  }
   if (request.body === null)
     return { ...head, detail: `${request.service} ${request.method} ${request.url}` };
   // A read that read_ops names may carry a body the agent wrote (a search's text): the question
@@ -128,6 +141,80 @@ export function callWhat(request, { token = false } = {}) {
     body,
     detail: `${request.service} ${request.method} ${request.url}  body ${body}`,
   };
+}
+
+/** A write's body field value is cut at this many columns in its question (behaviour 17). */
+export const WRITE_VALUE_COLUMNS = 40;
+/** A field's name is cut at this many columns. */
+const WRITE_NAME_COLUMNS = 24;
+/** The most fields a write's question lists; the rest are counted. */
+const WRITE_FIELDS = 32;
+
+/** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
+// eslint-disable-next-line no-control-regex -- the control characters are what it removes
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
+/** @param {string} s */
+const oneLine = (s) => s.replace(UNSAFE, " ").replace(/ {2,}/g, " ").trim();
+
+/**
+ * One body value as a write's question shows it: a string in quotes, cut at
+ * WRITE_VALUE_COLUMNS with its length after it when cut; anything else as its JSON, cut alike.
+ * @param {unknown} value
+ */
+function shownValue(value) {
+  if (typeof value === "string") {
+    const line = oneLine(value);
+    const cut = truncate(line, WRITE_VALUE_COLUMNS, "end");
+    return cut === value ? `"${cut}"` : `"${cut}" (${fmt(value.length)} characters)`;
+  }
+  const json = JSON.stringify(value) ?? String(value);
+  const cut = truncate(oneLine(json), WRITE_VALUE_COLUMNS, "end");
+  return cut === json ? cut : `${cut} (${fmt(json.length)} characters)`;
+}
+
+/**
+ * A write's body as its question shows it (behaviour 17): each top-level field's name, cleaned
+ * and cut, never left out, and its value as shownValue makes it, at most WRITE_FIELDS with the
+ * rest counted. A JSON body that is not an object is one field named `body`.
+ * @param {Readonly<ApiRequest>} request
+ * @returns {{ fields: { name: string, value: string }[], more: number }}
+ */
+export function writeFields(request) {
+  if (request.body === null) return { fields: [], more: 0 };
+  /** @type {[string, unknown][]} */
+  let entries;
+  if (request.contentType === "application/x-www-form-urlencoded") {
+    entries = request.body
+      .split("&")
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf("=");
+        const decode = (/** @type {string} */ s) => {
+          try {
+            return decodeURIComponent(s.replace(/\+/g, " "));
+          } catch {
+            return s;
+          }
+        };
+        return at === -1
+          ? [decode(pair), ""]
+          : [decode(pair.slice(0, at)), decode(pair.slice(at + 1))];
+      });
+  } else {
+    /** @type {unknown} */
+    let v;
+    try {
+      v = JSON.parse(request.body);
+    } catch {
+      v = request.body;
+    }
+    entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
+  }
+  const fields = entries.slice(0, WRITE_FIELDS).map(([name, value]) => ({
+    name: truncate(oneLine(name), WRITE_NAME_COLUMNS, "end") || '""',
+    value: shownValue(value),
+  }));
+  return { fields, more: entries.length - fields.length };
 }
 
 /** `n` with thousands separated by commas. @param {number} n */

@@ -157,7 +157,101 @@ function localPeer(channel) {
   return isLocalHost(address.includes(":") ? `[${address}]` : address);
 }
 
+/**
+ * Whether a proxy carries requests to `url`: the proxy then resolves the name and is the peer,
+ * so a lookup here would say nothing of where the request goes.
+ * @param {string} url
+ * @returns {Promise<boolean>}
+ */
+function proxied(url) {
+  const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(
+    Ci.nsIProtocolProxyService,
+  );
+  const channel = lazy.NetUtil.newChannel({ uri: url, loadUsingSystemPrincipal: true });
+  return new Promise((resolve) => {
+    try {
+      pps.asyncResolve(channel, 0, {
+        QueryInterface: ChromeUtils.generateQI(["nsIProtocolProxyCallback"]),
+        onProxyAvailable(_request, _channel, info) {
+          resolve(!!info && info.type !== "direct");
+        },
+      });
+    } catch {
+      // No answer from the proxy service: treated as direct, so the name is checked.
+      resolve(false);
+    }
+  });
+}
+
 export const ApiNet = {
+  /**
+   * Resolves the host of `url` as the request's connection would, in the container
+   * `userContextId`, and returns `{ kind: "local" }` when any of its addresses is local by
+   * Vimma's ranges (apis-file.mjs, isLocalHost), `{ kind: "error" }` when it does not resolve,
+   * the `unchecked` result while Firefox's check is off, or null to go ahead. A write calls it
+   * just before send (docs/specs/agent-apis.md decision 25): Firefox's check at connect time
+   * counts a few ranges as public that Vimma counts as local (documentation, benchmarking,
+   * IPv4-mapped loopback other than `::ffff:127.0.0.1`, NAT64, site-local IPv6;
+   * netwerk/dns/DNS.cpp), and for those only the check once connected stops the request, after
+   * it was written. The lookup fills the DNS cache that the request's connection then reads, so
+   * the two see the same addresses unless the entry expires in between. Through a proxy nothing
+   * is looked up, since the proxy resolves the name itself.
+   * @param {string} url
+   * @param {number} [userContextId]
+   * @param {number} [timeoutMs]
+   * @returns {Promise<NetResult | null>}
+   */
+  async resolve(url, userContextId = 0, timeoutMs = 30_000) {
+    const pref = uncheckedBy();
+    if (pref) return { kind: "unchecked", pref };
+    if (await proxied(url)) return null;
+    const host = Services.io.newURI(url).asciiHost;
+    return new Promise((resolve) => {
+      /** @type {nsICancelable | null} */
+      let lookup = null;
+      const timer = lazy.setTimeout(() => {
+        lookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
+        resolve({ kind: "timeout", ms: timeoutMs });
+      }, timeoutMs);
+      try {
+        lookup = Services.dns.asyncResolve(
+          host,
+          Ci.nsIDNSService.RESOLVE_TYPE_DEFAULT,
+          Ci.nsIDNSService.RESOLVE_DEFAULT_FLAGS,
+          null,
+          {
+            QueryInterface: ChromeUtils.generateQI(["nsIDNSListener"]),
+            onLookupComplete(_request, record, status) {
+              lazy.clearTimeout(timer);
+              if (!Components.isSuccessCode(status) || !record) {
+                resolve({ kind: "error" });
+                return;
+              }
+              const addresses = /** @type {nsIDNSAddrRecord} */ (
+                record.QueryInterface(Ci.nsIDNSAddrRecord)
+              );
+              let any = false;
+              while (addresses.hasMore()) {
+                const address = addresses.getNextAddrAsString();
+                any = true;
+                if (isLocalHost(address.includes(":") ? `[${address}]` : address)) {
+                  resolve({ kind: "local" });
+                  return;
+                }
+              }
+              resolve(any ? null : { kind: "error" });
+            },
+          },
+          Services.tm.mainThread,
+          userContextId ? { userContextId } : {},
+        );
+      } catch {
+        lazy.clearTimeout(timer);
+        resolve({ kind: "error" });
+      }
+    });
+  },
+
   /**
    * Sends one request and reads its reply, as the comment at the top says.
    * @param {NetRequest} request

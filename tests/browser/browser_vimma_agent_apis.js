@@ -616,7 +616,7 @@ add_task(async function find_lists_services_and_operations() {
     Assert.ok(delimited(sig.result.signature), "the signature is untrusted content");
     Assert.stringContains(sig.result.signature, "case");
     const again = await findAsked(c, {});
-    Assert.equal(again.result.services[0].operations, 2, "the count once indexed");
+    Assert.equal(again.result.services[0].operations, 3, "the count once indexed");
     const none = c.request("agent-api-find", { service: "nope", query: "x" });
     const refused = await c.response(none);
     Assert.equal(refused.error?.code, "failed");
@@ -850,7 +850,7 @@ add_task(async function a_compressed_description_is_counted_unpacked() {
   );
 });
 
-add_task(async function bad_arguments_writes_and_token_services_are_refused_before_asking() {
+add_task(async function bad_arguments_and_token_services_are_refused_before_asking() {
   const apis = `${SERVICE_ENTRY}\n[api.tok]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\nauth = "token"\n`;
   await withApis({ apis }, async () => {
     await resetService();
@@ -866,11 +866,6 @@ add_task(async function bad_arguments_writes_and_token_services_are_refused_befo
         { service: "fixture", operation: "listPets", body: { a: 1 } },
         "invalid-args",
         "takes no body",
-      ],
-      [
-        { service: "fixture", operation: "addPet", body: { name: "Rex" } },
-        "failed",
-        "does not send API writes yet",
       ],
       [{ service: "tok", operation: "listPets" }, "failed", 'needs a token (auth = "token")'],
       [{ service: "fixture", operation: "listPets", fields: ["a..b"] }, "invalid-args", "dots"],

@@ -320,6 +320,66 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
   }
 });
 
+/** A name the native resolver gives a benchmarking address, which Firefox counts as public. */
+const BENCH_NAME = "bench.vimma-test.example";
+/** A name the native resolver gives a public address. */
+const PUBLIC_NAME = "public.vimma-test.example";
+
+// Delivery 6's review of Delivery 4: Firefox counts a few ranges as public that Vimma counts as
+// local (benchmarking, documentation, IPv4-mapped loopback other than ::ffff:127.0.0.1, NAT64),
+// so its check at connect time lets a request to them be written. A write resolves the name
+// first and refuses before any channel opens when an address is local; a read does not need to,
+// since the check once connected drops its reply unread.
+add_task(async function a_write_to_a_name_firefox_counts_public_but_vimma_local_opens_no_channel() {
+  await direct();
+  const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
+    Ci.nsINativeDNSResolverOverride,
+  );
+  override.addIPOverride(BENCH_NAME, "198.18.0.7");
+  override.addIPOverride(PUBLIC_NAME, "93.184.215.14");
+  Services.dns.clearCache(true);
+  let opened = 0;
+  const observe = (/** @type {nsISupports} */ subject) => {
+    const uri = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI;
+    if (uri.host === BENCH_NAME) opened++;
+  };
+  Services.obs.addObserver(observe, "http-on-opening-request");
+  try {
+    const url = `https://${BENCH_NAME}/pets`;
+    const before = await ApiNet.resolve(url, 0);
+    Assert.deepEqual(before, { kind: "local" }, "the name resolves to a local address");
+    Assert.deepEqual(
+      await ApiNet.resolve(`https://${PUBLIC_NAME}/`, 0),
+      null,
+      "a name that resolves to public addresses passes",
+    );
+    Assert.equal(opened, 0, "no channel was opened for the name");
+  } finally {
+    Services.obs.removeObserver(observe, "http-on-opening-request");
+    override.clearHostOverride(BENCH_NAME);
+    override.clearHostOverride(PUBLIC_NAME);
+    Services.dns.clearCache(true);
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function a_write_through_a_proxy_is_not_resolved_here() {
+  // The test profile's proxy (the harness's PAC) carries example.org and resolves the name
+  // itself: Vimma makes no lookup of its own, which would tell the local resolver a name the
+  // proxy was meant to keep, and which says nothing of where the proxy connects.
+  const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
+    Ci.nsINativeDNSResolverOverride,
+  );
+  override.addIPOverride("example.org", "198.18.0.7");
+  Services.dns.clearCache(true);
+  try {
+    Assert.deepEqual(await ApiNet.resolve("https://example.org/pets", 0), null);
+  } finally {
+    override.clearHostOverride("example.org");
+    Services.dns.clearCache(true);
+  }
+});
+
 // A request Firefox refuses before it opens (a port it never connects to, NS_CheckPortSafety)
 // ends as a failed request, so its call still gets its :mcp log row (Delivery 4's review).
 add_task(async function a_request_firefox_refuses_to_open_resolves_as_failed() {

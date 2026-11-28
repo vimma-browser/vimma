@@ -399,3 +399,99 @@ describe("a service with a token (Delivery 5)", () => {
     expect(refused.problem).toBe("the token was refused (401): tell the user to run :api token gh");
   });
 });
+
+// Delivery 6: a write's question shows the method, the whole address and each top-level field of
+// the body with its value cut at 40 columns (behaviour 17), and its log row the same (19).
+describe("a write (behaviours 17 and 19)", () => {
+  const writes = {
+    ...DESCRIPTION,
+    paths: {
+      "/repos/{owner}/{repo}/issues": {
+        post: {
+          operationId: "createIssue",
+          parameters: [
+            { name: "owner", in: "path", required: true, schema: { type: "string" } },
+            { name: "repo", in: "path", required: true, schema: { type: "string" } },
+          ],
+          requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+        },
+      },
+      "/pet/{petId}": {
+        post: {
+          operationId: "updatePetWithForm",
+          parameters: [{ name: "petId", in: "path", required: true, schema: { type: "integer" } }],
+          requestBody: {
+            content: { "application/x-www-form-urlencoded": { schema: { type: "object" } } },
+          },
+        },
+        delete: {
+          operationId: "deletePet",
+          parameters: [{ name: "petId", in: "path", required: true, schema: { type: "integer" } }],
+        },
+      },
+    },
+  };
+  const wIndex = buildIndex(writes);
+  const writeOf = (what: ReturnType<typeof callWhat>) => {
+    if (!("write" in what)) throw new Error("not a write");
+    return what.write;
+  };
+  const steps = `Steps: 1. open Vimma ${"x".repeat(190)}`;
+
+  test("each top-level field with its value cut at 40 columns, and the rest counted", () => {
+    const r = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: { title: "Crash on start", body: steps, labels: ["bug", "ui"] },
+    });
+    expect(r.read).toBe(false);
+    const what = callWhat(r, { token: true });
+    expect(what).toMatchObject({
+      service: "gh",
+      method: "POST",
+      url: "https://api.github.com/repos/o/r/issues",
+      host: "api.github.com",
+      token: true,
+      write: {
+        fields: [
+          { name: "title", value: '"Crash on start"' },
+          { name: "body", value: `"${steps.slice(0, 39)}…" (${steps.length} characters)` },
+          { name: "labels", value: '["bug","ui"]' },
+        ],
+        more: 0,
+      },
+    });
+    expect(what.detail).toBe(
+      `gh POST https://api.github.com/repos/o/r/issues  title "Crash on start", ` +
+        `body "${steps.slice(0, 39)}…" (${steps.length} characters), labels ["bug","ui"]`,
+    );
+  });
+
+  test("a form-encoded body is shown field by field, and a write without one says so", () => {
+    const form = buildRequest(pets, wIndex, "updatePetWithForm", {
+      args: { petId: 7 },
+      body: { name: "Rex Jr", status: "sold" },
+    });
+    expect(writeOf(callWhat(form)).fields).toEqual([
+      { name: "name", value: '"Rex Jr"' },
+      { name: "status", value: '"sold"' },
+    ]);
+    const del = buildRequest(pets, wIndex, "deletePet", { args: { petId: 7 } });
+    const what = callWhat(del);
+    expect(writeOf(what)).toEqual({ fields: [], more: 0 });
+    expect(what.detail).toBe("pets DELETE https://petstore3.swagger.io/api/v3/pet/7  no body");
+  });
+
+  test("a field name the question cannot show plainly is cleaned and cut, never left out", () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [`f${i}`, i] as [string, number]),
+    );
+    const r = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: { "a‮name\nthat is far too long to be a name": 1, ...many },
+    });
+    const w = writeOf(callWhat(r));
+    expect(w.fields[0]?.name).toBe("a name that is far too …");
+    expect(w.fields.length).toBe(32);
+    expect(w.more).toBe(9);
+  });
+});
