@@ -720,15 +720,20 @@ export function indexDescription(text) {
 
 /**
  * The index with only the operations `only` keeps (behaviour 3): those with a tag equal to one
- * of its strings, or whose path starts with one that starts with `/`. Empty or unset keeps all.
+ * of its strings, or whose path is one that starts with `/` or lies under it. Empty or unset
+ * keeps all.
  * @param {ApiIndex} index @param {readonly string[] | undefined} only
  * @returns {ApiIndex}
  */
 export function selectOperations(index, only) {
   if (!only || only.length === 0) return index;
-  const prefixes = only.filter((s) => s.startsWith("/"));
+  // Matched on a `/` boundary, so that `/repos` does not also reach `/repositories` (decision
+  // 26); a trailing `/` is dropped, so `/repos/` and `/repos` keep the same operations.
+  const paths = only.filter((s) => s.startsWith("/")).map((s) => s.replace(/\/+$/, ""));
+  const under = (/** @type {string} */ path) =>
+    paths.some((p) => path === p || path.startsWith(`${p}/`));
   const operations = index.operations.filter(
-    (o) => o.tags.some((t) => only.includes(t)) || prefixes.some((p) => o.path.startsWith(p)),
+    (o) => o.tags.some((t) => only.includes(t)) || under(o.path),
   );
   return { ...index, operations };
 }
