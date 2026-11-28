@@ -84,6 +84,9 @@ the [user guide](guide.md); planned work is on the
   bookmarks, saved passwords, form history and the downloads list are shared by every workspace:
   the address bar suggests other workspaces' history, and a saved password autofills in all of
   them.
+- A [temporary container](guide.md#temporary-containers) is not private browsing: form history,
+  saved passwords, downloads and HSTS entries are shared with the rest of Vimma, and its cookies
+  and cache stay on disk until its last tab closes or, after a crash, until the next start.
 - On Linux, `about:logins` shows, copies and exports saved passwords without asking for
   a password unless a primary password is set: Firefox has no system password prompt there
   (bug 1527745). Without a primary password, the saved logins in the profile folder are readable

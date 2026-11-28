@@ -1,7 +1,6 @@
 # Spec: temporary-containers
 
-Status: accepted (Deliveries 1 to 4 built, behind `vimma.feature.temporary_containers`;
-5 to come) · Area: core (`packages/vimma-core/src/actions.mjs`, `defaults.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/actions.mjs`, `defaults.mjs`,
 `cmdline.mjs`, a new `packages/vimma-core/src/workspaces/tempcontainers.mjs`, `statusbar.mjs`,
 `ui/tabline.mjs`, `ui/sidepanel.mjs`, `ui/picker.mjs`), chrome (`workspaces/WorkspaceStore.sys.mjs`,
 `workspaces/WindowWorkspaces.sys.mjs`, `workspaces/WorkspaceRouter.sys.mjs`, `host/tab-ops.mjs`,
