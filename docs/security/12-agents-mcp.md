@@ -1804,7 +1804,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   SitePermissions besides M10's, never an allow), and with the address space `Public`. Firefox
   then closes a connection to a loopback peer at TCP connect, before the TLS hello, and to a
   private or shared peer after the TLS handshake and before the request
-  (`network.lna.defer_https_check`), without a prompt. While `network.lna.enabled` or
+  (`network.lna.defer_https_check`), without a prompt. The request sends `Connection: close`,
+  because a channel that may keep its connection first opens a speculative one
+  (`nsHttpChannel::SpeculativeConnect`), whose transaction has no address space and which the
+  check lets through to the TLS hello. While `network.lna.enabled` or
   `network.lna.blocking` is off, or `network.lna.skip-domains` or
   `network.lna.address_space.public.override` is set, nothing is sent; a peer in a range only
   Vimma counts as local (documentation, benchmarking, multicast) is caught once connected, and
