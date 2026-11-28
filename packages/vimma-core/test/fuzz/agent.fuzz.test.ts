@@ -47,10 +47,127 @@ const pieces = fc.oneof(
         `<${slash}untrusted${a.replaceAll(">", "")}content${b.replaceAll(">", "")}>`,
     ),
 );
+/** Runs of combining marks, for the stream-safe joiner nfkc puts after 30 of them. */
+const markRun = fc
+  .tuple(
+    fc.constantFrom("\u0301", "\u0323", "\u0338", "\u0344", "\uff9f", "\u0f73", "\u034f"),
+    fc.constantFrom("\u0301", "\u0323", "\u0338", "\u0300"),
+    fc.integer({ min: 1, max: 40 }),
+  )
+  .map(([a, b, n]) => (a + b).repeat(n).slice(0, n + (n % 3)));
+const markedPieces = fc.oneof(
+  pieces,
+  markRun,
+  fc.constantFrom("<", "/", "u", "untrusted", "d", " ", "-web-content>"),
+);
+/** The scrub as it was before nfkc: plain NFKC, then the same look-alike pattern. */
+const plainBroken = (text: string): number =>
+  count(text.normalize("NFKC").replace(/<(?=\s*(?:\/\s*)?untrusted)/gi, "<\u200b"), "<\u200b");
+
 /** What a model might read as a delimiter (wrapUntrusted breaks the start of each). */
 const LOOSE = /<\s*\/?\s*untrusted[^>]{0,40}content[^>]*>/gi;
 
+/**
+ * Characters a model reads past (security.md M7): spaces, combining marks, controls, format
+ * characters and other default-ignorables, the reviewers' examples among them.
+ */
+const gapChar = fc.constantFrom(
+  " ",
+  "\n",
+  "\u0301",
+  "\u0323",
+  "\u20dd",
+  "\u034f",
+  "\u2060",
+  "\u00ad",
+  "\u0085",
+  "\u200b",
+  "\u200c",
+  "\u200d",
+  "\u200e",
+  "\u2066",
+  "\ufeff",
+  "\ufe0f",
+  "\u180e",
+  "\u3164",
+  "\uffa0",
+  "\u115f",
+  "\u{e0100}",
+  "\u{e0020}",
+  "\u{1d173}",
+  "\u0000",
+  "\u001b",
+  "\u2800",
+  "_",
+  "-",
+  "'",
+  "\u02bc",
+);
+const gap = fc.array(gapChar, { maxLength: 4 }).map((cs) => cs.join(""));
+/** A look-alike start with gap characters at random places between and inside its parts. */
+/** Letters outside ASCII that read as one of the name's. */
+const stand = fc.constantFrom("\u0167", "\u0289", "\u1d1c", "\u0435", "\u0155", "\u0111", "\u0288");
+/**
+ * A look-alike start: a `<` or a look-alike of it, gap characters at random places between and
+ * inside its parts, and letters of the name swapped for look-alikes. The gap never starts with
+ * a zero-width space, which marks a start as already broken.
+ */
+const gappedTag = fc
+  .tuple(
+    fc.constantFrom("<", "<\u0338", "\u2039", "\u3008", "\u27e8", "&lt;", "&#60;", "&#x3c;"),
+    gap.filter((g) => !g.startsWith("\u200b")),
+    fc.constantFrom("", "/", "\\/", "//", "\u2215", "/\u2044", "\u29f9"),
+    gap,
+    fc.array(gap, { minLength: 8, maxLength: 8 }),
+    fc.array(fc.option(stand, { freq: 3 }), { minLength: 9, maxLength: 9 }),
+    fc.constantFrom("", ">", "-web-content>", "_web_content >"),
+  )
+  .map(([start, g1, slash, g2, inside, swaps, end]) => {
+    const name = [..."untrusted"].map((c, i) => (swaps[i] ?? c) + (inside[i] ?? "")).join("");
+    return `${start}${g1}${slash}${slash ? g2 : ""}${name}${end}`;
+  });
+
 describe("agent gate fuzzing", () => {
+  // The oracle knows nothing of the scrub's character classes: the generator builds each
+  // look-alike from its own lists, so a class the scrub lacks shows as a start left unbroken.
+  test(
+    "a look-alike with marks or invisibles anywhere in its start is always broken",
+    () =>
+      fuzz(
+        "agent-untrusted-gaps",
+        fc.property(fc.array(gappedTag, { minLength: 1, maxLength: 6 }), (tags) => {
+          const page = tags.join(" x ");
+          const out = wrapUntrusted(page);
+          // Exactly one break for each look-alike, after its start.
+          expect(count(out, "\u200b") - count(page, "\u200b")).toBe(tags.length);
+          expect(count(out.toLowerCase(), UNTRUSTED_CLOSE)).toBe(1);
+        }),
+        { weight: 20 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "scrubbed text scrubs to itself, look-alikes, marks and all",
+    () =>
+      fuzz(
+        "agent-untrusted-idempotent",
+        fc.property(
+          fc.array(fc.oneof(gappedTag, markRun, gapChar, pieces), { maxLength: 10 }),
+          (parts) => {
+            const out = wrapUntrusted(parts.join(""));
+            const lower = out.toLowerCase();
+            expect(count(lower, UNTRUSTED_OPEN)).toBe(1);
+            expect(count(lower, UNTRUSTED_CLOSE)).toBe(1);
+            const inner = out.slice(UNTRUSTED_OPEN.length + 1, -UNTRUSTED_CLOSE.length - 1);
+            expect(wrapUntrusted(inner)).toBe(out);
+          },
+        ),
+        { weight: 20 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
   test(
     "any page text comes out with exactly one opening and one closing delimiter",
     () =>
@@ -65,6 +182,29 @@ describe("agent gate fuzzing", () => {
           expect(out.normalize("NFKC").match(LOOSE)).toHaveLength(2);
           expect(out.startsWith(`${UNTRUSTED_OPEN}\n`)).toBe(true);
           expect(out.endsWith(`\n${UNTRUSTED_CLOSE}`)).toBe(true);
+        }),
+        { weight: 20 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "the stream-safe joiner breaks every look-alike plain NFKC breaks, marks or not",
+    () =>
+      fuzz(
+        "agent-untrusted-marks",
+        fc.property(fc.array(markedPieces, { maxLength: 16 }), (parts) => {
+          const page = parts.join("");
+          const out = wrapUntrusted(page);
+          expect(count(out, "<\u200b")).toBeGreaterThanOrEqual(plainBroken(page));
+          const lower = out.toLowerCase();
+          expect(count(lower, UNTRUSTED_OPEN)).toBe(1);
+          expect(count(lower, UNTRUSTED_CLOSE)).toBe(1);
+          // The joiners nfkc adds hide no tag: without them, only our own two delimiters read
+          // as tags (a joiner the page wrote itself is left out of this check).
+          if (!page.includes("\u034f")) {
+            expect(out.replaceAll("\u034f", "").normalize("NFKC").match(LOOSE)).toHaveLength(2);
+          }
         }),
         { weight: 20 },
       ),

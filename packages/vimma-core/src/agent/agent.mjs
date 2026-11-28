@@ -9,6 +9,8 @@
  * untrusted-content delimiters of page text ("Marking content untrusted").
  */
 
+import { nfkc } from "../text/strings.mjs";
+
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
 
@@ -873,24 +875,57 @@ export const UNTRUSTED_CLOSE = "</untrusted-web-content>";
 const ZWSP = "\u200b";
 
 /**
- * The start of any tag a model could read as a delimiter (spaces, other separators, attributes,
- * any case), closed by a `>` or not. Matching the start alone keeps the scrub linear: a
- * lookahead for the closing `>` rescanned the rest of the text at every unclosed start, and
- * `\s*\/?\s*` backtracked over a long run of spaces quadratically; `(?:\/\s*)?` leaves one
- * way to read each run.
+ * What a model reads past between the parts of a tag: spaces, combining marks, invisible
+ * characters (controls, format characters, unassigned and private-use code points, and the
+ * other default-ignorables such as variation selectors and the Hangul fillers), the Braille
+ * blank, dashes, connectors such as `_`, and apostrophes.
  */
-const LOOK_ALIKE = /<(?=\s*(?:\/\s*)?untrusted)/gi;
+const GAP_CHAR = String.raw`[\s\p{M}\p{C}\p{DI}\p{Pd}\p{Pc}\u2800'\u2019\u02bc\u0060]`;
+const GAP = `${GAP_CHAR}*`;
+/**
+ * A tag's `<`: the plain one, the `≮` NFKC composes from a `<` and U+0338, the angle brackets
+ * and quotation marks that look like one and that NFKC leaves alone, and the character
+ * references that spell one.
+ */
+const START = String.raw`[<\u226e\u2039\u02c2\u1438\u3008\u27e8\u276c\u276e\u29fc]|&(?:lt|#0*60|#x0*3c);?`;
+/** A slash, a backslash (`<\/untrusted`, as JSON escapes it) and the look-alikes of both. */
+const SLASH = String.raw`[/\\\u2044\u2215\u29f8\u29f9\u2216\u2571\u29f5]`;
+/**
+ * Each letter of the name, or any letter outside ASCII in its place: an accented, stroked or
+ * small-capital letter, or one from another script, reads as the letter it looks like. Text in
+ * such a script after a `<` may get a needless break, which costs a zero-width space.
+ */
+const NAME = [..."untrusted"]
+  .map((c) => String.raw`(?:${c}|(?!${GAP_CHAR}|${START})[^\P{L}\0-\x7f])`)
+  .join(GAP);
 
 /**
- * `text` between the delimiters. The text is NFKC-normalised first (so full-width and other
- * compatibility look-alikes become plain letters), then every tag that looks like a delimiter,
- * however spaced or spelt (`</ untrusted_web_content >`), is broken with a zero-width space
- * after its `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of
- * each (security.md M7).
+ * The start of any tag a model could read as a delimiter (spaces, marks, invisible characters
+ * and punctuation before, between or after its slashes or inside the name, look-alike letters,
+ * attributes, any case), closed by a `>` or not. Matching the start alone keeps the scrub
+ * linear: a lookahead for the closing `>` rescanned the rest of the text at every unclosed
+ * start, and `\s*\/?\s*` backtracked over a long run of spaces quadratically. No gap
+ * character is a slash or a letter the name takes, and no slash is a letter, so the text after
+ * a start has one way to be read, and a start's scan ends at the ninth letter. A start
+ * already followed by the zero-width space that breaks a tag is left alone, so scrubbed text
+ * scrubs to itself.
+ */
+const LOOK_ALIKE = new RegExp(
+  String.raw`(${START})(?!\u200b)(?=${GAP}(?:${SLASH}${GAP})*${NAME})`,
+  "giu",
+);
+
+/**
+ * `text` between the delimiters. The text is NFKC-normalised first, in linear time (`nfkc`), so
+ * full-width and other compatibility look-alikes become plain letters; then every tag that looks
+ * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`, or with a combining
+ * mark or a zero-width character after its `<`), is broken with a zero-width space after its
+ * `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of each
+ * (security.md M7).
  * @param {string} text
  */
 export function wrapUntrusted(text) {
-  const broken = text.normalize("NFKC").replace(LOOK_ALIKE, `<${ZWSP}`);
+  const broken = nfkc(text).replace(LOOK_ALIKE, `$1${ZWSP}`);
   return `${UNTRUSTED_OPEN}\n${broken}\n${UNTRUSTED_CLOSE}`;
 }
 

@@ -5,18 +5,23 @@ Process-wide adjustments to Firefox, each on its own: the app launcher name
 while a video plays (`WakeLock.sys.mjs`), no downloads panel for a download Firefox shows in a
 tab of its own (`ViewedDownloads.sys.mjs`), and tabs put to sleep after a time unseen
 (`TabSleep.sys.mjs`, which learns the config, the agent connections and the panes on screen
-from what `vimma.js` hands its `init`). `ApiHost.sys.mjs` holds the services of `apis.toml`
-that agents may call, which `config/ConfigHost.sys.mjs` reads and hands it, and downloads each
-service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts into an operation index it
-caches in the profile; all of it behind `vimma.feature.agent_apis`.
+from what `vimma.js` hands its `init`). `Passwords.sys.mjs` sets Firefox's password saving and fill
+on page load from `[passwords]`: `ConfigHost` calls it after each read of `config.toml`, and it
+sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services of
+`apis.toml` that agents may call, which `config/ConfigHost.sys.mjs` reads and hands it, and
+downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
+into an operation index it caches in the profile; all of it behind `vimma.feature.agent_apis`.
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,
-before anything starts Firefox's shell service. `ApiHost` has none: ConfigHost hands it
-`apis.toml` on each poll, and `host/api-ops.mjs` runs `:api`.
+before anything starts Firefox's shell service. `Passwords.configure()`, called by
+`config/ConfigHost.sys.mjs`; `Passwords.init()` is one of the `init()`s `vimma.js` calls.
+`ApiHost` has none: ConfigHost hands it `apis.toml` on each poll, and `host/api-ops.mjs` runs
+`:api`.
 
 **May import (layer 1, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` only.
 
 **Read more:** [m0-mozilla-services](../../../../../../docs/specs/m0-mozilla-services.md),
 [wake-lock](../../../../../../docs/specs/wake-lock.md), [downloads](../../../../../../docs/specs/downloads.md),
 [tab-sleep](../../../../../../docs/specs/tab-sleep.md),
+[password-storage](../../../../../../docs/specs/password-storage.md),
 [agent-apis](../../../../../../docs/specs/agent-apis.md).
