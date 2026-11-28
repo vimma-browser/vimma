@@ -15,6 +15,9 @@
 // day; in memory an index is dropped ten minutes after its last use.
 
 import { APIS_FILE, parseApisFile } from "../core/apis-file.mjs";
+import { CALL_TIMEOUT_MS } from "../core/api-agent.mjs";
+import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
+import { ApiNet } from "./api-net.mjs";
 import { MAX_DESCRIPTION_CHARS, selectOperations } from "../core/openapi-index.mjs";
 import {
   DOWNLOAD_TIMEOUT_MS,
@@ -31,6 +34,8 @@ import {
 /** @import { ConfigError } from "../core/config.mjs" */
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
+/** @import { ApiRequest } from "../core/api-request.mjs" */
+/** @import { NetResult } from "./api-net.mjs" */
 
 const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -188,79 +193,44 @@ const NOT_CONVERTED = { error: "the description could not be converted" };
  */
 
 /**
- * The body, read no further than `maxBytes`.
- * @param {Response} response @param {number} maxBytes
- * @returns {Promise<ArrayBuffer | { error: string }>}
- */
-async function readCapped(response, maxBytes) {
-  const declared = Number(response.headers.get("Content-Length"));
-  if (Number.isFinite(declared) && declared > maxBytes) return tooLarge(maxBytes);
-  if (!response.body) return new ArrayBuffer(0);
-  const reader = response.body.getReader();
-  /** @type {Uint8Array[]} */
-  const chunks = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {});
-      return tooLarge(maxBytes);
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    bytes.set(c, at);
-    at += c.byteLength;
-  }
-  return bytes.buffer;
-}
-
-/**
- * The description's only request: without cookies or the HTTP cache, following no redirect (a
- * 3xx is an error, so a description is never fetched from another origin than apis.toml names),
- * and read no further than the byte limit, counted on the decoded body. The address is one
- * `specLocation` accepted: https, and a host that is not a local address or name. Firefox
- * unpacks into fetch's unbounded pipe ahead of the reader (dom/fetch/FetchDriver.cpp, "infinite
- * pipe"), so a compression bomb can be buffered past the limit before the cancel lands;
- * Delivery 4 moves the download to a channel without content decoding
- * (docs/security/09-privacy-defaults.md P12). A public name that resolves to a local address is
- * stopped only by the check at connect time, which comes with the agent tools (Delivery 4).
+ * The description's only request, made by api-net.mjs as an operation's request is: without
+ * cookies or the HTTP cache, following no redirect (a 3xx is an error, so a description is never
+ * fetched from another origin than apis.toml names), refused at connect time when its peer is a
+ * local address, and read no further than the byte limit, counted on the unpacked body as it
+ * arrives. The address is one `specLocation` accepted: https, and a host that is not a local
+ * address or name.
  * @param {Extract<SpecLocation, { kind: "url" }>} location @param {string | null} etag
- * @param {number} maxBytes @param {AbortSignal} signal
+ * @param {number} maxBytes @param {number} ms
  * @returns {Promise<Fetched>}
  */
-async function download(location, etag, maxBytes, signal) {
+async function download(location, etag, maxBytes, ms) {
   /** @type {Record<string, string>} */
   const headers = { Accept: "application/json" };
   if (etag) headers["If-None-Match"] = etag;
-  try {
-    const response = await fetch(location.url, {
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "manual",
-      referrerPolicy: "no-referrer",
-      headers,
-      signal,
-    });
-    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-      if (response.status === 304 && etag) return { notModified: true };
-      return {
-        error: "the description's address answers with a redirect, which Vimma does not follow",
-      };
-    }
-    if (response.status !== 200) {
-      return { error: `the description's server answered ${response.status}` };
-    }
-    const bytes = await readCapped(response, maxBytes);
-    if (!(bytes instanceof ArrayBuffer)) return bytes;
-    return { bytes, etag: response.headers.get("ETag") };
-  } catch {
-    return { error: "the description could not be downloaded (network error)" };
+  /** @type {NetResult} */
+  const r = await ApiNet.send({ url: location.url, method: "GET", headers, maxBytes, timeoutMs: ms });
+  if (r.kind === "reply") {
+    if (r.status === 304 && etag) return { notModified: true };
+    if (r.status !== 200) return { error: `the description's server answered ${r.status}` };
+    // A copy of exactly the body's bytes, which the worker is handed.
+    return { bytes: r.bytes.slice().buffer, etag: r.etag || null };
   }
+  if (r.kind === "redirect") {
+    return { error: "the description's address answers with a redirect, which Vimma does not follow" };
+  }
+  if (r.kind === "too-large") return tooLarge(maxBytes);
+  if (r.kind === "local") {
+    return { error: "the description's address is at a local address, which Vimma does not download from" };
+  }
+  if (r.kind === "unchecked") {
+    return {
+      error: `Firefox's local network check is off or has an exception (${r.pref}), so Vimma downloads nothing`,
+    };
+  }
+  if (r.kind === "timeout") {
+    return { error: `the description took longer than ${seconds(ms)} to download and convert` };
+  }
+  return { error: "the description could not be downloaded (network error)" };
 }
 
 /**
@@ -340,7 +310,7 @@ async function runJob(source) {
     const got =
       "path" in source
         ? await readDescription(source.path, maxBytes)
-        : await download(source.location, source.etag, maxBytes, abort.signal);
+        : await download(source.location, source.etag, maxBytes, ms);
     if (!("bytes" in got)) return got;
     if (abort.signal.aborted) return NOT_CONVERTED;
     worker = new ChromeWorker(WORKER_URL, { type: "module" });
@@ -417,11 +387,24 @@ export const ApiHost = {
   },
 
   /**
-   * Test-only limits in place of the description's byte cap and the job's time; read only in
-   * automation (`Cu.isInAutomation`).
-   * @type {{ maxBytes: number | null, timeoutMs: number | null }}
+   * Test-only limits in place of the description's byte cap and the job's time, and of a reply's
+   * byte cap and a call's time; read only in automation (`Cu.isInAutomation`).
+   * @type {{ maxBytes: number | null, timeoutMs: number | null, replyBytes: number | null,
+   *   callTimeoutMs: number | null }}
    */
   limits: {
+    get replyBytes() {
+      return Cu.isInAutomation ? testLimits.replyBytes : null;
+    },
+    set replyBytes(v) {
+      testLimits.replyBytes = v;
+    },
+    get callTimeoutMs() {
+      return Cu.isInAutomation ? testLimits.callTimeoutMs : null;
+    },
+    set callTimeoutMs(v) {
+      testLimits.callTimeoutMs = v;
+    },
     get maxBytes() {
       return Cu.isInAutomation ? testLimits.maxBytes : null;
     },
@@ -475,6 +458,35 @@ export const ApiHost = {
         `vimma: ${read.path} has ${r.errors.length} error(s); keeping the previous services`,
       );
     }
+  },
+
+  /**
+   * The service in force named `name`, or null.
+   * @param {string} name
+   * @returns {ApiService | null}
+   */
+  service(name) {
+    return ApiHost.enabled ? serviceNamed(name) : null;
+  },
+
+  /**
+   * Sends one operation's request, as buildRequest made it, byte for byte (decision 16), in the
+   * container `userContextId` (decision 5), through api-net.mjs.
+   * @param {Readonly<ApiRequest>} request @param {{ userContextId: number }} where
+   * @returns {Promise<NetResult>}
+   */
+  async send(request, { userContextId }) {
+    if (!ApiHost.enabled) return { kind: "error" };
+    return ApiNet.send({
+      url: request.url,
+      method: request.method,
+      headers: { Accept: "application/json, text/*;q=0.5" },
+      body: request.body,
+      contentType: request.contentType,
+      maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
+      timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
+      userContextId,
+    });
   },
 
   /** The services in force: the last good read of apis.toml. @returns {readonly ApiService[]} */
@@ -591,6 +603,21 @@ export const ApiHost = {
     );
   },
 
+  /**
+   * A service's operation count after `only` when its index is cached, never downloading one:
+   * `vimma_api_find`'s list (behaviour 9). Null when there is none yet.
+   * @param {string} name
+   * @returns {Promise<number | null>}
+   */
+  async cachedCount(name) {
+    const s = serviceNamed(name);
+    if (!s || !ApiHost.enabled) return null;
+    const location = locate(s);
+    if (location.kind === "error") return null;
+    const entry = await cached(cacheKeySource(location), { keep: false });
+    return entry ? selectOperations(entry.index, s.only).operations.length : null;
+  },
+
   /** Tests: forget the indexes in memory, as a new session starts without them. */
   forgetMemoryForTests() {
     memory.clear();
@@ -605,7 +632,10 @@ export const ApiHost = {
 };
 
 /** ApiHost.limits' values, set by tests only. */
-const testLimits = /** @type {{ maxBytes: number | null, timeoutMs: number | null }} */ ({
-  maxBytes: null,
-  timeoutMs: null,
-});
+const testLimits =
+  /** @type {{ maxBytes: number | null, timeoutMs: number | null, replyBytes: number | null, callTimeoutMs: number | null }} */ ({
+    maxBytes: null,
+    timeoutMs: null,
+    replyBytes: null,
+    callTimeoutMs: null,
+  });

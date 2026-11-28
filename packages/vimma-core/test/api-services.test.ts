@@ -142,6 +142,39 @@ describe("the cached index", () => {
     }
   });
 
+  // Delivery 3's review: a find reads an operation's body (its fields, for the line), so a body
+  // of another shape in a damaged or planted cache file is not used.
+  test("an operation whose body is not the converter's shape is not used", () => {
+    const key = cacheKeySource(url);
+    const withBody = index.operations.find((o) => o.body !== null);
+    expect(withBody).toBeDefined();
+    const entry = (body: unknown) =>
+      JSON.stringify({
+        key,
+        etag: null,
+        checked: 1,
+        index: { ...index, operations: [{ ...withBody, body }] },
+      });
+    expect(readCacheEntry(entry(withBody?.body), key)).not.toBe(null);
+    for (const body of [
+      {},
+      { media: "xml", contentType: "application/xml", required: false, fields: [], moreFields: 0 },
+      { media: "json", contentType: 5, required: false, fields: [], moreFields: 0 },
+      { media: "json", contentType: "application/json", required: "no", fields: [], moreFields: 0 },
+      { media: "json", contentType: "application/json", required: false, fields: "a", moreFields: 0 },
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [{ name: 1, required: true }],
+        moreFields: 0,
+      },
+      { media: "json", contentType: "application/json", required: false, fields: [], moreFields: -1 },
+    ]) {
+      expect(readCacheEntry(entry(body), key), JSON.stringify(body)).toBe(null);
+    }
+  });
+
   test("is checked again with the description's ETag at most once a day", () => {
     expect(isStale(0, REVALIDATE_MS - 1)).toBe(false);
     expect(isStale(0, REVALIDATE_MS)).toBe(true);

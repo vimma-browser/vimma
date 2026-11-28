@@ -1,0 +1,227 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The pure part of the agent commands `agent-api-find` and `agent-api-call`
+ * (docs/specs/agent-apis.md, behaviours 9 to 15 and 19, decisions 8 and 14): the services list,
+ * a find's result, what the question and `:mcp log` show, and a call's result or tool error by
+ * what the network answered (services/api-net.mjs). ctl/agent-commands.mjs asks the gate and
+ * sends; nothing here reaches the network.
+ *
+ * Everything that came from the network, the description's summaries and signatures, a reply's
+ * body, its next page's address and a redirect's target, goes back inside the untrusted-content
+ * delimiters (M7); what stays outside them is Vimma's own words, apis.toml's values and numbers.
+ */
+import { wrapUntrusted } from "../agent/agent.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, replyCap, shapeReply } from "./api-reply.mjs";
+import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
+
+/** @import { ApiRequest } from "./api-request.mjs" */
+/** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { ApiService } from "../config/apis-file.mjs" */
+
+/** The longest a call waits for its reply (behaviour 14). */
+export const CALL_TIMEOUT_MS = 30_000;
+/** The longest next-page address a result carries. */
+const MAX_NEXT_CHARS = 2048;
+/** A Retry-After value as the result passes it on: seconds, or an HTTP date. */
+const RETRY_AFTER = /^(?:\d{1,7}|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)$/;
+
+/** A find or a call that cannot be answered, with a message for the agent. */
+export class ApiAgentError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = "ApiAgentError";
+  }
+}
+
+/** @param {string} base */
+const hostOf = (base) => new URL(base).host;
+
+/**
+ * One service as `vimma_api_find` with no arguments lists it (behaviour 9): its name, the host
+ * of its base, whether it has a token (never the token) and its operations once indexed.
+ * @param {Pick<ApiService, "name" | "base" | "auth" | "proposed">} service
+ * @param {number | null} operations  after `only`; null before the description was indexed
+ */
+export function serviceRow(service, operations) {
+  return {
+    name: service.name,
+    host: hostOf(service.base),
+    auth: service.auth,
+    // Tokens come with Delivery 5: until then no service has one.
+    token: false,
+    operations,
+    proposed: service.proposed,
+  };
+}
+
+/**
+ * A find's result (behaviour 10): at most 8 operation lines, or one operation's signature, inside
+ * the delimiters.
+ * @param {Pick<ApiService, "name" | "only" | "readOps">} service
+ * @param {ApiIndex} index  the service's whole index; `only` is applied here
+ * @param {{ query?: string, operation?: string }} find
+ * @returns {{ service: string, operations: string, count: number } | { service: string, signature: string }}
+ * @throws {ApiAgentError}
+ */
+export function findResult(service, index, { query, operation }) {
+  const kept = selectOperations(index, service.only);
+  const readOps = service.readOps;
+  if (operation !== undefined) {
+    const signature = operationSignature(kept, operation, { readOps });
+    if (signature === null) {
+      throw new ApiAgentError(
+        `${service.name} has no operation "${operation}": search with a query, or use the ` +
+          "service's pages",
+      );
+    }
+    return { service: service.name, signature: wrapUntrusted(signature) };
+  }
+  const lines = findOperations(kept, query ?? "", { readOps });
+  if (!lines.length) {
+    throw new ApiAgentError(
+      `no operation of ${service.name} matches those words: try other words, or use the ` +
+        "service's pages",
+    );
+  }
+  return { service: service.name, operations: wrapUntrusted(lines.join("\n")), count: lines.length };
+}
+
+/**
+ * What a find's question, notice and `:mcp log` row show (behaviour 15).
+ * @param {{ service?: string, query?: string, operation?: string }} find
+ */
+export function findWhat({ service, query, operation }) {
+  if (service === undefined) return { detail: "the list of APIs" };
+  if (operation !== undefined) return { service, operation, detail: `${service} ${operation}` };
+  return { service, query, detail: `${service} "${query ?? ""}"` };
+}
+
+/**
+ * What a call's question, notice and `:mcp log` row show (behaviours 15 and 19): the service,
+ * the method and the whole address, as sent.
+ * @param {Readonly<ApiRequest>} request
+ */
+export function callWhat(request) {
+  return {
+    service: request.service,
+    method: request.method,
+    url: request.url,
+    host: new URL(request.url).host,
+    detail: `${request.service} ${request.method} ${request.url}`,
+  };
+}
+
+/**
+ * The `rel="next"` target of a Link header, or "".
+ * @param {string} link
+ */
+function nextOf(link) {
+  for (const part of link.slice(0, 8192).split(",")) {
+    const m = /^\s*<([^<>]*)>\s*;(.*)$/.exec(part);
+    if (m && /(?:^|;)\s*rel\s*=\s*"?(?:[^";]*\s)?next(?:\s[^";]*)?"?\s*(?:;|$)/i.test(m[2] ?? "")) {
+      return (m[1] ?? "").slice(0, MAX_NEXT_CHARS);
+    }
+  }
+  return "";
+}
+
+/**
+ * What to do next after a status that is not a success (behaviour 14), or "".
+ * @param {number} status @param {string} retryAfter @param {string} service
+ */
+function problemOf(status, retryAfter, service) {
+  if (status === 401) {
+    return (
+      `the service wants a token (401), and apis.toml gives ${service} none (auth = "none"): ` +
+      "tell the user, or use the service's pages"
+    );
+  }
+  if (status === 429) {
+    return `the service asks to wait${retryAfter ? ` ${retryAfter}${/^\d+$/.test(retryAfter) ? " s" : ""}` : ""} before the next call (429)`;
+  }
+  if (status >= 500) return `the service failed (${status}): try again later, or use the service's pages`;
+  if (status >= 400) return `the service refused the arguments (${status}): its reply says why`;
+  return "";
+}
+
+/** @param {number} bytes */
+const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
+
+/**
+ * A call's result (behaviour 12) from what the network answered, or the tool error that says
+ * what happened (behaviour 14).
+ * @param {Readonly<ApiRequest>} request  as sent
+ * @param {{ kind: string, status?: number, location?: string, contentType?: string,
+ *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
+ *   pref?: string }} net
+ * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number }} shape  `maxChars`: the
+ *   agent's `max_chars`; `serviceMax`: the service's
+ * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
+ *   problem?: string }}
+ * @throws {ApiAgentError}
+ */
+export function callResult(request, net, { fields, maxChars, serviceMax }) {
+  const host = new URL(request.url).host;
+  if (net.kind === "timeout") {
+    throw new ApiAgentError(`${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`);
+  }
+  if (net.kind === "too-large") {
+    throw new ApiAgentError(
+      `the reply is over ${mib(net.maxBytes ?? MAX_REPLY_BYTES)}: ask for less (a filter or a smaller page)`,
+    );
+  }
+  if (net.kind === "local") {
+    throw new ApiAgentError(
+      `${host} is at a local address, which Vimma never sends API requests to; nothing was sent`,
+    );
+  }
+  if (net.kind === "unchecked") {
+    throw new ApiAgentError(
+      `Firefox's local network check is off or has an exception (${net.pref ?? ""}), so Vimma ` +
+        "sends no API request",
+    );
+  }
+  if (net.kind === "redirect") {
+    return {
+      header: `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+      body: wrapUntrusted(`Location: ${(net.location ?? "").slice(0, MAX_NEXT_CHARS)}`),
+      status: net.status ?? 0,
+      problem:
+        "the service answered with a redirect, which Vimma does not follow; its target is in the body",
+    };
+  }
+  if (net.kind !== "reply" || !net.bytes || net.status === undefined) {
+    throw new ApiAgentError(`the request to ${host} failed (network error)`);
+  }
+  const text = new TextDecoder("utf-8").decode(net.bytes);
+  /** @type {{ header: string, body: string }} */
+  let shaped;
+  try {
+    shaped = shapeReply({
+      method: request.method,
+      url: request.url,
+      status: net.status,
+      contentType: net.contentType,
+      text,
+      fields,
+      maxChars: replyCap(serviceMax, maxChars),
+    });
+  } catch (e) {
+    if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
+    throw e;
+  }
+  const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
+  const next = nextOf(net.link ?? "");
+  const problem = problemOf(net.status, retryAfter ?? "", request.service);
+  return {
+    ...shaped,
+    status: net.status,
+    ...(next ? { next: wrapUntrusted(next) } : {}),
+    ...(retryAfter ? { retryAfter } : {}),
+    ...(problem ? { problem } : {}),
+  };
+}

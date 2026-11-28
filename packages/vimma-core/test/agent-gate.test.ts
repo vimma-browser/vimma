@@ -11,6 +11,8 @@ import {
   mcpClientName,
   ACT_RATE,
   AGENT_TOOLS,
+  API_FIND_RATE,
+  API_RATE,
   ALWAYS_ASK,
   AgentLog,
   CallRate,
@@ -78,6 +80,8 @@ describe("the tools", () => {
       "agent-console": "vimma_console",
       "agent-bookmarklet": "vimma_bookmarklet",
       "agent-hover": "vimma_hover",
+      "agent-api-find": "vimma_api_find",
+      "agent-api-call": "vimma_api_call",
     });
   });
 });
@@ -687,6 +691,36 @@ describe("load rate (security.md M3)", () => {
     expect(loads.refusal(1, 0, "loads").message).toBe(
       "too many loads from this agent in the last minute (at most 7, [mcp] load_per_minute)",
     );
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 20 and decision 17: API calls have a rate of their own,
+// `[mcp] api_per_minute`, and finds a fixed one, each per connection.
+describe("the API rates (agent-apis behaviour 20)", () => {
+  test("at most api_per_minute calls per connection in any minute", () => {
+    expect(API_RATE).toEqual({ max: 30, ms: 60_000, key: "api_per_minute" });
+    const r = new CallRate(API_RATE);
+    const ok = [];
+    for (let i = 0; i < 32; i++) ok.push(r.take(1, i * 100));
+    expect(ok.filter(Boolean)).toHaveLength(30);
+    expect(ok.slice(30)).toEqual([false, false]);
+    expect(r.take(2, 3_200)).toBe(true); // per connection
+    expect(r.take(1, 60_000)).toBe(true); // the first one left the window
+    const set = new CallRate(API_RATE, () => 2);
+    expect(set.take(1, 0) && set.take(1, 1)).toBe(true);
+    expect(set.take(1, 2)).toBe(false);
+    expect(set.refusal(1, 2, "vimma_api_call calls").message).toBe(
+      "too many vimma_api_call calls from this agent in the last minute (at most 2, [mcp] api_per_minute)",
+    );
+  });
+
+  test("at most 30 finds per connection a minute, apart from the calls", () => {
+    expect(API_FIND_RATE).toEqual({ max: 30, ms: 60_000 });
+    const finds = new CallRate(API_FIND_RATE);
+    const calls = new CallRate(API_RATE);
+    for (let i = 0; i < 30; i++) expect(finds.take(1, i)).toBe(true);
+    expect(finds.take(1, 31)).toBe(false);
+    expect(calls.take(1, 31)).toBe(true);
   });
 });
 

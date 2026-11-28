@@ -391,12 +391,21 @@ describe("chrome code", () => {
     const writes = hits(
       /setForPrincipal|removeFromPrincipal\w*\(|addFromPrincipal\w*\(|addDefaultFromPrincipal\w*\(|perms\.(add|remove|set)\w*\(|removePermission\(|removeAll(Since|ExceptTypes)\w*\(|removeBy\w*\(|SitePermissions\.(setDefault|remove|clear)\w*/,
     );
-    // The one exception: agent tabs get browser-scoped WebRTC denies (security.md M10), never an
-    // allow, and only through this one call.
+    // The exceptions: agent tabs get browser-scoped WebRTC denies (security.md M10), and the
+    // agent APIs' own request principal session-only denies of the local network permissions
+    // (docs/specs/agent-apis.md decision 4), never an allow, each through this one call.
     const AGENT_PAGES = "src/browser/base/content/vimma/ctl/AgentPages.sys.mjs";
-    expect(writes.filter((h) => !h.startsWith(`${OPS}:`))).toEqual([
-      `${AGENT_PAGES}:208: services.perms.addFromPrincipalForBrowser(`,
+    const API_NET = "src/browser/base/content/vimma/services/api-net.mjs";
+    expect(writes.filter((h) => !h.startsWith(`${OPS}:`)).map((h) => h.replace(/:\d+:/, ":"))).toEqual([
+      `${AGENT_PAGES}: services.perms.addFromPrincipalForBrowser(`,
+      `${API_NET}: Services.perms.addFromPrincipal(`,
     ]);
+    const apiNet = readFileSync(join(ROOT, API_NET), "utf8");
+    expect(apiNet.match(/perms\.addFromPrincipal\(\s*principal,\s*type,\s*[\w.]+,\s*[\w.]+,?\s*\)/g)).toEqual([
+      "perms.addFromPrincipal(\n        principal,\n        type,\n        Services.perms.DENY_ACTION,\n        Services.perms.EXPIRE_SESSION,\n      )",
+    ]);
+    expect(apiNet).toContain('const LNA_PERMISSIONS = ["loopback-network", "local-network"];');
+    expect(apiNet).toContain('export const REQUEST_ORIGIN = "https://agent-api.vimma.invalid";');
     const agentPages = readFileSync(join(ROOT, AGENT_PAGES), "utf8");
     expect(
       agentPages.match(/perms\.addFromPrincipalForBrowser\(\s*principal,\s*type,\s*[\w.]+,/g),

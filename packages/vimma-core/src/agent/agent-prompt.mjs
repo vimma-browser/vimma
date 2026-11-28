@@ -519,6 +519,17 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       parts = [...head, ...tabParts(w), ...fillParts(w, "  ")];
     } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover") {
       parts = [...head, ...tabParts(w), ...elementParts(w)];
+    } else if (q.tool === "vimma_api_call") {
+      // agent-apis behaviour 15: the service, the method and the whole address as sent.
+      parts = [
+        ...head,
+        { text: `${clean(w.service)} ` },
+        { text: clean(w.method), strong: true },
+        { text: " " },
+        ...urlParts(displayUrl(clean(w.url)), clean(w.host)),
+      ];
+    } else if (q.tool === "vimma_api_find") {
+      parts = [...head, { text: clean(w.detail), isolate: "auto" }];
     } else if (q.tool === "vimma_tabs") {
       parts = [...head, { text: `the list of agent tabs (${Number(w.count) || 0})` }];
     } else if (q.tool === "vimma_keys") {
@@ -645,6 +656,12 @@ export function stepText(q) {
                           ? `took a screenshot of "${cutTitle(w.title)}"`
                           : q.tool === "vimma_console"
                             ? `read the errors of "${cutTitle(w.title)}"`
+                            : q.tool === "vimma_api_call"
+                              ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                              : q.tool === "vimma_api_find"
+                                ? w.service === undefined
+                                  ? "listed the APIs"
+                                  : `searched the ${clean(w.service)} API`
                             : q.tool === DOWNLOAD_TOOL
                               ? `downloads "${cutTitle(w.name)}"`
                               : q.tool === BOOKMARKLET_TOOL
@@ -754,6 +771,8 @@ const ASKS = Object.freeze({
   vimma_fill: "fill in a form",
   vimma_screenshot: "take a screenshot of a page",
   vimma_console: "read a page's errors and failed requests",
+  vimma_api_find: "look up a service's API",
+  vimma_api_call: "call a service's API",
   [DOWNLOAD_TOOL]: "download a file",
 });
 
@@ -821,7 +840,9 @@ export function logCells(e) {
   const outcome =
     e.outcome === "stopped"
       ? `stopped (${clean(e.why) || "early"})`
-      : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+      : e.outcome === "replied"
+        ? `replied ${clean(e.why)}`
+        : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 

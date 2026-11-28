@@ -1,0 +1,14 @@
+{
+  "description": "A query and an operation together",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 23,
+    "command": "agent-api-find",
+    "args": {
+      "service": "github",
+      "query": "issues",
+      "operation": "issues/list-for-repo"
+    }
+  }
+}

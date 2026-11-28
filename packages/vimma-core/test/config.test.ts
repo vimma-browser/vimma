@@ -422,6 +422,7 @@ describe("mergeWithDefaults", () => {
         clamavMaxAgeDays: 7,
         openPerMinute: 15,
         loadPerMinute: 60,
+        apiPerMinute: 30,
       },
       ui: {
         toolbar: "hidden",

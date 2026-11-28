@@ -1,0 +1,25 @@
+{
+  "description": "One read with path and query arguments, the fields to keep and a cap (agent-apis behaviour 11)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 24,
+    "command": "agent-api-call",
+    "args": {
+      "service": "github",
+      "operation": "issues/list-for-repo",
+      "args": {
+        "owner": "mozilla",
+        "repo": "pdf.js",
+        "state": "open",
+        "per_page": 30
+      },
+      "fields": [
+        "number",
+        "title",
+        "user.login"
+      ],
+      "max_chars": 20000
+    }
+  }
+}

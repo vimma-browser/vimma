@@ -10,10 +10,17 @@
 // download is https only, follows no redirect, stops at a byte limit and a time limit, and
 // refuses a local address before any request. With the feature off nothing is read or
 // downloaded and `:api` does not exist.
+//
+// Delivery 4 (reads without a token): the agent commands `agent-api-find` and `agent-api-call`
+// over the control socket's agent role, asked through the gate and run under a grant, rated,
+// logged, with the reply shaped and delimited, no redirect followed, and the byte and time
+// limits held on the channel. The local-address check at connect time has its own file,
+// browser_vimma_agent_apis_local.js, since it needs direct connections.
 
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global Client -- from head_vimma_control.js */
 /* global ChromeWorker -- a chrome window's global */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -24,6 +31,30 @@ const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
 );
 const { runApi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/api-ops.mjs");
 
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/api-net.mjs",
+);
+const { validateMessage } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/index.mjs",
+);
+const { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent.mjs",
+);
+
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",
@@ -31,6 +62,20 @@ const DIR = getRootDirectory(gTestPath).replace(
 const SJS = `${DIR}file_vimma_agent_apis.sjs`;
 const NOTICE_ID = "vimma-notice";
 const BASE = "https://petstore3.swagger.io/api/v3";
+/** The fixture service: its description, and its operations on its own path under DIR. */
+const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
+const SERVICE_BASE = DIR.replace(/\/$/, "");
+const SERVICE_ENTRY = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+
+// The agent APIs' request principal keeps session-only denies (api-net.mjs); none outlives the
+// file, as the harness checks.
+registerCleanupFunction(async () => {
+  for (const p of Services.perms.all) {
+    if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+  }
+  Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+  await VimmaControl.settled();
+});
 
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
@@ -67,13 +112,14 @@ async function runCommand(line, win = window) {
 /**
  * A throwaway config folder with config.toml and, when given, apis.toml, in force for `task`
  * with the feature `on` or off; the cache and the memory are emptied before and after.
- * @param {{ apis?: string | null, on?: boolean }} files
+ * @param {{ apis?: string | null, on?: boolean, config?: string }} files  `config`: more of
+ *   config.toml
  * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
-async function withApis({ apis = null, on = true }, task) {
+async function withApis({ apis = null, on = true, config = "" }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis");
   const paths = { dir, apis: PathUtils.join(dir, "apis.toml") };
-  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
   if (apis !== null) await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -89,6 +135,8 @@ async function withApis({ apis = null, on = true }, task) {
   } finally {
     ApiHost.limits.maxBytes = null;
     ApiHost.limits.timeoutMs = null;
+    ApiHost.limits.replyBytes = null;
+    ApiHost.limits.callTimeoutMs = null;
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
     await ApiHost.clearCacheForTests();
@@ -426,5 +474,376 @@ add_task(async function index_refuses_while_the_feature_is_off_before_the_next_r
     Assert.ok("error" in got && got.error.includes("off"), "refused at once");
     Assert.equal((await served()).count, 0, "no request");
     await SpecialPowers.popPrefEnv();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Delivery 4: the agent commands.
+
+const agentWs = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+
+/** The fixture service's operation requests so far. */
+async function calls() {
+  const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
+  return /** @type {{ count: number }} */ (await r.json()).count;
+}
+
+/** An agent connection after its hello, with MCP on. */
+async function agentClient() {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+  await VimmaControl.settled();
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "api-agent" } });
+  return c;
+}
+
+/** The oldest waiting question, once there is one. */
+async function question() {
+  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+}
+
+/**
+ * `command` with `args`, its question answered `answer`; the response.
+ * @param {Client} c @param {string} command @param {Record<string, unknown>} args
+ * @param {GateAnswer} [answer]
+ */
+async function asked(c, command, args, answer = { kind: "once" }) {
+  const id = c.request(command, args);
+  const q = await question();
+  AgentGate.answer(q.id, answer);
+  return { q, r: await c.response(id) };
+}
+
+/** @param {unknown} s */
+const delimited = (s) =>
+  typeof s === "string" &&
+  s.startsWith(`${UNTRUSTED_OPEN}\n`) &&
+  s.endsWith(`\n${UNTRUSTED_CLOSE}`) &&
+  s.split(UNTRUSTED_OPEN).length === 2 &&
+  s.split(UNTRUSTED_CLOSE).length === 2;
+
+/** @param {{ q?: AskedQuestion, r: any }} got @param {string} command */
+const validResult = ({ r }, command) =>
+  validateMessage(r, { kind: "response", command }).errors;
+
+async function resetService() {
+  await fetch(`${SERVICE}?reset`, { cache: "no-store" });
+}
+
+add_task(async function the_feature_off_has_no_agent_command() {
+  await withApis({ apis: SERVICE_ENTRY, on: false }, async () => {
+    await resetService();
+    const c = await agentClient();
+    for (const [command, args] of /** @type {[string, Record<string, unknown>][]} */ ([
+      ["agent-api-find", {}],
+      ["agent-api-call", { service: "fixture", operation: "listPets" }],
+    ])) {
+      const r = await c.call(command, args);
+      Assert.equal(r.error?.code, "unknown-command", `${command} does not exist`);
+    }
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await calls(), 0, "no request");
+    c.close();
+  });
+});
+
+add_task(async function find_lists_services_and_operations() {
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const c = await agentClient();
+    const list = await asked(c, "agent-api-find", {});
+    Assert.equal(list.q.tool, "vimma_api_find");
+    Assert.equal(list.q.what.detail, "the list of APIs");
+    Assert.deepEqual(validResult(list, "agent-api-find"), []);
+    Assert.deepEqual(list.r.result.services, [
+      {
+        name: "fixture",
+        host: "example.com",
+        auth: "none",
+        token: false,
+        operations: null,
+        proposed: false,
+      },
+    ]);
+    const found = await asked(c, "agent-api-find", { service: "fixture", query: "list pets" });
+    Assert.equal(found.q.what.detail, 'fixture "list pets"', "the question names the words");
+    Assert.deepEqual(validResult(found, "agent-api-find"), []);
+    Assert.ok(delimited(found.r.result.operations), "the lines are untrusted content");
+    Assert.stringContains(found.r.result.operations, "listPets  GET /file_vimma_agent_apis_service.sjs");
+    const sig = await asked(c, "agent-api-find", { service: "fixture", operation: "listPets" });
+    Assert.ok(delimited(sig.r.result.signature), "the signature is untrusted content");
+    Assert.stringContains(sig.r.result.signature, "case");
+    const again = await asked(c, "agent-api-find", {});
+    Assert.equal(again.r.result.services[0].operations, 2, "the count once indexed");
+    const none = c.request("agent-api-find", { service: "nope", query: "x" });
+    const refused = await c.response(none);
+    Assert.equal(refused.error?.code, "failed");
+    Assert.stringContains(refused.error?.message, "no service nope in apis.toml");
+    Assert.equal(AgentGate.waiting.length, 0, "an unknown service is refused before asking");
+    Assert.equal(await calls(), 0, "a find sends no operation request");
+    c.close();
+  });
+});
+
+add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    await resetService();
+    const c = await agentClient();
+    const got = await asked(c, "agent-api-call", { service: "fixture", operation: "listPets" });
+    const url = `${SERVICE_BASE}/file_vimma_agent_apis_service.sjs`;
+    Assert.equal(got.q.tool, "vimma_api_call");
+    Assert.deepEqual(
+      { service: got.q.what.service, method: got.q.what.method, url: got.q.what.url },
+      { service: "fixture", method: "GET", url },
+      "the question names the service, the method and the whole address",
+    );
+    Assert.deepEqual(validResult(got, "agent-api-call"), []);
+    Assert.equal(got.r.result.status, 200);
+    Assert.ok(got.r.result.header.startsWith(`GET ${url} → 200 application/json`));
+    Assert.ok(delimited(got.r.result.body), "the reply is untrusted content");
+    Assert.equal(JSON.parse(got.r.result.body.split("\n")[1]).length, 3);
+    Assert.ok(delimited(got.r.result.next), "the next page's address too");
+
+    const forged = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "forged" },
+    });
+    Assert.ok(delimited(forged.r.result.body), "a reply cannot close the delimiters");
+
+    const capped = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "big" },
+      max_chars: 1000,
+    });
+    Assert.stringContains(capped.r.result.header, "cut at 1,000.");
+    Assert.stringContains(capped.r.result.header, "Shape: object with keys pad");
+
+    const bad = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "status", code: 400 },
+    });
+    Assert.equal(bad.r.result.status, 400, "a 4xx comes back as a result");
+    Assert.stringContains(bad.r.result.body, "status must be available or sold");
+    Assert.equal(bad.r.result.problem, "the service refused the arguments (400): its reply says why");
+    const busy = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "status", code: 429 },
+    });
+    Assert.equal(busy.r.result.problem, "the service asks to wait 30 s before the next call (429)");
+
+    const png = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "png" },
+    });
+    Assert.equal(png.r.error?.code, "failed");
+    Assert.stringContains(png.r.error?.message, "JSON and text replies only");
+
+    const rows = AgentGate.log.filter((/** @type {LogEntry} */ e) => e.tool === "vimma_api_call");
+    Assert.ok(
+      rows.some((/** @type {LogEntry} */ e) => e.outcome === "replied" && e.why === "200" && e.detail === `fixture GET ${url}`),
+      ":mcp log has the call's method, address and status",
+    );
+    Assert.ok(rows.some((/** @type {LogEntry} */ e) => e.outcome === "yes"), "and its answer");
+    c.close();
+  });
+});
+
+add_task(async function fields_cut_the_reply() {
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const c = await agentClient();
+    const got = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { status: "available" },
+      fields: ["name", "owner.login"],
+    });
+    Assert.deepEqual(JSON.parse(got.r.result.body.split("\n")[1]), [
+      { name: "Rex", owner: { login: "ann" } },
+      { name: "Kit", owner: { login: "cid" } },
+    ]);
+    Assert.stringContains(got.r.result.header, "after fields");
+    c.close();
+  });
+});
+
+add_task(async function the_request_carries_the_agent_container_and_no_cookie() {
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const c = await agentClient();
+    const userContextId = agentWs().userContextId;
+    // A cookie for the service's host in the agent container: a request that sent cookies would
+    // carry it.
+    Services.cookies.add(
+      "example.com",
+      "/",
+      "vimma_agent_api_call",
+      "1",
+      true,
+      false,
+      true,
+      Date.now() + 60 * 60 * 1000,
+      { userContextId },
+      Ci.nsICookie.SAMESITE_NONE,
+      Ci.nsICookie.SCHEME_HTTPS,
+    );
+    /** @type {nsIHttpChannel[]} */
+    const seen = [];
+    /** @type {nsIObserver} */
+    const observer = {
+      observe(subject) {
+        const ch = /** @type {nsIHttpChannel} */ (subject.QueryInterface(Ci.nsIHttpChannel));
+        if (ch.URI.spec.includes("case=headers")) seen.push(ch);
+      },
+    };
+    Services.obs.addObserver(observer, "http-on-modify-request");
+    try {
+      const got = await asked(c, "agent-api-call", {
+        service: "fixture",
+        operation: "listPets",
+        args: { case: "headers" },
+      });
+      const echoed = JSON.parse(got.r.result.body.split("\n")[1]);
+      Assert.equal(echoed.cookie, "", "no cookie");
+      Assert.equal(echoed.authorization, "", "no Authorization header");
+      Assert.equal(echoed.origin, "", "no Origin");
+      Assert.equal(echoed.referer, "", "no Referer");
+      Assert.equal(seen.length, 1, "one request");
+      const ch = seen[0];
+      Assert.equal(ch.loadInfo.originAttributes.userContextId, userContextId, "in the agent container");
+      Assert.ok(ch.loadFlags & Ci.nsIRequest.LOAD_ANONYMOUS, "anonymous");
+      Assert.ok(ch.loadFlags & Ci.nsIRequest.INHIBIT_CACHING, "kept out of the cache");
+      Assert.equal(ch.loadInfo.parentIpAddressSpace, Ci.nsILoadInfo.Public, "checked as from a public page");
+      Assert.equal(
+        ch.loadInfo.triggeringPrincipal.originNoSuffix,
+        REQUEST_ORIGIN,
+        "made by the API principal, never the system principal",
+      );
+    } finally {
+      Services.obs.removeObserver(observer, "http-on-modify-request");
+      Services.cookies.remove("example.com", "vimma_agent_api_call", "/", { userContextId });
+    }
+    c.close();
+  });
+});
+
+add_task(async function a_call_redirect_is_not_followed() {
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const c = await agentClient();
+    const got = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "redirect" },
+    });
+    Assert.deepEqual(validResult(got, "agent-api-call"), []);
+    Assert.equal(got.r.result.status, 302);
+    Assert.stringContains(got.r.result.header, "a redirect, not followed");
+    Assert.stringContains(got.r.result.body, "Location: https://example.org/elsewhere");
+    c.close();
+  });
+});
+
+add_task(async function a_reply_over_the_byte_limit_is_stopped() {
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const c = await agentClient();
+    ApiHost.limits.replyBytes = 64 * 1024;
+    for (const kind of ["big", "bomb"]) {
+      const got = await asked(c, "agent-api-call", {
+        service: "fixture",
+        operation: "listPets",
+        args: { case: kind },
+      });
+      Assert.equal(got.r.error?.code, "failed", `${kind}: a tool error`);
+      Assert.stringContains(got.r.error?.message, "the reply is over", `${kind}: over the limit`);
+    }
+    // The bomb is 1 KiB on the wire: only counting the unpacked body stops it.
+    ApiHost.limits.callTimeoutMs = 300;
+    const started = Date.now();
+    const slow = await asked(c, "agent-api-call", {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "slow" },
+    });
+    Assert.stringContains(slow.r.error?.message, "did not answer within");
+    Assert.less(Date.now() - started, 2500, "stopped at the limit");
+    const rows = AgentGate.log.filter((/** @type {LogEntry} */ e) => e.outcome === "stopped");
+    Assert.ok(rows.some((/** @type {LogEntry} */ e) => e.why === "over 5 MiB"), "logged as stopped");
+    Assert.ok(rows.some((/** @type {LogEntry} */ e) => e.why === "timeout"));
+    c.close();
+  });
+});
+
+add_task(async function a_compressed_description_is_counted_unpacked() {
+  await withApis({ apis: `[api.bomb]\nspec = "${SERVICE}?case=bomb"\nbase = "${SERVICE_BASE}"\n` }, async () => {
+    ApiHost.limits.maxBytes = 256 * 1024;
+    const said = (await ApiHost.refresh("bomb")).text;
+    Assert.stringContains(said, "larger than 256 KiB", "1 KiB on the wire, 1 MiB unpacked");
+  });
+});
+
+add_task(async function bad_arguments_writes_and_token_services_are_refused_before_asking() {
+  const apis = `${SERVICE_ENTRY}\n[api.tok]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\nauth = "token"\n`;
+  await withApis({ apis }, async () => {
+    await resetService();
+    const c = await agentClient();
+    for (const [args, code, words] of /** @type {[Record<string, unknown>, string, string][]} */ ([
+      [{ service: "fixture", operation: "nope" }, "invalid-args", 'has no operation "nope"'],
+      [{ service: "fixture", operation: "listPets", args: { colour: "red" } }, "invalid-args", "not a parameter"],
+      [{ service: "fixture", operation: "listPets", body: { a: 1 } }, "invalid-args", "takes no body"],
+      [{ service: "fixture", operation: "addPet", body: { name: "Rex" } }, "failed", "does not send API writes yet"],
+      [{ service: "tok", operation: "listPets" }, "failed", 'needs a token (auth = "token")'],
+      [{ service: "fixture", operation: "listPets", fields: ["a..b"] }, "invalid-args", "dots"],
+    ])) {
+      const r = await c.call("agent-api-call", args);
+      Assert.equal(r.error?.code, code, JSON.stringify(args));
+      Assert.stringContains(r.error?.message ?? "", words);
+    }
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function a_grant_covers_reads_and_the_rate_holds() {
+  await withApis({ apis: SERVICE_ENTRY, config: "[mcp]\napi_per_minute = 2\n" }, async () => {
+    await resetService();
+    const c = await agentClient();
+    await asked(c, "agent-api-call", { service: "fixture", operation: "listPets" }, { kind: "grant", minutes: null });
+    const second = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
+    Assert.equal(second.result?.status, 200, "the grant covers the next read, unasked");
+    await until(() => noticeText().includes("called the fixture API at example.com"), "a notice names it");
+    const third = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
+    Assert.equal(third.error?.code, "denied");
+    Assert.equal(third.error?.reason, "busy");
+    Assert.stringContains(third.error?.message, "[mcp] api_per_minute");
+    Assert.equal(await calls(), 2, "the third was not sent");
+    // Finds have their own 30 a minute.
+    for (let i = 0; i < 30; i++) {
+      Assert.ok((await c.call("agent-api-find", {})).result, `find ${i + 1} runs under the grant`);
+    }
+    const over = await c.call("agent-api-find", {});
+    Assert.equal(over.error?.reason, "busy", "the 31st find in a minute is refused");
+    c.close();
+  });
+});
+
+add_task(async function a_changed_entry_after_the_question_sends_nothing() {
+  await withApis({ apis: SERVICE_ENTRY }, async ({ apis }) => {
+    await resetService();
+    const c = await agentClient();
+    const id = c.request("agent-api-call", { service: "fixture", operation: "listPets" });
+    const q = await question();
+    await IOUtils.writeUTF8(apis, `${SERVICE_ENTRY}max_chars = 5000\n`);
+    await ConfigHost.reload();
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.error?.reason, "changed");
+    Assert.stringContains(r.error?.message, "changed after the user was asked");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
   });
 });

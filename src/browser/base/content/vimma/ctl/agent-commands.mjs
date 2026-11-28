@@ -18,6 +18,8 @@
 import {
   ACT_RATE,
   AGENT_TOOLS,
+  API_FIND_RATE,
+  API_RATE,
   BOOKMARKLET_RATE,
   CallRate,
   CONSOLE_RATE,
@@ -34,6 +36,17 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
+import {
+  ApiAgentError,
+  callResult,
+  callWhat,
+  findResult,
+  findWhat,
+  serviceRow,
+} from "../core/api-agent.mjs";
+import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -161,6 +174,13 @@ const ACT_CALLS = "vimma_activate, vimma_fill and vimma_hover calls";
 const shotCalls = new CallRate(SCREENSHOT_RATE);
 /** Each connection's `agent-console`: at most CONSOLE_RATE a minute, counted when asked (F26). */
 const consoleCalls = new CallRate(CONSOLE_RATE);
+/**
+ * Each connection's `agent-api-call`, at most `[mcp] api_per_minute` a minute, and its
+ * `agent-api-find`, at most API_FIND_RATE: counted before anything is checked or asked, so a
+ * call counts whether it was asked, ran under a grant or was refused (agent-apis behaviour 20).
+ */
+const apiCalls = new CallRate(API_RATE, () => McpHost.config?.apiPerMinute ?? API_RATE.max);
+const apiFinds = new CallRate(API_FIND_RATE);
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -413,7 +433,154 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
+/** The agent commands of the agent APIs, which exist only while their feature is on. */
+const API_COMMANDS = ["agent-api-find", "agent-api-call"];
+
+/** @param {string} name  a service name the validator accepted */
+const noApi = (name) =>
+  `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
+
+/**
+ * Whether the service in force is still `asked`, the entry a request was built from: every key
+ * but its line, which moves when lines above it change.
+ * @param {import("../core/apis-file.mjs").ApiService | null} now
+ * @param {import("../core/apis-file.mjs").ApiService} asked
+ */
+function sameService(now, asked) {
+  if (!now) return false;
+  const { line: _a, ...a } = now;
+  const { line: _b, ...b } = asked;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
+const stopWhy = (kind) =>
+  ({
+    local: "local address",
+    unchecked: "local network check off",
+    "too-large": "over 5 MiB",
+    timeout: "timeout",
+  })[kind] ?? "failed";
+
 const COMMANDS = {
+  /**
+   * The services of apis.toml, a service's operations, or one operation's signature
+   * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
+   * run under the connection's grant; the description is downloaded and indexed after the yes,
+   * so a service only listed in apis.toml is never fetched for a question the user refused.
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-find"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-find"(conn, state, args, rid) {
+    const tool = "vimma_api_find";
+    const what = findWhat(args);
+    if (!apiFinds.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, what, "busy");
+      throw rateDenied(apiFinds, conn, "vimma_api_find calls");
+    }
+    if (args.service === undefined) {
+      await ask(conn, "agent-api-find", what, state, rid);
+      const services = await Promise.all(
+        ApiHost.services.map(async (s) => serviceRow(s, await ApiHost.cachedCount(s.name))),
+      );
+      return { services };
+    }
+    const service = ApiHost.service(args.service);
+    if (!service) throw new AgentError("failed", noApi(args.service));
+    await ask(conn, "agent-api-find", what, state, rid);
+    const indexed = await ApiHost.index(service.name);
+    if ("error" in indexed) {
+      throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    }
+    try {
+      return findResult(service, indexed.index, args);
+    } catch (e) {
+      if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+      throw e;
+    }
+  },
+
+  /**
+   * One read of a service with no token (docs/specs/agent-apis.md behaviours 11 to 15, 19 and
+   * 20; Delivery 4): the request is built and checked against the operation before anything is
+   * asked, asked with the service, the method and the whole address, and after the yes sent
+   * exactly as asked, only if the service's entry is still the one it was built from. Writes and
+   * services with a token are refused before anything is asked until their deliveries.
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-call"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-call"(conn, state, args, rid) {
+    const tool = "vimma_api_call";
+    if (!apiCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
+      throw rateDenied(apiCalls, conn, "vimma_api_call calls");
+    }
+    const service = ApiHost.service(args.service);
+    if (!service) throw new AgentError("failed", noApi(args.service));
+    if (service.auth === "token") {
+      throw new AgentError(
+        "failed",
+        `${service.name} needs a token (auth = "token"), which this version of Vimma cannot ` +
+          "attach yet: use the service's pages",
+      );
+    }
+    // Checked before the index is fetched, so a bad cap or field list costs no request.
+    let maxChars;
+    try {
+      parseFields(args.fields);
+      maxChars = replyCap(service.maxChars, args.max_chars);
+    } catch (e) {
+      if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const indexed = await ApiHost.index(service.name);
+    if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
+    let request;
+    try {
+      request = buildRequest(service, indexed.index, args.operation, {
+        args: args.args,
+        body: args.body,
+      });
+    } catch (e) {
+      if (e instanceof ApiRequestError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    if (!request.read) {
+      // Delivery 6 brings writes, each asked every time; until then none is sent.
+      throw new AgentError(
+        "failed",
+        `${request.operation} changes something, and Vimma does not send API writes yet: use ` +
+          "the service's pages",
+      );
+    }
+    const what = callWhat(request);
+    await ask(conn, "agent-api-call", what, state, rid);
+    // What is asked is what is sent (decision 16): the entry must still be the one the request
+    // was built from, or nothing is sent (M8).
+    if (!sameService(ApiHost.service(service.name), service)) {
+      AgentGate.note(conn, tool, what, "changed");
+      throw new AgentError(
+        "denied",
+        `${service.name}'s entry in apis.toml changed after the user was asked; nothing was sent`,
+        "changed",
+      );
+    }
+    const net = await ApiHost.send(request, { userContextId: agentWorkspace().userContextId });
+    try {
+      const result = callResult(request, net, {
+        fields: args.fields,
+        maxChars,
+        serviceMax: service.maxChars,
+      });
+      AgentGate.note(conn, tool, what, "replied", String(result.status));
+      return result;
+    } catch (e) {
+      AgentGate.note(conn, tool, what, "stopped", stopWhy(net.kind));
+      if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+      throw e;
+    }
+  },
   /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-hello"]} args
@@ -1690,6 +1857,8 @@ export function forgetAgentConnection(conn) {
   actCalls.forget(conn);
   shotCalls.forget(conn);
   consoleCalls.forget(conn);
+  apiCalls.forget(conn);
+  apiFinds.forget(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -1804,7 +1973,8 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  if (!AGENT_COMMANDS.includes(command)) {
+  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
+  if (!AGENT_COMMANDS.includes(command) || (API_COMMANDS.includes(command) && !ApiHost.enabled)) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);
