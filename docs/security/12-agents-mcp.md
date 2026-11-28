@@ -397,7 +397,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag (other spacing or separators,
   full-width letters, attributes; matched after NFKC): the start of every such tag is broken,
-  closed by a `>` or not, in time linear in the text, so no page text can slow the read.
+  closed by a `>` or not, by a scrub that runs in time linear in the text.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
