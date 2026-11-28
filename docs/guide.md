@@ -679,13 +679,13 @@ The welcome screen lists the chapters and their steps, with a tick on each chapt
 earlier run. `enter` starts at the first chapter, a digit `1` to `5` starts at that chapter, and
 `q` or `esc` closes the page without changing anything.
 
-| Chapter               | Steps                                   | What it sets                                               |
-| --------------------- | --------------------------------------- | ---------------------------------------------------------- |
-| 1. Essentials         | Content blocker, Search engine, Colours | installs add-ons; `[search] default`; `[theme] appearance` |
-| 2. Moving in          | Default browser, Bring your data        | the system's default browser; Firefox's import wizard      |
-| 3. The window         | Address bar, Tab line                   | `[ui] toolbar`; `[ui] tabline`                             |
-| 4. Your keys          | Prefix key, Hint letters                | `[keys] prefix`; `[modal] hint_chars`                      |
-| 5. Privacy and agents | Updates, Agents                         | `[updates] check`; `[mcp] enabled`                         |
+| Chapter               | Steps                                                                      | What it sets                                                                   |
+| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1. Essentials         | Content blocker, Password manager, Saved passwords, Search engine, Colours | installs add-ons; `[passwords] save`; `[search] default`; `[theme] appearance` |
+| 2. Moving in          | Default browser, Bring your data                                           | the system's default browser; Firefox's import wizard                          |
+| 3. The window         | Address bar, Tab line                                                      | `[ui] toolbar`; `[ui] tabline`                                                 |
+| 4. Your keys          | Prefix key, Hint letters                                                   | `[keys] prefix`; `[modal] hint_chars`                                          |
+| 5. Privacy and agents | Updates, Agents                                                            | `[updates] check`; `[mcp] enabled`                                             |
 
 The keys of a step are in its footer, with the step's place in its chapter and what this run has
 saved so far:
@@ -715,6 +715,16 @@ What the steps do:
   searches addons.mozilla.org (the request carries only the search terms) and `space` marks.
   `enter` installs the marked add-ons one after another, each with Firefox's own permission
   prompt. Add-ons run in every workspace, the agent workspace too.
+- **Password manager.** The same kind of list for password manager add-ons (Bitwarden, Proton
+  Pass, KeePassXC-Browser), with the same `/` search, `space` and `enter`. KeePassXC-Browser
+  fills only with the KeePassXC application installed and connected; the others work with their
+  own account.
+- **Saved passwords.** Keep saving passwords in Vimma, or turn them off when a password
+  manager keeps them (`[passwords] save = false`). Keeping them with no primary password set
+  opens an offer to set one: `enter` opens Firefox's own primary password dialog over the setup
+  tab, and "Not now" moves on. With a primary password already set, the step says so. Skipping
+  this step, or leaving the setup before it, keeps saving on
+  ([Saved passwords](#saved-passwords)).
 - **Search engine.** The default engine of the address bar, from the installed engines.
 - **Colours.** Your Omarchy theme (offered only where one is found), light, dark, or following
   the system. The setup page takes the colours at once. An `appearance` written here wins over
@@ -5900,7 +5910,10 @@ behind its own password, syncs it to other browsers and devices, and does not de
 profile's `key4.db`. In exchange it needs permission to read and change every site you visit,
 since it draws its fill menu inside the page. If you keep your passwords in such a manager, set
 `save = false` so that Vimma stores none of its own and does not offer to save them twice. If
-you keep them in Vimma, set a primary password, and consider `fill_on_load = false`.
+you keep them in Vimma, set a primary password, and consider `fill_on_load = false`. The
+first-run setup asks both questions in its Essentials chapter (`:setup`, then `1`): its password
+manager step installs one of these add-ons, and its saved passwords step writes `save` and offers
+the primary password dialog ([First-run setup](#first-run-setup)).
 
 ### Safe Browsing
 

@@ -508,8 +508,13 @@ declare const current: (doc: Document) => string;
 declare const writes: (doc: Document) => string;
 /** @param {Document} doc */
 declare const notice: (doc: Document) => HTMLElement;
-/** From the welcome screen to the search engine step, past the content blocker with nothing marked. */
+/**
+ * From the welcome screen to the search engine step: past the content blocker and the password
+ * manager with nothing marked, and past the saved passwords step with `s`, which writes nothing.
+ */
 declare function toEngines(/** @type {Document} */ doc: Document): Promise<void>;
+/** From the welcome screen to the saved passwords step, with nothing marked on the way. */
+declare function toSavedPasswords(/** @type {Document} */ doc: Document): Promise<void>;
 /** @param {Document} doc */
 declare const choiceNote: (doc: Document) => string;
 

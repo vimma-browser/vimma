@@ -17,8 +17,17 @@ const { ThemeHost } = ChromeUtils.importESModule(
 const { SetupHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/setup/SetupHost.sys.mjs",
 );
-const { flowAdvance, flowChapters, flowKey, flowRecord, flowStep, formatUsers, initialFlow } =
-  ChromeUtils.importESModule("chrome://browser/content/vimma/core/setup.mjs");
+const {
+  flowAdvance,
+  flowChapters,
+  flowKey,
+  flowOffer,
+  flowRecord,
+  flowStep,
+  formatUsers,
+  initialFlow,
+  isAddonStep,
+} = ChromeUtils.importESModule("chrome://browser/content/vimma/core/setup.mjs");
 const {
   HINT_LAYOUTS,
   actionOutcome,
@@ -49,8 +58,9 @@ const browser = () => SetupHost.browserFor(window);
  * @property {string} question
  * @property {{ tag: "kbd" | "code" | null, text: string }[]} text
  * @property {{ label: string, keep: boolean, lines: string[], note: string | null,
- *   window: WindowSketch | null, run: boolean, record: boolean }[]} choices  `run`: an action
- *   step's choice that acts at `enter`; `record`: the prefix step's own key (decision 21)
+ *   window: WindowSketch | null, run: boolean, record: boolean, offer?: boolean }[]} choices
+ *   `run`: an action step's choice that acts at `enter`; `record`: the prefix step's own key
+ *   (decision 21); `offer`: saved, it offers a primary password (password-storage behaviour 5)
  * @property {number} selected
  * @property {string[][] | null} prefixKeys  the prefix step's, per choice
  * @property {PrefixRules | null} prefixRules  what a key pressed on the prefix step is judged by
@@ -103,13 +113,13 @@ let guessed = null;
  * @type {string | null}
  */
 let composed = null;
-/** The content blocker's lists. @type {AddonEntry[]} */
-let curated = [];
-/** @type {AddonEntry[]} */
+/** Each add-on step's curated list, by step id. @type {Map<string, AddonEntry[]>} */
+const curated = new Map();
+/** The open add-on step's list: its curated one, or a search's results. @type {AddonEntry[]} */
 let addons = [];
-/** The curated list's one load, shared by every visit to the content blocker. */
-/** @type {Promise<void> | null} */
-let curatedLoad = null;
+/** Each add-on step's curated list loads once, shared by every visit to the step. */
+/** @type {Map<string, Promise<void>>} */
+const curatedLoads = new Map();
 /** @type {string[]} chapters finished before (welcome ticks) */
 let finished = [];
 
@@ -137,7 +147,7 @@ const textNodes = (parts) =>
 const ctx = {
   get count() {
     const step = flowStep(state);
-    if (step?.id === "content_blocker") return addons.length;
+    if (isAddonStep(step?.id)) return addons.length;
     return view?.choices.length ?? 0;
   },
   // The value in force is the host's to say; a step opens on row 0 until its view arrives.
@@ -174,8 +184,13 @@ const titleOf = (id) =>
 const isAction = (/** @type {string} */ id) =>
   state.chapters.flatMap((c) => c.steps).find((s) => s.id === id)?.kind === "action";
 
-/** @param {string} id @param {string} line */
-const savedLine = (id, line) => (isAction(id) ? line : el("code", {}, line));
+/**
+ * A setting step's TOML line as code; what an action did, and the primary password offer's
+ * outcome on the saved passwords step, in words.
+ * @param {string} id @param {string} line
+ */
+const savedLine = (id, line) =>
+  isAction(id) || !line.startsWith("[") ? line : el("code", {}, line);
 
 /** @param {import("../core/setup.mjs").FlowSaved[]} list */
 function savedList(list) {
@@ -232,7 +247,9 @@ function drawFooter() {
   } else {
     add(["j", "k"], "choose");
     const own = ctx.recordRow?.(state.cursor);
-    if (step?.id === "content_blocker") {
+    if (state.offer) {
+      add(["enter"], state.cursor === 0 ? "open the dialog" : "go on");
+    } else if (isAddonStep(step?.id)) {
       add(["space"], "mark");
       add(["/"], "search");
       add(["enter"], "install and go on");
@@ -398,11 +415,36 @@ function drawAddons() {
  * @type {Record<string, (v: StepView) => void>}
  */
 const RENDERERS = {
-  content_blocker() {
-    $("v2-blocker").hidden = false;
-    $("v2-choices").hidden = true;
+  content_blocker: drawAddonStep,
+  password_manager: drawAddonStep,
+  // After keep, with no primary password set: the offer to set one (password-storage
+  // behaviour 5), drawn in the step's list, where its two rows take the cursor.
+  saved_passwords(v) {
+    if (!state.offer) {
+      drawChoices(v);
+      return;
+    }
+    $("v2-question").textContent = "Set a primary password?";
+    $("v2-text").replaceChildren(
+      "No primary password protects the passwords saved in Vimma: any program running as you, " +
+        "or anyone with a copy of your profile folder, can read them. With a primary password " +
+        "they are encrypted with it, and Vimma asks for it once per session, before it uses a " +
+        "saved password. Firefox's own dialog asks for it; this page never sees it.",
+    );
     $("v2-writes-row").hidden = true;
-    drawAddons();
+    $("v2-choices").replaceChildren(
+      ...["Set a primary password now", "Not now"].map((label, i) => {
+        const li = el(
+          "li",
+          { role: "option", "data-index": String(i), "data-offer": "true" },
+          el("span", { class: "mark", "aria-hidden": "true" }, "○"),
+          el("span", { class: "body" }, el("span", { class: "name" }, label)),
+          el("span", { class: "meta" }, ""),
+        );
+        if (i === state.cursor) li.setAttribute("aria-current", "true");
+        return li;
+      }),
+    );
   },
   // Each prefix with the key that lists every key under it (behaviour 25); the own row waits
   // for a key combination (decision 21).
@@ -448,6 +490,14 @@ const RENDERERS = {
       : `${name} fits the keys you pressed on this page; they are not kept.`;
   },
 };
+
+/** An add-on step: its list with marks and the search field, no line it writes. */
+function drawAddonStep() {
+  $("v2-blocker").hidden = false;
+  $("v2-choices").hidden = true;
+  $("v2-writes-row").hidden = true;
+  drawAddons();
+}
 
 /**
  * The prefix step waiting for a key (decision 21): what was pressed, as the line it would write
@@ -584,6 +634,8 @@ let drawn = "";
 
 function draw() {
   root.dataset.screen = state.screen;
+  if (state.offer) root.dataset.offer = "true";
+  else delete root.dataset.offer;
   // VimmaHost leaves every key to the page while it waits for one (decision 21).
   if (state.recording) root.dataset.recording = "true";
   else delete root.dataset.recording;
@@ -620,8 +672,13 @@ async function loadView(select = true) {
   const under = view?.id === step.id ? view.choices[state.cursor]?.label : undefined;
   loading = true;
   delete root.dataset.viewReady;
-  // The content blocker is ready once its add-on list has loaded (or the offline list shows).
-  const addonsLoaded = step.id === "content_blocker" ? loadAddons() : null;
+  // An add-on step is ready once its list has loaded (or the offline list shows). Arriving at
+  // one starts on its own curated list, not the search left on another.
+  if (select && isAddonStep(step.id)) {
+    search.value = "";
+    addons = curated.get(step.id) ?? [];
+  }
+  const addonsLoaded = isAddonStep(step.id) ? loadAddons(step.id) : null;
   const wasInForce = view?.id === step.id ? view.choices[view.selected]?.label : undefined;
   const v = /** @type {StepView | null} */ (
     await SetupHost.stepView(browser(), step.id, { fresh: select })
@@ -642,7 +699,8 @@ async function loadView(select = true) {
     state = flowRecord(state, r.chord, composed ?? prefixRefusal(r.chord, v.prefixRules));
   }
   if (state.recording && (select || v?.blocked)) state = { ...state, recording: null };
-  if (v && step.id !== "content_blocker") {
+  // The primary password offer keeps its own two rows while the file is read again.
+  if (v && !isAddonStep(step.id) && !state.offer) {
     const kept = select ? -1 : v.choices.findIndex((c) => c.label === under);
     if (select) guessed = guessFor(v);
     const at = guessed === null ? -1 : (v.layouts?.indexOf(guessed) ?? -1);
@@ -656,23 +714,34 @@ async function loadView(select = true) {
   root.dataset.viewReady = "true";
 }
 
-/** @returns {Promise<void>} once the curated list (or the offline one) is drawn */
-function loadAddons() {
-  curatedLoad ??= (async () => {
-    const r = await SetupHost.curated();
-    curated = r.addons;
-    $("v2-offline").hidden = !r.offline;
-    if (!search.value) addons = curated;
-    draw();
-  })();
-  return curatedLoad;
+/**
+ * @param {string} id  the add-on step
+ * @returns {Promise<void>} once its curated list (or the offline one) is drawn
+ */
+function loadAddons(id) {
+  let load = curatedLoads.get(id);
+  if (!load) {
+    load = (async () => {
+      const r = await SetupHost.curated(id);
+      curated.set(id, r.addons);
+      if (flowStep(state)?.id !== id) return;
+      $("v2-offline").hidden = !r.offline;
+      if (!search.value) addons = r.addons;
+      draw();
+    })();
+    curatedLoads.set(id, load);
+  }
+  return load;
 }
+
+/** The open add-on step's curated list. */
+const curatedNow = () => curated.get(flowStep(state)?.id ?? "") ?? [];
 
 async function runSearch() {
   const terms = search.value.trim();
   search.blur();
   if (!terms) {
-    addons = curated;
+    addons = curatedNow();
     state = { ...state, cursor: 0 };
     draw();
     return;
@@ -681,13 +750,13 @@ async function runSearch() {
   const r = await SetupHost.search(terms);
   delete root.dataset.searching;
   $("v2-offline").hidden = !r.offline;
-  addons = r.offline ? curated : r.addons;
+  addons = r.offline ? curatedNow() : r.addons;
   state = { ...state, cursor: 0 };
   draw();
 }
 
 /**
- * The content blocker's `enter` (behaviour 19): each marked add-on in turn, through Firefox's
+ * An add-on step's `enter` (behaviour 19): each marked add-on in turn, through Firefox's
  * permission prompt, each result shown before the next step opens.
  * @param {AddonEntry[]} list
  */
@@ -734,7 +803,12 @@ async function settle(r) {
     await runSearch();
     return;
   }
-  if (effect?.type === "save" || effect?.type === "install" || effect?.type === "action") {
+  if (
+    effect?.type === "save" ||
+    effect?.type === "install" ||
+    effect?.type === "action" ||
+    effect?.type === "primary-password"
+  ) {
     busy = true;
     root.dataset.busy = "true";
     try {
@@ -791,10 +865,37 @@ async function runAction(effect) {
   await settle(flowAdvance(state, ctx, o.saved));
 }
 
-/** @param {Extract<FlowEffect, { type: "save" } | { type: "install" } | { type: "action" }>} effect */
+/**
+ * `enter` on the offer's first row (password-storage behaviour 5): Firefox's primary password
+ * dialog over this tab; the next step opens when it closes, with what came of it.
+ */
+async function runPrimaryPassword() {
+  const step = flowStep(state);
+  if (!step) return;
+  const r = await SetupHost.openPrimaryPassword(browser());
+  const said =
+    r === "set"
+      ? "primary password set"
+      : r === "not-set"
+        ? "no primary password set"
+        : "the primary password dialog cannot open here";
+  last = { title: step.title, lines: [said], action: true };
+  // Listed after the line keep wrote, if it wrote one: flowAdvance replaces a step's lines.
+  const before = state.saved.find((x) => x.step === step.id)?.lines ?? [];
+  await settle(flowAdvance(state, ctx, r === "set" ? [...before, said] : []));
+}
+
+/**
+ * @param {Extract<FlowEffect, { type: "save" } | { type: "install" } | { type: "action" }
+ *   | { type: "primary-password" }>} effect
+ */
 async function runEnter(effect) {
   const step = flowStep(state);
   if (!step) return;
+  if (effect.type === "primary-password") {
+    await runPrimaryPassword();
+    return;
+  }
   if (effect.type === "action") {
     await runAction(effect);
     return;
@@ -845,6 +946,15 @@ async function runEnter(effect) {
   }
   delete root.dataset.failed;
   last = { title: step.title, lines: r.written, ...("turnedOn" in r ? { on: true } : {}) };
+  if (view?.choices[effect.index]?.offer) {
+    // Kept with no primary password set: the step offers one before the next opens. What was
+    // written is listed now, as a save that moved on would list it.
+    const saved = flowAdvance(state, ctx, r.written).state.saved;
+    state = flowOffer({ ...state, saved });
+    root.dataset.offer = "true";
+    draw();
+    return;
+  }
   await settle(flowAdvance(state, ctx, r.written));
 }
 

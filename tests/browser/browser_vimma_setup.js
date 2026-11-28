@@ -129,11 +129,18 @@ function atStep(doc, id) {
 const current = (doc) =>
   found(doc.querySelector("#v2-choices li[aria-current] .name")).textContent ?? "";
 
-/** From the welcome screen to the search engine step, past the content blocker with nothing marked. */
+/**
+ * From the welcome screen to the search engine step: past the content blocker and the password
+ * manager with nothing marked, and past the saved passwords step with `s`.
+ */
 async function toEngines(/** @type {Document} */ doc) {
   await press(doc, "KEY_Enter");
   await atStep(doc, "content_blocker");
   await press(doc, "KEY_Enter");
+  await atStep(doc, "password_manager");
+  await press(doc, "KEY_Enter");
+  await atStep(doc, "saved_passwords");
+  await press(doc, "s");
   await atStep(doc, "search_engine");
 }
 

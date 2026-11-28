@@ -17,9 +17,11 @@ import { MCP_CHANGED_TOPIC, McpHost } from "../host/mcp-ops.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { parseConfig, setConfigKeysText } from "../core/config.mjs";
 import {
+  ADDON_STEPS,
   AMO_API,
   AMO_TIMEOUT_MS,
   BUILT_STEPS,
+  CURATED,
   amoCuratedUrl,
   amoEntries,
   amoSearchUrl,
@@ -50,10 +52,12 @@ import {
 /** @import { McpConsentTicket } from "../host/mcp-ops.mjs" */
 
 const lazy =
-  /** @type {Lazy<"AddonManager" | "clearTimeout" | "PrivateBrowsingUtils" | "SearchService" | "setTimeout">} */ ({});
+  /** @type {Lazy<"AddonManager" | "clearTimeout" | "LoginHelper" | "OSKeyStore" | "PrivateBrowsingUtils" | "SearchService" | "setTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+  OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   // Firefox 158 has no Services.search; SearchHost.sys.mjs imports the module the same way.
@@ -74,6 +78,8 @@ const APPEARANCE_PREF = "vimma.theme.appearance";
 // Settings hides Make Default while this pref is locked (main.js, isNotDefaultPane).
 const DEFAULT_BUTTON_PREF = "pref.general.disable_button.default_browser";
 const WIZARD_URL = "chrome://browser/content/migration/migration-dialog-window.html";
+/** Firefox's own primary password dialog, as Settings opens it (passwords-autofill.mjs). */
+const PRIMARY_PASSWORD_URL = "chrome://mozapps/content/preferences/changemp.xhtml";
 
 /** An nsIAboutModule that is its own nsIFactory, as about:vimma's (AboutVimma.sys.mjs). */
 const aboutModule = {
@@ -154,6 +160,28 @@ const shell = () =>
  */
 const wizards = new WeakMap();
 
+/**
+ * The primary password dialog open over a setup page's browser, until it closes.
+ * @type {WeakMap<MozBrowser, Promise<PrimaryPasswordResult>>}
+ */
+const primaryDialogs = new WeakMap();
+
+/**
+ * What the saved passwords step's offer came to: a primary password is set now, the dialog
+ * closed without one, or it cannot open here.
+ * @typedef {"set" | "not-set" | "unavailable"} PrimaryPasswordResult
+ */
+
+/**
+ * Whether the saved passwords step may offer a primary password: none is set and policy allows
+ * creating one, as Settings checks (passwords-autofill.mjs, _initMasterPasswordUI).
+ */
+function offersPrimaryPassword() {
+  return (
+    !lazy.LoginHelper.isPrimaryPasswordSet() && Services.policies.isAllowed("createMasterPassword")
+  );
+}
+
 /** @param {unknown} e */
 const notFound = (e) => /** @type {Thrown} */ (e)?.name === "NotFoundError";
 
@@ -217,6 +245,32 @@ function whyNoDefault() {
   if (!Services.policies.isAllowed("setDefaultBrowser")) return "policy";
   if (Services.prefs.prefIsLocked(DEFAULT_BUTTON_PREF)) return "locked";
   return null;
+}
+
+/** The window of a prompt that has no dialog box to open in (Prompter.sys.mjs, COMMON_DIALOG). */
+const PROMPT_WINDOW_URL = "chrome://global/content/commonDialog.xhtml";
+
+/**
+ * Resolves once the dialogs over `browser`'s tab, and the prompt windows, are answered: one
+ * that opens within `appear` ms, then every one open, or the tab closed. changemp.xhtml tells of
+ * a new password in an alert that opens as the dialog closes, and in a window of its own: the
+ * dialog's frame has no dialog box to hold it (Prompter.sys.mjs, ModalPrompter's modalType
+ * falls back to MODAL_TYPE_WINDOW). Polled, since that window gives the setup no event to wait
+ * on.
+ * @param {BrowserWindow} win @param {MozBrowser} browser @param {number} [appear]
+ */
+async function dialogsAnswered(win, browser, appear = 2000) {
+  const box = win.gBrowser.getTabDialogBox(browser);
+  const prompts = () =>
+    [...Services.wm.getEnumerator(null)].some((w) => w.document?.documentURI === PROMPT_WINDOW_URL);
+  const open = () =>
+    prompts() ||
+    box.getTabDialogManager().dialogs.length > 0 ||
+    box.getContentDialogManager().dialogs.length > 0;
+  const step = 100;
+  const wait = () => new Promise((resolve) => lazy.setTimeout(resolve, step));
+  for (let t = 0; t < appear && !open(); t += step) await wait();
+  while (open() && win.gBrowser?.getTabForBrowser(browser)) await wait();
 }
 
 /**
@@ -313,13 +367,21 @@ export const SetupHost = {
     return true;
   },
 
-  /** The curated list (decision 13): AMO's current files, or the offline list. */
-  async curated() {
+  /**
+   * An add-on step's curated list (decision 13): AMO's current files, or the offline list.
+   * @param {string} [step]  the content blocker or the password manager (password-storage
+   *   decision 10)
+   */
+  async curated(step = "content_blocker") {
+    const list = Object.hasOwn(ADDON_STEPS, step) ? (ADDON_STEPS[step] ?? CURATED) : CURATED;
     const installed = await installedIds();
-    const results = await amoResults(amoCuratedUrl(amoBase()));
-    if (!results) return { addons: curatedOffline(installed), offline: true };
-    const addons = amoEntries(results, { curated: true, installed });
-    return { addons: remember(addons.length ? addons : curatedOffline(installed)), offline: false };
+    const results = await amoResults(amoCuratedUrl(amoBase(), list));
+    if (!results) return { addons: curatedOffline(installed, list), offline: true };
+    const addons = amoEntries(results, { curated: true, installed, list });
+    return {
+      addons: remember(addons.length ? addons : curatedOffline(installed, list)),
+      offline: false,
+    };
   },
 
   /**
@@ -453,6 +515,10 @@ export const SetupHost = {
     if (step.id === "agents" && fresh) tickets.set(browser, McpHost.consentTicket());
     const ticket = step.id === "agents" ? tickets.get(browser) : undefined;
     sentTo(browser).set(id, { serial, choices, ...(ticket ? { ticket } : {}) });
+    // The saved passwords step (password-storage behaviour 5): keep offers a primary password
+    // when none is set; with one set, the step says so and offers nothing more.
+    const passwords = step.id === "saved_passwords";
+    const offer = passwords && offersPrimaryPassword();
     /** @type {string | null} */
     let blocked = null;
     if (step.kind === "setting") {
@@ -487,10 +553,14 @@ export const SetupHost = {
         window: windowSketch(step, c, inForce),
         run: false,
         record: !!c.record,
+        offer: offer && c.edits.some((e) => e.key === "save" && e.value === true),
       })),
       selected,
       blocked,
-      status: "",
+      status:
+        passwords && lazy.LoginHelper.isPrimaryPasswordSet()
+          ? "A primary password protects the passwords saved in Vimma: Vimma asks for it before it uses one."
+          : "",
       serial,
     };
   },
@@ -734,6 +804,66 @@ export const SetupHost = {
       });
       wizards.set(browser, closed);
       return closed;
+    }
+    return Promise.resolve("unavailable");
+  },
+
+  /**
+   * The saved passwords step's offer (password-storage behaviour 5, decision 6): Firefox's own
+   * primary password dialog as a dialog over the setup page's tab, as the import wizard opens,
+   * so that the password is typed into Firefox's dialog and the page never sees it. Where
+   * Firefox asks for the system's login before a primary password is set (Windows, macOS:
+   * LoginHelper.getOSAuthEnabled), so does this. Only over a browser showing the setup page,
+   * outside a private window, with no primary password set and policy allowing one. A second
+   * request while the dialog is open waits for the same dialog.
+   * @param {MozBrowser | null} browser  the setup page's browser
+   * @returns {Promise<PrimaryPasswordResult>}
+   */
+  openPrimaryPassword(browser) {
+    const open = browser && primaryDialogs.get(browser);
+    if (open) return open;
+    if (!browser || browser.currentURI?.spec !== SETUP_URL || isPrivate(browser)) {
+      return Promise.resolve("unavailable");
+    }
+    if (!offersPrimaryPassword()) return Promise.resolve("unavailable");
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const gBrowser = win.gBrowser;
+      if (!gBrowser?.getTabForBrowser(browser)) continue;
+      const shown = (async () => {
+        if (lazy.LoginHelper.getOSAuthEnabled()) {
+          const login = await lazy.OSKeyStore.ensureLoggedIn(
+            "set a primary password for Vimma's saved passwords",
+            "Vimma",
+            win,
+            false,
+          );
+          if (!login.authenticated) return "not-set";
+        }
+        const { closedPromise } = gBrowser.getTabDialogBox(browser).open(PRIMARY_PASSWORD_URL, {
+          features: "resizable=no",
+          modalType: Ci.nsIPrompt.MODAL_TYPE_CONTENT,
+        });
+        await closedPromise;
+        // As Settings' closingCallback: about:logins and the login prompts follow the change.
+        Services.obs.notifyObservers(null, "passwordmgr-primary-pw-changed");
+        const set = lazy.LoginHelper.isPrimaryPasswordSet();
+        // A new password is announced in an alert of the dialog's own (changemp.js,
+        // setPassword), which opens as the dialog closes: the page takes the focus back once
+        // that is answered, not from under it.
+        if (set) await dialogsAnswered(win, browser);
+        return set ? "set" : "not-set";
+      })()
+        .catch((e) => {
+          console.error("vimma: setup cannot open the primary password dialog", e);
+          return "unavailable";
+        })
+        .then((r) => {
+          primaryDialogs.delete(browser);
+          refocus(browser);
+          return /** @type {PrimaryPasswordResult} */ (r);
+        });
+      primaryDialogs.set(browser, shown);
+      return shown;
     }
     return Promise.resolve("unavailable");
   },

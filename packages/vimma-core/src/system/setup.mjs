@@ -40,13 +40,57 @@ export const CURATED = Object.freeze([
 ]);
 
 /**
+ * The curated password managers (docs/specs/password-storage.md decision 10), pinned by GUID and
+ * slug as the content blockers are: two with an account of their own and one local vault.
+ */
+export const PASSWORD_MANAGERS = Object.freeze([
+  {
+    slug: "bitwarden-password-manager",
+    guid: "{446900e4-71c2-419f-a6a7-df9c091e268b}",
+    name: "Bitwarden",
+    author: "Bitwarden Inc.",
+    summary: "Fills logins from your Bitwarden vault, synced across devices.",
+  },
+  {
+    slug: "proton-pass",
+    guid: "78272b6fa58f4a1abaac99321d503a20@proton.me",
+    name: "Proton Pass",
+    author: "Proton AG",
+    summary: "Fills logins from your Proton Pass vault, synced across devices.",
+  },
+  {
+    slug: "keepassxc-browser",
+    guid: "keepassxc-browser@keepassxc.org",
+    name: "KeePassXC-Browser",
+    author: "KeePassXC Team",
+    summary: "Fills logins from the KeePassXC application on this computer; no account.",
+  },
+]);
+
+/** @typedef {typeof CURATED[number]} CuratedAddon */
+
+/**
+ * The steps that offer add-ons, each with its curated list: the same list, search, marks and
+ * install path for both (password-storage decision 6).
+ * @type {Readonly<Record<string, readonly CuratedAddon[]>>}
+ */
+export const ADDON_STEPS = Object.freeze({
+  content_blocker: CURATED,
+  password_manager: PASSWORD_MANAGERS,
+});
+
+/** @param {string | undefined} id @returns {boolean} a step that offers add-ons */
+export const isAddonStep = (id) => id !== undefined && Object.hasOwn(ADDON_STEPS, id);
+
+/**
  * The curated list before AMO answers, or offline (behaviour 7): shown, but with no file to
  * install, so it cannot be marked.
  * @param {Set<string>} [installed]
+ * @param {readonly CuratedAddon[]} [list]  the step's curated list
  * @returns {AddonEntry[]}
  */
-export function curatedOffline(installed = new Set()) {
-  return CURATED.map((c) => ({
+export function curatedOffline(installed = new Set(), list = CURATED) {
+  return list.map((c) => ({
     ...c,
     users: 0,
     url: "",
@@ -67,9 +111,12 @@ export function amoSearchUrl(terms, base = AMO_API) {
   return `${base}search/?${q}`;
 }
 
-/** The curated entries in one request: AMO's search takes a comma-separated `guid` list. */
-export function amoCuratedUrl(base = AMO_API) {
-  const q = new URLSearchParams({ guid: CURATED.map((c) => c.guid).join(","), app: "firefox" });
+/**
+ * The curated entries in one request: AMO's search takes a comma-separated `guid` list.
+ * @param {string} [base] @param {readonly CuratedAddon[]} [list]
+ */
+export function amoCuratedUrl(base = AMO_API, list = CURATED) {
+  const q = new URLSearchParams({ guid: list.map((c) => c.guid).join(","), app: "firefox" });
   return `${base}search/?${q}`;
 }
 
@@ -120,12 +167,15 @@ function amoFile(/** @type {unknown} */ url) {
 /**
  * AMO results the setup may offer (decision 4, Security "Only AMO, only signed"): an extension,
  * its file https on addons.mozilla.org with a sha256 hash. With `curated`, only the pinned
- * slug and GUID pairs pass.
+ * slug and GUID pairs of `list` pass.
  * @param {unknown[]} results  `results` of an AMO search answer
- * @param {{ curated?: boolean, installed?: Set<string> }} [options]
+ * @param {{ curated?: boolean, installed?: Set<string>, list?: readonly CuratedAddon[] }} [options]
  * @returns {AddonEntry[]}
  */
-export function amoEntries(results, { curated = false, installed = new Set() } = {}) {
+export function amoEntries(
+  results,
+  { curated = false, installed = new Set(), list = CURATED } = {},
+) {
   /** @type {AddonEntry[]} */
   const out = [];
   for (const r of Array.isArray(results) ? results : []) {
@@ -138,7 +188,7 @@ export function amoEntries(results, { curated = false, installed = new Set() } =
     const hash = file?.hash;
     if (typeof url !== "string" || !amoFile(url)) continue;
     if (typeof hash !== "string" || !/^sha256:[0-9a-f]+$/i.test(hash)) continue;
-    if (curated && !CURATED.some((c) => c.slug === slug && c.guid === guid)) continue;
+    if (curated && !list.some((c) => c.slug === slug && c.guid === guid)) continue;
     const first = Array.isArray(r.authors) ? r.authors[0] : undefined;
     const users = r.average_daily_users;
     out.push({
@@ -153,11 +203,11 @@ export function amoEntries(results, { curated = false, installed = new Set() } =
       installed: installed.has(guid),
     });
   }
-  if (curated) out.sort((a, b) => curatedIndex(a.guid) - curatedIndex(b.guid));
+  /** @param {string} guid */
+  const at = (guid) => list.findIndex((c) => c.guid === guid);
+  if (curated) out.sort((a, b) => at(a.guid) - at(b.guid));
   return out;
 }
-
-const curatedIndex = (/** @type {string} */ guid) => CURATED.findIndex((c) => c.guid === guid);
 
 /** "1.2M users" style, for the list. */
 export function formatUsers(/** @type {number} */ n) {
@@ -180,6 +230,8 @@ function scaledUsers(/** @type {number} */ x) {
  */
 export const BUILT_STEPS = Object.freeze([
   "content_blocker",
+  "password_manager",
+  "saved_passwords",
   "search_engine",
   "colours",
   "default_browser",
@@ -224,6 +276,8 @@ export function flowChapters(built = BUILT_STEPS) {
  * @property {boolean} blocked  setting steps can only skip (a parse error, a private window)
  * @property {boolean} done     the stop screen is the last one
  * @property {FlowRecording | null} recording  the prefix step waits for a key (decision 21)
+ * @property {boolean} offer  the saved passwords step offers a primary password, after keep
+ *   (password-storage behaviour 5): two rows, set one now or not now
  */
 
 /**
@@ -254,6 +308,7 @@ export function flowChapters(built = BUILT_STEPS) {
  *   | { type: "save", step: string, index: number, chord?: string }
  *   | { type: "action", step: string, index: number }
  *   | { type: "install", addons: AddonEntry[] }
+ *   | { type: "primary-password" }
  *   | { type: "chapter-done", chapter: string }} FlowEffect
  */
 
@@ -274,6 +329,7 @@ export function initialFlow({ chapters, blocked = false }) {
     blocked,
     done: false,
     recording: null,
+    offer: false,
   };
 }
 
@@ -296,6 +352,9 @@ function openStep(s, chapter, step, ctx) {
       searching: false,
       done: false,
       recording: null,
+      offer: false,
+      // Marks belong to the add-on step they were made on: `enter` on another installs none.
+      marked: new Map(),
     },
     effect: null,
   };
@@ -318,6 +377,8 @@ function openStop(s, chapter) {
       searching: false,
       done: chapter === s.chapters.length - 1,
       recording: null,
+      offer: false,
+      marked: new Map(),
     },
     effect: { type: "chapter-done", chapter: id },
   };
@@ -343,18 +404,33 @@ export function flowAdvance(s, ctx, lines = []) {
   const chapter = s.chapters[s.chapter];
   // Add-ons stay installed (an install cannot be undone here): a second pass adds to the
   // list, each add-on once, rather than replacing it.
-  const before = step.id === "content_blocker" ? (savedFor(s, step.id)?.lines ?? []) : [];
+  const before = isAddonStep(step.id) ? (savedFor(s, step.id)?.lines ?? []) : [];
   const saved = lines.length
     ? [
         ...s.saved.filter((x) => x.step !== step.id),
         { chapter: chapter?.id ?? "", step: step.id, lines: [...new Set([...before, ...lines])] },
       ]
     : s.saved;
-  const next = { ...s, saved, marked: step.id === "content_blocker" ? new Map() : s.marked };
+  const next = { ...s, saved, marked: new Map(), offer: false };
   if (chapter && s.step + 1 < chapter.steps.length)
     return openStep(next, s.chapter, s.step + 1, ctx);
   return openStop(next, s.chapter);
 }
+
+/**
+ * The saved passwords step's primary password offer, after keep was saved with no primary
+ * password set (password-storage behaviour 5): its two rows, "set one now" first. The same
+ * state on any other step.
+ * @param {FlowState} s
+ * @returns {FlowState}
+ */
+export function flowOffer(s) {
+  if (flowStep(s)?.id !== "saved_passwords") return s;
+  return { ...s, offer: true, cursor: 0 };
+}
+
+/** The offer's rows: set a primary password, not now. */
+const OFFER_ROWS = 2;
 
 /**
  * A key combination pressed while the prefix step waits for one (decision 21): shown with why
@@ -412,11 +488,12 @@ export function flowKey(s, key, ctx) {
   }
   const step = flowStep(s);
   if (!step) return stay;
+  const count = s.offer ? OFFER_ROWS : ctx.count;
   const move = (/** @type {number} */ d) =>
-    ctx.count === 0
+    count === 0
       ? stay
       : {
-          state: { ...s, cursor: Math.max(0, Math.min(ctx.count - 1, s.cursor + d)) },
+          state: { ...s, cursor: Math.max(0, Math.min(count - 1, s.cursor + d)) },
           effect: null,
         };
   switch (key) {
@@ -429,11 +506,23 @@ export function flowKey(s, key, ctx) {
     case "s":
       return flowAdvance(s, ctx);
     case "h":
+      // Back from the offer to the step's own choices, the value in force selected.
+      if (s.offer)
+        return {
+          state: { ...s, offer: false, cursor: ctx.selected(s.chapter, s.step) },
+          effect: null,
+        };
       if (s.step > 0) return openStep(s, s.chapter, s.step - 1, ctx);
       if (s.chapter > 0) return openStop(s, s.chapter - 1);
       return { state: { ...s, screen: "welcome", searching: false }, effect: null };
   }
-  if (step.id === "content_blocker") {
+  if (s.offer) {
+    if (key !== "enter") return stay;
+    return s.cursor === 0
+      ? { state: s, effect: { type: "primary-password" } }
+      : flowAdvance(s, ctx);
+  }
+  if (isAddonStep(step.id)) {
     if (key === "/") return { state: { ...s, searching: true }, effect: { type: "search" } };
     if (key === "space") {
       const a = ctx.addons[s.cursor];

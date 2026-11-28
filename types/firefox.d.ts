@@ -656,6 +656,17 @@ interface LazyModules {
   OSKeyStore: {
     encrypt(plainText: string): Promise<string>;
     decrypt(cipherText: string, trigger?: string | boolean, reauth?: boolean): Promise<string>;
+    ensureLoggedIn(
+      reauth: string | false,
+      dialogCaption?: string,
+      parentWindow?: Window | null,
+      generateKeyIfNotAvailable?: boolean,
+    ): Promise<{ authenticated: boolean }>;
+  };
+  // engine/toolkit/components/passwordmgr/LoginHelper.sys.mjs
+  LoginHelper: {
+    isPrimaryPasswordSet(): boolean;
+    getOSAuthEnabled(): boolean;
   };
   // engine/toolkit/modules/FileUtils.sys.mjs (an nsIFile constructor)
   FileUtils: { File: new (path: string) => nsIFile };
@@ -1664,6 +1675,9 @@ interface TabDialogBox {
     options?: { features?: string; modalType?: number },
     ...args: unknown[]
   ): { closedPromise: Promise<void>; dialog: unknown };
+  // The tab-modal and the content-modal dialogs open over the tab (browser.js, TabDialogBox).
+  getTabDialogManager(): { readonly dialogs: readonly unknown[] };
+  getContentDialogManager(): { readonly dialogs: readonly unknown[] };
 }
 // engine/browser/components/tabbrowser/Tabbrowser.sys.mjs (removeTab's options): the
 // TabMetrics context of a user's close.
