@@ -434,12 +434,13 @@ function stopIfIdle() {
 }
 
 /**
- * A XUL <tree> (the bookmarks sidebar's) keeps two parts in its shadow root, where no document
- * sheet reaches, so one sheet adopted into each tree's shadow root gives them the tokens (custom
- * properties inherit into it), following them on a theme change:
+ * A XUL <tree> (the bookmarks sidebar's, the certificate manager's) keeps two parts in its shadow
+ * root, where no document sheet reaches, so one sheet adopted into each tree's shadow root gives
+ * them the tokens (custom properties inherit into it), following them on a theme change:
  * - its vertical <scrollbar>, which the UA sheet resets to initial values (scrollbars.css,
  *   `all: initial`, for its style cache): it inherits neither scrollbar-color nor color-scheme,
- *   so it shows a white track on any theme. It gets the side panel's colours (side-panel.css).
+ *   so it shows the system's scrollbar on any theme. It gets the side panel's colours
+ *   (side-panel.css), which are also a dialog's (firefox-pages.css).
  * - its rename-in-place field (`.tree-input`, tree.css), which the UA fills with Field and
  *   FieldText (a grey #2b2a33, or white) and whose selected text is Highlight. It takes the
  *   sidebar search box's colours (firefox-sidebar-page.css) and a selected row's (side-panel.css).
@@ -548,7 +549,7 @@ function colourDialogButtons(doc) {
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
 }
 
-/** @param {Document} doc  a sidebar document, once parsed */
+/** @param {Document} doc  a sidebar document or one of Firefox's pages, once parsed */
 function colourTrees(doc) {
   const win = doc.defaultView;
   if (!win) return;
@@ -630,10 +631,11 @@ function isFirefoxPage(doc) {
 }
 
 /**
- * One of Firefox's pages or dialogs, with firefox-pages.css; a prompt in a window of its own
- * gets its buttons coloured once it is parsed. The root carries vimma-startpage while Vimma's
- * start page replaces Firefox Home, so Settings hides Firefox Home's content group (spec
- * firefox-surfaces-trim, decision 6): CSS cannot read a pref. Settings and the dialogs, the
+ * One of Firefox's pages or dialogs, with firefox-pages.css. Once it is parsed, its trees (the
+ * certificate manager's) get their scrollbars coloured, and so does a prompt in a window of its
+ * own its buttons. The root carries vimma-startpage while Vimma's start page replaces Firefox
+ * Home, so Settings hides Firefox Home's content group (spec firefox-surfaces-trim, decision 6):
+ * CSS cannot read a pref. Settings and the dialogs, the
  * documents that take the theme's font (decision 8), also get firefox-settings-controls.css as an
  * agent sheet, for the controls in shadow roots that firefox-pages.css does not reach; not the
  * other pages, whose text keeps Firefox's font.
@@ -657,6 +659,7 @@ function attachFirefoxPage(doc) {
     }
     colourDialogButtons(parsed);
     colourWizards(parsed);
+    colourTrees(parsed);
   });
 }
 

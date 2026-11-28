@@ -1660,7 +1660,7 @@ an open sidebar recolours with the rest of the window. So do Firefox's other sur
 bar, the menu bar (`F10`) and every menu, the dialogs a page opens (`alert`, `confirm`,
 `prompt`), the print settings and the space around the print preview's paper, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
 around its pages, and Firefox's own pages: Settings and its dialogs (the import wizard and its
-list of browsers included), Add-ons,
+list of browsers, and the certificate manager's lists' scrollbars, included), Add-ons,
 Downloads (`about:downloads`), Troubleshooting (`about:support`), `about:config`,
 `about:profiles`, `about:processes` and Tab Overview (`about:firefoxview`), its cards and its
 navigation included. Their accent (the selected category, checkboxes, main
