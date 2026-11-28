@@ -16,3 +16,27 @@ button#picker-item,
 input[type="checkbox"] {
   font-family: var(--vimma-font, monospace);
 }
+
+/* A moz-select whose options have icons (the applications list's actions) opens a panel-list,
+ * whose own sheet sets `font: menu` on its :host (panel-list.css): an author rule, which an agent
+ * sheet's normal declaration never outranks, so this one is !important. Its items inherit it
+ * (panel-item.css). Only the family, as above; the documents that load this sheet are the only
+ * ones it reaches, so Add-ons' panel-lists and Vimma's own UI keep their fonts. */
+panel-list {
+  font-family: var(--vimma-font, monospace) !important;
+}
+
+/* Privacy & Security's status card shows a shield (security-privacy-card's .status-image), which
+ * jar.mn overrides with Vimma's copy drawn in context-fill and context-stroke: the shield the
+ * theme's accent and its glyph the card's surface, where Firefox painted purple gradients. Under
+ * high contrast, the system's text and canvas colours. */
+img.status-image:is([src$="/shield-alert.svg"], [src$="/shield-check.svg"]) {
+  -moz-context-properties: fill, stroke;
+  fill: var(--vimma-accent);
+  stroke: var(--vimma-bg-dark);
+
+  @media (prefers-contrast) or (forced-colors) {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+}

@@ -6,7 +6,9 @@
 // Settings draws in shadow roots that its document sheets do not reach take the theme's font too:
 // a visual picker's item (Website appearance's Automatic, Light and Dark), whose labels sit inside
 // its <button>, and a checkbox's input without a font of its own (the backup dialog's), which the
-// UA gives the system's field font.
+// UA gives the system's field font, and an open drop-down list (a panel-list), which sets the
+// system's menu font on itself; Add-ons' panel-lists keep Firefox's font.
+// Decision 9 (Since changed, #1617): Privacy & Security's status shield is --vimma-accent.
 
 "use strict";
 
@@ -104,4 +106,97 @@ add_task(async function settings_controls_have_the_theme_font() {
       );
     },
   );
+});
+
+add_task(async function settings_drop_down_lists_have_the_theme_font() {
+  // A moz-select whose options have icons (the applications list's actions) opens a panel-list
+  // in its shadow root, which sets `font: menu` on its :host, an author rule no agent sheet
+  // outranks without !important. Its items inherit the list's font (panel-item.css).
+  await openSettingsPane("downloads", "#applicationsHandlersView", async (doc) => {
+    const win = /** @type {Window} */ (doc.defaultView);
+    await TestUtils.waitForCondition(
+      () => win.getComputedStyle(doc.documentElement).fontFamily.includes(FONT),
+      "Settings' text takes config.toml's font",
+    );
+    const font = win.getComputedStyle(doc.documentElement).fontFamily;
+    await TestUtils.waitForCondition(
+      () => inner(deep(doc, "moz-select.actionsMenu"), "panel-list"),
+      "an application's actions menu renders its drop-down list",
+    );
+    const list = inner(deep(doc, "moz-select.actionsMenu"), "panel-list");
+    Assert.equal(win.getComputedStyle(list).fontFamily, font, "the drop-down list has the font");
+    const item = /** @type {Element} */ (list.querySelector("panel-item"));
+    Assert.ok(item, "the drop-down list has its items");
+    Assert.equal(
+      win.getComputedStyle(inner(item, "button")).fontFamily,
+      font,
+      "a drop-down list's item has the theme's font",
+    );
+  });
+});
+
+add_task(async function other_pages_drop_down_lists_keep_firefox_font() {
+  // The rule is in the sheet only Settings and its dialogs load: Add-ons, another of Firefox's
+  // themed pages, keeps Firefox's font on its panel-lists, as on its text.
+  await BrowserTestUtils.withNewTab("about:addons", async (browser) => {
+    const doc = /** @type {Document} */ (browser.contentDocument);
+    const win = /** @type {Window} */ (doc.defaultView);
+    const list = /** @type {Element} */ (
+      await TestUtils.waitForCondition(() => deep(doc, "panel-list"), "Add-ons has a panel-list")
+    );
+    Assert.ok(
+      !win.getComputedStyle(list).fontFamily.includes(FONT),
+      `Add-ons' panel-list keeps Firefox's font: ${win.getComputedStyle(list).fontFamily}`,
+    );
+  });
+});
+
+/**
+ * The colour painted at (x, y) of Settings' document, from a snapshot of it.
+ * @param {MozBrowser} browser
+ * @param {number} x
+ * @param {number} y
+ */
+async function pixel(browser, x, y) {
+  const global = /** @type {WindowGlobalParent} */ (browser.browsingContext?.currentWindowGlobal);
+  const bitmap = await global.drawSnapshot(new DOMRect(x, y, 1, 1), 1, "rgb(255, 0, 255)");
+  const canvas = /** @type {HTMLCanvasElement} */ (
+    document.createElementNS("http://www.w3.org/1999/xhtml", "canvas")
+  );
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  ctx.drawImage(bitmap, 0, 0);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+add_task(async function privacy_status_shield_is_the_theme_accent() {
+  // The Privacy & Security status card shows Firefox's shield illustration (shield-alert.svg
+  // or shield-check.svg, an <img> in security-privacy-card's shadow root), painted in Firefox's
+  // purple gradients on every theme.
+  await BrowserTestUtils.withNewTab("about:preferences#privacy", async (browser) => {
+    const doc = /** @type {Document} */ (browser.contentDocument);
+    const image = /** @type {HTMLImageElement} */ (
+      await TestUtils.waitForCondition(
+        () => inner(deep(doc, "security-privacy-card"), "img.status-image"),
+        "the status card shows its shield",
+      )
+    );
+    await TestUtils.waitForCondition(
+      () => image.complete && image.naturalWidth > 0,
+      "the shield is loaded",
+    );
+    image.scrollIntoView({ block: "center" });
+    await TestUtils.waitForTick();
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--vimma-accent");
+    const n = parseInt(accent.trim().slice(1), 16);
+    const box = image.getBoundingClientRect();
+    // The shield's outer rim at the top centre (the 100 by 106 illustration's (50, 7)).
+    Assert.equal(
+      await pixel(browser, box.left + box.width / 2, box.top + (box.height * 7) / 106),
+      `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`,
+      `${image.src}: the shield is --vimma-accent`,
+    );
+  });
 });

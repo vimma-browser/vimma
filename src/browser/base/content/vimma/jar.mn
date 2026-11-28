@@ -177,11 +177,17 @@ browser.jar:
         skin/classic/browser/vimma/about.css              (/browser/themes/shared/vimma/about.css)
         skin/classic/browser/vimma/vimma-glyph.svg        (/browser/themes/shared/vimma/vimma-glyph.svg)
         skin/classic/browser/vimma/empty.svg              (/browser/themes/shared/vimma/empty.svg)
+        skin/classic/browser/vimma/shield-alert.svg       (/browser/themes/shared/vimma/shield-alert.svg)
+        skin/classic/browser/vimma/shield-check.svg       (/browser/themes/shared/vimma/shield-check.svg)
 # Firefox's logos and Kit mascot (spec firefox-surfaces-trim, decision 9). An override replaces
 # the URL everywhere it loads, content-process pages and high contrast included: Vimma's glyph
 # where a layout needs an icon, a neutral account glyph for Mozilla accounts, else nothing.
 % override chrome://browser/skin/sidebar/firefox.svg chrome://browser/skin/vimma/vimma-glyph.svg
 % override chrome://browser/skin/preferences/mozilla-logo.svg chrome://browser/skin/fxa/avatar-empty.svg
+# Privacy & Security's status shield in two context colours, which firefox-settings-controls.css
+# sets to the theme's accent and the card's surface, in place of Firefox's purple gradients.
+% override chrome://global/skin/illustrations/shield-alert.svg chrome://browser/skin/vimma/shield-alert.svg
+% override chrome://global/skin/illustrations/shield-check.svg chrome://browser/skin/vimma/shield-check.svg
 % override chrome://browser/content/kit-signed-out.svg chrome://browser/skin/vimma/empty.svg
 % override chrome://browser/skin/sidebar/kit-page-history.svg chrome://browser/skin/vimma/empty.svg
 % override chrome://browser/skin/sidebar/kit-tabs-devices.svg chrome://browser/skin/vimma/empty.svg

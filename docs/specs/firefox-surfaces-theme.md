@@ -236,7 +236,14 @@ contrast Firefox's own colours stay. Issue
 (Since changed: Settings and the dialogs these sheets reach get one more agent sheet,
 `firefox-settings-controls.css`, a constant file loaded only into those parent-process,
 system-principal documents; it sets the font family of a visual picker's item and of checkboxes,
-nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed:
+it also sets the font family of a drop-down list, `panel-list`, with `!important`, still in
+those documents only. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+(Since changed: it also colours Privacy & Security's status shield, which `jar.mn` overrides with
+a context-paint copy ([firefox-surfaces-trim](firefox-surfaces-trim.md) decision 9): the
+accent and the card's surface, or under high contrast the system's text and canvas colours, as
+Firefox's purple gradients are no longer in the file. Issue
+[#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 
 ## Tests
 
