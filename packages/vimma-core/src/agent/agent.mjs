@@ -872,14 +872,21 @@ export const UNTRUSTED_OPEN = "<untrusted-web-content>";
 export const UNTRUSTED_CLOSE = "</untrusted-web-content>";
 const ZWSP = "\u200b";
 
-/** Any tag a model could read as a delimiter: spaces, other separators, attributes, any case. */
-const LOOK_ALIKE = /<(?=\s*\/?\s*untrusted[^>]{0,40}content[^>]*>)/gi;
+/**
+ * The start of any tag a model could read as a delimiter (spaces, other separators, attributes,
+ * any case), closed by a `>` or not. Matching the start alone keeps the scrub linear: a
+ * lookahead for the closing `>` rescanned the rest of the text at every unclosed start, and
+ * `\s*\/?\s*` backtracked over a long run of spaces quadratically; `(?:\/\s*)?` leaves one
+ * way to read each run.
+ */
+const LOOK_ALIKE = /<(?=\s*(?:\/\s*)?untrusted)/gi;
 
 /**
  * `text` between the delimiters. The text is NFKC-normalised first (so full-width and other
  * compatibility look-alikes become plain letters), then every tag that looks like a delimiter,
  * however spaced or spelt (`</ untrusted_web_content >`), is broken with a zero-width space
- * after its `<`, so the output has exactly one of each (security.md M7).
+ * after its `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of
+ * each (security.md M7).
  * @param {string} text
  */
 export function wrapUntrusted(text) {
