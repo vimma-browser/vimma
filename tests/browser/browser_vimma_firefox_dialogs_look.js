@@ -9,7 +9,7 @@
 // the buttons that are not the main one bordered --vimma-muted, as a prompt in a window of its
 // own draws them, and a disabled main button the accent dimmed instead of Firefox's violet.
 // Text selected in a dialog's field is --vimma-selection with --vimma-fg-bright, not the
-// system's Highlight.
+// system's Highlight. The print preview is on --vimma-bg around the paper, not Firefox's grey.
 
 "use strict";
 
@@ -195,5 +195,107 @@ add_task(async function clear_data_delete_button_is_the_theme_red() {
       rgb(token("--vimma-error-fg")),
       `${label}: Delete's text is picked for contrast on it`,
     );
+  });
+});
+
+/**
+ * The colour painted at (x, y) of a document, from a snapshot of it: what shows, whatever set
+ * it.
+ * @param {WindowGlobalParent} global
+ * @param {number} x
+ * @param {number} y
+ */
+async function pixel(global, x, y) {
+  const bitmap = await global.drawSnapshot(new DOMRect(x, y, 1, 1), 1, "rgb(255, 0, 255)");
+  const canvas = /** @type {HTMLCanvasElement} */ (
+    document.createElementNS("http://www.w3.org/1999/xhtml", "canvas")
+  );
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  ctx.drawImage(bitmap, 0, 0);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/**
+ * The print dialog over a tab (engine/toolkit/components/printing/content/printUtils.js) and the
+ * window of its settings browser (print.js), which holds the preview's <browser>.
+ * @typedef {SubDialog & {
+ *   _box: Element, _dialogReady: Promise<void>, _closingPromise: Promise<void>, close(): void
+ * }} PrintDialog
+ * @typedef {Window & {
+ *   _initialized: Promise<void>,
+ *   PrintEventHandler: { printPreviewEl: { lastPreviewBrowser: MozBrowser | null } }
+ * }} PrintWindow
+ */
+
+add_task(async function print_preview_is_on_the_theme_background() {
+  await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
+    const label = "Print preview";
+    // engine/toolkit/components/printing/tests/head.js (PrintHelper): the print dialog is the
+    // tab's dialog that holds the settings browser, and its window shows the preview.
+    const manager = /** @type {{ _dialogs: PrintDialog[] }} */ (
+      /** @type {{ getTabDialogManager(): unknown }} */ (
+        /** @type {unknown} */ (gBrowser.getTabDialogBox(browser))
+      ).getTabDialogManager()
+    );
+    /** @type {XULElement} */ (
+      /** @type {Element} */ (document.getElementById("cmd_print"))
+    ).doCommand();
+    const dialog = /** @type {PrintDialog} */ (
+      await TestUtils.waitForCondition(
+        () => manager._dialogs.find((d) => d._box.querySelector(".printSettingsBrowser")),
+        "the print dialog opens",
+      )
+    );
+    await dialog._dialogReady;
+    const win = /** @type {PrintWindow} */ (/** @type {unknown} */ (dialog._frame.contentWindow));
+    await win._initialized;
+    const preview = /** @type {MozBrowser} */ (
+      await TestUtils.waitForCondition(
+        () => win.PrintEventHandler.printPreviewEl.lastPreviewBrowser,
+        "the preview is shown",
+      )
+    );
+    try {
+      const global = /** @type {WindowGlobalParent} */ (
+        preview.browsingContext?.currentWindowGlobal
+      );
+      // Left of the paper, which the preview centres: the page sequence, where Firefox paints a
+      // grey gradient (ua.css, ::-moz-page-sequence).
+      Assert.equal(
+        await pixel(global, 4, Math.round(preview.clientHeight / 2)),
+        rgb(token("--vimma-bg")),
+        `${label}: the area around the paper is --vimma-bg`,
+      );
+      // Behind the preview while it renders (printPreview.css, .previewStack).
+      Assert.equal(
+        style(/** @type {Element} */ (dialog._box.querySelector(".previewStack"))).backgroundColor,
+        rgb(token("--vimma-bg")),
+        `${label}: the preview's frame is --vimma-bg while it renders`,
+      );
+      const scrollbar = await SpecialPowers.spawn(
+        preview,
+        [],
+        () => content.getComputedStyle(content.document.documentElement).scrollbarColor,
+      );
+      Assert.equal(
+        scrollbar,
+        `${rgb(token("--vimma-muted"))} ${rgb(token("--vimma-bg"))}`,
+        `${label}: its scrollbar is --vimma-muted on --vimma-bg`,
+      );
+      // The sheet applies only under -moz-print-preview: the page itself has no tokens.
+      Assert.equal(
+        await SpecialPowers.spawn(browser, [], () =>
+          content.getComputedStyle(content.document.documentElement).getPropertyValue("--vimma-bg"),
+        ),
+        "",
+        `${label}: the page itself does not get the tokens`,
+      );
+    } finally {
+      dialog.close();
+      await dialog._closingPromise;
+    }
   });
 });
