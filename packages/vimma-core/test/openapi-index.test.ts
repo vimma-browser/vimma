@@ -188,7 +188,7 @@ describe("indexing real descriptions", () => {
     );
   });
 
-  test("only keeps operations by tag or path prefix", () => {
+  test("only keeps operations by tag or path", () => {
     const pet = indexDescription(PETSTORE);
     expect(ids(selectOperations(pet, ["store"]))).toEqual([
       "getInventory",
@@ -196,7 +196,9 @@ describe("indexing real descriptions", () => {
       "getOrderById",
       "deleteOrder",
     ]);
+    // A trailing slash changes nothing: "/user/" and "/user" both keep "/user" and what is under it.
     expect(ids(selectOperations(pet, ["/user/"]))).toEqual([
+      "createUser",
       "createUsersWithListInput",
       "loginUser",
       "logoutUser",
@@ -206,17 +208,36 @@ describe("indexing real descriptions", () => {
     ]);
     // A string without a leading slash is a tag, never a path prefix.
     expect(ids(selectOperations(pet, ["user/"]))).toEqual([]);
-    expect(selectOperations(pet, ["store", "/pet/find"]).operations.map((o) => o.id)).toEqual([
-      "findPetsByStatus",
-      "findPetsByTags",
-      "getInventory",
-      "placeOrder",
-      "getOrderById",
-      "deleteOrder",
-    ]);
+    expect(ids(selectOperations(pet, ["/user"]))).toEqual(ids(selectOperations(pet, ["/user/"])));
+    expect(ids(selectOperations(pet, ["/pet/find"]))).toEqual([]);
+    expect(selectOperations(pet, ["store", "/pet/findByTags"]).operations.map((o) => o.id)).toEqual(
+      ["findPetsByTags", "getInventory", "placeOrder", "getOrderById", "deleteOrder"],
+    );
     expect(selectOperations(pet, undefined)).toEqual(pet);
     expect(selectOperations(pet, [])).toEqual(pet);
     expect(pet.operations).toHaveLength(19);
+  });
+
+  test("a path in only matches on a / boundary, never part of a segment", () => {
+    const get = (operationId: string) => ({ get: { operationId, responses: {} } });
+    const index = buildIndex({
+      openapi: "3.1.0",
+      paths: {
+        "/repos": get("listRepos"),
+        "/repos/": get("listReposSlash"),
+        "/repos/{owner}/{repo}": get("getRepo"),
+        "/repositories": get("listAll"),
+        "/repositories/{id}": get("getById"),
+        "/reposx/{id}": get("getReposX"),
+      },
+    });
+    const kept = ["listRepos", "listReposSlash", "getRepo"];
+    expect(ids(selectOperations(index, ["/repos"]))).toEqual(kept);
+    expect(ids(selectOperations(index, ["/repos/"]))).toEqual(kept);
+    expect(ids(selectOperations(index, ["/repos//"]))).toEqual(kept);
+    expect(ids(selectOperations(index, ["/repos/{owner}/{repo}"]))).toEqual(["getRepo"]);
+    expect(ids(selectOperations(index, ["/repo"]))).toEqual([]);
+    expect(ids(selectOperations(index, ["/"]))).toEqual(ids(index));
   });
 
   test("an operation without an id gets one from its method and path", () => {
