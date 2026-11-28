@@ -720,8 +720,8 @@ export function indexDescription(text) {
 
 /**
  * The index with only the operations `only` keeps (behaviour 3): those with a tag equal to one
- * of its strings, or whose path is one that starts with `/` or lies under it. Empty or unset
- * keeps all.
+ * of its strings, or whose path equals one that starts with `/` or lies under it. Empty or
+ * unset keeps all.
  * @param {ApiIndex} index @param {readonly string[] | undefined} only
  * @returns {ApiIndex}
  */

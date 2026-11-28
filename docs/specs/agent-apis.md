@@ -101,18 +101,18 @@ last pull request (Delivery).
 
 3. The keys of a service:
 
-   | Key            | Value                                                                                                                          | Default         |
-   | -------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-   | `spec`         | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON       | required        |
-   | `base`         | An `https://` address with an optional path and nothing else: the only place requests go                                       | required        |
-   | `auth`         | `"none"` or `"token"` (decision 19)                                                                                            | `"none"`        |
-   | `token_header` | A header name; unset, the token goes as `Authorization: Bearer <token>`                                                        | unset           |
-   | `only`         | Strings; an operation is kept when a tag of it equals one, or its path is one starting with `/` or lies under it (decision 26) | every operation |
-   | `read_ops`     | Operation ids that are reads although their method is not `GET` or `HEAD` (decision 24)                                        | none            |
-   | `write`        | `false` refuses every write                                                                                                    | `true`          |
-   | `max_chars`    | The most characters one reply returns, 1,000 to 500,000                                                                        | 20,000          |
-   | `sites`        | Hosts of the service's own pages, for the hint of behaviour 21 (decision 23)                                                   | none            |
-   | `proposed`     | `true` on an entry written from an agent's proposal (behaviours 24 and 25)                                                     | `false`         |
+   | Key            | Value                                                                                                                                 | Default         |
+   | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+   | `spec`         | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON              | required        |
+   | `base`         | An `https://` address with an optional path and nothing else: the only place requests go                                              | required        |
+   | `auth`         | `"none"` or `"token"` (decision 19)                                                                                                   | `"none"`        |
+   | `token_header` | A header name; unset, the token goes as `Authorization: Bearer <token>`                                                               | unset           |
+   | `only`         | Strings; an operation is kept when a tag of it equals one, or its path equals one that starts with `/` or lies under it (decision 26) | every operation |
+   | `read_ops`     | Operation ids that are reads although their method is not `GET` or `HEAD` (decision 24)                                               | none            |
+   | `write`        | `false` refuses every write                                                                                                           | `true`          |
+   | `max_chars`    | The most characters one reply returns, 1,000 to 500,000                                                                               | 20,000          |
+   | `sites`        | Hosts of the service's own pages, for the hint of behaviour 21 (decision 23)                                                          | none            |
+   | `proposed`     | `true` on an entry written from an agent's proposal (behaviours 24 and 25)                                                            | `false`         |
 
 4. `base` **must** be `https`, with a host that is not an IP address in a loopback, private,
    link-local, shared or unspecified range and not `localhost` or a name ending in
@@ -772,7 +772,7 @@ Written first and seen to fail. Names are the acceptance criteria.
 
 - `openapi-index.test.ts`:
   - `indexes every operation of a 3.0 and a 3.1 description`
-  - `only keeps operations by tag or path prefix`
+  - `only keeps operations by tag or path`
   - `a path in only matches on a / boundary, never part of a segment`
   - `an operation without an id gets one from its method and path`
   - `a YAML or Swagger 2.0 description is refused with a reason`
