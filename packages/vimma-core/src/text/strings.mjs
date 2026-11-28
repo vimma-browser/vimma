@@ -99,9 +99,10 @@ function nonStarters(c) {
  * sorts each run of combining marks, and ICU4C's normaliser, which Node uses, sorts it in time
  * quadratic in the run's length: 200,000 characters of alternating marks took about 8 s in Node.
  * Firefox's own (ICU4X's `icu_normalizer`, through `js_normalize`) took 3 ms in Firefox 161, but
- * the bound should not rest on one engine's implementation. So `s` is first put in the stream-safe text format of UAX #15 (section 13): a combining grapheme
- * joiner goes before any non-starter that would make a run longer than 30, counted in the NFKD
- * of each character as the format does. No real text has such a run, so other text normalises
+ * the bound should not rest on one engine's implementation. So `s` is first put in the
+ * stream-safe text format of UAX #15 (section 13): a combining grapheme joiner goes before any
+ * non-starter (a mark of combining class above 0) that would make a run longer than 30, counted
+ * in the NFKD of each character as the format does. No real text has such a run, so other text normalises
  * exactly as before; in one that does, marks past the joiner no longer move before it or
  * compose with the starter before the run, which leaves them as visible marks.
  * @param {string} s

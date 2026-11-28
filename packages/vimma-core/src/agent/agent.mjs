@@ -885,10 +885,10 @@ const LOOK_ALIKE = /<(?=\s*(?:\/\s*)?untrusted)/gi;
 
 /**
  * `text` between the delimiters. The text is NFKC-normalised first, in linear time (`nfkc`), so
- * full-width and other compatibility look-alikes become plain letters; then every tag that looks like a delimiter,
- * however spaced or spelt (`</ untrusted_web_content >`), is broken with a zero-width space
- * after its `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of
- * each (security.md M7).
+ * full-width and other compatibility look-alikes become plain letters; then every tag that looks
+ * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`), is broken with a
+ * zero-width space after its `<`, as is any `<untrusted` start without its `>`, so the output
+ * has exactly one of each (security.md M7).
  * @param {string} text
  */
 export function wrapUntrusted(text) {

@@ -398,10 +398,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   the page cannot close early, not even with a look-alike tag (other spacing or separators,
   full-width letters, attributes; matched after NFKC): the start of every such tag is broken,
   closed by a `>` or not, by a scrub that runs in time linear in the text, NFKC included: a
-  combining grapheme joiner first goes after every 30 combining marks in a row (the stream-safe
-  format of UAX #15), since ICU4C's normaliser (Node's) sorts a longer run in quadratic time and
-  Firefox's is linear only by its implementation; the joiner breaks no fewer look-alikes than
-  plain NFKC.
+  combining grapheme joiner first goes after every 30 non-starters (combining marks of class
+  above 0) in a row (the stream-safe format of UAX #15), since ICU4C's normaliser (Node's) sorts
+  a longer run in quadratic time and Firefox's is linear only by its implementation; the joiner
+  breaks no fewer look-alikes than plain NFKC.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
