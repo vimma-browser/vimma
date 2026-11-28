@@ -68,6 +68,10 @@ Their accent was Firefox's violet, not the theme's.
    text selected on these pages and dialogs, a prompt's field included, is on `--vimma-selection`
    with `--vimma-fg-bright`, as a selected row is, where the UA paints the system's Highlight,
    a blue that belongs to no theme. Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: a destructive
+   button, such as Clear data's Delete, is `--vimma-error` with `--vimma-error-fg` text, where
+   Firefox paints its own red; the theme's error red keeps it recognisable as destructive and
+   apart from the accent of a main button. Issue
    [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 5. Firefox's privileged pages listed in Summary, and the print settings, are on `--vimma-bg`,
    their cards on `--vimma-bg-dark` bordered `--vimma-muted`, their text `--vimma-fg` and
@@ -240,7 +244,8 @@ nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).
 - `tests/browser/browser_vimma_firefox_dialogs_look.js` (since added, #1617): Change Primary
   Password's other button bordered `--vimma-muted` and its disabled OK the accent, with the
   corners and font of [firefox-surfaces-trim](firefox-surfaces-trim.md) decision 8, and selected
-  text in its field and a prompt's on `--vimma-selection` with `--vimma-fg-bright`.
+  text in its field and a prompt's on `--vimma-selection` with `--vimma-fg-bright`, and Clear
+  data's Delete on `--vimma-error` with `--vimma-error-fg` text.
 - `tools/test/chrome-css.test.ts`: every Firefox text-colour token the sheets set
   (`--*text-color*`, `--*link-color*`, `--*icon-color*`, `--*icon-fill*`) is set to a Vimma
   text token whose contrast `packages/vimma-core/test/a11y.test.mjs` checks.

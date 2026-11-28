@@ -176,3 +176,24 @@ add_task(async function tab_prompt_looks_like_vimma() {
     dialog.acceptDialog();
   });
 });
+
+add_task(async function clear_data_delete_button_is_the_theme_red() {
+  await withSettingsDialog("chrome://browser/content/sanitize_v2.xhtml", (doc) => {
+    const label = "Delete browsing data";
+    const dialog = /** @type {MozDialogElement} */ (
+      /** @type {unknown} */ (doc.querySelector("dialog"))
+    );
+    const accept = dialog.getButton("accept");
+    // A destructive button (sanitizeDialog_v2.css), where Firefox paints its own red.
+    Assert.equal(
+      style(accept).backgroundColor,
+      rgb(token("--vimma-error")),
+      `${label}: Delete is the theme's error red`,
+    );
+    Assert.equal(
+      style(accept).color,
+      rgb(token("--vimma-error-fg")),
+      `${label}: Delete's text is picked for contrast on it`,
+    );
+  });
+});

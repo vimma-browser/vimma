@@ -198,6 +198,12 @@ keeps this list.)
 
 Picking badge text by contrast is what makes one rule work for light and dark themes.
 
+(Since changed: `--vimma-error-fg` is text on `--vimma-error`, the better-contrast of
+`background` / `foreground` as for the hint and badge text, because a destructive button in
+Firefox's pages (Clear data's Delete) is drawn on the error red and needs readable text on it.
+[firefox-surfaces-theme](firefox-surfaces-theme.md) behaviour 4. Issue
+[#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+
 (Since changed: a badge whose slot gives a colour within delta E 10 of an earlier badge's takes
 that colour a shade lighter or darker; `badgeColors` in `theme.mjs` and the guide's Status bar
 section describe it now.)
