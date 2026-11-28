@@ -56,3 +56,82 @@ export function deleteWordBackward(s) {
  */
 export const hasControl = (s) =>
   [...s].some((ch) => /** @type {number} */ (ch.codePointAt(0)) < 0x20 || ch === "\x7f");
+
+/** Combining grapheme joiner: a starter that composes with nothing and NFKC keeps. */
+const CGJ = "͏";
+/** The longest run of non-starters the stream-safe format allows (UAX #15, section 13). */
+const MAX_NON_STARTERS = 30;
+const MARK = /\p{M}/u;
+
+/**
+ * Whether one code point of an NFKD string has a canonical combining class other than 0. The
+ * engine's own normaliser says so, so the answer follows the Unicode data it normalises with,
+ * and no table goes stale: NFD moves a non-starter of class above 1 before U+0334 (class 1),
+ * and one of class 1 to 239 before U+0345 (class 240, the highest). Every non-starter is a mark
+ * (`\p{M}`), so other code points skip the probe.
+ * @param {string} c
+ */
+function isNonStarter(c) {
+  if (!MARK.test(c)) return false;
+  const low = `${c}̴`;
+  const high = `ͅ${c}`;
+  return low.normalize("NFD") !== low || high.normalize("NFD") !== high;
+}
+
+/**
+ * The non-starters at the start and at the end of a code point's NFKD, and whether it is all
+ * non-starters (then `lead` counts them all).
+ * @param {string} c
+ * @returns {{ lead: number, trail: number, all: boolean }}
+ */
+function nonStarters(c) {
+  const parts = [...c.normalize("NFKD")];
+  let lead = 0;
+  while (lead < parts.length && isNonStarter(/** @type {string} */ (parts[lead]))) lead++;
+  if (lead === parts.length) return { lead, trail: lead, all: true };
+  let trail = 0;
+  while (isNonStarter(/** @type {string} */ (parts[parts.length - 1 - trail]))) trail++;
+  return { lead, trail, all: false };
+}
+
+/**
+ * `s.normalize("NFKC")` in time linear in `s`, whichever engine runs core. Canonical ordering
+ * sorts each run of combining marks, and ICU4C's normaliser, which Node uses, sorts it in time
+ * quadratic in the run's length: 200,000 characters of alternating marks took about 8 s in Node.
+ * Firefox's own (ICU4X's `icu_normalizer`, through `js_normalize`) took 3 ms in Firefox 161, but
+ * the bound should not rest on one engine's implementation. So `s` is first put in the stream-safe text format of UAX #15 (section 13): a combining grapheme
+ * joiner goes before any non-starter that would make a run longer than 30, counted in the NFKD
+ * of each character as the format does. No real text has such a run, so other text normalises
+ * exactly as before; in one that does, marks past the joiner no longer move before it or
+ * compose with the starter before the run, which leaves them as visible marks.
+ * @param {string} s
+ */
+export function nfkc(s) {
+  /** @type {Map<string, { lead: number, trail: number, all: boolean }>} */
+  const seen = new Map();
+  /** @type {string[]} */
+  const out = [];
+  let from = 0;
+  let run = 0;
+  let at = 0;
+  for (const c of s) {
+    if (c < "\u0080") {
+      run = 0;
+    } else {
+      let info = seen.get(c);
+      if (info === undefined) {
+        info = nonStarters(c);
+        seen.set(c, info);
+      }
+      if (run + info.lead > MAX_NON_STARTERS) {
+        out.push(s.slice(from, at), CGJ);
+        from = at;
+        run = 0;
+      }
+      run = info.all ? run + info.lead : info.trail;
+    }
+    at += c.length;
+  }
+  out.push(s.slice(from));
+  return out.join("").normalize("NFKC");
+}

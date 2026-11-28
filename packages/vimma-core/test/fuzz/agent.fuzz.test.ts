@@ -47,6 +47,23 @@ const pieces = fc.oneof(
         `<${slash}untrusted${a.replaceAll(">", "")}content${b.replaceAll(">", "")}>`,
     ),
 );
+/** Runs of combining marks, for the stream-safe joiner nfkc puts after 30 of them. */
+const markRun = fc
+  .tuple(
+    fc.constantFrom("\u0301", "\u0323", "\u0338", "\u0344", "\uff9f", "\u0f73", "\u034f"),
+    fc.constantFrom("\u0301", "\u0323", "\u0338", "\u0300"),
+    fc.integer({ min: 1, max: 40 }),
+  )
+  .map(([a, b, n]) => (a + b).repeat(n).slice(0, n + (n % 3)));
+const markedPieces = fc.oneof(
+  pieces,
+  markRun,
+  fc.constantFrom("<", "/", "u", "untrusted", "d", " ", "-web-content>"),
+);
+/** The scrub as it was before nfkc: plain NFKC, then the same look-alike pattern. */
+const plainBroken = (text: string): number =>
+  count(text.normalize("NFKC").replace(/<(?=\s*(?:\/\s*)?untrusted)/gi, "<\u200b"), "<\u200b");
+
 /** What a model might read as a delimiter (wrapUntrusted breaks the start of each). */
 const LOOSE = /<\s*\/?\s*untrusted[^>]{0,40}content[^>]*>/gi;
 
@@ -65,6 +82,29 @@ describe("agent gate fuzzing", () => {
           expect(out.normalize("NFKC").match(LOOSE)).toHaveLength(2);
           expect(out.startsWith(`${UNTRUSTED_OPEN}\n`)).toBe(true);
           expect(out.endsWith(`\n${UNTRUSTED_CLOSE}`)).toBe(true);
+        }),
+        { weight: 20 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "the stream-safe joiner breaks every look-alike plain NFKC breaks, marks or not",
+    () =>
+      fuzz(
+        "agent-untrusted-marks",
+        fc.property(fc.array(markedPieces, { maxLength: 16 }), (parts) => {
+          const page = parts.join("");
+          const out = wrapUntrusted(page);
+          expect(count(out, "<\u200b")).toBeGreaterThanOrEqual(plainBroken(page));
+          const lower = out.toLowerCase();
+          expect(count(lower, UNTRUSTED_OPEN)).toBe(1);
+          expect(count(lower, UNTRUSTED_CLOSE)).toBe(1);
+          // The joiners nfkc adds hide no tag: without them, only our own two delimiters read
+          // as tags (a joiner the page wrote itself is left out of this check).
+          if (!page.includes("\u034f")) {
+            expect(out.replaceAll("\u034f", "").normalize("NFKC").match(LOOSE)).toHaveLength(2);
+          }
         }),
         { weight: 20 },
       ),
