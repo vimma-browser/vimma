@@ -252,10 +252,6 @@ pref("permissions.isolateBy.userContext", true);
 // window whose other workspaces' tabs are hidden; Firefox opens a new tab in the workspace instead.
 pref("browser.tabs.closeWindowWithLastTab", false);
 
-// Temporary containers (docs/specs/temporary-containers.md, Delivery): off until the pull request
-// that finishes the feature removes this pref.
-pref("vimma.feature.temporary_containers", false);
-
 // Agent APIs (docs/specs/agent-apis.md, Delivery): apis.toml, `:api` and the API tools stay off,
 // and nothing is read or downloaded, until the pull request that finishes the feature removes it.
 pref("vimma.feature.agent_apis", false);

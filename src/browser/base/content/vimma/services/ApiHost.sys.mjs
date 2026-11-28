@@ -227,7 +227,7 @@ async function readCapped(response, maxBytes) {
  * unpacks into fetch's unbounded pipe ahead of the reader (dom/fetch/FetchDriver.cpp, "infinite
  * pipe"), so a compression bomb can be buffered past the limit before the cancel lands;
  * Delivery 4 moves the download to a channel without content decoding
- * (docs/security/09-privacy-defaults.md P11). A public name that resolves to a local address is
+ * (docs/security/09-privacy-defaults.md P12). A public name that resolves to a local address is
  * stopped only by the check at connect time, which comes with the agent tools (Delivery 4).
  * @param {Extract<SpecLocation, { kind: "url" }>} location @param {string | null} etag
  * @param {number} maxBytes @param {AbortSignal} signal

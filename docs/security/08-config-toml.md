@@ -6,7 +6,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
 - F1. A config.toml Vimma creates **must** be mode 0600 in a 0700 folder; Vimma never creates
   routes.toml (F9). Vimma changes an existing file only from `:route add` (an append to the
   routes file: routes.toml when it exists, else config.toml), the setup page's setting steps
-  (each step's own keys on its `enter`, never from a private window), the built-in agent's
+  (each step's own keys on its `enter`, never from a private window; the saved passwords step's
+  only key is `[passwords] save`, and its primary password offer writes nothing: the password
+  is typed into Firefox's own dialog, `changemp.xhtml`, which the page never reads), the built-in agent's
   setup, `:siteunbind --save` / `:sitebind --delete`, and the bookmarks write-back into
   config.toml's inline `[bookmarks.<name>]` tables (F7), each run one at a time in the one
   queue of config.toml, routes.toml and bookmarks.toml edits, so that no two edits race. A
@@ -42,6 +44,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.js),
   [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.js),
   [`the host reads only one chord in Vimma's notation`](../../packages/vimma-core/test/setup-steps.test.ts),
+  [`the saved passwords step writes save = true to keep and save = false to turn off`](../../packages/vimma-core/test/setup-steps.test.ts),
+  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
   [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.js)

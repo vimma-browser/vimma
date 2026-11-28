@@ -2,6 +2,7 @@ import { describe, test, expect } from "vitest";
 import {
   AMO_API,
   CURATED,
+  PASSWORD_MANAGERS,
   amoCuratedUrl,
   amoEntries,
   amoSearchUrl,
@@ -9,6 +10,7 @@ import {
   flowAdvance,
   flowChapters,
   flowKey,
+  flowOffer,
   flowRecord,
   formatUsers,
   initialFlow,
@@ -263,7 +265,7 @@ describe("setup v2 flow", () => {
 
   test("only the steps built so far are in the flow, chapter digits kept", () => {
     expect(flowChapters().map((c) => [c.digit, c.steps.map((s) => s.id)])).toEqual([
-      [1, ["content_blocker", "search_engine", "colours"]],
+      [1, ["content_blocker", "password_manager", "saved_passwords", "search_engine", "colours"]],
       [2, ["default_browser", "bring_your_data"]],
       [3, ["address_bar", "tab_line"]],
       [4, ["prefix_key", "hint_letters"]],
@@ -582,5 +584,115 @@ describe("setup v2 flow", () => {
       const next = flowAdvance(waiting, own(), ['[keys] prefix = "ctrl+a"']);
       expect(next.state.recording).toBeNull();
     });
+  });
+});
+
+// docs/specs/password-storage.md behaviour 5 and decisions 6 and 10: the password manager step,
+// an add-on step of the content blocker's kind, and the saved passwords step's primary password
+// offer.
+describe("the password steps", () => {
+  const chapters = flowChapters([
+    "content_blocker",
+    "password_manager",
+    "saved_passwords",
+    "search_engine",
+  ]);
+  const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({
+    count: 2,
+    selected: () => 0,
+    addons: [],
+    ready: true,
+    ...over,
+  });
+  const run = (state: FlowState, ks: string[], c = ctx()) => {
+    let r: ReturnType<typeof flowKey> = { state, effect: null };
+    for (const k of ks) r = flowKey(r.state, k, c);
+    return r;
+  };
+  const at = (s: FlowState) =>
+    s.screen === "step" ? chapters[s.chapter]!.steps[s.step]!.id : s.screen;
+  const goTo = (id: string) => {
+    let r = run(initialFlow({ chapters }), ["enter"]);
+    for (let i = 0; at(r.state) !== id; i++) {
+      if (i > 10 || r.state.screen !== "step") throw new Error(`never reached ${id}`);
+      r = run(r.state, ["s"]);
+    }
+    return r.state;
+  };
+
+  test("the password manager step lists the curated password managers", () => {
+    expect(PASSWORD_MANAGERS.map((c) => [c.name, c.slug, c.guid])).toEqual([
+      ["Bitwarden", "bitwarden-password-manager", "{446900e4-71c2-419f-a6a7-df9c091e268b}"],
+      ["Proton Pass", "proton-pass", "78272b6fa58f4a1abaac99321d503a20@proton.me"],
+      ["KeePassXC-Browser", "keepassxc-browser", "keepassxc-browser@keepassxc.org"],
+    ]);
+    expect(amoCuratedUrl(AMO_API, PASSWORD_MANAGERS)).toBe(
+      `${AMO_API}search/?guid=` +
+        encodeURIComponent(PASSWORD_MANAGERS.map((c) => c.guid).join(",")) +
+        "&app=firefox",
+    );
+    expect(curatedOffline(new Set(), PASSWORD_MANAGERS).map((a) => a.name)).toEqual([
+      "Bitwarden",
+      "Proton Pass",
+      "KeePassXC-Browser",
+    ]);
+    // Pinned as the content blockers are: a password manager's slug under another GUID, or a
+    // content blocker, is not one of this step's curated entries.
+    const [bitwarden] = PASSWORD_MANAGERS;
+    const ublock = amo({ slug: CURATED[0]!.slug, guid: CURATED[0]!.guid });
+    const fake = amo({ slug: bitwarden!.slug, guid: "fake@e" });
+    const real = amo({ slug: bitwarden!.slug, guid: bitwarden!.guid });
+    expect(
+      amoEntries([ublock, fake, real], { curated: true, list: PASSWORD_MANAGERS }).map(
+        (a) => a.guid,
+      ),
+    ).toEqual([bitwarden!.guid]);
+  });
+
+  test("the password manager step marks, searches and installs as the content blocker does", () => {
+    const addons = amoEntries([amo(), amo({ guid: "y@e", slug: "y" })]);
+    const c = ctx({ addons });
+    const s = goTo("password_manager");
+    expect(run(s, ["/"]).effect).toEqual({ type: "search" });
+    const marked = run(s, ["j", "space", "enter"], c);
+    expect(marked.effect).toEqual({ type: "install", addons: [addons[1]] });
+    // Nothing marked: on to the saved passwords step.
+    expect(at(run(s, ["enter"], c).state)).toBe("saved_passwords");
+    const moved = flowAdvance(marked.state, c, ["y installed"]);
+    expect(at(moved.state)).toBe("saved_passwords");
+    expect(moved.state.marked.size).toBe(0);
+  });
+
+  test("marks stay with their step: back to the content blocker, enter installs none of them", () => {
+    const addons = amoEntries([amo({ guid: "pm@e", slug: "pm" })]);
+    const c = ctx({ count: 1, addons });
+    const marked = run(goTo("password_manager"), ["space"], c).state;
+    expect(marked.marked.size).toBe(1);
+    const back = run(marked, ["h"], c).state;
+    expect(at(back)).toBe("content_blocker");
+    expect(back.marked.size).toBe(0);
+    expect(at(run(back, ["enter"], c).state)).toBe("password_manager");
+  });
+
+  test("the primary password offer: enter opens the dialog, Not now moves on, h goes back", () => {
+    const saved = run(goTo("saved_passwords"), ["enter"]);
+    expect(saved.effect).toEqual({ type: "save", step: "saved_passwords", index: 0 });
+    const offer = flowOffer(saved.state);
+    expect(offer.offer).toBe(true);
+    expect(offer.cursor).toBe(0);
+    expect(run(offer, ["enter"]).effect).toEqual({ type: "primary-password" });
+    expect(at(run(offer, ["j", "enter"]).state)).toBe("search_engine");
+    expect(at(run(offer, ["s"]).state)).toBe("search_engine");
+    const back = run(offer, ["h"]).state;
+    expect(at(back)).toBe("saved_passwords");
+    expect(back.offer).toBe(false);
+    expect(run(offer, ["q"]).effect).toEqual({ type: "close" });
+    // Two rows: j and k stay inside them, whatever the step's own list holds.
+    expect(run(offer, ["j", "j", "j"], ctx({ count: 5 })).state.cursor).toBe(1);
+    // Moving on ends the offer.
+    expect(flowAdvance(offer, ctx()).state.offer).toBe(false);
+    // Only the saved passwords step has one.
+    const other = goTo("search_engine");
+    expect(flowOffer(other)).toBe(other);
   });
 });

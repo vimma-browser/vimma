@@ -159,6 +159,13 @@ interface VimmaModules {
       readInputStreamToString(stream: nsIInputStream, count: number): string;
     };
   };
+  // engine/toolkit/components/passwordmgr/test/LoginTestUtils.sys.mjs: a primary password set
+  // and removed again.
+  "resource://testing-common/LoginTestUtils.sys.mjs": {
+    LoginTestUtils: {
+      primaryPassword: { enable(stayLoggedIn?: boolean): Promise<void>; disable(): Promise<void> };
+    };
+  };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.
   "resource://gre/modules/OSKeyStore.sys.mjs": Pick<LazyModules, "OSKeyStore">;
   // engine/toolkit/modules/Region.sys.mjs: home is null until the region is known.

@@ -68,7 +68,7 @@
       "screenshot": "setup-step-omarchy"
     },
     {
-      "keys": "s s s"
+      "keys": "s s s s s"
     },
     {
       "wait-for-state": {

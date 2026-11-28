@@ -70,7 +70,23 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`the_values_in_force_are_remembered_for_the_next_start`](../../tests/browser/browser_vimma_passwords.js),
   [`configure_null_keeps_the_values_in_force`](../../tests/browser/browser_vimma_passwords.js),
   [`save and fill_on_load default to true`](../../packages/vimma-core/test/config-passwords.test.ts)
-- P11. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
+- P11. Vimma opens Firefox's primary password dialog (`changemp.xhtml`) only from the setup
+  host, after `enter` on the saved passwords step's offer, as a dialog over the setup page's own
+  tab; **never** in a private window, over another page, when a primary password is already
+  set, or when policy forbids creating one (`createMasterPassword`: `DisableMasterPasswordCreation`
+  or `PrimaryPassword: false`), and where Settings asks for the system's login before a first
+  primary password (`LoginHelper.getOSAuthEnabled()`, Windows and macOS) it asks first too
+  (spec [password-storage](../specs/password-storage.md), behaviour 5 and decision 6). The
+  password is typed into Firefox's dialog only; Vimma reads back whether one is set, nothing
+  else. The setup page takes the focus back only after the dialog's own "changed" alert is
+  answered.
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`setting_a_primary_password_waits_for_its_alert_then_moves_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`the_primary_password_offer_is_absent_when_one_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
+- P12. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
   first used, again with its `ETag` at most once a day while it is used, and on
   `:api refresh <name>`; **never** when the file is read, and nothing at all while
   `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).

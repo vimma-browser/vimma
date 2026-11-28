@@ -67,7 +67,7 @@ import {
   shownSplit,
   splitPickerRows,
 } from "./pane-ops.mjs";
-import { moveTabFromPicker, temporaryContainersOn, workspaceNames } from "./workspace-ops.mjs";
+import { moveTabFromPicker, workspaceNames } from "./workspace-ops.mjs";
 import { apiCommandOn } from "./api-ops.mjs";
 import {
   PRIVATE_WORKSPACE_ID,
@@ -263,12 +263,8 @@ export function newWindowState(host, win, keymap, env) {
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
       }),
-      // docs/specs/temporary-containers.md and agent-apis.md: no `:tmp` and no `:api` while
-      // their features are off.
-      hidden: () => [
-        ...(temporaryContainersOn() ? [] : ["workspace.temporary_tab"]),
-        ...(apiCommandOn() ? [] : ["api.command"]),
-      ],
+      // docs/specs/agent-apis.md: no `:api` while the feature is off.
+      hidden: () => (apiCommandOn() ? [] : ["api.command"]),
     }),
     tabStrip: null,
     toolbar: null,

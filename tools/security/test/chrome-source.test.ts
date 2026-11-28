@@ -349,6 +349,15 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md P11: Firefox's primary password dialog, and the system login asked before it,
+  // are opened only by the setup host.
+  test("opens the primary password dialog only from the setup host", () => {
+    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const all = hits(/changemp\.xhtml|ensureLoggedIn\(/);
+    expect(all.filter((h) => !h.startsWith(`${SETUP}:`))).toEqual([]);
+    expect(all.some((h) => h.includes("ensureLoggedIn("))).toBe(true);
+  });
+
   // security.md O11 and P9: Make default and the import wizard are asked for only by the setup
   // host, through Firefox's own shell service and dialog, and only the setup page and the
   // window script that registers it import the host.

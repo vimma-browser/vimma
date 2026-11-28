@@ -1,10 +1,10 @@
 # Spec: password-storage
 
-Status: accepted (Delivery item 1, the `[passwords]` keys, implemented; item 2, the setup steps, to
-come) · Area: core (`packages/vimma-core/src/config/config.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/config/config.mjs`,
 `packages/vimma-core/src/config/defaults.mjs`, `packages/vimma-core/defaults.toml`,
-`packages/vimma-core/src/system/setup-steps.mjs`), chrome (`config/ConfigHost.sys.mjs`, a new
-`services/Passwords.sys.mjs`), docs (`docs/guide.md`, `docs/limits.md`,
+`packages/vimma-core/src/system/setup-steps.mjs`, `packages/vimma-core/src/system/setup.mjs`),
+chrome (`config/ConfigHost.sys.mjs`, a new `services/Passwords.sys.mjs`,
+`setup/SetupHost.sys.mjs`, `setup/flow.mjs`), docs (`docs/guide.md`, `docs/limits.md`,
 `docs/security/08-config-toml.md`, `docs/security/09-privacy-defaults.md`) · Upstream patches:
 none · ADR: none
 
@@ -239,7 +239,11 @@ others work with their own account.
    it because its answer depends on whether a manager was just installed. The primary password
    is set through Firefox's own dialog (`changemp.xhtml`), opened as a tab dialog over the setup
    page as the import wizard is, because that dialog already checks and stores the password and
-   Vimma adds no password handling of its own. Rejected: saving off by default, because it
+   Vimma adds no password handling of its own. Where Firefox's Settings asks for the system's
+   login before a first primary password is set (`LoginHelper.getOSAuthEnabled()`, Windows and
+   macOS), the step asks for it too, because the step must not be an easier way round that
+   check; a policy that forbids creating a primary password (`createMasterPassword`) removes the
+   offer, as it disables Settings' checkbox. Rejected: saving off by default, because it
    silently stops imported logins from filling; a setup choice between "a password manager" and
    "Vimma saves them" alone, because it neither installs the manager nor protects the stored
    logins.

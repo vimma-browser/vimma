@@ -2,11 +2,10 @@
 
 Closing a runtime workspace deletes its container and that container's cookies and site data.
 Spec: [m3-workspaces](../specs/m3-workspaces.md). A temporary container is deleted with its data
-when its last tab closes (W9 to W13). Spec: [temporary-containers](../specs/temporary-containers.md),
-behind `vimma.feature.temporary_containers` until it is finished.
+when its last tab closes (W9 to W13). Spec: [temporary-containers](../specs/temporary-containers.md).
 
-**Reach:** you, by keys, `:wsdelete` or `:tmp`. Extensions and Firefox's Settings can delete
-containers.
+**Reach:** you, by keys, `:wsdelete`, `ctrl+b t` or `:tmp`. Extensions and Firefox's Settings
+can delete containers.
 
 - W1. Site data **never** goes without a y to a y/N question; n keeps everything.
   [`closing_asks_n_keeps_y_deletes_the_container_and_its_cookies`](../../tests/browser/browser_vimma_workspace_ops.js),

@@ -32,9 +32,11 @@ What works today, each with the section that explains it:
   dwindle, `space` cycles tmux's presets); `ctrl+b ?` lists every binding, searchable.
 - **[Workspaces](#workspaces):** each one a container with its own logins and cookies, kept
   with its tabs and split layout across restarts; `ctrl+^` goes back to the last one; a
-  [private workspace](#private-workspace) (`ctrl+b shift+p`); a [side panel](#side-panel)
-  (`ctrl+b b`) that reaches any tab with Vim's counts (`4j`, `12G`) and shows marked tabs
-  together as panes.
+  [private workspace](#private-workspace) (`ctrl+b shift+p`);
+  [temporary containers](#temporary-containers) (`ctrl+b t`, `:tmp`), a tab with cookies of its
+  own beside your signed-in tabs, even in one split, deleted when its last tab closes; a
+  [side panel](#side-panel) (`ctrl+b b`) that reaches any tab with Vim's counts (`4j`, `12G`)
+  and shows marked tabs together as panes.
 - **[Every key is yours](#every-key-is-yours):** any binding, the prefix and the leader remap
   in [config.toml](#configtoml), which applies on save; Firefox's own shortcuts are Vimma
   bindings too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)).
@@ -679,13 +681,13 @@ The welcome screen lists the chapters and their steps, with a tick on each chapt
 earlier run. `enter` starts at the first chapter, a digit `1` to `5` starts at that chapter, and
 `q` or `esc` closes the page without changing anything.
 
-| Chapter               | Steps                                   | What it sets                                               |
-| --------------------- | --------------------------------------- | ---------------------------------------------------------- |
-| 1. Essentials         | Content blocker, Search engine, Colours | installs add-ons; `[search] default`; `[theme] appearance` |
-| 2. Moving in          | Default browser, Bring your data        | the system's default browser; Firefox's import wizard      |
-| 3. The window         | Address bar, Tab line                   | `[ui] toolbar`; `[ui] tabline`                             |
-| 4. Your keys          | Prefix key, Hint letters                | `[keys] prefix`; `[modal] hint_chars`                      |
-| 5. Privacy and agents | Updates, Agents                         | `[updates] check`; `[mcp] enabled`                         |
+| Chapter               | Steps                                                                      | What it sets                                                                   |
+| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1. Essentials         | Content blocker, Password manager, Saved passwords, Search engine, Colours | installs add-ons; `[passwords] save`; `[search] default`; `[theme] appearance` |
+| 2. Moving in          | Default browser, Bring your data                                           | the system's default browser; Firefox's import wizard                          |
+| 3. The window         | Address bar, Tab line                                                      | `[ui] toolbar`; `[ui] tabline`                                                 |
+| 4. Your keys          | Prefix key, Hint letters                                                   | `[keys] prefix`; `[modal] hint_chars`                                          |
+| 5. Privacy and agents | Updates, Agents                                                            | `[updates] check`; `[mcp] enabled`                                             |
 
 The keys of a step are in its footer, with the step's place in its chapter and what this run has
 saved so far:
@@ -715,6 +717,16 @@ What the steps do:
   searches addons.mozilla.org (the request carries only the search terms) and `space` marks.
   `enter` installs the marked add-ons one after another, each with Firefox's own permission
   prompt. Add-ons run in every workspace, the agent workspace too.
+- **Password manager.** The same kind of list for password manager add-ons (Bitwarden, Proton
+  Pass, KeePassXC-Browser), with the same `/` search, `space` and `enter`. KeePassXC-Browser
+  fills only with the KeePassXC application installed and connected; the others work with their
+  own account.
+- **Saved passwords.** Keep saving passwords in Vimma, or turn them off when a password
+  manager keeps them (`[passwords] save = false`). Keeping them with no primary password set
+  opens an offer to set one: `enter` opens Firefox's own primary password dialog over the setup
+  tab, and "Not now" moves on. With a primary password already set, the step says so. Skipping
+  this step, or leaving the setup before it, keeps saving on
+  ([Saved passwords](#saved-passwords)).
 - **Search engine.** The default engine of the address bar, from the installed engines.
 - **Colours.** Your Omarchy theme (offered only where one is found), light, dark, or following
   the system. The setup page takes the colours at once. An `appearance` written here wins over
@@ -2300,6 +2312,7 @@ workspace: `:b work` searches your tabs for `work`.
 |                  | `:wsmove work` / `:wsmove 2`     | Move the current tab to another workspace, by name or number.       |
 | `ctrl+b shift+p` | `:private`, `:priv`              | Go to the [private workspace](#private-workspace); again goes back. |
 |                  | `:private close`                 | Close the private workspace and discard its data, after `y/N`.      |
+| `ctrl+b t`       | `:tmp`, `:tmp vsplit`            | A tab in a new [temporary container](#temporary-containers).        |
 
 - The keys open the command line with the command typed for you (`ctrl+b shift+w` with the
   current name to edit).
@@ -4405,6 +4418,46 @@ share `config.toml` while the routes stay private (in `.gitignore`, or a private
   logins, a site opens with, just as a pulled `config.toml` does: pull it only from a repository
   you control.
 
+### Temporary containers
+
+A temporary container is a tab with cookies and site storage of its own, inside the workspace
+you are in, deleted with everything a site stored in it when its last tab closes. Use one to
+look at a site signed out, or signed in as a second account, beside your normal tabs, in the
+same split if you like.
+
+It is not private browsing. While it is open, its cookies, storage and cache are on disk like any
+container's. Form history, passwords you choose to save, bookmarks you add, downloads and the
+downloads list, and HSTS entries are kept after it closes. The pages you visit in it stay out of
+history and the address bar's suggestions. For nothing on disk, use the
+[private workspace](#private-workspace).
+
+| Keys       | Command                      | What it does                                                                 |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| `ctrl+b t` | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
+|            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
+|            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
+
+- **Each `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
+  `:tmp vsplit` give you two separate sign-ins side by side.
+- **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
+  window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
+  A tab you open yourself (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
+- **Markers.** The tab line and the side panel show `tmp1`, `tmp2` beside each temporary tab, the
+  status bar shows `◇ tmp1` when the current tab is one, and the workspace picker counts
+  `2 temporary`. The numbers tell two temporary containers in one split apart.
+- **Closing its last tab** deletes the container with its cookies, storage and cache at once, and
+  `ctrl+shift+t` cannot bring its tabs back. A temporary container is never restored at the next
+  start, and one left behind by a crash is deleted then.
+- **It stays in its workspace.** `:wsmove`, the picker's `m` and the side panel's move refuse a
+  temporary tab: open it again with `:tmp` in the other workspace.
+- **Not in the agent workspace or the private workspace.** `ctrl+b t` and `:tmp` are refused
+  there: agents work only with the agent workspace's own tabs and never see a temporary one, and
+  the private workspace is discarded when it closes already. Links from other apps never open in
+  a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
+- **Your key.** `ctrl+b t` is `temporary_tab` in `[keys]`; bind it to another key, or to `[]` to
+  free `ctrl+b t`. A `config.toml` that already binds `prefix+t` keeps its binding, with a
+  warning, and `temporary_tab` has no key until you bind one ([A default's key](#configtoml)).
+
 ### Private workspace
 
 The private workspace is a Firefox private window that Vimma treats as a workspace. Everything
@@ -5018,7 +5071,8 @@ Bitwarden), and `Tab` completes the name. To put an add-on on a key:
 - **Container add-ons** (Multi-Account Containers, Temporary Containers) overlap with
   [workspaces](#workspaces), which are containers already. They work, but a tab they open in a
   container of their own belongs to no workspace: it joins the workspace you are in as a
-  `foreign` tab, without that workspace's cookies and logins.
+  `foreign` tab, without that workspace's cookies and logins. Vimma has
+  [temporary containers](#temporary-containers) of its own (`ctrl+b t`).
 - **An extension shortcut on a Vimma key**: Vimma sees the key first, so Vimma's binding wins
   and the add-on never gets it. Remap one side: the add-on's in `about:addons` → Manage Extension
   Shortcuts, or Vimma's in `config.toml`.
@@ -5900,7 +5954,10 @@ behind its own password, syncs it to other browsers and devices, and does not de
 profile's `key4.db`. In exchange it needs permission to read and change every site you visit,
 since it draws its fill menu inside the page. If you keep your passwords in such a manager, set
 `save = false` so that Vimma stores none of its own and does not offer to save them twice. If
-you keep them in Vimma, set a primary password, and consider `fill_on_load = false`.
+you keep them in Vimma, set a primary password, and consider `fill_on_load = false`. The
+first-run setup asks both questions in its Essentials chapter (`:setup`, then `1`): its password
+manager step installs one of these add-ons, and its saved passwords step writes `save` and offers
+the primary password dialog ([First-run setup](#first-run-setup)).
 
 ### Safe Browsing
 
