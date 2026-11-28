@@ -7,8 +7,8 @@
 // the file on its poll, as it reads routes.toml, and hands the text here: a file with an error
 // keeps the last good services in force, and its errors go to the status bar with their line.
 //
-// A service's description is downloaded (or read, for a file path) and converted in a worker
-// (api-index-worker.mjs) only when it is first used or on `:api refresh <name>`, never when the
+// A service's description is downloaded (or read, for a file path) here and converted in a
+// worker (api-index-worker.mjs) only when it is first used or on `:api refresh <name>`, never when the
 // file is read, so that no host learns of a service the user only listed. The compiled index,
 // never the description, is cached in `<profile>/vimma/apis/`, named by a hash of the spec
 // address and the converter's version, revalidated with the description's ETag at most once a
@@ -170,41 +170,190 @@ async function prune() {
 /** @param {number} ms */
 const seconds = (ms) => `${Math.round(ms / 100) / 10} s`;
 
+/** @param {number} bytes */
+const mib = (bytes) =>
+  bytes >= 1024 * 1024
+    ? `${Math.round(bytes / 1024 / 1024)} MiB`
+    : `${Math.round(bytes / 1024)} KiB`;
+
+/** @param {number} maxBytes */
+const tooLarge = (maxBytes) => ({ error: `the description is larger than ${mib(maxBytes)}` });
+const NOT_CONVERTED = { error: "the description could not be converted" };
+
 /**
- * One job in a worker of its own, terminated when it answers or its time runs out.
- * @param {object} job
- * @returns {Promise<{ index: ApiIndex, etag: string | null } | { notModified: true } |
- *   { error: string }>}
+ * @typedef {{ bytes: ArrayBuffer, etag: string | null } | { notModified: true } |
+ *   { error: string }} Fetched
+ * @typedef {{ index: ApiIndex, etag: string | null } | { notModified: true } |
+ *   { error: string }} JobResult
  */
-function runJob(job) {
-  const ms = ApiHost.limits.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
-  return new Promise((resolve) => {
-    const worker = new ChromeWorker(WORKER_URL, { type: "module" });
-    /** @param {{ index: ApiIndex, etag: string | null } | { notModified: true } | { error: string }} r */
-    const done = (r) => {
-      lazy.clearTimeout(timer);
-      worker.terminate();
-      resolve(r);
+
+/**
+ * The body, read no further than `maxBytes`.
+ * @param {Response} response @param {number} maxBytes
+ * @returns {Promise<ArrayBuffer | { error: string }>}
+ */
+async function readCapped(response, maxBytes) {
+  const declared = Number(response.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > maxBytes) return tooLarge(maxBytes);
+  if (!response.body) return new ArrayBuffer(0);
+  const reader = response.body.getReader();
+  /** @type {Uint8Array[]} */
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return tooLarge(maxBytes);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.byteLength;
+  }
+  return bytes.buffer;
+}
+
+/**
+ * The description's only request: without cookies or the HTTP cache, following no redirect (a
+ * 3xx is an error, so a description is never fetched from another origin than apis.toml names),
+ * and read no further than the byte limit, counted on the decoded body. The address is one
+ * `specLocation` accepted: https, and a host that is not a local address or name. Firefox
+ * unpacks into fetch's unbounded pipe ahead of the reader (dom/fetch/FetchDriver.cpp, "infinite
+ * pipe"), so a compression bomb can be buffered past the limit before the cancel lands;
+ * Delivery 4 moves the download to a channel without content decoding
+ * (docs/security/09-privacy-defaults.md P10). A public name that resolves to a local address is
+ * stopped only by the check at connect time, which comes with the agent tools (Delivery 4).
+ * @param {Extract<SpecLocation, { kind: "url" }>} location @param {string | null} etag
+ * @param {number} maxBytes @param {AbortSignal} signal
+ * @returns {Promise<Fetched>}
+ */
+async function download(location, etag, maxBytes, signal) {
+  /** @type {Record<string, string>} */
+  const headers = { Accept: "application/json" };
+  if (etag) headers["If-None-Match"] = etag;
+  try {
+    const response = await fetch(location.url, {
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "manual",
+      referrerPolicy: "no-referrer",
+      headers,
+      signal,
+    });
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      if (response.status === 304 && etag) return { notModified: true };
+      return {
+        error: "the description's address answers with a redirect, which Vimma does not follow",
+      };
+    }
+    if (response.status !== 200) {
+      return { error: `the description's server answered ${response.status}` };
+    }
+    const bytes = await readCapped(response, maxBytes);
+    if (!(bytes instanceof ArrayBuffer)) return bytes;
+    return { bytes, etag: response.headers.get("ETag") };
+  } catch {
+    return { error: "the description could not be downloaded (network error)" };
+  }
+}
+
+/**
+ * A file description's bytes, no more than `maxBytes`.
+ * @param {string} path @param {number} maxBytes
+ * @returns {Promise<Fetched>}
+ */
+async function readDescription(path, maxBytes) {
+  try {
+    const info = await IOUtils.stat(path);
+    if (info.type !== "regular") return { error: "the description is not a regular file" };
+    if ((info.size ?? 0) > maxBytes) return tooLarge(maxBytes);
+    const bytes = await IOUtils.read(path, { maxBytes: maxBytes + 1 });
+    if (bytes.length > maxBytes) return tooLarge(maxBytes);
+    // A copy of exactly the file's bytes, whatever buffer IOUtils allocated.
+    return { bytes: new Uint8Array(bytes).buffer, etag: null };
+  } catch (e) {
+    const name = /** @type {{ name?: string }} */ (e)?.name;
+    return {
+      error:
+        name === "NotFoundError"
+          ? "the description file does not exist"
+          : "the description file cannot be read",
     };
-    const timer = lazy.setTimeout(
-      () =>
-        done({ error: `the description took longer than ${seconds(ms)} to download and convert` }),
-      ms,
-    );
+  }
+}
+
+/**
+ * The description's bytes converted in `worker`, which gets them transferred, not copied.
+ * @param {ChromeWorker} worker @param {ArrayBuffer} bytes
+ * @returns {Promise<{ index: ApiIndex } | { error: string }>}
+ */
+function convertIn(worker, bytes) {
+  return new Promise((resolve) => {
     worker.onmessage = (/** @type {MessageEvent} */ e) => {
       const r = e.data;
-      if (r && typeof r.error === "string") done({ error: r.error });
-      else if (r?.notModified === true) done({ notModified: true });
-      else if (r && typeof r.index === "object" && r.index !== null) {
-        done({ index: r.index, etag: typeof r.etag === "string" ? r.etag : null });
-      } else done({ error: "the description could not be converted" });
+      if (r && typeof r.error === "string") resolve({ error: r.error });
+      else if (r && typeof r.index === "object" && r.index !== null) resolve({ index: r.index });
+      else resolve(NOT_CONVERTED);
     };
     worker.onerror = (/** @type {Event} */ e) => {
       e.preventDefault();
-      done({ error: "the description could not be converted" });
+      resolve(NOT_CONVERTED);
     };
-    worker.postMessage(job);
+    worker.postMessage({ bytes }, [bytes]);
   });
+}
+
+/**
+ * One job: the description downloaded (or read) here, then converted in a worker of its own
+ * (decision 9), all within the job's time; a job out of time cancels its download and
+ * terminates its worker.
+ * @param {{ location: Extract<SpecLocation, { kind: "url" }>, etag: string | null } |
+ *   { path: string }} source
+ * @returns {Promise<JobResult>}
+ */
+async function runJob(source) {
+  const ms = ApiHost.limits.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
+  const maxBytes = ApiHost.limits.maxBytes ?? MAX_DESCRIPTION_CHARS;
+  const abort = new AbortController();
+  /** @type {ChromeWorker | null} */
+  let worker = null;
+  /** @type {number | undefined} */
+  let timer;
+  /** @type {Promise<JobResult>} */
+  const outOfTime = new Promise((resolve) => {
+    timer = lazy.setTimeout(
+      () =>
+        resolve({
+          error: `the description took longer than ${seconds(ms)} to download and convert`,
+        }),
+      ms,
+    );
+  });
+  /** @returns {Promise<JobResult>} */
+  const work = async () => {
+    const got =
+      "path" in source
+        ? await readDescription(source.path, maxBytes)
+        : await download(source.location, source.etag, maxBytes, abort.signal);
+    if (!("bytes" in got)) return got;
+    if (abort.signal.aborted) return NOT_CONVERTED;
+    worker = new ChromeWorker(WORKER_URL, { type: "module" });
+    const r = await convertIn(worker, got.bytes);
+    return "error" in r ? r : { index: r.index, etag: got.etag };
+  };
+  try {
+    return await Promise.race([work().catch(() => NOT_CONVERTED), outOfTime]);
+  } finally {
+    lazy.clearTimeout(timer);
+    abort.abort();
+    /** @type {ChromeWorker | null} */ (worker)?.terminate();
+  }
 }
 
 /**
@@ -228,11 +377,10 @@ async function fileStamp(path) {
 async function fetchIndex(location, key, force) {
   const entry = await cached(key);
   const now = Date.now();
-  const maxBytes = ApiHost.limits.maxBytes ?? MAX_DESCRIPTION_CHARS;
   if (location.kind === "file") {
     const stamp = await fileStamp(location.path);
     if (!force && entry && stamp !== null && entry.etag === stamp) return { entry };
-    const r = await runJob({ path: location.path, maxBytes });
+    const r = await runJob({ path: location.path });
     if ("error" in r) return r;
     if ("notModified" in r) return { error: "the description could not be converted" };
     const fresh = { key, etag: stamp, checked: now, index: r.index };
@@ -240,7 +388,7 @@ async function fetchIndex(location, key, force) {
     return { entry: fresh };
   }
   if (!force && entry && !isStale(entry.checked, now)) return { entry };
-  const r = await runJob({ url: location.url, etag: entry?.etag ?? null, maxBytes });
+  const r = await runJob({ location, etag: entry?.etag ?? null });
   if ("notModified" in r) {
     if (!entry) return { error: "the description's server answered 304 to a first download" };
     const renewed = { ...entry, checked: now };

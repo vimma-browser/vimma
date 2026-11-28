@@ -14,6 +14,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global ChromeWorker -- a chrome window's global */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -242,6 +243,58 @@ add_task(async function a_local_spec_address_is_refused_before_any_request() {
     const said = (await ApiHost.refresh("loop")).text;
     Assert.stringContains(said, "local address or name");
     Assert.stringContains((await ApiHost.list())[0].error ?? "", "local address or name");
+  });
+});
+
+/**
+ * A job posted straight to the index worker, and its answer (an error event answers as one).
+ * @param {unknown} job @param {Transferable[]} [transfer]
+ * @returns {Promise<{ index?: { operations: unknown[] }, error?: string }>}
+ */
+function askWorker(job, transfer = []) {
+  return new Promise((resolve) => {
+    const worker = new ChromeWorker(
+      "chrome://browser/content/vimma/services/api-index-worker.mjs",
+      { type: "module" },
+    );
+    /** @param {{ index?: { operations: unknown[] }, error?: string }} r */
+    const done = (r) => {
+      worker.terminate();
+      resolve(r);
+    };
+    worker.onmessage = (/** @type {MessageEvent} */ e) => done(e.data);
+    worker.onerror = (/** @type {Event} */ e) => {
+      e.preventDefault();
+      done({ error: "the worker threw" });
+    };
+    worker.postMessage(job, transfer);
+  });
+}
+
+add_task(async function the_index_worker_converts_bytes_and_makes_no_request() {
+  await withApis({}, async ({ dir }) => {
+    const description = await (await fetch(`${SJS}?ok`, { cache: "no-store" })).text();
+    await fetch(`${SJS}?reset`, { cache: "no-store" });
+    const file = PathUtils.join(dir, "pets.json");
+    await IOUtils.writeUTF8(file, description);
+
+    const byUrl = await askWorker({ url: `${SJS}?ok`, etag: null, maxBytes: 1 << 20 });
+    Assert.ok(!("index" in byUrl) && "error" in byUrl, "a job naming an address is refused");
+    Assert.equal((await served()).count, 0, "and the worker downloads nothing");
+    const byPath = await askWorker({ path: file, maxBytes: 1 << 20 });
+    Assert.ok(!("index" in byPath) && "error" in byPath, "a job naming a file is refused");
+    for (const odd of [null, "bytes", 7, {}, { bytes: "not a buffer" }]) {
+      Assert.ok("error" in (await askWorker(odd)), `${JSON.stringify(odd)} is refused`);
+    }
+
+    const bytes = new TextEncoder().encode(description).buffer;
+    const got = await askWorker({ bytes }, [bytes]);
+    Assert.equal(got.index?.operations.length, 3, "the description's bytes are converted");
+    const latin = new Uint8Array([0xff, 0xfe, 0x7b]).buffer;
+    Assert.equal(
+      (await askWorker({ bytes: latin }, [latin])).error,
+      "the description is not UTF-8 text",
+    );
   });
 });
 

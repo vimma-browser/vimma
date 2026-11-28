@@ -52,13 +52,15 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   The download goes to the `spec` address alone: without cookies or the HTTP cache, following
   no redirect, stopped at 60 s, and refused before any request when the address is a local
   address or name (decision 4). It tells the description's host only that this browser asked
-  for it. At most 32 MiB of the unpacked body is kept for conversion. What is kept afterwards
+  for it. At most 32 MiB of the unpacked body is kept for conversion. The download and a file's
+  read happen in the parent; the worker that converts the description is handed its bytes and
+  makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
   is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's; an index whose service leaves
   `apis.toml` is deleted at the next read, and the whole folder when the feature turns off.
   Not yet covered: a public name that resolves to a local address passes until the check at
   connect time, which comes with the agent tools (Delivery 4); the 32 MiB limit is counted as
-  the worker reads, after Firefox has unpacked the body, so a compression bomb can make the
+  the download is read, after Firefox has unpacked the body, so a compression bomb can make the
   parent buffer more than that before the download is cancelled (Delivery 4 moves the
   download to a channel without content decoding, as the spec plans for requests); and a
   `spec` file path must name a local regular file, since a read that blocks (a FIFO swapped in,
@@ -69,4 +71,5 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_local_spec_address_is_refused_before_any_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)

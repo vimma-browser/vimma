@@ -6,8 +6,8 @@ while a video plays (`WakeLock.sys.mjs`), no downloads panel for a download Fire
 tab of its own (`ViewedDownloads.sys.mjs`), and tabs put to sleep after a time unseen
 (`TabSleep.sys.mjs`, which learns the config, the agent connections and the panes on screen
 from what `vimma.js` hands its `init`). `ApiHost.sys.mjs` holds the services of `apis.toml`
-that agents may call, which `config/ConfigHost.sys.mjs` reads and hands it, and converts each
-service's OpenAPI description in a worker (`api-index-worker.mjs`) into an operation index it
+that agents may call, which `config/ConfigHost.sys.mjs` reads and hands it, and downloads each
+service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts into an operation index it
 caches in the profile; all of it behind `vimma.feature.agent_apis`.
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,
