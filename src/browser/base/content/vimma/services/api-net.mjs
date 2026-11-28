@@ -230,7 +230,8 @@ export const ApiNet = {
         ended ??= r;
         channel.cancel(Cr.NS_BINDING_ABORTED);
       };
-      channel.asyncOpen({
+      /** @type {nsIStreamListener & { QueryInterface: unknown }} */
+      const listener = {
         QueryInterface: ChromeUtils.generateQI(["nsIStreamListener", "nsIRequestObserver"]),
         onStartRequest() {
           if (!Components.isSuccessCode(channel.status)) return;
@@ -270,6 +271,12 @@ export const ApiNet = {
             resolve({ kind: "local" });
             return;
           }
+          // A redirect ends the request before onStartRequest's check: the peer is checked here
+          // too, so no header of a local peer's reaches the agent.
+          if (localPeer(channel)) {
+            resolve({ kind: "local" });
+            return;
+          }
           if (status === Cr.NS_ERROR_REDIRECT_LOOP) {
             // redirectionLimit 0: the 3xx itself ends the request, with its head kept.
             /** @type {number} */
@@ -304,7 +311,15 @@ export const ApiNet = {
             etag: header(channel, "ETag"),
           });
         },
-      });
+      };
+      try {
+        channel.asyncOpen(listener);
+      } catch {
+        // Refused before it opened (a port Firefox never connects to, NS_CheckPortSafety):
+        // nothing was sent.
+        lazy.clearTimeout(timer);
+        resolve({ kind: "error" });
+      }
     });
   },
 };

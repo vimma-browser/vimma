@@ -52,7 +52,7 @@ const MAX_COUNT_DIGITS = 4;
  *   kind?: unknown, text?: unknown, fields?: unknown, elements?: unknown, count?: unknown,
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
- *   method?: unknown, detail?: unknown }} What
+ *   method?: unknown, detail?: unknown, body?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -528,6 +528,8 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
         { text: clean(w.method), strong: true },
         { text: " " },
         ...urlParts(displayUrl(clean(w.url)), clean(w.host)),
+        // A read that read_ops names may carry a body the agent wrote.
+        ...(clean(w.body) ? [{ text: `  body ${clean(w.body)}` }] : []),
       ];
     } else if (q.tool === "vimma_api_find") {
       parts = [...head, { text: clean(w.detail), isolate: "auto" }];

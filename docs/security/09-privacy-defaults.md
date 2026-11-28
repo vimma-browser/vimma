@@ -94,7 +94,10 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
   60 s, refused before any request when the address is a local address or name (decision 4), and
   refused at connect time, before the request is written, when a public name resolves to a
-  local address. It tells the description's host only that this browser asked for it. At most
+  local address (M69 lists what this does not cover: a proxy, a locked captive portal, and the
+  local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
+  `vimma_api_call` downloads a description not yet cached before its question, since the
+  request it asks about is built from the index. It tells the description's host only that this browser asked for it. At most
   32 MiB of the unpacked body is read, counted as each piece arrives, so a compression bomb is
   stopped there rather than buffered. The download and a file's
   read happen in the parent; the worker that converts the description is handed its bytes and

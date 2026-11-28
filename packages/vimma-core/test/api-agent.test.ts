@@ -154,6 +154,37 @@ describe("what the question and the log show (behaviours 15 and 19)", () => {
   });
 });
 
+describe("a read with a body (read_ops)", () => {
+  test("the question and the log show the body's size and its top-level fields", () => {
+    const search = {
+      ...DESCRIPTION,
+      paths: {
+        "/search": {
+          post: {
+            operationId: "searchPets",
+            requestBody: {
+              content: { "application/json": { schema: { type: "object" } } },
+            },
+          },
+        },
+      },
+    };
+    const reader = { ...pets, readOps: ["searchPets"] };
+    const r = buildRequest(reader, buildIndex(search), "searchPets", {
+      body: { q: "rex", note: "copied page text" },
+    });
+    expect(r.read).toBe(true);
+    expect(callWhat(r)).toEqual({
+      service: "pets",
+      method: "POST",
+      url: "https://petstore3.swagger.io/api/v3/search",
+      host: "petstore3.swagger.io",
+      body: "q, note (37 characters)",
+      detail: "pets POST https://petstore3.swagger.io/api/v3/search  body q, note (37 characters)",
+    });
+  });
+});
+
 describe("vimma_api_call's result (behaviours 12 and 14)", () => {
   test("a reply is a header line and the body inside the delimiters", () => {
     const r = callResult(request, reply(), { fields: ["name"] });

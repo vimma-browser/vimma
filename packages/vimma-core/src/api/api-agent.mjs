@@ -110,13 +110,55 @@ export function findWhat({ service, query, operation }) {
  * @param {Readonly<ApiRequest>} request
  */
 export function callWhat(request) {
-  return {
+  const head = {
     service: request.service,
     method: request.method,
     url: request.url,
     host: new URL(request.url).host,
-    detail: `${request.service} ${request.method} ${request.url}`,
   };
+  if (request.body === null)
+    return { ...head, detail: `${request.service} ${request.method} ${request.url}` };
+  // A read that read_ops names may carry a body the agent wrote (a search's text): the question
+  // and the log say what it holds, since the yes sends it.
+  const body = `${bodyFields(request)} (${fmt(request.body.length)} characters)`;
+  return {
+    ...head,
+    body,
+    detail: `${request.service} ${request.method} ${request.url}  body ${body}`,
+  };
+}
+
+/** `n` with thousands separated by commas. @param {number} n */
+const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * A body's top-level field names as the question lists them: printable and short, at most 5,
+ * the rest counted.
+ * @param {Readonly<ApiRequest>} request
+ */
+function bodyFields(request) {
+  /** @type {string[]} */
+  let names = [];
+  try {
+    if (request.contentType === "application/x-www-form-urlencoded") {
+      names = [
+        ...new Set(
+          (request.body ?? "")
+            .split("&")
+            .map((p) => decodeURIComponent(p.split("=")[0] ?? "").replace(/\[.*$/, "")),
+        ),
+      ];
+    } else {
+      const v = JSON.parse(request.body ?? "null");
+      if (v && typeof v === "object" && !Array.isArray(v)) names = Object.keys(v);
+    }
+  } catch {
+    names = [];
+  }
+  const shown = names.filter((n) => /^[\w.-]{1,24}$/.test(n)).slice(0, 5);
+  const more = names.length - shown.length;
+  if (!shown.length) return more ? `${more} fields` : "a body";
+  return `${shown.join(", ")}${more ? `, +${more} more` : ""}`;
 }
 
 /**

@@ -319,3 +319,15 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
     await IOUtils.remove(dir, { recursive: true });
   }
 });
+
+// A request Firefox refuses before it opens (a port it never connects to, NS_CheckPortSafety)
+// ends as a failed request, so its call still gets its :mcp log row (Delivery 4's review).
+add_task(async function a_request_firefox_refuses_to_open_resolves_as_failed() {
+  const r = await ApiNet.send({
+    url: "https://api.vimma-test.example:6000/pets",
+    method: "GET",
+    maxBytes: 1024,
+    timeoutMs: 10_000,
+  });
+  Assert.deepEqual(r, { kind: "error" });
+});

@@ -438,6 +438,11 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     expect(text(questionLine(call, { grantMinutes: 0 }))).toBe(
       "◇ claude-code wants vimma_api_call: github GET api.github.com/repos/o/r/issues?state=open",
     );
+    const withBody = { ...call, what: { ...call.what, method: "POST", body: "q (12 characters)" } };
+    expect(text(questionLine(withBody, { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants vimma_api_call: github POST api.github.com/repos/o/r/issues?state=open" +
+        "  body q (12 characters)",
+    );
     expect(noGrant(call)).toBe(false);
     expect(ranNotice(call, Infinity, 0)).toBe(
       "claude-code called the github API at api.github.com (grant)",

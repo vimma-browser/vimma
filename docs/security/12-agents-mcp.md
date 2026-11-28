@@ -1810,8 +1810,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   check lets through to the TLS hello. While `network.lna.enabled` or
   `network.lna.blocking` is off, or `network.lna.skip-domains` or
   `network.lna.address_space.public.override` is set, nothing is sent; a peer in a range only
-  Vimma counts as local (documentation, benchmarking, multicast) is caught once connected, and
-  the reply is dropped unread. Not covered: a request through a proxy, whose peer is the proxy
+  Vimma counts as local (documentation, benchmarking, multicast, and the IPv4-mapped IPv6 forms
+  of loopback other than `::ffff:127.0.0.1` and of the shared range, NAT64 and site-local IPv6,
+  which Firefox counts as public, `netwerk/dns/DNS.cpp`) is caught once connected, after the
+  TLS handshake, and the reply, a redirect's included, is dropped unread; for these the
+  request itself is written only to a peer with a valid certificate for the host of `base`. A
+  request with a body (a read that `read_ops` names) carries
+  `Origin: https://agent-api.vimma.invalid`, which tells the service that Vimma sent it. Not covered: a request through a proxy, whose peer is the proxy
   and which resolves the name itself; a private peer while a captive portal is locked, which
   Firefox lets through and the check once connected stops only after the request was written;
   and the user's own `network.lna.address_space.*.override` prefs for the private and local
@@ -1824,6 +1829,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_call_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_reply_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_request_firefox_refuses_to_open_resolves_as_failed`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
@@ -1831,20 +1837,28 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
 - M70. `agent-api-find` and a read through `agent-api-call` ([agent-apis](../specs/agent-apis.md)
   behaviours 9 to 15, 19 and 20) **must** be asked as every agent command is (M1), naming the
-  service and the words, or the service, the method and the whole address, and run under the
+  service and the words, or the service, the method, the whole address and, for a read with a
+  body, the body's top-level fields and length, and run under the
   connection's grant (G1), with a notice naming the service and the host. Until their
   deliveries, a write (any operation that is not a read) and a service with `auth = "token"`
   **must** be refused before anything is asked, and nothing is sent; so are an operation the
   index does not hold, an argument it does not declare, a missing required one and a body
-  where there is none. More than `[mcp] api_per_minute` calls (default 30, 1 to 600) or 30
+  where there is none. A call needs the service's index to build its request and its question,
+  so it downloads a description not yet cached before it asks, from the `spec` address the user
+  set (P12); a find asks first. Before the question an agent can therefore learn which names
+  `apis.toml` holds, which use a token, and a service's operations, which a find would tell it
+  after a yes. More than `[mcp] api_per_minute` calls (default 30, 1 to 600) or 30
   finds of one connection a minute **must** be denied as `busy` before anything is checked or
-  asked, so that a call counts whether it was asked, ran under a grant or was refused. Every
+  asked, so that a call counts whether it was asked, ran under a grant or was refused. The
+  rates are per connection, as M3's are: a client that reconnects with the same session id
+  keeps its grant (mcp-session-grants S3) and starts with fresh rates. Every
   call **must** be in `:mcp log` with its service, method and whole address, its answer, and a
   row with the reply's status or why it stopped. What comes from the network, a reply, its next
   page's address, a redirect's target, and the summaries and signatures of a description,
   **must** come back inside the untrusted-content delimiters (M7), which `wrapUntrusted` keeps
   well-formed whatever the text holds; the header line outside them is Vimma's own words and
-  numbers, with only short printable keys of a JSON reply. A reply is cut at the service's or
+  numbers, with only short printable keys of a JSON reply and a media type shown in full only
+  when it is one of a fixed list (else as `application/*+json` and the like). A reply is cut at the service's or
   the agent's cap (20,000 characters by default), and one that is not JSON or text is refused
   with its type and length.
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -1855,6 +1869,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`at most api_per_minute calls per connection in any minute`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`the description's text cannot close the delimiters early`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a reply is a header line and the body inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the question and the log show the body's size and its top-level fields`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a type of the service's own words is shown only as its kind`](../../packages/vimma-core/test/api-reply.test.ts),
   [`any reply comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/api-reply.test.ts),
   [`agent-api-call: a header line, the reply inside the delimiters and its status`](../../packages/vimma-core/test/control-v2.test.ts),
   [`vimma_api_call and vimma_api_find: the service and the address in the question`](../../packages/vimma-core/test/agent-prompt.test.ts)

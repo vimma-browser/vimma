@@ -467,7 +467,8 @@ const COMMANDS = {
    * The services of apis.toml, a service's operations, or one operation's signature
    * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
    * run under the connection's grant; the description is downloaded and indexed after the yes,
-   * so a service only listed in apis.toml is never fetched for a question the user refused.
+   * so a find the user refused fetches nothing. A call fetches it before its question, since it
+   * needs the index to build the request it asks about (docs/security/12-agents-mcp.md M70).
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-find"]} args
    * @param {number | undefined} rid
    */
