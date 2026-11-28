@@ -224,6 +224,8 @@ export const COMMANDS = Object.freeze([
     "control.command",
     "Full control: on <minutes>, off; without: the status",
   ),
+  // docs/specs/agent-apis.md behaviour 26: the services in about:vimma, or one refreshed.
+  cmd("api", "optional", "api.command", "APIs for agents: the services; refresh <name>"),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
     "agent",

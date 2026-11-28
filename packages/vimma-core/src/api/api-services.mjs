@@ -1,0 +1,209 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The pure part of the agent APIs' host (docs/specs/agent-apis.md, behaviours 1 and 26,
+ * decisions 4, 9 and 18): `:api`'s words, where a service's description is read from, and the
+ * compiled index as it is cached in the profile. `services/ApiHost.sys.mjs` does the I/O.
+ *
+ * The cache holds the index, never the description (decision 9), keyed by the spec address and
+ * the converter's version, so a new converter or a moved description builds it again. An entry
+ * is read back only when its key is the one asked for and its index has the shape the converter
+ * makes, so a stale or damaged file is downloaded again rather than trusted.
+ */
+import { closest } from "../keys/actions.mjs";
+import { INDEX_VERSION, MAX_INDEX_CHARS } from "./openapi-index.mjs";
+import { isLocalHost } from "../config/apis-file.mjs";
+
+/** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { ApiService } from "../config/apis-file.mjs" */
+
+/** Bumped when the cache file's own shape changes; part of the key. */
+export const CACHE_FORMAT = 1;
+/** A cached index is checked again with the description's ETag at most this often. */
+export const REVALIDATE_MS = 24 * 60 * 60 * 1000;
+/** An index in memory is dropped this long after its last use (decision 9). */
+export const IDLE_MS = 10 * 60 * 1000;
+/** The longest a description's download and conversion may take. */
+export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
+
+/** A service's name (apis-file.mjs, NAME). */
+const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+const USAGE = ":api takes nothing (the list) or refresh <name>";
+
+/**
+ * `:api [refresh <name>]` (behaviour 26).
+ * @param {string | undefined} text
+ * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "refuse", text: string }}
+ */
+export function parseApiCommand(text) {
+  const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return { kind: "list" };
+  const [verb = "", name, ...rest] = words;
+  if (verb === "refresh") {
+    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "refresh", name };
+    return { kind: "refuse", text: ":api refresh takes one service name from apis.toml" };
+  }
+  const near = closest(verb, ["refresh"]);
+  return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
+}
+
+/**
+ * @typedef {{ kind: "url", url: string } | { kind: "file", path: string }} SpecLocation
+ */
+
+/**
+ * Where a service's description is read from: its https address, or its file, absolute, from
+ * the home folder for `~/`, else from apis.toml's folder (behaviour 3). An address on a local
+ * host is refused as `base` is (decision 4): the download is a request from chrome, which
+ * Firefox's local network check does not stop.
+ * @param {Pick<ApiService, "spec" | "specIsUrl">} service
+ * @param {{ folder: string, home: string }} where  apis.toml's folder and the home folder
+ * @returns {SpecLocation | { kind: "error", message: string }}
+ */
+export function specLocation(service, { folder, home }) {
+  const { spec } = service;
+  if (!service.specIsUrl) {
+    if (spec.startsWith("/")) return { kind: "file", path: spec };
+    if (spec.startsWith("~/")) return { kind: "file", path: `${home}/${spec.slice(2)}` };
+    return { kind: "file", path: `${folder.replace(/\/$/, "")}/${spec}` };
+  }
+  /** @type {URL} */
+  let url;
+  try {
+    url = new URL(spec);
+  } catch {
+    return { kind: "error", message: "spec is not an https:// address" };
+  }
+  if (url.protocol !== "https:")
+    return { kind: "error", message: "spec is not an https:// address" };
+  if (isLocalHost(url.hostname)) {
+    return {
+      kind: "error",
+      message:
+        `spec's host is a local address or name (${url.hostname}): Vimma does not download ` +
+        "from the local network",
+    };
+  }
+  return { kind: "url", url: url.href };
+}
+
+/**
+ * The text whose hash names a cached index: the cache's format, the converter's version and
+ * the description's address or path.
+ * @param {SpecLocation} location
+ */
+export function cacheKeySource(location) {
+  const where = location.kind === "url" ? location.url : location.path;
+  return `${CACHE_FORMAT}.${INDEX_VERSION} ${location.kind} ${where}`;
+}
+
+/**
+ * @typedef {object} CacheEntry
+ * @property {string} key           cacheKeySource's text
+ * @property {string | null} etag   the description's ETag, or a file's stat, for revalidation
+ * @property {number} checked       when the description was last fetched or revalidated (ms)
+ * @property {ApiIndex} index
+ */
+
+/** @param {CacheEntry} entry */
+export function cacheEntryText(entry) {
+  return JSON.stringify({
+    key: entry.key,
+    etag: entry.etag,
+    checked: entry.checked,
+    index: entry.index,
+  });
+}
+
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+/** @param {unknown} v */
+const isStringArray = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
+
+/**
+ * Whether `op` has the fields every later use reads, with their types.
+ * @param {unknown} op
+ */
+function isOperation(op) {
+  return (
+    isObj(op) &&
+    typeof op.id === "string" &&
+    typeof op.declared === "boolean" &&
+    typeof op.method === "string" &&
+    typeof op.path === "string" &&
+    typeof op.summary === "string" &&
+    typeof op.signature === "string" &&
+    isStringArray(op.tags) &&
+    Array.isArray(op.params) &&
+    op.params.every(
+      (p) =>
+        isObj(p) &&
+        typeof p.name === "string" &&
+        (p.in === "path" || p.in === "query") &&
+        typeof p.required === "boolean" &&
+        typeof p.type === "string",
+    ) &&
+    (op.body === null || isObj(op.body))
+  );
+}
+
+/**
+ * A cache file's entry, or null when it is for another key, another converter version, or not
+ * what cacheEntryText writes.
+ * @param {string} text @param {string} key
+ * @returns {CacheEntry | null}
+ */
+export function readCacheEntry(text, key) {
+  if (typeof text !== "string" || text.length > MAX_INDEX_CHARS + 64 * 1024) return null;
+  /** @type {unknown} */
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObj(raw) || raw.key !== key) return null;
+  if (raw.etag !== null && typeof raw.etag !== "string") return null;
+  if (typeof raw.checked !== "number" || !Number.isFinite(raw.checked)) return null;
+  const index = raw.index;
+  if (
+    !isObj(index) ||
+    index.version !== INDEX_VERSION ||
+    typeof index.openapi !== "string" ||
+    typeof index.title !== "string" ||
+    !isStringArray(index.servers) ||
+    typeof index.dropped !== "number" ||
+    typeof index.truncated !== "boolean" ||
+    !Array.isArray(index.operations) ||
+    !index.operations.every(isOperation)
+  ) {
+    return null;
+  }
+  return {
+    key,
+    etag: /** @type {string | null} */ (raw.etag),
+    checked: raw.checked,
+    index: /** @type {ApiIndex} */ (/** @type {unknown} */ (index)),
+  };
+}
+
+/**
+ * Whether a cached index is due to be checked again: a day after it was, or when the clock is
+ * now before that time.
+ * @param {number} checked @param {number} now
+ */
+export function isStale(checked, now) {
+  return now < checked || now - checked >= REVALIDATE_MS;
+}
+
+/**
+ * A service's operation count as `:api` shows it.
+ * @param {{ kept: number, total: number, truncated: boolean }} counts  `kept`: after `only`
+ */
+export function operationsText({ kept, total, truncated }) {
+  const words = `${kept} operation${kept === 1 ? "" : "s"}`;
+  if (kept !== total) return `${words} (of ${total}; only)`;
+  return truncated ? `${words} (the description had more)` : words;
+}

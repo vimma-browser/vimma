@@ -1,7 +1,7 @@
 ## 9. Privacy defaults
 
 Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
-[m0-safebrowsing-key](../specs/m0-safebrowsing-key.md).
+[m0-safebrowsing-key](../specs/m0-safebrowsing-key.md), [agent-apis](../specs/agent-apis.md).
 
 - P1. Vimma **must** be built without telemetry reporting and upload nothing.
   [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.js)
@@ -45,3 +45,19 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`import_wizard_respects_the_policy`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`closing_the_setup_tab_resolves_the_wizard_and_a_new_one_opens`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`asks for Make default and the import wizard only from the setup host`](../../tools/security/test/chrome-source.test.ts)
+- P10. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
+  first used or on `:api refresh <name>`, **never** when the file is read, and nothing at all
+  while `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9
+  and 18). The download goes to the `spec` address alone: without cookies or the HTTP cache,
+  following no redirect, stopped at 32 MiB and at 60 s, and refused before any request when the
+  address is a local address or name (decision 4). It tells the description's host only that
+  this browser asked for it. What is kept is the compiled operation index, in
+  `<profile>/vimma/apis/`, which holds nothing of the user's. Not yet covered: a public name
+  that resolves to a local address passes until the check at connect time, which comes with
+  the agent tools (Delivery 4).
+  [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`apis_toml_is_read_and_an_error_keeps_the_last_good_services`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_local_spec_address_is_refused_before_any_request`](../../tests/browser/browser_vimma_agent_apis.js)

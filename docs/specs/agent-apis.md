@@ -1,7 +1,8 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 and 2 built: the converter, `apis.toml`'s parser and the request
-builder, which nothing loads yet) · Area:
+Status: accepted (Deliveries 1 to 3 built: the converter, `apis.toml`'s parser, the request
+builder, and the host that reads `apis.toml`, lists it with `:api` and caches each
+description's index, behind `vimma.feature.agent_apis`; no agent tool yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new

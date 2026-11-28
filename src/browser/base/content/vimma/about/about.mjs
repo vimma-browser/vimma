@@ -462,6 +462,8 @@ function render(d) {
     ]),
   );
 
+  renderApis(d.apis);
+
   // docs/specs/private-swap.md decision 10: no addresses, no titles.
   fill("window-manager", dl([["Window manager", d.windowManager]]));
 
@@ -530,6 +532,84 @@ function render(d) {
   );
 }
 
+/**
+ * `:api` (docs/specs/agent-apis.md behaviour 26): each service with its base, auth, operations
+ * and line, the file's errors, and nothing while the feature is off or in a private window.
+ * @param {import("./AboutVimma.sys.mjs").AboutData["apis"]} apis
+ */
+function renderApis(apis) {
+  const section = /** @type {HTMLElement} */ (document.getElementById("apis"));
+  section.hidden = apis === null;
+  if (apis === null) return;
+  if (apis.private) {
+    fill("apis", el("p", { class: "muted" }, "No APIs for agents in a private window."));
+    return;
+  }
+  const errors = apis.errors.length
+    ? [
+        el(
+          "p",
+          { class: "error" },
+          apis.services.length
+            ? "apis.toml has errors; the services below are the last good ones."
+            : "apis.toml has errors; no service is in force until it reads.",
+        ),
+        el("ul", {}, ...apis.errors.map((e) => el("li", { class: "error" }, e))),
+      ]
+    : [];
+  fill(
+    "apis",
+    el("p", {}, `File: ${apis.file}`),
+    ...errors,
+    apis.services.length
+      ? el(
+          "table",
+          {},
+          el(
+            "thead",
+            {},
+            el(
+              "tr",
+              {},
+              el("th", {}, "Service"),
+              el("th", {}, "Base"),
+              el("th", {}, "Auth"),
+              el("th", {}, "Operations"),
+              el("th", {}, "Line"),
+            ),
+          ),
+          el(
+            "tbody",
+            {},
+            ...apis.services.map((s) =>
+              el(
+                "tr",
+                s.error ? { class: "error" } : {},
+                el("td", {}, s.proposed ? `${s.name} (proposed)` : s.name),
+                el("td", {}, s.base),
+                el("td", {}, s.auth),
+                el(
+                  "td",
+                  {},
+                  s.error
+                    ? `${s.operations ? `${s.operations}; ` : ""}${s.error}`
+                    : (s.operations ?? `not downloaded yet (:api refresh ${s.name})`),
+                ),
+                el("td", {}, `apis.toml:${s.line}`),
+              ),
+            ),
+          ),
+        )
+      : el("p", { class: "muted" }, "No [api.<name>] services in apis.toml."),
+    el(
+      "p",
+      { class: "muted" },
+      "A description is downloaded when an agent first uses its service, or with " +
+        ":api refresh <name>.",
+    ),
+  );
+}
+
 async function refresh() {
   const data = await AboutVimma.collect(win, {
     tab: new URLSearchParams(location.search).get("tab"),
@@ -562,5 +642,6 @@ else {
   refresh().then(() => {
     // `:route` opens about:vimma#routes: the browser scrolled to it before it had content.
     if (location.hash === "#routes") document.getElementById("routes")?.scrollIntoView();
+    if (location.hash === "#apis") document.getElementById("apis")?.scrollIntoView();
   });
 }

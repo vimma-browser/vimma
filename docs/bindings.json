@@ -2858,6 +2858,11 @@
           "name": "control_command",
           "description": "Full control for a while: :control on <minutes>, off",
           "keys": []
+        },
+        {
+          "name": "api_command",
+          "description": "APIs for agents: list the services (:api), :api refresh <name>",
+          "keys": []
         }
       ]
     },
