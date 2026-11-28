@@ -31,7 +31,12 @@ add_task(async function welcome_says_q_leaves_and_finished_steps_are_saved() {
     Assert.ok(promise.includes(words), `the promise says ${words}`);
   }
   const chapter = found(doc.querySelector('#v2-chapters li[data-chapter="essentials"]'));
-  Assert.ok(chapter.textContent.includes("Content blocker, Search engine, Colours"), "its steps");
+  Assert.ok(
+    chapter.textContent.includes(
+      "Content blocker, Password manager, Saved passwords, Search engine, Colours",
+    ),
+    "its steps",
+  );
   Assert.ok(!doc.getElementById("summary"), "and no summary flow");
   const closed = BrowserTestUtils.waitForTabClosing(tab);
   await press(doc, "q");
@@ -50,7 +55,7 @@ add_task(async function a_step_shows_the_line_it_will_write() {
   Assert.equal(writes(doc), `Writes [search] default = ${JSON.stringify(current(doc))}`);
   const keys = found(doc.getElementById("v2-keys")).textContent;
   for (const k of ["save and go on", "skip", "back", "leave"]) Assert.ok(keys.includes(k), k);
-  Assert.ok(found(doc.getElementById("v2-place")).textContent.includes("step 2 of 3"));
+  Assert.ok(found(doc.getElementById("v2-place")).textContent.includes("step 4 of 5"));
   await closeFlow(tab);
 });
 
@@ -282,6 +287,13 @@ add_task(async function a_parse_error_writes_nothing_and_action_steps_still_work
   await press(doc, "KEY_Enter");
   await atStep(doc, "content_blocker");
   await press(doc, "KEY_Enter");
+  await atStep(doc, "password_manager");
+  await press(doc, "KEY_Enter");
+  await atStep(doc, "saved_passwords");
+  await press(doc, "KEY_Enter");
+  await TestUtils.waitForTick();
+  Assert.equal(step(doc), "saved_passwords", "enter cannot save the saved passwords step");
+  await press(doc, "s");
   await atStep(doc, "search_engine");
   Assert.ok(!notice(doc).hidden && notice(doc).textContent.includes(":1"), "the step says why");
   await press(doc, "j", "KEY_Enter");
@@ -395,12 +407,10 @@ add_task(async function finished_chapters_are_ticked_on_the_next_run() {
   Assert.ok(!doc.querySelector("#v2-chapters li[data-finished]"), "nothing ticked yet");
   await press(doc, "KEY_Enter");
   await atStep(doc, "content_blocker");
-  await press(doc, "s");
-  await atStep(doc, "search_engine");
-  await press(doc, "s");
-  await atStep(doc, "colours");
-  await press(doc, "s");
-  await atStep(doc, "stop");
+  for (const next of ["password_manager", "saved_passwords", "search_engine", "colours", "stop"]) {
+    await press(doc, "s");
+    await atStep(doc, next);
+  }
   Assert.equal(Services.prefs.getStringPref(CHAPTERS_PREF), "essentials");
   await closeFlow(tab);
   ({ tab, doc } = await openFlow());
@@ -502,6 +512,14 @@ add_task(async function every_step_and_stop_screen_starts_at_the_same_height() {
   const lengths = [length()];
   assertFooterClear(doc, "v2-addons", "content blocker");
   await press(doc, "s");
+  await atStep(doc, "password_manager");
+  Assert.equal(progress(), top, "the password manager step starts where the content blocker does");
+  assertFooterClear(doc, "v2-addons", "password manager");
+  await press(doc, "s");
+  await atStep(doc, "saved_passwords");
+  Assert.equal(progress(), top, "the saved passwords step starts there too");
+  assertFooterClear(doc, "v2-choices", "saved passwords");
+  await press(doc, "s");
   await atStep(doc, "search_engine");
   const engines = doc.querySelectorAll("#v2-choices li").length;
   lengths.push(length());
@@ -536,7 +554,7 @@ add_task(async function every_step_and_stop_screen_starts_at_the_same_height() {
   assertFooterClear(doc, "v2-choices", "search engine, small window");
   // A short window keeps about two and a half add-ons in view, not one, even with the notice
   // that addons.mozilla.org is not answering, and without scrolling the step under the list.
-  await press(doc, "h");
+  await press(doc, "h", "h", "h");
   await atStep(doc, "content_blocker");
   const offline = found(doc.getElementById("v2-offline"));
   await TestUtils.waitForCondition(() => !offline.hidden, "the not answering notice is shown");
@@ -557,7 +575,7 @@ add_task(async function every_step_and_stop_screen_starts_at_the_same_height() {
   );
   // Smaller still, the engines overflow: the list scrolls under a header that stays put.
   await resizeWindow(doc, 800, 480);
-  await press(doc, "s");
+  await press(doc, "s", "s", "s");
   await atStep(doc, "search_engine");
   Assert.equal(progress(), small, "the search engine step starts there in a smaller window too");
   const engineList = found(doc.getElementById("v2-choices"));

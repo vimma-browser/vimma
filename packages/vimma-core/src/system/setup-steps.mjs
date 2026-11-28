@@ -131,6 +131,37 @@ const TABLE = [
           "Add-ons run in every workspace, the agent workspace too.",
         actions: [],
       }),
+      // docs/specs/password-storage.md behaviour 5: after the content blocker, because a
+      // password manager is an add-on installed the same way, and before the saved passwords
+      // question, whose answer depends on whether one was just installed (decision 6).
+      action({
+        id: "password_manager",
+        title: "Password manager",
+        question: "Keep your passwords in a password manager add-on?",
+        text:
+          "<kbd>space</kbd> marks an add-on and <kbd>/</kbd> searches addons.mozilla.org. " +
+          "<kbd>enter</kbd> installs the marked ones, each with Firefox's permission prompt. " +
+          "A password manager can read and change every site you visit, to fill its logins.",
+        actions: [],
+      }),
+      setting(
+        {
+          id: "saved_passwords",
+          title: "Saved passwords",
+          question: "Turn off passwords saved in Vimma?",
+          text:
+            "Vimma offers to save a password when you log in and fills it the next time. If a " +
+            "password manager keeps your passwords, turn this off so that Vimma stores none of " +
+            "its own. Turning it off deletes nothing: the saved logins stay in " +
+            "<code>about:logins</code>.",
+          actions: [],
+        },
+        { table: "passwords", key: "save" },
+        [
+          ["Keep saving passwords in Vimma", true],
+          ["Turn them off", false],
+        ],
+      ),
       setting(
         {
           id: "search_engine",
@@ -577,6 +608,7 @@ export function inForceOf(
     "ui.toolbar": config.ui.toolbar,
     "ui.tabline": config.ui.tabline,
     "updates.check": config.updates.check,
+    "passwords.save": config.passwords.save,
     // What `:mcp` says (behaviour 9): its off for the session, then the file, then the pref.
     "mcp.enabled": mcpState({
       pref: mcp.pref,

@@ -14,7 +14,7 @@
 
 /* exported SetupHost, ConfigHost, SearchService, AppConstants, BUILT_STEPS, McpHost, found */
 /* exported CHAPTERS_PREF, shell, configFile, removeConfig, press, step, openFlow */
-/* exported closeFlow, atStep, current, writes, notice, toEngines, choiceNote */
+/* exported closeFlow, atStep, current, writes, notice, toEngines, toSavedPasswords, choiceNote */
 
 /** @type {VimmaModules["chrome://browser/content/vimma/setup/SetupHost.sys.mjs"]["SetupHost"]} */
 const SetupHost = ChromeUtils.importESModule(
@@ -225,12 +225,24 @@ const writes = (doc) => found(doc.getElementById("v2-writes")).textContent;
 /** @param {Document} doc */
 const notice = (doc) => found(doc.getElementById("v2-notice"));
 
-/** From the welcome screen to the search engine step, past the content blocker with nothing marked. */
+/**
+ * From the welcome screen to the search engine step: past the content blocker and the password
+ * manager with nothing marked, and past the saved passwords step with `s`, which writes nothing.
+ */
 async function toEngines(/** @type {Document} */ doc) {
+  await toSavedPasswords(doc);
+  await press(doc, "s");
+  await atStep(doc, "search_engine");
+}
+
+/** From the welcome screen to the saved passwords step, with nothing marked on the way. */
+async function toSavedPasswords(/** @type {Document} */ doc) {
   await press(doc, "KEY_Enter");
   await atStep(doc, "content_blocker");
   await press(doc, "KEY_Enter");
-  await atStep(doc, "search_engine");
+  await atStep(doc, "password_manager");
+  await press(doc, "KEY_Enter");
+  await atStep(doc, "saved_passwords");
 }
 
 /** @param {Document} doc */
