@@ -407,6 +407,9 @@ support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 ["browser_vimma_mcp_log.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 
+["browser_vimma_agent_apis.js"]
+support-files = ["file_vimma_agent_apis.sjs"]
+
 ["browser_vimma_agent_outside_opens.js"]
 
 ["browser_vimma_agent_coop.js"]

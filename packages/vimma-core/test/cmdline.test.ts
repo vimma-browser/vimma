@@ -88,6 +88,10 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":tmp vsplit", run("tmp", "workspace.temporary_tab", { text: "vsplit" })],
     [":tmp vs", run("tmp", "workspace.temporary_tab", { text: "vs" })],
     [":tmp split", run("tmp", "workspace.temporary_tab", { text: "split" })],
+    // docs/specs/agent-apis.md behaviour 26: the services, or one description downloaded again.
+    [":api", run("api", "api.command")],
+    [":api refresh petstore", run("api", "api.command", { text: "refresh petstore" })],
+    [":api_command", run("api_command", "api.command")],
     [":temporary sp", run("tmp", "workspace.temporary_tab", { text: "sp" })],
     [":ls", run("ls", "goto.picker")],
     // docs/specs/tab-search.md decision 2: tab search, with the text as its query.
@@ -760,6 +764,17 @@ describe("parseCommandLine: messages and edges", () => {
 });
 
 describe("parseCommandLine: hidden actions", () => {
+  test(":api does not exist while agent APIs are off (CONTRIBUTING, unfinished)", () => {
+    const hidden = ["api.command"];
+    for (const line of [":api", ":api refresh petstore", ":api_command"]) {
+      expect(errorOf(line, { hidden }).code).toBe("unknown-command");
+    }
+    expect(completeCommandLine(":ap", { hidden }).candidates.map((c) => c.value)).not.toContain(
+      "api",
+    );
+    expect(completeCommandLine(":ap").candidates.map((c) => c.value)).toContain("api");
+  });
+
   test("a hidden action's commands do not exist (CONTRIBUTING, unfinished features)", () => {
     const hidden = ["workspace.temporary_tab"];
     for (const line of [":tmp", ":temporary", ":tmp example.com", ":temporary_tab"]) {

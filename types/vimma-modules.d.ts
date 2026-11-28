@@ -57,6 +57,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent.mjs": typeof import("../src/browser/base/content/vimma/core/agent.mjs");
   "chrome://browser/content/vimma/core/api-reply.mjs": typeof import("../src/browser/base/content/vimma/core/api-reply.mjs");
   "chrome://browser/content/vimma/core/api-request.mjs": typeof import("../src/browser/base/content/vimma/core/api-request.mjs");
+  "chrome://browser/content/vimma/core/api-services.mjs": typeof import("../src/browser/base/content/vimma/core/api-services.mjs");
   "chrome://browser/content/vimma/core/apis-file.mjs": typeof import("../src/browser/base/content/vimma/core/apis-file.mjs");
   "chrome://browser/content/vimma/core/appimage-update.mjs": typeof import("../src/browser/base/content/vimma/core/appimage-update.mjs");
   "chrome://browser/content/vimma/core/blocks.mjs": typeof import("../src/browser/base/content/vimma/core/blocks.mjs");
@@ -157,6 +158,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/addon-ops.mjs": typeof import("../src/browser/base/content/vimma/host/addon-ops.mjs");
   "chrome://browser/content/vimma/host/agent-chat-ops.mjs": typeof import("../src/browser/base/content/vimma/host/agent-chat-ops.mjs");
   "chrome://browser/content/vimma/host/agent-ui.mjs": typeof import("../src/browser/base/content/vimma/host/agent-ui.mjs");
+  "chrome://browser/content/vimma/host/api-ops.mjs": typeof import("../src/browser/base/content/vimma/host/api-ops.mjs");
   "chrome://browser/content/vimma/host/bookmark-actions.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-actions.mjs");
   "chrome://browser/content/vimma/host/bookmark-ops.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-ops.mjs");
   "chrome://browser/content/vimma/host/browser-ops.mjs": typeof import("../src/browser/base/content/vimma/host/browser-ops.mjs");
@@ -204,12 +206,14 @@ interface VimmaModules {
   "chrome://browser/content/vimma/omarchy/OmarchyHook.sys.mjs": typeof import("../src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mjs");
   "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mjs");
   "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mjs");
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs");
   "chrome://browser/content/vimma/services/AppLauncher.sys.mjs": typeof import("../src/browser/base/content/vimma/services/AppLauncher.sys.mjs");
   "chrome://browser/content/vimma/services/MozillaServices.sys.mjs": typeof import("../src/browser/base/content/vimma/services/MozillaServices.sys.mjs");
   "chrome://browser/content/vimma/services/Passwords.sys.mjs": typeof import("../src/browser/base/content/vimma/services/Passwords.sys.mjs");
   "chrome://browser/content/vimma/services/TabSleep.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TabSleep.sys.mjs");
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mjs");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mjs");
+  "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mjs");
   "chrome://browser/content/vimma/setup/SetupHost.sys.mjs": typeof import("../src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
   "chrome://browser/content/vimma/setup/flow.mjs": typeof import("../src/browser/base/content/vimma/setup/flow.mjs");
   "chrome://browser/content/vimma/split/PaneView.mjs": typeof import("../src/browser/base/content/vimma/split/PaneView.mjs");

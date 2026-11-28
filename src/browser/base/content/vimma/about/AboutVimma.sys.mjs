@@ -23,6 +23,7 @@ import { McpHost } from "../host/mcp-ops.mjs";
 import { ControlHost } from "../host/control-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
@@ -80,6 +81,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
  *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
  * @property {RoutesData} routes
+ * @property {ApisData | null} apis  the services of apis.toml (docs/specs/agent-apis.md
+ *   behaviour 26); null while vimma.feature.agent_apis is off
  * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
  *   and how to update (docs/specs/m6a-updater.md)
  */
@@ -100,6 +103,31 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  * @property {{ name: string, state: string } | null} defaultWorkspace  `[routing]
  *   default_workspace`
  */
+
+/**
+ * `:api`'s list (docs/specs/agent-apis.md behaviour 26): the services in force, the file's
+ * errors, and none in a private window, which has no agent workspace (decision 18).
+ * @typedef {object} ApisData
+ * @property {string} file  apis.toml's path
+ * @property {boolean} private  the page is in a private window: nothing is listed
+ * @property {string[]} errors  formatted, each with its line
+ * @property {Awaited<ReturnType<typeof ApiHost.list>>} services
+ */
+
+/**
+ * @param {BrowserWindow} win
+ * @returns {Promise<ApisData | null>}
+ */
+async function apisOf(win) {
+  if (!ApiHost.enabled) return null;
+  const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+  return {
+    file: ApiHost.file,
+    private: isPrivate,
+    errors: isPrivate ? [] : ApiHost.errors.map((e) => formatConfigError(e, e.file ?? "apis.toml")),
+    services: isPrivate ? [] : await ApiHost.list(),
+  };
+}
 
 /**
  * The agents section (docs/specs/vimma-mcp.md, decision 27): on or off and why, and the agent
@@ -359,6 +387,7 @@ export const AboutVimma = {
       },
       mcp: mcpOf(),
       routes: routesOf(win, tab),
+      apis: await apisOf(win),
       firefoxKeys: VimmaHost.firefoxKeys(win),
       windowManager: PrivateSwap.status,
     };

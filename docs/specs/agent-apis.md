@@ -1,7 +1,8 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 and 2 built: the converter, `apis.toml`'s parser and the request
-builder, which nothing loads yet) · Area:
+Status: accepted (Deliveries 1 to 3 built: the converter, `apis.toml`'s parser, the request
+builder, and the host that reads `apis.toml`, lists it with `:api` and caches each
+description's index, behind `vimma.feature.agent_apis`; no agent tool yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -442,8 +443,11 @@ not measured.
    `Link`, because those are what a caller needs to continue and none of them is a credential.
 9. **The index is built on demand, in a worker, and the compiled index is what is cached.**
    Parsing 14 MB of JSON takes about 0.1 s (Research), which on the parent's main thread would
-   freeze every window, so a `ChromeWorker` downloads, parses and converts, and posts back only
-   the index. The compiled index (for GitHub about 1.5 MB against 14.3 MB, for Stripe 1.9 MB
+   freeze every window, so the parent downloads the description (an asynchronous request,
+   which blocks nothing) and a `ChromeWorker` parses and converts its bytes and posts back only
+   the index. The worker makes no request and reads no file, because then nothing a message to
+   it holds can reach the network or the disk, and because Delivery 4 moves the download to a
+   channel, which the parent makes. The compiled index (for GitHub about 1.5 MB against 14.3 MB, for Stripe 1.9 MB
    against 8.3 MB) is written to
    `<profile>/vimma/apis/`, keyed by a hash of the `spec` address and the converter's version,
    since loading it is then a small parse and no network. It is revalidated with the
@@ -742,8 +746,8 @@ user has set up, which is why it is a file of its own.
   appended entry of the name, `spec` and `base` as asked, with `write = false` and
   `proposed = true`, never changing an existing one; a proposed entry's first call on each
   connection other than the proposing one asks under any grant until the user removes the
-  marker; the token field warns on a proposed entry; the index worker receives no token and makes no request
-  but the description's.
+  marker; the token field warns on a proposed entry; the index worker receives no token, makes no request
+  and reads no file.
 - `12-agents-mcp.md`, the reach paragraph and the mcp-grants paragraph: a grant's bound is no
   longer only what the agent workspace holds; it includes each token service's reads after its
   question. M5 gains its one exception: a yes to a proposal writes an entry that outlives the
@@ -881,8 +885,8 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 1. **Converter.** `api/openapi-index.mjs`, `api/api-reply.mjs`, their tests and fuzz tests,
    and cut-down fixtures of real descriptions. Pure; nothing loads it yet.
 2. **File and request.** `config/apis-file.mjs`, `api/api-request.mjs`, contract fixtures.
-3. **Host.** `ApiHost` reads `apis.toml`, `:api` lists services and errors, the worker
-   downloads, converts and caches a description; the feature pref.
+3. **Host.** `ApiHost` reads `apis.toml`, `:api` lists services and errors, the parent
+   downloads and a worker converts a description, which is cached; the feature pref.
 4. **Reads without a token.** `agent-api-find` and `agent-api-call` for `auth = "none"`: gate,
    rate, log, delimiters, the address rules. This pull request first proves by test that a
    local peer is refused before the request is written; if the attribute of Research does not

@@ -35,6 +35,7 @@ import {
   parseRoutesFile,
   routesInForce,
 } from "../core/routes-file.mjs";
+import { APIS_FILE, MAX_APIS_FILE_BYTES } from "../core/apis-file.mjs";
 import { formatConfigTemplate } from "../core/defaults.mjs";
 import { editSiteUnbindText } from "../core/site-edit.mjs";
 import { updatesCheckAfterRead } from "../core/updates.mjs";
@@ -51,6 +52,7 @@ import { McpHost } from "../host/mcp-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { CloseLastTab } from "../host/close-last-ops.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { Passwords } from "../services/Passwords.sys.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
@@ -356,6 +358,7 @@ function showErrors() {
       ...bookmarksErrors,
       ...routesFileErrors,
       ...routesWarnings.map(warning),
+      ...ApiHost.errors,
     ],
     configFile: PathUtils.filename(errorsPath || configPath()),
   });
@@ -721,6 +724,8 @@ function poll(force = false) {
   }
   running = check(force)
     .catch((e) => console.error("vimma: config check failed", e))
+    .then(() => checkApis(force))
+    .catch((e) => console.error("vimma: apis.toml check failed", e))
     .finally(() => {
       running = null;
       if (again) {
@@ -729,6 +734,40 @@ function poll(force = false) {
       }
     });
   return running;
+}
+
+/** apis.toml's signature at the last read; "" while the feature is off or before a read. */
+let apisSignature = "";
+
+/**
+ * apis.toml beside config.toml (docs/specs/agent-apis.md behaviour 1), read as routes.toml is
+ * and handed to ApiHost, only while vimma.feature.agent_apis is on (decision 18). Its errors
+ * join the status bar's.
+ * @param {boolean} force  read even when unchanged (`:source`)
+ */
+async function checkApis(force) {
+  if (!ApiHost.enabled) {
+    if (apisSignature === "") return;
+    apisSignature = "";
+    const had = ApiHost.errors.length > 0;
+    ApiHost.fileRead(null);
+    if (had) showErrors();
+    return;
+  }
+  const path = PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE);
+  const got = await readConfig(path, MAX_APIS_FILE_BYTES);
+  if (!force && got.signature === apisSignature) return;
+  apisSignature = got.signature;
+  const shown = JSON.stringify(ApiHost.errors);
+  if ("missing" in got) {
+    ApiHost.fileRead(
+      isLink(path)
+        ? { path, problem: "a link to a missing file; not read" }
+        : { path, missing: true },
+    );
+  } else
+    ApiHost.fileRead("text" in got ? { path, text: got.text } : { path, problem: got.problem });
+  if (JSON.stringify(ApiHost.errors) !== shown) showErrors();
 }
 
 /**

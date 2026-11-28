@@ -1,0 +1,164 @@
+// The host's pure part of agent APIs (docs/specs/agent-apis.md, behaviours 1 and 26, decisions
+// 4, 9 and 18): `:api`'s words, where a service's description comes from, and the cached
+// compiled index, keyed by the spec address and the converter's version.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+  CACHE_FORMAT,
+  REVALIDATE_MS,
+  cacheEntryText,
+  cacheKeySource,
+  operationsText,
+  parseApiCommand,
+  readCacheEntry,
+  specLocation,
+  isStale,
+} from "../src/api/api-services.mjs";
+import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
+import { parseApisFile } from "../src/config/apis-file.mjs";
+
+const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
+
+/** The one service of an apis.toml holding `spec`. */
+const serviceWith = (spec: string) => {
+  const r = parseApisFile(
+    `[api.pets]\nspec = ${JSON.stringify(spec)}\nbase = "https://petstore3.swagger.io/api/v3"\n`,
+  );
+  expect(r.errors).toEqual([]);
+  return r.services![0]!;
+};
+
+const WHERE = { folder: "/home/u/.config/vimma", home: "/home/u" };
+
+describe("parseApiCommand", () => {
+  test("without a word, the list; refresh takes one service name", () => {
+    expect(parseApiCommand("")).toEqual({ kind: "list" });
+    expect(parseApiCommand("  ")).toEqual({ kind: "list" });
+    expect(parseApiCommand("refresh petstore")).toEqual({ kind: "refresh", name: "petstore" });
+    expect(parseApiCommand(" refresh   my-api ")).toEqual({ kind: "refresh", name: "my-api" });
+  });
+
+  test("anything else is refused with what :api takes", () => {
+    for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "token x", "lst"]) {
+      const r = parseApiCommand(text);
+      expect(r.kind).toBe("refuse");
+      expect(r.kind === "refuse" && r.text).toMatch(/^:api /);
+    }
+    const near = parseApiCommand("refrsh pets");
+    expect(near.kind === "refuse" && near.text).toContain('did you mean "refresh"');
+  });
+});
+
+describe("specLocation", () => {
+  test("an https spec is downloaded from its address", () => {
+    expect(specLocation(serviceWith("https://example.com/openapi.json"), WHERE)).toEqual({
+      kind: "url",
+      url: "https://example.com/openapi.json",
+    });
+  });
+
+  test("a file path is absolute, ~/ from home, or relative to apis.toml's folder", () => {
+    expect(specLocation(serviceWith("/srv/api.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/srv/api.json",
+    });
+    expect(specLocation(serviceWith("~/apis/pets.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/home/u/apis/pets.json",
+    });
+    expect(specLocation(serviceWith("petstore.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/home/u/.config/vimma/petstore.json",
+    });
+    expect(specLocation(serviceWith("specs/pets.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/home/u/.config/vimma/specs/pets.json",
+    });
+  });
+
+  test("a spec on a local address or name is refused before any download", () => {
+    for (const spec of [
+      "https://127.0.0.1/openapi.json",
+      "https://0x7f.1/openapi.json",
+      "https://2130706433/openapi.json",
+      "https://[::1]/openapi.json",
+      "https://192.168.1.10/openapi.json",
+      "https://localhost/openapi.json",
+      "https://printer.local/openapi.json",
+      "https://intranet/openapi.json",
+    ]) {
+      const r = specLocation(serviceWith(spec), WHERE);
+      expect(r.kind, spec).toBe("error");
+      expect(r.kind === "error" && r.message, spec).toMatch(/local address or name/);
+    }
+  });
+});
+
+describe("the cached index", () => {
+  const index = indexDescription(PETSTORE);
+  const url = { kind: "url" as const, url: "https://example.com/openapi.json" };
+
+  test("is keyed by the spec address and the converter's version", () => {
+    expect(cacheKeySource(url)).toBe(
+      `${CACHE_FORMAT}.${INDEX_VERSION} url https://example.com/openapi.json`,
+    );
+    expect(cacheKeySource({ kind: "file", path: "/srv/a.json" })).toBe(
+      `${CACHE_FORMAT}.${INDEX_VERSION} file /srv/a.json`,
+    );
+    expect(cacheKeySource(url)).not.toBe(cacheKeySource({ kind: "url", url: `${url.url}?v=2` }));
+  });
+
+  test("reads back what was written, for the same key only", () => {
+    const key = cacheKeySource(url);
+    const text = cacheEntryText({ key, etag: '"abc"', checked: 1000, index });
+    const back = readCacheEntry(text, key);
+    expect(back).toEqual({ key, etag: '"abc"', checked: 1000, index });
+    expect(
+      readCacheEntry(text, cacheKeySource({ kind: "url", url: "https://example.org/x" })),
+    ).toBe(null);
+  });
+
+  test("an entry of another converter version, or not an index, is not used", () => {
+    const key = cacheKeySource(url);
+    const old = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+    old.index.version = INDEX_VERSION + 1;
+    expect(readCacheEntry(JSON.stringify(old), key)).toBe(null);
+    for (const text of [
+      "",
+      "not json",
+      "[]",
+      JSON.stringify({ key }),
+      JSON.stringify({ key, etag: null, checked: 1, index: { version: INDEX_VERSION } }),
+      JSON.stringify({ key, etag: 5, checked: 1, index }),
+      JSON.stringify({ key, etag: null, checked: "x", index }),
+      JSON.stringify({
+        key,
+        etag: null,
+        checked: 1,
+        index: { ...index, operations: [{ id: 1 }] },
+      }),
+    ]) {
+      expect(readCacheEntry(text, key), text.slice(0, 60)).toBe(null);
+    }
+  });
+
+  test("is checked again with the description's ETag at most once a day", () => {
+    expect(isStale(0, REVALIDATE_MS - 1)).toBe(false);
+    expect(isStale(0, REVALIDATE_MS)).toBe(true);
+    // A clock set back is no reason to keep an entry for ever.
+    expect(isStale(10 * REVALIDATE_MS, 0)).toBe(true);
+  });
+});
+
+describe("operationsText", () => {
+  test("says how many operations a service has, after only, and when the index was cut", () => {
+    expect(operationsText({ kept: 19, total: 19, truncated: false })).toBe("19 operations");
+    expect(operationsText({ kept: 1, total: 1, truncated: false })).toBe("1 operation");
+    expect(operationsText({ kept: 4, total: 19, truncated: false })).toBe(
+      "4 operations (of 19; only)",
+    );
+    expect(operationsText({ kept: 5000, total: 5000, truncated: true })).toBe(
+      "5000 operations (the description had more)",
+    );
+  });
+});
