@@ -145,7 +145,27 @@ function isOperation(op) {
         typeof p.required === "boolean" &&
         typeof p.type === "string",
     ) &&
-    (op.body === null || isObj(op.body))
+    (op.body === null || isBody(op.body))
+  );
+}
+
+/**
+ * Whether `body` has the shape the converter gives an operation's body, which a find's line and
+ * a call read (openapi-index.mjs, Body).
+ * @param {unknown} body
+ */
+function isBody(body) {
+  return (
+    isObj(body) &&
+    (body.media === "json" || body.media === "form" || body.media === "other") &&
+    typeof body.contentType === "string" &&
+    typeof body.required === "boolean" &&
+    Array.isArray(body.fields) &&
+    body.fields.every(
+      (f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean",
+    ) &&
+    Number.isSafeInteger(body.moreFields) &&
+    /** @type {number} */ (body.moreFields) >= 0
   );
 }
 

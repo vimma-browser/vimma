@@ -156,6 +156,8 @@ interface nsIPermissionManager {
   readonly UNKNOWN_ACTION: number;
   readonly ALLOW_ACTION: number;
   readonly DENY_ACTION: number;
+  /** An expiry type: the permission lasts until the browser quits, and is never written. */
+  readonly EXPIRE_SESSION: 1;
   testPermissionFromPrincipal(principal: unknown, type: string): number;
   testExactPermissionFromPrincipal(principal: unknown, type: string): number;
   addFromPrincipal(
@@ -211,6 +213,9 @@ declare const Cc: XPCOMClasses;
 declare const Cr: Record<string, number> & {
   readonly NS_BINDING_ABORTED: number;
   readonly NS_ERROR_FILE_TOO_BIG: number;
+  readonly NS_ERROR_LOCAL_NETWORK_ACCESS_DENIED: number;
+  readonly NS_ERROR_NET_TIMEOUT: number;
+  readonly NS_ERROR_REDIRECT_LOOP: number;
   readonly NS_OK: number;
 };
 
@@ -315,6 +320,8 @@ declare const Components: {
   ID(id: string): nsID;
   readonly manager: nsIComponentManager;
   isSuccessCode(code: number): boolean;
+  /** An exception with an XPCOM result, which a listener throws to fail with that result. */
+  Exception(message?: string, result?: number): Error;
   // The calling script's frame (xpccomponents.idl, nsIStackFrame): host/host-services.mjs checks
   // that only vimma.js provides the host's services.
   readonly stack: {
@@ -671,7 +678,19 @@ interface LazyModules {
   // engine/toolkit/modules/FileUtils.sys.mjs (an nsIFile constructor)
   FileUtils: { File: new (path: string) => nsIFile };
   // engine/netwerk/base/NetUtil.sys.mjs
-  NetUtil: { newURI(spec: string, charset?: string | null, base?: unknown): nsIURI };
+  NetUtil: {
+    newURI(spec: string, charset?: string | null, base?: unknown): nsIURI;
+    newChannel(options: {
+      uri: string | nsIURI;
+      loadingPrincipal?: nsIPrincipal;
+      triggeringPrincipal?: nsIPrincipal;
+      loadUsingSystemPrincipal?: boolean;
+      securityFlags?: number;
+      contentPolicyType?: number;
+    }): nsIChannel;
+    /** `count` bytes of `stream`, which must have them now. */
+    readInputStream(stream: nsIInputStream, count: number): ArrayBuffer;
+  };
   // engine/toolkit/modules/UpdateUtils.sys.mjs
   UpdateUtils: { readonly ABI: string; readonly UpdateChannel: string };
   // engine/browser/components/customizableui/CustomizableUI.sys.mjs
@@ -844,7 +863,8 @@ interface nsIURI {
 interface nsIHttpChannel {
   readonly URI: nsIURI;
   readonly loadInfo: nsILoadInfo;
-  readonly requestMethod: string;
+  /** Set before the request is opened; an upload stream sets it too. */
+  requestMethod: string;
   /** nsIIdentChannel's: a document load's is the one its DocumentChannel had in the child. */
   readonly channelId: number;
   /** nsIRequest's: the request's result so far, a failure code once it failed. */
@@ -854,7 +874,37 @@ interface nsIHttpChannel {
   /** Throws for a header the response does not have. */
   getResponseHeader(header: string): string;
   setResponseHeader(header: string, value: string, merge: boolean): void;
+  setRequestHeader(header: string, value: string, merge: boolean): void;
   cancel(status: number): void;
+}
+// engine/netwerk/base/nsIStreamListener.idl and nsIRequestObserver.idl
+interface nsIStreamListener extends nsISupports {
+  onStartRequest(request: nsIRequest): void;
+  onDataAvailable(request: nsIRequest, stream: nsIInputStream, offset: number, count: number): void;
+  onStopRequest(request: nsIRequest, status: number): void;
+}
+// engine/netwerk/base/nsIProxiedChannel.idl: the proxy a request went through, or null.
+interface nsIProxiedChannel extends nsISupports {
+  readonly proxyInfo: unknown;
+}
+// engine/netwerk/protocol/http/nsIHttpChannelInternal.idl: the peer's address once connected.
+interface nsIHttpChannelInternal extends nsISupports {
+  readonly remoteAddress: string;
+}
+// engine/xpcom/io/nsIStringStream.idl
+interface nsIStringInputStream extends nsIInputStream {
+  setUTF8Data(data: string): void;
+}
+// engine/netwerk/base/nsIUploadChannel2.idl: the body, its type and length (-1: the stream's),
+// and the method it goes with.
+interface nsIUploadChannel2 extends nsISupports {
+  explicitSetUploadStream(
+    stream: nsIInputStream,
+    contentType: string,
+    contentLength: number,
+    method: string,
+    streamHasHeaders: boolean,
+  ): void;
 }
 // engine/netwerk/base/nsILoadInfo.idl
 interface nsILoadInfo {
@@ -868,8 +918,15 @@ interface nsILoadInfo {
   readonly redirectChainIncludingInternalRedirects: readonly unknown[];
   /** nsContentPolicyType: one of nsIContentPolicy's TYPE_ constants. */
   readonly externalContentPolicyType: number;
-  /** Webidl `jsval`: an OriginAttributesDictionary. */
-  readonly originAttributes: { readonly userContextId: number; readonly privateBrowsingId: number };
+  /** Webidl `jsval`: an OriginAttributesDictionary; chrome may set it before the request opens. */
+  originAttributes: { readonly userContextId?: number; readonly privateBrowsingId?: number };
+  /**
+   * nsILoadInfo_IPAddressSpace: the address space the request counts as coming from, which
+   * Firefox's local network check compares with the peer's.
+   */
+  parentIpAddressSpace: number;
+  /** The principal the request is made for; the local network check asks about it. */
+  readonly triggeringPrincipal: nsIPrincipal;
 }
 
 // engine/dom/webidl/Window.webidl: every window's own constructors (a page's differ from
@@ -2288,6 +2345,7 @@ interface XPCOMClasses {
   "@mozilla.org/file/local;1": nsIJSCID;
   /** Only where Firefox is built with GIO (Linux). */
   "@mozilla.org/gio-service;1"?: nsIJSCID;
+  "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
   "@mozilla.org/network/server-socket;1": nsIJSCID;
@@ -2382,8 +2440,13 @@ interface XPCOMInterfaces {
   nsIGIOService: nsIJSIID<nsIGIOService>;
   nsIHelperAppLauncherDialog: nsIJSIID<nsISupports>;
   nsIHttpChannel: nsIJSIID<nsIHttpChannel>;
+  nsIHttpChannelInternal: nsIJSIID<nsIHttpChannelInternal>;
   nsIInterfaceRequestor: nsIJSIID<nsIInterfaceRequestor>;
   nsILoadContext: nsIJSIID<nsILoadContext>;
+  nsILoadInfo: nsIJSIID<nsILoadInfo> & {
+    readonly Public: number;
+    readonly SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL: number;
+  };
   nsILoginInfo: nsIJSIID<nsILoginInfo>;
   nsINestedURI: nsIJSIID<nsINestedURI>;
   nsIPrincipal: nsIJSIID<nsIPrincipal>;
@@ -2392,12 +2455,18 @@ interface XPCOMInterfaces {
   // tests' prompts).
   nsIPrompt: { readonly MODAL_TYPE_CONTENT: number; readonly MODAL_TYPE_WINDOW: number };
   nsIPropertyBag2: nsIJSIID<nsIPropertyBag2>;
+  nsIProxiedChannel: nsIJSIID<nsIProxiedChannel>;
   nsIReferrerInfo: nsIJSIID<nsIReferrerInfo> & {
     readonly EMPTY: number;
     readonly NO_REFERRER: number;
   };
   nsIRemoteTab: nsIJSIID<nsIRemoteTab>;
-  nsIRequest: nsIJSIID<nsIRequest> & { readonly LOAD_ANONYMOUS: number };
+  nsIRequest: nsIJSIID<nsIRequest> & {
+    readonly LOAD_ANONYMOUS: number;
+    readonly INHIBIT_CACHING: number;
+    readonly LOAD_BYPASS_CACHE: number;
+  };
+  nsIRequestObserver: nsIJSIID<nsISupports>;
   nsIScriptError: nsIJSIID<nsIScriptError> & { readonly warningFlag: number };
   nsIScriptSecurityManager: nsIJSIID<nsISupports> & {
     readonly DISALLOW_INHERIT_PRINCIPAL: number;
@@ -2414,6 +2483,8 @@ interface XPCOMInterfaces {
   nsISelectionListener: nsIJSIID<nsISelectionListener>;
   nsIServerSocket: nsIJSIID<nsIServerSocket>;
   nsIServiceManager: nsIJSIID<nsIServiceManager>;
+  nsIStreamListener: nsIJSIID<nsIStreamListener>;
+  nsIStringInputStream: nsIJSIID<nsIStringInputStream>;
   nsIShellService: nsIJSIID<nsISupports>;
   nsISocketTransportService: nsIJSIID<nsISocketTransportService>;
   nsISupports: nsIJSIID<nsISupports>;
@@ -2423,6 +2494,7 @@ interface XPCOMInterfaces {
   nsITransferable: nsIJSIID<nsITransferable>;
   nsITransport: nsIJSIID<nsITransport> & { readonly OPEN_UNBUFFERED: number };
   nsIURIFixup: nsIJSIID<nsISupports> & { readonly FIXUP_FLAG_NONE: number };
+  nsIUploadChannel2: nsIJSIID<nsIUploadChannel2>;
   nsIUpdateChecker: nsIJSIID<nsIUpdateChecker> & {
     readonly BACKGROUND_CHECK: number;
     readonly FOREGROUND_CHECK: number;
@@ -2436,6 +2508,7 @@ interface XPCOMInterfaces {
   };
   nsIChannel: nsIJSIID<nsIChannel> & {
     readonly LOAD_DOCUMENT_URI: number;
+    readonly LOAD_BYPASS_SERVICE_WORKER: number;
   };
   nsIIdentChannel: nsIJSIID<nsIIdentChannel>;
   nsISupportsWeakReference: nsIJSIID<nsISupports>;
@@ -2500,6 +2573,8 @@ interface nsIChannel extends nsIRequest {
   originalURI: nsIURI;
   readonly URI: nsIURI;
   readonly loadInfo: nsILoadInfo;
+  /** Opens the request; the listener hears its start, its data and its end. */
+  asyncOpen(listener: nsIStreamListener): void;
 }
 interface nsIHttpChannel extends nsIChannel {
   /** How many redirects it follows; 0 makes a redirect fail. */

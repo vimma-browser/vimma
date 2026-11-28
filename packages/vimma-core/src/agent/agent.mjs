@@ -169,6 +169,8 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-console": "vimma_console",
   "agent-bookmarklet": "vimma_bookmarklet",
   "agent-hover": "vimma_hover",
+  "agent-api-find": "vimma_api_find",
+  "agent-api-call": "vimma_api_call",
 });
 /**
  * Tools that ask every time, under any grant, and whose answer never makes a grant: showing a
@@ -246,6 +248,17 @@ export const SCREENSHOT_RATE = Object.freeze({ max: 12, ms: 60_000 });
  * M32), counted when asked.
  */
 export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
+
+/**
+ * `agent-api-call` requests per connection in any window of `ms` (docs/specs/agent-apis.md
+ * behaviour 20, decision 17), counted before anything is asked, whether the call is then asked,
+ * runs under a grant or is refused: a granted agent in a loop would otherwise spend the user's
+ * quota with the service. `[mcp] api_per_minute` sets `max`.
+ */
+export const API_RATE = Object.freeze({ max: 30, ms: 60_000, key: "api_per_minute" });
+
+/** `agent-api-find` requests per connection in any window of `ms` (agent-apis behaviour 20). */
+export const API_FIND_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /** A sliding window of each connection's calls of one kind, at most `max` in any `ms`. */
 export class CallRate {
@@ -358,12 +371,13 @@ export const LOG_SIZE = 100;
 /**
  * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "cancelled" | "in-use"
  *   | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
- *   | "checkpoint-here"} LogOutcome
+ *   | "checkpoint-here" | "replied"} LogOutcome
  *   allowed once, run under a grant, why it was denied, that it stopped while it ran (`why`:
  *   changed, in-use, timeout, denied), a follow it made (`detail`: the URL loaded), that it
  *   failed after the yes (a show whose window could not switch), or the user's yes or no at a
  *   payment or form checkpoint (docs/specs/mcp-checkpoints.md Behaviour 6), `a` there among
- *   them (mcp-consequence K5)
+ *   them (mcp-consequence K5), or the status an API call's reply came with (`replied`, `why`:
+ *   the status; docs/specs/agent-apis.md behaviour 19)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
  *   outcome: LogOutcome, why?: string }} LogEntry  `detail`: the keys or URL, as the question
  *   showed them

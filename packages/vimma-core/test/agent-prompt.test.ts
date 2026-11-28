@@ -421,6 +421,58 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     );
   });
 
+  // docs/specs/agent-apis.md behaviours 15 and 19: a call's question names the service, the
+  // method and the address; a find's the service and the words; a notice the service and host.
+  test("vimma_api_call and vimma_api_find: the service and the address in the question", () => {
+    const call = {
+      tool: "vimma_api_call",
+      label: { client: "claude-code" },
+      what: {
+        service: "github",
+        method: "GET",
+        url: "https://api.github.com/repos/o/r/issues?state=open",
+        host: "api.github.com",
+        detail: "github GET https://api.github.com/repos/o/r/issues?state=open",
+      },
+    };
+    expect(text(questionLine(call, { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants vimma_api_call: github GET api.github.com/repos/o/r/issues?state=open",
+    );
+    const withBody = { ...call, what: { ...call.what, method: "POST", body: "q (12 characters)" } };
+    expect(text(questionLine(withBody, { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants vimma_api_call: github POST api.github.com/repos/o/r/issues?state=open" +
+        "  body q (12 characters)",
+    );
+    expect(noGrant(call)).toBe(false);
+    expect(ranNotice(call, Infinity, 0)).toBe(
+      "claude-code called the github API at api.github.com (grant)",
+    );
+    expect(agentAlertText(call)).toBe(
+      "claude-code asks to use Vimma's agent workspace (call a service's API)",
+    );
+    const find = {
+      tool: "vimma_api_find",
+      label: { client: "claude-code" },
+      what: { service: "github", query: "list issues", detail: 'github "list issues"' },
+    };
+    expect(text(questionLine(find, { grantMinutes: 0 }))).toBe(
+      '◇ claude-code wants vimma_api_find: github "list issues"',
+    );
+    expect(ranNotice(find, Infinity, 0)).toBe("claude-code searched the github API (grant)");
+    const list = {
+      tool: "vimma_api_find",
+      label: { client: "c" },
+      what: { detail: "the list of APIs" },
+    };
+    expect(text(questionLine(list, { grantMinutes: 0 }))).toBe(
+      "◇ c wants vimma_api_find: the list of APIs",
+    );
+    expect(ranNotice(list, Infinity, 0)).toBe("c listed the APIs (grant)");
+    expect(agentAlertText(list)).toBe(
+      "c asks to use Vimma's agent workspace (look up a service's API)",
+    );
+  });
+
   // Issue #584: a step that also returns the page's element list says so in its question and
   // its notice, since a yes to it is a yes to vimma_elements on the page it leaves.
   test("a step that returns the element list says so in the question and the notice", () => {
@@ -1114,6 +1166,26 @@ describe(":mcp log of a show that failed after the yes (mcp-drive D14)", () => {
       outcome: "failed",
     };
     expect(logRow(e)).toMatch(/ · failed$/);
+  });
+});
+
+describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
+  test("the reply's status, or why the request stopped, is a row of its own", () => {
+    const e: LogEntry = {
+      at: 0,
+      client: "claude-code",
+      tool: "vimma_api_call",
+      title: "",
+      detail: "github GET https://api.github.com/user",
+      outcome: "replied",
+      why: "200",
+    };
+    expect(logRow(e)).toMatch(
+      /vimma_api_call \u2068github GET https:\/\/api\.github\.com\/user\u2069 · replied 200$/,
+    );
+    expect(logRow({ ...e, outcome: "stopped", why: "local address" })).toMatch(
+      / · stopped \(local address\)$/,
+    );
   });
 });
 

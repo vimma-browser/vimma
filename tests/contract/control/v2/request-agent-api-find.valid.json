@@ -1,0 +1,13 @@
+{
+  "description": "A search of one service's operations by a few words (agent-apis behaviour 10)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 21,
+    "command": "agent-api-find",
+    "args": {
+      "service": "github",
+      "query": "list issues of a repository"
+    }
+  }
+}

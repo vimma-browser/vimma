@@ -51,7 +51,8 @@ const MAX_COUNT_DIGITS = 4;
  *   url?: unknown, host?: unknown, keys?: unknown, followed?: unknown, label?: unknown,
  *   kind?: unknown, text?: unknown, fields?: unknown, elements?: unknown, count?: unknown,
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
- *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown }} What
+ *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
+ *   method?: unknown, detail?: unknown, body?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -519,6 +520,19 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       parts = [...head, ...tabParts(w), ...fillParts(w, "  ")];
     } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover") {
       parts = [...head, ...tabParts(w), ...elementParts(w)];
+    } else if (q.tool === "vimma_api_call") {
+      // agent-apis behaviour 15: the service, the method and the whole address as sent.
+      parts = [
+        ...head,
+        { text: `${clean(w.service)} ` },
+        { text: clean(w.method), strong: true },
+        { text: " " },
+        ...urlParts(displayUrl(clean(w.url)), clean(w.host)),
+        // A read that read_ops names may carry a body the agent wrote.
+        ...(clean(w.body) ? [{ text: `  body ${clean(w.body)}` }] : []),
+      ];
+    } else if (q.tool === "vimma_api_find") {
+      parts = [...head, { text: clean(w.detail), isolate: "auto" }];
     } else if (q.tool === "vimma_tabs") {
       parts = [...head, { text: `the list of agent tabs (${Number(w.count) || 0})` }];
     } else if (q.tool === "vimma_keys") {
@@ -645,11 +659,17 @@ export function stepText(q) {
                           ? `took a screenshot of "${cutTitle(w.title)}"`
                           : q.tool === "vimma_console"
                             ? `read the errors of "${cutTitle(w.title)}"`
-                            : q.tool === DOWNLOAD_TOOL
-                              ? `downloads "${cutTitle(w.name)}"`
-                              : q.tool === BOOKMARKLET_TOOL
-                                ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                : `used ${q.tool}`;
+                            : q.tool === "vimma_api_call"
+                              ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                              : q.tool === "vimma_api_find"
+                                ? w.service === undefined
+                                  ? "listed the APIs"
+                                  : `searched the ${clean(w.service)} API`
+                                : q.tool === DOWNLOAD_TOOL
+                                  ? `downloads "${cutTitle(w.name)}"`
+                                  : q.tool === BOOKMARKLET_TOOL
+                                    ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                    : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -754,6 +774,8 @@ const ASKS = Object.freeze({
   vimma_fill: "fill in a form",
   vimma_screenshot: "take a screenshot of a page",
   vimma_console: "read a page's errors and failed requests",
+  vimma_api_find: "look up a service's API",
+  vimma_api_call: "call a service's API",
   [DOWNLOAD_TOOL]: "download a file",
 });
 
@@ -821,7 +843,9 @@ export function logCells(e) {
   const outcome =
     e.outcome === "stopped"
       ? `stopped (${clean(e.why) || "early"})`
-      : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+      : e.outcome === "replied"
+        ? `replied ${clean(e.why)}`
+        : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 

@@ -1,0 +1,22 @@
+{
+  "description": "A service listed with its token",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 22,
+    "ok": true,
+    "result": {
+      "services": [
+        {
+          "name": "github",
+          "host": "api.github.com",
+          "auth": "token",
+          "token": "ghp_abc",
+          "operations": null,
+          "proposed": false
+        }
+      ]
+    }
+  }
+}
