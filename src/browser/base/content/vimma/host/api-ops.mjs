@@ -16,6 +16,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
+/**
+ * How long a refresh's outcome stays: it comes seconds after the command, and an error says
+ * why at some length.
+ */
+const OUTCOME_MS = 5000;
+
 /** Whether `:api` exists now: the feature's pref. */
 export function apiCommandOn() {
   return ApiHost.enabled;
@@ -25,8 +31,8 @@ export function apiCommandOn() {
  * `:api [refresh <name>]`.
  * @param {BrowserWindow} win
  * @param {string} text  the command's argument, "" without one
- * @param {(text: string, options?: { error?: boolean }) => void} say  the notice, for what is
- *   known only after the download
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say  the notice,
+ *   for what is known only after the download
  * @returns {{ text: string, error: boolean } | null} the notice to show now, or null
  */
 export function runApi(win, text, say) {
@@ -47,10 +53,10 @@ export function runApi(win, text, say) {
   }
   say(`api ${name}: downloading the description…`);
   ApiHost.refresh(name).then(
-    (said) => say(said.text, { error: said.error }),
+    (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
     (e) => {
       console.error("vimma: :api refresh failed", e);
-      say(`api ${name}: the description could not be converted`, { error: true });
+      say(`api ${name}: the description could not be converted`, { error: true, ms: OUTCOME_MS });
     },
   );
   return null;
