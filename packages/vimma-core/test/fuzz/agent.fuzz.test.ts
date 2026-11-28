@@ -102,6 +102,10 @@ const gapChar = fc.constantFrom(
   "-",
   "'",
   "\u02bc",
+  // A lone surrogate, which becomes U+FFFD, and U+FFFD itself.
+  "\ud800",
+  "\udfff",
+  "\ufffd",
 );
 const gap = fc.array(gapChar, { maxLength: 4 }).map((cs) => cs.join(""));
 /** A look-alike start with gap characters at random places between and inside its parts. */
@@ -169,7 +173,7 @@ describe("agent gate fuzzing", () => {
   );
 
   test(
-    "any page text comes out with exactly one opening and one closing delimiter",
+    "any page text comes out well-formed, with exactly one opening and one closing delimiter",
     () =>
       fuzz(
         "agent-untrusted",
@@ -182,6 +186,8 @@ describe("agent gate fuzzing", () => {
           expect(out.normalize("NFKC").match(LOOSE)).toHaveLength(2);
           expect(out.startsWith(`${UNTRUSTED_OPEN}\n`)).toBe(true);
           expect(out.endsWith(`\n${UNTRUSTED_CLOSE}`)).toBe(true);
+          // Lone surrogates (nastyString writes them) come out as U+FFFD.
+          expect(out).not.toMatch(/\p{Cs}/u);
         }),
         { weight: 20 },
       ),
