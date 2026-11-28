@@ -241,7 +241,10 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
   }
   if (net.kind === "redirect") {
     return {
-      header: `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+      header: scrubToken(
+        `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+        token,
+      ),
       body: wrapUntrusted(
         // Scrubbed whole, then cut, so that no cut leaves part of the token behind.
         `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,

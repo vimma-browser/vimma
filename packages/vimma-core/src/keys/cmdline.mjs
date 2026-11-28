@@ -791,18 +791,17 @@ export function createHistory({ limit = 100 } = {}) {
 
 /**
  * Store an executed line: trimmed, once (the newest copy), at most `limit` lines; never an
- * `:api token` line that holds more than the name.
+ * `:api token` line.
  * @param {History} h
  * @param {string} line
  * @returns {History}
  */
 export function pushHistory(h, line) {
   const l = line.trim();
-  // A word after `:api token <name>` is most likely the token, pasted where the masked field
-  // should have taken it (docs/specs/agent-apis.md behaviour 5): the command refuses it, and Up
-  // must not bring it back.
-  if (/^:?\s*api\s+token\s+\S+\s+(?!--forget$)\S/.test(l))
-    return Object.freeze({ ...h, index: null, draft: "" });
+  // No `:api token` line is kept (docs/specs/agent-apis.md behaviour 5): a token pasted there,
+  // after the name or in its place, would come back with Up, and one shaped like a name cannot
+  // be told from it.
+  if (/^:?\s*api\s+token(?:\s|$)/.test(l)) return Object.freeze({ ...h, index: null, draft: "" });
   const entries = l ? [...h.entries.filter((e) => e !== l), l].slice(-h.limit) : h.entries;
   return Object.freeze({ ...h, entries: Object.freeze(entries), index: null, draft: "" });
 }

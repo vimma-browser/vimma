@@ -62,9 +62,12 @@ export class ApiTokenField {
    */
   open(target, store) {
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
-    const input = this.input ?? this.build();
+    if (!this.input) this.build();
     if (!this.isOpen) this.opener = Services.focus.focusedElement;
-    input.value = "";
+    // A new input each time: an old one's undo history could bring back the last token typed.
+    const input = this.newInput();
+    /** @type {HTMLInputElement} */ (this.input).replaceWith(input);
+    this.input = input;
     this.store = store;
     const where = `${target.file}:${target.line}`;
     /** @type {HTMLElement} */ (this.info).textContent =
@@ -184,19 +187,7 @@ export class ApiTokenField {
     const prompt = el("span", "vimma-cmdline-prompt");
     prompt.textContent = "token: ";
     prompt.setAttribute("aria-hidden", "true");
-    const input = /** @type {HTMLInputElement} */ (el("input"));
-    input.id = API_TOKEN_INPUT_ID;
-    input.type = "password";
-    input.spellcheck = false;
-    input.autocomplete = "off";
-    // A token is never shown again: every reveal a user can ask for goes through the cancelable
-    // MozWillToggleReveal, and a masked field already refuses copy and cut; the context menu
-    // goes too, since its only use here would be the reveal item. ctrl+v still pastes.
-    for (const type of ["MozWillToggleReveal", "contextmenu", "copy", "cut", "dragstart"]) {
-      input.addEventListener(type, (e) => e.preventDefault());
-    }
-    input.addEventListener("keydown", (e) => this.onKeyDown(e));
-    input.addEventListener("focusout", () => this.onFocusOut());
+    const input = this.newInput();
     row.append(prompt, input);
     panel.append(info, warn, row);
     container.append(panel);
@@ -209,6 +200,30 @@ export class ApiTokenField {
     this.input = input;
     this.info = info;
     this.warn = warn;
+    return input;
+  }
+
+  /**
+   * An empty password input with its listeners.
+   * @private
+   * @returns {HTMLInputElement}
+   */
+  newInput() {
+    const input = /** @type {HTMLInputElement} */ (
+      this.win.document.createElementNS(HTML_NS, "input")
+    );
+    input.id = API_TOKEN_INPUT_ID;
+    input.type = "password";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    // A token is never shown again: every reveal a user can ask for goes through the cancelable
+    // MozWillToggleReveal, and a masked field already refuses copy and cut; the context menu
+    // goes too, since its only use here would be the reveal item. ctrl+v still pastes.
+    for (const type of ["MozWillToggleReveal", "contextmenu", "copy", "cut", "dragstart"]) {
+      input.addEventListener(type, (e) => e.preventDefault());
+    }
+    input.addEventListener("keydown", (e) => this.onKeyDown(e));
+    input.addEventListener("focusout", () => this.onFocusOut());
     return input;
   }
 }

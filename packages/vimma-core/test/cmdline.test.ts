@@ -552,12 +552,24 @@ describe("history", () => {
 
   // docs/specs/agent-apis.md behaviour 5: a token pasted after `:api token <name>` by mistake is
   // refused, and the line is not kept for Up to bring back.
-  test("an :api token line with a word after the name is not kept", () => {
-    const h = push(createHistory(), "ls", "api token github ghp_secret", "  api   token gh x y");
+  test("no :api token line is kept, so a token typed there never comes back", () => {
+    const h = push(
+      createHistory(),
+      "ls",
+      "api token github ghp_secret",
+      "  api   token gh x y",
+      // A token typed in place of the name: refused or not, never kept.
+      "api token GHP_Secret0123",
+      "api token 0123456789abcdef0123456789abcdef",
+    );
     expect(h.entries).toEqual(["ls"]);
-    expect(push(createHistory(), "api token github", "api token github --forget").entries).toEqual([
-      "api token github",
-      "api token github --forget",
+    // A token that looks like a name cannot be told from one, so no :api token line is kept.
+    expect(push(createHistory(), "api token github", "api token github --forget").entries).toEqual(
+      [],
+    );
+    expect(push(createHistory(), "api", "api refresh github").entries).toEqual([
+      "api",
+      "api refresh github",
     ]);
   });
 

@@ -451,19 +451,6 @@ const noToken = (name) =>
 const noApi = (name) =>
   `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
 
-/**
- * Whether the service in force is still `asked`, the entry a request was built from: every key
- * but its line, which moves when lines above it change.
- * @param {import("../core/apis-file.mjs").ApiService | null} now
- * @param {import("../core/apis-file.mjs").ApiService} asked
- */
-function sameService(now, asked) {
-  if (!now) return false;
-  const withoutLine = (/** @type {string} */ key, /** @type {unknown} */ value) =>
-    key === "line" ? undefined : value;
-  return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
-}
-
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
 const stopWhy = (kind) =>
   ({
@@ -495,7 +482,7 @@ const COMMANDS = {
       await ask(conn, "agent-api-find", what, state, rid);
       const services = await Promise.all(
         ApiHost.services.map(async (s) =>
-          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.hasToken(s.name)),
+          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.mayHaveToken(s.name)),
         ),
       );
       return { services };
@@ -536,7 +523,9 @@ const COMMANDS = {
     const service = ApiHost.service(args.service);
     if (!service) throw new AgentError("failed", noApi(args.service));
     const withToken = service.auth === "token";
-    if (withToken && !(await ApiHost.hasToken(service.name))) {
+    // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
+    // for the primary password or a keyring. The token itself is read after the yes.
+    if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
       throw new AgentError("failed", noToken(service.name));
     }
     // Checked before the index is fetched, so a bad cap or field list costs no request.
@@ -572,7 +561,8 @@ const COMMANDS = {
     const what = callWhat(request, { token: withToken });
     if (withToken) {
       // agent-apis behaviour 16: asked under a grant too, until `a` here covers the service for
-      // this connection; the key is the service's name, so a cover is never another service's.
+      // this connection; the key is the service's name and its base's origin, so a cover is
+      // never another service's, nor this one's after its base moved to another origin.
       await ask(
         conn,
         "agent-api-call",
@@ -581,30 +571,25 @@ const COMMANDS = {
         rid,
         undefined,
         true,
-        `api:${service.name}`,
+        `api:${service.name}:${service.origin}`,
         true,
       );
     } else {
       await ask(conn, "agent-api-call", what, state, rid);
     }
-    // What is asked is what is sent (decision 16): the entry must still be the one the request
-    // was built from, with its token still stored for its base's origin, or nothing is sent (M8).
-    const now = ApiHost.service(service.name);
-    if (!sameService(now, service) || (withToken && !(await ApiHost.hasToken(service.name)))) {
-      AgentGate.note(conn, tool, what, "changed");
-      throw new AgentError(
-        "denied",
-        `${service.name}'s entry in apis.toml or its token changed after the user was asked; ` +
-          "nothing was sent",
-        "changed",
-      );
-    }
+    // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
+    // the one the request was built from, checked again after the token is read (M8).
     const sent = await ApiHost.call(request, {
+      asked: service,
       userContextId: agentWorkspace().userContextId,
       fields: args.fields,
       maxChars,
       serviceMax: service.maxChars,
     });
+    if ("error" in sent && sent.net === "changed") {
+      AgentGate.note(conn, tool, what, "changed");
+      throw new AgentError("denied", sent.error, "changed");
+    }
     if ("result" in sent) {
       AgentGate.note(conn, tool, what, "replied", String(sent.result.status));
       return sent.result;

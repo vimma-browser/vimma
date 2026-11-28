@@ -53,18 +53,24 @@ export function runApi(win, text, say, field) {
     return null;
   }
   const { name } = command;
-  if (!ApiHost.services.some((s) => s.name === name)) {
-    return { text: `no service ${name} in apis.toml`, error: true };
-  }
   if (command.kind === "forget") {
+    // Any name, in force or not, so a token whose entry was removed can still go (it would come
+    // back with an entry of the same name and origin). Never repeated: a token typed in place
+    // of the name may fit one.
     ApiHost.forgetToken(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
         console.error("vimma: :api token --forget failed", /** @type {Thrown} */ (e)?.name);
-        say(`api ${name}: the token could not be removed`, { error: true, ms: OUTCOME_MS });
+        say("api: the token could not be removed", { error: true, ms: OUTCOME_MS });
       },
     );
     return null;
+  }
+  if (!ApiHost.services.some((s) => s.name === name)) {
+    // `:api token <x>`: x may be a token typed in place of the name, so it is not repeated.
+    return command.kind === "token"
+      ? { text: "api token: no such service in apis.toml (:api lists them)", error: true }
+      : { text: `no service ${name} in apis.toml`, error: true };
   }
   if (command.kind === "token") {
     const target = ApiHost.tokenTarget(name);

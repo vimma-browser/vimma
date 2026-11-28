@@ -26,6 +26,13 @@ const REALM = "Vimma API token";
 /** OSKeyStore's caller name, for its own telemetry. */
 const TRIGGER = "vimma_api_token";
 
+/**
+ * The origin each service's token was stored for, as this session last stored or read it: what
+ * `peek` answers from without decrypting. Holds no token.
+ * @type {Map<string, string>}
+ */
+const known = new Map();
+
 /** Login storage (nsILoginManager), which the Services typings leave out. */
 const logins = () => Services.logins;
 
@@ -77,6 +84,7 @@ export const ApiKeys = {
     } else {
       await logins().addLoginAsync(login);
     }
+    known.set(service, origin);
   },
 
   /**
@@ -89,7 +97,26 @@ export const ApiKeys = {
     const [login] = await search(service);
     if (!login) return null;
     const stored = await open(login);
+    if (stored) known.set(service, stored.origin);
     return stored && stored.origin === origin ? stored.token : null;
+  },
+
+  /**
+   * Whether `service` may have a token for `origin`, without decrypting anything, so that it
+   * never asks for the primary password or a keyring (it runs before an agent's question): false
+   * when none is stored or this session knows it was stored for another origin, true when this
+   * session knows it was stored for `origin`, null when one is stored for an origin not yet
+   * known, or login storage is locked. `get` decides after the question.
+   * @param {string} service @param {string} origin
+   * @returns {Promise<boolean | null>}
+   */
+  async peek(service, origin) {
+    const was = known.get(service);
+    if (was !== undefined) return was === origin;
+    // A search of a locked store would ask for the primary password.
+    // isLoggedIn (nsILoginManager.idl) is missing from the typings.
+    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+    return (await search(service)).length ? null : false;
   },
 
   /**
@@ -106,6 +133,7 @@ export const ApiKeys = {
    * @returns {Promise<boolean>} whether there was a token
    */
   async delete(service) {
+    known.delete(service);
     const old = await search(service);
     for (const login of old) await logins().removeLoginAsync(login);
     return old.length > 0;

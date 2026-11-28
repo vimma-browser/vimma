@@ -155,10 +155,7 @@ async function storeToken(name = "gh") {
 
 /** Every console message so far, as text. */
 const consoleText = () =>
-  Services.console
-    .getMessageArray()
-    .map((m) => m.message)
-    .join("\n");
+  (Services.console.getMessageArray() ?? []).map((m) => m.message).join("\n");
 
 /** Whether `text` holds the token in any spelling a check here could miss. */
 const holdsToken = (/** @type {string} */ text) =>
@@ -190,7 +187,7 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
   await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
     await runCommand("api token gh");
     await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
-    const input = /** @type {HTMLInputElement} */ (field());
+    let input = /** @type {HTMLInputElement} */ (field());
     Assert.equal(input.type, "password", "a masked field");
     Assert.equal(document.activeElement, input, "it has the keys");
     const info = fieldBox()?.textContent ?? "";
@@ -215,6 +212,10 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
     // Enter stores it, and the notice never shows it.
     await runCommand("api token gh");
     await until(() => !fieldBox()?.hidden, "open again");
+    Assert.notEqual(field(), input, "a fresh input each time: no undo brings an old token back");
+    const old = input;
+    input = /** @type {HTMLInputElement} */ (field());
+    Assert.ok(!old.isConnected, "the old input is gone");
     EventUtils.sendString(`  ${TOKEN}  `);
     EventUtils.synthesizeKey("KEY_Enter");
     await until(() => noticeText().includes("token stored"), "the notice says it is stored");
@@ -253,8 +254,28 @@ add_task(async function a_token_on_the_command_line_is_refused_and_not_kept() {
       await runCommand("api token open");
       await until(() => noticeText().includes("takes no token"), "a service without auth = token");
       Assert.ok(fieldBox()?.hidden ?? true, "no field for it");
+      // A token typed in place of the name is never repeated (a 32-digit hex key fits a name).
+      const nameLike = "abcdef0123456789abcdef0123456789";
+      await runCommand(`api token ${nameLike}`);
+      await until(() => noticeText().includes("no such service"), "refused");
+      Assert.ok(!noticeText().includes(nameLike), "the name is not repeated");
+      await runCommand(`api token ${nameLike} --forget`);
+      await until(() => noticeText().includes("no token was stored"), "nothing to forget");
+      Assert.ok(!noticeText().includes(nameLike), "nor here");
     },
   );
+});
+
+add_task(async function a_token_of_a_removed_entry_can_be_forgotten() {
+  await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+    await storeToken();
+    await IOUtils.writeUTF8(apis, tokenEntry("other"));
+    await ConfigHost.reload();
+    await runCommand("api token gh --forget");
+    await until(() => noticeText().includes("token removed"), "removed though gh is gone");
+    const logins = await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" });
+    Assert.equal(logins.length, 0, "no orphaned token left");
+  });
 });
 
 add_task(async function the_token_field_warns_on_a_proposed_entry() {
@@ -443,10 +464,9 @@ add_task(async function a_token_service_asks_once_under_a_grant() {
     await c.response(findId);
     const listed = await c.call("agent-api-find", {});
     Assert.deepEqual(
-      listed.result?.services.map((/** @type {{ name: string, token: boolean }} */ s) => [
-        s.name,
-        s.token,
-      ]),
+      /** @type {{ services: { name: string, token: boolean }[] }} */ (
+        /** @type {unknown} */ (listed.result)
+      ).services.map((s) => [s.name, s.token]),
       [
         ["gh", true],
         ["gh2", true],

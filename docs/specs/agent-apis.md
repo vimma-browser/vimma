@@ -1,10 +1,11 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 to 4 built: the converter, `apis.toml`'s parser, the request
+Status: accepted (Deliveries 1 to 5 built: the converter, `apis.toml`'s parser, the request
 builder, the host that reads `apis.toml`, lists it with `:api` and caches each description's
-index, and the agent commands `agent-api-find` and `agent-api-call` for reads of services
-without a token, with the local-address check at connect time, behind
-`vimma.feature.agent_apis`; no MCP tool yet) · Area:
+index, the agent commands `agent-api-find` and `agent-api-call` for reads, with the
+local-address check at connect time, and tokens: `:api token`'s masked field, `ApiKeys`, the
+service grant and the reply scrub, behind `vimma.feature.agent_apis`; no MCP tool and no write
+yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -909,7 +910,21 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    local peer is refused before the request is written; if the attribute of Research does not
    give that, it resolves the name first and refuses when any address is local, and writes
    stay undelivered until a check at connect time exists.
-5. **Tokens.** `ApiKeys`, `:api token`, the masked field, the service grant, the scrub.
+5. **Tokens.** `ApiKeys`, `:api token`, the masked field, the service grant, the scrub. Built
+   with these choices, each within behaviours 5 to 8 and 16: the field is a panel of its own at
+   the window's foot, styled as the command line but not that line, because the line shows and
+   keeps what is typed; a word after `:api token <name>` is refused without being repeated, and
+   no `:api token` line is kept in the command history, because a token pasted after the name
+   or in its place must not come back with Up, and one can look like a name; a token is
+   printable ASCII of at most 4,096 characters, because it goes in a header and the scrub then
+   covers every spelling a reply can echo; `:api token` on a service with `auth = "none"` is
+   refused, because its token would never be sent; `a` on a token service's question makes the
+   connection's grant when it has none and otherwise keeps the end of the one in force, because
+   that question is narrower than the grant's and must not lengthen it; the cover is bound to
+   the service and the origin of its base, and is not kept across a reconnect of the same
+   session, so that a reconnect, which starts fresh rates, asks again; and before the question
+   Vimma checks only that a token is stored, without decrypting it, so that no agent can make
+   Vimma ask for the primary password or a keyring.
 6. **Writes.** The always-ask question, the re-check after the yes, `write`.
 7. **Proposals.** `agent-api-propose`, the write to `apis.toml`, the proposed marker and its
    question.

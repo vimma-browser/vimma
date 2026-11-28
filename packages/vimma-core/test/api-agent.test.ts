@@ -367,6 +367,33 @@ describe("a service with a token (Delivery 5)", () => {
     expect(plain.body).toContain(TOKEN);
   });
 
+  test("a redirect's header line is scrubbed as a reply's is", () => {
+    const withToken = buildRequest(
+      { ...gh, readOps: [] },
+      buildIndex({
+        openapi: "3.0.3",
+        info: { title: "GitHub", version: "1" },
+        paths: {
+          "/search": {
+            get: {
+              operationId: "search",
+              parameters: [{ name: "q", in: "query", schema: { type: "string" } }],
+            },
+          },
+        },
+      }),
+      "search",
+      { args: { q: TOKEN } },
+    );
+    const moved = callResult(
+      withToken,
+      { kind: "redirect", status: 302, location: "/x" },
+      { token: TOKEN },
+    );
+    expect(JSON.stringify(moved)).not.toContain(encodeURIComponent(TOKEN));
+    expect(moved.header).toContain("q=[token]");
+  });
+
   test("a 401 with a token says that the token was refused and how to enter it again", () => {
     const refused = callResult(ghRequest, reply({ status: 401 }), { token: TOKEN });
     expect(refused.problem).toBe("the token was refused (401): tell the user to run :api token gh");

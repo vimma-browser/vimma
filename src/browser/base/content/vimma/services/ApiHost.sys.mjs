@@ -391,6 +391,23 @@ async function fetchIndex(location, key, force) {
 /** @param {string} name */
 const serviceNamed = (name) => services.find((s) => s.name === name) ?? null;
 /** @param {ApiService} service */
+const changed = (service) =>
+  `${service.name}'s entry in apis.toml or its token changed after the user was asked; ` +
+  "nothing was sent";
+
+/**
+ * Whether the service in force is still `asked`, the entry a request was built from: every key
+ * but its line, which moves when lines above it change.
+ * @param {ApiService | null} now @param {ApiService} asked
+ */
+function sameService(now, asked) {
+  if (!now) return false;
+  const withoutLine = (/** @type {string} */ key, /** @type {unknown} */ value) =>
+    key === "line" ? undefined : value;
+  return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
+}
+
+/** @param {ApiService} service */
 const noToken = (service) =>
   `${service.name} needs a token (auth = "token") and has none: tell the user to run ` +
   `:api token ${service.name}; nothing was sent`;
@@ -512,17 +529,22 @@ export const ApiHost = {
    * (behaviours 6 and 8); the result is scrubbed of it before it leaves this module. Nothing is
    * sent for a token service without a token (behaviour 7).
    * @param {Readonly<ApiRequest>} request
-   * @param {{ userContextId: number, fields?: unknown, maxChars?: number,
-   *   serviceMax?: number }} options  as callResult takes them
+   * @param {{ asked: ApiService, userContextId: number, fields?: unknown, maxChars?: number,
+   *   serviceMax?: number }} options  `asked`: the entry the request and its question were
+   *   built from; the rest as callResult takes them
    * @returns {Promise<{ net: string, result: CallResult } | { net: string, error: string }>}
    *   `net`: what the network answered (NetResult's kind), or `no-token` and `off` when nothing
    *   was sent
    */
-  async call(request, { userContextId, fields, maxChars, serviceMax }) {
+  async call(request, { asked, userContextId, fields, maxChars, serviceMax }) {
     if (!ApiHost.enabled)
       return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
-    const service = serviceNamed(request.service);
-    if (!service) return { net: "off", error: noService(request.service) };
+    // What is asked is what is sent (decision 16): the entry the question was built from, and
+    // only while it is still the one in force, checked again after every wait below.
+    const still = () => sameService(serviceNamed(asked.name), asked);
+    if (asked.name !== request.service || !still())
+      return { net: "changed", error: changed(asked) };
+    const service = asked;
     /** @type {Record<string, string>} */
     const headers = { Accept: "application/json, text/*;q=0.5" };
     let token = null;
@@ -537,6 +559,8 @@ export const ApiHost = {
       }
       token = await ApiKeys.get(service.name, service.origin);
       if (token === null) return { net: "no-token", error: noToken(service) };
+      // The store may have waited (a keyring): apis.toml may have changed meanwhile.
+      if (!still()) return { net: "changed", error: changed(service) };
       headers[service.tokenHeader ?? "Authorization"] = service.tokenHeader
         ? token
         : `Bearer ${token}`;
@@ -569,13 +593,28 @@ export const ApiHost = {
 
   /**
    * Whether the service named `name` has a token stored for the origin of its `base` now
-   * (behaviours 6 and 9): never the token.
+   * (behaviour 6): never the token. It decrypts, so it may ask for the primary password or a
+   * keyring: only after the user's own action, never before an agent's question.
    * @param {string} name
    */
   async hasToken(name) {
     const service = ApiHost.service(name);
     if (!service) return false;
     return ApiKeys.has(service.name, service.origin);
+  },
+
+  /**
+   * Whether the service named `name` may have a token for the origin of its `base`, without
+   * decrypting one (behaviours 7 and 9): false when none is stored for it, or it was stored for
+   * another origin as far as this session knows. Called before an agent's question, so it never
+   * asks for the primary password or a keyring (ApiKeys.peek); the token itself is read only
+   * after the yes, by `call`.
+   * @param {string} name
+   */
+  async mayHaveToken(name) {
+    const service = ApiHost.service(name);
+    if (!service) return false;
+    return (await ApiKeys.peek(service.name, service.origin)) !== false;
   },
 
   /**
@@ -631,10 +670,9 @@ export const ApiHost = {
    */
   async forgetToken(name) {
     const had = await ApiKeys.delete(name);
-    return {
-      text: had ? `api ${name}: token removed` : `api ${name}: no token was stored`,
-      error: false,
-    };
+    // A service in force is named; any other name may be a token typed in its place.
+    const who = serviceNamed(name) ? `api ${name}` : "api";
+    return { text: had ? `${who}: token removed` : `${who}: no token was stored`, error: false };
   },
 
   /** The services in force: the last good read of apis.toml. @returns {readonly ApiService[]} */
@@ -742,7 +780,7 @@ export const ApiHost = {
           name: s.name,
           base: s.base,
           auth: s.auth,
-          token: s.auth === "token" && (await ApiKeys.has(s.name, s.origin)),
+          token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
           line: s.line,
           proposed: s.proposed,
           operations,
