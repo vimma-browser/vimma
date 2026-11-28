@@ -875,24 +875,67 @@ export const UNTRUSTED_CLOSE = "</untrusted-web-content>";
 const ZWSP = "\u200b";
 
 /**
- * The start of any tag a model could read as a delimiter (spaces, other separators, attributes,
- * any case), closed by a `>` or not. Matching the start alone keeps the scrub linear: a
- * lookahead for the closing `>` rescanned the rest of the text at every unclosed start, and
- * `\s*\/?\s*` backtracked over a long run of spaces quadratically; `(?:\/\s*)?` leaves one
- * way to read each run.
+ * What a model reads past between the parts of a tag: spaces, combining marks, and the
+ * invisible characters (controls, format characters, unassigned and private-use code points,
+ * and the other default-ignorables such as variation selectors and the Hangul fillers). None of
+ * them is `/`, `<` or a letter of the name, so each run has one way to be read.
  */
-const LOOK_ALIKE = /<(?=\s*(?:\/\s*)?untrusted)/gi;
+const GAP = String.raw`[\s\p{M}\p{C}\p{DI}]*`;
+
+/**
+ * Each letter of the name with the accented forms NFKC composes it into (a letter followed by a
+ * combining mark becomes one: `r` and U+0301 make `ŕ`), so a mark inside the name hides it no
+ * better than one beside it. Every precomposed letter whose canonical decomposition starts with
+ * a plain Latin letter lies in Latin-1 Supplement, Latin Extended-A and -B, and Latin Extended
+ * Additional (`any precomposed Latin letter lies in the ranges LOOK_ALIKE reads` holds that).
+ * @type {ReadonlyArray<readonly [number, number]>}
+ */
+export const LATIN_COMPOSED = [
+  [0xc0, 0x24f],
+  [0x1e00, 0x1eff],
+];
+/** @type {Map<string, string>} */
+const accented = new Map();
+for (const [from, to] of LATIN_COMPOSED) {
+  for (let cp = from; cp <= to; cp++) {
+    const c = String.fromCodePoint(cp);
+    const base = c.normalize("NFD")[0]?.toLowerCase() ?? "";
+    if (base !== c.toLowerCase() && "untrsed".includes(base)) {
+      accented.set(base, (accented.get(base) ?? "") + c);
+    }
+  }
+}
+const NAME = [..."untrusted"].map((c) => `[${c}${accented.get(c) ?? ""}]`).join(GAP);
+
+/**
+ * The start of any tag a model could read as a delimiter (spaces, marks and invisible
+ * characters before, between or after its slashes or inside the name, accented letters,
+ * attributes, any case), closed by a `>` or not. Matching the start alone keeps the scrub
+ * linear: a lookahead for the closing `>` rescanned the rest of the text at every unclosed
+ * start, and `\s*\/?\s*` backtracked over a long run of spaces quadratically. No gap character
+ * is a slash, a `<` or a letter of the name, so each run has one way to be read, and a run ends
+ * at the next `<`, so no character is scanned for two starts. The slashes include a backslash
+ * (`<\/untrusted`, as JSON escapes it) and the slash look-alikes NFKC leaves alone; `≮` is the
+ * `<` that NFKC composes from a `<` and U+0338. A `<` already followed by the zero-width space
+ * that breaks a tag is left alone, so scrubbed text scrubs to itself.
+ */
+const SLASH = String.raw`[/\\\u2044\u2215\u29f8]`;
+const LOOK_ALIKE = new RegExp(
+  String.raw`([<\u226e])(?!\u200b)(?=${GAP}(?:${SLASH}${GAP})*${NAME})`,
+  "giu",
+);
 
 /**
  * `text` between the delimiters. The text is NFKC-normalised first, in linear time (`nfkc`), so
  * full-width and other compatibility look-alikes become plain letters; then every tag that looks
- * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`), is broken with a
- * zero-width space after its `<`, as is any `<untrusted` start without its `>`, so the output
- * has exactly one of each (security.md M7).
+ * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`, or with a combining
+ * mark or a zero-width character after its `<`), is broken with a zero-width space after its
+ * `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of each
+ * (security.md M7).
  * @param {string} text
  */
 export function wrapUntrusted(text) {
-  const broken = nfkc(text).replace(LOOK_ALIKE, `<${ZWSP}`);
+  const broken = nfkc(text).replace(LOOK_ALIKE, `$1${ZWSP}`);
   return `${UNTRUSTED_OPEN}\n${broken}\n${UNTRUSTED_CLOSE}`;
 }
 

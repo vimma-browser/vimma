@@ -67,7 +67,87 @@ const plainBroken = (text: string): number =>
 /** What a model might read as a delimiter (wrapUntrusted breaks the start of each). */
 const LOOSE = /<\s*\/?\s*untrusted[^>]{0,40}content[^>]*>/gi;
 
+/**
+ * Characters a model reads past (security.md M7): spaces, combining marks, controls, format
+ * characters and other default-ignorables, the reviewers' examples among them.
+ */
+const gapChar = fc.constantFrom(
+  " ",
+  "\n",
+  "\u0301",
+  "\u0323",
+  "\u20dd",
+  "\u034f",
+  "\u2060",
+  "\u00ad",
+  "\u0085",
+  "\u200b",
+  "\u200c",
+  "\u200d",
+  "\u200e",
+  "\u2066",
+  "\ufeff",
+  "\ufe0f",
+  "\u180e",
+  "\u3164",
+  "\uffa0",
+  "\u115f",
+  "\u{e0100}",
+  "\u{e0020}",
+  "\u{1d173}",
+  "\u0000",
+  "\u001b",
+);
+const gap = fc.array(gapChar, { maxLength: 4 }).map((cs) => cs.join(""));
+/** A look-alike start with gap characters at random places between and inside its parts. */
+const gappedTag = fc
+  .tuple(
+    gap,
+    fc.constantFrom("", "/", "\\/", "//", "\u2215", "/\u2044"),
+    gap,
+    fc.array(gap, { minLength: 8, maxLength: 8 }),
+    fc.constantFrom("", ">", "-web-content>", "_web_content >"),
+  )
+  .map(([g1, slash, g2, inside, end]) => {
+    const name = [..."untrusted"].map((c, i) => c + (inside[i] ?? "")).join("");
+    return `<${g1}${slash}${slash ? g2 : ""}${name}${end}`;
+  });
+/**
+ * `text` decomposed, with its breaks marked and its gap characters (the accents of letters
+ * among them) dropped: what is left reads as tags or not.
+ */
+const GAP_CHARS = /[\s\p{M}\p{C}\p{DI}]/gu;
+const visible = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/<\u0338?\u200b/g, "\u2039")
+    .replace(GAP_CHARS, "");
+
 describe("agent gate fuzzing", () => {
+  test(
+    "a look-alike with marks or invisibles anywhere in its start is always broken",
+    () =>
+      fuzz(
+        "agent-untrusted-gaps",
+        fc.property(
+          fc.array(fc.oneof(gappedTag, gappedTag, markRun, gapChar, pieces), { maxLength: 10 }),
+          (parts) => {
+            const out = wrapUntrusted(parts.join(""));
+            const lower = out.toLowerCase();
+            expect(count(lower, UNTRUSTED_OPEN)).toBe(1);
+            expect(count(lower, UNTRUSTED_CLOSE)).toBe(1);
+            // Only our own two delimiters start a tag once the invisibles are gone.
+            expect(visible(out).match(/<[/\\\u2044\u2215\u29f8]*untrusted/gi)).toHaveLength(2);
+            // Scrubbing the scrubbed text changes nothing.
+            const inner = out.slice(UNTRUSTED_OPEN.length + 1, -UNTRUSTED_CLOSE.length - 1);
+            expect(wrapUntrusted(inner)).toBe(out);
+          },
+        ),
+        { weight: 20 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
   test(
     "any page text comes out with exactly one opening and one closing delimiter",
     () =>
