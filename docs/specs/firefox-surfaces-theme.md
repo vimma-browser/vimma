@@ -239,6 +239,11 @@ system-principal documents; it sets the font family of a visual picker's item an
 nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed:
 it also sets the font family of a drop-down list, `panel-list`, with `!important`, still in
 those documents only. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+(Since changed: it also colours Privacy & Security's status shield, which `jar.mn` overrides with
+a context-paint copy ([firefox-surfaces-trim](firefox-surfaces-trim.md) decision 9): the
+accent and the card's surface, or under high contrast the system's text and canvas colours, as
+Firefox's purple gradients are no longer in the file. Issue
+[#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 
 ## Tests
 

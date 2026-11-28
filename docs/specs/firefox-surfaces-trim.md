@@ -380,6 +380,17 @@ sets `hidden` where CSS is not enough; a whole-file replacement under `src/` or 
    Overview and the sidebar's documents only: registered for every document, it would also
    reach web pages and let them tell Vimma from Firefox. `firefoxview/callout-tab-pickup.svg`
    stays: it shows devices, not a mascot.)
+   (Since changed: Privacy & Security's status card keeps its shield, because it tells at a
+   glance whether Firefox found settings to improve, but in the theme's colours instead of
+   Firefox's purple gradients: `illustrations/shield-alert.svg` and `shield-check.svg` are
+   overridden with Vimma's copies of the same shapes drawn in `context-fill` (the shield) and
+   `context-stroke` (its glyph and inner shading), and `firefox-settings-controls.css` sets them
+   to `--vimma-accent` and the card's surface, `--vimma-bg-dark`, or the system's text and canvas
+   colours under high contrast. Context paint, because the colours then come from the theme as
+   `vimma-glyph.svg`'s do and follow a theme change; a CSS filter can only shift Firefox's hues,
+   never reach an arbitrary accent. Only that card loads these files. Tested by
+   `browser_vimma_firefox_settings_controls_look.js` (the shield's painted colour). Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 10. **Typed Firefox pages open the start page.** Vimma's start page module redirects a top-level
     load of `about:home`, `about:newtab` or `about:welcome` to the start
     page, so a user who types them sees Vimma's page as every new tab does. The module's tab

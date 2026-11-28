@@ -25,3 +25,18 @@ input[type="checkbox"] {
 panel-list {
   font-family: var(--vimma-font, monospace) !important;
 }
+
+/* Privacy & Security's status card shows a shield (security-privacy-card's .status-image), which
+ * jar.mn overrides with Vimma's copy drawn in context-fill and context-stroke: the shield the
+ * theme's accent and its glyph the card's surface, where Firefox painted purple gradients. Under
+ * high contrast, the system's text and canvas colours. */
+img.status-image:is([src$="/shield-alert.svg"], [src$="/shield-check.svg"]) {
+  -moz-context-properties: fill, stroke;
+  fill: var(--vimma-accent);
+  stroke: var(--vimma-bg-dark);
+
+  @media (prefers-contrast) or (forced-colors) {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+}

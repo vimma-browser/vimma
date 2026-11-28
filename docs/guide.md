@@ -1667,7 +1667,7 @@ navigation included. Their accent (the selected category, checkboxes, main
 buttons) is the normal-mode badge's colour, and text you select in them, a dialog's field
 included, is on the theme's selection colour; a button that deletes, such as Clear data's
 Delete, is the theme's error red. Settings' default-browser card shows its text and
-button without Firefox's mascot. With your system's high-contrast setting on, these surfaces keep
+button without Firefox's mascot, and Privacy & Security's status shield is in the theme's accent. With your system's high-contrast setting on, these surfaces keep
 Firefox's own high-contrast colours. Pages that Firefox loads in a web content process, such as
 `about:logins` and Firefox's error pages, keep Firefox's colours.
 
