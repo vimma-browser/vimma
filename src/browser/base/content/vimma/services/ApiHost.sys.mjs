@@ -130,6 +130,8 @@ async function cached(key, { keep = true } = {}) {
 
 /** @param {CacheEntry} entry */
 async function save(entry) {
+  // A job that ends after the feature turned off writes nothing.
+  if (!ApiHost.enabled) return;
   remember(entry.key, entry);
   try {
     await IOUtils.makeDirectory(cacheDir(), { createAncestors: true, permissions: DIR_MODE });
@@ -139,6 +141,29 @@ async function save(entry) {
   } catch (e) {
     // The index still serves this session from memory.
     console.error("vimma: cannot write the API index cache", e);
+  }
+}
+
+/**
+ * Deletes the cached indexes of services no longer in apis.toml (or of an older converter), so
+ * that neither their addresses nor stale indexes stay in the profile.
+ */
+async function prune() {
+  const kept = new Set();
+  for (const s of services) {
+    const location = locate(s);
+    if (location.kind !== "error") kept.add(cachePath(cacheKeySource(location)));
+  }
+  for (const key of memory.keys()) if (!kept.has(cachePath(key))) memory.delete(key);
+  /** @type {string[]} */
+  let files;
+  try {
+    files = await IOUtils.getChildren(cacheDir());
+  } catch {
+    return;
+  }
+  for (const file of files) {
+    if (!kept.has(file)) await IOUtils.remove(file, { ignoreAbsent: true });
   }
 }
 
@@ -275,6 +300,11 @@ export const ApiHost = {
       filePath = "";
       memory.clear();
       problems.clear();
+      running.clear();
+      // The cache lists the services the user set up: nothing of it stays once the feature is off.
+      IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true }).catch((e) =>
+        console.error("vimma: cannot remove the API index cache", e),
+      );
       return;
     }
     filePath = read.path;
@@ -289,8 +319,10 @@ export const ApiHost = {
     }
     const r = parseApisFile(read.text);
     errors = r.errors;
-    if (r.services) services = r.services;
-    else {
+    if (r.services) {
+      services = r.services;
+      prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
+    } else {
       console.error(
         `vimma: ${read.path} has ${r.errors.length} error(s); keeping the previous services`,
       );
@@ -325,6 +357,8 @@ export const ApiHost = {
    * @returns {Promise<IndexResult>}
    */
   async index(name, { force = false } = {}) {
+    // The pref may have turned off since the last poll, which is when the services are dropped.
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const service = serviceNamed(name);
     if (!service) return { error: noService(name) };
     const location = locate(service);

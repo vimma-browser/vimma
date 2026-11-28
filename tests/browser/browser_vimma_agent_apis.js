@@ -308,3 +308,46 @@ add_task(async function api_lists_nothing_in_a_private_window() {
     }
   });
 });
+
+add_task(async function a_removed_service_leaves_no_cached_index() {
+  const two = `${entry("pets", `${SJS}?ok`)}\n${entry("file", "pets.json")}`;
+  await withApis({ apis: two }, async ({ dir, apis }) => {
+    const description = await (await fetch(`${SJS}?ok`, { cache: "no-store" })).text();
+    await IOUtils.writeUTF8(PathUtils.join(dir, "pets.json"), description);
+    await ApiHost.refresh("pets");
+    await ApiHost.refresh("file");
+    Assert.equal((await IOUtils.getChildren(ApiHost.cacheDir)).length, 2);
+    await IOUtils.writeUTF8(apis, entry("pets", `${SJS}?ok`));
+    await ConfigHost.reload();
+    await until(
+      async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 1,
+      "the removed service's index is deleted",
+    );
+    const [kept] = await IOUtils.getChildren(ApiHost.cacheDir);
+    Assert.ok((await IOUtils.readJSON(kept)).key.endsWith(`${SJS}?ok`), "the other one stays");
+
+    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
+    await ConfigHost.reload();
+    Assert.deepEqual(
+      await ApiHost.index("pets"),
+      { error: "agent APIs are off (vimma.feature.agent_apis)" },
+      "nothing is fetched with the feature off",
+    );
+    await until(
+      async () => !(await IOUtils.exists(ApiHost.cacheDir)),
+      "turning the feature off empties the cache",
+    );
+    await SpecialPowers.popPrefEnv();
+  });
+});
+
+add_task(async function index_refuses_while_the_feature_is_off_before_the_next_read() {
+  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async () => {
+    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
+    // No poll yet: the services read with the feature on are still held.
+    const got = await ApiHost.index("pets");
+    Assert.ok("error" in got && got.error.includes("off"), "refused at once");
+    Assert.equal((await served()).count, 0, "no request");
+    await SpecialPowers.popPrefEnv();
+  });
+});

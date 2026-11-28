@@ -10,8 +10,10 @@
 // The download is the description's only request, and it is made without cookies or the HTTP
 // cache, follows no redirect (a 3xx is an error, so a description can never be fetched from
 // another origin than the one apis.toml names), and stops reading at the byte limit, counted on
-// the decoded body so that a compressed reply cannot grow past it. The worker receives no
-// token. Local addresses are refused by name and literal address before the job starts
+// the decoded body. Firefox unpacks into fetch's unbounded pipe ahead of the reader
+// (dom/fetch/FetchDriver.cpp, "infinite pipe"), so a compression bomb can be buffered past the
+// limit before the cancel lands; Delivery 4 moves the download to a channel without content
+// decoding (docs/security/09-privacy-defaults.md P10). The worker receives no token. Local addresses are refused by name and literal address before the job starts
 // (api-services.mjs, specLocation); a public name that resolves to a local address is stopped
 // only by the check at connect time, which comes with the agent tools (Delivery 4).
 
