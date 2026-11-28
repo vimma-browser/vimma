@@ -296,6 +296,19 @@ describe("resolveTheme", () => {
     expect(dark.tokens["--vimma-bg"]).toBe("#071011");
   });
 
+  test("text on the error red is picked for contrast (a destructive button)", () => {
+    for (const r of [
+      resolveTheme({ theme: themeCfg({ source: "file" }) }),
+      resolveTheme({ theme: themeCfg({ source: "file" }), scheme: "light" }),
+      resolveTheme({ theme: themeCfg(), omarchy: fixture("sample.colors.toml") }),
+      resolveTheme({ theme: themeCfg(), omarchy: fixture("light.colors.toml") }),
+    ]) {
+      const fg = r.tokens["--vimma-error-fg"] ?? "";
+      expect(fg).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrastRatio(fg, r.tokens["--vimma-error"] ?? "")).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test("vimma's link hints are the magenta, the aqua is the normal badge", () => {
     // The two neons of the Aqua Split palette: hints in the magenta, with the variant's own
     // background as text (dark on the neon, light on the deep berry), the mode in the aqua.

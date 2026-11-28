@@ -396,11 +396,21 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag (other spacing or separators,
-  full-width letters, attributes; matched after NFKC).
+  full-width letters, attributes; matched after NFKC): the start of every such tag is broken,
+  closed by a `>` or not, by a scrub that runs in time linear in the text, NFKC included: a
+  combining grapheme joiner first goes after every 30 non-starters (combining marks of class
+  above 0) in a row (the stream-safe format of UAX #15), since ICU4C's normaliser (Node's) sorts
+  a longer run in quadratic time and Firefox's is linear only by its implementation; the joiner
+  breaks no fewer look-alikes than plain NFKC.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js)
+  [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`a look-alike tag's start is broken even without its closing >`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a page of %s is wrapped in linear time`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`%s: the joiner breaks every look-alike plain NFKC does`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`the stream-safe joiner breaks every look-alike plain NFKC breaks, marks or not`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
+  [`runs in linear time on %s`](../../packages/vimma-core/test/strings.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded
   or closed; a read checks again after collecting everything, just before it replies.
