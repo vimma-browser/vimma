@@ -17,6 +17,16 @@ const DIR = fileURLToPath(new URL("../../.github/ISSUE_TEMPLATE/", import.meta.u
 const FORMS = readdirSync(DIR).filter((f) => f.endsWith(".yml") && f !== "config.yml");
 
 const TYPES = new Set(["markdown", "textarea", "input", "dropdown", "checkboxes"]);
+const TOP_KEYS = new Set([
+  "name",
+  "description",
+  "title",
+  "labels",
+  "body",
+  "assignees",
+  "projects",
+  "type",
+]);
 
 type Item = {
   type?: string;
@@ -47,6 +57,7 @@ describe("issue forms", () => {
 
   it.each(FORMS)("%s follows GitHub's issue-form schema", (file) => {
     const form = read(file);
+    for (const key of Object.keys(form)) expect(TOP_KEYS.has(key), `top-level ${key}`).toBe(true);
     expect(form.name, "name").toBeTruthy();
     expect(form.description, "description").toBeTruthy();
     expect(form.labels, "labels").toContain("needs-triage");
@@ -66,8 +77,20 @@ describe("issue forms", () => {
       expect(ids.has(String(item.id)), `duplicate id ${item.id}`).toBe(false);
       ids.add(String(item.id));
       expect(item.attributes?.label, `label of ${item.id}`).toBeTruthy();
+      for (const key of Object.keys(item.validations ?? {})) {
+        expect(key, `validations of ${item.id}`).toBe("required");
+      }
       if (item.type === "dropdown" || item.type === "checkboxes") {
         expect(item.attributes?.options?.length, `options of ${item.id}`).toBeGreaterThan(0);
+      }
+      for (const option of item.type === "dropdown" ? (item.attributes?.options ?? []) : []) {
+        expect(option, `dropdown option of ${item.id}`).toBeTypeOf("string");
+      }
+      for (const option of item.type === "checkboxes" ? (item.attributes?.options ?? []) : []) {
+        const { label, required, ...rest } = option as Record<string, unknown>;
+        expect(label, `checkbox label in ${item.id}`).toBeTypeOf("string");
+        expect([undefined, true, false], `checkbox required in ${item.id}`).toContain(required);
+        expect(Object.keys(rest), `checkbox option keys in ${item.id}`).toEqual([]);
       }
     }
     expect(fields, "at least one field that is not markdown").toBeGreaterThan(0);

@@ -8,7 +8,7 @@ body:
       value: |
         A spec describes one feature before it is built: what the user sees, how it works, what it exposes, and the decisions with their reasons. Use this form for a larger feature, anything that touches an area [docs/security/](https://github.com/vimma-browser/vimma/tree/main/docs/security) covers, or a new `config.toml` section. A small idea fits the [feature request](https://github.com/vimma-browser/vimma/issues/new?template=feature_request.yml) form better.
 
-        The fields follow the template in [Writing a spec](https://github.com/vimma-browser/vimma/blob/main/docs/specs/README.md). Fill in what you know; the maintainer, or an agent following that page, turns an accepted proposal into a draft spec under `docs/specs/`, and you are credited on the commit that adds it.
+        The fields follow the template in [Writing a spec](https://github.com/vimma-browser/vimma/blob/main/docs/specs/README.md). Fill in what you know. After triage, an accepted proposal is turned into a draft spec under `docs/specs/` following that page, and you are thanked in [CONTRIBUTORS.md](https://github.com/vimma-browser/vimma/blob/main/CONTRIBUTORS.md).
 
         Search the [open issues](https://github.com/vimma-browser/vimma/issues) and the [specs](https://github.com/vimma-browser/vimma/tree/main/docs/specs) first. A security problem goes to a [private report](https://github.com/vimma-browser/vimma/security/advisories/new), never to a public issue.
   - type: textarea
@@ -69,6 +69,11 @@ body:
     validations:
       required: true
   - type: textarea
+    id: delivery
+    attributes:
+      label: Delivery ideas
+      description: How the work could be split into pull requests that each merge on their own.
+  - type: textarea
     id: open-questions
     attributes:
       label: Open questions
@@ -78,11 +83,6 @@ body:
            - Yes: ...
            - No: ...
            Recommendation: ...
-  - type: textarea
-    id: delivery
-    attributes:
-      label: Delivery ideas
-      description: How the work could be split into pull requests that each merge on their own.
   - type: checkboxes
     id: checks
     attributes:
@@ -90,5 +90,5 @@ body:
       options:
         - label: I searched the open issues and the specs in `docs/specs/` for this feature.
           required: true
-        - label: I read the writing rules in `docs/specs/README.md`.
+        - label: I read the writing rules in [Writing a spec](https://github.com/vimma-browser/vimma/blob/main/docs/specs/README.md).
           required: true

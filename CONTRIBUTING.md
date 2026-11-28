@@ -31,9 +31,9 @@ How to build, run and test Vimma, and how changes get in. For why Vimma exists, 
   area that [docs/security/](docs/security/) covers (the control socket, agents and MCP, the
   updater, add-on installs, config writes from a page), and a new `config.toml` section. Its
   fields follow the template in [docs/specs/README.md](docs/specs/README.md): summary, problem,
-  behaviour, research, design, security and privacy, open questions and delivery. When the
-  maintainer accepts a proposal, the maintainer or an agent following that page turns it into a
-  draft spec under `docs/specs/`, and the proposer is credited on the commit that adds it.
+  behaviour, research, design, security and privacy, delivery and open questions. After triage,
+  an accepted proposal is turned into a draft spec under `docs/specs/` following that page, and
+  the proposer is thanked in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 - **Security goes private.** Report a vulnerability through
   [private vulnerability reporting](https://github.com/vimma-browser/vimma/security/advisories/new),
   as [SECURITY.md](SECURITY.md) describes, never in a public issue.
