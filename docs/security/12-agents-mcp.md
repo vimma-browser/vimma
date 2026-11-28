@@ -396,11 +396,14 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag (other spacing or separators,
-  full-width letters, attributes; matched after NFKC).
+  full-width letters, attributes; matched after NFKC): the start of every such tag is broken,
+  closed by a `>` or not, by a scrub that runs in time linear in the text.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js)
+  [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`a look-alike tag's start is broken even without its closing >`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a page of %s is wrapped in linear time`](../../packages/vimma-core/test/agent-gate.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded
   or closed; a read checks again after collecting everything, just before it replies.

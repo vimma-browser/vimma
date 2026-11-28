@@ -47,7 +47,7 @@ const pieces = fc.oneof(
         `<${slash}untrusted${a.replaceAll(">", "")}content${b.replaceAll(">", "")}>`,
     ),
 );
-/** What a model might read as a delimiter (the rule wrapUntrusted applies). */
+/** What a model might read as a delimiter (wrapUntrusted breaks the start of each). */
 const LOOSE = /<\s*\/?\s*untrusted[^>]{0,40}content[^>]*>/gi;
 
 describe("agent gate fuzzing", () => {

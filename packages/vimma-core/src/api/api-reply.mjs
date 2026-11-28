@@ -41,13 +41,6 @@ const SHAPE_KEYS = 20;
  * characters, so a key can neither look like a delimiter nor carry more than a few words.
  */
 const SHOWN_KEY = /^[\w.-]{1,24}$/;
-/**
- * A look-alike delimiter's start, with or without its closing `>`. wrapUntrusted's own pattern
- * looks ahead for that `>` and so scans to the end of the text at each unclosed one, which is
- * quadratic at a 500,000-character cap; broken here first with a zero-width space, those
- * places no longer match it.
- */
-const LOOK_ALIKE_START = /<(?=\s{0,40}\/?\s{0,40}untrusted)/gi;
 const MEDIA = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/;
 
 /** A call's arguments or reply that the shaper refuses, with a message for the agent. */
@@ -336,7 +329,6 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
       header += ` Shape: ${shapeOf(shaped)}. Ask again with fields to keep what you need.`;
     }
   }
-  out = out.replace(LOOK_ALIKE_START, "<\u200b");
   header = scrub(header.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " "), token);
   return { header, body: wrapUntrusted(out) };
 }
