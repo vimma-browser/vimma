@@ -1,0 +1,94 @@
+name: Spec proposal
+description: A larger feature, worked out as a full proposal that can become a spec.
+title: "spec proposal: "
+labels: [needs-triage, enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A spec describes one feature before it is built: what the user sees, how it works, what it exposes, and the decisions with their reasons. Use this form for a larger feature, anything that touches an area [docs/security/](https://github.com/vimma-browser/vimma/tree/main/docs/security) covers, or a new `config.toml` section. A small idea fits the [feature request](https://github.com/vimma-browser/vimma/issues/new?template=feature_request.yml) form better.
+
+        The fields follow the template in [Writing a spec](https://github.com/vimma-browser/vimma/blob/main/docs/specs/README.md). Fill in what you know; the maintainer, or an agent following that page, turns an accepted proposal into a draft spec under `docs/specs/`, and you are credited on the commit that adds it.
+
+        Search the [open issues](https://github.com/vimma-browser/vimma/issues) and the [specs](https://github.com/vimma-browser/vimma/tree/main/docs/specs) first. A security problem goes to a [private report](https://github.com/vimma-browser/vimma/security/advisories/new), never to a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Two to four sentences. What changes for the user, and why it is worth doing.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What does not work or is missing today, in terms of what you do in the browser. Concrete examples.
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: Behaviour
+      description: >-
+        What the user sees and does, as a numbered list of behaviours or user stories ("As a Vimma
+        user, ..."), each one observable. Include the keys, commands and `config.toml` settings it
+        adds or changes. Vimma's keys are Vim- and tmux-style, and every key, the prefix and the
+        leader can be remapped in `config.toml`, so propose defaults in that style.
+      placeholder: |
+        1. In normal mode, `gx` opens ...
+        2. The status bar shows ...
+        3. `[section] key = ...` in config.toml turns it off.
+    validations:
+      required: true
+  - type: textarea
+    id: research
+    attributes:
+      label: Research
+      description: >-
+        How Firefox, other browsers, extensions or tools do it, with links and the version you
+        checked. Only what the design depends on.
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: >-
+        The options you considered and the one you chose, with its reason ("X, because Y; Z was
+        rejected because W"). Name the Firefox APIs or Vimma modules involved if you know them.
+      placeholder: |
+        1. **Short title of the decision.** Vimma does X, because Y. Rejected: Z, because W.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and privacy
+      description: >-
+        What a web page, an extension or an agent could do with the feature, what data it stores
+        and where, and what stops misuse. "No new surface" with a sentence of reasoning is an
+        acceptable answer.
+    validations:
+      required: true
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open questions
+      description: Each question with its options, their trade-offs and your recommendation.
+      placeholder: |
+        1. Should X also apply to private windows?
+           - Yes: ...
+           - No: ...
+           Recommendation: ...
+  - type: textarea
+    id: delivery
+    attributes:
+      label: Delivery ideas
+      description: How the work could be split into pull requests that each merge on their own.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the open issues and the specs in `docs/specs/` for this feature.
+          required: true
+        - label: I read the writing rules in `docs/specs/README.md`.
+          required: true
