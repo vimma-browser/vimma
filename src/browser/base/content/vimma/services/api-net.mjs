@@ -19,7 +19,8 @@
 // which holds a session-only deny for the loopback and local network permissions, and with the
 // address space `Public`: a loopback or private peer is refused by Firefox before a byte is
 // written (a private one after the TLS handshake, `network.lna.defer_https_check`), and the
-// request fails without a prompt. The check depends on Firefox's prefs, so nothing is sent while
+// request fails without a prompt. The request asks for no keep-alive, since a channel that may
+// keep its connection opens a speculative one first, which the check does not cover. The check depends on Firefox's prefs, so nothing is sent while
 // one of them turns it off or makes an exception, and a peer that Firefox counts as public but
 // Vimma does not (a documentation, benchmarking or multicast range) is caught once connected,
 // when the reply is dropped unread. Through a proxy the peer is the proxy, which resolves the
@@ -208,6 +209,11 @@ export const ApiNet = {
     for (const [name, value] of Object.entries(headers)) {
       channel.setRequestHeader(name, value, false);
     }
+    // Without keep-alive the channel opens no speculative connection before its request
+    // (nsHttpChannel::SpeculativeConnect): that connection belongs to a transaction without an
+    // address space, which the local network check lets through, and it would send the TLS
+    // hello to a local peer. It also gives each request a connection of its own, checked anew.
+    channel.setRequestHeader("Connection", "close", false);
 
     return new Promise((resolve) => {
       /** @type {NetResult | null} what ended the request early */

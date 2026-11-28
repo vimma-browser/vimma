@@ -102,12 +102,17 @@ function listen() {
   return { port: server.port, seen, stop: () => server.close() };
 }
 
-/** Direct connections, and NAME resolving to the loopback address. */
+/**
+ * Direct connections, NAME resolving to the loopback address, and speculative connections on
+ * as in a user's profile (the test profile turns them off): an HTTP channel opens one before its
+ * request, and Firefox's local network check does not cover it.
+ */
 async function direct() {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["network.proxy.type", 0],
       ["network.dns.localDomains", NAME],
+      ["network.http.speculative-parallel-limit", 20],
     ],
   });
 }
