@@ -193,13 +193,36 @@ describe("buildRequest", () => {
     expect(list({ owner: "a\\b" }).url).toContain("/repos/a%5Cb/r/");
     expect(list({ owner: "a@b:c" }).url).toContain("/repos/a%40b%3Ac/r/");
     expect(list({ owner: "a?b#c" }).url).toContain("/repos/a%3Fb%23c/r/");
-    expect(list({ owner: "%2e%2e" }).url).toContain("/repos/%252e%252e/r/");
+    expect(list({ owner: "%41b" }).url).toContain("/repos/%2541b/r/");
     expect(list({ owner: "a;b" }).url).toContain("/repos/a%3Bb/r/");
     expect(list({ owner: "it's(*)!" }).url).toContain("/repos/it%27s%28%2A%29%21/r/");
     expect(list({ owner: "ö" }).url).toContain("/repos/%C3%B6/r/");
-    expect(list({ owner: "...", repo: ".x" }).url).toContain("/repos/.../.x/");
+    expect(list({ owner: "a..b", repo: ".x" }).url).toContain("/repos/a..b/.x/");
     expect(list({ owner: 42 }).url).toContain("/repos/42/r/");
-    for (const owner of [".", "..", "", "..;", ".;a", "．．", "‥", "﹒"]) {
+    for (const owner of [
+      ".",
+      "..",
+      "",
+      "..;",
+      ".;a",
+      "\uff0e\uff0e",
+      "\u2025",
+      "\ufe52",
+      // A server that decodes %2F or %5C before routing reads these as steps out of base.
+      "../../admin",
+      "..\\..\\admin",
+      "a/../../b",
+      "a/..;/b",
+      "\uff0e\uff0e\uff0fadmin",
+      // A server that decodes twice, or trims trailing dots and spaces, reads these as `..`.
+      "%2e%2e",
+      "%2e%2e%2fadmin",
+      "a%2F..",
+      "...",
+      ".. ",
+      "..\t",
+      "a/. /b",
+    ]) {
       expect(
         refusal(() => list({ owner })),
         JSON.stringify(owner),
@@ -397,6 +420,8 @@ describe("buildRequest", () => {
       { path: "/a\\b" },
       { path: "/a?b=1" },
       { method: "TRACE" },
+      { declared: "yes" },
+      { params: [{ name: "a", in: "query", required: "no", type: "string" }] },
       { method: "GET\r\nX-Evil: 1" },
       { params: [{ name: "a&b", in: "query", required: false, type: "string" }] },
       {
@@ -408,7 +433,7 @@ describe("buildRequest", () => {
       },
     ]) {
       const index = { ...INDEX, operations: [{ ...op, ...change }] };
-      const args = "params" in change ? { "a&b": "1" } : undefined;
+      const args = "params" in change ? { [String(change.params?.[0]?.name)]: "1" } : undefined;
       const body = "body" in change ? {} : undefined;
       expect(
         refusal(() => buildRequest(SERVICE, index as typeof INDEX, "root", { args, body })),

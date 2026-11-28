@@ -203,6 +203,10 @@ describe("parseApisFile", () => {
       ['token_header = "Transfer-Encoding"', /token_header cannot be Transfer-Encoding/],
       ['token_header = "Proxy-Authorization"', /token_header cannot be Proxy-Authorization/],
       ['token_header = "Sec-Fetch-Site"', /token_header cannot be Sec-Fetch-Site/],
+      ['token_header = "X-Forwarded-For"', /token_header cannot be X-Forwarded-For/],
+      ['token_header = "Forwarded"', /token_header cannot be Forwarded/],
+      ['token_header = "X-HTTP-Method-Override"', /token_header cannot be X-HTTP-Method-Override/],
+      ['token_header = "Range"', /token_header cannot be Range/],
     ];
     for (const [line, message] of bad) {
       const errors = parseApisFile(oneEntry(['base = "https://a.example"', line])).errors;
@@ -238,6 +242,8 @@ describe("parseApisFile", () => {
       "https://api.example.com/v1#",
       "https://api.example.com/a/../b",
       "https://api.example.com/a/./b",
+      "https://api.example.com/a;b/..;",
+      "https://api.example.com/v1/..;x/admin",
       "https://api.example.com/a/%2e%2e/b",
       "https://api.example.com/a%2fb",
       "https://api.example.com/a%5cb",
@@ -346,6 +352,24 @@ describe("parseApisFile", () => {
       "[64:ff9b::c0a8:101]",
       "[2002:7f00:1::]",
       "[2002:c0a8:101::1]",
+      "[::ffff:0:7f00:1]",
+      "[::ffff:0:a00:1]",
+      "[64:ff9b:1::a00:1]",
+      "[2001::1]",
+      "[2001:0:4136:e378:8000:63bf:3fff:fdd2]",
+      "[100::1]",
+      "192.0.0.1",
+      "192.0.2.1",
+      "198.18.0.1",
+      "198.19.255.255",
+      "198.51.100.1",
+      "203.0.113.1",
+      "nas.lan",
+      "router.home",
+      "git.corp",
+      "wiki.intranet",
+      "db.private",
+      "box.localdomain",
     ];
     for (const host of local) {
       expect(isLocalHost(host.toLowerCase()), host).toBe(true);
@@ -367,6 +391,10 @@ describe("parseApisFile", () => {
       "[2002:808:808::1]",
       "localhost.example.com",
       "local.example.com",
+      "lan.example.com",
+      "198.20.0.1",
+      "192.0.3.1",
+      "[2001:4860:4860::8888]",
     ]) {
       expect(isLocalHost(host), host).toBe(false);
     }

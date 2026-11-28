@@ -107,6 +107,30 @@ const encodeLiteral = (s) =>
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
   );
 
+/**
+ * Whether a path argument could read as a step out of `base` on some server, although it is
+ * encoded as one segment: a server that decodes `%2F` or `%5C` before routing (nginx's
+ * `proxy_pass` with a URI, some gateways) splits it at slashes and backslashes, one that decodes
+ * twice reads `%2e%2e`, Tomcat and Spring read `..;` as `..`, NFKC turns U+2025 into `..`, and
+ * IIS trims trailing dots and spaces. So the value as given, after NFKC and after one decoding is
+ * split at `/` and `\`, each piece is cut at `;`, and a piece of only dots and spaces (one or
+ * more dots) refuses it.
+ * @param {string} text
+ */
+function stepsOut(text) {
+  /** @type {string[]} */
+  const forms = [text];
+  try {
+    forms.push(decodeURIComponent(text));
+  } catch {
+    // Not an escape sequence a server would decode either.
+  }
+  for (const form of [...forms]) forms.push(form.normalize("NFKC"));
+  return forms.some((form) =>
+    form.split(/[/\\]/).some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0] ?? "")),
+  );
+}
+
 /** @param {unknown} v @returns {v is string | number | boolean} */
 const isScalar = (v) =>
   typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
@@ -127,6 +151,8 @@ function checkOperation(op, service) {
       `the index entry of ${op.id} is not usable; rebuild the index with :api refresh ${service}`,
     );
   if (typeof op.method !== "string" || !METHODS.has(op.method)) unusable();
+  // `declared` decides whether read_ops can make the operation a read (isRead).
+  if (typeof op.declared !== "boolean") unusable();
   if (typeof op.path !== "string") unusable();
   const template = pathTemplate(op.path);
   if (!template || !Array.isArray(op.params)) return unusable();
@@ -134,6 +160,7 @@ function checkOperation(op, service) {
   for (const p of op.params) {
     if (!isObj(p) || typeof p.name !== "string" || !PARAM_NAME.test(p.name)) unusable();
     if (p.in !== "path" && p.in !== "query") unusable();
+    if (typeof p.required !== "boolean") unusable();
     if (names.has(p.name)) unusable();
     names.add(p.name);
   }
@@ -143,7 +170,7 @@ function checkOperation(op, service) {
   }
   const body = op.body;
   if (body !== null) {
-    if (!isObj(body)) unusable();
+    if (!isObj(body) || typeof body.required !== "boolean") unusable();
     else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) unusable();
     else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
     else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
@@ -251,8 +278,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     const text = values.get(p.name)?.[0];
     if (p.in !== "path" || text === undefined) continue;
     if (text === "") fail(`${p.name} is empty; a path argument cannot be`);
-    const plain = text.normalize("NFKC").split(";")[0];
-    if (plain === "." || plain === "..") fail(`${p.name} cannot be . or ..`);
+    if (stepsOut(text)) fail(`${p.name} cannot be . or .., or hold a . or .. between slashes`);
     segments[p.name] = encode(text, p.name);
   }
   const path = op.path

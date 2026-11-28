@@ -167,8 +167,13 @@ describe("api-request", () => {
           expect(parts.slice(0, 3)).toEqual(["", "v1", "a"]);
           expect(parts[4]).toBe("b");
           expect(parts).toHaveLength(6);
-          expect([".", "..", ""]).not.toContain(decodeURIComponent(parts[3] ?? ""));
-          expect([".", "..", ""]).not.toContain(decodeURIComponent(parts[5] ?? ""));
+          for (const segment of [parts[3] ?? "", parts[5] ?? ""]) {
+            expect(segment).not.toBe("");
+            // Decoded once, as a server that decodes %2F before routing does, no piece between
+            // slashes or backslashes is a step out of base.
+            const pieces = decodeURIComponent(segment).normalize("NFKC").split(/[/\\]/);
+            expect(pieces.some((x) => /^\.[.\s]*$/.test(x.split(";")[0] ?? ""))).toBe(false);
+          }
           expect(url.search === "" || url.search.startsWith("?q=")).toBe(true);
           expect(req.url).not.toMatch(/[\s\\]/);
           expect(req.method).toBe(op === "get" ? "GET" : "POST");

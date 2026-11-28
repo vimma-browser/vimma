@@ -72,6 +72,12 @@ const RESERVED_HEADERS = new Set([
   "accept",
   "accept-encoding",
   "user-agent",
+  "range",
+  "via",
+  "forwarded",
+  "x-http-method-override",
+  "x-http-method",
+  "x-method-override",
 ]);
 
 /** Keys a service may have, in the order the spec lists them (behaviour 3). */
@@ -151,7 +157,14 @@ function localIpv4(a) {
     (top === 100 && second >= 64 && second < 128) ||
     (top === 169 && second === 254) ||
     (top === 172 && second >= 16 && second < 32) ||
-    (top === 192 && second === 168)
+    (top === 192 && second === 168) ||
+    // 192.0.0/24 (protocol assignments), 192.0.2/24, 198.51.100/24 and 203.0.113/24
+    // (documentation) and 198.18/15 (benchmarking, often used inside networks).
+    Math.floor(a / 256) === 0xc00000 ||
+    Math.floor(a / 256) === 0xc00002 ||
+    Math.floor(a / 256) === 0xc63364 ||
+    Math.floor(a / 256) === 0xcb0071 ||
+    (top === 198 && (second === 18 || second === 19))
   );
 }
 
@@ -190,10 +203,18 @@ function localIpv6(g) {
   const v4 = (/** @type {number} */ hi, /** @type {number} */ lo) => localIpv4(hi * 65536 + lo);
   if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0) {
     if (f === 0xffff) return v4(h, i);
+    if (f === 0 && e === 0 && d === 0) return true;
     // ::/96 holds the unspecified and loopback addresses and the old IPv4-compatible form.
     if (f === 0) return true;
   }
   if (a === 0x64 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0) return v4(h, i);
+  // ::ffff:0:0/96, the IPv4-translated form.
+  if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0xffff && f === 0) return v4(h, i);
+  // 64:ff9b:1::/48 is NAT64 for local use (RFC 8215), Teredo (2001::/32) carries an address
+  // that is not checked, and 100::/64 discards.
+  if (a === 0x64 && b === 0xff9b && c === 1) return true;
+  if (a === 0x2001 && b === 0) return true;
+  if (a === 0x100 && b === 0 && c === 0 && d === 0) return true;
   if (a === 0x2002) return v4(b, c);
   return (a & 0xfe00) === 0xfc00 || (a & 0xff80) === 0xfe80 || (a & 0xff00) === 0xff00;
 }
@@ -201,8 +222,10 @@ function localIpv6(g) {
 /**
  * Whether `host`, as a URL's `hostname` gives it (lower case, IPv6 in brackets), is a local
  * address or name (decision 4): an IPv4 or IPv6 address in a local range, `localhost`, a name
- * ending in `.localhost`, `.local`, `.internal` or `.home.arpa`, or a name without a dot, which a
- * resolver completes with the local search domain.
+ * ending in `.localhost`, `.local`, `.internal` or `.home.arpa`, in a suffix routers and
+ * companies use for their own networks (`.localdomain`, `.lan`, `.home`, `.corp`, `.intranet`,
+ * `.private`), or a name without a dot, which a resolver completes with the local search domain.
+ * A public name that resolves to a local address passes: only the check at connect time stops it.
  * @param {string} host
  */
 export function isLocalHost(host) {
@@ -214,7 +237,9 @@ export function isLocalHost(host) {
   const a = ipv4(name);
   if (a !== null) return localIpv4(a);
   if (!name.includes(".")) return true;
-  return /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/.test(name);
+  return /(?:^|\.)(?:localhost|localdomain|local|internal|home\.arpa|lan|home|corp|intranet|private)$/.test(
+    name,
+  );
 }
 
 /**
@@ -257,7 +282,9 @@ export function checkBase(raw) {
   if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) {
     return no("with a port from 1 to 65535");
   }
-  if (path.split("/").some((s, i) => i > 0 && (s === "" || s === "." || s === ".."))) {
+  // `..;` is `..` to Tomcat and Spring, as openapi-index.mjs's pathTemplate says.
+  const dots = (/** @type {string} */ s) => /^\.\.?$/.test(s.split(";")[0] ?? "");
+  if (path.split("/").some((s, i) => i > 0 && (s === "" || dots(s)))) {
     return no("whose path has no empty, . or .. segment");
   }
   if (isLocalHost(host)) return local(host);
@@ -350,7 +377,7 @@ function readService(name, raw) {
       bad("token_header", "token_header is a header name, such as X-Api-Key");
     } else if (
       RESERVED_HEADERS.has(tokenHeader.toLowerCase()) ||
-      /^(?:proxy-|sec-)/i.test(tokenHeader)
+      /^(?:proxy-|sec-|x-forwarded-)/i.test(tokenHeader)
     ) {
       bad("token_header", `token_header cannot be ${tokenHeader}: the browser sets it`);
     }

@@ -282,15 +282,15 @@
       "service": "github",
       "operation": "issues/list-for-repo",
       "args": {
-        "owner": "../../admin",
-        "repo": "r/x",
+        "owner": "a/b@c",
+        "repo": "r?x#y",
         "state": "open"
       },
       "expect": {
         "service": "github",
         "operation": "issues/list-for-repo",
         "method": "GET",
-        "url": "https://api.github.com/repos/..%2F..%2Fadmin/r%2Fx/issues?state=open",
+        "url": "https://api.github.com/repos/a%2Fb%40c/r%3Fx%23y/issues?state=open",
         "read": true,
         "contentType": null,
         "body": null
@@ -334,7 +334,7 @@
         "repo": "r"
       },
       "expect": {
-        "error": "owner cannot be . or .."
+        "error": "owner cannot be . or .., or hold a . or .. between slashes"
       }
     },
     {

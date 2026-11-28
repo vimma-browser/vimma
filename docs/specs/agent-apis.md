@@ -119,7 +119,9 @@ last pull request (Delivery).
    `.localhost`, `.local` or `.internal` (decision 4); it **must not** carry a user name,
    a query or a fragment. Its host is written in ASCII (an international name in its `xn--`
    form), and as the URL parser reads it: `0x7f.1` or `2130706433` is refused, not read as
-   `127.0.0.1`. A name without a dot and a name ending in `.home.arpa` are local names too. `[mcp] api_per_minute` in `config.toml` (default 30, an integer from
+   `127.0.0.1`. A name without a dot, and one ending in `.home.arpa`, `.localdomain`, `.lan`,
+   `.home`, `.corp`, `.intranet` or `.private`, is a local name too, and the documentation,
+   benchmarking and IPv4-in-IPv6 ranges that can carry a local address are local addresses. `[mcp] api_per_minute` in `config.toml` (default 30, an integer from
    1 to 600) is the most API calls one agent connection makes a minute.
 
 ### Tokens
@@ -406,7 +408,9 @@ not measured.
    checks where a token goes: a Cyrillic `а` shows there only in its `xn--` form, and an address
    the parser rewrites (`0x7f.1`) would send requests somewhere the file does not say. A name
    without a dot is local because a resolver completes it with the local search domain, and
-   `.home.arpa` is the name space RFC 8375 reserves for home networks. Rejected:
+   `.home.arpa` is the name space RFC 8375 reserves for home networks; the other suffixes are
+   the ones routers and companies use for their own networks. A public name that resolves to a
+   local address still passes this check, and only the check at connect time stops it. Rejected:
    `local = true` on a hand-written entry, which can follow once the check at connect time is
    proven in a build.
 5. **Requests are made by the parent process with `XMLHttpRequest`, in the agent container,
