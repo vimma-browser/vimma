@@ -6,7 +6,8 @@
 // Settings draws in shadow roots that its document sheets do not reach take the theme's font too:
 // a visual picker's item (Website appearance's Automatic, Light and Dark), whose labels sit inside
 // its <button>, and a checkbox's input without a font of its own (the backup dialog's), which the
-// UA gives the system's field font.
+// UA gives the system's field font, and an open drop-down list (a panel-list), which sets the
+// system's menu font on itself; Add-ons' panel-lists keep Firefox's font.
 
 "use strict";
 
@@ -104,4 +105,47 @@ add_task(async function settings_controls_have_the_theme_font() {
       );
     },
   );
+});
+
+add_task(async function settings_drop_down_lists_have_the_theme_font() {
+  // A moz-select whose options have icons (the applications list's actions) opens a panel-list
+  // in its shadow root, which sets `font: menu` on its :host, an author rule no agent sheet
+  // outranks without !important. Its items inherit the list's font (panel-item.css).
+  await openSettingsPane("downloads", "#applicationsHandlersView", async (doc) => {
+    const win = /** @type {Window} */ (doc.defaultView);
+    await TestUtils.waitForCondition(
+      () => win.getComputedStyle(doc.documentElement).fontFamily.includes(FONT),
+      "Settings' text takes config.toml's font",
+    );
+    const font = win.getComputedStyle(doc.documentElement).fontFamily;
+    await TestUtils.waitForCondition(
+      () => inner(deep(doc, "moz-select.actionsMenu"), "panel-list"),
+      "an application's actions menu renders its drop-down list",
+    );
+    const list = inner(deep(doc, "moz-select.actionsMenu"), "panel-list");
+    Assert.equal(win.getComputedStyle(list).fontFamily, font, "the drop-down list has the font");
+    const item = /** @type {Element} */ (list.querySelector("panel-item"));
+    Assert.ok(item, "the drop-down list has its items");
+    Assert.equal(
+      win.getComputedStyle(inner(item, "button")).fontFamily,
+      font,
+      "a drop-down list's item has the theme's font",
+    );
+  });
+});
+
+add_task(async function other_pages_drop_down_lists_keep_firefox_font() {
+  // The rule is in the sheet only Settings and its dialogs load: Add-ons, another of Firefox's
+  // themed pages, keeps Firefox's font on its panel-lists, as on its text.
+  await BrowserTestUtils.withNewTab("about:addons", async (browser) => {
+    const doc = /** @type {Document} */ (browser.contentDocument);
+    const win = /** @type {Window} */ (doc.defaultView);
+    const list = /** @type {Element} */ (
+      await TestUtils.waitForCondition(() => deep(doc, "panel-list"), "Add-ons has a panel-list")
+    );
+    Assert.ok(
+      !win.getComputedStyle(list).fontFamily.includes(FONT),
+      `Add-ons' panel-list keeps Firefox's font: ${win.getComputedStyle(list).fontFamily}`,
+    );
+  });
 });
