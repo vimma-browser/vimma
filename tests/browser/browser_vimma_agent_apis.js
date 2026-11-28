@@ -152,7 +152,31 @@ add_task(async function refresh_downloads_converts_and_caches_the_index() {
     Assert.equal(before[0].operations, null, "not downloaded before the first use");
     Assert.equal((await served()).count, 0, "listing downloads nothing");
 
-    Assert.equal((await ApiHost.refresh("pets")).text, "api pets: 2 operations (of 3; only)");
+    // A cookie the description's host would get from a request that sends one.
+    const added = /** @type {{ result: number }} */ (
+      Services.cookies.add(
+        "example.com",
+        "/",
+        "vimma_agent_apis",
+        "1",
+        true,
+        false,
+        true,
+        Date.now() + 60 * 60 * 1000,
+        {},
+        Ci.nsICookie.SAMESITE_NONE,
+        Ci.nsICookie.SCHEME_HTTPS,
+      )
+    );
+    Assert.equal(added.result, Ci.nsICookieValidation.eOK, "the cookie is stored");
+    try {
+      await fetch(`${SJS}?ok`, { cache: "no-store", credentials: "include" });
+      Assert.ok((await served()).cookie, "a request with credentials carries it");
+      await fetch(`${SJS}?reset`, { cache: "no-store" });
+      Assert.equal((await ApiHost.refresh("pets")).text, "api pets: 2 operations (of 3; only)");
+    } finally {
+      Services.cookies.remove("example.com", "vimma_agent_apis", "/", {});
+    }
     const fixture = await served();
     Assert.equal(fixture.count, 1);
     Assert.ok(!fixture.cookie, "the download carries no cookie");
