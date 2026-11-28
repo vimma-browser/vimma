@@ -33,6 +33,9 @@ const { LoginTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/LoginTestUtils.sys.mjs",
 );
 const SAVE_PREF = "signon.rememberSignons";
+const { EnterprisePolicyTesting } = ChromeUtils.importESModule(
+  "resource://testing-common/EnterprisePolicyTesting.sys.mjs",
+);
 
 /**
  * Replaces SetupHost.installFor with an install of a local unsigned XPI that has
@@ -455,4 +458,52 @@ add_task(async function a_skipped_setup_leaves_saving_on() {
   Assert.ok(!(await IOUtils.exists(configFile())), "nothing written");
   Assert.ok(defaults.getBoolPref(SAVE_PREF), "saving stays on");
   await closeFlow(tab);
+});
+
+// docs/security/09-privacy-defaults.md P11: the dialog opens only over the setup page, outside a
+// private window, and never where policy forbids creating a primary password.
+add_task(async function primary_password_dialog_opens_only_over_the_setup_page() {
+  Assert.equal(await SetupHost.openPrimaryPassword(null), "unavailable");
+  const blank = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  Assert.equal(await SetupHost.openPrimaryPassword(blank.linkedBrowser), "unavailable");
+  Assert.equal(
+    gBrowser.getTabDialogBox(blank.linkedBrowser).getContentDialogManager().dialogs.length,
+    0,
+    "no dialog over another page",
+  );
+  BrowserTestUtils.removeTab(blank);
+  const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, "about:vimma-setup");
+  Assert.equal(
+    await SetupHost.openPrimaryPassword(tab.linkedBrowser),
+    "unavailable",
+    "never from a private window",
+  );
+  Assert.equal(
+    win.gBrowser.getTabDialogBox(tab.linkedBrowser).getContentDialogManager().dialogs.length,
+    0,
+  );
+  await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function primary_password_offer_respects_the_policy() {
+  await EnterprisePolicyTesting.setupPolicyEngineWithJson({
+    policies: { DisableMasterPasswordCreation: true },
+  });
+  try {
+    const { tab, doc } = await openFlow();
+    await toSavedPasswords(doc);
+    await press(doc, "KEY_Enter");
+    await atStep(doc, "search_engine");
+    Assert.ok(!doc.documentElement.dataset.offer, "keep offers no primary password");
+    Assert.equal(await SetupHost.openPrimaryPassword(tab.linkedBrowser), "unavailable");
+    Assert.equal(
+      gBrowser.getTabDialogBox(tab.linkedBrowser).getContentDialogManager().dialogs.length,
+      0,
+      "and no dialog opens",
+    );
+    await closeFlow(tab);
+  } finally {
+    await EnterprisePolicyTesting.setupPolicyEngineWithJson("");
+  }
 });

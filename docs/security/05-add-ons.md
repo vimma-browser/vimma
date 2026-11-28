@@ -9,7 +9,7 @@ The add-on picker lists, enables, disables and removes extensions. Spec:
   addons.mozilla.org (an https file there with a sha256 hash), after the user marked it, pressed
   `enter` on the content blocker step (spec [setup-v2](../specs/setup-v2.md), behaviour 19) or
   the password manager step (spec [password-storage](../specs/password-storage.md), behaviour 5),
-  each limited to the add-ons that page was shown, and
+  only an add-on a setup page was shown (`SetupHost.install` takes only a GUID it offered), and
   accepted Firefox's own permission prompt, which Vimma never answers. Only a trusted key or
   click on the page starts it. It never installs an add-on update; an update goes through
   about:addons, where Firefox asks about new permissions.

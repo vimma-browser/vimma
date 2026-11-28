@@ -250,21 +250,29 @@ function whyNoDefault() {
 /** The window of a prompt that has no dialog box to open in (Prompter.sys.mjs, COMMON_DIALOG). */
 const PROMPT_WINDOW_URL = "chrome://global/content/commonDialog.xhtml";
 
+/** The prompt windows open now. @returns {Set<Window>} */
+const promptWindows = () =>
+  new Set(
+    [...Services.wm.getEnumerator(null)].filter(
+      (w) => w.document?.documentURI === PROMPT_WINDOW_URL,
+    ),
+  );
+
 /**
- * Resolves once the dialogs over `browser`'s tab, and the prompt windows, are answered: one
- * that opens within `appear` ms, then every one open, or the tab closed. changemp.xhtml tells of
- * a new password in an alert that opens as the dialog closes, and in a window of its own: the
- * dialog's frame has no dialog box to hold it (Prompter.sys.mjs, ModalPrompter's modalType
- * falls back to MODAL_TYPE_WINDOW). Polled, since that window gives the setup no event to wait
- * on.
- * @param {BrowserWindow} win @param {MozBrowser} browser @param {number} [appear]
+ * Resolves once the dialogs over `browser`'s tab, and the prompt windows opened since `before`,
+ * are answered: one that opens within `appear` ms, then every one open, or the tab closed.
+ * changemp.xhtml tells of a new password in an alert that opens as the dialog closes, and in a
+ * window of its own: the dialog's frame has no dialog box to hold it (Prompter.sys.mjs,
+ * ModalPrompter's modalType falls back to MODAL_TYPE_WINDOW). A prompt that was already open
+ * (another window's, an add-on's) is not waited for. Polled, since that window gives the setup
+ * no event to wait on.
+ * @param {BrowserWindow} win @param {MozBrowser} browser @param {Set<Window>} before
+ * @param {number} [appear]
  */
-async function dialogsAnswered(win, browser, appear = 2000) {
+async function dialogsAnswered(win, browser, before, appear = 2000) {
   const box = win.gBrowser.getTabDialogBox(browser);
-  const prompts = () =>
-    [...Services.wm.getEnumerator(null)].some((w) => w.document?.documentURI === PROMPT_WINDOW_URL);
   const open = () =>
-    prompts() ||
+    [...promptWindows()].some((w) => !before.has(w)) ||
     box.getTabDialogManager().dialogs.length > 0 ||
     box.getContentDialogManager().dialogs.length > 0;
   const step = 100;
@@ -839,6 +847,7 @@ export const SetupHost = {
           );
           if (!login.authenticated) return "not-set";
         }
+        const before = promptWindows();
         const { closedPromise } = gBrowser.getTabDialogBox(browser).open(PRIMARY_PASSWORD_URL, {
           features: "resizable=no",
           modalType: Ci.nsIPrompt.MODAL_TYPE_CONTENT,
@@ -850,7 +859,7 @@ export const SetupHost = {
         // A new password is announced in an alert of the dialog's own (changemp.js,
         // setPassword), which opens as the dialog closes: the page takes the focus back once
         // that is answered, not from under it.
-        if (set) await dialogsAnswered(win, browser);
+        if (set) await dialogsAnswered(win, browser, before);
         return set ? "set" : "not-set";
       })()
         .catch((e) => {
