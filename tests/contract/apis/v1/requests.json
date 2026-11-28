@@ -1,0 +1,368 @@
+{
+  "$comment": "Requests the services of valid.toml make from this description's operations (docs/specs/agent-apis.md, behaviour 13): the exact request the host sends, or the refusal the agent gets.",
+  "description": {
+    "openapi": "3.0.4",
+    "info": {
+      "title": "Contract",
+      "version": "1"
+    },
+    "servers": [
+      {
+        "url": "/api/v3"
+      }
+    ],
+    "paths": {
+      "/pet/{petId}": {
+        "get": {
+          "operationId": "getPetById",
+          "tags": ["pet"],
+          "parameters": [
+            {
+              "name": "petId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ]
+        },
+        "delete": {
+          "operationId": "deletePet",
+          "tags": ["pet"],
+          "parameters": [
+            {
+              "name": "petId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "api_key",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      },
+      "/pet/findByStatus": {
+        "get": {
+          "operationId": "findPetsByStatus",
+          "tags": ["pet"],
+          "parameters": [
+            {
+              "name": "status",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "enum": ["available", "pending", "sold"]
+              }
+            }
+          ]
+        }
+      },
+      "/pet/findByTags": {
+        "get": {
+          "operationId": "findPetsByTags",
+          "tags": ["pet"],
+          "parameters": [
+            {
+              "name": "tags",
+              "in": "query",
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "/pet": {
+        "post": {
+          "operationId": "addPet",
+          "tags": ["pet"],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/store/order": {
+        "post": {
+          "operationId": "placeOrder",
+          "tags": ["store"],
+          "requestBody": {
+            "content": {
+              "application/x-www-form-urlencoded": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "petId": {
+                      "type": "integer"
+                    },
+                    "quantity": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/search": {
+        "post": {
+          "operationId": "searchPets",
+          "tags": ["pet"],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "/repos/{owner}/{repo}/issues": {
+        "get": {
+          "operationId": "issues/list-for-repo",
+          "tags": ["issues"],
+          "parameters": [
+            {
+              "name": "owner",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "repo",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "state",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "per_page",
+              "in": "query",
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ]
+        }
+      },
+      "/markdown": {
+        "post": {
+          "operationId": "markdown/render",
+          "tags": ["markdown"],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "a GET with a path argument",
+      "service": "petstore",
+      "operation": "getPetById",
+      "args": {
+        "petId": 10
+      },
+      "expect": {
+        "service": "petstore",
+        "operation": "getPetById",
+        "method": "GET",
+        "url": "https://petstore3.swagger.io/api/v3/pet/10",
+        "read": true,
+        "contentType": null,
+        "body": null
+      }
+    },
+    {
+      "name": "a query list repeats its name",
+      "service": "petstore",
+      "operation": "findPetsByTags",
+      "args": {
+        "tags": ["a b", "c&d"]
+      },
+      "expect": {
+        "service": "petstore",
+        "operation": "findPetsByTags",
+        "method": "GET",
+        "url": "https://petstore3.swagger.io/api/v3/pet/findByTags?tags=a%20b&tags=c%26d",
+        "read": true,
+        "contentType": null,
+        "body": null
+      }
+    },
+    {
+      "name": "a JSON body",
+      "service": "petstore",
+      "operation": "addPet",
+      "body": {
+        "name": "Rex",
+        "status": "available"
+      },
+      "expect": {
+        "service": "petstore",
+        "operation": "addPet",
+        "method": "POST",
+        "url": "https://petstore3.swagger.io/api/v3/pet",
+        "read": false,
+        "contentType": "application/json",
+        "body": "{\"name\":\"Rex\",\"status\":\"available\"}"
+      }
+    },
+    {
+      "name": "a form body",
+      "service": "petstore",
+      "operation": "placeOrder",
+      "body": {
+        "petId": 10,
+        "quantity": 2
+      },
+      "expect": {
+        "service": "petstore",
+        "operation": "placeOrder",
+        "method": "POST",
+        "url": "https://petstore3.swagger.io/api/v3/store/order",
+        "read": false,
+        "contentType": "application/x-www-form-urlencoded",
+        "body": "petId=10&quantity=2"
+      }
+    },
+    {
+      "name": "a path argument is one segment",
+      "service": "github",
+      "operation": "issues/list-for-repo",
+      "args": {
+        "owner": "a/b@c",
+        "repo": "r?x#y",
+        "state": "open"
+      },
+      "expect": {
+        "service": "github",
+        "operation": "issues/list-for-repo",
+        "method": "GET",
+        "url": "https://api.github.com/repos/a%2Fb%40c/r%3Fx%23y/issues?state=open",
+        "read": true,
+        "contentType": null,
+        "body": null
+      }
+    },
+    {
+      "name": "read_ops makes a POST a read",
+      "service": "github",
+      "operation": "markdown/render",
+      "body": {
+        "text": "# hi"
+      },
+      "expect": {
+        "service": "github",
+        "operation": "markdown/render",
+        "method": "POST",
+        "url": "https://api.github.com/markdown",
+        "read": true,
+        "contentType": "application/json",
+        "body": "{\"text\":\"# hi\"}"
+      }
+    },
+    {
+      "name": "a DELETE is a write, and its header parameter is not an argument",
+      "service": "petstore",
+      "operation": "deletePet",
+      "args": {
+        "petId": 1,
+        "api_key": "x"
+      },
+      "expect": {
+        "error": "\"api_key\" is not a parameter of deletePet; its parameters: petId"
+      }
+    },
+    {
+      "name": "a dot-dot segment is refused",
+      "service": "github",
+      "operation": "issues/list-for-repo",
+      "args": {
+        "owner": "..",
+        "repo": "r"
+      },
+      "expect": {
+        "error": "owner cannot be . or .., or hold a . or .. between slashes"
+      }
+    },
+    {
+      "name": "only leaves out other operations",
+      "service": "github",
+      "operation": "findPetsByStatus",
+      "expect": {
+        "error": "github has no operation \"findPetsByStatus\": search with vimma_api_find, or use the service's pages"
+      }
+    },
+    {
+      "name": "write = false refuses a write",
+      "service": "stripe",
+      "operation": "addPet",
+      "body": {
+        "name": "Rex"
+      },
+      "expect": {
+        "error": "stripe is set up for reads only (write = false in apis.toml): addPet changes something"
+      }
+    },
+    {
+      "name": "a missing required argument",
+      "service": "petstore",
+      "operation": "getPetById",
+      "expect": {
+        "error": "getPetById needs petId"
+      }
+    }
+  ]
+}

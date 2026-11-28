@@ -5,6 +5,9 @@ import { describe, test, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { parseConfig } from "../src/config/config.mjs";
 import { parseOmarchyColors } from "../src/config/theme.mjs";
+import { parseApisFile } from "../src/config/apis-file.mjs";
+import { buildIndex } from "../src/api/openapi-index.mjs";
+import { ApiRequestError, buildRequest } from "../src/api/api-request.mjs";
 
 const contract = new URL("../../../tests/contract/", import.meta.url);
 
@@ -49,5 +52,59 @@ describe("Omarchy colors.toml", () => {
 
   test("invalid.colors.toml is rejected", () => {
     expect(parseOmarchyColors(read("invalid.colors.toml")).palette).toBeNull();
+  });
+});
+
+// apis.toml (docs/specs/agent-apis.md, behaviours 2 to 4) and the requests a service's entry and
+// an operation make (behaviour 13): what a file written today must keep meaning, and the exact
+// address, content type and body the host will send.
+describe("apis.toml v1", () => {
+  const dir = new URL("apis/v1/", contract);
+  const read = (name: string) => readFileSync(new URL(name, dir), "utf8");
+  const expected: Record<string, { line: number | null; path: string }[]> = JSON.parse(
+    read("expected-errors.json"),
+  );
+  const files = readdirSync(dir);
+  const valid = files.filter((f) => /^valid.*\.toml$/.test(f));
+  const invalid = files.filter((f) => /^invalid-.*\.toml$/.test(f));
+
+  test.each(valid)("%s parses without errors", (name) => {
+    const r = parseApisFile(read(name));
+    expect(r.errors).toEqual([]);
+    expect(r.services?.length).toBeGreaterThan(0);
+  });
+
+  test("each invalid fixture has its expected errors", () => {
+    expect(valid).toContain("valid.toml");
+    expect(
+      Object.keys(expected)
+        .filter((k) => !k.startsWith("$"))
+        .sort(),
+    ).toEqual([...invalid].sort());
+  });
+
+  test.each(invalid)("%s gives exactly the expected errors", (name) => {
+    const r = parseApisFile(read(name));
+    expect(r.services).toBeNull();
+    expect(r.errors.map((e) => ({ line: e.line ?? null, path: e.path }))).toEqual(expected[name]);
+  });
+
+  test("requests.json: each call builds exactly its request, or is refused", () => {
+    const fixture = JSON.parse(read("requests.json"));
+    const services = parseApisFile(read("valid.toml")).services ?? [];
+    const index = buildIndex(fixture.description);
+    expect(fixture.cases.length).toBeGreaterThan(0);
+    for (const c of fixture.cases) {
+      const service = services.find((s) => s.name === c.service);
+      if (!service) throw new Error(`no service ${c.service} in valid.toml`);
+      let got: unknown;
+      try {
+        got = { ...buildRequest(service, index, c.operation, { args: c.args, body: c.body }) };
+      } catch (e) {
+        if (!(e instanceof ApiRequestError)) throw e;
+        got = { error: e.message };
+      }
+      expect(got, c.name).toEqual(c.expect);
+    }
   });
 });

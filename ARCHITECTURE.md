@@ -205,7 +205,8 @@ they test.
   sandbox globals in `types/sjs/`).
 - `tests/e2e/`: scenarios driven through the control socket, with screenshot baselines.
 - `tests/contract/`: fixtures for each version of the control protocol, the config, the state
-  file and the workspace file, and sample Omarchy themes; vimma-core's tests read them all, and
+  file, the workspace file and `apis.toml` (with the requests its services make), and sample
+  Omarchy themes; vimma-core's tests read them all, and
   vimma-ctl's the protocol ones.
 
 ### `tools/`
