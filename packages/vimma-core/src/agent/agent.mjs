@@ -9,6 +9,8 @@
  * untrusted-content delimiters of page text ("Marking content untrusted").
  */
 
+import { nfkc } from "../text/strings.mjs";
+
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
 
@@ -882,15 +884,15 @@ const ZWSP = "\u200b";
 const LOOK_ALIKE = /<(?=\s*(?:\/\s*)?untrusted)/gi;
 
 /**
- * `text` between the delimiters. The text is NFKC-normalised first (so full-width and other
- * compatibility look-alikes become plain letters), then every tag that looks like a delimiter,
- * however spaced or spelt (`</ untrusted_web_content >`), is broken with a zero-width space
- * after its `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of
- * each (security.md M7).
+ * `text` between the delimiters. The text is NFKC-normalised first, in linear time (`nfkc`), so
+ * full-width and other compatibility look-alikes become plain letters; then every tag that looks
+ * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`), is broken with a
+ * zero-width space after its `<`, as is any `<untrusted` start without its `>`, so the output
+ * has exactly one of each (security.md M7).
  * @param {string} text
  */
 export function wrapUntrusted(text) {
-  const broken = text.normalize("NFKC").replace(LOOK_ALIKE, `<${ZWSP}`);
+  const broken = nfkc(text).replace(LOOK_ALIKE, `<${ZWSP}`);
   return `${UNTRUSTED_OPEN}\n${broken}\n${UNTRUSTED_CLOSE}`;
 }
 

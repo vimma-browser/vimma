@@ -270,6 +270,21 @@ describe("review findings: costs and spellings", () => {
     expect(inner(body)).not.toMatch(/<untrusted/);
   });
 
+  // NFKC's canonical ordering sorts a run of combining marks in time quadratic in its length:
+  // 200,000 characters of them took over 20 s in Node before the fold kept runs to 30 marks.
+  test("a long run of combining marks to reorder is folded in linear time", () => {
+    const start = performance.now();
+    const { body, header } = reply({
+      contentType: "text/plain",
+      text: `<untrusted a${"\u0323\u0301".repeat(100_000)}`,
+      maxChars: 50_000,
+    });
+    expect(performance.now() - start).toBeLessThan(budget(1500));
+    expect(count(body, UNTRUSTED_OPEN)).toBe(1);
+    expect(inner(body).startsWith("<\u200buntrusted \u1ea1\u0323")).toBe(true);
+    expect(header).toContain("200,012 characters, cut at 50,000.");
+  }, 120_000);
+
   test("a reply that folds to many times its length is cut before it is folded", () => {
     const start = performance.now();
     const { body, header } = reply({ contentType: "text/plain", text: "\ufdfa".repeat(1_000_000) });

@@ -17,6 +17,7 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.mjs";
+import { nfkc } from "../text/strings.mjs";
 
 /** The cap of a reply when neither the service nor the agent sets one (decision 13). */
 export const DEFAULT_MAX_CHARS = 20_000;
@@ -317,7 +318,7 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
   // bound lies past the cap.
   const whole = out.length;
   const bound = 4 * (cap + (token?.length ?? 0)) + 16;
-  out = scrub((whole > bound ? out.slice(0, bound) : out).normalize("NFKC"), token);
+  out = scrub(nfkc(whole > bound ? out.slice(0, bound) : out), token);
 
   let header = `${method} ${url} → ${status}${media ? ` ${media}` : ""}, ${fmt(text.length)} characters`;
   if (paths && parsed) header += `, ${fmt(whole)} after fields`;
@@ -329,6 +330,6 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
       header += ` Shape: ${shapeOf(shaped)}. Ask again with fields to keep what you need.`;
     }
   }
-  header = scrub(header.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " "), token);
+  header = scrub(nfkc(header).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " "), token);
   return { header, body: wrapUntrusted(out) };
 }
