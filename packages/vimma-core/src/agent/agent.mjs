@@ -875,53 +875,43 @@ export const UNTRUSTED_CLOSE = "</untrusted-web-content>";
 const ZWSP = "\u200b";
 
 /**
- * What a model reads past between the parts of a tag: spaces, combining marks, and the
- * invisible characters (controls, format characters, unassigned and private-use code points,
- * and the other default-ignorables such as variation selectors and the Hangul fillers). None of
- * them is `/`, `<` or a letter of the name, so each run has one way to be read.
+ * What a model reads past between the parts of a tag: spaces, combining marks, invisible
+ * characters (controls, format characters, unassigned and private-use code points, and the
+ * other default-ignorables such as variation selectors and the Hangul fillers), the Braille
+ * blank, dashes, connectors such as `_`, and apostrophes.
  */
-const GAP = String.raw`[\s\p{M}\p{C}\p{DI}]*`;
+const GAP_CHAR = String.raw`[\s\p{M}\p{C}\p{DI}\p{Pd}\p{Pc}\u2800'\u2019\u02bc\u0060]`;
+const GAP = `${GAP_CHAR}*`;
+/**
+ * A tag's `<`: the plain one, the `≮` NFKC composes from a `<` and U+0338, the angle brackets
+ * and quotation marks that look like one and that NFKC leaves alone, and the character
+ * references that spell one.
+ */
+const START = String.raw`[<\u226e\u2039\u02c2\u1438\u3008\u27e8\u276c\u276e\u29fc]|&(?:lt|#0*60|#x0*3c);?`;
+/** A slash, a backslash (`<\/untrusted`, as JSON escapes it) and the look-alikes of both. */
+const SLASH = String.raw`[/\\\u2044\u2215\u29f8\u29f9\u2216\u2571\u29f5]`;
+/**
+ * Each letter of the name, or any letter outside ASCII in its place: an accented, stroked or
+ * small-capital letter, or one from another script, reads as the letter it looks like. Text in
+ * such a script after a `<` may get a needless break, which costs a zero-width space.
+ */
+const NAME = [..."untrusted"]
+  .map((c) => String.raw`(?:${c}|(?!${GAP_CHAR}|${START})[^\P{L}\0-\x7f])`)
+  .join(GAP);
 
 /**
- * Each letter of the name with the accented forms NFKC composes it into (a letter followed by a
- * combining mark becomes one: `r` and U+0301 make `ŕ`), so a mark inside the name hides it no
- * better than one beside it. Every precomposed letter whose canonical decomposition starts with
- * a plain Latin letter lies in Latin-1 Supplement, Latin Extended-A and -B, and Latin Extended
- * Additional (`any precomposed Latin letter lies in the ranges LOOK_ALIKE reads` holds that).
- * @type {ReadonlyArray<readonly [number, number]>}
- */
-export const LATIN_COMPOSED = [
-  [0xc0, 0x24f],
-  [0x1e00, 0x1eff],
-];
-/** @type {Map<string, string>} */
-const accented = new Map();
-for (const [from, to] of LATIN_COMPOSED) {
-  for (let cp = from; cp <= to; cp++) {
-    const c = String.fromCodePoint(cp);
-    const base = c.normalize("NFD")[0]?.toLowerCase() ?? "";
-    if (base !== c.toLowerCase() && "untrsed".includes(base)) {
-      accented.set(base, (accented.get(base) ?? "") + c);
-    }
-  }
-}
-const NAME = [..."untrusted"].map((c) => `[${c}${accented.get(c) ?? ""}]`).join(GAP);
-
-/**
- * The start of any tag a model could read as a delimiter (spaces, marks and invisible
- * characters before, between or after its slashes or inside the name, accented letters,
+ * The start of any tag a model could read as a delimiter (spaces, marks, invisible characters
+ * and punctuation before, between or after its slashes or inside the name, look-alike letters,
  * attributes, any case), closed by a `>` or not. Matching the start alone keeps the scrub
  * linear: a lookahead for the closing `>` rescanned the rest of the text at every unclosed
- * start, and `\s*\/?\s*` backtracked over a long run of spaces quadratically. No gap character
- * is a slash, a `<` or a letter of the name, so each run has one way to be read, and a run ends
- * at the next `<`, so no character is scanned for two starts. The slashes include a backslash
- * (`<\/untrusted`, as JSON escapes it) and the slash look-alikes NFKC leaves alone; `≮` is the
- * `<` that NFKC composes from a `<` and U+0338. A `<` already followed by the zero-width space
- * that breaks a tag is left alone, so scrubbed text scrubs to itself.
+ * start, and `\s*\/?\s*` backtracked over a long run of spaces quadratically. No gap
+ * character is a slash or a letter the name takes, and no slash is a letter, so the text after
+ * a start has one way to be read, and a start's scan ends at the ninth letter. A start
+ * already followed by the zero-width space that breaks a tag is left alone, so scrubbed text
+ * scrubs to itself.
  */
-const SLASH = String.raw`[/\\\u2044\u2215\u29f8]`;
 const LOOK_ALIKE = new RegExp(
-  String.raw`([<\u226e])(?!\u200b)(?=${GAP}(?:${SLASH}${GAP})*${NAME})`,
+  String.raw`(${START})(?!\u200b)(?=${GAP}(?:${SLASH}${GAP})*${NAME})`,
   "giu",
 );
 

@@ -395,18 +395,20 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`agent-open: only http and https, at most 65536 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts)
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
-  the page cannot close early, not even with a look-alike tag (other spacing or separators,
-  full-width letters, attributes; matched after NFKC; combining marks and invisible characters,
-  meaning spaces, controls, format characters, unassigned and private-use code points and the
-  other default-ignorables, before, between or after its slashes or inside its name; accented
-  letters in the name; a backslash or a slash look-alike for its `/`; `≮` for its `<`): the
-  start of every such tag is broken with a zero-width space after its `<`, closed by a `>` or
-  not, and a `<` the page already follows with one is left as it is, so scrubbed text scrubs to
-  itself. The scrub runs in time linear in the text, NFKC included: a
-  combining grapheme joiner first goes after every 30 non-starters (combining marks of class
-  above 0) in a row (the stream-safe format of UAX #15), since ICU4C's normaliser (Node's) sorts
-  a longer run in quadratic time and Firefox's is linear only by its implementation; the joiner
-  breaks no fewer look-alikes than plain NFKC.
+  the page cannot close early, not even with a look-alike tag, matched after NFKC: other
+  spacing, full-width letters, attributes; combining marks, invisible characters (controls,
+  format characters, unassigned and private-use code points, the other default-ignorables),
+  the Braille blank, dashes, `_` and apostrophes before, between or after its slashes or inside
+  its name; any letter outside ASCII in place of one of the name's (accented, stroked and
+  small-capital letters, and other scripts' look-alikes); a backslash or one of `∕ ⁄ ⧸ ⧹ ∖ ╱ ⧵`
+  for its `/`; and `≮`, `‹ ˂ ᐸ 〈 ⟨ ❬ ❮ ⧼` or a character reference such as `&lt;` for its `<`.
+  The start of every such tag is broken with a zero-width space after it, closed by a `>` or
+  not; a start the page already follows with one is left as it is, so scrubbed text scrubs to
+  itself. The scrub runs in time linear in the text, NFKC included: a combining grapheme joiner
+  first goes after every 30 non-starters (combining marks of class above 0) in a row (the
+  stream-safe format of UAX #15), since ICU4C's normaliser (Node's) sorts a longer run in
+  quadratic time and Firefox's is linear only by its implementation; the joiner breaks no fewer
+  look-alikes than plain NFKC.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
@@ -418,9 +420,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`runs in linear time on %s`](../../packages/vimma-core/test/strings.test.ts),
   [`a look-alike with %s is broken`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a look-alike whose < took a long solidus overlay is broken after its ≮`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`any precomposed Latin letter lies in the ranges LOOK_ALIKE reads`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a look-alike spelt with the entity %j is broken after it`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`%j is left alone`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`text already scrubbed comes out the same`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`a look-alike with marks or invisibles anywhere in its start is always broken`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts)
+  [`a look-alike with marks or invisibles anywhere in its start is always broken`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
+  [`scrubbed text scrubs to itself, look-alikes, marks and all`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded
   or closed; a read checks again after collecting everything, just before it replies.

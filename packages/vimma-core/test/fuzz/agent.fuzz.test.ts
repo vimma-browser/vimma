@@ -97,48 +97,68 @@ const gapChar = fc.constantFrom(
   "\u{1d173}",
   "\u0000",
   "\u001b",
+  "\u2800",
+  "_",
+  "-",
+  "'",
+  "\u02bc",
 );
 const gap = fc.array(gapChar, { maxLength: 4 }).map((cs) => cs.join(""));
 /** A look-alike start with gap characters at random places between and inside its parts. */
+/** Letters outside ASCII that read as one of the name's. */
+const stand = fc.constantFrom("\u0167", "\u0289", "\u1d1c", "\u0435", "\u0155", "\u0111", "\u0288");
+/**
+ * A look-alike start: a `<` or a look-alike of it, gap characters at random places between and
+ * inside its parts, and letters of the name swapped for look-alikes. The gap never starts with
+ * a zero-width space, which marks a start as already broken.
+ */
 const gappedTag = fc
   .tuple(
-    gap,
-    fc.constantFrom("", "/", "\\/", "//", "\u2215", "/\u2044"),
+    fc.constantFrom("<", "<\u0338", "\u2039", "\u3008", "\u27e8", "&lt;", "&#60;", "&#x3c;"),
+    gap.filter((g) => !g.startsWith("\u200b")),
+    fc.constantFrom("", "/", "\\/", "//", "\u2215", "/\u2044", "\u29f9"),
     gap,
     fc.array(gap, { minLength: 8, maxLength: 8 }),
+    fc.array(fc.option(stand, { freq: 3 }), { minLength: 9, maxLength: 9 }),
     fc.constantFrom("", ">", "-web-content>", "_web_content >"),
   )
-  .map(([g1, slash, g2, inside, end]) => {
-    const name = [..."untrusted"].map((c, i) => c + (inside[i] ?? "")).join("");
-    return `<${g1}${slash}${slash ? g2 : ""}${name}${end}`;
+  .map(([start, g1, slash, g2, inside, swaps, end]) => {
+    const name = [..."untrusted"].map((c, i) => (swaps[i] ?? c) + (inside[i] ?? "")).join("");
+    return `${start}${g1}${slash}${slash ? g2 : ""}${name}${end}`;
   });
-/**
- * `text` decomposed, with its breaks marked and its gap characters (the accents of letters
- * among them) dropped: what is left reads as tags or not.
- */
-const GAP_CHARS = /[\s\p{M}\p{C}\p{DI}]/gu;
-const visible = (text: string): string =>
-  text
-    .normalize("NFD")
-    .replace(/<\u0338?\u200b/g, "\u2039")
-    .replace(GAP_CHARS, "");
 
 describe("agent gate fuzzing", () => {
+  // The oracle knows nothing of the scrub's character classes: the generator builds each
+  // look-alike from its own lists, so a class the scrub lacks shows as a start left unbroken.
   test(
     "a look-alike with marks or invisibles anywhere in its start is always broken",
     () =>
       fuzz(
         "agent-untrusted-gaps",
+        fc.property(fc.array(gappedTag, { minLength: 1, maxLength: 6 }), (tags) => {
+          const page = tags.join(" x ");
+          const out = wrapUntrusted(page);
+          // Exactly one break for each look-alike, after its start.
+          expect(count(out, "\u200b") - count(page, "\u200b")).toBe(tags.length);
+          expect(count(out.toLowerCase(), UNTRUSTED_CLOSE)).toBe(1);
+        }),
+        { weight: 20 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "scrubbed text scrubs to itself, look-alikes, marks and all",
+    () =>
+      fuzz(
+        "agent-untrusted-idempotent",
         fc.property(
-          fc.array(fc.oneof(gappedTag, gappedTag, markRun, gapChar, pieces), { maxLength: 10 }),
+          fc.array(fc.oneof(gappedTag, markRun, gapChar, pieces), { maxLength: 10 }),
           (parts) => {
             const out = wrapUntrusted(parts.join(""));
             const lower = out.toLowerCase();
             expect(count(lower, UNTRUSTED_OPEN)).toBe(1);
             expect(count(lower, UNTRUSTED_CLOSE)).toBe(1);
-            // Only our own two delimiters start a tag once the invisibles are gone.
-            expect(visible(out).match(/<[/\\\u2044\u2215\u29f8]*untrusted/gi)).toHaveLength(2);
-            // Scrubbing the scrubbed text changes nothing.
             const inner = out.slice(UNTRUSTED_OPEN.length + 1, -UNTRUSTED_CLOSE.length - 1);
             expect(wrapUntrusted(inner)).toBe(out);
           },
