@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 // parts of the schema the forms use
 // (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-githubs-form-schema).
 // Every form starts its issue with `needs-triage`, because triage (CONTRIBUTING.md, "Triage")
-// and issue intake (AGENTS.md) rely on an outside issue carrying it until the maintainer reads it.
+// relies on an outside issue carrying it until the maintainer has read it.
 const DIR = fileURLToPath(new URL("../../.github/ISSUE_TEMPLATE/", import.meta.url));
 const FORMS = readdirSync(DIR).filter((f) => f.endsWith(".yml") && f !== "config.yml");
 
