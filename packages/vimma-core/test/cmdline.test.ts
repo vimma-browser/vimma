@@ -561,6 +561,10 @@ describe("history", () => {
       // A token typed in place of the name: refused or not, never kept.
       "api token GHP_Secret0123",
       "api token 0123456789abcdef0123456789abcdef",
+      // An abbreviation or another case runs the same command.
+      "ap token abcd1234",
+      "API token x",
+      "Api   TOKEN y",
     );
     expect(h.entries).toEqual(["ls"]);
     // A token that looks like a name cannot be told from one, so no :api token line is kept.

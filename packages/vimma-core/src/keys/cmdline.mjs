@@ -800,8 +800,16 @@ export function pushHistory(h, line) {
   const l = line.trim();
   // No `:api token` line is kept (docs/specs/agent-apis.md behaviour 5): a token pasted there,
   // after the name or in its place, would come back with Up, and one shaped like a name cannot
-  // be told from it.
-  if (/^:?\s*api\s+token(?:\s|$)/.test(l)) return Object.freeze({ ...h, index: null, draft: "" });
+  // be told from it. Parsed as the command line parses it, so an abbreviation (`:ap`) or another
+  // case is caught too.
+  const parsed = parseCommandLine(l);
+  if (
+    parsed.kind === "run" &&
+    parsed.command === "api" &&
+    /^token(?:\s|$)/i.test((parsed.text ?? "").trim())
+  ) {
+    return Object.freeze({ ...h, index: null, draft: "" });
+  }
   const entries = l ? [...h.entries.filter((e) => e !== l), l].slice(-h.limit) : h.entries;
   return Object.freeze({ ...h, entries: Object.freeze(entries), index: null, draft: "" });
 }
