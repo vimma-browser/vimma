@@ -56,6 +56,7 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
+import { API_RATE } from "../agent/agent.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
 /** @import { CloseLast } from "../workspaces/closelast.mjs" */
@@ -168,7 +169,7 @@ import { hasControl } from "../text/strings.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -312,6 +313,9 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
+  // docs/specs/agent-apis.md behaviour 4: accepted while the agent APIs are behind
+  // vimma.feature.agent_apis, and listed in defaults.toml with the feature's last pull request.
+  "api_per_minute",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -323,6 +327,8 @@ export const MCP_BOUNDS = Object.freeze({
   // which an agent's own round trips are slower than the limit and it would bound nothing.
   openPerMinute: Object.freeze({ min: 1, max: 600 }),
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
+  apiPerMinute: Object.freeze({ min: 1, max: 600 }),
 });
 
 /**
@@ -1013,9 +1019,15 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
     } else if (key === "clamav_max_age_days") {
       const { min, max: top } = MCP_BOUNDS.clamavMaxAgeDays;
       integer(path, v, min, top, " (days)");
-    } else if (key === "open_per_minute" || key === "load_per_minute") {
+    } else if (key === "open_per_minute" || key === "load_per_minute" || key === "api_per_minute") {
       const { min, max: top } =
-        MCP_BOUNDS[key === "open_per_minute" ? "openPerMinute" : "loadPerMinute"];
+        MCP_BOUNDS[
+          key === "open_per_minute"
+            ? "openPerMinute"
+            : key === "load_per_minute"
+              ? "loadPerMinute"
+              : "apiPerMinute"
+        ];
       integer(path, v, min, top, " (per minute)");
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
@@ -1309,6 +1321,7 @@ function resolveMcp(mcp) {
     clamavMaxAgeDays: mcp?.clamav_max_age_days ?? d.clamav_max_age_days,
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
+    apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
   };
 }
 

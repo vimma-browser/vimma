@@ -55,6 +55,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-tools.mjs": typeof import("../src/browser/base/content/vimma/core/agent-tools.mjs");
   "chrome://browser/content/vimma/core/agent-wait.mjs": typeof import("../src/browser/base/content/vimma/core/agent-wait.mjs");
   "chrome://browser/content/vimma/core/agent.mjs": typeof import("../src/browser/base/content/vimma/core/agent.mjs");
+  "chrome://browser/content/vimma/core/api-agent.mjs": typeof import("../src/browser/base/content/vimma/core/api-agent.mjs");
   "chrome://browser/content/vimma/core/api-reply.mjs": typeof import("../src/browser/base/content/vimma/core/api-reply.mjs");
   "chrome://browser/content/vimma/core/api-request.mjs": typeof import("../src/browser/base/content/vimma/core/api-request.mjs");
   "chrome://browser/content/vimma/core/api-services.mjs": typeof import("../src/browser/base/content/vimma/core/api-services.mjs");
@@ -214,6 +215,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mjs");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mjs");
   "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mjs");
+  "chrome://browser/content/vimma/services/api-net.mjs": typeof import("../src/browser/base/content/vimma/services/api-net.mjs");
   "chrome://browser/content/vimma/setup/SetupHost.sys.mjs": typeof import("../src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
   "chrome://browser/content/vimma/setup/flow.mjs": typeof import("../src/browser/base/content/vimma/setup/flow.mjs");
   "chrome://browser/content/vimma/split/PaneView.mjs": typeof import("../src/browser/base/content/vimma/split/PaneView.mjs");

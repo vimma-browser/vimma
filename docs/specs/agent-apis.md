@@ -1,8 +1,10 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 to 3 built: the converter, `apis.toml`'s parser, the request
-builder, and the host that reads `apis.toml`, lists it with `:api` and caches each
-description's index, behind `vimma.feature.agent_apis`; no agent tool yet) · Area:
+Status: accepted (Deliveries 1 to 4 built: the converter, `apis.toml`'s parser, the request
+builder, the host that reads `apis.toml`, lists it with `:api` and caches each description's
+index, and the agent commands `agent-api-find` and `agent-api-call` for reads of services
+without a token, with the local-address check at connect time, behind
+`vimma.feature.agent_apis`; no MCP tool yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -324,7 +326,13 @@ last pull request (Delivery).
   (`netwerk/base/nsILoadInfo.idl:716`). Whether a chrome request with that attribute set to
   `Public` is denied outright, rather than raising Firefox's permission prompt
   (`netwerk/protocol/http/nsHttpChannel.cpp:9281-9340`), is **unverified**: it was read, not
-  run. `nsIIOService` classifies a literal address (`hostnameIsLocalIPAddress`,
+  run. (Since verified, in `browser_vimma_agent_apis_local.js`: it is not denied. The first
+  connection fails, then `nsHttpChannel::ProcessLNAActions` asks the permission manager about
+  the triggering principal, which allows every permission to the system principal
+  (`extensions/permissions/PermissionManager.cpp`, `CommonPrepareToTestPermission`), and the
+  request is sent. A triggering principal of Vimma's own that holds a deny for the
+  `loopback-network` and `local-network` permissions is refused without a prompt, before a byte
+  is written; decision 5 records the request this gives.) `nsIIOService` classifies a literal address (`hostnameIsLocalIPAddress`,
   `hostnameIsSharedIPAddress`, `hostnameIsIPAddressAny`, `netwerk/base/nsIIOService.idl:268-283`),
   `nsIDNSService.asyncResolve` (`netwerk/dns/nsIDNSService.idl:147`) gives a name's addresses,
   and `nsIHttpChannelInternal.remoteAddress`
@@ -423,7 +431,16 @@ not measured.
    `XMLHttpRequest` is used because it exposes the channel for these and for the byte cap, as
    the update check does. Rejected: the parent's `fetch`, because it gives no channel;
    a `fetch` run inside an agent tab, because cross-origin rules would block most APIs and the
-   page's own scripts could see or change the call.
+   page's own scripts could see or change the call. (Since changed: Delivery 4 makes the
+   request on a channel of its own, `services/api-net.mjs`, rather than with
+   `XMLHttpRequest`, because the local-address check at connect time needs a triggering
+   principal other than the system principal (Research, "A privileged request in a container"),
+   which `XMLHttpRequest` in the parent cannot be given. The channel's loading principal is the
+   system principal, so that no page's rules apply; its triggering principal is
+   `https://agent-api.vimma.invalid` in the agent container, with session-only denies of the
+   local network permissions; its address space is `Public`; and everything else here holds:
+   the agent container, no cookies, no cache, no redirect, the byte cap counted on the unpacked
+   body. The description's download uses the same channel, so the check covers it too.)
 6. **The token is held by Vimma and bound to `base`'s origin.** It is stored as the built-in
    agent's keys are, in a login of the origin `chrome://vimma-api` encrypted with OSKeyStore,
    with the origin it was entered for, because that store already keeps a secret out of

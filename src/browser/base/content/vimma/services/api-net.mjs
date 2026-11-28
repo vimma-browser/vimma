@@ -1,0 +1,325 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// The one way the agent APIs reach the network (docs/specs/agent-apis.md, decisions 4 and 5):
+// an operation's request and a description's download, each made here by the parent on its own
+// channel, so that every limit is enforced on the channel itself rather than on a copy of what
+// it read.
+//
+// A local peer is refused at connect time, before the request is written. Firefox's local
+// network check (netwerk/protocol/http/DnsAndConnectSocket.cpp, OnTransportStatus, and
+// nsHttpConnection::Activate) closes a connection whose peer is in a more private address space
+// than the one the request came from, then asks the permission manager about the request's
+// triggering principal (nsHttpChannel::ProcessLNAActions). A request from chrome has the
+// address space `Local`, so it is never checked, and the system principal is allowed every
+// permission, so setting the request's address space to `Public` on a system-principal request
+// only delays it (browser_vimma_agent_apis_local.js shows both). The request is therefore made
+// with a principal of its own, `https://agent-api.vimma.invalid` in the request's container,
+// which holds a session-only deny for the loopback and local network permissions, and with the
+// address space `Public`: a loopback or private peer is refused by Firefox before a byte is
+// written (a private one after the TLS handshake, `network.lna.defer_https_check`), and the
+// request fails without a prompt. The request asks for no keep-alive, since a channel that may
+// keep its connection opens a speculative one first, which the check does not cover. The check depends on Firefox's prefs, so nothing is sent while
+// one of them turns it off or makes an exception, and a peer that Firefox counts as public but
+// Vimma does not (a documentation, benchmarking or multicast range) is caught once connected,
+// when the reply is dropped unread. Through a proxy the peer is the proxy, which resolves the
+// name itself, so neither check applies (docs/security/12-agents-mcp.md).
+//
+// The request carries no cookie or HTTP authentication (LOAD_ANONYMOUS), stays out of the HTTP
+// cache, follows no redirect (`redirectionLimit` 0: a 3xx comes back with its status and target)
+// and is read no further than its byte limit, counted on the unpacked body as each piece
+// arrives, so neither a large reply nor a compression bomb is buffered past the limit: the
+// listener throws once over it, which stops the decoder's loop (nsHTTPCompressConv) and cancels
+// the channel.
+
+import { isLocalHost } from "../core/apis-file.mjs";
+
+const lazy = /** @type {Lazy<"NetUtil" | "clearTimeout" | "setTimeout">} */ ({});
+ChromeUtils.defineESModuleGetters(lazy, {
+  NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+});
+
+/** The origin of the principal API requests are made with; `.invalid` never resolves. */
+export const REQUEST_ORIGIN = "https://agent-api.vimma.invalid";
+/** The permissions Firefox's local network check asks about (netwerk/base/LNAPermissionRequest.h). */
+const LNA_PERMISSIONS = ["loopback-network", "local-network"];
+
+/**
+ * The prefs that turn Firefox's local network check off or make an exception to it: while one
+ * of them is changed from its default, nothing is sent.
+ * @type {[string, boolean | string][]}
+ */
+const LNA_PREFS = [
+  ["network.lna.enabled", true],
+  ["network.lna.blocking", true],
+  ["network.lna.skip-domains", ""],
+  ["network.lna.address_space.public.override", ""],
+];
+
+/**
+ * @typedef {object} NetRequest
+ * @property {string} url
+ * @property {string} method
+ * @property {Record<string, string>} [headers]
+ * @property {string | null} [body]
+ * @property {string | null} [contentType]  the body's
+ * @property {number} maxBytes  the most bytes of the unpacked body read
+ * @property {number} timeoutMs
+ * @property {number} [userContextId]  the container the request is made in; 0 is none
+ */
+
+/**
+ * @typedef {{ kind: "reply", status: number, contentType: string, bytes: Uint8Array,
+ *     retryAfter: string, link: string, etag: string }
+ *   | { kind: "redirect", status: number, location: string }
+ *   | { kind: "local" }
+ *   | { kind: "unchecked", pref: string }
+ *   | { kind: "too-large", maxBytes: number }
+ *   | { kind: "timeout", ms: number }
+ *   | { kind: "error" }} NetResult
+ *   `local`: the peer was a local address, refused before the request was written or, for a
+ *   range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off or
+ *   has an exception (`pref`), so nothing was sent
+ */
+
+/** The first LNA pref changed from its default, or "". */
+function uncheckedBy() {
+  for (const [name, wanted] of LNA_PREFS) {
+    const now =
+      typeof wanted === "boolean"
+        ? Services.prefs.getBoolPref(name, wanted)
+        : Services.prefs.getStringPref(name, wanted);
+    if (now !== wanted) return name;
+  }
+  return "";
+}
+
+/**
+ * The request principal for a container, with its session-only denies in place.
+ * @param {number} userContextId
+ */
+function requestPrincipal(userContextId) {
+  const principal = Services.scriptSecurityManager.createContentPrincipal(
+    Services.io.newURI(REQUEST_ORIGIN),
+    userContextId ? { userContextId } : {},
+  );
+  for (const type of LNA_PERMISSIONS) {
+    if (
+      Services.perms.testExactPermissionFromPrincipal(principal, type) !==
+      Services.perms.DENY_ACTION
+    ) {
+      Services.perms.addFromPrincipal(
+        principal,
+        type,
+        Services.perms.DENY_ACTION,
+        Services.perms.EXPIRE_SESSION,
+      );
+    }
+  }
+  return principal;
+}
+
+/** @param {nsIHttpChannel} channel @param {string} name */
+function header(channel, name) {
+  try {
+    return channel.getResponseHeader(name);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Whether the connected peer is a local address by Vimma's ranges (apis-file.mjs, isLocalHost),
+ * when the request went directly to it.
+ * @param {nsIHttpChannel} channel
+ */
+function localPeer(channel) {
+  try {
+    if (/** @type {nsIProxiedChannel} */ (channel.QueryInterface(Ci.nsIProxiedChannel)).proxyInfo) {
+      return false;
+    }
+  } catch {
+    // not a proxied channel: direct
+  }
+  /** @type {string} */
+  let address;
+  try {
+    address = /** @type {nsIHttpChannelInternal} */ (
+      channel.QueryInterface(Ci.nsIHttpChannelInternal)
+    ).remoteAddress;
+  } catch {
+    return false;
+  }
+  if (!address) return false;
+  return isLocalHost(address.includes(":") ? `[${address}]` : address);
+}
+
+export const ApiNet = {
+  /**
+   * Sends one request and reads its reply, as the comment at the top says.
+   * @param {NetRequest} request
+   * @returns {Promise<NetResult>}
+   */
+  send({
+    url,
+    method,
+    headers = {},
+    body = null,
+    contentType = null,
+    maxBytes,
+    timeoutMs,
+    userContextId = 0,
+  }) {
+    const pref = uncheckedBy();
+    if (pref) return Promise.resolve({ kind: "unchecked", pref });
+    const principal = requestPrincipal(userContextId);
+    const channel = /** @type {nsIHttpChannel} */ (
+      lazy.NetUtil.newChannel({
+        uri: url,
+        // A request of the browser's own, so that no page's rules (CORS, opaque response
+        // blocking) apply; the triggering principal is what the local network check asks about.
+        loadingPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+        triggeringPrincipal: principal,
+        securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+        contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+      }).QueryInterface(Ci.nsIHttpChannel)
+    );
+    channel.loadInfo.originAttributes = userContextId ? { userContextId } : {};
+    channel.loadFlags |=
+      Ci.nsIRequest.LOAD_ANONYMOUS |
+      Ci.nsIRequest.INHIBIT_CACHING |
+      Ci.nsIRequest.LOAD_BYPASS_CACHE |
+      Ci.nsIChannel.LOAD_BYPASS_SERVICE_WORKER;
+    channel.redirectionLimit = 0;
+    channel.loadInfo.parentIpAddressSpace = Ci.nsILoadInfo.Public;
+    if (body !== null) {
+      const stream = Cc["@mozilla.org/io/string-input-stream;1"].createInstance(
+        Ci.nsIStringInputStream,
+      );
+      stream.setUTF8Data(body);
+      /** @type {nsIUploadChannel2} */ (
+        channel.QueryInterface(Ci.nsIUploadChannel2)
+      ).explicitSetUploadStream(stream, contentType ?? "", -1, method, false);
+    } else {
+      channel.requestMethod = method;
+    }
+    for (const [name, value] of Object.entries(headers)) {
+      channel.setRequestHeader(name, value, false);
+    }
+    // Without keep-alive the channel opens no speculative connection before its request
+    // (nsHttpChannel::SpeculativeConnect): that connection belongs to a transaction without an
+    // address space, which the local network check lets through, and it would send the TLS
+    // hello to a local peer. It also gives each request a connection of its own, checked anew.
+    channel.setRequestHeader("Connection", "close", false);
+
+    return new Promise((resolve) => {
+      /** @type {NetResult | null} what ended the request early */
+      let ended = null;
+      /** @type {Uint8Array[]} */
+      const chunks = [];
+      let total = 0;
+      const timer = lazy.setTimeout(() => {
+        ended ??= { kind: "timeout", ms: timeoutMs };
+        channel.cancel(Cr.NS_ERROR_NET_TIMEOUT);
+      }, timeoutMs);
+      /** @param {NetResult} r */
+      const stop = (r) => {
+        ended ??= r;
+        channel.cancel(Cr.NS_BINDING_ABORTED);
+      };
+      /** @type {nsIStreamListener & { QueryInterface: unknown }} */
+      const listener = {
+        QueryInterface: ChromeUtils.generateQI(["nsIStreamListener", "nsIRequestObserver"]),
+        onStartRequest() {
+          if (!Components.isSuccessCode(channel.status)) return;
+          if (localPeer(channel)) {
+            stop({ kind: "local" });
+            return;
+          }
+          /** @type {number} */
+          let status;
+          try {
+            status = channel.responseStatus;
+          } catch {
+            stop({ kind: "error" });
+            return;
+          }
+          if (status >= 300 && status < 400 && status !== 304) {
+            stop({ kind: "redirect", status, location: header(channel, "Location") });
+          }
+        },
+        onDataAvailable(_request, stream, _offset, count) {
+          if (ended) throw Components.Exception("", Cr.NS_BINDING_ABORTED);
+          total += count;
+          if (total > maxBytes) {
+            stop({ kind: "too-large", maxBytes });
+            // Throwing stops a decoder that is unpacking this piece (nsHTTPCompressConv).
+            throw Components.Exception("", Cr.NS_BINDING_ABORTED);
+          }
+          chunks.push(new Uint8Array(lazy.NetUtil.readInputStream(stream, count)));
+        },
+        onStopRequest(_request, status) {
+          lazy.clearTimeout(timer);
+          if (ended) {
+            resolve(ended);
+            return;
+          }
+          if (status === Cr.NS_ERROR_LOCAL_NETWORK_ACCESS_DENIED) {
+            resolve({ kind: "local" });
+            return;
+          }
+          // A redirect ends the request before onStartRequest's check: the peer is checked here
+          // too, so no header of a local peer's reaches the agent.
+          if (localPeer(channel)) {
+            resolve({ kind: "local" });
+            return;
+          }
+          if (status === Cr.NS_ERROR_REDIRECT_LOOP) {
+            // redirectionLimit 0: the 3xx itself ends the request, with its head kept.
+            /** @type {number} */
+            let code = 0;
+            try {
+              code = channel.responseStatus;
+            } catch {
+              // no response head
+            }
+            if (code >= 300 && code < 400) {
+              resolve({ kind: "redirect", status: code, location: header(channel, "Location") });
+              return;
+            }
+          }
+          if (!Components.isSuccessCode(status)) {
+            resolve({ kind: "error" });
+            return;
+          }
+          const bytes = new Uint8Array(total);
+          let at = 0;
+          for (const c of chunks) {
+            bytes.set(c, at);
+            at += c.byteLength;
+          }
+          resolve({
+            kind: "reply",
+            status: channel.responseStatus,
+            contentType: header(channel, "Content-Type"),
+            bytes,
+            retryAfter: header(channel, "Retry-After"),
+            link: header(channel, "Link"),
+            etag: header(channel, "ETag"),
+          });
+        },
+      };
+      try {
+        channel.asyncOpen(listener);
+      } catch {
+        // Refused before it opened (a port Firefox never connects to, NS_CheckPortSafety):
+        // nothing was sent.
+        lazy.clearTimeout(timer);
+        resolve({ kind: "error" });
+      }
+    });
+  },
+};

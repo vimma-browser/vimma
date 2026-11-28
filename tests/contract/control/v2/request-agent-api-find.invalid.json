@@ -1,0 +1,13 @@
+{
+  "description": "A find never takes an address: services come from apis.toml only (agent-apis decision 3)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 21,
+    "command": "agent-api-find",
+    "args": {
+      "service": "github",
+      "spec": "https://evil.example/openapi.json"
+    }
+  }
+}

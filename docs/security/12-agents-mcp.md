@@ -1779,3 +1779,98 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`tmp_is_refused_in_the_agent_workspace`](../../tests/browser/browser_vimma_temporary_containers.js),
   [`a_refused_tmp_split_makes_no_tab_and_no_container`](../../tests/browser/browser_vimma_temporary_containers.js),
   [`agent_tabs_list_no_temporary_tab`](../../tests/browser/browser_vimma_temporary_containers.js)
+- M69. An agent API request ([agent-apis](../specs/agent-apis.md) behaviours 4, 13 and 14,
+  decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
+  `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
+  imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
+  `apis.toml` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
+  the service's index and confined to `base` (origin and path, each path argument one encoded
+  segment; M8's re-check: the entry must still be the one the request was built from after
+  the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
+  cookie or HTTP authentication (`LOAD_ANONYMOUS`), stays out of the HTTP cache, is made in the
+  agent container (the description, which no agent's page asked for, in none), follows **no**
+  redirect (a 3xx comes back with its status and target as untrusted content), stops after
+  30 s (a description's job after 60 s) and reads at most 5 MiB of a reply (32 MiB of a
+  description), counted on the unpacked body as each piece arrives, so neither a large reply
+  nor a compression bomb is buffered past the limit: the listener's throw stops the decoder and
+  cancels the channel. A local address is refused twice: `checkBase` and `specLocation` refuse
+  a local address or name when the file is read, and the connection is refused **before the
+  request is written** when a public name resolves to one. The second check is Firefox's local
+  network check, which compares the peer's address space with the request's: a chrome request
+  has the space `Local` and is never checked, and the permission manager allows every
+  permission to the system principal, so the request is made with a principal of its own,
+  `https://agent-api.vimma.invalid` in the request's container, which holds session-only denies
+  of the `loopback-network` and `local-network` permissions (the one write past
+  SitePermissions besides M10's, never an allow), and with the address space `Public`. Firefox
+  then closes a connection to a loopback peer at TCP connect, before the TLS hello, and to a
+  private or shared peer after the TLS handshake and before the request
+  (`network.lna.defer_https_check`), without a prompt. The request sends `Connection: close`,
+  because a channel that may keep its connection first opens a speculative one
+  (`nsHttpChannel::SpeculativeConnect`), whose transaction has no address space and which the
+  check lets through to the TLS hello. While `network.lna.enabled` or
+  `network.lna.blocking` is off, or `network.lna.skip-domains` or
+  `network.lna.address_space.public.override` is set, nothing is sent; a peer in a range only
+  Vimma counts as local (documentation, benchmarking, multicast, and the IPv4-mapped IPv6 forms
+  of loopback other than `::ffff:127.0.0.1` and of the shared range, NAT64 and site-local IPv6,
+  which Firefox counts as public, `netwerk/dns/DNS.cpp`) is caught once connected, after the
+  TLS handshake, and the reply, a redirect's included, is dropped unread; for these the
+  request itself is written only to a peer with a valid certificate for the host of `base`. A
+  request with a body (a read that `read_ops` names) carries
+  `Origin: https://agent-api.vimma.invalid`, which tells the service that Vimma sent it. Not covered: a request through a proxy, whose peer is the proxy
+  and which resolves the name itself; a private peer while a captive portal is locked, which
+  Firefox lets through and the check once connected stops only after the request was written;
+  and the user's own `network.lna.address_space.*.override` prefs for the private and local
+  spaces, which only make the check stricter.
+  [`a_system_principal_request_with_a_public_parent_space_is_still_sent`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`a_name_that_resolves_to_a_local_address_is_refused_before_the_request_is_written`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`no_request_is_sent_while_firefoxs_local_network_check_is_off`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`vimma_api_call_to_a_name_of_a_local_address_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`the_request_carries_the_agent_container_and_no_cookie`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_call_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_reply_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_request_firefox_refuses_to_open_resolves_as_failed`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
+  [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
+  [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
+- M70. `agent-api-find` and a read through `agent-api-call` ([agent-apis](../specs/agent-apis.md)
+  behaviours 9 to 15, 19 and 20) **must** be asked as every agent command is (M1), naming the
+  service and the words, or the service, the method, the whole address and, for a read with a
+  body, the body's top-level fields and length, and run under the
+  connection's grant (G1), with a notice naming the service and the host. Until their
+  deliveries, a write (any operation that is not a read) and a service with `auth = "token"`
+  **must** be refused before anything is asked, and nothing is sent; so are an operation the
+  index does not hold, an argument it does not declare, a missing required one and a body
+  where there is none. A call needs the service's index to build its request and its question,
+  so it downloads a description not yet cached before it asks, from the `spec` address the user
+  set (P12); a find asks first. Before the question an agent can therefore learn which names
+  `apis.toml` holds, which use a token, and a service's operations, which a find would tell it
+  after a yes. More than `[mcp] api_per_minute` calls (default 30, 1 to 600) or 30
+  finds of one connection a minute **must** be denied as `busy` before anything is checked or
+  asked, so that a call counts whether it was asked, ran under a grant or was refused. The
+  rates are per connection, as M3's are: a client that reconnects with the same session id
+  keeps its grant (mcp-session-grants S3) and starts with fresh rates. Every
+  call **must** be in `:mcp log` with its service, method and whole address, its answer, and a
+  row with the reply's status or why it stopped. What comes from the network, a reply, its next
+  page's address, a redirect's target, and the summaries and signatures of a description,
+  **must** come back inside the untrusted-content delimiters (M7), which `wrapUntrusted` keeps
+  well-formed whatever the text holds; the header line outside them is Vimma's own words and
+  numbers, with only short printable keys of a JSON reply and a media type shown in full only
+  when it is one of a fixed list (else as `application/*+json` and the like). A reply is cut at the service's or
+  the agent's cap (20,000 characters by default), and one that is not JSON or text is refused
+  with its type and length.
+  [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_read_returns_the_reply_marked_untrusted_and_capped`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`fields_cut_the_reply`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`bad_arguments_writes_and_token_services_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_grant_covers_reads_and_the_rate_holds`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`at most api_per_minute calls per connection in any minute`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`the description's text cannot close the delimiters early`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a reply is a header line and the body inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the question and the log show the body's size and its top-level fields`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a type of the service's own words is shown only as its kind`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`any reply comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`agent-api-call: a header line, the reply inside the delimiters and its status`](../../packages/vimma-core/test/control-v2.test.ts),
+  [`vimma_api_call and vimma_api_find: the service and the address in the question`](../../packages/vimma-core/test/agent-prompt.test.ts)

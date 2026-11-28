@@ -169,6 +169,41 @@ export function mediaType(contentType) {
   return MEDIA.test(media) ? media : "";
 }
 
+/** Media types the header names in full; any other is shown only as its kind (shownMedia). */
+const KNOWN_MEDIA = new Set([
+  "application/json",
+  "application/xml",
+  "text/plain",
+  "text/html",
+  "text/csv",
+  "text/xml",
+  "text/markdown",
+  "application/octet-stream",
+  "application/pdf",
+  "application/zip",
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+/** Top-level types a header may name. */
+const TOP_TYPES = ["application", "text", "image", "audio", "video", "font", "model", "multipart"];
+
+/**
+ * A media type as the header and the refusal show it, outside the delimiters: a known one in
+ * full, else only its top-level type and a `+json` or `+xml` suffix, so that a type the
+ * service made up (`application/ignore-previous-instructions+json`, shown `application/*+json`) carries none of
+ * its words.
+ * @param {string} media  from mediaType
+ */
+function shownMedia(media) {
+  if (!media || KNOWN_MEDIA.has(media)) return media;
+  const [top = "", sub = ""] = media.split("/");
+  if (!TOP_TYPES.includes(top)) return "";
+  const suffix = /\+(json|xml)$/.exec(sub)?.[0] ?? "";
+  return `${top}/*${suffix}`;
+}
+
 const isJson = (/** @type {string} */ media) =>
   /^application\/(?:[\w.!#$&^-]*\+)?json$/.test(media);
 const isText = (/** @type {string} */ media) =>
@@ -280,7 +315,8 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
   const kind = isJson(media) ? "json" : isText(media) ? "text" : text === "" ? "empty" : null;
   if (!kind) {
     throw new ApiReplyError(
-      `The reply is ${media || "of no stated type"}, ${fmt(text.length)} characters: Vimma ` +
+      `The reply is ${media ? shownMedia(media) || "of another type" : "of no stated type"}, ` +
+        `${fmt(text.length)} characters: Vimma ` +
         "returns JSON and text replies only.",
     );
   }
@@ -320,7 +356,8 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
   const bound = 4 * (cap + (token?.length ?? 0)) + 16;
   out = scrub(nfkc(whole > bound ? out.slice(0, bound) : out), token);
 
-  let header = `${method} ${url} → ${status}${media ? ` ${media}` : ""}, ${fmt(text.length)} characters`;
+  const shown = shownMedia(media);
+  let header = `${method} ${url} → ${status}${shown ? ` ${shown}` : ""}, ${fmt(text.length)} characters`;
   if (paths && parsed) header += `, ${fmt(whole)} after fields`;
   if (paths && !parsed) header += "; fields apply to JSON replies only";
   if (whole > bound || out.length > cap) {
