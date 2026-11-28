@@ -87,8 +87,7 @@ can delete containers.
   [`a_temporary_tab_restored_into_a_deleted_container_is_closed`](../../tests/browser/browser_vimma_temporary_containers.js)
 - W12. A temporary container keeps its cookies and site data apart from the workspace's, both
   ways; it is **not** private browsing: form history, saved logins you choose to save,
-  bookmarks, downloads, HSTS entries and session-restore entries are kept as for any tab, and so
-  are the pages it visits, in history, until the `disableglobalhistory` hunk (spec Delivery 4)
+  bookmarks, downloads, HSTS entries and session-restore entries are kept as for any tab
   ([temporary-containers](../specs/temporary-containers.md), "Security and privacy"). A tab you
   open from it (`ctrl+t`, `:tabnew`) takes the workspace's container; a tab or pop-up its page
   opens takes its own, as Firefox's opener rule gives it. A link from another app never lands in

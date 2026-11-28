@@ -4414,8 +4414,9 @@ same split if you like.
 
 It is not private browsing. While it is open, its cookies, storage and cache are on disk like any
 container's. Form history, passwords you choose to save, bookmarks you add, downloads and the
-downloads list, and HSTS entries are kept after it closes, and history records the pages you
-visit in it, as in any tab. For nothing on disk, use the [private workspace](#private-workspace).
+downloads list, and HSTS entries are kept after it closes. The pages you visit in it stay out of
+history and the address bar's suggestions. For nothing on disk, use the
+[private workspace](#private-workspace).
 
 | Keys       | Command                      | What it does                                                                 |
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
@@ -4441,9 +4442,8 @@ visit in it, as in any tab. For nothing on disk, use the [private workspace](#pr
   the private workspace is discarded when it closes already. Links from other apps never open in
   a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
 - **Your key.** `ctrl+b t` is `temporary_tab` in `[keys]`; bind it to another key, or to `[]` to
-  free `ctrl+b t`. A `config.toml` that already binds `prefix+t` to another action is refused
-  with `"prefix+t" is already bound to temporary_tab` until you add `temporary_tab = []` (or
-  another key) to its `[keys]`.
+  free `ctrl+b t`. A `config.toml` that already binds `prefix+t` keeps its binding, with a
+  warning, and `temporary_tab` has no key until you bind one ([A default's key](#configtoml)).
 
 ### Private workspace
 

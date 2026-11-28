@@ -389,11 +389,6 @@ Written first and seen to fail.
 5. The default key `ctrl+b t` with the regenerated bindings docs and help snapshot; the guide;
    the flag removed.
 
-Delivery 5 landed before Delivery 4, because Delivery 4 changes an upstream file and waits on a
-full-build hand test, while the rest of the feature was ready. Until Delivery 4 lands, history
-records the pages visited in a temporary container, and the guide and `docs/limits.md` say so;
-Delivery 4 updates them with behaviour 10.
-
 ## Open questions
 
 None.
