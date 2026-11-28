@@ -538,9 +538,21 @@ function render(d) {
  * @param {import("./AboutVimma.sys.mjs").AboutData["apis"]} apis
  */
 function renderApis(apis) {
-  const section = /** @type {HTMLElement} */ (document.getElementById("apis"));
-  section.hidden = apis === null;
-  if (apis === null) return;
+  // Built only while the feature is on: a hidden section would still be a region without an
+  // accessible name in the page's outline (browser_vimma_a11y.js).
+  let section = document.getElementById("apis");
+  if (apis === null) {
+    section?.remove();
+    return;
+  }
+  if (!section) {
+    section = el(
+      "section",
+      { id: "apis", "aria-labelledby": "apis-heading" },
+      el("h2", { id: "apis-heading" }, "APIs for agents"),
+    );
+    document.getElementById("window-manager")?.before(section);
+  }
   if (apis.private) {
     fill("apis", el("p", { class: "muted" }, "No APIs for agents in a private window."));
     return;
