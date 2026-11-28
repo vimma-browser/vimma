@@ -1,0 +1,334 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The request vimma_api_call sends (docs/specs/agent-apis.md, behaviours 11 and 13, decisions 3,
+ * 8, 15, 16 and 24): one operation of a service's index and the agent's arguments in, the method,
+ * address, content type and body out, or an ApiRequestError that says what to do instead.
+ *
+ * The address is confined to the service's `base`:
+ * - it is `base`'s string with the operation's path appended, never `new URL(path, base)`, which
+ *   reads a path of `//host/x` as another host;
+ * - every path argument becomes exactly one segment: percent-encoded (`/`, `\`, `?`, `#`, `@`,
+ *   `;` and `%` included), never empty, `.` or `..` (also after NFKC, which turns U+2025 into
+ *   `..` for a server that normalises);
+ * - query names and values are both encoded, so neither can add a parameter;
+ * - the result is parsed again and must serialise to the same string, with `base`'s origin and a
+ *   path under `base`'s path, or nothing is built.
+ *
+ * The agent chooses only path and query arguments and the body (decision 8): the method comes
+ * from the operation, the one header built here is the content type of a JSON or form body,
+ * which comes from the index, and the token is the host's to attach. The index is the converter's
+ * output, read back from a cache on disk, so each operation used is checked again before use.
+ * Pure: the host sends what this returns, byte for byte (decision 16).
+ */
+import { checkBase } from "../config/apis-file.mjs";
+import { isRead, pathTemplate, selectOperations } from "./openapi-index.mjs";
+
+/** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
+/** @import { ApiService } from "../config/apis-file.mjs" */
+
+/** The longest address built: what common servers and proxies accept in a request line. */
+export const MAX_URL_CHARS = 8192;
+/** The longest body built. */
+export const MAX_BODY_CHARS = 1024 * 1024;
+/** Fields one form body holds. */
+export const MAX_FORM_FIELDS = 1000;
+/** How deep a form body's objects and lists nest, as `items[0][price]` is two. */
+export const MAX_FORM_DEPTH = 5;
+/** Values one query parameter takes from a list. */
+const MAX_QUERY_VALUES = 100;
+/** Parameter names listed in an error before "+N more". */
+const LISTED = 20;
+
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+/** Path and query parameter names as the converter keeps them (openapi-index.mjs). */
+const PARAM_NAME = /^[\w.\-[\]$@:~]{1,64}$/;
+/** A JSON media type as the converter recognises one. */
+const JSON_TYPE = /^application\/(?:[\w.+-]*\+)?json$/;
+const FORM_TYPE = "application/x-www-form-urlencoded";
+/** A name shown back in an error: printable ASCII, short. */
+const SHOWN = /^[\x21-\x7e]{1,64}$/;
+
+/** A request vimma_api_call cannot make, with a message for the agent. */
+export class ApiRequestError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+/**
+ * @typedef {object} ApiRequest
+ * @property {string} service
+ * @property {string} operation
+ * @property {string} method
+ * @property {string} url
+ * @property {boolean} read           false: a write, asked every time (behaviour 17)
+ * @property {string | null} contentType
+ * @property {string | null} body
+ */
+
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** @param {string} message @returns {never} */
+const fail = (message) => {
+  throw new ApiRequestError(message);
+};
+
+/**
+ * `s` percent-encoded as one URI component, `!'()*` included (RFC 3986 unreserved characters
+ * only stay as they are).
+ * @param {string} s @param {string} name  the parameter, for the error
+ */
+function encode(s, name) {
+  try {
+    return encodeURIComponent(s).replace(
+      /[!'()*]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+  } catch {
+    // A lone surrogate, which has no UTF-8 form.
+    return fail(`${name} is not valid text`);
+  }
+}
+
+/**
+ * The literal part of a path as an address holds it: printable ASCII the converter allowed, with
+ * anything outside RFC 3986's path characters, and a `%` not starting an escape, encoded.
+ * @param {string} s
+ */
+const encodeLiteral = (s) =>
+  s.replace(
+    /%(?![0-9A-Fa-f]{2})|[^\w\-.~!$&'()*+,;=:@/%]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
+  );
+
+/** @param {unknown} v @returns {v is string | number | boolean} */
+const isScalar = (v) =>
+  typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
+
+/** @param {readonly string[]} names */
+const listed = (names) =>
+  names.slice(0, LISTED).join(", ") +
+  (names.length > LISTED ? `, +${names.length - LISTED} more` : "");
+
+/**
+ * Throws when an index entry is not one the converter makes: a method, a path template, path
+ * parameters matching the template, parameter names and a body as openapi-index.mjs keeps them.
+ * @param {Operation} op @param {string} service
+ */
+function checkOperation(op, service) {
+  const unusable = () =>
+    fail(
+      `the index entry of ${op.id} is not usable; rebuild the index with :api refresh ${service}`,
+    );
+  if (typeof op.method !== "string" || !METHODS.has(op.method)) unusable();
+  if (typeof op.path !== "string") unusable();
+  const template = pathTemplate(op.path);
+  if (!template || !Array.isArray(op.params)) return unusable();
+  const names = new Set();
+  for (const p of op.params) {
+    if (!isObj(p) || typeof p.name !== "string" || !PARAM_NAME.test(p.name)) unusable();
+    if (p.in !== "path" && p.in !== "query") unusable();
+    if (names.has(p.name)) unusable();
+    names.add(p.name);
+  }
+  const pathNames = op.params.filter((p) => p.in === "path").map((p) => p.name);
+  if (pathNames.length !== template.length || !template.every((n) => pathNames.includes(n))) {
+    unusable();
+  }
+  const body = op.body;
+  if (body !== null) {
+    if (!isObj(body)) unusable();
+    else if (body.media === "json" && !JSON_TYPE.test(body.contentType)) unusable();
+    else if (body.media === "form" && body.contentType !== FORM_TYPE) unusable();
+    else if (body.media !== "json" && body.media !== "form" && body.media !== "other") unusable();
+  }
+}
+
+/**
+ * A form body's fields as `name=value` pairs, objects and lists in brackets (`metadata[key]`,
+ * `items[0][price]`), as Stripe and other form APIs read them.
+ * @param {unknown} value @param {string} key  the encoded name so far
+ * @param {string} at  the dotted path, for errors @param {number} depth
+ * @param {string[]} out
+ */
+function formFields(value, key, at, depth, out) {
+  if (out.length > MAX_FORM_FIELDS) {
+    fail(
+      `body has more than ${MAX_FORM_FIELDS} form fields; a form holds at most ${MAX_FORM_FIELDS}`,
+    );
+  }
+  if (isScalar(value)) {
+    out.push(`${key}=${encode(String(value), at)}`);
+    return;
+  }
+  if (typeof value !== "object" || value === null) {
+    return fail(`${at}: a form value is a string, a number, true or false, a list or an object`);
+  }
+  if (depth >= MAX_FORM_DEPTH) fail(`${at}: a form body is nested deeper than ${MAX_FORM_DEPTH}`);
+  const entries = Array.isArray(value)
+    ? value.map((v, i) => /** @type {[string, unknown]} */ ([String(i), v]))
+    : Object.keys(value).map(
+        (k) =>
+          /** @type {[string, unknown]} */ ([k, /** @type {Record<string, unknown>} */ (value)[k]]),
+      );
+  for (const [k, v] of entries) {
+    const name = encode(k, at);
+    formFields(
+      v,
+      key ? `${key}%5B${name}%5D` : name,
+      `${at}.${SHOWN.test(k) ? k : "?"}`,
+      depth + 1,
+      out,
+    );
+  }
+}
+
+/**
+ * The request for `operationId` of a service with these arguments (behaviours 11 and 13).
+ * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">} service
+ * @param {ApiIndex} index  the service's whole index; `only` is applied here
+ * @param {unknown} operationId
+ * @param {{ args?: unknown, body?: unknown }} [input]
+ * @returns {Readonly<ApiRequest>}
+ * @throws {ApiRequestError}
+ */
+export function buildRequest(service, index, operationId, { args, body } = {}) {
+  const checked = checkBase(service.base);
+  if (!checked.ok || checked.base !== service.base) {
+    return fail(
+      `the service's base is not usable: ${checked.ok ? "not in its checked form" : checked.message}`,
+    );
+  }
+  const shownId = typeof operationId === "string" && SHOWN.test(operationId) ? operationId : "";
+  const op = selectOperations(index, service.only).operations.find((o) => o.id === operationId);
+  if (!op) {
+    return fail(
+      `${service.name} has no operation "${shownId}": search with vimma_api_find, or use the ` +
+        "service's pages",
+    );
+  }
+  checkOperation(op, service.name);
+
+  if (args !== undefined && args !== null && !isObj(args)) fail("args is an object of parameters");
+  const given = /** @type {Record<string, unknown>} */ (args ?? {});
+  /** @type {Map<string, string[]>} */
+  const values = new Map();
+  for (const key of Object.keys(given)) {
+    const param = op.params.find((p) => p.name === key);
+    if (!param) {
+      const who = SHOWN.test(key) ? `"${key}"` : "an argument with an unusable name";
+      return fail(
+        `${who} is not a parameter of ${op.id}; ` +
+          (op.params.length
+            ? `its parameters: ${listed(op.params.map((p) => p.name))}`
+            : "it has none"),
+      );
+    }
+    const v = given[key];
+    if (param.in === "path") {
+      if (!isScalar(v)) fail(`${key} is a string, a number, true or false`);
+      values.set(key, [String(v)]);
+    } else {
+      const list = Array.isArray(v) ? v : [v];
+      if (list.length > MAX_QUERY_VALUES || !list.every(isScalar)) {
+        fail(`${key} is a string, a number, true or false, or a list of them`);
+      }
+      if (list.length) values.set(key, list.map(String));
+    }
+  }
+  const missing = op.params.filter((p) => p.required && !values.has(p.name)).map((p) => p.name);
+  if (missing.length) fail(`${op.id} needs ${listed(missing)}`);
+
+  /** @type {Record<string, string>} */
+  const segments = {};
+  for (const p of op.params) {
+    const text = values.get(p.name)?.[0];
+    if (p.in !== "path" || text === undefined) continue;
+    if (text === "") fail(`${p.name} is empty; a path argument cannot be`);
+    const plain = text.normalize("NFKC").split(";")[0];
+    if (plain === "." || plain === "..") fail(`${p.name} cannot be . or ..`);
+    segments[p.name] = encode(text, p.name);
+  }
+  const path = op.path
+    .split(/(\{[^{}]*\})/)
+    .map((part, i) =>
+      i % 2 ? /** @type {string} */ (segments[part.slice(1, -1)]) : encodeLiteral(part),
+    )
+    .join("");
+  const query = op.params
+    .filter((p) => p.in === "query" && values.has(p.name))
+    .flatMap((p) =>
+      (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
+    )
+    .join("&");
+  const url = `${checked.base}${path}${query ? `?${query}` : ""}`;
+  if (url.length > MAX_URL_CHARS)
+    fail(`the address would be longer than ${MAX_URL_CHARS} characters`);
+  const basePath = checked.base.slice(checked.origin.length);
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  if (
+    !parsed ||
+    parsed.href !== url ||
+    parsed.origin !== checked.origin ||
+    !parsed.pathname.startsWith(`${basePath}/`)
+  ) {
+    return fail(`the address of ${op.id} would leave the service's base; nothing was sent`);
+  }
+
+  const read = isRead(op, service.readOps);
+  if (!read && service.write === false) {
+    fail(
+      `${service.name} is set up for reads only (write = false in apis.toml): ${op.id} changes ` +
+        "something",
+    );
+  }
+
+  /** @type {string | null} */
+  let contentType = null;
+  /** @type {string | null} */
+  let text = null;
+  const hasBody = body !== undefined && body !== null;
+  if (!op.body) {
+    if (hasBody) fail(`${op.id} takes no body`);
+  } else if (op.body.media === "other") {
+    if (hasBody || op.body.required) {
+      fail(`${op.id} takes a ${op.body.contentType} body, which Vimma does not send`);
+    }
+  } else if (!hasBody) {
+    if (op.body.required) fail(`${op.id} needs a body`);
+  } else {
+    if (!isObj(body)) return fail("body is an object");
+    if (op.body.media === "json") {
+      try {
+        text = JSON.stringify(body);
+      } catch {
+        return fail("body is not JSON");
+      }
+      contentType = op.body.contentType;
+    } else {
+      /** @type {string[]} */
+      const fields = [];
+      formFields(body, "", "body", 0, fields);
+      text = fields.join("&");
+      contentType = FORM_TYPE;
+    }
+    if (text.length > MAX_BODY_CHARS)
+      fail(`the body would be longer than ${MAX_BODY_CHARS} characters`);
+  }
+
+  return Object.freeze({
+    service: service.name,
+    operation: op.id,
+    method: op.method,
+    url,
+    read,
+    contentType,
+    body: text,
+  });
+}

@@ -1,6 +1,7 @@
 # Spec: agent-apis
 
-Status: accepted (Delivery 1 built: the converter, which nothing loads yet) · Area:
+Status: accepted (Deliveries 1 and 2 built: the converter, `apis.toml`'s parser and the request
+builder, which nothing loads yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -116,7 +117,9 @@ last pull request (Delivery).
 4. `base` **must** be `https`, with a host that is not an IP address in a loopback, private,
    link-local, shared or unspecified range and not `localhost` or a name ending in
    `.localhost`, `.local` or `.internal` (decision 4); it **must not** carry a user name,
-   a query or a fragment. `[mcp] api_per_minute` in `config.toml` (default 30, an integer from
+   a query or a fragment. Its host is written in ASCII (an international name in its `xn--`
+   form), and as the URL parser reads it: `0x7f.1` or `2130706433` is refused, not read as
+   `127.0.0.1`. A name without a dot and a name ending in `.home.arpa` are local names too. `[mcp] api_per_minute` in `config.toml` (default 30, an integer from
    1 to 600) is the most API calls one agent connection makes a minute.
 
 ### Tokens
@@ -398,7 +401,12 @@ not measured.
    (Research), so Vimma refuses a `base` that is a local address and refuses a connection whose
    peer is one, before the request is written. A hand-written entry gets no exception in the
    first delivery, because every exception is one Vimma must enforce alone, without Firefox's
-   check behind it, and a self-hosted service is still reachable through its pages. Rejected:
+   check behind it, and a self-hosted service is still reachable through its pages. The host
+   must be written in ASCII and as the URL parser reads it, because the file is where the user
+   checks where a token goes: a Cyrillic `а` shows there only in its `xn--` form, and an address
+   the parser rewrites (`0x7f.1`) would send requests somewhere the file does not say. A name
+   without a dot is local because a resolver completes it with the local search domain, and
+   `.home.arpa` is the name space RFC 8375 reserves for home networks. Rejected:
    `local = true` on a hand-written entry, which can follow once the check at connect time is
    proven in a build.
 5. **Requests are made by the parent process with `XMLHttpRequest`, in the agent container,

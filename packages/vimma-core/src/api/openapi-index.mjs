@@ -198,7 +198,7 @@ function refName(node) {
  * segment, and braces only around a valid name, each name once.
  * @param {string} path
  */
-function pathTemplate(path) {
+export function pathTemplate(path) {
   if (path.length > MAX_PATH || !PATH_CHARS.test(path)) return null;
   // Encoded dots, slashes and backslashes are what a URL parser or a server decodes into a step
   // out of `base` (`%2e%2e`, `%2f`), so they are refused anywhere in a path.
