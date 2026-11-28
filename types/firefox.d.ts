@@ -2270,6 +2270,7 @@ interface XPCOMClasses {
   "@mozilla.org/binaryinputstream;1": nsIJSCID;
   "@mozilla.org/browser/shell-service;1": nsIJSCID;
   "@mozilla.org/consoleAPI-storage;1": nsIJSCID;
+  "@mozilla.org/content/style-sheet-service;1": nsIJSCID;
   "@mozilla.org/file/local;1": nsIJSCID;
   /** Only where Firefox is built with GIO (Linux). */
   "@mozilla.org/gio-service;1"?: nsIJSCID;
@@ -2332,6 +2333,7 @@ interface XPCOMInterfaces {
     readonly OPEN_NEWWINDOW: number;
   };
   nsIClipboardHelper: nsIJSIID<nsIClipboardHelper>;
+  nsIStyleSheetService: nsIJSIID<nsIStyleSheetService>;
   nsICommandLine: nsIJSIID<nsICommandLine> & {
     readonly STATE_INITIAL_LAUNCH: number;
     readonly STATE_REMOTE_AUTO: number;
@@ -2655,6 +2657,13 @@ interface nsIBaseWindow extends nsISupports {
 // private window's copy is marked private.
 interface nsIClipboardHelper extends nsISupports {
   copyString(text: string, context?: WindowGlobalParent | null): void;
+}
+// engine/layout/base/nsIStyleSheetService.idl: a registered sheet applies to every document,
+// in every process.
+interface nsIStyleSheetService extends nsISupports {
+  readonly AGENT_SHEET: number;
+  loadAndRegisterSheet(uri: nsIURI, type: number): void;
+  unregisterSheet(uri: nsIURI, type: number): void;
 }
 // engine/widget/nsITransferable.idl: getTransferData sets `data.value` to an nsISupportsString
 // for text, and throws when there is none.

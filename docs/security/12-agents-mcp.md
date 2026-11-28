@@ -396,11 +396,21 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 - M7. Page text and the page's selection **must** be capped (`[mcp] max_read_chars`, and the
   1 MiB line), well-formed Unicode, and returned inside the untrusted-content delimiters, which
   the page cannot close early, not even with a look-alike tag (other spacing or separators,
-  full-width letters, attributes; matched after NFKC).
+  full-width letters, attributes; matched after NFKC): the start of every such tag is broken,
+  closed by a `>` or not, by a scrub that runs in time linear in the text, NFKC included: a
+  combining grapheme joiner first goes after every 30 non-starters (combining marks of class
+  above 0) in a row (the stream-safe format of UAX #15), since ICU4C's normaliser (Node's) sorts
+  a longer run in quadratic time and Firefox's is linear only by its implementation; the joiner
+  breaks no fewer look-alikes than plain NFKC.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js)
+  [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`a look-alike tag's start is broken even without its closing >`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a page of %s is wrapped in linear time`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`%s: the joiner breaks every look-alike plain NFKC does`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`the stream-safe joiner breaks every look-alike plain NFKC breaks, marks or not`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
+  [`runs in linear time on %s`](../../packages/vimma-core/test/strings.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded
   or closed; a read checks again after collecting everything, just before it replies.
@@ -1742,9 +1752,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`each asking agent command is one MCP tool; hello and ping are not`](../../packages/vimma-core/test/agent-gate.test.ts)
 - M68. Agents **never** see or open a tab in a temporary container
   ([temporary-containers](../specs/temporary-containers.md) decisions 7 and 17): its container is
-  not the agent workspace's, so M2 keeps it out of every agent command, and `:tmp` is refused in
-  the agent workspace, so no second container sits in the workspace made for agents. No agent
-  command or MCP tool opens one, and none says which tabs are temporary; only `vimma-ctl state`
-  in the full role does (S9).
+  not the agent workspace's, so M2 keeps it out of every agent command, and `:tmp`, `:tmp vsplit`
+  and `:tmp split` are refused in the agent workspace, so no second container sits in the
+  workspace made for agents. No agent command or MCP tool opens one, and none says which tabs are
+  temporary; only `vimma-ctl state` in the full role does (S9).
   [`tmp_is_refused_in_the_agent_workspace`](../../tests/browser/browser_vimma_temporary_containers.js),
+  [`a_refused_tmp_split_makes_no_tab_and_no_container`](../../tests/browser/browser_vimma_temporary_containers.js),
   [`agent_tabs_list_no_temporary_tab`](../../tests/browser/browser_vimma_temporary_containers.js)

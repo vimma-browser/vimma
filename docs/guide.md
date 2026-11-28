@@ -1643,13 +1643,15 @@ are on the same surface as Vimma's side panel, with the theme's text, edge and f
 search box, the open panel's button in the launcher and the lists' scrollbars included), and
 an open sidebar recolours with the rest of the window. So do Firefox's other surfaces: the find
 bar, the menu bar (`F10`) and every menu, the dialogs a page opens (`alert`, `confirm`,
-`prompt`), the print settings, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
+`prompt`), the print settings and the space around the print preview's paper, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
 around its pages, and Firefox's own pages: Settings and its dialogs (the import wizard and its
 list of browsers included), Add-ons,
 Downloads (`about:downloads`), Troubleshooting (`about:support`), `about:config`,
 `about:profiles`, `about:processes` and Tab Overview (`about:firefoxview`), its cards and its
 navigation included. Their accent (the selected category, checkboxes, main
-buttons) is the normal-mode badge's colour. Settings' default-browser card shows its text and
+buttons) is the normal-mode badge's colour, and text you select in them, a dialog's field
+included, is on the theme's selection colour; a button that deletes, such as Clear data's
+Delete, is the theme's error red. Settings' default-browser card shows its text and
 button without Firefox's mascot. With your system's high-contrast setting on, these surfaces keep
 Firefox's own high-contrast colours. Pages that Firefox loads in a web content process, such as
 `about:logins` and Firefox's error pages, keep Firefox's colours.
@@ -5377,6 +5379,13 @@ One plain file holds your settings and keys; every key, the prefix and the leade
   the defaults apply and a notice says `config.toml missing; using the defaults`; an editor that
   saves by replacing the file never triggers it.
 - **Old files:** a `schema = …` line is ignored.
+- **A default's key:** a key you bind under `[keys]` is yours even when a default action also
+  has it, so a key a newer Vimma adds as a default never stops your file from loading. Your
+  binding runs, the default action keeps its other keys, and the status bar warns at your line:
+  `"prefix+n" takes next_tab's default key; next_tab keeps ctrl+tab, ctrl+pagedown and gt`. To
+  give that action a key again, or to keep the keys it has without the warning, list its keys
+  under `[keys]` too (`next_tab = ["ctrl+tab", "ctrl+pagedown"]`). One key bound to two of your
+  own actions is still an error.
 - **Newer files:** a setting this version does not know, such as one a newer Vimma added, is
   skipped and named in the status bar (`unknown key "…"; skipped`), and the rest of the file
   applies. So is a binding to an action this version does not have, in `[keys]` or a
@@ -5927,7 +5936,8 @@ Vimma changes these Firefox defaults for workspaces; each one can be changed bac
   `vimma.startpage.newtab` to false in `about:config` and it comes back with Firefox Home.
   Settings has square corners and the theme's font, as the status bar and the pickers do, and
   so do the dialogs it opens (Change Primary Password, the exceptions lists, Fonts, Connection
-  Settings and the others) and the prompts a page opens. It keeps Firefox Sync, the Vimma support
+  Settings and the others), their controls (Website appearance's choices and the checkboxes
+  included) and the prompts a page opens. It keeps Firefox Sync, the Vimma support
   link and the About section.
 - **Firefox's features keep their place under plain names.** Settings, menus and the address bar
   say Address Bar Suggestions, Start Page, Tab Overview, Labs, Translations and Screenshots where

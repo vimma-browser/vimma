@@ -58,6 +58,23 @@
     /* A disabled main button (a dialog's OK while its fields are empty) is the accent, dimmed by
      * the disabled opacity, where Nova paints it a desaturated violet (tokens-shared.css). */
     --button-background-color-primary-disabled: var(--color-accent-primary) !important;
+    /* A destructive button (Clear data's Delete, .danger-button) is the theme's error red with
+     * text picked for contrast on it, where Firefox paints its own red (tokens-shared.css), so it
+     * stays apart from the accent of a main button. */
+    --button-background-color-destructive: var(--vimma-error) !important;
+    --button-background-color-destructive-hover: color-mix(
+      in srgb,
+      var(--vimma-error) 85%,
+      var(--vimma-error-fg)
+    ) !important;
+    --button-background-color-destructive-active: color-mix(
+      in srgb,
+      var(--vimma-error) 70%,
+      var(--vimma-error-fg)
+    ) !important;
+    --button-text-color-destructive: var(--vimma-error-fg) !important;
+    --button-text-color-destructive-hover: var(--vimma-error-fg) !important;
+    --button-text-color-destructive-active: var(--vimma-error-fg) !important;
 
     /* Other buttons keep Firefox's tint of the text colour; their text is the theme's. Hovered
      * and pressed, Nova tints them violet (tokens-brand.css), which also marks the chosen entry
@@ -104,6 +121,13 @@
     background-color: var(--vimma-bg-dark) !important;
     color: var(--vimma-fg) !important;
     scrollbar-color: var(--vimma-muted) var(--vimma-bg-dark) !important;
+  }
+
+  /* Selected text, a dialog's field included, is a selected row (side-panel.css), where the UA
+   * paints it the system's Highlight and HighlightText. */
+  ::selection {
+    background-color: var(--vimma-selection) !important;
+    color: var(--vimma-fg-bright) !important;
   }
 
   /* The import wizard (Settings, Import browser data) is an HTML <dialog> in the page, painted
