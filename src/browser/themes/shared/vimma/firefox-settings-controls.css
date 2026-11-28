@@ -16,3 +16,12 @@ button#picker-item,
 input[type="checkbox"] {
   font-family: var(--vimma-font, monospace);
 }
+
+/* A moz-select whose options have icons (the applications list's actions) opens a panel-list,
+ * whose own sheet sets `font: menu` on its :host (panel-list.css): an author rule, which an agent
+ * sheet's normal declaration never outranks, so this one is !important. Its items inherit it
+ * (panel-item.css). Only the family, as above; the documents that load this sheet are the only
+ * ones it reaches, so Add-ons' panel-lists and Vimma's own UI keep their fonts. */
+panel-list {
+  font-family: var(--vimma-font, monospace) !important;
+}

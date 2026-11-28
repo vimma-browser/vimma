@@ -328,7 +328,14 @@ sets `hidden` where CSS is not enough; a whole-file replacement under `src/` or 
    sheet, because a document's agent sheets apply inside its shadow trees; its selectors outrank
    `forms.css` by specificity, so a widget's own font rule still wins. The other privileged pages
    keep Firefox's font, as before. Tested by `browser_vimma_firefox_settings_controls_look.js`.
-   Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+   Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: an open
+   drop-down list in those documents takes the font too, such as an application's actions in
+   Settings' Files and applications, a `moz-select` whose options have icons. Its list is a
+   `panel-list`, whose own sheet sets `font: menu` on its `:host`, an author rule that only an
+   `!important` declaration in an agent sheet outranks; the rule sets the font family only and is
+   in `firefox-settings-controls.css`, so Add-ons' `panel-list` menus and Vimma's own windows keep
+   their fonts. Tested by `browser_vimma_firefox_settings_controls_look.js`, Add-ons' menus
+   included. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 9. **Images are replaced, not hidden one by one.** A chrome `override` line per logo or mascot
    points it at Vimma's logo (where the layout needs an image, such as the About Vimma
    navigation button) or an empty SVG (illustrations), because one line covers every page that

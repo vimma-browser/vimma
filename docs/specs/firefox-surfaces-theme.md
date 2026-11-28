@@ -236,7 +236,9 @@ contrast Firefox's own colours stay. Issue
 (Since changed: Settings and the dialogs these sheets reach get one more agent sheet,
 `firefox-settings-controls.css`, a constant file loaded only into those parent-process,
 system-principal documents; it sets the font family of a visual picker's item and of checkboxes,
-nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed:
+it also sets the font family of a drop-down list, `panel-list`, with `!important`, still in
+those documents only. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 
 ## Tests
 
