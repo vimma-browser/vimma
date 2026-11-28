@@ -142,4 +142,15 @@ export const RESTRICTED: Record<string, Restricted> = {
     review:
       "a new caller of the model setup needs a security review (docs/security/12-agents-mcp-built-in-agent.md endpoint rules, B12)",
   },
+  /**
+   * The agent APIs' requests (docs/security/12-agents-mcp.md M69): a privileged request with the
+   * local-address check at connect time, no cookie, no redirect and a byte cap. ApiHost, which
+   * sends only a request buildRequest confined to a service's base, and a description it
+   * located, is its only caller; another module could reach any address with it.
+   */
+  "services/api-net.mjs": {
+    importers: ["services/ApiHost.sys.mjs"],
+    review:
+      "a new caller of the agent APIs' requests needs a security review (docs/security/12-agents-mcp.md M69)",
+  },
 };

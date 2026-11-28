@@ -51,7 +51,8 @@ const MAX_COUNT_DIGITS = 4;
  *   url?: unknown, host?: unknown, keys?: unknown, followed?: unknown, label?: unknown,
  *   kind?: unknown, text?: unknown, fields?: unknown, elements?: unknown, count?: unknown,
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
- *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown }} What
+ *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
+ *   method?: unknown, detail?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -662,11 +663,11 @@ export function stepText(q) {
                                 ? w.service === undefined
                                   ? "listed the APIs"
                                   : `searched the ${clean(w.service)} API`
-                            : q.tool === DOWNLOAD_TOOL
-                              ? `downloads "${cutTitle(w.name)}"`
-                              : q.tool === BOOKMARKLET_TOOL
-                                ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                : `used ${q.tool}`;
+                                : q.tool === DOWNLOAD_TOOL
+                                  ? `downloads "${cutTitle(w.name)}"`
+                                  : q.tool === BOOKMARKLET_TOOL
+                                    ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                    : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }

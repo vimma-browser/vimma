@@ -87,7 +87,11 @@ export function findResult(service, index, { query, operation }) {
         "service's pages",
     );
   }
-  return { service: service.name, operations: wrapUntrusted(lines.join("\n")), count: lines.length };
+  return {
+    service: service.name,
+    operations: wrapUntrusted(lines.join("\n")),
+    count: lines.length,
+  };
 }
 
 /**
@@ -143,7 +147,8 @@ function problemOf(status, retryAfter, service) {
   if (status === 429) {
     return `the service asks to wait${retryAfter ? ` ${retryAfter}${/^\d+$/.test(retryAfter) ? " s" : ""}` : ""} before the next call (429)`;
   }
-  if (status >= 500) return `the service failed (${status}): try again later, or use the service's pages`;
+  if (status >= 500)
+    return `the service failed (${status}): try again later, or use the service's pages`;
   if (status >= 400) return `the service refused the arguments (${status}): its reply says why`;
   return "";
 }

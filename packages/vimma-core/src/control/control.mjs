@@ -589,7 +589,10 @@ const isApiFields = (v) =>
   v.length <= MAX_API_FIELDS &&
   v.every(
     (f) =>
-      typeof f === "string" && f.length > 0 && f.length <= MAX_API_FIELD_CHARS && /^[\x20-\x7e]+$/.test(f),
+      typeof f === "string" &&
+      f.length > 0 &&
+      f.length <= MAX_API_FIELD_CHARS &&
+      /^[\x20-\x7e]+$/.test(f),
   );
 
 /**
@@ -1298,9 +1301,15 @@ function checkApiFindResult(result, errors) {
         errors.push(`${at} must be an object`);
         return;
       }
-      noExtraFields(s, ["name", "host", "auth", "token", "operations", "proposed"], errors, `${at}.`);
+      noExtraFields(
+        s,
+        ["name", "host", "auth", "token", "operations", "proposed"],
+        errors,
+        `${at}.`,
+      );
       checkFields(s, at, { strings: ["name", "host"], flags: ["token", "proposed"] }, errors);
-      if (s.auth !== "none" && s.auth !== "token") errors.push(`${at}.auth must be "none" or "token"`);
+      if (s.auth !== "none" && s.auth !== "token")
+        errors.push(`${at}.auth must be "none" or "token"`);
       if (s.operations !== null && !isCount(s.operations)) {
         errors.push(`${at}.operations must be a non-negative integer or null`);
       }
@@ -1339,12 +1348,14 @@ function checkApiCallResult(result, errors) {
   if (!insideDelimiters(result.body)) {
     errors.push("result.body must be inside the untrusted-content delimiters");
   }
-  if (!isInt(result.status, 100, 599)) errors.push("result.status must be an HTTP status from 100 to 599");
+  if (!isInt(result.status, 100, 599))
+    errors.push("result.status must be an HTTP status from 100 to 599");
   if ("next" in result && !insideDelimiters(result.next)) {
     errors.push("result.next must be inside the untrusted-content delimiters");
   }
   for (const key of ["retryAfter", "problem"]) {
-    if (key in result && typeof result[key] !== "string") errors.push(`result.${key} must be a string`);
+    if (key in result && typeof result[key] !== "string")
+      errors.push(`result.${key} must be a string`);
   }
 }
 

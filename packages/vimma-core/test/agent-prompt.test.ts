@@ -454,7 +454,11 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
       '◇ claude-code wants vimma_api_find: github "list issues"',
     );
     expect(ranNotice(find, Infinity, 0)).toBe("claude-code searched the github API (grant)");
-    const list = { tool: "vimma_api_find", label: { client: "c" }, what: { detail: "the list of APIs" } };
+    const list = {
+      tool: "vimma_api_find",
+      label: { client: "c" },
+      what: { detail: "the list of APIs" },
+    };
     expect(text(questionLine(list, { grantMinutes: 0 }))).toBe(
       "◇ c wants vimma_api_find: the list of APIs",
     );
@@ -1171,7 +1175,9 @@ describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
       outcome: "replied",
       why: "200",
     };
-    expect(logRow(e)).toMatch(/vimma_api_call \u2068github GET https:\/\/api\.github\.com\/user\u2069 · replied 200$/);
+    expect(logRow(e)).toMatch(
+      /vimma_api_call \u2068github GET https:\/\/api\.github\.com\/user\u2069 · replied 200$/,
+    );
     expect(logRow({ ...e, outcome: "stopped", why: "local address" })).toMatch(
       / · stopped \(local address\)$/,
     );

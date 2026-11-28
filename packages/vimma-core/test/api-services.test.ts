@@ -161,7 +161,13 @@ describe("the cached index", () => {
       { media: "xml", contentType: "application/xml", required: false, fields: [], moreFields: 0 },
       { media: "json", contentType: 5, required: false, fields: [], moreFields: 0 },
       { media: "json", contentType: "application/json", required: "no", fields: [], moreFields: 0 },
-      { media: "json", contentType: "application/json", required: false, fields: "a", moreFields: 0 },
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: "a",
+        moreFields: 0,
+      },
       {
         media: "json",
         contentType: "application/json",
@@ -169,7 +175,13 @@ describe("the cached index", () => {
         fields: [{ name: 1, required: true }],
         moreFields: 0,
       },
-      { media: "json", contentType: "application/json", required: false, fields: [], moreFields: -1 },
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [],
+        moreFields: -1,
+      },
     ]) {
       expect(readCacheEntry(entry(body), key), JSON.stringify(body)).toBe(null);
     }

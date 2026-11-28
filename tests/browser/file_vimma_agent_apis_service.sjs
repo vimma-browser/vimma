@@ -36,7 +36,11 @@ const DESCRIPTION = {
         summary: "Add a pet",
         tags: ["pet"],
         requestBody: {
-          content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" } } } } },
+          content: {
+            "application/json": {
+              schema: { type: "object", properties: { name: { type: "string" } } },
+            },
+          },
         },
       },
     },
@@ -47,8 +51,10 @@ const PETS = [
   { id: 2, name: "Tom", status: "sold", owner: { login: "bob", id: 20 } },
   { id: 3, name: "Kit", status: "available", owner: { login: "cid", id: 30 } },
 ];
-/** gzip of 1 MiB of zero bytes: its head, a run of zero bytes, and its tail. */
-const BOMB = ["1f8b08000000000002ffedc13101000000c2a0f54f6d085fa0", 1016, "3e031cea38a700001000"];
+/** gzip of 1 MiB of zero bytes: its head, a run of 1016 zero bytes, and its tail. */
+const BOMB_HEAD = "1f8b08000000000002ffedc13101000000c2a0f54f6d085fa0";
+const BOMB_ZEROS = 1016;
+const BOMB_TAIL = "3e031cea38a700001000";
 
 /** Timers kept alive until they fire: a collected nsITimer never fires. */
 const timers = new Set();
@@ -57,8 +63,7 @@ const timers = new Set();
 const header = (request, name) => (request.hasHeader(name) ? request.getHeader(name) : "");
 
 /** @param {string} hex */
-const bytesOf = (hex) =>
-  hex.replace(/../g, (h) => String.fromCharCode(parseInt(h, 16)));
+const bytesOf = (hex) => hex.replace(/../g, (h) => String.fromCharCode(parseInt(h, 16)));
 
 /**
  * The query's parameters (the sandbox has no URLSearchParams).
@@ -122,8 +127,8 @@ function handleRequest(request, response) {
   if (kind === "bomb") {
     response.setHeader("Content-Type", "application/json", false);
     response.setHeader("Content-Encoding", "gzip", false);
-    const body = bytesOf(BOMB[0]) + "\0".repeat(BOMB[1]) + bytesOf(BOMB[2]);
-    response.bodyOutputStream.write(body, body.length);
+    // httpd.js writes each character of a string as one byte.
+    response.write(bytesOf(BOMB_HEAD) + "\0".repeat(BOMB_ZEROS) + bytesOf(BOMB_TAIL));
     return;
   }
   if (kind === "slow") {
@@ -160,10 +165,6 @@ function handleRequest(request, response) {
     return;
   }
   const status = params.get("status");
-  response.setHeader(
-    "Link",
-    `<https://example.com${request.path}?page=2>; rel="next"`,
-    false,
-  );
+  response.setHeader("Link", `<https://example.com${request.path}?page=2>; rel="next"`, false);
   json(response, status ? PETS.filter((p) => p.status === status) : PETS);
 }

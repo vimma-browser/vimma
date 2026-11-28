@@ -72,9 +72,7 @@ function listen() {
       const input = /** @type {nsIAsyncInputStream} */ (
         transport.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream)
       );
-      const reader = Cc["@mozilla.org/binaryinputstream;1"].createInstance(
-        Ci.nsIBinaryInputStream,
-      );
+      const reader = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
       reader.setInputStream(input);
       const wait = () =>
         input.asyncWait(
@@ -95,7 +93,7 @@ function listen() {
           },
           0,
           0,
-          Services.tm.currentThread,
+          Services.tm.mainThread,
         );
       wait();
     },
@@ -120,6 +118,7 @@ async function direct() {
  * @param {string} url
  */
 function systemRequest(url) {
+  const { NetUtil } = ChromeUtils.importESModule("resource://gre/modules/NetUtil.sys.mjs");
   const channel = NetUtil.newChannel({
     uri: url,
     loadUsingSystemPrincipal: true,
@@ -129,10 +128,13 @@ function systemRequest(url) {
   channel.loadInfo.parentIpAddressSpace = Ci.nsILoadInfo.Public;
   return new Promise((resolve) => {
     channel.asyncOpen({
+      QueryInterface: ChromeUtils.generateQI(["nsIStreamListener", "nsIRequestObserver"]),
       onStartRequest() {},
+      /** @param {nsIRequest} _r @param {nsIInputStream} stream @param {number} _o @param {number} count */
       onDataAvailable(_r, stream, _o, count) {
         NetUtil.readInputStream(stream, count);
       },
+      /** @param {nsIRequest} _r @param {number} status */
       onStopRequest(_r, status) {
         resolve(status);
       },
@@ -157,28 +159,30 @@ add_task(async function a_system_principal_request_with_a_public_parent_space_is
   }
 });
 
-add_task(async function a_name_that_resolves_to_a_local_address_is_refused_before_the_request_is_written() {
-  await direct();
-  const server = listen();
-  try {
-    const r = await ApiNet.send({
-      url: `https://${NAME}:${server.port}/pets?status=available`,
-      method: "GET",
-      maxBytes: 1024 * 1024,
-      timeoutMs: 10_000,
-    });
-    Assert.equal(r.kind, "local", "the request is refused as a local address");
-    // A connection that the check closes may have been accepted; it never carries a byte.
-    await until(
-      () => server.seen.closed === server.seen.accepted,
-      "every connection the listener accepted has ended",
-    );
-    Assert.equal(server.seen.bytes, 0, "nothing was written: not even a TLS hello");
-  } finally {
-    server.stop();
-    await SpecialPowers.popPrefEnv();
-  }
-});
+add_task(
+  async function a_name_that_resolves_to_a_local_address_is_refused_before_the_request_is_written() {
+    await direct();
+    const server = listen();
+    try {
+      const r = await ApiNet.send({
+        url: `https://${NAME}:${server.port}/pets?status=available`,
+        method: "GET",
+        maxBytes: 1024 * 1024,
+        timeoutMs: 10_000,
+      });
+      Assert.equal(r.kind, "local", "the request is refused as a local address");
+      // A connection that the check closes may have been accepted; it never carries a byte.
+      await until(
+        () => server.seen.closed === server.seen.accepted,
+        "every connection the listener accepted has ended",
+      );
+      Assert.equal(server.seen.bytes, 0, "nothing was written: not even a TLS hello");
+    } finally {
+      server.stop();
+      await SpecialPowers.popPrefEnv();
+    }
+  },
+);
 
 add_task(async function no_request_is_sent_while_firefoxs_local_network_check_is_off() {
   await direct();
@@ -259,11 +263,48 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
     Assert.equal(server.seen.bytes, 0, "nothing was written");
     Assert.ok(
       AgentGate.log.some(
-        (/** @type {LogEntry} */ e) => e.outcome === "stopped" && e.why === "local address",
+        (/** @type {GateLogRow} */ e) => e.outcome === "stopped" && e.why === "local address",
       ),
       ":mcp log says why it stopped",
     );
     c.close();
+  } finally {
+    server.stop();
+    await SpecialPowers.popPrefEnv();
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+});
+
+add_task(async function a_description_on_a_name_of_a_local_address_is_not_downloaded() {
+  await direct();
+  const server = listen();
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-local");
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.writeUTF8(
+    PathUtils.join(dir, "apis.toml"),
+    `[api.near]\nspec = "https://${NAME}:${server.port}/openapi.json"\nbase = "https://api.vimma-test.example"\n`,
+  );
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  try {
+    await ConfigHost.reload();
+    const said = await ApiHost.refresh("near");
+    Assert.equal(
+      said.text,
+      "api near: the description's address is at a local address, which Vimma does not download from",
+    );
+    await until(
+      () => server.seen.closed === server.seen.accepted,
+      "every connection the listener accepted has ended",
+    );
+    Assert.equal(server.seen.bytes, 0, "nothing was written");
   } finally {
     server.stop();
     await SpecialPowers.popPrefEnv();

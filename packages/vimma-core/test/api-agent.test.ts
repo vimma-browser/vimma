@@ -85,7 +85,14 @@ describe("vimma_api_find (behaviours 9 and 10)", () => {
         operations: 3,
         proposed: false,
       },
-      { name: "gh", host: "api.github.com", auth: "token", token: false, operations: null, proposed: false },
+      {
+        name: "gh",
+        host: "api.github.com",
+        auth: "token",
+        token: false,
+        operations: null,
+        proposed: false,
+      },
     ]);
     expect(valid("agent-api-find", { services: rows })).toEqual([]);
   });
@@ -160,7 +167,9 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
   });
 
   test("a reply over the cap is cut and its header says so", () => {
-    const long = bytes(JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ id: i, name: "x".repeat(20) }))));
+    const long = bytes(
+      JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ id: i, name: "x".repeat(20) }))),
+    );
     const r = callResult(request, reply({ bytes: long }), { maxChars: 1000 });
     expect(r.header).toContain("cut at 1,000.");
     expect(r.header).toContain("Shape: array of 200");
@@ -187,7 +196,10 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
   test("a 4xx reply's body comes back as untrusted content, with what to do next", () => {
     const bad = callResult(
       request,
-      reply({ status: 400, bytes: bytes('{"message":"status must be one of available, pending, sold"}') }),
+      reply({
+        status: 400,
+        bytes: bytes('{"message":"status must be one of available, pending, sold"}'),
+      }),
       {},
     );
     expect(bad.status).toBe(400);
@@ -197,7 +209,7 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     expect(busy.problem).toBe("the service asks to wait 30 s before the next call (429)");
     const unauth = callResult(request, reply({ status: 401 }), {});
     expect(unauth.problem).toBe(
-      "the service wants a token (401), and apis.toml gives pets none (auth = \"none\"): tell the " +
+      'the service wants a token (401), and apis.toml gives pets none (auth = "none"): tell the ' +
         "user, or use the service's pages",
     );
     expect(callResult(request, reply({ status: 503 }), {}).problem).toBe(
@@ -216,7 +228,9 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     expect(r.header).toBe(
       "GET https://petstore3.swagger.io/api/v3/pet/findByStatus?status=sold → 302, a redirect, not followed",
     );
-    expect(r.body).toBe(`${UNTRUSTED_OPEN}\nLocation: https://elsewhere.example/x\n${UNTRUSTED_CLOSE}`);
+    expect(r.body).toBe(
+      `${UNTRUSTED_OPEN}\nLocation: https://elsewhere.example/x\n${UNTRUSTED_CLOSE}`,
+    );
     expect(r.problem).toBe(
       "the service answered with a redirect, which Vimma does not follow; its target is in the body",
     );
@@ -248,7 +262,9 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
       "Firefox's local network check is off or has an exception (network.lna.enabled), so Vimma " +
         "sends no API request",
     );
-    expect(error({ kind: "error" })).toBe("the request to petstore3.swagger.io failed (network error)");
+    expect(error({ kind: "error" })).toBe(
+      "the request to petstore3.swagger.io failed (network error)",
+    );
     expect(error(reply({ contentType: "image/png", bytes: bytes("PNG") }))).toBe(
       "The reply is image/png, 3 characters: Vimma returns JSON and text replies only.",
     );

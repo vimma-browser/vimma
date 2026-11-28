@@ -208,7 +208,13 @@ async function download(location, etag, maxBytes, ms) {
   const headers = { Accept: "application/json" };
   if (etag) headers["If-None-Match"] = etag;
   /** @type {NetResult} */
-  const r = await ApiNet.send({ url: location.url, method: "GET", headers, maxBytes, timeoutMs: ms });
+  const r = await ApiNet.send({
+    url: location.url,
+    method: "GET",
+    headers,
+    maxBytes,
+    timeoutMs: ms,
+  });
   if (r.kind === "reply") {
     if (r.status === 304 && etag) return { notModified: true };
     if (r.status !== 200) return { error: `the description's server answered ${r.status}` };
@@ -216,11 +222,15 @@ async function download(location, etag, maxBytes, ms) {
     return { bytes: r.bytes.slice().buffer, etag: r.etag || null };
   }
   if (r.kind === "redirect") {
-    return { error: "the description's address answers with a redirect, which Vimma does not follow" };
+    return {
+      error: "the description's address answers with a redirect, which Vimma does not follow",
+    };
   }
   if (r.kind === "too-large") return tooLarge(maxBytes);
   if (r.kind === "local") {
-    return { error: "the description's address is at a local address, which Vimma does not download from" };
+    return {
+      error: "the description's address is at a local address, which Vimma does not download from",
+    };
   }
   if (r.kind === "unchecked") {
     return {

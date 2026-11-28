@@ -651,7 +651,9 @@ describe("restrictedErrors", () => {
       "actors/hover.mjs",
       "ui/agent-chat-key.mjs",
       "ui/agent-chat-models.mjs",
+      "services/api-net.mjs",
     ]);
+    expect(RESTRICTED["services/api-net.mjs"]?.importers).toEqual(["services/ApiHost.sys.mjs"]);
     expect(RESTRICTED["host/AgentGate.sys.mjs"]?.importers).toEqual([
       "agent/AgentChat.sys.mjs",
       "ctl/AgentDownloads.sys.mjs",

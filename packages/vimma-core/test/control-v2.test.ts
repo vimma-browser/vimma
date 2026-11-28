@@ -386,7 +386,8 @@ describe("agent commands: args", () => {
     expect(call({ ...base, args: [1] })).toEqual(["args must be an object of parameters"]);
     expect(call({ ...base, args: "petId=1" })).toEqual(["args must be an object of parameters"]);
     expect(call({ ...base, body: [1] })).toEqual(["body must be an object"]);
-    const fields = "fields must be a list of at most 50 dotted paths of 1 to 200 printable characters";
+    const fields =
+      "fields must be a list of at most 50 dotted paths of 1 to 200 printable characters";
     for (const f of ["id", [1], [""], Array(51).fill("a"), ["a\u0001"]]) {
       expect(call({ ...base, fields: f }), JSON.stringify(f)).toEqual([fields]);
     }
@@ -691,7 +692,10 @@ describe("agent commands: results and errors", () => {
     };
     expect(errorsOf(ok(result), cmd)).toEqual([]);
     expect(
-      errorsOf(ok({ ...result, next: wrap("https://a.example/v1/pets?page=2"), retryAfter: "30" }), cmd),
+      errorsOf(
+        ok({ ...result, next: wrap("https://a.example/v1/pets?page=2"), retryAfter: "30" }),
+        cmd,
+      ),
     ).toEqual([]);
     expect(errorsOf(ok({ ...result, status: 429, problem: "wait 30 s" }), cmd)).toEqual([]);
     expect(errorsOf(ok({ ...result, body: '[{"id":1}]' }), cmd)).toEqual([

@@ -505,15 +505,54 @@ async function question() {
 }
 
 /**
- * `command` with `args`, its question answered `answer`; the response.
- * @param {Client} c @param {string} command @param {Record<string, unknown>} args
- * @param {GateAnswer} [answer]
+ * What `agent-api-find` answers, any of its three kinds, as a test reads it.
+ * @typedef {{ services: { name: string, host: string, auth: string, token: boolean,
+ *   operations: number | null, proposed: boolean }[], operations: string, count: number,
+ *   signature: string }} FindResult
+ * @typedef {{ header: string, body: string, status: number, next?: string,
+ *   retryAfter?: string, problem?: string }} CallResult
  */
-async function asked(c, command, args, answer = { kind: "once" }) {
+
+/**
+ * `command` with `args`, its question answered `answer`; the response.
+ * @template {"agent-api-find" | "agent-api-call"} C
+ * @param {Client} c @param {C} command @param {Record<string, unknown>} args
+ * @param {GateAnswer} answer
+ * @returns {Promise<{ q: AskedQuestion, r: ControlReply<C> }>}
+ */
+async function asked(c, command, args, answer) {
   const id = c.request(command, args);
   const q = await question();
   AgentGate.answer(q.id, answer);
   return { q, r: await c.response(id) };
+}
+
+/**
+ * `agent-api-find`, asked and answered; its result in `result` when it ran.
+ * @param {Client} c @param {Record<string, unknown>} args
+ * @param {GateAnswer} [answer]
+ * @returns {Promise<{ q: AskedQuestion, r: ControlReply<"agent-api-find">, result: FindResult }>}
+ */
+async function findAsked(c, args, answer = { kind: "once" }) {
+  const got = await asked(c, "agent-api-find", args, answer);
+  return {
+    ...got,
+    result: /** @type {FindResult} */ (/** @type {unknown} */ (got.r.result ?? {})),
+  };
+}
+
+/**
+ * `agent-api-call`, asked and answered; its result in `result` when it ran.
+ * @param {Client} c @param {Record<string, unknown>} args
+ * @param {GateAnswer} [answer]
+ * @returns {Promise<{ q: AskedQuestion, r: ControlReply<"agent-api-call">, result: CallResult }>}
+ */
+async function callAsked(c, args, answer = { kind: "once" }) {
+  const got = await asked(c, "agent-api-call", args, answer);
+  return {
+    ...got,
+    result: /** @type {CallResult} */ (/** @type {unknown} */ (got.r.result ?? {})),
+  };
 }
 
 /** @param {unknown} s */
@@ -524,9 +563,8 @@ const delimited = (s) =>
   s.split(UNTRUSTED_OPEN).length === 2 &&
   s.split(UNTRUSTED_CLOSE).length === 2;
 
-/** @param {{ q?: AskedQuestion, r: any }} got @param {string} command */
-const validResult = ({ r }, command) =>
-  validateMessage(r, { kind: "response", command }).errors;
+/** @param {{ r: object }} got @param {string} command */
+const validResult = ({ r }, command) => validateMessage(r, { kind: "response", command }).errors;
 
 async function resetService() {
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });
@@ -552,11 +590,11 @@ add_task(async function the_feature_off_has_no_agent_command() {
 add_task(async function find_lists_services_and_operations() {
   await withApis({ apis: SERVICE_ENTRY }, async () => {
     const c = await agentClient();
-    const list = await asked(c, "agent-api-find", {});
+    const list = await findAsked(c, {});
     Assert.equal(list.q.tool, "vimma_api_find");
     Assert.equal(list.q.what.detail, "the list of APIs");
     Assert.deepEqual(validResult(list, "agent-api-find"), []);
-    Assert.deepEqual(list.r.result.services, [
+    Assert.deepEqual(list.result.services, [
       {
         name: "fixture",
         host: "example.com",
@@ -566,20 +604,23 @@ add_task(async function find_lists_services_and_operations() {
         proposed: false,
       },
     ]);
-    const found = await asked(c, "agent-api-find", { service: "fixture", query: "list pets" });
+    const found = await findAsked(c, { service: "fixture", query: "list pets" });
     Assert.equal(found.q.what.detail, 'fixture "list pets"', "the question names the words");
     Assert.deepEqual(validResult(found, "agent-api-find"), []);
-    Assert.ok(delimited(found.r.result.operations), "the lines are untrusted content");
-    Assert.stringContains(found.r.result.operations, "listPets  GET /file_vimma_agent_apis_service.sjs");
-    const sig = await asked(c, "agent-api-find", { service: "fixture", operation: "listPets" });
-    Assert.ok(delimited(sig.r.result.signature), "the signature is untrusted content");
-    Assert.stringContains(sig.r.result.signature, "case");
-    const again = await asked(c, "agent-api-find", {});
-    Assert.equal(again.r.result.services[0].operations, 2, "the count once indexed");
+    Assert.ok(delimited(found.result.operations), "the lines are untrusted content");
+    Assert.stringContains(
+      found.result.operations,
+      "listPets  GET /file_vimma_agent_apis_service.sjs",
+    );
+    const sig = await findAsked(c, { service: "fixture", operation: "listPets" });
+    Assert.ok(delimited(sig.result.signature), "the signature is untrusted content");
+    Assert.stringContains(sig.result.signature, "case");
+    const again = await findAsked(c, {});
+    Assert.equal(again.result.services[0].operations, 2, "the count once indexed");
     const none = c.request("agent-api-find", { service: "nope", query: "x" });
     const refused = await c.response(none);
     Assert.equal(refused.error?.code, "failed");
-    Assert.stringContains(refused.error?.message, "no service nope in apis.toml");
+    Assert.stringContains(refused.error?.message ?? "", "no service nope in apis.toml");
     Assert.equal(AgentGate.waiting.length, 0, "an unknown service is refused before asking");
     Assert.equal(await calls(), 0, "a find sends no operation request");
     c.close();
@@ -590,7 +631,7 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
   await withApis({ apis: SERVICE_ENTRY }, async () => {
     await resetService();
     const c = await agentClient();
-    const got = await asked(c, "agent-api-call", { service: "fixture", operation: "listPets" });
+    const got = await callAsked(c, { service: "fixture", operation: "listPets" });
     const url = `${SERVICE_BASE}/file_vimma_agent_apis_service.sjs`;
     Assert.equal(got.q.tool, "vimma_api_call");
     Assert.deepEqual(
@@ -599,57 +640,63 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
       "the question names the service, the method and the whole address",
     );
     Assert.deepEqual(validResult(got, "agent-api-call"), []);
-    Assert.equal(got.r.result.status, 200);
-    Assert.ok(got.r.result.header.startsWith(`GET ${url} → 200 application/json`));
-    Assert.ok(delimited(got.r.result.body), "the reply is untrusted content");
-    Assert.equal(JSON.parse(got.r.result.body.split("\n")[1]).length, 3);
-    Assert.ok(delimited(got.r.result.next), "the next page's address too");
+    Assert.equal(got.result.status, 200);
+    Assert.ok(got.result.header.startsWith(`GET ${url} → 200 application/json`));
+    Assert.ok(delimited(got.result.body), "the reply is untrusted content");
+    Assert.equal(JSON.parse(got.result.body.split("\n")[1]).length, 3);
+    Assert.ok(delimited(got.result.next), "the next page's address too");
 
-    const forged = await asked(c, "agent-api-call", {
+    const forged = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "forged" },
     });
-    Assert.ok(delimited(forged.r.result.body), "a reply cannot close the delimiters");
+    Assert.ok(delimited(forged.result.body), "a reply cannot close the delimiters");
 
-    const capped = await asked(c, "agent-api-call", {
+    const capped = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "big" },
       max_chars: 1000,
     });
-    Assert.stringContains(capped.r.result.header, "cut at 1,000.");
-    Assert.stringContains(capped.r.result.header, "Shape: object with keys pad");
+    Assert.stringContains(capped.result.header, "cut at 1,000.");
+    Assert.stringContains(capped.result.header, "Shape: object with keys pad");
 
-    const bad = await asked(c, "agent-api-call", {
+    const bad = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "status", code: 400 },
     });
-    Assert.equal(bad.r.result.status, 400, "a 4xx comes back as a result");
-    Assert.stringContains(bad.r.result.body, "status must be available or sold");
-    Assert.equal(bad.r.result.problem, "the service refused the arguments (400): its reply says why");
-    const busy = await asked(c, "agent-api-call", {
+    Assert.equal(bad.result.status, 400, "a 4xx comes back as a result");
+    Assert.stringContains(bad.result.body, "status must be available or sold");
+    Assert.equal(bad.result.problem, "the service refused the arguments (400): its reply says why");
+    const busy = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "status", code: 429 },
     });
-    Assert.equal(busy.r.result.problem, "the service asks to wait 30 s before the next call (429)");
+    Assert.equal(busy.result.problem, "the service asks to wait 30 s before the next call (429)");
 
-    const png = await asked(c, "agent-api-call", {
+    const png = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "png" },
     });
     Assert.equal(png.r.error?.code, "failed");
-    Assert.stringContains(png.r.error?.message, "JSON and text replies only");
+    Assert.stringContains(png.r.error?.message ?? "", "JSON and text replies only");
 
-    const rows = AgentGate.log.filter((/** @type {LogEntry} */ e) => e.tool === "vimma_api_call");
+    const rows = AgentGate.log.filter((/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call");
     Assert.ok(
-      rows.some((/** @type {LogEntry} */ e) => e.outcome === "replied" && e.why === "200" && e.detail === `fixture GET ${url}`),
+      rows.some(
+        (/** @type {GateLogRow} */ e) =>
+          e.outcome === "replied" && e.why === "200" && e.detail === `fixture GET ${url}`,
+      ),
       ":mcp log has the call's method, address and status",
     );
-    Assert.ok(rows.some((/** @type {LogEntry} */ e) => e.outcome === "yes"), "and its answer");
+    Assert.ok(
+      rows.some((/** @type {GateLogRow} */ e) => e.outcome === "yes"),
+      "and its answer",
+    );
     c.close();
   });
 });
@@ -657,17 +704,17 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
 add_task(async function fields_cut_the_reply() {
   await withApis({ apis: SERVICE_ENTRY }, async () => {
     const c = await agentClient();
-    const got = await asked(c, "agent-api-call", {
+    const got = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { status: "available" },
       fields: ["name", "owner.login"],
     });
-    Assert.deepEqual(JSON.parse(got.r.result.body.split("\n")[1]), [
+    Assert.deepEqual(JSON.parse(got.result.body.split("\n")[1]), [
       { name: "Rex", owner: { login: "ann" } },
       { name: "Kit", owner: { login: "cid" } },
     ]);
-    Assert.stringContains(got.r.result.header, "after fields");
+    Assert.stringContains(got.result.header, "after fields");
     c.close();
   });
 });
@@ -702,22 +749,30 @@ add_task(async function the_request_carries_the_agent_container_and_no_cookie() 
     };
     Services.obs.addObserver(observer, "http-on-modify-request");
     try {
-      const got = await asked(c, "agent-api-call", {
+      const got = await callAsked(c, {
         service: "fixture",
         operation: "listPets",
         args: { case: "headers" },
       });
-      const echoed = JSON.parse(got.r.result.body.split("\n")[1]);
+      const echoed = JSON.parse(got.result.body.split("\n")[1]);
       Assert.equal(echoed.cookie, "", "no cookie");
       Assert.equal(echoed.authorization, "", "no Authorization header");
       Assert.equal(echoed.origin, "", "no Origin");
       Assert.equal(echoed.referer, "", "no Referer");
       Assert.equal(seen.length, 1, "one request");
       const ch = seen[0];
-      Assert.equal(ch.loadInfo.originAttributes.userContextId, userContextId, "in the agent container");
+      Assert.equal(
+        ch.loadInfo.originAttributes.userContextId,
+        userContextId,
+        "in the agent container",
+      );
       Assert.ok(ch.loadFlags & Ci.nsIRequest.LOAD_ANONYMOUS, "anonymous");
       Assert.ok(ch.loadFlags & Ci.nsIRequest.INHIBIT_CACHING, "kept out of the cache");
-      Assert.equal(ch.loadInfo.parentIpAddressSpace, Ci.nsILoadInfo.Public, "checked as from a public page");
+      Assert.equal(
+        ch.loadInfo.parentIpAddressSpace,
+        Ci.nsILoadInfo.Public,
+        "checked as from a public page",
+      );
       Assert.equal(
         ch.loadInfo.triggeringPrincipal.originNoSuffix,
         REQUEST_ORIGIN,
@@ -734,15 +789,15 @@ add_task(async function the_request_carries_the_agent_container_and_no_cookie() 
 add_task(async function a_call_redirect_is_not_followed() {
   await withApis({ apis: SERVICE_ENTRY }, async () => {
     const c = await agentClient();
-    const got = await asked(c, "agent-api-call", {
+    const got = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "redirect" },
     });
     Assert.deepEqual(validResult(got, "agent-api-call"), []);
-    Assert.equal(got.r.result.status, 302);
-    Assert.stringContains(got.r.result.header, "a redirect, not followed");
-    Assert.stringContains(got.r.result.body, "Location: https://example.org/elsewhere");
+    Assert.equal(got.result.status, 302);
+    Assert.stringContains(got.result.header, "a redirect, not followed");
+    Assert.stringContains(got.result.body, "Location: https://example.org/elsewhere");
     c.close();
   });
 });
@@ -752,37 +807,47 @@ add_task(async function a_reply_over_the_byte_limit_is_stopped() {
     const c = await agentClient();
     ApiHost.limits.replyBytes = 64 * 1024;
     for (const kind of ["big", "bomb"]) {
-      const got = await asked(c, "agent-api-call", {
+      const got = await callAsked(c, {
         service: "fixture",
         operation: "listPets",
         args: { case: kind },
       });
       Assert.equal(got.r.error?.code, "failed", `${kind}: a tool error`);
-      Assert.stringContains(got.r.error?.message, "the reply is over", `${kind}: over the limit`);
+      Assert.stringContains(
+        got.r.error?.message ?? "",
+        "the reply is over",
+        `${kind}: over the limit`,
+      );
     }
     // The bomb is 1 KiB on the wire: only counting the unpacked body stops it.
     ApiHost.limits.callTimeoutMs = 300;
     const started = Date.now();
-    const slow = await asked(c, "agent-api-call", {
+    const slow = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
       args: { case: "slow" },
     });
-    Assert.stringContains(slow.r.error?.message, "did not answer within");
+    Assert.stringContains(slow.r.error?.message ?? "", "did not answer within");
     Assert.less(Date.now() - started, 2500, "stopped at the limit");
-    const rows = AgentGate.log.filter((/** @type {LogEntry} */ e) => e.outcome === "stopped");
-    Assert.ok(rows.some((/** @type {LogEntry} */ e) => e.why === "over 5 MiB"), "logged as stopped");
-    Assert.ok(rows.some((/** @type {LogEntry} */ e) => e.why === "timeout"));
+    const rows = AgentGate.log.filter((/** @type {GateLogRow} */ e) => e.outcome === "stopped");
+    Assert.ok(
+      rows.some((/** @type {GateLogRow} */ e) => e.why === "over 5 MiB"),
+      "logged as stopped",
+    );
+    Assert.ok(rows.some((/** @type {GateLogRow} */ e) => e.why === "timeout"));
     c.close();
   });
 });
 
 add_task(async function a_compressed_description_is_counted_unpacked() {
-  await withApis({ apis: `[api.bomb]\nspec = "${SERVICE}?case=bomb"\nbase = "${SERVICE_BASE}"\n` }, async () => {
-    ApiHost.limits.maxBytes = 256 * 1024;
-    const said = (await ApiHost.refresh("bomb")).text;
-    Assert.stringContains(said, "larger than 256 KiB", "1 KiB on the wire, 1 MiB unpacked");
-  });
+  await withApis(
+    { apis: `[api.bomb]\nspec = "${SERVICE}?case=bomb"\nbase = "${SERVICE_BASE}"\n` },
+    async () => {
+      ApiHost.limits.maxBytes = 256 * 1024;
+      const said = (await ApiHost.refresh("bomb")).text;
+      Assert.stringContains(said, "larger than 256 KiB", "1 KiB on the wire, 1 MiB unpacked");
+    },
+  );
 });
 
 add_task(async function bad_arguments_writes_and_token_services_are_refused_before_asking() {
@@ -792,9 +857,21 @@ add_task(async function bad_arguments_writes_and_token_services_are_refused_befo
     const c = await agentClient();
     for (const [args, code, words] of /** @type {[Record<string, unknown>, string, string][]} */ ([
       [{ service: "fixture", operation: "nope" }, "invalid-args", 'has no operation "nope"'],
-      [{ service: "fixture", operation: "listPets", args: { colour: "red" } }, "invalid-args", "not a parameter"],
-      [{ service: "fixture", operation: "listPets", body: { a: 1 } }, "invalid-args", "takes no body"],
-      [{ service: "fixture", operation: "addPet", body: { name: "Rex" } }, "failed", "does not send API writes yet"],
+      [
+        { service: "fixture", operation: "listPets", args: { colour: "red" } },
+        "invalid-args",
+        "not a parameter",
+      ],
+      [
+        { service: "fixture", operation: "listPets", body: { a: 1 } },
+        "invalid-args",
+        "takes no body",
+      ],
+      [
+        { service: "fixture", operation: "addPet", body: { name: "Rex" } },
+        "failed",
+        "does not send API writes yet",
+      ],
       [{ service: "tok", operation: "listPets" }, "failed", 'needs a token (auth = "token")'],
       [{ service: "fixture", operation: "listPets", fields: ["a..b"] }, "invalid-args", "dots"],
     ])) {
@@ -812,14 +889,22 @@ add_task(async function a_grant_covers_reads_and_the_rate_holds() {
   await withApis({ apis: SERVICE_ENTRY, config: "[mcp]\napi_per_minute = 2\n" }, async () => {
     await resetService();
     const c = await agentClient();
-    await asked(c, "agent-api-call", { service: "fixture", operation: "listPets" }, { kind: "grant", minutes: null });
+    await asked(
+      c,
+      "agent-api-call",
+      { service: "fixture", operation: "listPets" },
+      { kind: "grant", minutes: null },
+    );
     const second = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
     Assert.equal(second.result?.status, 200, "the grant covers the next read, unasked");
-    await until(() => noticeText().includes("called the fixture API at example.com"), "a notice names it");
+    await until(
+      () => noticeText().includes("called the fixture API at example.com"),
+      "a notice names it",
+    );
     const third = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
     Assert.equal(third.error?.code, "denied");
     Assert.equal(third.error?.reason, "busy");
-    Assert.stringContains(third.error?.message, "[mcp] api_per_minute");
+    Assert.stringContains(third.error?.message ?? "", "[mcp] api_per_minute");
     Assert.equal(await calls(), 2, "the third was not sent");
     // Finds have their own 30 a minute.
     for (let i = 0; i < 30; i++) {
@@ -842,7 +927,7 @@ add_task(async function a_changed_entry_after_the_question_sends_nothing() {
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.error?.reason, "changed");
-    Assert.stringContains(r.error?.message, "changed after the user was asked");
+    Assert.stringContains(r.error?.message ?? "", "changed after the user was asked");
     Assert.equal(await calls(), 0, "nothing was sent");
     c.close();
   });

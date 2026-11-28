@@ -448,9 +448,9 @@ const noApi = (name) =>
  */
 function sameService(now, asked) {
   if (!now) return false;
-  const { line: _a, ...a } = now;
-  const { line: _b, ...b } = asked;
-  return JSON.stringify(a) === JSON.stringify(b);
+  const withoutLine = (/** @type {string} */ key, /** @type {unknown} */ value) =>
+    key === "line" ? undefined : value;
+  return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
 }
 
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */

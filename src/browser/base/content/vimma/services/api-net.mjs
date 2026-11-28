@@ -107,7 +107,8 @@ function requestPrincipal(userContextId) {
   );
   for (const type of LNA_PERMISSIONS) {
     if (
-      Services.perms.testExactPermissionFromPrincipal(principal, type) !== Services.perms.DENY_ACTION
+      Services.perms.testExactPermissionFromPrincipal(principal, type) !==
+      Services.perms.DENY_ACTION
     ) {
       Services.perms.addFromPrincipal(
         principal,
@@ -161,7 +162,16 @@ export const ApiNet = {
    * @param {NetRequest} request
    * @returns {Promise<NetResult>}
    */
-  send({ url, method, headers = {}, body = null, contentType = null, maxBytes, timeoutMs, userContextId = 0 }) {
+  send({
+    url,
+    method,
+    headers = {},
+    body = null,
+    contentType = null,
+    maxBytes,
+    timeoutMs,
+    userContextId = 0,
+  }) {
     const pref = uncheckedBy();
     if (pref) return Promise.resolve({ kind: "unchecked", pref });
     const principal = requestPrincipal(userContextId);

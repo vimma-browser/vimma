@@ -14,11 +14,7 @@
         "state": "open",
         "per_page": 30
       },
-      "fields": [
-        "number",
-        "title",
-        "user.login"
-      ],
+      "fields": ["number", "title", "user.login"],
       "max_chars": 20000
     }
   }

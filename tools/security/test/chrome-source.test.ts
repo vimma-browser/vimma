@@ -396,12 +396,16 @@ describe("chrome code", () => {
     // (docs/specs/agent-apis.md decision 4), never an allow, each through this one call.
     const AGENT_PAGES = "src/browser/base/content/vimma/ctl/AgentPages.sys.mjs";
     const API_NET = "src/browser/base/content/vimma/services/api-net.mjs";
-    expect(writes.filter((h) => !h.startsWith(`${OPS}:`)).map((h) => h.replace(/:\d+:/, ":"))).toEqual([
+    expect(
+      writes.filter((h) => !h.startsWith(`${OPS}:`)).map((h) => h.replace(/:\d+:/, ":")),
+    ).toEqual([
       `${AGENT_PAGES}: services.perms.addFromPrincipalForBrowser(`,
       `${API_NET}: Services.perms.addFromPrincipal(`,
     ]);
     const apiNet = readFileSync(join(ROOT, API_NET), "utf8");
-    expect(apiNet.match(/perms\.addFromPrincipal\(\s*principal,\s*type,\s*[\w.]+,\s*[\w.]+,?\s*\)/g)).toEqual([
+    expect(
+      apiNet.match(/perms\.addFromPrincipal\(\s*principal,\s*type,\s*[\w.]+,\s*[\w.]+,?\s*\)/g),
+    ).toEqual([
       "perms.addFromPrincipal(\n        principal,\n        type,\n        Services.perms.DENY_ACTION,\n        Services.perms.EXPIRE_SESSION,\n      )",
     ]);
     expect(apiNet).toContain('const LNA_PERMISSIONS = ["loopback-network", "local-network"];');
