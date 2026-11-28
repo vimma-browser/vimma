@@ -450,6 +450,30 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     expect(agentAlertText(call)).toBe(
       "claude-code asks to use Vimma's agent workspace (call a service's API)",
     );
+    // Behaviour 16: a read with the user's token says so, as the spec's example line does.
+    const withToken = {
+      ...call,
+      what: {
+        ...call.what,
+        url: "https://api.github.com/user/repos",
+        token: true,
+        detail: "github GET https://api.github.com/user/repos",
+      },
+    };
+    expect(text(questionLine(withToken, { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants to read github with your token: GET api.github.com/user/repos",
+    );
+    expect(questionLine(withToken, { grantMinutes: 0 }).hint).toBe(
+      "y once · a until it quits · n deny · x mute",
+    );
+    // `a` there under a grant covers the service until that grant ends; without one it makes it.
+    expect(grantNotice(withToken, null)).toBe(
+      "claude-code may read github with your token until its grant ends (ctrl+b shift+a ends it)",
+    );
+    expect(grantNotice(withToken, { minutes: Infinity, capped: false })).toBe(
+      "claude-code may use the agent workspace until it quits and read github with your token; " +
+        "paying and sending text or personal details still ask (ctrl+b shift+a ends it)",
+    );
     const find = {
       tool: "vimma_api_find",
       label: { client: "claude-code" },

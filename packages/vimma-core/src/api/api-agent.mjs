@@ -14,7 +14,7 @@
  * delimiters (M7); what stays outside them is Vimma's own words, apis.toml's values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { ApiReplyError, MAX_REPLY_BYTES, replyCap, shapeReply } from "./api-reply.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
@@ -45,14 +45,14 @@ const hostOf = (base) => new URL(base).host;
  * of its base, whether it has a token (never the token) and its operations once indexed.
  * @param {Pick<ApiService, "name" | "base" | "auth" | "proposed">} service
  * @param {number | null} operations  after `only`; null before the description was indexed
+ * @param {boolean} [token]  whether a token is stored for the origin of its base
  */
-export function serviceRow(service, operations) {
+export function serviceRow(service, operations, token = false) {
   return {
     name: service.name,
     host: hostOf(service.base),
     auth: service.auth,
-    // Tokens come with Delivery 5: until then no service has one.
-    token: false,
+    token,
     operations,
     proposed: service.proposed,
   };
@@ -105,16 +105,18 @@ export function findWhat({ service, query, operation }) {
 }
 
 /**
- * What a call's question, notice and `:mcp log` row show (behaviours 15 and 19): the service,
- * the method and the whole address, as sent.
+ * What a call's question, notice and `:mcp log` row show (behaviours 15, 16 and 19): the
+ * service, the method and the whole address, as sent, and whether the user's token goes with it.
  * @param {Readonly<ApiRequest>} request
+ * @param {{ token?: boolean }} [options]  token: the service's token is attached
  */
-export function callWhat(request) {
+export function callWhat(request, { token = false } = {}) {
   const head = {
     service: request.service,
     method: request.method,
     url: request.url,
     host: new URL(request.url).host,
+    ...(token ? { token: true } : {}),
   };
   if (request.body === null)
     return { ...head, detail: `${request.service} ${request.method} ${request.url}` };
@@ -178,8 +180,12 @@ function nextOf(link) {
 /**
  * What to do next after a status that is not a success (behaviour 14), or "".
  * @param {number} status @param {string} retryAfter @param {string} service
+ * @param {boolean} token  the request carried the service's token
  */
-function problemOf(status, retryAfter, service) {
+function problemOf(status, retryAfter, service, token) {
+  if (status === 401 && token) {
+    return `the token was refused (401): tell the user to run :api token ${service}`;
+  }
   if (status === 401) {
     return (
       `the service wants a token (401), and apis.toml gives ${service} none (auth = "none"): ` +
@@ -205,13 +211,14 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  * @param {{ kind: string, status?: number, location?: string, contentType?: string,
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
  *   pref?: string }} net
- * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number }} shape  `maxChars`: the
- *   agent's `max_chars`; `serviceMax`: the service's
+ * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
+ *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `token`: the token the
+ *   request carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
  *   problem?: string }}
  * @throws {ApiAgentError}
  */
-export function callResult(request, net, { fields, maxChars, serviceMax }) {
+export function callResult(request, net, { fields, maxChars, serviceMax, token }) {
   const host = new URL(request.url).host;
   if (net.kind === "timeout") {
     throw new ApiAgentError(`${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`);
@@ -234,8 +241,14 @@ export function callResult(request, net, { fields, maxChars, serviceMax }) {
   }
   if (net.kind === "redirect") {
     return {
-      header: `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
-      body: wrapUntrusted(`Location: ${(net.location ?? "").slice(0, MAX_NEXT_CHARS)}`),
+      header: scrubToken(
+        `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+        token,
+      ),
+      body: wrapUntrusted(
+        // Scrubbed whole, then cut, so that no cut leaves part of the token behind.
+        `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,
+      ),
       status: net.status ?? 0,
       problem:
         "the service answered with a redirect, which Vimma does not follow; its target is in the body",
@@ -256,14 +269,15 @@ export function callResult(request, net, { fields, maxChars, serviceMax }) {
       text,
       fields,
       maxChars: replyCap(serviceMax, maxChars),
+      token,
     });
   } catch (e) {
     if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
     throw e;
   }
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
-  const next = nextOf(net.link ?? "");
-  const problem = problemOf(net.status, retryAfter ?? "", request.service);
+  const next = nextOf(scrubToken(net.link ?? "", token));
+  const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
   return {
     ...shaped,
     status: net.status,

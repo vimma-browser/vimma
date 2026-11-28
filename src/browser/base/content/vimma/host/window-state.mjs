@@ -29,6 +29,7 @@ import {
   WorkspacePicker,
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
+import { ApiTokenField } from "../ui/api-token-field.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
@@ -160,6 +161,7 @@ export function newWindowState(host, win, keymap, env) {
       state.mcpLog.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
+      state.apiToken.close({ restoreFocus: false });
       // The outline belongs to its tab's document; the new tab's PDF shows its own.
       if (state.outline.isOpen && state.outline.browser !== win.gBrowser?.selectedBrowser) {
         state.outline.close();
@@ -421,6 +423,7 @@ export function newWindowState(host, win, keymap, env) {
       },
       changed: () => host._emit(state),
     }),
+    apiToken: new ApiTokenField(win, { changed: () => host._emit(state) }),
     find: new Find(win, () => host._emit(state)),
     // The PDF viewer's page and match count (docs/specs/pdf-mode.md decision 13).
     stopPdf: PdfOps.subscribe((browser) => {

@@ -280,15 +280,17 @@ export const AgentGate = {
    * @param {GateWhat} asked  what it touches, for the question: plain data, shown as text. The gate
    *   keeps a frozen copy taken now (M62): the question, the answer's checks and the log use it,
    *   whatever the caller does to its object afterwards
-   * @param {{ always?: boolean, covered?: true | string,
+   * @param {{ always?: boolean, covered?: true | string, grants?: boolean,
    *   onCancel?: (cancel: () => void) => void }} [options]
    *   `always`: ask even under a grant (a dangerous download, decision 31 d); `covered`: a form
    *   the connection's grant runs all the same, `true` for a harmless one or the allowance key
-   *   that `a` makes (docs/specs/mcp-consequence.md K1, K5); `onCancel` is given a way to
+   *   that `a` makes (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and an
+   *   allowance key, `a` makes the grant when there is none and adds the allowance (a token
+   *   service's read, docs/specs/agent-apis.md behaviour 16); `onCancel` is given a way to
    *   withdraw the question unanswered
    * @returns {Promise<Outcome>}
    */
-  request(conn, tool, asked, { always = false, covered, onCancel } = {}) {
+  request(conn, tool, asked, { always = false, covered, grants = false, onCancel } = {}) {
     const label = labels.get(conn);
     if (!label) return Promise.resolve({ allow: false, reason: "busy" });
     const what = frozenCopy(asked);
@@ -296,6 +298,7 @@ export const AgentGate = {
     const admission = queue.ask(conn, tool, now, {
       always,
       ...(covered === undefined ? {} : { covered }),
+      ...(grants ? { grants } : {}),
     });
     if (admission.kind === "run") {
       record(conn, tool, what, "grant");
@@ -444,7 +447,9 @@ export const AgentGate = {
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
     const released = settle(resolved, grant, id, final.kind === "here");
-    const granted = resolved.length && length ? length : null;
+    // Only a grant the answer made has a length to tell: `a` on a token service's read under a
+    // grant in force adds the service and keeps the grant's end (agent-apis behaviour 16).
+    const granted = resolved.length && length && grant ? length : null;
     changed(
       question && resolved.length
         ? { kind: "answered", question, answer: final.kind, length: granted, released }

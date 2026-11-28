@@ -12,8 +12,13 @@
 // - `big`: 100 KiB of JSON; `bomb`: 1 KiB of gzip that unpacks to 1 MiB;
 // - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After;
 // - `forged`: a reply that tries to close the untrusted-content delimiters;
-// - `png`: an image.
-// `count` answers with how many operation requests came, `reset` zeroes it.
+// - `png`: an image;
+// - `echo`: the request's Authorization and X-Api-Key headers back, plain and percent-encoded, in
+//   a JSON body, a Link to the next page and as text (browser_vimma_agent_apis_token.js);
+// - `away`: 302 to `?case=elsewhere` of this file on example.org, which counts its requests
+//   (`elsewhere`), so a followed redirect would show.
+// `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with
+// the Authorization and X-Api-Key headers the description's requests and `elsewhere` got.
 
 const PATH = "/file_vimma_agent_apis_service.sjs";
 const DESCRIPTION = {
@@ -29,6 +34,7 @@ const DESCRIPTION = {
           { name: "case", in: "query", schema: { type: "string" } },
           { name: "code", in: "query", schema: { type: "integer" } },
           { name: "status", in: "query", schema: { type: "string" } },
+          { name: "as", in: "query", schema: { type: "string" } },
         ],
       },
       post: {
@@ -90,6 +96,10 @@ function handleRequest(request, response) {
   response.setHeader("Cache-Control", "no-store", false);
   const params = paramsOf(request.queryString);
   if (request.queryString === "description") {
+    setState(
+      "descAuth",
+      getState("descAuth") + header(request, "Authorization") + header(request, "X-Api-Key"),
+    );
     json(response, DESCRIPTION);
     return;
   }
@@ -97,8 +107,22 @@ function handleRequest(request, response) {
     json(response, { count: Number(getState("count") || 0) });
     return;
   }
+  if (request.queryString === "seen") {
+    json(response, {
+      description: getState("descAuth"),
+      elsewhere: Number(getState("elsewhere") || 0),
+    });
+    return;
+  }
   if (request.queryString === "reset") {
     setState("count", "0");
+    setState("descAuth", "");
+    setState("elsewhere", "0");
+    json(response, {});
+    return;
+  }
+  if (request.queryString === "case=elsewhere") {
+    setState("elsewhere", String(Number(getState("elsewhere") || 0) + 1));
     json(response, {});
     return;
   }
@@ -113,6 +137,31 @@ function handleRequest(request, response) {
       referer: header(request, "Referer"),
       accept: header(request, "Accept"),
     });
+    return;
+  }
+  if (kind === "echo") {
+    const auth = header(request, "Authorization");
+    const key = header(request, "X-Api-Key");
+    response.setHeader(
+      "Link",
+      `<https://example.com${request.path}?page=2&t=${encodeURIComponent(auth + key)}>; rel="next"`,
+      false,
+    );
+    if (params.get("as") === "text") {
+      response.setHeader("Content-Type", "text/plain", false);
+      response.write(`you sent ${auth}${key} (${encodeURIComponent(auth + key)})`);
+      return;
+    }
+    json(response, { authorization: auth, apiKey: key, encoded: encodeURIComponent(auth + key) });
+    return;
+  }
+  if (kind === "away") {
+    response.setStatusLine(request.httpVersion, 302, "Found");
+    response.setHeader(
+      "Location",
+      `https://example.org${request.path}?case=elsewhere&t=${encodeURIComponent(header(request, "Authorization"))}`,
+      false,
+    );
     return;
   }
   if (kind === "redirect") {

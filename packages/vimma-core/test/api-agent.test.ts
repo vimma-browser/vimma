@@ -301,3 +301,101 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     );
   });
 });
+
+// docs/specs/agent-apis.md behaviours 7, 8, 9, 14 and 16 (Delivery 5): a service with a token.
+// The token is the host's to attach; what comes back is scrubbed of it wherever the reply could
+// carry it, and the question says that the read uses the user's token.
+describe("a service with a token (Delivery 5)", () => {
+  const TOKEN = "ghp_Secret0123456789/+=";
+  const ghIndex = buildIndex({
+    openapi: "3.0.3",
+    info: { title: "GitHub", version: "1" },
+    paths: { "/user/repos": { get: { operationId: "listRepos", summary: "Your repositories" } } },
+  });
+  const ghRequest = buildRequest(gh, ghIndex, "listRepos", {});
+
+  test("the list says whether a token is set, never the token", () => {
+    const row = serviceRow(gh, 1, true);
+    expect(row).toEqual({
+      name: "gh",
+      host: "api.github.com",
+      auth: "token",
+      token: true,
+      operations: 1,
+      proposed: false,
+    });
+    expect(serviceRow(gh, 1).token).toBe(false);
+    expect(valid("agent-api-find", { services: [row] })).toEqual([]);
+  });
+
+  test("the question of a read with the token says so", () => {
+    expect(callWhat(ghRequest, { token: true })).toEqual({
+      service: "gh",
+      method: "GET",
+      url: "https://api.github.com/user/repos",
+      host: "api.github.com",
+      token: true,
+      detail: "gh GET https://api.github.com/user/repos",
+    });
+    expect(callWhat(ghRequest)).not.toHaveProperty("token");
+  });
+
+  test("every occurrence of the token becomes [token], in the body, a redirect and a next page", () => {
+    const echoed = callResult(
+      ghRequest,
+      reply({
+        bytes: bytes(
+          JSON.stringify({ auth: `Bearer ${TOKEN}`, escaped: TOKEN.replace("/", "\\/") }),
+        ),
+        link: `<https://api.github.com/user/repos?page=2&t=${encodeURIComponent(TOKEN)}>; rel="next"`,
+      }),
+      { token: TOKEN },
+    );
+    expect(JSON.stringify(echoed)).not.toContain(TOKEN);
+    expect(JSON.stringify(echoed)).not.toContain(encodeURIComponent(TOKEN));
+    expect(echoed.body).toContain('"auth":"Bearer [token]"');
+    expect(echoed.next).toContain("t=[token]");
+    const moved = callResult(
+      ghRequest,
+      { kind: "redirect", status: 302, location: `https://elsewhere.example/?t=${TOKEN}` },
+      { token: TOKEN },
+    );
+    expect(moved.body).toBe(
+      `${UNTRUSTED_OPEN}\nLocation: https://elsewhere.example/?t=[token]\n${UNTRUSTED_CLOSE}`,
+    );
+    const plain = callResult(ghRequest, reply({ bytes: bytes(`{"a":"${TOKEN}"}`) }), {});
+    expect(plain.body).toContain(TOKEN);
+  });
+
+  test("a redirect's header line is scrubbed as a reply's is", () => {
+    const withToken = buildRequest(
+      { ...gh, readOps: [] },
+      buildIndex({
+        openapi: "3.0.3",
+        info: { title: "GitHub", version: "1" },
+        paths: {
+          "/search": {
+            get: {
+              operationId: "search",
+              parameters: [{ name: "q", in: "query", schema: { type: "string" } }],
+            },
+          },
+        },
+      }),
+      "search",
+      { args: { q: TOKEN } },
+    );
+    const moved = callResult(
+      withToken,
+      { kind: "redirect", status: 302, location: "/x" },
+      { token: TOKEN },
+    );
+    expect(JSON.stringify(moved)).not.toContain(encodeURIComponent(TOKEN));
+    expect(moved.header).toContain("q=[token]");
+  });
+
+  test("a 401 with a token says that the token was refused and how to enter it again", () => {
+    const refused = callResult(ghRequest, reply({ status: 401 }), { token: TOKEN });
+    expect(refused.problem).toBe("the token was refused (401): tell the user to run :api token gh");
+  });
+});

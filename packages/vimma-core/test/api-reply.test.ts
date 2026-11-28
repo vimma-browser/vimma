@@ -365,6 +365,23 @@ describe("review findings: costs and spellings", () => {
 });
 
 describe("what the agent must never see", () => {
+  // The Delivery 5 security review: an encoder that leaves some characters as they are
+  // (Python's quote keeps `/`) or encodes more (URLSearchParams encodes `!'()*`), and either case
+  // of the hex, still spell the token.
+  test("a token percent-encoded in part, strictly or in mixed case becomes [token]", () => {
+    const token = "abc/def+gh!x==";
+    for (const spelt of [
+      "abc%2Fdef+gh!x%3D=",
+      "abc%2Fdef%2Bgh%21x%3D%3D",
+      "abc/def%2bgh%21x%3d%3D",
+      "%61bc/def+gh!x==",
+      "abc\\/def+gh\\u0021x==",
+    ]) {
+      const tx = reply({ contentType: "text/plain", text: `<${spelt}>`, token });
+      expect(inner(tx.body), spelt).toBe("<[token]>");
+    }
+  });
+
   test("every occurrence of the token becomes [token]", () => {
     const token = "ghp_S3cretT0kenValue1234567890";
     const text = JSON.stringify({

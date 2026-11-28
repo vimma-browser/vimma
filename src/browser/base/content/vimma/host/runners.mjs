@@ -749,10 +749,16 @@ export function hostRunners(host, page) {
       );
       if (said) s.notice.show(said);
     },
-    // `:api [refresh <name>]` (docs/specs/agent-apis.md behaviour 26), behind its feature pref.
+    // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
+    // and 26), behind its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
-      const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options));
+      const said = runApi(
+        s.win,
+        t ?? "",
+        (text, options) => s.notice.show(text, options),
+        s.apiToken,
+      );
       if (said) s.notice.show(said.text, { error: said.error });
     },
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in

@@ -36,14 +36,7 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
-import {
-  ApiAgentError,
-  callResult,
-  callWhat,
-  findResult,
-  findWhat,
-  serviceRow,
-} from "../core/api-agent.mjs";
+import { ApiAgentError, callWhat, findResult, findWhat, serviceRow } from "../core/api-agent.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -240,12 +233,24 @@ function rateDenied(rate, conn, calls) {
  * notifications/cancelled); the connection's `state.cancels` keeps the way to, until answered.
  * With `until`, the question is withdrawn then (a step of a call that must end by then);
  * `always`: asked even under a grant, and never granted (mcp-drive D4); `covered`: a form the
- * grant runs all the same (docs/specs/mcp-consequence.md K1, K5).
+ * grant runs all the same (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and
+ * a `covered` key, `a` makes the grant when there is none and covers that key (a token
+ * service's read, docs/specs/agent-apis.md behaviour 16).
  * @param {ConnId} conn @param {string} command @param {GateWhat} what
  * @param {AgentConn} state @param {number | undefined} rid @param {number} [until]
- * @param {boolean} [always] @param {true | string} [covered]
+ * @param {boolean} [always] @param {true | string} [covered] @param {boolean} [grants]
  */
-async function ask(conn, command, what, state, rid, until, always = false, covered = undefined) {
+async function ask(
+  conn,
+  command,
+  what,
+  state,
+  rid,
+  until,
+  always = false,
+  covered = undefined,
+  grants = false,
+) {
   const tool = /** @type {Record<string, string>} */ (AGENT_TOOLS)[command];
   /** @type {number | null} */
   let timer = null;
@@ -257,6 +262,7 @@ async function ask(conn, command, what, state, rid, until, always = false, cover
     const outcome = await AgentGate.request(conn, /** @type {string} */ (tool), what, {
       always,
       ...(covered === undefined ? {} : { covered }),
+      ...(grants ? { grants } : {}),
       onCancel,
     });
     if (!outcome.allow) throw denied(outcome.reason);
@@ -436,22 +442,14 @@ const ctlNoticed = new Set();
 /** The agent commands of the agent APIs, which exist only while their feature is on. */
 const API_COMMANDS = ["agent-api-find", "agent-api-call"];
 
+/** @param {string} name  a service with `auth = "token"` and no token for its base */
+const noToken = (name) =>
+  `${name} needs a token (auth = "token") and has none: tell the user to run ` +
+  `:api token ${name} (the user enters it; no agent can)`;
+
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
   `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
-
-/**
- * Whether the service in force is still `asked`, the entry a request was built from: every key
- * but its line, which moves when lines above it change.
- * @param {import("../core/apis-file.mjs").ApiService | null} now
- * @param {import("../core/apis-file.mjs").ApiService} asked
- */
-function sameService(now, asked) {
-  if (!now) return false;
-  const withoutLine = (/** @type {string} */ key, /** @type {unknown} */ value) =>
-    key === "line" ? undefined : value;
-  return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
-}
 
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
 const stopWhy = (kind) =>
@@ -460,6 +458,7 @@ const stopWhy = (kind) =>
     unchecked: "local network check off",
     "too-large": "over 5 MiB",
     timeout: "timeout",
+    "no-token": "no token",
   })[kind] ?? "failed";
 
 const COMMANDS = {
@@ -482,7 +481,9 @@ const COMMANDS = {
     if (args.service === undefined) {
       await ask(conn, "agent-api-find", what, state, rid);
       const services = await Promise.all(
-        ApiHost.services.map(async (s) => serviceRow(s, await ApiHost.cachedCount(s.name))),
+        ApiHost.services.map(async (s) =>
+          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.mayHaveToken(s.name)),
+        ),
       );
       return { services };
     }
@@ -502,11 +503,14 @@ const COMMANDS = {
   },
 
   /**
-   * One read of a service with no token (docs/specs/agent-apis.md behaviours 11 to 15, 19 and
-   * 20; Delivery 4): the request is built and checked against the operation before anything is
-   * asked, asked with the service, the method and the whole address, and after the yes sent
-   * exactly as asked, only if the service's entry is still the one it was built from. Writes and
-   * services with a token are refused before anything is asked until their deliveries.
+   * One read of a service (docs/specs/agent-apis.md behaviours 7, 8, 11 to 16, 19 and 20;
+   * Deliveries 4 and 5): the request is built and checked against the operation before anything
+   * is asked, asked with the service, the method and the whole address, and after the yes sent
+   * exactly as asked, only if the service's entry is still the one it was built from. A service
+   * with `auth = "token"` and no token for the origin of its base is refused before anything is
+   * asked; with one, its read asks even under a grant until `a` on that question covers the
+   * service for the rest of the grant (behaviour 16), and ApiHost attaches the token, which this
+   * module never sees. Writes are refused before anything is asked until Delivery 6.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-call"]} args
    * @param {number | undefined} rid
    */
@@ -518,12 +522,11 @@ const COMMANDS = {
     }
     const service = ApiHost.service(args.service);
     if (!service) throw new AgentError("failed", noApi(args.service));
-    if (service.auth === "token") {
-      throw new AgentError(
-        "failed",
-        `${service.name} needs a token (auth = "token"), which this version of Vimma cannot ` +
-          "attach yet: use the service's pages",
-      );
+    const withToken = service.auth === "token";
+    // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
+    // for the primary password or a keyring. The token itself is read after the yes.
+    if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
+      throw new AgentError("failed", noToken(service.name));
     }
     // Checked before the index is fetched, so a bad cap or field list costs no request.
     let maxChars;
@@ -555,32 +558,44 @@ const COMMANDS = {
           "the service's pages",
       );
     }
-    const what = callWhat(request);
-    await ask(conn, "agent-api-call", what, state, rid);
-    // What is asked is what is sent (decision 16): the entry must still be the one the request
-    // was built from, or nothing is sent (M8).
-    if (!sameService(ApiHost.service(service.name), service)) {
-      AgentGate.note(conn, tool, what, "changed");
-      throw new AgentError(
-        "denied",
-        `${service.name}'s entry in apis.toml changed after the user was asked; nothing was sent`,
-        "changed",
+    const what = callWhat(request, { token: withToken });
+    if (withToken) {
+      // agent-apis behaviour 16: asked under a grant too, until `a` here covers the service for
+      // this connection; the key is the service's name and its base's origin, so a cover is
+      // never another service's, nor this one's after its base moved to another origin.
+      await ask(
+        conn,
+        "agent-api-call",
+        what,
+        state,
+        rid,
+        undefined,
+        true,
+        `api:${service.name}:${service.origin}`,
+        true,
       );
+    } else {
+      await ask(conn, "agent-api-call", what, state, rid);
     }
-    const net = await ApiHost.send(request, { userContextId: agentWorkspace().userContextId });
-    try {
-      const result = callResult(request, net, {
-        fields: args.fields,
-        maxChars,
-        serviceMax: service.maxChars,
-      });
-      AgentGate.note(conn, tool, what, "replied", String(result.status));
-      return result;
-    } catch (e) {
-      AgentGate.note(conn, tool, what, "stopped", stopWhy(net.kind));
-      if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
-      throw e;
+    // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
+    // the one the request was built from, checked again after the token is read (M8).
+    const sent = await ApiHost.call(request, {
+      asked: service,
+      userContextId: agentWorkspace().userContextId,
+      fields: args.fields,
+      maxChars,
+      serviceMax: service.maxChars,
+    });
+    if ("error" in sent && sent.net === "changed") {
+      AgentGate.note(conn, tool, what, "changed");
+      throw new AgentError("denied", sent.error, "changed");
     }
+    if ("result" in sent) {
+      AgentGate.note(conn, tool, what, "replied", String(sent.result.status));
+      return sent.result;
+    }
+    AgentGate.note(conn, tool, what, "stopped", stopWhy(sent.net));
+    throw new AgentError("failed", sent.error);
   },
   /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.

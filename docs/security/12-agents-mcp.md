@@ -173,7 +173,9 @@ keys, click buttons that do not submit a form, fill fields, take screenshots and
 dangerous or unscanned files) without asking until it ends. An open can carry in its URL what the
 agent read, so a grant is a grant to fetch any http or https address from the agent workspace. What
 limits it: the agent workspace's container holds none of your other logins (vimma-mcp decision 7),
-so what an agent can read is what the agent workspace holds; every call under a grant shows a notice
+so what an agent can read is what the agent workspace holds, and, with
+[agent-apis](../specs/agent-apis.md), what each `apis.toml` service with a token can read once
+the user answered that service's own question on that connection (M71); every call under a grant shows a notice
 (an open names its host) and is a `:mcp log` row with its whole URL (M23); at most 15 new tabs and 60
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
@@ -1839,9 +1841,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   behaviours 9 to 15, 19 and 20) **must** be asked as every agent command is (M1), naming the
   service and the words, or the service, the method, the whole address and, for a read with a
   body, the body's top-level fields and length, and run under the
-  connection's grant (G1), with a notice naming the service and the host. Until their
-  deliveries, a write (any operation that is not a read) and a service with `auth = "token"`
-  **must** be refused before anything is asked, and nothing is sent; so are an operation the
+  connection's grant (G1), with a notice naming the service and the host; a read of a service
+  with `auth = "token"` follows M71. Until its delivery, a write (any operation that is not a
+  read) **must** be refused before anything is asked, and nothing is sent; so are an operation the
   index does not hold, an argument it does not declare, a missing required one and a body
   where there is none. A call needs the service's index to build its request and its question,
   so it downloads a description not yet cached before it asks, from the `spec` address the user
@@ -1874,3 +1876,83 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`any reply comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/api-reply.test.ts),
   [`agent-api-call: a header line, the reply inside the delimiters and its status`](../../packages/vimma-core/test/control-v2.test.ts),
   [`vimma_api_call and vimma_api_find: the service and the address in the question`](../../packages/vimma-core/test/agent-prompt.test.ts)
+- M71. A token of an `apis.toml` service ([agent-apis](../specs/agent-apis.md) behaviours 5 to 9
+  and 16, decisions 6, 7, 20 and 22) **must** be entered only by the user, in the masked field
+  that `:api token <name>` opens in Vimma's own window: no agent command, page or control-socket
+  command opens the field or supplies its value, and no agent command has a token parameter,
+  within what `:control on` grants (full control's `send-keys` presses trusted keys, so it can
+  type the command and a token of its own, as it can any command: S13).
+  The field is a password input that never reveals what it holds (no eye button, copy, cut,
+  drag or context menu), names the service, the origin the token will be sent to and the file
+  and line of the entry, and on an entry marked `proposed` warns that it came from an agent's
+  proposal and asks the user to check that origin; it is emptied by Enter, Esc and focus
+  moving elsewhere in the window (the window losing focus keeps it, so a user who switches
+  windows to copy the token can paste it), each opening gets a new input, so no undo brings
+  back an earlier token, and while it is open the agent question does not take keys. A word
+  typed after `:api token <name>` is refused without being repeated, the `:api token` notices
+  never repeat a name that is not a service in force (a token typed in place of the name may
+  fit one), and no `:api token` line is kept in the command history. `--forget` removes the
+  token of any name, in force or not. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  stored only as a `chrome://vimma-api` login holding the token and the origin of the
+  service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
+  (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
+  desktop keyring); never in a pref, `apis.toml` or another file of Vimma's.
+  `services/ApiKeys.sys.mjs` reads and writes these logins, and only `ApiHost` imports it
+  (`RESTRICTED` in `tools/layering/layers.ts`). `ApiHost` **must** attach a token only to a
+  request of M69 for its own service, only when the request's address is under the service's
+  `base` (origin and path, checked again beside the token) and the token was stored for that
+  `base`'s origin, as `Authorization: Bearer <token>` or in the `token_header` the entry names
+  (a header that routes or frames the request is refused when the file is read): a service
+  whose `base` now names another origin has no token until one is entered again, and a
+  service with `auth = "token"` and none is refused before anything is asked, naming
+  `:api token <name>`. Before the question nothing is decrypted (`ApiKeys.peek`: a login search,
+  skipped while login storage is locked, and the origin this session last stored or read), so
+  no agent can make Vimma ask for the primary password or a keyring; the token is read after
+  the yes, and nothing is sent when it is missing or bound to another origin. An agent can
+  therefore learn, unasked, whether a service has a token stored, as M70 lets it learn the
+  names. The description's download never carries one, and no redirect is
+  followed, so the token reaches no other origin. The token goes only over a TLS connection
+  whose certificate is valid for the host of `base`; a peer in a range only Vimma counts as
+  local (M69) is caught after the handshake, when the request has been written to that host's
+  certified peer. The token **must never** appear in a result, a question, a notice,
+  `:mcp log`, `:api`'s list or the browser console; a reply that echoes it has each spelling
+  replaced by `[token]` (as sent and folded, each character as itself, percent-encoded in either
+  case or JSON-escaped, in any mix, letters in either case; not base64, as in a `Basic` header
+  or a `user:token` pair, nor HTML entities) in its body, its header line, its next page's
+  address and a redirect's target, each scrubbed whole before it is cut. The first read of a token service on a connection **must** ask
+  even under a grant, saying that it reads with the user's token; `y` allows that read, and
+  `a` covers that service at the origin of its `base`, and nothing else, for the rest of the
+  connection's grant, making the grant when there is none and keeping the end of one in force.
+  The built-in agent's conversation grant is made again for each task sent (builtin-agent B18),
+  which ends the cover, so its first read of a token service in each task asks. The cover is not
+  kept across a reconnect of the same session (mcp-session-grants S3 keeps the grant only),
+  so a reconnect, which starts fresh rates (M70), asks again for each token service. After the
+  yes, nothing is sent when the entry changed or its token is gone (M8); `ApiHost` builds the
+  request from the entry that was asked about and checks it is still in force after the token
+  is read, just before it sends. Not covered: what an
+  agent reads through a token can leave through a later open, as page text can (mcp-grants,
+  above); a `GET` that changes something on a service that misuses the method runs as a read;
+  `about:logins` lists the login and shows the token to a user who passes its OS check; the
+  Browser Toolbox's network monitor and `about:logging`'s HTTP log show request headers, and
+  Firefox redacts `Authorization` there but not a `token_header` such as `X-Api-Key`; and
+  "the agent never sees the token" is a statement about Vimma's replies, since an agent host
+  with a shell runs as the user (§11).
+  [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_token_on_the_command_line_is_refused_and_not_kept`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_token_of_a_removed_entry_can_be_forgotten`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a token percent-encoded in part, strictly or in mixed case becomes [token]`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`no_agent_command_opens_the_token_field`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`the_token_is_sent_only_under_base`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`token_header_sends_the_token_in_that_header`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_changed_base_has_no_token`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_reply_echoing_the_token_is_scrubbed`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`the_token_is_in_no_result_log_or_console_line`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_token_service_asks_once_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a word after the name is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
+  [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
+  [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
+  [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)

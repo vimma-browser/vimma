@@ -599,7 +599,14 @@ function renderApis(apis) {
                 s.error ? { class: "error" } : {},
                 el("td", {}, s.proposed ? `${s.name} (proposed)` : s.name),
                 el("td", {}, s.base),
-                el("td", {}, s.auth),
+                // Behaviour 26: whether a token is set, never the token.
+                el(
+                  "td",
+                  {},
+                  s.auth === "token"
+                    ? `token, ${s.token ? "set" : `not set (:api token ${s.name})`}`
+                    : s.auth,
+                ),
                 el(
                   "td",
                   {},

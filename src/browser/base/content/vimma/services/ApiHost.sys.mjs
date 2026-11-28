@@ -15,13 +15,15 @@
 // day; in memory an index is dropped ten minutes after its last use.
 
 import { APIS_FILE, parseApisFile } from "../core/apis-file.mjs";
-import { CALL_TIMEOUT_MS } from "../core/api-agent.mjs";
+import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
+import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
 import { MAX_DESCRIPTION_CHARS, selectOperations } from "../core/openapi-index.mjs";
 import {
   DOWNLOAD_TIMEOUT_MS,
   IDLE_MS,
+  checkToken,
   cacheEntryText,
   cacheKeySource,
   isStale,
@@ -36,6 +38,7 @@ import {
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
+/** @typedef {ReturnType<typeof callResult>} CallResult */
 
 const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -387,6 +390,44 @@ async function fetchIndex(location, key, force) {
 
 /** @param {string} name */
 const serviceNamed = (name) => services.find((s) => s.name === name) ?? null;
+/** @param {ApiService} service */
+const changed = (service) =>
+  `${service.name}'s entry in apis.toml or its token changed after the user was asked; ` +
+  "nothing was sent";
+
+/**
+ * Whether the service in force is still `asked`, the entry a request was built from: every key
+ * but its line, which moves when lines above it change.
+ * @param {ApiService | null} now @param {ApiService} asked
+ */
+function sameService(now, asked) {
+  if (!now) return false;
+  const withoutLine = (/** @type {string} */ key, /** @type {unknown} */ value) =>
+    key === "line" ? undefined : value;
+  return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
+}
+
+/** @param {ApiService} service */
+const noToken = (service) =>
+  `${service.name} needs a token (auth = "token") and has none: tell the user to run ` +
+  `:api token ${service.name}; nothing was sent`;
+
+/**
+ * Whether `url` is under the service's `base`: its origin, and a path that is `base`'s or starts
+ * with it and a `/` (behaviour 13).
+ * @param {string} url @param {ApiService} service
+ */
+function underBase(url, service) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.origin !== service.origin) return false;
+  const basePath = new URL(service.base).pathname.replace(/\/$/, "");
+  return u.pathname === basePath || u.pathname.startsWith(`${basePath}/`) || basePath === "";
+}
 /** @param {string} name */
 const noService = (name) => `no service ${name} in ${APIS_FILE}`;
 
@@ -481,22 +522,157 @@ export const ApiHost = {
 
   /**
    * Sends one operation's request, as buildRequest made it, byte for byte (decision 16), in the
-   * container `userContextId` (decision 5), through api-net.mjs.
-   * @param {Readonly<ApiRequest>} request @param {{ userContextId: number }} where
-   * @returns {Promise<NetResult>}
+   * container `userContextId` (decision 5), through api-net.mjs, and shapes what came back
+   * (behaviours 12 and 14). A service with `auth = "token"` gets its token attached here, as
+   * `Authorization: Bearer` or in `token_header` (decision 7), only when the request's address is
+   * under the service's `base` and the token was stored for the origin of that `base`
+   * (behaviours 6 and 8); the result is scrubbed of it before it leaves this module. Nothing is
+   * sent for a token service without a token (behaviour 7).
+   * @param {Readonly<ApiRequest>} request
+   * @param {{ asked: ApiService, userContextId: number, fields?: unknown, maxChars?: number,
+   *   serviceMax?: number }} options  `asked`: the entry the request and its question were
+   *   built from; the rest as callResult takes them
+   * @returns {Promise<{ net: string, result: CallResult } | { net: string, error: string }>}
+   *   `net`: what the network answered (NetResult's kind), or `no-token` and `off` when nothing
+   *   was sent
    */
-  async send(request, { userContextId }) {
-    if (!ApiHost.enabled) return { kind: "error" };
-    return ApiNet.send({
+  async call(request, { asked, userContextId, fields, maxChars, serviceMax }) {
+    if (!ApiHost.enabled)
+      return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
+    // What is asked is what is sent (decision 16): the entry the question was built from, and
+    // only while it is still the one in force, checked again after every wait below.
+    const still = () => sameService(serviceNamed(asked.name), asked);
+    if (asked.name !== request.service || !still())
+      return { net: "changed", error: changed(asked) };
+    const service = asked;
+    /** @type {Record<string, string>} */
+    const headers = { Accept: "application/json, text/*;q=0.5" };
+    let token = null;
+    if (service.auth === "token") {
+      // The address is checked again here, beside the token, rather than trusted from
+      // buildRequest: the token goes to `base` and nowhere else (behaviour 8).
+      if (!underBase(request.url, service)) {
+        return {
+          net: "off",
+          error: `${service.name}: the address is not under its base; nothing was sent`,
+        };
+      }
+      token = await ApiKeys.get(service.name, service.origin);
+      if (token === null) return { net: "no-token", error: noToken(service) };
+      // The store may have waited (a keyring): apis.toml may have changed meanwhile.
+      if (!still()) return { net: "changed", error: changed(service) };
+      headers[service.tokenHeader ?? "Authorization"] = service.tokenHeader
+        ? token
+        : `Bearer ${token}`;
+    }
+    const net = await ApiNet.send({
       url: request.url,
       method: request.method,
-      headers: { Accept: "application/json, text/*;q=0.5" },
+      headers,
       body: request.body,
       contentType: request.contentType,
       maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
     });
+    try {
+      return {
+        net: net.kind,
+        result: callResult(request, net, {
+          fields,
+          maxChars,
+          serviceMax,
+          token: token ?? undefined,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof ApiAgentError) return { net: net.kind, error: e.message };
+      throw e;
+    }
+  },
+
+  /**
+   * Whether the service named `name` has a token stored for the origin of its `base` now
+   * (behaviour 6): never the token. It decrypts, so it may ask for the primary password or a
+   * keyring: only after the user's own action, never before an agent's question.
+   * @param {string} name
+   */
+  async hasToken(name) {
+    const service = ApiHost.service(name);
+    if (!service) return false;
+    return ApiKeys.has(service.name, service.origin);
+  },
+
+  /**
+   * Whether the service named `name` may have a token for the origin of its `base`, without
+   * decrypting one (behaviours 7 and 9): false when none is stored for it, or it was stored for
+   * another origin as far as this session knows. Called before an agent's question, so it never
+   * asks for the primary password or a keyring (ApiKeys.peek); the token itself is read only
+   * after the yes, by `call`.
+   * @param {string} name
+   */
+  async mayHaveToken(name) {
+    const service = ApiHost.service(name);
+    if (!service) return false;
+    return (await ApiKeys.peek(service.name, service.origin)) !== false;
+  },
+
+  /**
+   * The origin a token for `name` is bound to (behaviour 6), and whether that service may take
+   * one: what `:api token` checks before it opens the masked field.
+   * @param {string} name
+   * @returns {{ service: ApiService } | { error: string }}
+   */
+  tokenTarget(name) {
+    const service = ApiHost.service(name);
+    if (!service) return { error: noService(name) };
+    if (service.auth !== "token") {
+      return {
+        error: `${name} takes no token: set auth = "token" in its entry in ${APIS_FILE} first`,
+      };
+    }
+    return { service };
+  },
+
+  /**
+   * Stores the token the masked field took for `name` (behaviour 5), bound to the origin of the
+   * service's `base` as it was when the field opened: a `base` that changed meanwhile stores
+   * nothing. What it says never holds the token.
+   * @param {string} name @param {string} text  the field's value
+   * @param {string} origin  the origin the field showed
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async storeToken(name, text, origin) {
+    const checked = checkToken(text);
+    if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
+    const target = ApiHost.tokenTarget(name);
+    if ("error" in target) return { text: `api ${name}: ${target.error}`, error: true };
+    if (target.service.origin !== origin) {
+      return {
+        text: `api ${name}: its base changed in ${APIS_FILE} while the field was open; nothing was stored`,
+        error: true,
+      };
+    }
+    try {
+      await ApiKeys.set(name, checked.token, origin);
+    } catch (e) {
+      // The error's text is not shown: it could carry what was typed.
+      console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);
+      return { text: `api ${name}: the token could not be stored`, error: true };
+    }
+    return { text: `api ${name}: token stored; it is sent only to ${origin}`, error: false };
+  },
+
+  /**
+   * `:api token <name> --forget` (behaviour 5).
+   * @param {string} name
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async forgetToken(name) {
+    const had = await ApiKeys.delete(name);
+    // A service in force is named; any other name may be a token typed in its place.
+    const who = serviceNamed(name) ? `api ${name}` : "api";
+    return { text: had ? `${who}: token removed` : `${who}: no token was stored`, error: false };
   },
 
   /** The services in force: the last good read of apis.toml. @returns {readonly ApiService[]} */
@@ -579,7 +755,7 @@ export const ApiHost = {
   /**
    * `:api`'s list (behaviour 26), for about:vimma: each service with its operation count when
    * its index is cached, never downloading one.
-   * @returns {Promise<{ name: string, base: string, auth: string, line: number,
+   * @returns {Promise<{ name: string, base: string, auth: string, token: boolean, line: number,
    *   proposed: boolean, operations: string | null, error: string | null }[]>}
    */
   async list() {
@@ -604,6 +780,7 @@ export const ApiHost = {
           name: s.name,
           base: s.base,
           auth: s.auth,
+          token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
           line: s.line,
           proposed: s.proposed,
           operations,

@@ -894,6 +894,89 @@ describe("checkpoints (mcp-checkpoints C1, C4)", () => {
   });
 });
 
+// docs/specs/agent-apis.md behaviour 16, decision 20 (Delivery 5): the first read of a service
+// with a token asks even under a grant; `a` there makes the connection's grant when it has none
+// and covers that service, and only that service, until the grant ends.
+describe("a token service's read (agent-apis behaviour 16)", () => {
+  const CALL = "vimma_api_call";
+  const gh = { always: true, covered: "api:gh", grants: true } as const;
+  const other = { always: true, covered: "api:other", grants: true } as const;
+
+  test("a token service's first read asks under a grant, and a covers only that service", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    const first = q.ask(1, CALL, 1000, gh);
+    expect(first.kind).toBe("wait");
+    // y: that read only; the next one asks again.
+    q.answer(waiting(first).id, { kind: "once" }, 1000);
+    const second = q.ask(1, CALL, 2000, gh);
+    expect(second.kind).toBe("wait");
+    // a: the service is covered for the rest of the grant, which stays as it was.
+    q.answer(waiting(second).id, { kind: "grant", minutes: 60 }, 2000);
+    expect(q.grants(3000)).toEqual([{ conn: 1, until: 10 * MIN }]);
+    expect(q.ask(1, CALL, 3000, gh).kind).toBe("run");
+    expect(q.ask(1, CALL, 3000, other).kind).toBe("wait");
+    // Another connection's grant covers nothing of this one's services.
+    q.connect(2);
+    q.answer(waiting(q.ask(2, READ, 4000)).id, { kind: "grant", minutes: 10 }, 4000);
+    expect(q.ask(2, CALL, 4000, gh).kind).toBe("wait");
+  });
+
+  test("without a grant, a makes the grant and covers the service", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const first = q.ask(1, CALL, 0, gh);
+    const queued = q.ask(1, CALL, 0, gh);
+    const page = q.ask(1, READ, 0);
+    const otherService = q.ask(1, CALL, 0, other);
+    const r = q.answer(waiting(first).id, { kind: "grant", minutes: 5 }, 0);
+    expect(r.grant).toEqual({ conn: 1, until: 5 * MIN });
+    // The same service's waiting read and the page tool run; the other service still asks.
+    expect(r.resolved.map((x) => x.id).sort()).toEqual(
+      [waiting(first).id, waiting(queued).id, waiting(page).id].sort(),
+    );
+    expect(q.waiting.map((w) => w.id)).toEqual([waiting(otherService).id]);
+    expect(q.ask(1, CALL, 1000, gh).kind).toBe("run");
+    expect(q.ask(1, READ, 1000).kind).toBe("run");
+  });
+
+  test("the cover ends with the grant: a revoke, its end, or a new grant", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, CALL, 0, gh)).id, { kind: "grant", minutes: 1 }, 0);
+    expect(q.ask(1, CALL, 1000, gh).kind).toBe("run");
+    // Past its end, a fresh grant from a page tool does not bring the cover back.
+    q.answer(waiting(q.ask(1, READ, 2 * MIN)).id, { kind: "grant", minutes: 10 }, 2 * MIN);
+    expect(q.ask(1, CALL, 2 * MIN, gh).kind).toBe("wait");
+    const q2 = new AgentQueue();
+    q2.connect(1);
+    q2.answer(waiting(q2.ask(1, CALL, 0, gh)).id, { kind: "grant", minutes: 10 }, 0);
+    q2.revoke(1000);
+    q2.answer(waiting(q2.ask(1, READ, 2000)).id, { kind: "grant", minutes: 10 }, 2000);
+    expect(q2.ask(1, CALL, 3000, gh).kind).toBe("wait");
+  });
+
+  test("a reconnect of the same session keeps the grant but asks again for the service", () => {
+    const q = new AgentQueue();
+    q.connect(1, { session: "s", now: 0 });
+    q.answer(waiting(q.ask(1, CALL, 0, gh)).id, { kind: "grant", minutes: 10 }, 0);
+    q.disconnect(1, 1000);
+    q.connect(2, { session: "s", now: 2000 });
+    expect(q.ask(2, READ, 2000).kind).toBe("run");
+    expect(q.ask(2, CALL, 2000, gh).kind).toBe("wait");
+  });
+
+  test("an always-ask request without grants: a still only allows that one", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const one = q.ask(1, CALL, 0, { always: true, covered: "api:gh" });
+    const r = q.answer(waiting(one).id, { kind: "grant", minutes: 5 }, 0);
+    expect(r.grant).toBeUndefined();
+    expect(q.grants(1)).toEqual([]);
+  });
+});
+
 // docs/specs/mcp-forms.md F15, F25 (security.md M28): fills are granted like clicks, apart from
 // them, and a fill that submits asks under a fill grant and makes none.
 describe("fills (mcp-forms F15, F25)", () => {

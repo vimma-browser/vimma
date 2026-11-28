@@ -208,6 +208,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mjs");
   "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mjs");
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs");
+  "chrome://browser/content/vimma/services/ApiKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiKeys.sys.mjs");
   "chrome://browser/content/vimma/services/AppLauncher.sys.mjs": typeof import("../src/browser/base/content/vimma/services/AppLauncher.sys.mjs");
   "chrome://browser/content/vimma/services/MozillaServices.sys.mjs": typeof import("../src/browser/base/content/vimma/services/MozillaServices.sys.mjs");
   "chrome://browser/content/vimma/services/Passwords.sys.mjs": typeof import("../src/browser/base/content/vimma/services/Passwords.sys.mjs");
@@ -227,6 +228,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/agent-chat-view.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-view.mjs");
   "chrome://browser/content/vimma/ui/agent-chat.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat.mjs");
   "chrome://browser/content/vimma/ui/agent-prompt.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-prompt.mjs");
+  "chrome://browser/content/vimma/ui/api-token-field.mjs": typeof import("../src/browser/base/content/vimma/ui/api-token-field.mjs");
   "chrome://browser/content/vimma/ui/bookmarks-panel.mjs": typeof import("../src/browser/base/content/vimma/ui/bookmarks-panel.mjs");
   "chrome://browser/content/vimma/ui/bookmarks-toolbar.mjs": typeof import("../src/browser/base/content/vimma/ui/bookmarks-toolbar.mjs");
   "chrome://browser/content/vimma/ui/cmdline.mjs": typeof import("../src/browser/base/content/vimma/ui/cmdline.mjs");

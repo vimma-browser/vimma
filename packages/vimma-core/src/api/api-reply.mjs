@@ -210,28 +210,27 @@ const isText = (/** @type {string} */ media) =>
   media.startsWith("text/") || /^application\/(?:[\w.!#$&^-]*\+)?xml$/.test(media);
 
 /**
- * The spellings of a token a reply may echo: as given and folded, JSON-escaped (with `\/` too)
- * and percent-encoded in upper and lower case. Escapes beyond these (HTML entities, `\u` in JSON
- * that does not parse) are not undone.
+ * A pattern for every spelling of a token a reply may echo: each character as itself, or
+ * percent-encoded in either case of hex (so an encoder that leaves some characters as they are,
+ * such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams), or
+ * JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case.
+ * Built for the token as given and as folded (NFKC). Base64 and HTML entities are not undone.
  * @param {string} token
  */
-function spellings(token) {
-  const folded = token.normalize("NFKC");
-  const all = new Set();
-  for (const t of [token, folded]) {
-    const json = JSON.stringify(t).slice(1, -1);
-    const pct = encodeURIComponent(t);
-    for (const v of [
-      t,
-      json,
-      json.replaceAll("/", "\\/"),
-      pct,
-      pct.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()),
-    ]) {
-      all.add(v);
+function spellingPattern(token) {
+  const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
+  const one = (/** @type {string} */ c) => {
+    const code = c.codePointAt(0) ?? 0;
+    const alts = [c.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")];
+    if (code < 0x80) {
+      const hex = code.toString(16).padStart(2, "0");
+      alts.push(`%${hex}`, `\\\\u00${hex}`);
+      if (c === "/" || c === '"' || c === "\\") alts.push(`\\\\\\${c}`);
     }
-  }
-  return [...all].filter(Boolean).sort((a, b) => b.length - a.length);
+    return `(?:${alts.join("|")})`;
+  };
+  const source = forms.map((f) => [...f].map(one).join("")).join("|");
+  return new RegExp(source, "gi");
 }
 
 /**
@@ -241,12 +240,19 @@ function spellings(token) {
  */
 function scrub(text, token) {
   if (!token) return text;
-  let out = text;
-  const forms = spellings(token);
-  for (const form of forms) out = out.replaceAll(form, TOKEN_MARK);
-  return forms.some((f) => out.includes(f))
-    ? "(withheld: the reply contains the service's token)"
-    : out;
+  const pattern = spellingPattern(token);
+  const out = text.replace(pattern, TOKEN_MARK);
+  pattern.lastIndex = 0;
+  return pattern.test(out) ? "(withheld: the reply contains the service's token)" : out;
+}
+
+/**
+ * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result
+ * carries outside the reply's body, a redirect's target and a next page's address.
+ * @param {string} text @param {string | undefined} token
+ */
+export function scrubToken(text, token) {
+  return scrub(nfkc(text), token);
 }
 
 /**
