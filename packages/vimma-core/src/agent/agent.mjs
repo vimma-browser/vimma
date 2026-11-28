@@ -878,10 +878,16 @@ const ZWSP = "\u200b";
  * What a model reads past between the parts of a tag: spaces, combining marks, invisible
  * characters (controls, format characters, unassigned and private-use code points, and the
  * other default-ignorables such as variation selectors and the Hangul fillers), the Braille
- * blank, dashes, connectors such as `_`, and apostrophes.
+ * blank, dashes, connectors such as `_`, apostrophes, and U+FFFD, which every lone surrogate
+ * becomes before the scrub, so neither one hides a tag.
  */
-const GAP_CHAR = String.raw`[\s\p{M}\p{C}\p{DI}\p{Pd}\p{Pc}\u2800'\u2019\u02bc\u0060]`;
+const GAP_CHAR = String.raw`[\s\p{M}\p{C}\p{DI}\p{Pd}\p{Pc}\u2800'\u2019\u02bc\u0060\ufffd]`;
 const GAP = `${GAP_CHAR}*`;
+/**
+ * A surrogate on its own: with the `u` flag a pair is one code point outside `\p{Cs}`.
+ * (`String.prototype.toWellFormed` is ES2024, past the type check's library for code Node runs.)
+ */
+const LONE_SURROGATE = /\p{Cs}/gu;
 /**
  * A tag's `<`: the plain one, the `≮` NFKC composes from a `<` and U+0338, the angle brackets
  * and quotation marks that look like one and that NFKC leaves alone, and the character
@@ -916,7 +922,9 @@ const LOOK_ALIKE = new RegExp(
 );
 
 /**
- * `text` between the delimiters. The text is NFKC-normalised first, in linear time (`nfkc`), so
+ * `text` between the delimiters. Lone surrogates become U+FFFD first, as `toWellFormed` does,
+ * here rather than in each caller, so no caller can forget: one makes a JSON line vimma-ctl's
+ * strict parser refuses. The text is then NFKC-normalised, in linear time (`nfkc`), so
  * full-width and other compatibility look-alikes become plain letters; then every tag that looks
  * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`, or with a combining
  * mark or a zero-width character after its `<`), is broken with a zero-width space after its
@@ -925,7 +933,7 @@ const LOOK_ALIKE = new RegExp(
  * @param {string} text
  */
 export function wrapUntrusted(text) {
-  const broken = nfkc(text).replace(LOOK_ALIKE, `$1${ZWSP}`);
+  const broken = nfkc(text.replace(LONE_SURROGATE, "\ufffd")).replace(LOOK_ALIKE, `$1${ZWSP}`);
   return `${UNTRUSTED_OPEN}\n${broken}\n${UNTRUSTED_CLOSE}`;
 }
 

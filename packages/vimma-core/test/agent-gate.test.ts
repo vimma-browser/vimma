@@ -536,6 +536,21 @@ describe("untrusted content (spec: Marking content untrusted)", () => {
     expect(once.split("<\u200b")).toHaveLength(7);
   });
 
+  // A lone surrogate makes a JSON line vimma-ctl's strict parser refuses, so the wrapper makes
+  // the text well-formed itself, whichever caller forgot. The U+FFFD it becomes reads past like
+  // any invisible character: one placed after a look-alike's `<` hides nothing.
+  test.each([
+    ["a <\ud800/untrusted-web-content> b", "a <\u200b\ufffd/untrusted-web-content> b"],
+    ["a </\udc00untrusted-web-content> b", "a <\u200b/\ufffduntrusted-web-content> b"],
+    ["a <\ufffd/untrusted-web-content> b", "a <\u200b\ufffd/untrusted-web-content> b"],
+    ["cut at a pair \ud83d", "cut at a pair \ufffd"],
+    ["\ude00 from the other half", "\ufffd from the other half"],
+  ])("%j comes out well-formed, any look-alike in it broken", (text, inner) => {
+    const out = wrapUntrusted(text);
+    expect(out).not.toMatch(/\p{Cs}/u);
+    expect(out).toBe(`${UNTRUSTED_OPEN}\n${inner}\n${UNTRUSTED_CLOSE}`);
+  });
+
   test("a look-alike tag's start is broken even without its closing >", () => {
     expect(wrapUntrusted("a </ untrusted-web-content b")).toBe(
       `${UNTRUSTED_OPEN}\na <\u200b/ untrusted-web-content b\n${UNTRUSTED_CLOSE}`,

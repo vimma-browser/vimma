@@ -398,8 +398,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   the page cannot close early, not even with a look-alike tag, matched after NFKC: other
   spacing, full-width letters, attributes; combining marks, invisible characters (controls,
   format characters, unassigned and private-use code points, the other default-ignorables),
-  the Braille blank, dashes, `_` and apostrophes before, between or after its slashes or inside
-  its name; any letter outside ASCII in place of one of the name's (accented, stroked and
+  the Braille blank, dashes, `_`, apostrophes and U+FFFD before, between or after its slashes
+  or inside its name; any letter outside ASCII in place of one of the name's (accented, stroked and
   small-capital letters, and other scripts' look-alikes); a backslash or one of `∕ ⁄ ⧸ ⧹ ∖ ╱ ⧵`
   for its `/`; and `≮`, `‹ ˂ ᐸ 〈 ⟨ ❬ ❮ ⧼` or a character reference such as `&lt;` for its `<`.
   The start of every such tag is broken with a zero-width space after it, closed by a `>` or
@@ -408,9 +408,15 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   first goes after every 30 non-starters (combining marks of class above 0) in a row (the
   stream-safe format of UAX #15), since ICU4C's normaliser (Node's) sorts a longer run in
   quadratic time and Firefox's is linear only by its implementation; the joiner breaks no fewer
-  look-alikes than plain NFKC.
+  look-alikes than plain NFKC. `wrapUntrusted` itself makes the text well-formed before the
+  scrub, each lone surrogate becoming U+FFFD, so no caller can leave one in (a JSON line holding
+  one is refused by `vimma-ctl`'s strict parser), and U+FFFD counts as a gap character, so a
+  lone surrogate or a U+FFFD inside a look-alike's start hides it no more than an invisible
+  character does.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`any page text comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
+  [`any page text comes out well-formed, with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
+  [`%j comes out well-formed, any look-alike in it broken`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a reply with an escaped half of a surrogate pair comes back well-formed`](../../packages/vimma-core/test/api-reply.test.ts),
   [`test_the_selection_is_marked_and_fits_the_line`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_replies_are_well_formed_unicode`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`a look-alike tag's start is broken even without its closing >`](../../packages/vimma-core/test/agent-gate.test.ts),
