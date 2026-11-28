@@ -200,6 +200,35 @@ let timer = null;
 /** A window is themed: the prefs are observed, and the poll may run. */
 let started = false;
 
+/**
+ * The print preview's static copy of the page lives in a web content process, out of reach of the
+ * window's sheets: the grey around the paper is the page sequence's background, an anonymous box
+ * only a user-agent sheet can style (ua.css, ::-moz-page-sequence), and the scrollbar takes the
+ * copy's root. One agent sheet registered for every document gives both the tokens, applying
+ * only under -moz-print-preview, so no web page sees it. The anonymous box inherits nothing from
+ * the root, so the tokens are set on it too (tokensToCss writes `${selector} {`).
+ */
+const PREVIEW_RULES = `
+*|*::-moz-page-sequence { background: var(--vimma-bg) !important; }
+:root { scrollbar-color: var(--vimma-muted) var(--vimma-bg) !important; }`;
+/** @type {nsIURI | null} the registered print preview sheet */
+let previewSheet = null;
+
+function registerPreviewSheet() {
+  const service = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
+    Ci.nsIStyleSheetService,
+  );
+  const tokens = css.replaceAll(":root {", ":root, *|*::-moz-page-sequence {");
+  const next = Services.io.newURI(
+    sheetUri(
+      `@media (-moz-print-preview) and (not (prefers-contrast)) and (not (forced-colors)) {\n${tokens}${PREVIEW_RULES}\n}`,
+    ),
+  );
+  service.loadAndRegisterSheet(next, service.AGENT_SHEET);
+  if (previewSheet) service.unregisterSheet(previewSheet, service.AGENT_SHEET);
+  previewSheet = next;
+}
+
 /** @param {string} next */
 function apply(next) {
   if (next === css) return;
@@ -227,6 +256,7 @@ function apply(next) {
     if (style?.isConnected) style.textContent = css;
     else styles.delete(ref);
   }
+  if (previewSheet) registerPreviewSheet();
   Services.obs.notifyObservers(null, CHANGED_TOPIC);
 }
 
@@ -689,6 +719,7 @@ export const ThemeHost = {
     win.windowUtils.loadSheetUsingURIString(TOOLBAR_SHEET, win.windowUtils.AUTHOR_SHEET);
     win.windowUtils.loadSheetUsingURIString(CHROME_SHEET, win.windowUtils.AUTHOR_SHEET);
     windows.set(win, uri);
+    if (!previewSheet) registerPreviewSheet();
     win.addEventListener(
       "unload",
       () => {

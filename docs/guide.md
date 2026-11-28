@@ -1643,7 +1643,7 @@ are on the same surface as Vimma's side panel, with the theme's text, edge and f
 search box, the open panel's button in the launcher and the lists' scrollbars included), and
 an open sidebar recolours with the rest of the window. So do Firefox's other surfaces: the find
 bar, the menu bar (`F10`) and every menu, the dialogs a page opens (`alert`, `confirm`,
-`prompt`), the print settings, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
+`prompt`), the print settings and the space around the print preview's paper, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
 around its pages, and Firefox's own pages: Settings and its dialogs (the import wizard and its
 list of browsers included), Add-ons,
 Downloads (`about:downloads`), Troubleshooting (`about:support`), `about:config`,

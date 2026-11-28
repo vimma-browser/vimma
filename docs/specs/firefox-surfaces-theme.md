@@ -86,6 +86,15 @@ Their accent was Firefox's violet, not the theme's.
    `browser.tabs.firefox-view.importHistory.dismissed` set to `false`, is a card on `--vimma-bg`
    bordered `--vimma-muted` with `--vimma-fg` text instead of Firefox's violet. Issue
    [#912](https://github.com/vimma-browser/vimma/issues/912).)
+   (Since changed: the area around the paper in the print preview is `--vimma-bg`, and the
+   preview's scrollbar `--vimma-muted` on `--vimma-bg`, where Firefox paints a grey gradient
+   under every theme. The preview is a static copy of the page in its web content process, and
+   the grey is the page sequence's background, an anonymous box only a user-agent sheet can
+   style (`ua.css`, `::-moz-page-sequence`), so `ThemeHost` registers one agent sheet with the
+   style sheet service, with the tokens inside `@media (-moz-print-preview)`: it applies to no
+   other document, and a web page cannot query that media feature. A preview already open takes
+   a theme change when it is opened again. Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 6. Settings' default-browser card shows its text and button without Firefox's mascot.
 7. All of it follows a theme change (`omarchy-theme-set`, `:theme`) without reopening the surface.
 8. With the system's high-contrast setting on (`prefers-contrast` or `forced-colors`), every
