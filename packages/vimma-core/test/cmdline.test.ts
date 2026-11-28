@@ -550,6 +550,17 @@ describe("history", () => {
     expect(Object.isFrozen(h)).toBe(true);
   });
 
+  // docs/specs/agent-apis.md behaviour 5: a token pasted after `:api token <name>` by mistake is
+  // refused, and the line is not kept for Up to bring back.
+  test("an :api token line with a word after the name is not kept", () => {
+    const h = push(createHistory(), "ls", "api token github ghp_secret", "  api   token gh x y");
+    expect(h.entries).toEqual(["ls"]);
+    expect(push(createHistory(), "api token github", "api token github --forget").entries).toEqual([
+      "api token github",
+      "api token github --forget",
+    ]);
+  });
+
   test("a bad limit throws", () => {
     expect(() => createHistory({ limit: 0 })).toThrow(RangeError);
     expect(() => createHistory({ limit: 1.5 })).toThrow(RangeError);

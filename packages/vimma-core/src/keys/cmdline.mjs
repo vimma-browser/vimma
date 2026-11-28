@@ -225,7 +225,12 @@ export const COMMANDS = Object.freeze([
     "Full control: on <minutes>, off; without: the status",
   ),
   // docs/specs/agent-apis.md behaviour 26: the services in about:vimma, or one refreshed.
-  cmd("api", "optional", "api.command", "APIs for agents: the services; refresh <name>"),
+  cmd(
+    "api",
+    "optional",
+    "api.command",
+    "APIs for agents: the services; refresh <name>; token <name>",
+  ),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
     "agent",
@@ -785,13 +790,19 @@ export function createHistory({ limit = 100 } = {}) {
 }
 
 /**
- * Store an executed line: trimmed, once (the newest copy), at most `limit` lines.
+ * Store an executed line: trimmed, once (the newest copy), at most `limit` lines; never an
+ * `:api token` line that holds more than the name.
  * @param {History} h
  * @param {string} line
  * @returns {History}
  */
 export function pushHistory(h, line) {
   const l = line.trim();
+  // A word after `:api token <name>` is most likely the token, pasted where the masked field
+  // should have taken it (docs/specs/agent-apis.md behaviour 5): the command refuses it, and Up
+  // must not bring it back.
+  if (/^:?\s*api\s+token\s+\S+\s+(?!--forget$)\S/.test(l))
+    return Object.freeze({ ...h, index: null, draft: "" });
   const entries = l ? [...h.entries.filter((e) => e !== l), l].slice(-h.limit) : h.entries;
   return Object.freeze({ ...h, entries: Object.freeze(entries), index: null, draft: "" });
 }

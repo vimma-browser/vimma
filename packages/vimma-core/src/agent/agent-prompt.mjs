@@ -52,7 +52,7 @@ const MAX_COUNT_DIGITS = 4;
  *   kind?: unknown, text?: unknown, fields?: unknown, elements?: unknown, count?: unknown,
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
- *   method?: unknown, detail?: unknown, body?: unknown }} What
+ *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -521,10 +521,16 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
     } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover") {
       parts = [...head, ...tabParts(w), ...elementParts(w)];
     } else if (q.tool === "vimma_api_call") {
-      // agent-apis behaviour 15: the service, the method and the whole address as sent.
+      // agent-apis behaviour 15: the service, the method and the whole address as sent; with
+      // the user's token (behaviour 16), the line says so in place of the tool's name.
       parts = [
-        ...head,
-        { text: `${clean(w.service)} ` },
+        ...(w.token === true
+          ? [
+              { text: `${AGENT_GLYPH} ` },
+              { text: who, isolate: /** @type {const} */ ("auto") },
+              { text: ` wants to read ${clean(w.service)} with your token: ` },
+            ]
+          : [...head, { text: `${clean(w.service)} ` }]),
         { text: clean(w.method), strong: true },
         { text: " " },
         ...urlParts(displayUrl(clean(w.url)), clean(w.host)),
@@ -594,17 +600,29 @@ export function promptKey(
  * The notice after a grant (decision 20, mcp-grants G3): its scope, how long, whether the cap
  * cut it, what still asks and the key that ends it, and how many waiting calls it let run,
  * which the user never saw asked (mcp-grants behaviour 1; `:mcp log` lists them).
- * @param {Asked} q @param {{ minutes: number, capped: boolean }} length
+ * `a` on a token service's read (agent-apis behaviour 16) also covers that service: with
+ * `length` null the grant was already in force and only the service is added.
+ * @param {Asked} q @param {{ minutes: number, capped: boolean } | null} length
  * @param {number} [released]
  */
-export function grantNotice(q, { minutes, capped }, released = 0) {
-  const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+export function grantNotice(q, length, released = 0) {
   const also = released
     ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
     : "";
+  const w = q.what ?? {};
+  const token =
+    q.tool === "vimma_api_call" && w.token === true
+      ? `read ${clean(w.service)} with your token`
+      : "";
+  if (!length) {
+    return `${clientName(q.label)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
+  }
+  const { minutes, capped } = length;
+  const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
   return (
     `${clientName(q.label)} may use the agent workspace ` +
-    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}; ` +
+    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}` +
+    `${token ? ` and ${token}` : ""}; ` +
     `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
   );
 }

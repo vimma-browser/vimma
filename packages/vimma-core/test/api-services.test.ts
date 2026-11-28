@@ -9,6 +9,7 @@ import {
   cacheEntryText,
   cacheKeySource,
   operationsText,
+  checkToken,
   parseApiCommand,
   readCacheEntry,
   specLocation,
@@ -39,13 +40,63 @@ describe("parseApiCommand", () => {
   });
 
   test("anything else is refused with what :api takes", () => {
-    for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "token x", "lst"]) {
+    for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "lst"]) {
       const r = parseApiCommand(text);
       expect(r.kind).toBe("refuse");
       expect(r.kind === "refuse" && r.text).toMatch(/^:api /);
     }
     const near = parseApiCommand("refrsh pets");
     expect(near.kind === "refuse" && near.text).toContain('did you mean "refresh"');
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 5: `:api token <name>` opens the masked field, and
+// `--forget` removes the token. The token itself never goes on the command line.
+describe("parseApiCommand: token", () => {
+  test("token takes one service name, and --forget after it removes the token", () => {
+    expect(parseApiCommand("token github")).toEqual({ kind: "token", name: "github" });
+    expect(parseApiCommand(" token  my-api ")).toEqual({ kind: "token", name: "my-api" });
+    expect(parseApiCommand("token github --forget")).toEqual({ kind: "forget", name: "github" });
+  });
+
+  test("a word after the name is refused, and the refusal never repeats it", () => {
+    const secret = "ghp_0123456789abcdef";
+    const r = parseApiCommand(`token github ${secret}`);
+    expect(r.kind).toBe("refuse");
+    expect(r.kind === "refuse" && r.text).toBe(
+      ":api token takes a service name only: the token goes in the masked field it opens",
+    );
+    expect(JSON.stringify(r)).not.toContain(secret);
+    for (const text of ["token", "token Bad_Name", "token --forget", "token a --forget b"]) {
+      const bad = parseApiCommand(text);
+      expect(bad.kind, text).toBe("refuse");
+    }
+  });
+});
+
+describe("checkToken", () => {
+  test("a token of printable ASCII is kept, without the spaces around it", () => {
+    expect(checkToken("  ghp_abc-DEF.123/+=~  ")).toEqual({ token: "ghp_abc-DEF.123/+=~" });
+    expect(checkToken("x".repeat(4096))).toEqual({ token: "x".repeat(4096) });
+  });
+
+  test("an empty, long or non-ASCII token is refused, and the refusal never repeats it", () => {
+    for (const text of [
+      "",
+      "   ",
+      "x".repeat(4097),
+      "tök",
+      "a b",
+      "a\tb",
+      "a\nb",
+      "ａbc",
+      "a\u200bb",
+    ]) {
+      const r = checkToken(text);
+      expect("error" in r, JSON.stringify(text)).toBe(true);
+      if ("error" in r && text.trim()) expect(r.error).not.toContain(text.trim());
+    }
+    expect(checkToken("")).toEqual({ error: "no token was entered" });
   });
 });
 

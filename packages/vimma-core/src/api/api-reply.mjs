@@ -250,6 +250,15 @@ function scrub(text, token) {
 }
 
 /**
+ * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result
+ * carries outside the reply's body, a redirect's target and a next page's address.
+ * @param {string} text @param {string | undefined} token
+ */
+export function scrubToken(text, token) {
+  return scrub(nfkc(text), token);
+}
+
+/**
  * `s` cut to `max` UTF-16 units, never splitting a surrogate pair.
  * @param {string} s @param {number} max
  */

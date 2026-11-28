@@ -530,9 +530,12 @@ export function mcpClientName(name) {
 /**
  * @typedef {string | number} ConnId
  * @typedef {{ id: number, conn: ConnId, tool: string, always?: boolean,
- *   covered?: true | string }} AgentRequest  `always`: asks even under a grant, and its answer
- *   never makes one (decision 31 d); `covered`: a form a grant covers all the same, `true` for
- *   a harmless one, or the allowance that covers it (docs/specs/mcp-consequence.md K1, K5)
+ *   covered?: true | string, grants?: true }} AgentRequest  `always`: asks even under a grant,
+ *   and its answer never makes one (decision 31 d); `covered`: a form a grant covers all the
+ *   same, `true` for a harmless one, or the allowance that covers it
+ *   (docs/specs/mcp-consequence.md K1, K5); `grants`: `a` on it makes the connection's grant when
+ *   it has none and adds the allowance `covered` names (a token service's read,
+ *   docs/specs/agent-apis.md behaviour 16)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
  *   allowed?: Set<string> }} ConnState  `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
@@ -661,14 +664,16 @@ export class AgentQueue {
   /**
    * A request arrives: it runs under a grant, waits for an answer, or is denied at once.
    * @param {ConnId} conn @param {string} tool @param {number} now
-   * @param {{ always?: boolean, covered?: true | string }} [options]  `always`: ask even under a
-   *   grant (a dangerous download, decision 31 d); an ALWAYS_ASK tool always does. `covered`: a
-   *   form that runs under a grant all the same, `true` for a harmless one, or an allowance
-   *   key that covers it once `a` made it (docs/specs/mcp-consequence.md K1, K5); without a
-   *   grant it asks as `always` says, and an ALWAYS_ASK tool is never covered
+   * @param {{ always?: boolean, covered?: true | string, grants?: boolean }} [options]
+   *   `always`: ask even under a grant (a dangerous download, decision 31 d); an ALWAYS_ASK tool
+   *   always does. `covered`: a form that runs under a grant all the same, `true` for a
+   *   harmless one, or an allowance key that covers it once `a` made it
+   *   (docs/specs/mcp-consequence.md K1, K5); without a grant it asks as `always` says, and an
+   *   ALWAYS_ASK tool is never covered. `grants`: with `always` and an allowance key, `a` makes
+   *   the grant when there is none and adds the allowance (agent-apis behaviour 16)
    * @returns {Admission}
    */
-  ask(conn, tool, now, { always: asked = false, covered } = {}) {
+  ask(conn, tool, now, { always: asked = false, covered, grants = false } = {}) {
     const always = asked || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
@@ -683,9 +688,17 @@ export class AgentQueue {
       return { kind: "deny", reason: "busy" };
     }
     const id = this.nextId++;
+    const grantable = grants && always && typeof cover === "string";
     this.queue.push(
       always
-        ? { id, conn, tool, always, ...(cover === undefined ? {} : { covered: cover }) }
+        ? {
+            id,
+            conn,
+            tool,
+            always,
+            ...(cover === undefined ? {} : { covered: cover }),
+            ...(grantable ? { grants: /** @type {true} */ (true) } : {}),
+          }
         : { id, conn, tool },
     );
     return { kind: "wait", id };
@@ -720,6 +733,32 @@ export class AgentQueue {
           { id, allow: true },
           ...same.map((r) => ({ id: r.id, allow: /** @type {true} */ (true) })),
         ],
+      };
+    }
+    if (answer.kind === "grant" && request.grants && typeof request.covered === "string") {
+      // agent-apis behaviour 16: `a` on a token service's read covers that service until the
+      // grant ends, making the grant when there is none; a grant already in force keeps its end.
+      c.denials = 0;
+      if (c.grant && c.grant <= now) setGrant(c, 0);
+      const made = !c.grant;
+      const until = made ? now + Math.max(1, answer.minutes) * 60_000 : c.grant;
+      if (made) setGrant(c, until);
+      const key = request.covered;
+      (c.allowed ??= new Set()).add(key);
+      // The same connection's waiting calls this grant now covers run: page tools when the grant
+      // is new, and the same service's reads.
+      const released = this.queue.filter(
+        (r) =>
+          r.conn === request.conn &&
+          ((made && (!r.always || r.covered === true)) || (r.always && r.covered === key)),
+      );
+      for (const r of released) this.#drop(r.id);
+      return {
+        resolved: [
+          { id, allow: true },
+          ...released.map((r) => ({ id: r.id, allow: /** @type {true} */ (true) })),
+        ],
+        ...(made ? { grant: { conn: request.conn, until } } : {}),
       };
     }
     if (answer.kind === "once" || (answer.kind === "grant" && request.always)) {

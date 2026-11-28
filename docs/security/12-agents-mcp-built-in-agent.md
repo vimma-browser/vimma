@@ -36,7 +36,10 @@ a desktop keyring (GNOME Keyring, KWallet through libsecret) OSKeyStore's secret
 the profile, so a copied profile does not reveal the key; without one it lives in `key4.db`,
 protected by the primary password like saved passwords, and readable by anyone who reads the
 profile when no primary password is set. Other processes running as the user are out of scope
-(§11).
+(§11). The tokens of `apis.toml`'s services ([agent-apis](../specs/agent-apis.md)) are kept the
+same way, as logins of the origin `chrome://vimma-api`, each holding the token and the origin of
+the service's `base` it was entered for, and are protected by the same secret, with and without
+a desktop keyring (12-agents-mcp.md M71).
 
 **Stored conversations.** Each conversation is one file in `<profile>/vimma/agent/`, named by a
 random UUID, holding the user's messages, each task's final reply, the conversation's title, provider

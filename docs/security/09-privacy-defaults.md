@@ -92,7 +92,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
-  60 s, refused before any request when the address is a local address or name (decision 4), and
+  60 s, never carrying a service's token (M71), refused before any request when the address is
+  a local address or name (decision 4), and
   refused at connect time, before the request is written, when a public name resolves to a
   local address (M69 lists what this does not cover: a proxy, a locked captive portal, and the
   local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's

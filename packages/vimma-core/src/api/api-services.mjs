@@ -30,12 +30,17 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 
 /** A service's name (apis-file.mjs, NAME). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
-const USAGE = ":api takes nothing (the list) or refresh <name>";
+const USAGE = ":api takes nothing (the list), refresh <name> or token <name> [--forget]";
+/** The longest token the masked field takes. */
+export const MAX_TOKEN_CHARS = 4096;
 
 /**
- * `:api [refresh <name>]` (behaviour 26).
+ * `:api [refresh <name> | token <name> [--forget]]` (behaviours 5 and 26). The token itself is
+ * never a word of the command: it goes in the masked field `token` opens, so a line with more
+ * words is refused without repeating them.
  * @param {string | undefined} text
- * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "refuse", text: string }}
+ * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "token", name: string }
+ *   | { kind: "forget", name: string } | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
@@ -45,8 +50,39 @@ export function parseApiCommand(text) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "refresh", name };
     return { kind: "refuse", text: ":api refresh takes one service name from apis.toml" };
   }
-  const near = closest(verb, ["refresh"]);
+  if (verb === "token") {
+    if (name === undefined || !NAME.test(name)) {
+      return { kind: "refuse", text: ":api token takes one service name from apis.toml" };
+    }
+    if (!rest.length) return { kind: "token", name };
+    if (rest.length === 1 && rest[0] === "--forget") return { kind: "forget", name };
+    return {
+      kind: "refuse",
+      text: ":api token takes a service name only: the token goes in the masked field it opens",
+    };
+  }
+  const near = closest(verb, ["refresh", "token"]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
+}
+
+/**
+ * A token as the masked field took it (behaviour 5): printable ASCII only, without the spaces a
+ * paste brings around it, at most MAX_TOKEN_CHARS. ASCII because a token goes in a header, which
+ * carries bytes, and because the reply scrub (api-reply.mjs) then covers every spelling a reply
+ * can echo. A refusal never repeats what was typed.
+ * @param {string} text
+ * @returns {{ token: string } | { error: string }}
+ */
+export function checkToken(text) {
+  const token = text.trim();
+  if (!token) return { error: "no token was entered" };
+  if (token.length > MAX_TOKEN_CHARS) {
+    return { error: `the token is longer than ${MAX_TOKEN_CHARS} characters` };
+  }
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    return { error: "a token is printable ASCII without spaces; this one has other characters" };
+  }
+  return { token };
 }
 
 /**
