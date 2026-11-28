@@ -10,6 +10,8 @@
 // own draws them, and a disabled main button the accent dimmed instead of Firefox's violet.
 // Text selected in a dialog's field is --vimma-selection with --vimma-fg-bright, not the
 // system's Highlight. The print preview is on --vimma-bg around the paper, not Firefox's grey.
+// A XUL tree's scrollbar in a dialog (the certificate manager's) is the dialog's, not the
+// system's.
 
 "use strict";
 
@@ -151,6 +153,31 @@ add_task(async function settings_list_dialog_looks_like_vimma() {
     const add = /** @type {Element} */ (d.getElementById("addButton"));
     assertLook("Languages", d, [menu, add], [list, menu, add]);
   });
+});
+
+add_task(async function settings_dialog_trees_scrollbars_follow_the_theme() {
+  // A XUL <tree> draws its <scrollbar> from its shadow root, where the UA sheet resets it to
+  // initial values (scrollbars.css): without a colour of its own it is the system's scrollbar,
+  // not the dialog's --vimma-muted on --vimma-bg-dark.
+  const scrollbarColor = `${rgb(token("--vimma-muted"))} ${rgb(token("--vimma-bg-dark"))}`;
+  for (const [label, url, count] of /** @type {const} */ ([
+    ["Certificate Manager", "chrome://pippki/content/certManager.xhtml", 3],
+    ["Device Manager", "chrome://pippki/content/device_manager.xhtml", 2],
+  ])) {
+    await withSettingsDialog(url, (doc) => {
+      const trees = [...doc.querySelectorAll("tree")];
+      Assert.equal(trees.length, count, `${label}: has its trees`);
+      for (const tree of trees) {
+        const bar = /** @type {Element} */ (tree.shadowRoot?.querySelector("scrollbar"));
+        Assert.ok(bar, `${label}: tree#${tree.id} has its scrollbar`);
+        Assert.equal(
+          style(bar).scrollbarColor,
+          scrollbarColor,
+          `${label}: tree#${tree.id}'s scrollbar is --vimma-muted on --vimma-bg-dark`,
+        );
+      }
+    });
+  }
 });
 
 add_task(async function tab_prompt_looks_like_vimma() {

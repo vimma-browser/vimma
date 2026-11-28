@@ -72,7 +72,13 @@ Their accent was Firefox's violet, not the theme's.
    button, such as Clear data's Delete, is `--vimma-error` with `--vimma-error-fg` text, where
    Firefox paints its own red; the theme's error red keeps it recognisable as destructive and
    apart from the accent of a main button. Issue
-   [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: a XUL tree's
+   scrollbar in these pages and dialogs, such as the certificate manager's and the device
+   manager's, is `--vimma-muted` on `--vimma-bg-dark`, as the dialog's own scrollbar is, where it
+   showed the system's GTK scrollbar. The tree keeps its `<scrollbar>` in its shadow root, reset
+   by the UA's `scrollbars.css` to initial values, so no document sheet reaches it: `ThemeHost`
+   adopts the sidebar trees' sheet into each tree's shadow root once the document is parsed.
+   Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 5. Firefox's privileged pages listed in Summary, and the print settings, are on `--vimma-bg`,
    their cards on `--vimma-bg-dark` bordered `--vimma-muted`, their text `--vimma-fg` and
    `--vimma-fg-dim`, their links `--vimma-text-accent`, their accent (the selected category,
@@ -254,7 +260,8 @@ nothing else. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).
   Password's other button bordered `--vimma-muted` and its disabled OK the accent, with the
   corners and font of [firefox-surfaces-trim](firefox-surfaces-trim.md) decision 8, and selected
   text in its field and a prompt's on `--vimma-selection` with `--vimma-fg-bright`, and Clear
-  data's Delete on `--vimma-error` with `--vimma-error-fg` text.
+  data's Delete on `--vimma-error` with `--vimma-error-fg` text, and the certificate and device
+  managers' tree scrollbars `--vimma-muted` on `--vimma-bg-dark`.
 - `tools/test/chrome-css.test.ts`: every Firefox text-colour token the sheets set
   (`--*text-color*`, `--*link-color*`, `--*icon-color*`, `--*icon-fill*`) is set to a Vimma
   text token whose contrast `packages/vimma-core/test/a11y.test.mjs` checks.
