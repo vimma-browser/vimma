@@ -2784,9 +2784,15 @@ copied profile or a password export is of no use without it; without one, it is 
 Firefox's saved passwords are, by a primary password if you set one, and otherwise readable by
 anything that can read your profile. The
 picker then shows `key stored · ends …a1b2`; `x` there deletes it, and changing a key means
-deleting it and entering the new one. A hosted model is paid for: set `price_in` and `price_out`
-on the provider (per million tokens, from your provider's price list), and `[agent] max_cost`
-stops a task at that cost.
+deleting it and entering the new one. A hosted model is paid for: `[agent] max_cost` stops a task
+at that cost once the provider has prices. When you add a hosted model in the picker
+(`add: Anthropic` or `add: OpenAI-compatible endpoint`), it asks, after the model,
+`price in/out per million (Enter skips)`: type the two prices from your provider's price list
+(`3 15`, or `3, 15`) and they are saved as the provider's `price_in` and `price_out`. A model on
+this machine is not asked. Without prices, the header's second line ends with
+`no prices: max_cost off`; add `price_in` and `price_out` to the provider in `config.toml` to
+turn the limit on for the conversations that pick it next. A server on this machine that forwards
+to a paid model (a local proxy) is not asked either: set its prices in `config.toml`.
 
 **Switching.** `Esc`, then `m` (or `:agent model`), opens the picker, and the model you choose
 applies to the current conversation; choosing sends nothing. Each conversation keeps its

@@ -818,6 +818,112 @@ addTidyTask(async function test_hosted_openai_compatible_provider_set_up_in_the_
   }
 });
 
+// docs/specs/agent-chat-v2.md Behaviours 26-27, V17: add: Anthropic asks for prices after the
+// model and writes them to config.toml; an empty answer writes none, and the header then says
+// that max_cost is off.
+addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-prices");
+  const path = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(path, "schema = 2\n");
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", path]] });
+  const rename = () => /** @type {HTMLInputElement} */ ($("vimma-rename-input"));
+  const notice = () => $("vimma-notice")?.textContent ?? "";
+  /**
+   * add: Anthropic from the picker, with `model` in place of the suggested one when given, up
+   * to the price question.
+   * @param {string} [model]
+   */
+  const addAnthropic = async (model) => {
+    if (isOpen()) {
+      // The window, back in its transcript after the first flow: Esc, then m.
+      EventUtils.synthesizeKey("KEY_Escape");
+      EventUtils.synthesizeKey("m");
+    } else {
+      runCommand("agent model");
+    }
+    await until(() => logText().includes("add: Anthropic"), "the picker offers Anthropic");
+    const rows = [...log().querySelectorAll(".vimma-agent-chat-row")].map((r) => r.textContent);
+    const at = rows.findIndex((r) => r.includes("add: Anthropic (Messages API)"));
+    for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => shown("vimma-rename") && /model/.test(renameText()), "it asks the model");
+    if (model) {
+      rename().select();
+      EventUtils.sendString(model);
+    }
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => /price in\/out per million \(Enter skips\)/.test(renameText()),
+      "then the prices, on the prompt line",
+    );
+    Assert.equal(rename().value, "", "with nothing filled in");
+  };
+  try {
+    await ConfigHost.reload();
+    await openPage();
+    await addAnthropic();
+    EventUtils.sendString("3 dollars");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => /two numbers per million tokens/.test(notice()), "a wrong answer is named");
+    await until(
+      () => shown("vimma-rename") && /price in\/out/.test(renameText()),
+      "and asked again",
+    );
+    Assert.equal(rename().value, "3 dollars", "with what was typed, to correct");
+    rename().select();
+    EventUtils.sendString("3, 15");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(keyOpen, "then the key, in the window");
+    EventUtils.sendString(SECRET);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => McpHost.agentConfig?.default === "anthropic", "config.toml was written");
+    const priced = found(McpHost.agentConfig?.providers.find((p) => p.name === "anthropic"));
+    Assert.equal(priced.priceIn, 3, "price_in is written");
+    Assert.equal(priced.priceOut, 15, "and price_out");
+    Assert.ok(
+      /price_in = 3\nprice_out = 15\n/.test(await IOUtils.readUTF8(path)),
+      "as the provider's keys",
+    );
+    await until(() => !shown("vimma-rename") && !keyOpen(), "the flow ended");
+    Assert.ok(
+      header()[0].startsWith("anthropic · claude-sonnet-4-5 · "),
+      "the conversation uses the provider just added",
+    );
+    Assert.equal(
+      header()[1],
+      "works in: agent workspace",
+      "with prices, max_cost applies, and the header says nothing of it",
+    );
+
+    info("Enter skips the prices, and the header says that no cost limit applies");
+    // Another model: the same one again is a provider config.toml lists already.
+    await addAnthropic("claude-haiku-4-5");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(keyOpen, "the key follows at once");
+    EventUtils.sendString(SECRET);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => !!McpHost.agentConfig?.providers.some((p) => p.name === "anthropic-2"),
+      "the second provider was written",
+    );
+    const unpriced = found(McpHost.agentConfig?.providers.find((p) => p.name === "anthropic-2"));
+    Assert.ok(!("priceIn" in unpriced) && !("priceOut" in unpriced), "without prices");
+    const text = await IOUtils.readUTF8(path);
+    Assert.equal(text.match(/price_in/g)?.length, 1, "config.toml has only the first one's");
+    await until(
+      () => header()[1] === "works in: agent workspace · no prices: max_cost off",
+      "the header's second line ends with the note",
+    );
+  } finally {
+    await AgentKeys.delete("anthropic");
+    await AgentKeys.delete("anthropic-2");
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await IOUtils.remove(dir, { recursive: true });
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
 addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_before_the_task() {
   /** @type {AgentProviderConfig} */
   const anthropic = {

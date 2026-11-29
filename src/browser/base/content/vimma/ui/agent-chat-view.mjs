@@ -19,6 +19,7 @@ import {
   whereDataGoes,
 } from "../core/agent-chat.mjs";
 import { parseMarkdown } from "../core/agent-markdown.mjs";
+import { noPricesNote } from "../core/agent-setup.mjs";
 import { keyField } from "./agent-chat-key.mjs";
 import { blockNodes } from "./agent-chat-markdown.mjs";
 import { buildPanelBox } from "./side-panel.mjs";
@@ -80,6 +81,9 @@ export function render(chat) {
     refused: c ? null : refused(chat.services),
     cli: c?.cli ?? null,
   });
+  // agent-chat-v2 Behaviour 27: a hosted model without prices has no limit in money.
+  const note = noPricesNote(c?.provider ?? null);
+  if (note) lines[1] = `${lines[1]} · ${note}`;
   chat.head.forEach((h, i) => (h.textContent = lines[i] ?? ""));
   const log = /** @type {HTMLElement} */ (chat.log);
   const input = /** @type {HTMLTextAreaElement} */ (chat.input);
