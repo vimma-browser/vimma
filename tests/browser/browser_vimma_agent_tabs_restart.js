@@ -44,6 +44,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
+const { OFFER_SETTLE_MS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ui/agent-chat.mjs",
+);
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
@@ -133,6 +136,17 @@ async function openChat() {
   await until(isOpen, "the window opens");
 }
 
+/**
+ * The offer, once it is shown and keys answer it: keys sooner are ignored, so that a task being
+ * typed as the window opens does not answer it.
+ */
+async function offered() {
+  await until(() => shown("vimma-rename"), "the prompt line asks");
+  const since = Date.now();
+  await until(() => Date.now() - since > OFFER_SETTLE_MS, "the question has settled");
+  return renameText();
+}
+
 /** The URLs the conversation's model is shown by vimma_tabs. @param {number} id */
 async function listed(id) {
   requests.length = 0;
@@ -182,9 +196,15 @@ addTidyTask(async function test_an_owned_tab_carries_its_conversation_and_y_give
 
   await openChat();
   await until(() => shown("vimma-rename"), "the prompt line asks");
+  // A key typed as it shows, the first letter of "yes, carry on", answers nothing.
+  EventUtils.synthesizeKey("y");
+  await TestUtils.waitForTick();
+  Assert.ok(shown("vimma-rename"), "a key as it shows does not answer it");
+  Assert.equal(AgentChat.ownerOf(tab), null, "nor gives the tab");
+  const asked = await offered();
   Assert.ok(
-    renameText().includes("Give the agent tab this conversation had? y/N"),
-    `it offers the one tab: ${renameText()}`,
+    asked.includes("Give the agent tab this conversation had? y/N"),
+    `it offers the one tab: ${asked}`,
   );
   EventUtils.synthesizeKey("y");
   await until(() => AgentChat.ownerOf(tab) === c.id, "y gives the tab to the conversation");
@@ -209,10 +229,10 @@ addTidyTask(async function test_n_leaves_the_tabs_to_no_one_and_removes_the_mark
   const c = await restart();
 
   await openChat();
-  await until(() => shown("vimma-rename"), "the prompt line asks");
+  const asked = await offered();
   Assert.ok(
-    renameText().includes("Give the 2 agent tabs this conversation had? y/N"),
-    `it offers both: ${renameText()}`,
+    asked.includes("Give the 2 agent tabs this conversation had? y/N"),
+    `it offers both: ${asked}`,
   );
   EventUtils.synthesizeKey("n");
   await until(() => tabs.every((t) => mark(t) === ""), "n removes the marks");

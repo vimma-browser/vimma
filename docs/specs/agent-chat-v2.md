@@ -205,9 +205,12 @@ Each item names what happens today, with the file that does it.
     opened after a restart, when tabs it owned were restored in the agent workspace and belong
     to no conversation, the prompt line asks
     `Give the 3 agent tabs this conversation had? y/N`, or for one tab
-    `Give the agent tab this conversation had? y/N`. `y` makes them the conversation's, and the
-    transcript says `you gave tab "…"` for each, as for `P`; `n` or `Esc` leaves them owned by
-    none, removes their mark and does not ask again. Deleting the conversation removes the mark
+    `Give the agent tab this conversation had? y/N`. Keys within a second of it showing do not
+    answer it, because it shows as the window opens, when the user may already be typing a
+    task. `y` makes the tabs it counted the conversation's, and the transcript says
+    `you gave tab "…"` for each, as for `P`; `n` or `Esc` leaves them owned by none, removes
+    their mark and does not ask again. An open that finds no such tab asks nothing and leaves
+    the offer for a later open, because a session restored by hand brings its tabs later. Deleting the conversation removes the mark
     from its tabs. The question is on the prompt line, like `d`'s, not in the window's slot,
     because the slot holds the gate's questions about a model's steps and this one is the
     user's own. Opening the window for `:agent give` does not offer, because giving asks on the

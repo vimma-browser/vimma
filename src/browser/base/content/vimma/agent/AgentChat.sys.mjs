@@ -124,10 +124,12 @@ let chosen = null;
 let providersRead = "";
 /**
  * The conversations read back from the store whose restored tabs have not been offered yet
- * (agent-chat-v2 Behaviour 20): offered once, the first time each is opened.
- * @type {Set<number>}
+ * (agent-chat-v2 Behaviour 20), each with the tabs its open question counted: `y` gives those
+ * only, so a tab that came to qualify after the question (a restore later in the session, an
+ * undone close) is not given under a yes to fewer.
+ * @type {Map<number, WeakRef<MozTabbrowserTab>[]>}
  */
-const tabsToOffer = new Set();
+const tabsToOffer = new Map();
 /** `keep_days` runs at start and then once a day (Behaviour 20). */
 const PRUNE_EVERY_MS = 86_400_000;
 
@@ -868,7 +870,7 @@ export const AgentChat = {
             used: r.used,
             stored: r.entries,
           });
-          tabsToOffer.add(c.id);
+          tabsToOffer.set(c.id, []);
         }
       } catch (e) {
         console.error("vimma agent: the stored conversations could not be read", e);
@@ -1048,15 +1050,19 @@ export const AgentChat = {
   /**
    * How many restored tabs to offer conversation `id` (agent-chat-v2 Behaviour 20): the first
    * time it is opened after a restart, those in the agent workspace that carry its stored id and
-   * belong to no conversation; 0 otherwise, and with none it is not asked later.
+   * belong to no conversation; 0 otherwise. With none yet it stays offered for a later open,
+   * since a session restored by hand brings its tabs after the window may have opened.
    * @param {number} id
    */
   tabsToOffer(id) {
     const c = conversations.get(id);
     if (!c || !tabsToOffer.has(id)) return 0;
-    const n = AgentTabOwners.marked(c.uid).length;
-    if (!n) tabsToOffer.delete(id);
-    return n;
+    const tabs = AgentTabOwners.marked(c.uid);
+    tabsToOffer.set(
+      id,
+      tabs.map((t) => new WeakRef(t)),
+    );
+    return tabs.length;
   },
 
   /**
@@ -1066,13 +1072,18 @@ export const AgentChat = {
    */
   takeTabs(id, yes) {
     const c = conversations.get(id);
-    if (!c || !tabsToOffer.delete(id)) return;
+    const asked = tabsToOffer.get(id);
+    if (!c || !asked) return;
+    tabsToOffer.delete(id);
     if (!yes) {
       AgentTabOwners.unmark(c.uid);
       return;
     }
-    for (const tab of AgentTabOwners.marked(c.uid)) {
-      AgentChat.give(id, tab, transcriptTabTitle(tab.label));
+    // Those counted in the question that still qualify: still in the agent workspace, owned by
+    // none and carrying the conversation's id.
+    const still = new Set(AgentTabOwners.marked(c.uid));
+    for (const tab of asked.map((r) => r.deref())) {
+      if (tab && still.has(tab)) AgentChat.give(id, tab, transcriptTabTitle(tab.label));
     }
   },
 

@@ -90,6 +90,8 @@ export function setStoredId(conn, uid) {
 /**
  * The tabs a restart left with stored id `uid` (V11): in the agent workspace of a normal window,
  * owned by no conversation, the ones MCP agents see. A tab moved out was reopened without it.
+ * Working out ownership may claim a tab through its opener (ownerOf), which then is not offered:
+ * after a restart no tab has an opener, so that is a tab opened from an owned one since.
  * @param {string} uid
  * @returns {Tab[]}
  */

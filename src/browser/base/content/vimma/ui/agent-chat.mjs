@@ -150,8 +150,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
 
 /**
  * @typedef {object} AgentChatHost
- * @property {(question: string, yes: () => void, no?: () => void) => void} ask  a y/N on the
- *   prompt line; `no`: any other answer, or the question closed unanswered
+ * @property {(question: string, yes: () => void, no?: () => void,
+ *   options?: { settleMs?: number }) => void} ask  a y/N on the prompt line; `no`: any other
+ *   answer, or the question closed unanswered; `settleMs`: keys sooner are ignored
  * @property {(text: string, error?: boolean) => void} say  a notice
  * @property {(id: number) => void} give  `P`, `:agent give`: the selected tab to conversation id
  * @property {(text: string) => void} copy  to the clipboard
@@ -168,6 +169,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   `unavailable`: why it cannot be picked; `otherModel`: the agent CLI provider whose model
  *   the row asks for by name
  */
+
+/** Keys this soon after the offer of restored tabs shows do not answer it (Behaviour 20). */
+export const OFFER_SETTLE_MS = 1000;
 
 export class AgentChatWindow {
   /**
@@ -354,10 +358,13 @@ export class AgentChatWindow {
     const n = this.services.chat.tabsToOffer(id);
     if (!n) return;
     const chat = this.services.chat;
+    // It shows as the window opens, maybe late after a keyring wait, while the user may be
+    // typing a task: the first letter of "yes, carry on" must not answer it.
     this.host.ask(
       restoredTabsQuestion(n),
       () => chat.takeTabs(id, true),
       () => chat.takeTabs(id, false),
+      { settleMs: OFFER_SETTLE_MS },
     );
   }
 
