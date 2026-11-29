@@ -1,6 +1,6 @@
 # Spec: agent-export
 
-Status: draft · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and
+Status: accepted · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and
 `:agent export`; new `agent-export.mjs`: the Markdown of a conversation, file names, CSV and JSON
 writers, the checks of a file's name and text; `agent.mjs` and `agent-tools.mjs` for
 `vimma_save`); `packages/vimma-core/src/api/` (`api-reply.mjs`, `api-agent.mjs` for `save_as`);
@@ -15,7 +15,8 @@ Upstream patches: none · ADR: none new ([019](../adr/019-agents-over-mcp.md) an
 Issues: [#1719](https://github.com/vimma-browser/vimma/issues/1719),
 [#1720](https://github.com/vimma-browser/vimma/issues/1720),
 [#1721](https://github.com/vimma-browser/vimma/issues/1721),
-[#1722](https://github.com/vimma-browser/vimma/issues/1722)
+[#1722](https://github.com/vimma-browser/vimma/issues/1722),
+[#1735](https://github.com/vimma-browser/vimma/issues/1735)
 
 Builds on [builtin-agent](builtin-agent.md) and [agent-chat-v2](agent-chat-v2.md) (the chat
 window, its keys and the stored conversation), [vimma-mcp](vimma-mcp.md) (the agent workspace,
@@ -81,11 +82,13 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
 ### A file the agent writes: `vimma_save`
 
 6. `vimma_save(name, content)` writes one file. `name` is a base name of at most 100
-   characters that ends in `.csv`, `.json`, `.md` or `.txt`: no path separator, no leading
-   dot, no control character. `content` is a string for `.md` and `.txt`, any JSON value for
-   `.json`, and for `.csv` an array of rows, each an array of scalars or an object of scalars
-   (the first object's keys are the header row). Anything else is a tool error before
-   anything is asked, and the error names the allowed types.
+   characters that ends in `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` or `.txt`: no path
+   separator, no leading dot, no control character. `content` is a string for `.yaml`, `.xml`,
+   `.md` and `.txt`, any JSON value for `.json`, and for `.csv` and `.tsv` an array of rows,
+   each an array of scalars or an object of scalars (the first object's keys are the header
+   row). Anything else is a tool error before anything is asked, and the error names the
+   allowed types. Only Vimma's own agent has the tool: it is not offered to MCP clients
+   (decision 13).
 7. A save **must** ask every time, under any grant, the conversation's grant included, with
    only `y` and `n`; its yes never makes or lengthens a grant. The question shows the name
    Vimma will use, the type, the size, the number of rows or lines and the folder, and
@@ -102,13 +105,37 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    refused with the notice M12 gives.
 9. The text is checked before the question and the bytes after the yes. A string with a NUL
    or a control character other than tab, line feed and carriage return, text that is not
-   valid Unicode, and text over the cap (Open questions) are tool errors. The written file
-   then goes through M13 as a download's `.part` does: a first line `#!` or bytes of a
+   valid Unicode, and text over `[mcp] save_max_chars` (below) are tool errors. The written
+   file then goes through M13 as a download's `.part` does: a first line `#!` or bytes of a
    dangerous kind are refused and the file is deleted, and with ClamAV set up the file is
    scanned before it gets its name.
+
+   `[mcp] save_max_chars` in `config.toml` (default 500,000, an integer from 1,000 to
+   5,000,000) is the most characters a `vimma_save` file may hold, counted in the text Vimma
+   writes (for `.csv`, `.tsv` and `.json`, after Vimma serialises the value). A value outside
+   those bounds, or one that is not an integer, is a config error, as for every `[mcp]` key:
+   the status bar names it and the config last loaded stays in force
+   (`docs/security/08-config-toml.md`, F2). `save_as` is bounded by the reply limit of 5 MiB
+   instead (behaviour 15), which this key does not change (decision 17).
+
+   An `.xml` text is refused, as a tool error before anything is asked, when it holds a
+   document type declaration (`<!DOCTYPE`, and with it any `<!ENTITY`), a processing
+   instruction other than the XML declaration at its start (`<?xml-stylesheet` among them),
+   or an `xmlns` attribute whose value holds `&` or names the XHTML, SVG, XSLT or XInclude
+   namespace. The check matches in any case and anywhere in the text, comments and CDATA
+   sections included, so it may refuse a harmless file but never lets one of these through
+   (decision 15). A `.yaml` text has no check beyond those above (decision 16).
+
 10. In a `.csv` file Vimma writes the rows itself (RFC 4180 quoting, `\r\n` line ends, UTF-8).
     A string cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written
     with a `'` before it. A number is written as the number.
+
+    In a `.tsv` file Vimma writes the rows itself too: cells joined by a tab, `\n` line ends,
+    UTF-8, and no quoting, which the IANA registration of `text/tab-separated-values` does not
+    have. A cell that holds a tab, a line feed or a carriage return is a tool error that names
+    `.csv`, which can quote it. A string cell that starts with `=`, `+`, `-` or `@` gets the
+    same `'`, because a spreadsheet opens a `.tsv` file as it opens a `.csv` one.
+
 11. A save is listed in the downloads picker with `◇ agent`, is a `:mcp log` row with its
     name, type and size (never its text), shows the notice a download's does
     (`saved "prices.csv" to ~/Downloads/vimma-agent, scanned (ClamAV)`), and is a record line
@@ -147,8 +174,35 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     of the reply, with nothing from the reply's values:
     `saved 1,240 rows to pets.csv (86 kB) in ~/Downloads/vimma-agent`. Without `fields` the
     line also lists the columns written, so that the model can describe the file.
-18. `save_as` writes one reply. Following a service's pages into one file is specified as an
-    open question and built, if at all, as a later step with limits of its own.
+18. In Delivery 3, `save_as` writes one reply, and a `Link` header in it is ignored.
+
+### A service's pages in one file (Delivery 4)
+
+19. When a read with `save_as` gets a reply with a `Link` header (RFC 8288) that has a
+    `rel="next"` target, Vimma requests that target and the next page's, and so on, and writes
+    every page to the one file. It follows a target only when, resolved against the address of
+    the page that named it, it is `https` and under the service's `base` (agent-apis behaviour
+    4): the same origin and a path that starts with `base`'s path. The target is the
+    service's, never the model's: `vimma_api_call` gains no argument for it, and Vimma follows
+    no cursor, offset or page parameter that a description declares.
+20. Each page is requested as the first was, with the service's token and the scrub of
+    agent-apis behaviour 8, without following a redirect, and counts as a read against the
+    service's rates and its back-off (agent-apis behaviours 47 and 48). The read's question
+    or grant covers the pages that follow it; no question is asked between pages.
+21. Vimma stops following after 20 pages (the first included), when the pages' replies would
+    pass 50 MiB together, after 5 minutes from the first request, and when a page names no next
+    target or one outside `base`. The page that would pass a cap is not requested, or not kept.
+    These limits are fixed and are no `config.toml` keys.
+22. A page that fails (a status other than 2xx, a network error, a reply that is not JSON, a
+    service's back-off, or a `.csv` page that is not an array of objects after `fields`) ends
+    the call with that page's error, and nothing is saved or asked.
+23. When following has ended, the save asks once, as behaviour 14 does. The question and the
+    result line add the number of pages and, when a cap or a target outside `base` ended it,
+    why, so that the model and the user know the file is not the whole list:
+    `saved 4,800 rows from 20 pages to orders.csv (2.1 MB); more remain (20 pages)`.
+24. `.csv` holds the rows of every page under the first page's columns. `.json` holds one array
+    of every page's items when each page's reply after `fields` is an array, and otherwise an
+    array with each page's reply as one element.
 
 ## Research
 
@@ -204,6 +258,24 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
   characters of behaviour 10 in LibreOffice Calc, and records the version, before it fixes the
   list.
 - CSV has no schema: RFC 4180 defines the quoting and the line end that behaviour 10 uses.
+- TSV, as registered with IANA for `text/tab-separated-values`, has no quoting: a field holds
+  no tab or line end. Delivery 2 opens a `.tsv` file in LibreOffice Calc with the cells of
+  behaviour 10 to confirm that it reads formulas there as it does in a `.csv` file.
+
+### XML and YAML
+
+- An XML document type declaration can declare internal entities, which expand in the parser
+  (the "billion laughs" case), and external entities, which make a parser read a file or an
+  address (XML external entities, XXE). The `xml-stylesheet` processing instruction attaches
+  an XSLT or CSS style sheet that a browser applies when it opens the file, and a browser runs
+  script in elements of the XHTML and SVG namespaces inside an XML document. XInclude makes a
+  parser that supports it include another file. These are stated from the specifications and
+  OWASP's XXE page, not tried for this spec: Delivery 2 opens a file with each construct in
+  Firefox 161.0 from a `file:` address and records what ran before it fixes the check of
+  behaviour 9.
+- A YAML loader that builds language objects from tags (`!!python/object` and the like) runs
+  code when it loads untrusted text, and aliases can expand as entities do; both need a
+  program that loads the file, and safe loaders refuse the tags.
 
 ## Design
 
@@ -232,8 +304,12 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    `[mcp] download_dir` and go through M12 and M13, because M11 already counts a file being
    written to that folder as the agent workspace's, and one folder with one set of rules is
    what the user has learnt: private, never opened by Vimma, scanned, marked in the picker.
-   Rejected: a path the agent names, because an agent that chooses where a file lands can
-   place it where another program reads it (a shell start file, an autostart folder).
+   M12 and M13 then cover a save without a rule of their own. Rejected: a path the agent
+   names, because an agent that chooses where a file lands can place it where another program
+   reads it (a shell start file, an autostart folder); a subfolder `exports/`, because the
+   folder check of M12 would have to cover a second folder and the picker's `◇ agent` mark
+   already tells a save from a download; and Firefox's download folder, because a file whose
+   content an agent chose would then sit among the files Vimma opens from the picker.
 6. **Asked every time, as a checkpoint.** A save asks with `▲`, `y` and `n` under any grant
    (mcp-checkpoints C1), because it leaves something on the user's disk that outlasts the
    grant and the conversation, which a grant for browsing in the agent workspace does not
@@ -241,10 +317,14 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    because its content is the agent's own and the question is the one place the user sees it.
    Rejected: a grant for saves, because a prompt-injected agent could then fill the folder
    with files that carry a page's text without one question.
-7. **Four inert types.** `.csv`, `.json`, `.md` and `.txt` are text that the programs opening
-   them by default show and do not run, so that a yes cannot place a script, a page with
-   script or an executable. `.html` and `.svg` carry script and open in a browser outside the
-   agent workspace; they are left out for that reason. The list is an open question.
+7. **Seven inert types.** `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` and `.txt` are text
+   that the programs opening them by default show and do not run, so that a yes cannot place
+   a script, a page with script or an executable. They cover a table, structured data and
+   prose in the forms other programs import, which is what a file from the agent is for.
+   `.tsv` gets the formula rule of `.csv` (behaviour 10), because a spreadsheet opens both
+   the same way, and `.xml` gets a check of its own (decision 15). Rejected: `.html` and
+   `.svg`, and any other type M13 does not call dangerous, because they carry script and
+   open in a browser outside the agent workspace.
 8. **Vimma writes CSV and JSON from values.** `content` for `.csv` is rows and for `.json` a
    value, and Vimma serialises them, because a file Vimma wrote is well formed, and only then
    can Vimma tell a string from a number and put `'` before a string a spreadsheet would read
@@ -271,11 +351,56 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     keeping a large reply out of the context helps every agent. `vimma_save` is a tool of the
     built-in agent with a model provider, because an MCP client's program writes files with
     its own tools, and a fourth tool description would be sent with every MCP session for a
-    file that program can already make. Whether MCP clients get it is an open question.
+    file that program can already make. Rejected: offering it to every agent, because an MCP
+    client's program already writes files itself and the tool would be a second, stricter way
+    to do the same; and to agent CLIs in the chat window, for the same reason.
 14. **No feature pref for parts 1 and 2; part 3 follows agent-apis.** Each of the first two
     deliveries is complete and user-visible alone, so `main` stays releasable without a pref
     (`CONTRIBUTING.md`, "Unfinished features"). `save_as` is behind `vimma.feature.agent_apis`
-    for as long as that pref exists, because it is part of `vimma_api_call`.
+    for as long as that pref exists, because it is part of `vimma_api_call`, and Delivery 4
+    with it for the same reason.
+15. **`.xml` is checked for what makes it more than text.** A document type declaration is
+    refused because its entities expand in a program that parses the file (a billion-laughs
+    expansion, or an external entity that reads a local file or an address); a processing
+    instruction such as `<?xml-stylesheet` because it applies an XSLT style sheet that turns
+    the file into a page; an XHTML or SVG namespace because a browser opening the file runs
+    script in those elements, which is why `.html` and `.svg` are left out (decision 7); an
+    XInclude namespace because some parsers pull in a local file through it; and `&` in a
+    namespace's value because a character reference could spell one of those names past the
+    check. Vimma never opens the file, but the user's file manager may hand an `.xml` file to
+    a browser, so the check guards the program the user opens it with. The check is a scan of
+    the text, without an XML parser, because Vimma's core ships none and adds no dependency;
+    it errs towards refusing, since an agent that needs one of these constructs can write
+    `.txt`. Rejected: writing `.xml` from a value as `.json` is written, because XML has no
+    one mapping from JSON values that the programs reading it would expect.
+16. **`.yaml` has no check of its own.** The risks of YAML, a tag that an unsafe loader turns
+    into an object of a programming language and aliases that expand, act only in a program
+    that loads the file as data; the file sits in a folder no program reads and that Vimma
+    never opens, and a user who moves it into a program's settings moves text they can read,
+    as with any `.txt`. Rejected: refusing text with `!!` tags or aliases, because a filter on
+    a format Vimma does not parse is easy to get round and would promise a safety it does not
+    give.
+17. **A size cap the user can change.** `vimma_save` is capped at 500,000 characters by
+    default, the largest `max_chars` of an API reply, and `save_as` at the reply limit of
+    5 MiB, because both are limits Vimma already has for the same data. The user can change
+    the first with `[mcp] save_max_chars`, because a long note or table may need more and a
+    tighter cap suits a user who wants none. The bounds keep the key a cap: 1,000 characters
+    keeps a save useful, and 5,000,000 keeps the text, which is held whole in memory and shown
+    whole by `:mcp request`, within the order of `save_as`'s 5 MiB. Rejected:
+    `[mcp] download_max_mb` for both, because 200 MB is no cap on text a model writes in one
+    call.
+18. **`save_as` follows `Link: rel="next"` under `base` only (Delivery 4).** The `Link` header
+    is the one signal of a next page that the service gives and Vimma can follow without the
+    model choosing an address, and staying under `base` keeps the token and the request with
+    the service the user added. 20 pages, 50 MiB and 5 minutes bound what one question saves,
+    so that one call cannot keep the service busy or fill the disk. A failed page saves
+    nothing, because a file with a gap in the middle looks complete; a cap saves what came and
+    says so, because the pages fetched are whole and the model and the user are told that more
+    remain. Rejected: following the cursor and page parameters a description declares, because
+    descriptions do not say in one way which parameter pages, and Vimma would have to guess;
+    and an argument to turn following on, because `save_as` exists to export everything, a
+    model that wants one page reads it without `save_as`, and every argument counts against
+    agent-apis decision 11's budget.
 
 ## Security and privacy
 
@@ -284,13 +409,14 @@ service's text. What is exposed, and what limits it:
 
 | Threat                                                                | Mitigation                                                                                                                                                          |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A prompt-injected agent writes a file that runs.                      | Four text types by name, the M13 checks on the written bytes, mode 0600, never opened by Vimma (behaviours 6, 8 and 9).                                             |
+| A prompt-injected agent writes a file that runs.                      | Seven text types by name, the `.xml` check, the M13 checks on the written bytes, mode 0600, never opened by Vimma (behaviours 6, 8 and 9).                          |
 | The agent places a file where another program reads it.               | The folder is fixed and the name is a base name; no path, no leading dot (behaviours 6 and 8).                                                                      |
 | The agent changes a file the user trusts.                             | Never replaced or appended to; a name in use gets a new name (behaviour 8).                                                                                         |
 | A cell runs as a formula when the CSV is opened.                      | Vimma writes the CSV and puts `'` before a string that starts with `=`, `+`, `-`, `@`, tab or carriage return (behaviour 10).                                       |
 | The user approves a file without seeing it.                           | The question shows name, type, size and rows; `:mcp request` shows the text whole; the file written is the text the question was asked about (behaviours 7 and 14). |
-| Files fill the disk.                                                  | The size cap, 5 saves a minute and 50 a connection, and a question for each (behaviours 9 and 12).                                                                  |
+| Files fill the disk.                                                  | The size cap, 5 saves a minute and 50 a connection, a question for each, and 20 pages or 50 MiB for a followed reply (behaviours 9, 12 and 21).                     |
 | A service's token lands in a file.                                    | The file is written from the scrubbed reply, by the function that makes the agent's result (behaviour 16).                                                          |
+| A next-page link sends the token or a request elsewhere.              | A `rel="next"` target is followed only under the service's `base`, with no redirect, and counted against its rates (behaviours 19 and 20).                          |
 | Private data from an API is left on disk.                             | The user is asked for each file, the folder is private (0700) and the files 0600; the guide says that the files stay until the user deletes them.                   |
 | `save_as` is used to pull more of a reply than `max_chars` allows.    | The model receives no value of the reply, whether the answer is yes or no (behaviours 14 and 17).                                                                   |
 | The export of a conversation writes text that was encrypted in store. | It is the user's own key press and file; the guide says that an exported conversation is plain text (decision 1).                                                   |
@@ -302,7 +428,8 @@ and `:mcp request` show it; a file is no more persuasive than the same text in a
 Delivery 2 adds a rule to `docs/security/12-agents-mcp.md` for a file written from an agent's
 data (the types, the folder, the question, never replaced, the M13 checks), with a test link
 for each sentence, and Delivery 3 extends it to `save_as` (the scrub, the answer after the
-reply, nothing of the reply in the result). Both change the agent gate and get a review by a
+reply, nothing of the reply in the result) and Delivery 4 to following pages (under `base`
+only, the caps, nothing saved after a failed page). Each changes the agent gate and get a review by a
 separate session before merging.
 
 ## Tests
@@ -314,11 +441,15 @@ Written first and seen to fail, per delivery.
 - `agent-export`: `a conversation's markdown holds messages, final replies, summaries and
 record lines in order`; `a reply's file holds the reply alone`; `a file name is the title in
 lower case, cut at 60, with the date`; `an untitled conversation is named conversation`;
-  `a save's name is a base name with one of the four extensions`; `a name with a separator, a
+  `a save's name is a base name with one of the seven extensions`; `a name with a separator, a
 leading dot or a control character is refused`; `text with a NUL or a control character is
 refused`; `csv rows are quoted per RFC 4180 with CRLF`; `a string cell that starts a formula
 gets a quote, a number does not`; `csv from objects takes the first object's keys as its
-header`; `a reply that is no array of objects is refused for csv and names json`; `csv
+header`; `tsv rows are joined by tabs, and a cell with a tab or a line break is refused and
+names csv`; `a string tsv cell that starts a formula gets a quote`; `xml with a doctype, a
+processing instruction, or an xhtml, svg, xslt or xinclude namespace is refused, in any case
+and inside comments`; `xml with an ampersand in a namespace value is refused`; `a reply that
+is no array of objects is refused for csv and names json`; `csv
 columns follow fields in order, and a nested value is JSON text`.
 - `agent-chat`: `chatKey` for `e` and `E`; `parseAgentCommand` for `export` and `export reply`;
   the notices of behaviours 2 and 5.
@@ -328,6 +459,12 @@ question takes only y and n`; `saves over the rate are busy before anything is a
 with calls is refused`.
 - `api-reply`: `a saved reply is scrubbed before it is serialised`; `the result line holds
 no value of the reply`.
+- `config`: `[mcp] save_max_chars defaults to 500,000`; `save_max_chars outside 1,000 to
+5,000,000, or not an integer, is an error and keeps the last config`.
+- `api-pages` (Delivery 4): `a next target under base is followed`; `a next target on another
+origin, outside base's path or not https is not followed`; `following stops at 20 pages, 50
+MiB and 5 minutes and says why`; `a failed page saves nothing`; `pages join into one csv under
+the first page's columns, and into one json array`.
 - Fuzz: `a file name never leaves the folder`; `a csv cell never starts with a formula
 character unquoted`.
 
@@ -349,6 +486,10 @@ character unquoted`.
 - `browser_vimma_agent_apis_save.js`: a read with `save_as` asks after the reply, writes the
   CSV and returns one line without a value; a no returns no part of the reply; a token echoed
   in the reply is not in the file; a write with `save_as` is refused before anything is asked.
+- `browser_vimma_agent_apis_save_pages.js` (Delivery 4): a reply with `Link: rel="next"` is
+  followed against a local test server and saved as one file after one question; a target on
+  another host is not requested; a page that fails saves nothing; each page counts against the
+  rate.
 
 ### e2e (`tools/e2e`, under Xvfb)
 
@@ -361,7 +502,8 @@ character unquoted`.
   holds, that it is plain text), "Downloads from the agent workspace" (a file the agent writes:
   the question, the types, the folder, never replaced), "APIs for agents" (`save_as`), the
   downloads picker's "Agent downloads" paragraph, and "Checkpoints" (a save asks every time).
-- `docs/security/12-agents-mcp.md` as above; `docs/limits.md` for the size cap and the rates.
+- `docs/security/12-agents-mcp.md` as above; `docs/limits.md` for the size cap, the rates and
+  Delivery 4's page limits; `docs/guide.md`'s `[mcp]` example gains `save_max_chars`.
 - [agent-chat-v2](agent-chat-v2.md) Behaviour 21's record gains the line of a save, and
   [agent-apis](agent-apis.md) names `save_as` under "The tools", each in the delivery that
   builds it.
@@ -377,8 +519,7 @@ Each item is one pull request, mergeable and tested alone, in this order.
    [#1720](https://github.com/vimma-browser/vimma/issues/1720)
 2. **`vimma_save`.** The agent command, the tool of the built-in agent, the question, the
    writer and its checks, the downloads list, the log row and the security rule (behaviours 6
-   to 12). It follows the answers to open questions 1, 2, 3 and 5, changes the gate and gets
-   the separate review. [#1721](https://github.com/vimma-browser/vimma/issues/1721)
+   to 12). It changes the gate and gets the separate review. [#1721](https://github.com/vimma-browser/vimma/issues/1721)
 3. **`save_as`.** The argument in vimma-core's validator and `vimma-ctl`, the regenerated
    built-in tool list, the question after the reply, the CSV and JSON of a reply and the
    result line (behaviours 13 to 18). It follows Delivery 2, whose writer, question and rule
@@ -388,64 +529,11 @@ Each item is one pull request, mergeable and tested alone, in this order.
    13, which changes a write's question only.
    [#1722](https://github.com/vimma-browser/vimma/issues/1722)
 
-Following a service's pages into one file (open question 4) is a fourth pull request, when its
-question is answered with a yes.
+4. **A service's pages in one file.** `save_as` follows `Link: rel="next"` under `base`,
+   within 20 pages, 50 MiB and 5 minutes (behaviours 19 to 24; decision 18). It follows
+   Delivery 3, extends its security rule and gets the separate review.
+   [#1735](https://github.com/vimma-browser/vimma/issues/1735)
 
 ## Open questions
 
-1. **Which folder do an agent's files go to?**
-   - (a) `[mcp] download_dir`, beside agent downloads. One folder and one rule for everything
-     an agent caused; a save and a download share names and the size of the folder.
-   - (b) A subfolder of it, `exports/`. Tells the two apart on disk; the folder check of M12
-     has to cover a second folder.
-   - (c) Firefox's download folder. Where the user looks first; a file with agent-chosen
-     content then sits among files Vimma opens from the picker.
-
-   Recommendation: (a), because M12 already makes that folder private and never opened, the
-   picker's `◇ agent` mark tells a save from the user's files, and the guide has one place to
-   explain.
-
-2. **Which types may an agent write?**
-   - (a) `.csv`, `.json`, `.md`, `.txt`.
-   - (b) Those and `.tsv`, `.yaml`, `.xml`: still text that is shown and not run; more names
-     to check and, for `.xml`, a type some programs render with script.
-   - (c) Any type M13 does not call dangerous, `.html` and `.svg` included, which open in a
-     browser outside the agent workspace with script.
-
-   Recommendation: (a), because the four cover a table, structured data and prose, and a type
-   is easier to add once asked for than to withdraw.
-
-3. **How large may a file be?**
-   - (a) 500,000 characters for `vimma_save`, the largest `max_chars` and within one line of
-     the control protocol; the reply limit of 5 MiB for `save_as`.
-   - (b) `[mcp] download_max_mb` (200 MB by default) for both. One setting; far more than a
-     model can write in a call, and a `save_as` reply is bounded by 5 MiB anyway.
-   - (c) A new key, `[mcp] save_max_kb`.
-
-   Recommendation: (a), because both figures are limits Vimma already has for the same data,
-   so no new setting is needed; the figures are recorded in `docs/limits.md`.
-
-4. **May `save_as` follow a service's pages, and within what limits?**
-   - (a) No: one reply a file. The model pages with separate calls, each asked.
-   - (b) Yes, in a later pull request, for services that send `Link: <…>; rel="next"`
-     (RFC 8288) only: Vimma follows it while the address stays under `base`, for at most 20
-     pages, 50 MiB and five minutes, each page counted as a read against the service's rate
-     and its back-off, with one question at the end that says how many pages and rows were
-     fetched; a failure part-way saves nothing.
-   - (c) Yes, also with the cursor and page parameters a description declares. Reaches more
-     services; Vimma has to guess which parameter pages, which descriptions do not say in one
-     way.
-
-   Recommendation: (a) for Delivery 3 and (b) as the later step, because the `Link` header is
-   the one signal Vimma can follow without the model choosing addresses, and "export
-   everything" is the task `save_as` exists for.
-
-5. **Is `vimma_save` offered to MCP clients, or only to Vimma's own agent?**
-   - (a) Only the built-in agent with a model provider, which has no other way to make a file.
-   - (b) Every agent. An MCP client's program can already write files itself, without a
-     question or a scan; the tool would add its description to every MCP session and a second,
-     stricter way to do the same thing.
-   - (c) The built-in agent and agent CLIs in the chat window.
-
-   Recommendation: (a), because the tool exists to give a model without a disk a way to hand
-   over a file, and `save_as` already covers the case where a file helps an MCP client.
+None.
