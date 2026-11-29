@@ -302,7 +302,7 @@ describe("page-parts", () => {
   // A heading Reader View dropped can still match a later line of the same words (on Wikipedia's
   // Web browser article, the h1 matched a chart caption); taking that line would leave every
   // heading between the two without a line, each section with length 0.
-  test("a heading found only past the next heading's line leaves its section empty, not the ones after it", () => {
+  test("a heading found only past the lines of later headings leaves its section empty, not the ones after it", () => {
     const wiki = [
       "A web browser is an application for the World Wide Web.",
       "Function",
@@ -358,6 +358,18 @@ describe("page-parts", () => {
     ];
     expect(pageSection(contents, both, 1)?.text).toBe("History\nBegun in 1990.\n");
     expect(pageSection(contents, both, 2)?.text).toBe("Features\nBookmarks.");
+    // A later heading's words alone on an earlier line (a share label) while its own heading
+    // was dropped: taking History's line leaves only that one heading empty, as skipping
+    // History would, so History keeps its line and its text.
+    const share = "Share\nLead.\nHistory\nHist.\nUsage\nUse.\nLegacy\nOld.";
+    expect(
+      pageOverview({
+        text: share,
+        outline: ["History", "Share", "Usage", "Legacy"].map((text) => ({ level: 2, text })),
+        forms: [],
+        counts: {},
+      }).outline.map((e) => ("length" in e ? e.length : null)),
+    ).toEqual([14, 0, 11, 11]);
     // Only a whole line is a heading's: "Web" is not found in "Web browser".
     expect(pageSection(wiki, [{ level: 2, text: "Web" }], 1)?.length).toBe(0);
   });

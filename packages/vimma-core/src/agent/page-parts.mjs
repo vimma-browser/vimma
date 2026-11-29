@@ -214,10 +214,12 @@ function firstFrom(sorted, from) {
  * from its heading's line to the next found heading's line. A heading's line is a whole line of
  * its words. Lines are searched in order, each heading after the one before it; a heading no
  * line matches (boilerplate Reader View removed) has an empty section at the place it would be.
- * So has a heading whose first line from there lies past every line of the next heading found:
- * Reader View dropped it, and the line is a later one with the same words (a caption, a heading
- * that recurs), which would leave the headings between without a line. Lines are compared as
- * their link text, so a heading that is a link is found in a text that keeps URLs.
+ * So has a heading whose first line from there lies past every line of two or more later
+ * headings, because taking it would leave those headings without a line, more than the one
+ * heading left empty instead: the line is most likely a later one with the same words (a
+ * caption, a heading that recurs) and the heading's own was dropped. With one such heading,
+ * either choice leaves one empty, and the heading takes its line. Lines are compared as their
+ * link text, so a heading that is a link is found in a text that keeps URLs.
  * @param {string} text @param {readonly string[]} headings
  * @returns {{ offset: number, length: number }[]}
  */
@@ -246,17 +248,16 @@ function sectionSpans(text, headings) {
   let next = 0;
   keys.forEach((lines, i) => {
     const line = firstFrom(lines, next);
-    let skip = line === null;
-    for (let k = i + 1; !skip && k < keys.length; k++) {
+    // The later headings that would be left without a line: theirs all lie before this one.
+    let stranded = 0;
+    for (let k = i + 1; line !== null && k < keys.length; k++) {
       const later = /** @type {number[]} */ (keys[k]);
-      if (firstFrom(later, next) === null) continue;
-      skip = firstFrom(later, /** @type {number} */ (line)) === null;
-      break;
+      if (firstFrom(later, next) !== null && firstFrom(later, line) === null) stranded++;
     }
-    if (skip) starts.push(null);
+    if (line === null || stranded > 1) starts.push(null);
     else {
-      starts.push(offsets[/** @type {number} */ (line)] ?? null);
-      next = /** @type {number} */ (line) + 1;
+      starts.push(offsets[line] ?? null);
+      next = line + 1;
     }
   });
   return starts.map((start, i) => {
