@@ -227,6 +227,9 @@ function fakeWindow({
       choose: (/** @type {object} */ p) => chosen.push(p),
       needsNotice: () => notice && !confirmed,
       confirm: () => (confirmed = true),
+      // No restored conversation, so no restored tabs to offer (agent-chat-v2 Behaviour 20).
+      tabsToOffer: () => 0,
+      takeTabs() {},
       send: (/** @type {number} */ id, /** @type {string} */ text) => {
         sends.push(text);
         sentTo.push(id);
