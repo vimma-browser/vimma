@@ -6,7 +6,8 @@
 // Behaviour 30), so one conversation's model cannot read or act in another's pages. A tab
 // belongs to the conversation that opened it, was given it, or owns its opener; a tab moved
 // there by the user belongs to none until given. MCP connections (conversation null) see only
-// the tabs no conversation owns. Kept in memory: after a restart no tab is owned.
+// the tabs no conversation owns. Kept in memory: after a restart no tab is owned, and a tab that
+// carries its conversation's id in the session is offered back (agent-chat-v2 Behaviour 20).
 
 /** @typedef {string | number} TabId */
 /** @typedef {string | number} ConvId  a conversation's gate connection (`builtin:<n>`) */
@@ -62,3 +63,34 @@ export class TabOwners {
     return this.owner(tab) === conv;
   }
 }
+
+/**
+ * The session's custom tab value that names the conversation a tab belongs to, by the
+ * conversation's stored id (docs/specs/agent-chat-v2.md V11): after a restart, it says which
+ * restored tabs to offer back. Ownership itself stays in memory.
+ */
+export const TAB_CONVERSATION_KEY = "vimma-agent-conversation";
+
+/**
+ * The prompt line's question when a reopened conversation has restored tabs to offer
+ * (agent-chat-v2 Behaviour 20).
+ * @param {number} n  how many tabs, at least one
+ */
+export const restoredTabsQuestion = (n) =>
+  n === 1
+    ? "Give the agent tab this conversation had? y/N"
+    : `Give the ${n} agent tabs this conversation had? y/N`;
+
+/**
+ * What a tab is called in the transcript (`you gave tab "…"`): its label, on one line, cut at
+ * 60 characters.
+ * @param {string | null | undefined} label
+ */
+export const transcriptTabTitle = (label) =>
+  [
+    ...String(label ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  ]
+    .slice(0, 60)
+    .join("");

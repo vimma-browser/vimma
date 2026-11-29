@@ -564,7 +564,7 @@ export function newWindowState(host, win, keymap, env) {
     agentChat: new AgentChatWindow(
       win,
       {
-        ask: (question, yes) => state.rename.ask(question, yes),
+        ask: (question, yes, no) => state.rename.ask(question, yes, no),
         say: (text, error) => state.notice.show(text, { error: !!error }),
         give: (id) =>
           giveSelectedTab(

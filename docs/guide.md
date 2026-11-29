@@ -2599,6 +2599,14 @@ conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at on
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
+**Its tabs after a restart.** Vimma restores the agent workspace's tabs, but they belong to no
+conversation until you say so, since the pages may have changed since. The first time you open
+a conversation after a restart, the prompt line asks
+`Give the 2 agent tabs this conversation had? y/N`, so that "carry on with yesterday's order"
+starts on the same tabs. `y` makes them the conversation's again; `n` or `Esc` leaves them to
+no conversation, where MCP agents can use them, and it is not asked again. Until you answer,
+MCP agents can see them, as they see every tab no conversation owns.
+
 **When the provider is busy or out of reach.** A rate limit from the provider (HTTP 429) does
 not end the task: the agent waits and sends the same request again, for as long as the
 provider's `Retry-After` asks, or else 5, 20 and 60 seconds, and the transcript shows a line

@@ -649,6 +649,7 @@ interface LazyModules {
     isTabRestoring(tab: MozTabbrowserTab): boolean;
     getCustomTabValue(tab: MozTabbrowserTab, key: string): string;
     setCustomTabValue(tab: MozTabbrowserTab, key: string, value: string): void;
+    deleteCustomTabValue(tab: MozTabbrowserTab, key: string): void;
     getCustomWindowValue(win: Window, key: string): string;
     setCustomWindowValue(win: Window, key: string, value: string): void;
     getClosedTabDataForWindow(win: Window): SessionClosedTab[];

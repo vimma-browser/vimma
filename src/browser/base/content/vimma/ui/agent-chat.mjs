@@ -19,6 +19,7 @@
 // (ADR-026).
 
 import { chatKey, needsKey, noModelNotice, noticeTarget, sendNotice } from "../core/agent-chat.mjs";
+import { restoredTabsQuestion } from "../core/agent-owners.mjs";
 import { lastUseText } from "../core/agent-store.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { AgentPrompt } from "./agent-prompt.mjs";
@@ -102,6 +103,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {(provider: AgentProviderConfig | null) => void} choose
  * @property {(id: number) => boolean} needsNotice  Behaviour 5's notice comes before a send
  * @property {(id: number, target: string) => void} confirm  the notice was answered y
+ * @property {(id: number) => number} tabsToOffer  restored tabs to offer back (agent-chat-v2
+ *   Behaviour 20)
+ * @property {(id: number, yes: boolean) => void} takeTabs  that offer's answer
  * @property {(o: { extra?: { server: string, endpoint: string }[] }) => Promise<LocalServer[]>}
  *   probe  the local model servers, only while the picker is open
  * @property {(providers: AgentProviderConfig[]) => Promise<Map<string, ModelState>>} modelStates
@@ -146,7 +150,8 @@ const DROPPED = "its conversation was deleted, and the message with it";
 
 /**
  * @typedef {object} AgentChatHost
- * @property {(question: string, yes: () => void) => void} ask  a y/N on the prompt line
+ * @property {(question: string, yes: () => void, no?: () => void) => void} ask  a y/N on the
+ *   prompt line; `no`: any other answer, or the question closed unanswered
  * @property {(text: string, error?: boolean) => void} say  a notice
  * @property {(id: number) => void} give  `P`, `:agent give`: the selected tab to conversation id
  * @property {(text: string) => void} copy  to the clipboard
@@ -334,7 +339,26 @@ export class AgentChatWindow {
     this.host.changed();
     if (focus) then?.();
     else ifMoved?.();
+    // What `then` does may ask on the prompt line itself; the offer waits for a plain open.
+    if (focus && !then && view === "chat") this.offerTabs();
     return true;
+  }
+
+  /**
+   * The first time a conversation read back after a restart is opened, the prompt line offers
+   * the tabs it owned (docs/specs/agent-chat-v2.md Behaviour 20, V12): owned by none until `y`.
+   */
+  offerTabs() {
+    const id = this.conversation;
+    if (id === null) return;
+    const n = this.services.chat.tabsToOffer(id);
+    if (!n) return;
+    const chat = this.services.chat;
+    this.host.ask(
+      restoredTabsQuestion(n),
+      () => chat.takeTabs(id, true),
+      () => chat.takeTabs(id, false),
+    );
   }
 
   /**

@@ -40,6 +40,7 @@ import {
   providerKey,
   unavailableText,
 } from "../core/agent-setup.mjs";
+import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { AGENT_INSTRUCTIONS, agentTools } from "../core/agent-tools.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
@@ -121,6 +122,12 @@ let restoring = null;
 let chosen = null;
 /** `[agent]`'s providers as last read, to tell a changed file from one read again. */
 let providersRead = "";
+/**
+ * The conversations read back from the store whose restored tabs have not been offered yet
+ * (agent-chat-v2 Behaviour 20): offered once, the first time each is opened.
+ * @type {Set<number>}
+ */
+const tabsToOffer = new Set();
 /** `keep_days` runs at start and then once a day (Behaviour 20). */
 const PRUNE_EVERY_MS = 86_400_000;
 
@@ -284,19 +291,22 @@ function make(o) {
     client: builtinLabel(c.title || "New conversation"),
     via: `${o.provider.name} · ${o.provider.model || o.provider.cli || ""}`,
   });
+  AgentTabOwners.storedId(c.conn, c.uid);
   conversations.set(id, c);
   return c;
 }
 
 /**
- * The conversation leaves memory with its connection, its grant and its claim on its tabs.
- * @param {Conversation} c
+ * The conversation leaves memory with its connection, its grant and its claim on its tabs, and
+ * its tabs lose their mark unless it leaves as a restart does (agent-chat-v2 V11).
+ * @param {Conversation} c @param {boolean} [restart]
  */
-function drop(c) {
+function drop(c, restart = false) {
   AgentChat.stop(c.id);
   AgentGate.disconnect(c.conn);
   forgetAgentConnection(c.conn);
-  AgentTabOwners.forget(c.conn);
+  AgentTabOwners.forget(c.conn, restart ? undefined : c.uid);
+  tabsToOffer.delete(c.id);
   conversations.delete(c.id);
 }
 
@@ -850,7 +860,7 @@ export const AgentChat = {
         const known = new Set([...conversations.values()].map((c) => c.uid));
         for (const r of await AgentStore.loadAll()) {
           if (known.has(r.id)) continue;
-          make({
+          const c = make({
             provider: /** @type {AgentProviderConfig} */ (r.provider),
             title: r.title,
             uid: r.id,
@@ -858,6 +868,7 @@ export const AgentChat = {
             used: r.used,
             stored: r.entries,
           });
+          tabsToOffer.add(c.id);
         }
       } catch (e) {
         console.error("vimma agent: the stored conversations could not be read", e);
@@ -877,7 +888,7 @@ export const AgentChat = {
    * again: every one is dropped, its file kept.
    */
   reset() {
-    for (const c of [...conversations.values()]) drop(c);
+    for (const c of [...conversations.values()]) drop(c, true);
     restoring = null;
     chosen = null;
     changed();
@@ -1032,6 +1043,37 @@ export const AgentChat = {
     AgentTabOwners.give(tab, c.conn);
     c.transcript.notice(`you gave tab "${title}"`);
     changed();
+  },
+
+  /**
+   * How many restored tabs to offer conversation `id` (agent-chat-v2 Behaviour 20): the first
+   * time it is opened after a restart, those in the agent workspace that carry its stored id and
+   * belong to no conversation; 0 otherwise, and with none it is not asked later.
+   * @param {number} id
+   */
+  tabsToOffer(id) {
+    const c = conversations.get(id);
+    if (!c || !tabsToOffer.has(id)) return 0;
+    const n = AgentTabOwners.marked(c.uid).length;
+    if (!n) tabsToOffer.delete(id);
+    return n;
+  },
+
+  /**
+   * The answer to that offer, which is not asked again: `y` makes the tabs that still qualify the
+   * conversation's (V12), anything else leaves them owned by none and removes their mark.
+   * @param {number} id @param {boolean} yes
+   */
+  takeTabs(id, yes) {
+    const c = conversations.get(id);
+    if (!c || !tabsToOffer.delete(id)) return;
+    if (!yes) {
+      AgentTabOwners.unmark(c.uid);
+      return;
+    }
+    for (const tab of AgentTabOwners.marked(c.uid)) {
+      AgentChat.give(id, tab, transcriptTabTitle(tab.label));
+    }
   },
 
   /**
