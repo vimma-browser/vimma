@@ -96,6 +96,9 @@ first, so that what the guide says a model can do is what the bench measured.
    has no reveal (eye) button, no context menu, and gives up nothing to copy, cut or drag, and it
    always opens empty. Setup shows `key stored · ends …a1b2` (its last four characters) and
    offers to delete it; changing a key means deleting it and entering the new one.
+   (Since changed: after the model, a hosted provider's prices per million tokens are asked on
+   the prompt line and written as `price_in` and `price_out`, so that `max_cost` applies;
+   agent-chat-v2 Behaviour 26, V17.)
 4. **Choosing starts nothing.** Picking a provider or a model makes no request but the local
    probe of item 2 and, for an external provider, none at all until the first task. The agent
    runs only when the user sends a task.
@@ -121,6 +124,8 @@ first, so that what the guide says a model can do is what the bench measured.
    The window's body says the same in place of the setup steps, and so does the notice when
    `:agent give`, `n` or a send needs a model. Otherwise the setup hint would send the user to
    set up a model the file already lists.
+   (Since changed: the second line ends with `no prices: max_cost off` for a hosted provider
+   without prices; agent-chat-v2 Behaviour 27.)
 7. **A picker switches models.** In the window, `m` (normal mode) or `:agent model` opens a
    picker of every model available now: the configured providers, then the models the local
    servers list, asked while the picker opens (the usual ports of item 2 and every configured
@@ -292,7 +297,9 @@ first, so that what the guide says a model can do is what the bench measured.
     applies as usual.
 26. **Checkpoints always ask.** Sending a form, a payment step (mcp-checkpoints), `vimma_show`
     and the downloads that always ask (mcp-grants G2) ask under the conversation's grant, every
-    time, in the window's prompt slot (Behaviour 27), with `y` and `n` only.
+    time, in the window's prompt slot (Behaviour 27), with `y` and `n` only. (Since changed:
+    such a checkpoint waits until it is answered, with no `[mcp] ask_timeout`; agent-chat-v2
+    Behaviours 1-5.)
 27. **Questions in the window.** While the window is open on the conversation that asks, its
     questions (checkpoints, and every step under `ctrl+Enter`) appear in the prompt slot, not on
     the question line: a bordered element between the transcript and the input, with the
@@ -302,7 +309,8 @@ first, so that what the guide says a model can do is what the bench measured.
     question line's arming delay, and `Esc` is `n`. A question is shown in one place at a time:
     when the window is closed, or open on another conversation, it waits on the question line
     as today (`◇ agent 1?`, `ctrl+b shift+a`), and opening the window on its conversation moves
-    it to the prompt slot.
+    it to the prompt slot. (Since changed: on the question line, a question with a time limit is
+    shown before a conversation's checkpoint, which has none; agent-chat-v2 Behaviour 4.)
 28. **Questions are never answered by the input or the model.** Nothing typed in the input
     answers a question, and nothing the model outputs answers one, makes a grant or appears in
     the prompt slot (B19).

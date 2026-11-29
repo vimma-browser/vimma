@@ -24,6 +24,7 @@ import {
   questionLine,
   RAN_MS,
   ranNotice,
+  requestView,
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
@@ -45,6 +46,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const ARMING_PREF = "security.dialog_enable_delay";
 /** How often a waiting question checks whether it may open now. */
 const POLL_MS = 250;
+/** The same for a question with no time limit, which nothing hurries. */
+const UNTIMED_POLL_MS = 1000;
 /** How often the status bar's grant minutes are redrawn while a grant runs. */
 const TICK_MS = 15_000;
 /**
@@ -74,6 +77,9 @@ const HELD_MS = 6000;
  * @property {() => boolean} [chatFocused]  focus is in the chat window
  * @property {() => void} [slotChanged]  the slot opened or closed
  * @property {() => void} [focusChat]  focus the chat window (its question waits there)
+ * @property {(view: { title: string, body: string }, waits: () => boolean) => boolean}
+ *   [showRequest]  opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7)
+ * @property {() => boolean} [requestOpen]  that view is open: its keys are its own
  */
 
 /** @type {Map<BrowserWindow, AgentWindow>} */
@@ -222,10 +228,14 @@ function sync() {
     }
   }
   if (head && !current) {
-    poll ??= lazy.setTimeout(() => {
-      poll = null;
-      sync();
-    }, POLL_MS);
+    poll ??= lazy.setTimeout(
+      () => {
+        poll = null;
+        sync();
+      },
+      // A conversation's checkpoint may wait for hours (agent-chat-v2 V1): it looks less often.
+      head.deadline === null ? UNTIMED_POLL_MS : POLL_MS,
+    );
   }
   if (head) freeSince = 0;
   else freeSince ||= Date.now();
@@ -409,6 +419,8 @@ export const AgentUi = {
     const w = windows.get(win);
     const prompt = promptOf(current);
     if (!w || !prompt?.isOpen) return false;
+    // `:mcp request` is open over the question: its keys scroll and close it (VimmaHost).
+    if (w.requestOpen?.()) return false;
     // The slot takes keys only while focus is in its chat window (Behaviour 27).
     if (current.slot && !w.chatFocused?.()) return false;
     const chord = chordFromEvent(e);
@@ -422,6 +434,23 @@ export const AgentUi = {
       close();
       sync();
       return false;
+    }
+    // A question with a text the line cannot show (a save's file): `:` opens the command line
+    // over the line, for `:mcp request` (docs/specs/agent-export.md behaviour 7). `:` never
+    // answers a question, so letting it through cannot answer this one. In the chat window's
+    // slot, which takes every key while the window has focus, `:` opens the view itself.
+    const view = formatKey(chord) === ":" ? requestView(current.question) : null;
+    if (view && !current.slot) {
+      close();
+      sync();
+      return false;
+    }
+    if (view && current.slot) {
+      e.preventDefault();
+      e.stopPropagation();
+      const { id } = current;
+      w.showRequest?.(view, () => AgentGate.waiting.some((q) => q.id === id));
+      return true;
     }
     e.preventDefault();
     e.stopPropagation();

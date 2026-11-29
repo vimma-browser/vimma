@@ -3,6 +3,7 @@
 // conversation, host or address.
 import { describe, expect, test } from "vitest";
 import { chatAskNotices, chatEndNotices } from "../src/agent/agent-notices.mjs";
+import { prepareSave, saveWhat } from "../src/agent/agent-save.mjs";
 
 const pay = {
   tool: "vimma_activate",
@@ -76,6 +77,17 @@ describe("chatAskNotices", () => {
       notice: "built-in · Weekly groceries asks to send a request to api.shop.example",
       alert: "Vimma's agent: asks to send a request to a service's API",
     });
+  });
+
+  test("a file save names the file in the window, and nothing outside it", () => {
+    const p = prepareSave("prices.csv", [["milk", 1.09]], { maxChars: 500_000 });
+    const save = {
+      tool: "vimma_save",
+      what: saveWhat(p, { name: "prices.csv", dir: "~/Downloads/vimma-agent" }),
+    };
+    const { notice, alert } = chatAskNotices("Weekly groceries", save);
+    expect(notice).toMatch(/^built-in · Weekly groceries asks to save "prices\.csv" \(text\/csv, /);
+    expect(alert).toBe("Vimma's agent: asks to save a file");
   });
 
   test("the desktop notification holds no title, host or address", () => {
