@@ -427,8 +427,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   (`parseOutlineReply`) and from which no field value is copied. What a part holds outside the
   delimiters (`part`) is numbers and flags only: `readPart` builds it from numbers, and the
   protocol's validator and contract fixtures pin its shape. A section request is refused only
-  after the tab is checked again (M8), and an outline read from a document other than the one
-  the text came from is dropped.
+  after the tab is checked again (M8), and the outline is asked of the document the text
+  came from, never of whatever the tab shows by then.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out well-formed, with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`%j comes out well-formed, any look-alike in it broken`](../../packages/vimma-core/test/agent-gate.test.ts),

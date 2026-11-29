@@ -818,9 +818,8 @@ const COMMANDS = {
     if (parted) {
       // The outline, forms and counts from the live page (Design 3); a page that does not
       // answer gives none, and its overview and finds stand on the text alone.
-      const answer = await AgentActors.agentOutline(tab.linkedBrowser, OUTLINE_TIMEOUT_MS);
-      // Only the outline of the document the text came from: a reload since gives none.
-      const live = tab.linkedBrowser.browsingContext?.currentWindowGlobal === wg ? answer : null;
+      // Asked of the document the text came from; one gone since gives none.
+      const live = await AgentActors.agentOutline(wg, OUTLINE_TIMEOUT_MS);
       const got = readPart(
         text,
         { url: what.url, ...(live ?? { outline: [], forms: [], counts: {} }) },
