@@ -1,10 +1,11 @@
 # Spec: agent-chat-v2
 
 Status: accepted (Delivery 1, the back-off on 429 and network errors, Delivery 2, checkpoints
-that wait, and Delivery 9, prices in the `add:` flow and the header, implemented; the other
-deliveries not yet built) · Area:
+that wait, Delivery 9, prices in the `add:` flow and the header, and Delivery 11, the empty
+transcript and setup's line, implemented; the other deliveries not yet built) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
-`agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
+`agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
+`agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
 `docs/guide.md`, `docs/security/`, `docs/limits.md` · Upstream patches: none · ADR: none. No new

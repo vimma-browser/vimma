@@ -763,7 +763,9 @@ What the steps do:
 - **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
   that sending a form, paying and showing a page always ask you; `enter` on "on" is your consent,
   as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
-  whatever the file says ([Agent workspace](#agent-workspace)).
+  whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
+  [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
+  pick with no outside program, whichever you choose here.
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
@@ -2505,7 +2507,11 @@ quick start in [Using an agent CLI in the chat window](#using-an-agent-cli-in-th
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
 normal window, with its input focused. It stays open while you switch workspaces, and `q` closes
-it. A private window has no agent. With no model set up, the window says how to add one.
+it. A private window has no agent. With no model set up, the window says how to add one. With
+a model and no message yet, the transcript shows three example tasks and the five keys a first
+task needs: `Enter`, `ctrl+Enter`, and `Esc` then `s`, `P` or `m`. The examples are text to
+write in your own words; no key sends one, since sending a task is your grant. They go with your
+first message.
 
 **Choosing a model.** `Esc`, then `m`, opens the model picker:
 
