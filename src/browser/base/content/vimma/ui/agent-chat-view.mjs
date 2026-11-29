@@ -164,6 +164,29 @@ function focusedLog(chat) {
 }
 
 /**
+ * Each reply's drawn Markdown, by entry: the transcript is drawn again on every j, k and step,
+ * and a reply is parsed and built once, then copied.
+ * @type {WeakMap<import("../core/agent-chat.mjs").Entry, { doc: Document, text: string,
+ *   node: Node }>}
+ */
+const replies = new WeakMap();
+
+/**
+ * A reply drawn from its Markdown (Behaviour 13).
+ * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry @param {string} text
+ */
+function replyNode(doc, entry, text) {
+  let drawn = replies.get(entry);
+  if (!drawn || drawn.doc !== doc || drawn.text !== text) {
+    const reply = el(doc, "div", "vimma-agent-chat-line vimma-agent-chat-md");
+    reply.append(...blockNodes(doc, parseMarkdown(text)));
+    drawn = { doc, text, node: reply };
+    replies.set(entry, drawn);
+  }
+  return drawn.node.cloneNode(true);
+}
+
+/**
  * One transcript entry: a label line, then its lines, indented (B19); an agent's reply drawn
  * from its Markdown (Behaviour 13); its detail below it while `open` (#1696). `data-text`, what
  * `y` copies, is the entry as written, a reply's Markdown included, with its detail.
@@ -182,9 +205,7 @@ export function entryNode(doc, entry, selected, open = false) {
     node.append(label);
   }
   if (entry.kind === "agent") {
-    const reply = el(doc, "div", "vimma-agent-chat-line vimma-agent-chat-md");
-    reply.append(...blockNodes(doc, parseMarkdown(text)));
-    node.append(reply);
+    node.append(replyNode(doc, entry, text));
   } else {
     for (const line of view.lines) {
       node.append(el(doc, "div", view.indent ? "vimma-agent-chat-line" : "", line));

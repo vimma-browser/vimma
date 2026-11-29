@@ -2,6 +2,7 @@
 // of an agent's reply, read into a tree of plain strings that the window draws as text.
 import { describe, expect, test } from "vitest";
 import {
+  MAX_CELLS,
   MAX_COLUMNS,
   MAX_DEPTH,
   MAX_LIST_DEPTH,
@@ -186,6 +187,22 @@ describe("the reply's Markdown", () => {
     ]);
   });
 
+  test("a row ending in an escaped backslash still ends at its pipe", () => {
+    const [table] = parseMarkdown("| a | b |\n|---|---|\n| x | y\\\\|") as [
+      Extract<Block, { type: "table" }>,
+    ];
+    expect(table.rows.map((r) => r.map(inlineText))).toEqual([["x", "y\\"]]);
+  });
+
+  test("a heading's closing hashes go; a hash inside a word stays", () => {
+    expect(parseMarkdown("# Title ##\n## C#\n#\n# a # b")).toEqual([
+      { type: "heading", level: 1, children: [text("Title")] },
+      { type: "heading", level: 2, children: [text("C#")] },
+      { type: "heading", level: 1, children: [] },
+      { type: "heading", level: 1, children: [text("a # b")] },
+    ]);
+  });
+
   test("a delimiter row of another width is no table", () => {
     expect(types(parseMarkdown("| a | b |\n|---|"))).toEqual(["p", "text", "br", "text"]);
   });
@@ -299,4 +316,40 @@ describe("hostile replies (security.md M42)", () => {
     },
     budget(120_000),
   );
+  // Inputs that made one search or one regex scan to the reply's end for every mark: a single
+  // `](` at the end kept every earlier `[` searching, and a heading's trailing spaces backtracked.
+  test(
+    "marks closed only at the reply's end, and a heading's trailing spaces, parse in linear time",
+    () => {
+      const inputs = [
+        (size: number) => `${"[a]".repeat(size / 3)}(x)`,
+        (size: number) => `${"[]]]]]]]".repeat(size / 8)}](x)`,
+        (size: number) => `# a${" ".repeat(size)}b`,
+        (size: number) => `# a${" \t".repeat(size / 2)}#`,
+        (size: number) => `\`\`\`${" a".repeat(size / 2)}\``,
+      ];
+      for (const make of inputs) {
+        const g = growth((size) => {
+          const md = make(size);
+          const start = performance.now();
+          parseMarkdown(md);
+          return performance.now() - start;
+        }, 400_000);
+        expect(g.smallest, `${make(8).slice(0, 8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(120_000),
+  );
+
+  test("a reply of many full tables draws at most MAX_CELLS cells; the rest stays text", () => {
+    const head = `|${" h |".repeat(MAX_COLUMNS)}`;
+    const delim = `|${"---|".repeat(MAX_COLUMNS)}`;
+    const table = [head, delim, ...Array.from({ length: MAX_ROWS }, () => "|")].join("\n");
+    const tree = parseMarkdown(Array.from({ length: 50 }, () => table).join("\n\n"));
+    const cells = tree
+      .filter((b): b is Extract<Block, { type: "table" }> => b.type === "table")
+      .reduce((n, t) => n + t.head.length * (t.rows.length + 1), 0);
+    expect(cells).toBeLessThanOrEqual(MAX_CELLS);
+    expect(tree.some((b) => b.type === "p")).toBe(true);
+  });
 });

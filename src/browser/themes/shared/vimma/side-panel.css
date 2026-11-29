@@ -451,6 +451,14 @@
     overflow-wrap: anywhere;
   }
 
+  /* Isolated, so right-to-left letters in a URL, a code span or a cell never reorder the
+     characters Vimma puts around them (`image: `, the parentheses of a link's URL). */
+  & .vimma-agent-chat-md-url,
+  & .vimma-agent-chat-md-code,
+  & .vimma-agent-chat-md-table :is(th, td) {
+    unicode-bidi: isolate;
+  }
+
   & .vimma-agent-chat-md-url {
     color: var(--vimma-text-cyan, inherit);
     overflow-wrap: anywhere;

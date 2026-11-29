@@ -170,12 +170,16 @@ for the user.
   (`div`, `span`, `strong`, `em`, `del`, `code`, `pre` and a table's) made with `createElementNS`,
   each given only a class of Vimma's, with every string set as a text node or `textContent`: the
   reply **must never** reach `innerHTML`, `insertAdjacentHTML`, `DOMParser` or any other markup
-  parser, nor give an element an attribute. A link is drawn as its text and its URL, never as an
+  parser, nor give an element an attribute but the entry's `data-text`, the text `y` copies, set
+  as a value with `setAttribute`. A link is drawn as its text and its URL, never as an
   `<a>`, and an image as its description and URL, never as an `<img>`, so a `javascript:` URL is
   characters and an image that would carry what the model read to its host is never fetched. The
   parse is bounded against a reply a page wrote: quotes and emphasis nest at most four deep, a
-  list's depth is clamped, a table keeps 24 columns and 200 rows, and unmatched marks parse in
-  linear time. An agent CLI's own tool step shows the tool and one argument cut to 60
+  list's depth is clamped, a table keeps 24 columns and 200 rows, a reply draws at most 5,000
+  table cells in all, and the parse runs in linear time, every search for a closing mark and
+  every pattern included; each reply is parsed and built once and copied on later redraws.
+  URLs, code spans and table cells are bidi-isolated, so right-to-left letters in them cannot
+  reorder the characters the window puts around them. An agent CLI's own tool step shows the tool and one argument cut to 60
   characters, and its whole input only on `Enter`, as indented JSON, plain and cut.
   [`test_reply_rendered_as_text`](../../tests/browser/browser_vimma_agent_chat.js),
   [`test_reply_markdown_drawn_from_text_and_fixed_elements`](../../tests/browser/browser_vimma_agent_chat.js),
@@ -185,6 +189,8 @@ for the user.
   [`a list indented a thousand levels deep is drawn at most MAX_LIST_DEPTH deep`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`quotes and emphasis nested past MAX_DEPTH are read as text, without deep recursion`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`unmatched marks parse in linear time, up to 3,200,000 characters`](../../packages/vimma-core/test/agent-markdown.test.ts),
+  [`marks closed only at the reply's end, and a heading's trailing spaces, parse in linear time`](../../packages/vimma-core/test/agent-markdown.test.ts),
+  [`a reply of many full tables draws at most MAX_CELLS cells; the rest stays text`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`an own-tool line names one argument, cut, and its whole input is its detail`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`bidi overrides and control characters go; line breaks and tabs stay`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`every bidi control goes, the Arabic letter mark among them`](../../packages/vimma-core/test/agent-chat.test.ts),

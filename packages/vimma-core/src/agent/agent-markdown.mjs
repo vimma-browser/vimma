@@ -10,9 +10,9 @@
 // its description and its URL, so the window builds the reply from text nodes and fixed
 // elements and nothing the model wrote can load, run or be followed. The model's text can carry
 // what a page wrote, so every part is bounded: a block quote or an emphasis nests at most
-// MAX_DEPTH deep, a list's depth is clamped, a table keeps MAX_COLUMNS and MAX_ROWS, and every
-// search for a closing mark runs at most once per mark kind, so a reply of unmatched marks
-// parses in linear time.
+// MAX_DEPTH deep, a list's depth is clamped, a table keeps MAX_COLUMNS and MAX_ROWS and a reply
+// MAX_CELLS cells in all, every search for a closing mark runs at most once per mark kind and
+// position, and no pattern can backtrack over a line, so a reply parses in linear time.
 
 /**
  * @typedef {{ type: "text", text: string }
@@ -43,13 +43,22 @@ export const MAX_LIST_DEPTH = 5;
 /** A table's columns and body rows the window draws; `y` still copies the whole reply. */
 export const MAX_COLUMNS = 24;
 export const MAX_ROWS = 200;
+/**
+ * The table cells a reply draws in all: past it a table keeps fewer rows, and one whose header
+ * does not fit is drawn as its text, so a reply of many short rows cannot make millions of
+ * elements.
+ */
+export const MAX_CELLS = 5000;
 /** The longest run of backticks that opens a code span. */
 const MAX_TICKS = 16;
 
 // CommonMark's escapable characters: the ASCII punctuation.
 const PUNCT = /[!-/:-@[-`{-~]/;
-const FENCE = /^(\s*)(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+// The info after a fence and a heading's closing hashes are read in code: a pattern for either
+// ends in two parts that can both take the same characters, and backtracks quadratically over a
+// long line that fails.
+const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
 const RULE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*))?$/;
 const QUOTE = /^ {0,3}> ?(.*)$/;
@@ -66,7 +75,7 @@ const AUTOLINK = /<((?:https?|ftp|mailto):[^\s<>]{1,2048})>/iy;
  * @returns {Block[]}
  */
 export function parseMarkdown(text) {
-  return blocks(String(text ?? "").split("\n"), 0);
+  return blocks(String(text ?? "").split("\n"), 0, { cells: MAX_CELLS });
 }
 
 /** @param {string} line */
@@ -79,7 +88,12 @@ const blank = (line) => !line.trim();
 function cells(line) {
   let row = line.trim();
   if (row.startsWith("|")) row = row.slice(1);
-  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  if (row.endsWith("|")) {
+    // A closing pipe is escaped only by an odd run of backslashes before it.
+    let n = 0;
+    while (row[row.length - 2 - n] === "\\") n++;
+    if (n % 2 === 0) row = row.slice(0, -1);
+  }
   /** @type {string[]} */
   const out = [];
   let cell = "";
@@ -99,6 +113,33 @@ function cells(line) {
 }
 
 /**
+ * A fence line's parts, or null: the info after a backtick fence holds no backtick.
+ * @param {string} line
+ * @returns {{ indent: string, mark: string, lang: string } | null}
+ */
+function fenceOf(line) {
+  const m = FENCE.exec(line);
+  if (!m) return null;
+  const [, indent = "", mark = "", info = ""] = m;
+  if (mark[0] === "`" && info.includes("`")) return null;
+  return { indent, mark, lang: info.trim().split(/\s/)[0] ?? "" };
+}
+
+/**
+ * A heading line's level and title, or null; closing hashes after a space go.
+ * @param {string} line
+ */
+function headingOf(line) {
+  const m = HEADING.exec(line);
+  if (!m) return null;
+  let title = (m[2] ?? "").trimEnd();
+  let j = title.length;
+  while (j > 0 && title[j - 1] === "#") j--;
+  if (j === 0 || title[j - 1] === " " || title[j - 1] === "\t") title = title.slice(0, j).trimEnd();
+  return { level: (m[1] ?? "#").length, title };
+}
+
+/**
  * Whether `line` and `next` start a table: a header row with a pipe, then a delimiter row of
  * as many cells (GitHub's tables).
  * @param {string} line @param {string | undefined} next
@@ -112,8 +153,8 @@ function tableStart(line, next) {
 /** @param {string} line @param {string | undefined} next @param {number} depth */
 function startsBlock(line, next, depth) {
   return (
-    FENCE.test(line) ||
-    HEADING.test(line) ||
+    !!fenceOf(line) ||
+    !!headingOf(line) ||
     RULE.test(line) ||
     ITEM.test(line) ||
     (depth < MAX_DEPTH && QUOTE.test(line)) ||
@@ -123,9 +164,10 @@ function startsBlock(line, next, depth) {
 
 /**
  * @param {string[]} lines @param {number} depth  of block quotes around them
+ * @param {{ cells: number }} budget  table cells the reply may still draw
  * @returns {Block[]}
  */
-function blocks(lines, depth) {
+function blocks(lines, depth, budget) {
   /** @type {Block[]} */
   const out = [];
   let i = 0;
@@ -135,9 +177,9 @@ function blocks(lines, depth) {
       i++;
       continue;
     }
-    const fence = FENCE.exec(line);
+    const fence = fenceOf(line);
     if (fence) {
-      const [, indent = "", mark = "", lang = ""] = fence;
+      const { indent, mark, lang } = fence;
       const close = new RegExp(`^\\s*${mark[0] === "`" ? "`" : "~"}{${mark.length},}\\s*$`);
       /** @type {string[]} */
       const body = [];
@@ -152,10 +194,9 @@ function blocks(lines, depth) {
       out.push({ type: "code", lang, text: body.join("\n") });
       continue;
     }
-    const heading = HEADING.exec(line);
+    const heading = headingOf(line);
     if (heading) {
-      const [, hashes = "#", title = ""] = heading;
-      out.push({ type: "heading", level: hashes.length, children: inlines(title, 0) });
+      out.push({ type: "heading", level: heading.level, children: inlines(heading.title, 0) });
       i++;
       continue;
     }
@@ -170,11 +211,11 @@ function blocks(lines, depth) {
       for (let m; i < lines.length && (m = QUOTE.exec(/** @type {string} */ (lines[i]))); i++) {
         inner.push(m[1] ?? "");
       }
-      out.push({ type: "quote", children: blocks(inner, depth + 1) });
+      out.push({ type: "quote", children: blocks(inner, depth + 1, budget) });
       continue;
     }
     if (tableStart(line, lines[i + 1])) {
-      i = table(lines, i, out);
+      i = table(lines, i, out, budget);
       continue;
     }
     if (ITEM.test(line)) {
@@ -196,12 +237,24 @@ function blocks(lines, depth) {
 }
 
 /**
- * A table from its header at `start`; returns the line after it.
+ * A table from its header at `start`, within the reply's cell budget; returns the line after it.
  * @param {string[]} lines @param {number} start @param {Block[]} out
+ * @param {{ cells: number }} budget
  */
-function table(lines, start, out) {
+function table(lines, start, out, budget) {
   const head = cells(/** @type {string} */ (lines[start]));
   const columns = Math.min(head.length, MAX_COLUMNS);
+  let end = start + 2;
+  while (end < lines.length) {
+    const l = /** @type {string} */ (lines[end]);
+    if (blank(l) || !l.includes("|")) break;
+    end++;
+  }
+  if (budget.cells < columns * 2) {
+    out.push({ type: "p", children: inlines(lines.slice(start, end).join("\n"), 0) });
+    return end;
+  }
+  budget.cells -= columns;
   /** @type {Align[]} */
   const align = cells(/** @type {string} */ (lines[start + 1]))
     .slice(0, columns)
@@ -219,15 +272,16 @@ function table(lines, start, out) {
   /** @type {Inline[][][]} */
   const rows = [];
   let more = 0;
-  let i = start + 2;
-  for (; i < lines.length; i++) {
-    const l = /** @type {string} */ (lines[i]);
-    if (blank(l) || !l.includes("|")) break;
-    if (rows.length < MAX_ROWS) rows.push(fit(cells(l)));
-    else more++;
+  for (let i = start + 2; i < end; i++) {
+    if (rows.length < MAX_ROWS && budget.cells >= columns) {
+      rows.push(fit(cells(/** @type {string} */ (lines[i]))));
+      budget.cells -= columns;
+    } else {
+      more++;
+    }
   }
   out.push({ type: "table", align, head: fit(head), rows, more, cut: head.length > columns });
-  return i;
+  return end;
 }
 
 /**
@@ -282,12 +336,12 @@ function list(lines, start, out, depth) {
       while (j < lines.length && blank(/** @type {string} */ (lines[j]))) j++;
       const next = lines[j];
       if (next === undefined || !(ITEM.test(next) || /^ {2,}\S/.test(next))) break;
-      if (!ITEM.test(next) && item && !FENCE.test(next)) item.text.push("");
+      if (!ITEM.test(next) && item && !fenceOf(next)) item.text.push("");
       i = j;
       continue;
     }
     // An indented line continues the item; a fence or any other block ends the list.
-    if (!/^ {2,}\S/.test(l) || FENCE.test(l) || !item) break;
+    if (!/^ {2,}\S/.test(l) || fenceOf(l) || !item) break;
     if (startsBlock(l.trim(), lines[i + 1], depth) && !ITEM.test(l)) break;
     /** @type {{ text: string[] }} */ (item).text.push(l.trim());
     i++;
@@ -320,6 +374,8 @@ function inlines(s, depth) {
   const pieces = [];
   /** Mark kinds with no closer after the point their search started. @type {Set<string>} */
   const none = new Set();
+  /** Where the last search found a `](`; -2 before any search. */
+  let closeAt = -2;
   /** Ends the text at `to` and adds `part` after it. @param {number} to @param {Inline} part */
   const add = (to, part) => {
     if (to > from) pieces.push(s.slice(from, to));
@@ -391,7 +447,10 @@ function inlines(s, depth) {
         from = i = at + whole.length;
         continue;
       }
-      if (s.indexOf("](", i) === -1) none.add("[");
+      // The next `](` is searched for again only once the scan has passed it, so a single one
+      // at the reply's end does not make every `[` before it search to the end.
+      if (closeAt < i) closeAt = s.indexOf("](", i);
+      if (closeAt === -1) none.add("[");
     }
     if (ch === "<") {
       AUTOLINK.lastIndex = i;
