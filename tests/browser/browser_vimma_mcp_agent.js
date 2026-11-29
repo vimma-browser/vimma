@@ -56,6 +56,7 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
+const FOOTNOTES = `${DIR}file_vimma_agent_footnotes.html`;
 const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
@@ -300,6 +301,28 @@ add_task(async function test_agent_read_returns_marked_text_of_a_hidden_tab() {
   Assert.equal(r.result.background, true, "read in the background");
   Assert.ok(tab.hidden && !tab.selected, "the tab stayed hidden");
   Assert.equal(activeName(), before, "and the workspace stayed");
+  c.close();
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Spec lean-page-reading, Design 7: Firefox parses Reader View's output without the page's URL,
+// so a link to a fragment of the page came out as `moz-nullprincipal:{…}#…`.
+add_task(async function test_agent_read_writes_in_page_links_with_the_page_url() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(FOOTNOTES);
+  const c = await agentClient();
+  const id = c.request("agent-read", { tab: idOf(tab) });
+  await answer({ kind: "once" });
+  const { text } = (await c.response(id)).result;
+  Assert.ok(text.includes("Modal editing gives the same keys"), "the article's text is read");
+  Assert.ok(!text.includes("moz-nullprincipal:"), "no null principal URL reaches the agent");
+  Assert.ok(text.includes(`(${FOOTNOTES}#cite_note-1)`), "a footnote link is the page's URL");
+  Assert.ok(text.includes(`(${FOOTNOTES}#cite_note-2)`), "each footnote link");
+  Assert.ok(
+    text.includes(`[related page](${PAGE})`),
+    "a relative link resolves to the page's site",
+  );
   c.close();
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
