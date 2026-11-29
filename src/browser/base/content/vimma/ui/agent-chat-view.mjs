@@ -18,6 +18,7 @@ import {
   noModelReason,
   whereDataGoes,
 } from "../core/agent-chat.mjs";
+import { emptyTranscript } from "../core/agent-chat-intro.mjs";
 import { parseMarkdown } from "../core/agent-markdown.mjs";
 import { noPricesNote } from "../core/agent-setup.mjs";
 import { keyField } from "./agent-chat-key.mjs";
@@ -142,18 +143,20 @@ export function render(chat) {
       const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
       const selected = focusedLog(chat) ? chat.entry : -2;
       log.replaceChildren(
-        ...t.entries.map((entry, i) =>
-          hintEntry(
-            chat,
-            i,
-            entryNode(
-              doc,
-              entry,
-              i === selected || (selected === -1 && i === t.entries.length - 1),
-              chat.shown.has(entry),
-            ),
-          ),
-        ),
+        ...(t.entries.length
+          ? t.entries.map((entry, i) =>
+              hintEntry(
+                chat,
+                i,
+                entryNode(
+                  doc,
+                  entry,
+                  i === selected || (selected === -1 && i === t.entries.length - 1),
+                  chat.shown.has(entry),
+                ),
+              ),
+            )
+          : introNodes(doc)),
       );
       if (atEnd || chat.drawnId !== c.id) log.scrollTop = log.scrollHeight;
       chat.drawn = key;
@@ -165,6 +168,31 @@ export function render(chat) {
     : focusedLog(chat)
       ? (modeHint(chat) ?? NORMAL_HINT)
       : INSERT_HINT;
+}
+
+/**
+ * The empty transcript (agent-chat-v2 Behaviour 28, V21): starter tasks and keys as plain lines,
+ * none of them an entry, a button or a link, so that `j`, `k`, `Enter` and `y` find nothing to
+ * act on and no key sends a task.
+ * @param {Document} doc
+ */
+function introNodes(doc) {
+  const { lead, tasks, keys } = emptyTranscript();
+  return [
+    el(doc, "div", "vimma-agent-chat-empty", lead),
+    ...tasks.map((task) => el(doc, "div", "vimma-agent-chat-empty vimma-agent-chat-starter", task)),
+    ...keys.map(({ key, what }, i) => {
+      const line = el(doc, "div", "vimma-agent-chat-empty vimma-agent-chat-intro-key");
+      if (i === 0) line.classList.add("vimma-agent-chat-intro-keys");
+      // "Esc then s": the keys stand out, the "then" between them reads as the text does.
+      key.split(" then ").forEach((part, j) => {
+        if (j) line.append(" then ");
+        line.append(el(doc, "span", "vimma-agent-chat-key-name", part));
+      });
+      line.append(` ${what}`);
+      return line;
+    }),
+  ];
 }
 
 /** @param {AgentChatWindow} chat */

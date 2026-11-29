@@ -37,6 +37,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/addons.mjs": typeof import("../src/browser/base/content/vimma/core/addons.mjs");
   "chrome://browser/content/vimma/core/agent-act.mjs": typeof import("../src/browser/base/content/vimma/core/agent-act.mjs");
   "chrome://browser/content/vimma/core/agent-budget.mjs": typeof import("../src/browser/base/content/vimma/core/agent-budget.mjs");
+  "chrome://browser/content/vimma/core/agent-chat-intro.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-intro.mjs");
   "chrome://browser/content/vimma/core/agent-chat-links.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-links.mjs");
   "chrome://browser/content/vimma/core/agent-chat-nav.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-nav.mjs");
   "chrome://browser/content/vimma/core/agent-chat.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat.mjs");

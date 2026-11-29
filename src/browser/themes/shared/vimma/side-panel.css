@@ -563,6 +563,26 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
+  /* agent-chat-v2 Behaviour 28: the empty transcript's starter tasks and keys sit closer
+     together than the setup lines, the tasks indented under their lead line. */
+  & .vimma-agent-chat-starter,
+  & .vimma-agent-chat-intro-key {
+    margin-block-end: 0.15rem;
+  }
+
+  & .vimma-agent-chat-starter {
+    padding-inline-start: 1rem;
+    color: var(--vimma-fg, inherit);
+  }
+
+  & .vimma-agent-chat-intro-keys {
+    margin-block-start: 0.6rem;
+  }
+
+  & .vimma-agent-chat-key-name {
+    color: var(--vimma-text-accent, AccentColor);
+  }
+
   & .vimma-agent-chat-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
