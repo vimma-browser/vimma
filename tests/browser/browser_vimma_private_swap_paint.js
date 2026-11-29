@@ -119,12 +119,13 @@ registerCleanupFunction(async () => {
 });
 
 /**
- * From the next resize on, `browser`'s page paints only `SLOW_PAINT_MS` later, and records when
- * it first painted at a new size, as `data-painted` on its root.
+ * From the next resize on, `browser`'s page paints only `ms` later, and records when it first
+ * painted at a new size, as `data-painted` on its root.
  * @param {MozBrowser} browser
+ * @param {number} [ms]
  */
-function slowNextPaint(browser) {
-  return SpecialPowers.spawn(browser, [SLOW_PAINT_MS], (ms) => {
+function slowNextPaint(browser, ms = SLOW_PAINT_MS) {
+  return SpecialPowers.spawn(browser, [ms], (ms) => {
     const root = content.document.documentElement;
     const width = content.innerWidth;
     delete root.dataset.painted;
@@ -249,6 +250,105 @@ add_task(async function a_window_whose_page_wakes_late_waits_for_its_paint_at_th
     shownAt.clear();
     await SimpleTest.promiseFocus(priv);
     restore = pagesWakeAfterARefresh(window);
+    togglePrivate(priv);
+    await until(() => hidden(priv) && !hidden(window), "back to the normal window");
+    await settled();
+    const painted = await paintedAt(tab.linkedBrowser);
+    const shown = shownAt.get(window) ?? 0;
+    Assert.greaterOrEqual(
+      shown,
+      painted,
+      `shown after its page painted at its new size (shown ${shown - painted} ms after it)`,
+    );
+  } finally {
+    restore();
+    BrowserTestUtils.removeTab(tab);
+    await teardown();
+  }
+});
+
+/**
+ * Keeps the parent busy for `WAKE_BUSY_MS` as the swap asks the window's pages whether they
+ * painted, as a loaded runner can be: before the question goes out (`first`), or after it
+ * (`then`). Either way the page's process meanwhile handles what the parent sent before that
+ * busy spell, and paints.
+ * @param {"first" | "then"} when
+ * @returns {() => void} puts VimmaActors' own method back, if no swap asked
+ */
+function busyWhileAsking(when) {
+  const { VimmaActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs",
+  );
+  const actors = /** @type {{ painted: (browser: MozBrowser) => Promise<void> }} */ (VimmaActors);
+  const own = actors.painted;
+  const busy = () => {
+    const t = Date.now();
+    while (Date.now() - t < WAKE_BUSY_MS);
+  };
+  actors.painted = (browser) => {
+    actors.painted = own;
+    if (when === "first") busy();
+    const answer = own.call(VimmaActors, browser);
+    if (when === "then") busy();
+    return answer;
+  };
+  return () => {
+    actors.painted = own;
+  };
+}
+
+add_task(async function a_page_that_painted_while_the_parent_was_busy_does_not_hold_the_swap() {
+  // Asked after the window's refresh that sent the size, as before #1680, the page painted at
+  // its new size while the parent was busy, before it read the question, and then made no
+  // other paint: it waited for one until a timeout ended the wait. Asked now, it answers once
+  // its paint at the new size is on screen.
+  const { tab, priv } = await enterThenShrink();
+  let restore = () => {};
+  try {
+    await slowNextPaint(tab.linkedBrowser, 0);
+    shownAt.clear();
+    await SimpleTest.promiseFocus(priv);
+    restore = busyWhileAsking("first");
+    togglePrivate(priv);
+    await until(() => hidden(priv) && !hidden(window), "back to the normal window");
+    await settled();
+    const painted = await paintedAt(tab.linkedBrowser);
+    const shown = shownAt.get(window) ?? 0;
+    Assert.greaterOrEqual(
+      shown,
+      painted,
+      `shown after its page painted at its new size (shown ${shown - painted} ms after it)`,
+    );
+    // The swap's own timeout outside this test: a wait this long would have ended there.
+    Assert.less(shown - painted, 300, "shown without waiting for a paint that does not come");
+  } finally {
+    restore();
+    BrowserTestUtils.removeTab(tab);
+    await teardown();
+  }
+});
+
+add_task(async function a_paint_at_the_old_size_after_the_question_does_not_end_the_wait() {
+  // The page reads the question before it has its new size and keeps painting at its old size
+  // while the parent is busy, before the parent's refresh sends the size: none of those paints
+  // answers the question.
+  const { tab, priv } = await enterThenShrink();
+  let restore = () => {};
+  try {
+    await slowNextPaint(tab.linkedBrowser);
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      const root = content.document.documentElement;
+      let n = 0;
+      const step = () => {
+        if (root.dataset.painted) return;
+        root.style.outline = `${1 + (n++ % 2)}px solid`;
+        content.requestAnimationFrame(step);
+      };
+      content.requestAnimationFrame(step);
+    });
+    shownAt.clear();
+    await SimpleTest.promiseFocus(priv);
+    restore = busyWhileAsking("then");
     togglePrivate(priv);
     await until(() => hidden(priv) && !hidden(window), "back to the normal window");
     await settled();
