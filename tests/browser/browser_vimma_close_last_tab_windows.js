@@ -310,14 +310,15 @@ add_task(async function a_stopped_window_close_keeps_the_new_tab_and_popups_clos
   CloseLastTab.configure("keep");
   await SimpleTest.promiseFocus(window);
   const opener = await onlyTab(window, "opener");
-  const popupOpened = BrowserTestUtils.waitForNewWindow();
+  // The load is awaited from the window's opening: awaited after it, the page may have loaded
+  // already (macOS) and a later browserLoaded would wait for a load that never comes (#1599).
+  const popupOpened = BrowserTestUtils.waitForNewWindow({ url: `${PAGE}?popup` });
   await SpecialPowers.pushPrefEnv({ set: [["dom.disable_open_during_load", false]] });
   await SpecialPowers.spawn(opener.linkedBrowser, [`${PAGE}?popup`], (url) => {
     content.open(url, "", "popup,width=400,height=300");
   });
   const popup = /** @type {BrowserWindow} */ (await popupOpened);
   Assert.equal(popup.toolbar.visible, false, "a pop-up without a toolbar");
-  await BrowserTestUtils.browserLoaded(popup.gBrowser.selectedBrowser);
   await focusContent(popup.gBrowser.selectedBrowser);
   const gone = BrowserTestUtils.domWindowClosed(popup);
   EventUtils.synthesizeKey("x", {}, popup);
@@ -364,8 +365,23 @@ add_task(async function private_tabs_are_asked_about_and_the_private_row_switche
   await SimpleTest.promiseFocus(window);
 });
 
-// Behaviour 11, decision 10.
+// Behaviour 11, decision 10. The private workspace closes with its last tab in it, as
+// `:private close` closes it: a new tab opened in that tab's place would reach the tab tracker
+// of an add-on that follows tabs (one runs here) only after its window had closed, which fails
+// there with "Cannot attach ID to a tab in a closed window" (#1624).
 add_task(async function the_private_workspaces_last_tab_closes_it_not_vimma() {
+  const ext = ExtensionTestUtils.loadExtension({
+    incognitoOverride: "spanning",
+    background() {
+      // The extension's own global `browser`, which a test file's scope does not have.
+      const { browser } = /** @type {typeof globalThis & { browser: WebExtensionApi }} */ (
+        globalThis
+      );
+      browser.tabs.onActivated.addListener(() => {});
+      browser.tabs.onRemoved.addListener(() => {});
+    },
+  });
+  await ext.startup();
   CloseLastTab.configure("keep");
   let priv = await openPrivate();
   const kept = priv.gBrowser.selectedTab;
@@ -378,12 +394,16 @@ add_task(async function the_private_workspaces_last_tab_closes_it_not_vimma() {
     CloseLastTab.configure(/** @type {"picker" | "ask" | "quit"} */ (value));
     priv = await openPrivate();
     const gone = BrowserTestUtils.domWindowClosed(priv);
-    await pressX(priv, priv.gBrowser.selectedTab);
+    let opened = 0;
+    priv.addEventListener("TabOpen", () => opened++);
+    EventUtils.synthesizeKey("x", {}, priv);
     await gone;
     await until(() => privateWindows().length === 0, `${value}: the private workspace closes`);
+    Assert.equal(opened, 0, `${value}: no new tab opens in the closing private window`);
     Assert.equal(quits, 0, `${value}: Vimma does not quit`);
     Assert.ok(!promptOpen(), `${value}: without a question`);
   }
   CloseLastTab.configure("picker");
+  await ext.unload();
   await SimpleTest.promiseFocus(window);
 });
