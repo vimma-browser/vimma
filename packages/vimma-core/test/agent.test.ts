@@ -27,7 +27,7 @@ describe(":mcp words", () => {
     expect(parseMcpCommand("log")).toEqual({ kind: "log" });
     expect(parseMcpCommand("maybe")).toEqual({
       kind: "refuse",
-      text: ":mcp takes on, off, revoke, forget or log",
+      text: ":mcp takes on, off, revoke, forget, log or request",
     });
   });
 });
