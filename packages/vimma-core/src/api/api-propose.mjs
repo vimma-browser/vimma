@@ -27,6 +27,13 @@ export const PROPOSE_RATE = Object.freeze({ max: 3, ms: 60_000 });
 /** Proposals one connection may make in all (behaviour 22). */
 export const PROPOSALS_PER_CONNECTION = 10;
 
+/**
+ * The longest `spec` or `base` a proposal takes: the question shows both whole, and two
+ * addresses of apis.toml's 2,048 would push the name out of a small window's view. Real
+ * descriptions' addresses are far shorter (GitHub's is 129 characters).
+ */
+export const MAX_PROPOSED_ADDRESS = 256;
+
 /** A service's name (apis-file.mjs, NAME; behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -53,6 +60,9 @@ export class ApiProposeError extends Error {
  * @param {"spec" | "base"} key @param {unknown} raw
  */
 function address(key, raw) {
+  if (typeof raw === "string" && raw.length > MAX_PROPOSED_ADDRESS) {
+    throw new ApiProposeError(`${key} must be at most ${MAX_PROPOSED_ADDRESS} characters`);
+  }
   const r = checkBase(raw);
   if (!r.ok) throw new ApiProposeError(r.message.replace(/^base /, `${key} `));
   if (r.base !== raw) throw new ApiProposeError(`${key} must be written as ${r.base}`);
@@ -147,18 +157,27 @@ const withoutLine = (s) => JSON.stringify({ ...s, line: 0 });
  * apis.toml's text with the proposal's entry appended (behaviour 24), or why nothing is written:
  * the file has an error, already has the name, or would not read back with the entry as exactly
  * the service proposed, read-only and marked, and every other entry as it was. `text` is null
- * when the file does not exist; the text before is kept byte for byte.
+ * when the file does not exist; the text before is kept byte for byte. The proposal is checked
+ * again here, so that no caller can hand in values checkProposal did not accept. The refusal
+ * reaches the agent, so it is in fixed words: never the parser's message, which can quote the
+ * user's file.
  * @param {string | null} text
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
  * @returns {{ text: string } | { error: string }}
  */
 export function appendProposal(text, p) {
   const nothing = "; nothing was written";
+  try {
+    const again = checkProposal(p, { taken: [] });
+    if (again.spec !== p.spec || again.base !== p.base) throw new ApiProposeError("changed");
+  } catch {
+    return { error: `the proposal is not one Vimma checked${nothing}` };
+  }
   const now = parseApisFile(text ?? "");
   if (!now.services) {
     const e = now.errors[0];
     const at = e?.line ? ` at line ${e.line}` : "";
-    return { error: `${APIS_FILE} has an error${at} (${e?.message ?? "unreadable"})${nothing}` };
+    return { error: `${APIS_FILE} has an error${at}${nothing}` };
   }
   if (now.services.some((s) => s.name === p.name)) {
     return { error: `${APIS_FILE} has a service named ${p.name} now${nothing}` };
@@ -168,10 +187,7 @@ export function appendProposal(text, p) {
   const next = `${before}${gap}${proposalEntry(p)}`;
   const read = parseApisFile(next);
   if (!read.services) {
-    const e = read.errors[0];
-    return {
-      error: `${APIS_FILE} would not read with the entry (${e?.message ?? "unreadable"})${nothing}`,
-    };
+    return { error: `${APIS_FILE} would not read with the entry${nothing}` };
   }
   const added = read.services.filter((s) => s.name === p.name);
   const others = read.services.filter((s) => s.name !== p.name).map(withoutLine);

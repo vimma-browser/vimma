@@ -588,7 +588,12 @@ export const ApiHost = {
       hook?.();
       return appendProposal(text, p);
     });
-    if ("error" in written) return { error: written.error };
+    if ("error" in written) {
+      // The refusal reaches the agent: the file's path, which names the user's home folder,
+      // becomes the file's name.
+      const path = filePath || "\0";
+      return { error: written.error.split(path).join(APIS_FILE) };
+    }
     // The entry's first use reads the index from here rather than downloading it again.
     await save(indexed.entry);
     await writer.reload();

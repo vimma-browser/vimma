@@ -1875,7 +1875,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
   });
 
   test("a long address is shown whole, never cut", () => {
-    const spec = `https://petstore3.swagger.io/${"a/".repeat(150)}openapi.json`;
+    const spec = `https://petstore3.swagger.io/${"a/".repeat(100)}openapi.json`;
     const long = { ...proposal, what: { ...proposal.what, spec } };
     expect(text(questionLine(long, { grantMinutes: 0 }))).toContain(spec);
   });

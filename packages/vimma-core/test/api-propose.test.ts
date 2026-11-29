@@ -102,6 +102,13 @@ describe("checkProposal", () => {
     );
   });
 
+  test("an address over 256 characters is refused, so the question stays readable", () => {
+    const long = `https://petstore3.swagger.io/${"a".repeat(240)}`;
+    expect(long.length).toBeGreaterThan(256);
+    expect(refusal({ ...PET, base: long })).toBe("base must be at most 256 characters");
+    expect(refusal({ ...PET, spec: `${long}.json` })).toBe("spec must be at most 256 characters");
+  });
+
   test("rates: 3 proposals a minute and 10 on one connection", () => {
     expect(PROPOSE_RATE).toEqual({ max: 3, ms: 60_000 });
     expect(PROPOSALS_PER_CONNECTION).toBe(10);
@@ -206,10 +213,9 @@ describe("the entry (behaviour 24)", () => {
   });
 
   test("a file with an error, a taken name or a full file is not written", () => {
-    expect(appendProposal("[api.x\n", p)).toEqual({
-      error: expect.stringMatching(
-        /^apis\.toml has an error at line 1 \(.+\); nothing was written$/,
-      ),
+    // Fixed words: the refusal reaches the agent, and never quotes the user's file.
+    expect(appendProposal('[api.x\nsecret = "hunter2"\n', p)).toEqual({
+      error: "apis.toml has an error at line 1; nothing was written",
     });
     expect(
       appendProposal('[api.petstore]\nspec = "a.json"\nbase = "https://a.example"\n', p),
@@ -219,9 +225,7 @@ describe("the entry (behaviour 24)", () => {
       (_, i) => `[api.s${i}]\nspec = "s.json"\nbase = "https://s${i}.example"\n`,
     ).join("\n");
     expect(appendProposal(full, p)).toEqual({
-      error: expect.stringMatching(
-        /^apis\.toml would not read with the entry \(.+\); nothing was written$/,
-      ),
+      error: "apis.toml would not read with the entry; nothing was written",
     });
   });
 

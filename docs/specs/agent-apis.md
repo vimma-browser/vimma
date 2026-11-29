@@ -948,11 +948,16 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    question. Built with these choices, each within behaviours 22 to 25: the proposal is asked as
    a checkpoint (mcp-checkpoints C1), with `▲` and the hint `y add it · n stop`, because a write
    to the configuration is a step of the same weight as a write through an API and the
-   checkpoint already makes `a` a yes for that step only and `x` a plain no; `spec` is held to
+   checkpoint already makes no grant and `x` a plain no; `spec` is held to
    `base`'s rules (behaviour 4: no query, fragment or `%`, and a path), because it is downloaded
    from chrome as `base` is requested and both are written to the file; an address not written
    as `checkBase` writes it (a trailing slash, an upper-case host, a default port) is refused
-   with that form rather than rewritten, so that the question shows what the file will hold; the
+   with that form rather than rewritten, so that the question shows what the file will hold;
+   each address is at most 256 characters, because the question shows both whole and longer
+   ones would push the name out of a small window's view; `a` and a count are no answer to the
+   question, unlike a write's, because its entry outlasts the connection; a refusal after the yes
+   names the file and never its path or the parser's message, which could carry the user's text;
+   the
    three-a-minute and ten-a-connection limits count before any check, as the call rate does
    (behaviour 20), so a refused proposal counts; the file is checked again on its text inside
    ConfigHost's edit queue, and written only when it reads back with the new entry as exactly

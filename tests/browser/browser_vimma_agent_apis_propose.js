@@ -198,8 +198,15 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
   await withApis({ apis: null }, async (paths) => {
     const c = await agentClient();
     await grant(c);
-    // `a` on the proposal is a yes for it alone (a checkpoint): it makes and lengthens nothing.
-    const r = await propose(c, PROPOSAL, { kind: "grant", minutes: null });
+    // `a` or a count is no answer to a proposal: its write outlasts the connection, so only `y`
+    // adds it. The question still waits.
+    const id = c.request("agent-api-propose", PROPOSAL);
+    const q = await question();
+    Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: null }), null);
+    Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 5 }), null);
+    Assert.equal(AgentGate.waiting[0]?.id, q.id, "a and a count leave the question waiting");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
     Assert.equal(await fileText(paths.apis), ENTRY, "exactly the five lines");
     const mode = (await IOUtils.stat(paths.apis)).permissions & 0o777;
@@ -302,7 +309,8 @@ add_task(async function a_file_with_an_error_or_changed_meanwhile_is_not_written
     };
     const r = await propose(c, PROPOSAL);
     Assert.equal(r.error?.code, "failed");
-    Assert.stringContains(r.error?.message ?? "", "changed meanwhile");
+    Assert.stringContains(r.error?.message ?? "", "apis.toml changed meanwhile");
+    Assert.ok(!(r.error?.message ?? "").includes(paths.apis), "the refusal names no path");
     Assert.equal(await fileText(paths.apis), edited, "the edit made meanwhile is kept");
     Assert.equal(ApiHost.service("pets"), null);
     c.close();

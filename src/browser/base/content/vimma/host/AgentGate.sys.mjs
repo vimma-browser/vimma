@@ -417,6 +417,9 @@ export const AgentGate = {
       if (answer.kind === "grant") return null;
       if (answer.kind === "mute") final = { kind: "deny" };
     }
+    // A proposal's yes writes an entry that outlasts the connection (agent-apis behaviour 24):
+    // only `y` adds it, so `a` or a count, pressed by habit to grant a busy agent, is no answer.
+    if (question?.tool === "vimma_api_propose" && answer.kind === "grant") return null;
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
     if (answer.kind === "grant" && (asked.danger || asked.unscanned)) return null;

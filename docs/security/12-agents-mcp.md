@@ -2025,15 +2025,17 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   minute or 10 on one connection (counted before any check, so a refused one counts), for a name
   that is not 1 to 32 of `a`-`z`, `0`-`9` and `-` or is already in force in `apis.toml`, and for a
   `spec` or `base` that fails behaviour 4 (`checkBase`: `https`, a host that is not a local
-  address or name, no user name, query, fragment, `%`, quote, backslash, space or control) or is
+  address or name, no user name, query, fragment, `%`, double quote, backslash, space or control) or is
   not written as `checkBase` writes it, so the question shows what the file will hold and no
-  address can be read as another. As M70 says of a call, the refusal of a taken name tells an
+  address can be read as another, or is longer than 256 characters, so that the question shown
+  whole stays readable. As M70 says of a call, the refusal of a taken name tells an
   agent, unasked, that the name is in `apis.toml`. It **must** ask every time, under any grant
   (the built-in agent's conversation grant included), as a checkpoint does (M28): `▲`, the name,
   `base` whole with its host in bold and `spec` whole, never cut, and that the entry is read-only,
-  without a token and kept until the user removes it; only `y` adds it, `a` or a count is a yes
-  for that proposal and makes or lengthens no grant, `x` is a plain no, and three answers of no in
-  a row mute the connection (M3). Nothing is fetched before the yes. After it, `ApiHost`
+  without a token and kept until the user removes it; only `y` adds it: `a` or a count is no
+  answer there, because the entry outlasts the connection and a key pressed by habit to grant a
+  busy agent must not add it; `x` is a plain no, and three answers of no in a row mute the
+  connection (M3). Nothing is fetched before the yes. After it, `ApiHost`
   downloads the description as M69 says (no cookie, no redirect, the byte cap, the local-address
   checks), and nothing is written unless an absolute `servers` address of the description has
   `base`'s origin, or the description names none and `spec` has it, and the description has an
@@ -2042,7 +2044,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `ConfigHost` hands `ApiHost` once at load, refusing a second writer: exactly
   `[api.<name>]`, `spec`, `base`, `write = false` and `proposed = true`, appended, never on a
   file with an error, a name taken meanwhile or a file changed meanwhile, and only when the file
-  reads back with that entry as exactly the service proposed and every other entry as it was. An
+  reads back with that entry as exactly the service proposed and every other entry as it was;
+  `appendProposal` checks the three values again itself. A refusal after the yes is in fixed
+  words: it names the file `apis.toml`, never its path, and never quotes the parser's message,
+  which could carry the user's text. An
   entry marked `proposed = true` **must** be listed as proposed by `vimma_api_find` and `:api`,
   and its first read on each connection other than the one whose proposal wrote it **must** ask
   even under a grant, once, naming it as proposed and showing `base` whole; `a` there covers that

@@ -364,7 +364,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   then appends exactly one table of five lines, `[api.<name>]`, `spec`, `base`, `write = false`
   and `proposed = true`: the name is 1 to 32 of `a`-`z`, `0`-`9` and `-` and is written as a bare
   key, and `spec` and `base` are `https` addresses that pass `checkBase` (no local host, no user
-  name, query, fragment, `%`, quote, backslash, space or control) in the form it writes them,
+  name, query, fragment, `%`, double quote, backslash, space or control) in the form it writes them,
   serialised by Vimma as TOML strings. No comment, summary, token, `auth`, `only`, `read_ops`,
   `sites` or other text from the agent or the description reaches the file. The text of the
   file before is kept byte for byte; the append goes through `ConfigHost`'s one edit queue and
