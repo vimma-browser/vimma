@@ -107,7 +107,8 @@ export function closeTabById(win, tab, lastTab = null) {
  * (`closeWindowWithLastTab: false`): Firefox's close path would leave every other workspace's
  * hidden tabs out of the next session (docs/specs/close-last-tab.md, Research). It decides before
  * the close and acts after it, so that the tab is in the recently closed tabs and the next start
- * leaves it out. Otherwise Firefox decides as before: Vimma's pref keeps a browser window open,
+ * leaves it out; the private workspace's last tab is left open and closes with its window
+ * (`instead`). Otherwise Firefox decides as before: Vimma's pref keeps a browser window open,
  * and a pop-up without a toolbar closes with its last tab.
  * @param {BrowserWindow} win
  * @param {MozTabbrowserTab} tab
@@ -116,6 +117,7 @@ export function closeTabById(win, tab, lastTab = null) {
 function removeTab(win, tab, lastTab) {
   const last = lastTab?.before(tab) ?? null;
   if (last && "keep" in last) return;
+  if (last && "instead" in last) return last.instead();
   const gBrowser = gBrowserOf(win);
   const { TabMetrics } = gBrowser;
   const next = PaneViews.get(win)?.successorOf(tab);

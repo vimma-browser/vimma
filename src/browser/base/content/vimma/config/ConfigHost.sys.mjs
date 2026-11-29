@@ -61,6 +61,7 @@ import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
+import { NoticeConfig } from "../ui/notice.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
@@ -286,6 +287,8 @@ function apply(next, text) {
     TabLine.setting = config.ui.tabline;
   }
   TabLineConfig.set({ width: config.ui.tablineWidth, statusTab: config.statusbar.tab });
+  // Issue #1686: the next notice of any window takes it.
+  NoticeConfig.base = config.ui.noticeMs;
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {

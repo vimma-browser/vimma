@@ -418,9 +418,9 @@ export const VimmaActors = {
   },
 
   /**
-   * Resolves once the page in `browser` has painted since its last resize reached it, or at
-   * once when it has no actor (docs/specs/private-swap-macos.md, #773). Nothing comes back but
-   * the reply itself, and the caller bounds the wait.
+   * Resolves once the page in `browser` has painted at the size it is sent after this question
+   * (VimmaChild, #painted), or at once when it has no actor (docs/specs/private-swap-macos.md,
+   * #773). Nothing comes back but the reply itself, and the caller bounds the wait.
    * @param {MozBrowser} browser
    * @returns {Promise<void>}
    */

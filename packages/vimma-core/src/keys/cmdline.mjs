@@ -171,6 +171,10 @@ export const COMMANDS = Object.freeze([
   ),
   cmd("map", "none", "help.show", "Show all bindings"),
   cmd("help", "none", "help.show", "Show all bindings", { aliases: ["h"] }),
+  // Issue #1686: as Vim's `:messages`, the notices that went by.
+  cmd("messages", "none", "notice.messages", "The window's last notices, with their time", {
+    aliases: ["mes"],
+  }),
   // m5-config-load: with a path, that file replaces the config in force (all or nothing).
   cmd("source", "optional", "config.reload", "Reload config (or load the given file)"),
   cmd("setup", "none", "setup.open", "Set up add-ons and the search engine again"),

@@ -424,12 +424,14 @@ placement = "swap"    # "swap" takes this window's place (Hyprland, macOS); "win
 
 # toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
 # changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
 # bookmarks_toolbar = "shown"  # "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
 tab = true    # false drops the status bar's tab number and title while the tab line shows them

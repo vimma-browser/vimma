@@ -149,6 +149,27 @@ function near(now, before) {
 }
 
 /**
+ * What sets the content area's size, for the failure message of a rectangle compare (#1666):
+ * the window's outer size, screen position and size mode, #tabbrowser-tabpanels' rectangle,
+ * and every toolbar, notification bar or status bar that takes height from it.
+ * @param {Window} win
+ */
+function geometry(win) {
+  const doc = win.document;
+  const box = (/** @type {Element | null} */ el) => {
+    const r = el?.getBoundingClientRect();
+    return r ? `${r.left},${r.top} ${r.width}x${r.height}` : "none";
+  };
+  const chrome = [...doc.querySelectorAll("toolbar, notification-message, #vimma-statusbar")]
+    .filter((el) => el.getBoundingClientRect().height > 0)
+    .map((el) => `${el.id || el.localName}=${el.getBoundingClientRect().height}`);
+  const mode = doc.documentElement.getAttribute("sizemode");
+  const content = box(doc.getElementById("tabbrowser-tabpanels"));
+  const outer = `${win.outerWidth}x${win.outerHeight} at ${win.screenX},${win.screenY} (${mode})`;
+  return `outer ${outer}, content ${content}, chrome ${chrome.join(" ")}`;
+}
+
+/**
  * The shown tree's tabs in reading order, and the focused pane's tab.
  * @param {BrowserWindow} win
  */
@@ -293,6 +314,7 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
     w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?b1`)),
   );
   Assert.ok(winState, "the window is in the browser state");
+  const w1Geometry = geometry(w1);
   await BrowserTestUtils.closeWindow(w1);
 
   const w2 = await openWindow();
@@ -310,7 +332,12 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
   Assert.equal(shown(w2).focus, ra[0], "with its left pane focused");
   Assert.equal(w2.gBrowser.selectedTab, ra[0], "and selected");
   await assertLive(w2, ra, "restored A");
-  await until(() => near(rects(w2, ra), aRects), "A's rectangles (±1 px)");
+  await until(() => near(rects(w2, ra), aRects), "A's rectangles (±1 px)").catch((e) => {
+    info(`A's rectangles: saved ${JSON.stringify(aRects)}, now ${JSON.stringify(rects(w2, ra))}`);
+    info(`w1 when saved: ${w1Geometry}`);
+    info(`w2 now: ${geometry(w2)}`);
+    throw e;
+  });
 
   await press(w2, ")", B);
   Assert.deepEqual(names(shown(w2).tabs), names(rb), "B's parked layout is adopted too");

@@ -656,12 +656,14 @@ describe("[ui] toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      noticeMs: 1500,
     });
     expect(DEFAULT_CONFIG.ui).toEqual({
       toolbar: "hidden",
       pdf_outline: "shown",
       tabline: "auto",
       tabline_width: 14,
+      notice_ms: 1500,
     });
     expect(formatDefaultsToml()).toMatch(/^\[ui\]\n(#.*\n)*toolbar = "hidden"(?: +#.*)?$/m);
   });
@@ -743,6 +745,7 @@ describe("[ui] bookmarks_toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      noticeMs: 1500,
     });
   });
 

@@ -228,6 +228,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {GotoPicker} picker  the prefix+g overlay (m2-picker-rename)
  * @property {WorkspacePicker} wsPicker  the prefix+w overlay (m3-workspaces 5)
  * @property {GotoPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md D14)
+ * @property {GotoPicker} messages  `:messages`, the window's last notices (issue #1686)
  * @property {AddonPicker} addonPicker  the prefix+e overlay (docs/specs/addon-manager.md)
  * @property {PermissionPicker} permissionPicker  `:site` (docs/specs/site-permissions.md)
  * @property {PopupPicker} popups  the `:popups` overlay (docs/specs/popup-blocked.md)
@@ -284,6 +285,7 @@ function vimmaSurfaceOpen(s) {
     s.bookmarkPicker.isOpen ||
     s.downloadPicker.isOpen ||
     s.mcpLog.isOpen ||
+    s.messages.isOpen ||
     s.grep.isOpen ||
     s.cmdline.focused ||
     s.rename.isOpen ||
@@ -965,6 +967,7 @@ export const VimmaHost = {
     state.downloadPicker.destroy();
     state.downloadRows.close();
     state.mcpLog.destroy();
+    state.messages.destroy();
     state.grep.destroy();
     state.rename.destroy();
     state.apiToken.destroy();
@@ -1497,6 +1500,7 @@ export const VimmaHost = {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
     if (state.apiRequest.isOpen) return "help";
+    if (state.messages.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
     if (state.splitPicker.isOpen || state.bookmarkPicker.isOpen) return "help";
@@ -1655,6 +1659,7 @@ export const VimmaHost = {
       state.bookmarkPicker,
       state.downloadPicker,
       state.mcpLog,
+      state.messages,
       state.grep,
       // `:mcp request` reads only: its keys scroll and close it, and never reach the question.
       state.apiRequest,

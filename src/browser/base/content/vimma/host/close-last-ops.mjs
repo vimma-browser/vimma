@@ -42,9 +42,10 @@ import { workspacePickerItems } from "./workspace-ops.mjs";
 
 /**
  * What tab-ops.mjs's removeTab runs around a user close: `before` is null when the tab is not
- * the window's last or the close goes on as Firefox's (a new tab); `keep` refuses the close.
- * @typedef {{ before(tab: MozTabbrowserTab): { keep: true } | { after(): void } | null }}
- *   LastTabRule
+ * the window's last or the close goes on as Firefox's (a new tab); `keep` refuses the close;
+ * `instead` runs in place of the close, and `after` once the tab has closed.
+ * @typedef {{ before(tab: MozTabbrowserTab):
+ *   { keep: true } | { instead(): void } | { after(): void } | null }} LastTabRule
  */
 
 /** @type {CloseLast} */
@@ -212,8 +213,6 @@ function after(ui, outcome, closedWorkspaceId) {
       return quit(win);
     case "close_window":
       return closeWindow(win);
-    case "close_private":
-      return closePrivateWorkspace(ui);
     case "ask":
       // Any answer but y leaves the new tab, as "new_tab" would (behaviour 5).
       return void ui.rename.ask(outcome.question, () => quit(win));
@@ -244,6 +243,12 @@ export function lastTabRule(ui) {
         return { keep: true };
       }
       if (outcome.kind === "new_tab") return null;
+      // The private workspace closes with this tab in it, as `:private close` closes it. Closed
+      // first, the tab would leave a new tab that Firefox selects and the window would close in
+      // the same task: an add-on's tab tracker hears of that tab's selection a few microtasks
+      // later and fails on a tab whose window has closed (#1624). Private tabs are not in the
+      // session, so the tab need not reach the recently closed tabs first (decision 3).
+      if (outcome.kind === "close_private") return { instead: () => closePrivateWorkspace(ui) };
       const closedWorkspaceId = WindowWorkspaces.get(win)?.model?.active ?? null;
       return { after: () => after(ui, outcome, closedWorkspaceId) };
     },

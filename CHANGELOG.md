@@ -4,6 +4,64 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.1.26](https://github.com/vimma-browser/vimma/compare/v0.1.25...v0.1.26) · Firefox 161.0 (2026-11-29)
+
+
+### Added
+
+* **agent:** agent-api-call reads services with a token the user enters in :api token ([#1658](https://github.com/vimma-browser/vimma/issues/1658)) ([6369dc6](https://github.com/vimma-browser/vimma/commit/6369dc6e8bb02dc89ca2fbae6a6ca4aaa85c4f9a))
+* **agent:** agent-api-call sends writes, each asked every time with y and n only ([#1659](https://github.com/vimma-browser/vimma/issues/1659)) ([480399f](https://github.com/vimma-browser/vimma/commit/480399f28534ac1a4a7729c6fe13e97211be9e0a))
+* **agent:** agent-api-find and agent-api-call read services without a token ([#1657](https://github.com/vimma-browser/vimma/issues/1657)) ([1e4f927](https://github.com/vimma-browser/vimma/commit/1e4f927c67ff4d8644dc8f99f53e112c1b38c759))
+* **agent:** agent-api-propose adds a service an agent found to apis.toml after a yes ([#1663](https://github.com/vimma-browser/vimma/issues/1663)) ([cf2af64](https://github.com/vimma-browser/vimma/commit/cf2af64a73d9232cfef65cd1fef48e3451288a9d))
+* **agent:** agent-read returns a page's overview, a section, a find or a range ([#1675](https://github.com/vimma-browser/vimma/issues/1675)) ([a7f0d6c](https://github.com/vimma-browser/vimma/commit/a7f0d6cfcb81f4760f778f6ff6f41951a57f0046))
+* **agent:** convert an OpenAPI description into an operation index and shape API replies ([#1635](https://github.com/vimma-browser/vimma/issues/1635)) ([8d43d08](https://github.com/vimma-browser/vimma/commit/8d43d08be80ecbd8d5945a747e682c2553497acd))
+* **agent:** page-parts cuts a page's text into an overview, sections, finds and ranges ([#1669](https://github.com/vimma-browser/vimma/issues/1669)) ([3629887](https://github.com/vimma-browser/vimma/commit/36298873dd709e7b0625e897a366534e7ebe3c81))
+* **agent:** parse apis.toml and build an API request confined to its base ([#1641](https://github.com/vimma-browser/vimma/issues/1641)) ([28f341d](https://github.com/vimma-browser/vimma/commit/28f341d1cb554b4f56e2423627ff2f62bc0317a2))
+* **agent:** read apis.toml, list it with :api and cache each description's index ([#1644](https://github.com/vimma-browser/vimma/issues/1644)) ([2ca6957](https://github.com/vimma-browser/vimma/commit/2ca6957bdb82865e1ca2be60915b71d00493729c))
+* **mcp:** a dropped modified click in an agent tab says so in the status bar ([#1611](https://github.com/vimma-browser/vimma/issues/1611)) ([076cea3](https://github.com/vimma-browser/vimma/commit/076cea336809eeeaacfca4fa58d480d90679799f)), closes [#1591](https://github.com/vimma-browser/vimma/issues/1591)
+* **passwords:** [passwords] save and fill_on_load in config.toml ([#1637](https://github.com/vimma-browser/vimma/issues/1637)) ([2e8d9f7](https://github.com/vimma-browser/vimma/commit/2e8d9f75138d4efa831213b9fabf1328a7c47cc6))
+* **setup:** password manager and saved passwords steps in essentials ([#1647](https://github.com/vimma-browser/vimma/issues/1647)) ([938311c](https://github.com/vimma-browser/vimma/commit/938311c2bfdf630c4926063101535db3cd034153)), closes [#1616](https://github.com/vimma-browser/vimma/issues/1616)
+* **tabs:** closing the last tab opens the workspace picker, or quits when nothing is left ([#1598](https://github.com/vimma-browser/vimma/issues/1598)) ([6eea4e4](https://github.com/vimma-browser/vimma/commit/6eea4e4685a00bd067e0e753cbfc38be15d9678f)), closes [#1428](https://github.com/vimma-browser/vimma/issues/1428)
+* **ui:** notices stay long enough to read, and :messages lists the last ones ([#1690](https://github.com/vimma-browser/vimma/issues/1690)) ([f9b2e9b](https://github.com/vimma-browser/vimma/commit/f9b2e9be4e11992c19597478d3cddcec1673692e)), closes [#1686](https://github.com/vimma-browser/vimma/issues/1686)
+* **workspaces:** :tmp vsplit and :tmp split put a temporary pane in the split ([#1623](https://github.com/vimma-browser/vimma/issues/1623)) ([ef2ce07](https://github.com/vimma-browser/vimma/commit/ef2ce07ef9c848f9d5bdaba0799996977c6a8fc6))
+* **workspaces:** ctrl+b t opens a temporary tab, and temporary containers are on by default ([#1629](https://github.com/vimma-browser/vimma/issues/1629)) ([f296bd1](https://github.com/vimma-browser/vimma/commit/f296bd1dfb23fcd0d0576ceaa669ab38be42082b)), closes [#1602](https://github.com/vimma-browser/vimma/issues/1602)
+* **workspaces:** mark temporary tabs as tmp1, tmp2 in the bar, tab line, panel and picker ([#1621](https://github.com/vimma-browser/vimma/issues/1621)) ([258d970](https://github.com/vimma-browser/vimma/commit/258d970e0cded76ea009a5247871e3be01b632b0))
+* **workspaces:** open a tab in a temporary container with :tmp, behind a flag ([#1614](https://github.com/vimma-browser/vimma/issues/1614)) ([c26b854](https://github.com/vimma-browser/vimma/commit/c26b854779a31c1e33b30199ce48b3a08b9a5d1c))
+* **workspaces:** visits in a temporary container stay out of history, behind a flag ([#1622](https://github.com/vimma-browser/vimma/issues/1622)) ([c83089f](https://github.com/vimma-browser/vimma/commit/c83089f65dd05322cff69a34b8375a318d94a27a))
+
+
+### Fixed
+
+* **agent:** an asked form submission waits for the page's stopped one to end ([#1678](https://github.com/vimma-browser/vimma/issues/1678)) ([32683a7](https://github.com/vimma-browser/vimma/commit/32683a707bf54ebe5530df89bf9e47c3b56fd057)), closes [#1587](https://github.com/vimma-browser/vimma/issues/1587)
+* **agent:** the delimiter scrub breaks look-alike tags with marks or invisibles in them ([#1646](https://github.com/vimma-browser/vimma/issues/1646)) ([5b26375](https://github.com/vimma-browser/vimma/commit/5b26375cb18be9ac19687c42e5eb0f354db6413a))
+* **agent:** untrusted-content wrapping makes text well-formed and reads past U+FFFD ([#1648](https://github.com/vimma-browser/vimma/issues/1648)) ([7c3e462](https://github.com/vimma-browser/vimma/commit/7c3e462e67695bc20e2ff0c4e09aab1eb10193a6))
+* **api:** a path in only matches on a / boundary ([#1650](https://github.com/vimma-browser/vimma/issues/1650)) ([da2101c](https://github.com/vimma-browser/vimma/commit/da2101c511ea4798450676a6df3f52cee0e66244))
+* **bookmarks:** a private change to a bookmark vimma is writing is not written ([#1596](https://github.com/vimma-browser/vimma/issues/1596)) ([8918ae9](https://github.com/vimma-browser/vimma/commit/8918ae9c817f510066842e6520bbf5155ee21ecb)), closes [#1576](https://github.com/vimma-browser/vimma/issues/1576)
+* **bookmarks:** count a put-back by the closing compare for the loop guard ([#1605](https://github.com/vimma-browser/vimma/issues/1605)) ([843d4a6](https://github.com/vimma-browser/vimma/commit/843d4a6ed76d7e683bda327087e24da186c84244)), closes [#1595](https://github.com/vimma-browser/vimma/issues/1595)
+* **config:** a key bound in [keys] wins over a default's key, with a warning ([#1634](https://github.com/vimma-browser/vimma/issues/1634)) ([7259696](https://github.com/vimma-browser/vimma/commit/72596968728833dfdd70c1fc41bd43caa2ca0ef0)), closes [#1633](https://github.com/vimma-browser/vimma/issues/1633)
+* **config:** a path in apis.toml's only that keeps every operation or none is an error ([#1668](https://github.com/vimma-browser/vimma/issues/1668)) ([957cc05](https://github.com/vimma-browser/vimma/commit/957cc05d4dbc5122f3e5341afd46931091f47cf1))
+* **ctl:** ask before full control while an agent ticket is live ([#1610](https://github.com/vimma-browser/vimma/issues/1610)) ([08cadfe](https://github.com/vimma-browser/vimma/commit/08cadfe99ec188b731802ff1cc619876c9381ad7))
+* **keys:** a digit in a site's unbind list reaches the page instead of starting a count ([#1613](https://github.com/vimma-browser/vimma/issues/1613)) ([fa0bf05](https://github.com/vimma-browser/vimma/commit/fa0bf057d555a3862edea85be792bfe2f9f2d7e5)), closes [#1612](https://github.com/vimma-browser/vimma/issues/1612)
+* **mcp:** a page read writes in-page links with the page's url ([#1664](https://github.com/vimma-browser/vimma/issues/1664)) ([c71b658](https://github.com/vimma-browser/vimma/commit/c71b658d145373e2baed369c9a257df16347594b))
+* **mcp:** links dragged from agent tabs open no tab ([#1606](https://github.com/vimma-browser/vimma/issues/1606)) ([901172a](https://github.com/vimma-browser/vimma/commit/901172ab44bd9d655d0c106bd16b0ec3a666088e)), closes [#1592](https://github.com/vimma-browser/vimma/issues/1592)
+* **private:** a macos swap no longer waits out its timeout for a page that painted early ([#1688](https://github.com/vimma-browser/vimma/issues/1688)) ([2fce72a](https://github.com/vimma-browser/vimma/commit/2fce72ae978178c44619c086e9919732fae716a6)), closes [#1680](https://github.com/vimma-browser/vimma/issues/1680)
+* **private:** a macos swap waits for a page that wakes after the window's refresh ([#1679](https://github.com/vimma-browser/vimma/issues/1679)) ([aa23a8d](https://github.com/vimma-browser/vimma/commit/aa23a8dc72b371fa39ba4938b13e9e2f6251b83b)), closes [#1625](https://github.com/vimma-browser/vimma/issues/1625) [#1626](https://github.com/vimma-browser/vimma/issues/1626)
+* **tabs:** the private workspace's last tab closes with its window, not before it ([#1677](https://github.com/vimma-browser/vimma/issues/1677)) ([9bae8cf](https://github.com/vimma-browser/vimma/commit/9bae8cf589743674528da16960af36ae3baff9bc)), closes [#1624](https://github.com/vimma-browser/vimma/issues/1624) [#1599](https://github.com/vimma-browser/vimma/issues/1599)
+* **theme:** an open drop-down list in settings has the theme's font ([#1653](https://github.com/vimma-browser/vimma/issues/1653)) ([989c8a0](https://github.com/vimma-browser/vimma/commit/989c8a03d1bf0d003b6f66f1e6c4207a24866f6c))
+* **theme:** clear data's delete button takes the theme's error red ([#1638](https://github.com/vimma-browser/vimma/issues/1638)) ([1a2d6b5](https://github.com/vimma-browser/vimma/commit/1a2d6b5b89b8f5ef061dc50fb4675c9af0f40975))
+* **theme:** privacy and security's status shield is the theme's accent ([#1654](https://github.com/vimma-browser/vimma/issues/1654)) ([7bbb70d](https://github.com/vimma-browser/vimma/commit/7bbb70df85da467f77a390ffb8220b5a998c3438)), closes [#1617](https://github.com/vimma-browser/vimma/issues/1617)
+* **theme:** selected text in settings' dialogs and prompts uses the theme's selection colour ([#1632](https://github.com/vimma-browser/vimma/issues/1632)) ([9b0d86b](https://github.com/vimma-browser/vimma/commit/9b0d86b459632706a7fc0381e9f80d50bd02588a))
+* **theme:** settings dialogs' tree scrollbars follow the theme ([#1651](https://github.com/vimma-browser/vimma/issues/1651)) ([e245749](https://github.com/vimma-browser/vimma/commit/e2457499c67595345f6649832f12b33d541a16b9))
+* **theme:** settings' dialogs and prompts get square corners and the theme's font ([#1620](https://github.com/vimma-browser/vimma/issues/1620)) ([3c93a31](https://github.com/vimma-browser/vimma/commit/3c93a31a5b872efc0bab0533c65971d9ff8652ba))
+* **theme:** settings' visual pickers and checkboxes use the theme's font ([#1636](https://github.com/vimma-browser/vimma/issues/1636)) ([c432683](https://github.com/vimma-browser/vimma/commit/c4326838f47a38a8dbd368b0ec5141aaef324fca))
+* **theme:** the print preview's surround takes the theme's background ([#1642](https://github.com/vimma-browser/vimma/issues/1642)) ([6c3d09e](https://github.com/vimma-browser/vimma/commit/6c3d09e0d9beaf3cf830171bef08adb9fb20a58e))
+
+
+### Changed
+
+* **agent:** the untrusted-content scrub breaks look-alike starts in linear time ([#1639](https://github.com/vimma-browser/vimma/issues/1639)) ([ccac146](https://github.com/vimma-browser/vimma/commit/ccac146e50234709e2e78f9f532c497092090a1f))
+* **agent:** the untrusted-content scrub folds long runs of combining marks in linear time ([#1643](https://github.com/vimma-browser/vimma/issues/1643)) ([2dc4c7c](https://github.com/vimma-browser/vimma/commit/2dc4c7caeb235455696645c47fc9d8549eab9e2f))
+
 ## [0.1.25](https://github.com/vimma-browser/vimma/compare/v0.1.24...v0.1.25) · Firefox 161.0 (2026-11-26)
 
 

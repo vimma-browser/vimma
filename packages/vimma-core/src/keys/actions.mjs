@@ -55,6 +55,8 @@ group("Help", [
   ["show_keybinds", "help.show", "Show all bindings (filter with /)"],
   ["help_close", "help.close", "Close the bindings overlay"],
   ["help_filter", "help.filter", "Filter the bindings overlay"],
+  // Issue #1686: no default key; `:messages`, as Vim's.
+  ["messages", "notice.messages", "List the window's last notices with their time (:messages)"],
 ]);
 
 group("Tabs", [

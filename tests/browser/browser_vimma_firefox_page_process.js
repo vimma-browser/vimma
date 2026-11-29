@@ -402,20 +402,41 @@ add_task(async function turning_the_start_page_on_keeps_firefox_new_tab_alive() 
 
 // A history entry recorded as Firefox's page comes back as the start page once Firefox's page is
 // gone: the start page replaces itself (start.mjs). Without bfcache, leaving Firefox's page ends
-// its process.
+// its process. That process leaves getAllDOMProcesses as soon as it is marked dead, so
+// withFirefoxNewTab finds none running and does not wait for its ipc:content-shutdown, which is
+// what gives the start page its flags back; going back before it arrives loads Firefox's page,
+// which is right while the latch holds, and the start page never comes (#1588). The test waits
+// for that process's end and for the flags.
 add_task(async function firefox_page_from_history_comes_back_as_the_start_page() {
+  const home = Services.io.newURI("about:home");
+  const module = Cc["@mozilla.org/network/protocol/about;1?what=home"].getService(
+    Ci.nsIAboutModule,
+  );
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
   const browser = tab.linkedBrowser;
+  /** @type {Promise<unknown> | null} */
+  let firefoxEnded = null;
+  let childID = -1;
   await withFirefoxNewTab(async () => {
     await SpecialPowers.pushPrefEnv({ set: [["browser.sessionhistory.max_total_viewers", 0]] });
     try {
       info("loading about:newtab, then example.com");
       await load(browser, "about:newtab");
+      const id = (childID = childIDOf(browser));
+      firefoxEnded = TestUtils.topicObserved("ipc:content-shutdown", (_s, e) => Number(e) === id);
       await load(browser, "https://example.com/");
     } finally {
       await SpecialPowers.popPrefEnv();
     }
   });
+  info(`waiting: Firefox's page's process ends (${childID})`);
+  await firefoxEnded;
+  await TestUtils.waitForCondition(
+    () => module.getURIFlags(home) === 0,
+    "the start page's flags come back",
+    100,
+    50,
+  );
   const loaded = BrowserTestUtils.browserLoaded(browser, false, START);
   info("going back to the entry recorded as Firefox's page");
   browser.goBack();

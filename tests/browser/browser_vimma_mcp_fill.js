@@ -708,6 +708,68 @@ addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_n
   await mcp(false);
 });
 
+// Issue #1587: Vimma cancels the page's own submission as the parent opens its request, but the
+// page learns that its load is over only once the parent has wound the cancelled request down,
+// and until then Firefox refuses another submission of the same form ("Preventing double form
+// submission", HTMLFormElement::DoSubmit). A busy parent can wind it down after the asked
+// submission was sent: here the cancelled request is held until the asked one is about to be
+// sent, and the asked one must still reach the network.
+addTidyTask(async function test_a_page_submit_still_ending_does_not_hold_back_the_asked_one() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  /** @type {nsIHttpChannel | null} */
+  let early = null;
+  let held = false;
+  const opening = (/** @type {nsISupports} */ subject) => {
+    const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+    if (early || channel.URI.spec !== `${PAGE}?early`) return;
+    early = channel;
+    // Held once open, which it is only after this notification, and before the cancelled
+    // request's end is told to its listeners, which comes in a later task.
+    Services.tm.dispatchToMainThread(() => {
+      held = channel.isPending();
+      if (held) channel.suspend();
+    });
+  };
+  Services.obs.addObserver(opening, "http-on-opening-request");
+  const submit = AgentActors.agentSubmit;
+  AgentActors.agentSubmit = async (...args) => {
+    const channel = /** @type {nsIHttpChannel | null} */ (early);
+    Assert.ok(channel, "the page's early submission was opened before the asked one was sent");
+    Assert.ok(held, "and held before it ended");
+    if (channel && held) {
+      held = false;
+      channel.resume();
+    }
+    return submit.apply(AgentActors, args);
+  };
+  try {
+    const r = await fill(
+      c,
+      tab,
+      [
+        { label: by.First, value: "one" },
+        { label: by.Second, value: "two" },
+      ],
+      { submit: true },
+    );
+    Assert.ok(r.ok, `the fill ran: ${JSON.stringify(r.error)}`);
+    Assert.equal(r.result.blocked, "example.com", "the page's own submission was stopped");
+    Assert.equal(r.result.navigated, true, "the asked submission was sent");
+    Assert.equal(r.result.url, `${PAGE}?early`, "to its destination");
+  } finally {
+    AgentActors.agentSubmit = submit;
+    Services.obs.removeObserver(opening, "http-on-opening-request");
+    const channel = /** @type {nsIHttpChannel | null} */ (early);
+    if (held && channel) channel.resume();
+  }
+  c.close();
+  BrowserTestUtils.removeTab(tab);
+  await mcp(false);
+});
+
 // The allowance is the agent's own submission's alone: a page's submission to the same method and
 // destination, opened after the question allowed it and before the child sends the asked one, is
 // stopped as the page's, and the asked one is sent.
