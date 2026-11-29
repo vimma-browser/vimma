@@ -1,8 +1,8 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 1, the back-off on 429 and network errors, Delivery 9, prices in
-the `add:` flow and the header, and Delivery 11, the empty transcript and setup's line,
-implemented; the other deliveries not yet built) · Area:
+Status: accepted (Delivery 1, the back-off on 429 and network errors, Delivery 2, checkpoints
+that wait, Delivery 9, prices in the `add:` flow and the header, and Delivery 11, the empty
+transcript and setup's line, implemented; the other deliveries not yet built) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
@@ -377,14 +377,22 @@ tools".
    deadline of their own and a client the user did not start should not hold a question open.
    Per-step questions under `ctrl+Enter` keep it too, because a step denied for want of an
    answer does not end the task. Rejected: a longer timeout, because any limit still ends the
-   task of a user who is away longer.
+   task of a user who is away longer. Only while the task runs: a stop withdraws every question
+   of the conversation, a download's included, and one still waiting when the task ends gets
+   the timeout from then, because no task is left to wait for it.
 2. **V2. An untimed question never holds up a timed one.** The question line shows questions
    with a deadline first, because a checkpoint that may wait for hours must not let another
    agent's question run out unseen behind it. The limits on waiting questions (4 for one agent,
-   16 in all) stay, so an unanswered checkpoint cannot grow the queue.
+   16 in all) stay, so an unanswered checkpoint cannot grow the queue, and at most 8 of the 16
+   wait without a time limit (a ninth is asked with the timeout), so half the places always
+   free up in time for MCP clients, a page's downloads and full control.
 3. **V3. Waits do not spend the budget.** A checkpoint's wait is left out of an agent CLI's
    `max_minutes`, and a wait for a rate limit or the network adds no step, token or cost,
-   because a budget limits what the agent does, and while it waits it does nothing. The waits
+   because a budget limits what the agent does, and while it waits it does nothing. The clock
+   stands only while every call the CLI has in flight waits on a checkpoint, because a CLI may go
+   on with other calls beside a waiting one, and starts again at its next command or line of
+   output; a download's question holds no call and stands nothing; and vimma-ctl's keep-alive (`agent-ping`, every 30 s
+   while a call waits) is no step. The waits
    are bounded instead by their own counts (three waits for a rate limit, three tries for a
    network error, 120 s) and by `s`.
 4. **V4. Back-off follows the provider, within a bound.** `Retry-After` is honoured up to
