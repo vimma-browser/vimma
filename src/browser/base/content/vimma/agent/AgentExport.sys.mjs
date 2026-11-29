@@ -13,24 +13,28 @@
 // the file itself, with no container or browsing context, so AgentDownloads.isAgentDownload
 // says no: it is the user's download, without the agent mark (decision 1). Only the user's key
 // or command reaches this; no agent command does (docs/security/12-agents-mcp-built-in-agent.md
-// M54).
+// M76).
 
 import { displayDir } from "../core/agent-downloads.mjs";
 import { exportPlan, savedNotice, uniqueNames } from "../core/agent-export.mjs";
 
 /** @import { ExportSource } from "../core/agent-export.mjs" */
 
-const lazy = /** @type {Lazy<"Downloads">} */ ({});
+const lazy = /** @type {Lazy<"Downloads" | "FileUtils">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
+  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
 });
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 
 /**
  * Writes `text` to a new file in `dir` under `name`, or the first of ` (1)`, ` (2)`… not in
- * use: mode "create" refuses a file that exists, so none is ever replaced (behaviour 3), even
- * one made between the check and the write. 0600, because the text was encrypted in the store.
+ * use (behaviour 3). The name is reserved with nsIFile.create, an O_EXCL open made 0600 before
+ * any text is in it, because the text was encrypted in the store; a name in use, a dangling
+ * link included, throws NS_ERROR_FILE_ALREADY_EXISTS and the next is tried, so no file is ever
+ * replaced, even one made between a check and the write. Any other failure removes the file it
+ * reserved and ends the export, so a full disk leaves nothing behind.
  * @param {string} dir @param {string} name @param {string} text
  * @returns {Promise<string>} the path written
  */
@@ -38,12 +42,19 @@ async function writeNew(dir, name, text) {
   for (const n of uniqueNames(name)) {
     const path = PathUtils.join(dir, n);
     try {
-      await IOUtils.writeUTF8(path, text, { mode: "create" });
+      new lazy.FileUtils.File(path).create(Ci.nsIFile.NORMAL_FILE_TYPE, 0o600);
     } catch (e) {
-      if (await IOUtils.exists(path)) continue;
+      if (/** @type {{ result?: number }} */ (e)?.result === Cr.NS_ERROR_FILE_ALREADY_EXISTS) {
+        continue;
+      }
       throw e;
     }
-    await IOUtils.setPermissions(path, 0o600);
+    try {
+      await IOUtils.writeUTF8(path, text, { mode: "overwrite" });
+    } catch (e) {
+      await IOUtils.remove(path, { ignoreAbsent: true });
+      throw e;
+    }
     return path;
   }
   throw new Error("no free name");

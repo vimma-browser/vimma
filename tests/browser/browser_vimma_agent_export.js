@@ -279,3 +279,23 @@ addTidyTask(async function test_commands_and_nothing_to_export() {
     ":agent export reply, the last entry's task",
   );
 });
+
+addTidyTask(async function test_a_failed_write_says_so_and_leaves_no_file() {
+  await openChat();
+  await runTask(script([{ reply: "Kept." }]));
+  EventUtils.synthesizeKey("KEY_Escape");
+  // A folder Vimma cannot write to: the export fails at its first name and tries no other.
+  await IOUtils.setPermissions(saveDir, 0o500);
+  try {
+    const said = await press("E", { shiftKey: true });
+    Assert.ok(said.startsWith("the export failed: "), `the notice says it failed: ${said}`);
+    Assert.deepEqual(await files(), [], "and nothing was written");
+    Assert.deepEqual(
+      (await (await Downloads.getList(Downloads.ALL)).getAll()).map((d) => d.target.path),
+      [],
+      "or listed",
+    );
+  } finally {
+    await IOUtils.setPermissions(saveDir, 0o700);
+  }
+});

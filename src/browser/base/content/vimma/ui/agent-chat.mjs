@@ -677,8 +677,13 @@ export class AgentChatWindow {
     }
     const last = this.services.chat.transcript(id).entries.length - 1;
     const entry = this.entry < 0 ? last : Math.min(this.entry, last);
-    const r = await this.services.chat.exportFile(id, reply ? { entry } : {});
-    this.host.say(r.text, r.error);
+    try {
+      const r = await this.services.chat.exportFile(id, reply ? { entry } : {});
+      this.host.say(r.text, r.error);
+    } catch (e) {
+      console.error("vimma agent: the export failed", e);
+      this.host.say("the export failed", true);
+    }
   }
 
   /**

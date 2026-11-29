@@ -1002,14 +1002,16 @@ export const AgentChat = {
    * @param {number} id @param {{ entry?: number }} [opts]
    * @returns {Promise<{ text: string, error?: true }>} the notice
    */
-  exportFile(id, { entry } = {}) {
+  async exportFile(id, { entry } = {}) {
     const c = conversation(id);
     const source = {
       title: c.title,
       model: `${c.provider.name} · ${c.provider.model || c.provider.cli || ""}`,
       first: c.created,
       last: c.used,
-      entries: c.stored.map((e) => ({ ...e })),
+      // What the file of the store holds, cut to its newest entries as there, so an export
+      // equals one after a restart.
+      entries: storedRecord(c).entries,
       running: isRunning(c),
     };
     return exportConversation(

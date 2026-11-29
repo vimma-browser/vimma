@@ -75,8 +75,10 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    label and the dates of the first and the last message; then for each task the user's
    message under `## You`, the agent's final reply under `## Agent` as the model wrote it,
    and the task's summary with its record lines (agent-chat-v2 Behaviour 21) as a list. Step
-   lines are not in it, because they are not stored (builtin-agent Behaviour 20). A reply's
-   file holds the reply alone.
+   lines are not in it, because they are not stored (builtin-agent Behaviour 20). A line of a
+   message or a reply that would read as the file's own `## You` or `## Agent` heading or as a
+   summary line gets a `\` before it, so that a reply a page steered cannot pass its text off
+   as the user's. A reply's file holds the reply alone.
 5. An export asks nothing and is no agent request: it is not a row of `:mcp log`, and the
    model is not told. It works while a task runs, and then leaves that task out. With no
    message yet it says `nothing to export`; `e` on an entry of a task without a final reply
@@ -421,19 +423,20 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
 A save is a file on the user's disk whose content an agent chose, possibly from a page's or a
 service's text. What is exposed, and what limits it:
 
-| Threat                                                                | Mitigation                                                                                                                                                          |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A prompt-injected agent writes a file that runs.                      | Seven text types by name, the `.xml` check, the M13 checks on the written bytes, mode 0600, never opened by Vimma (behaviours 6, 8 and 9).                          |
-| The agent places a file where another program reads it.               | The folder is fixed and the name is a base name; no path, no leading dot (behaviours 6 and 8).                                                                      |
-| The agent changes a file the user trusts.                             | Never replaced or appended to; a name in use gets a new name (behaviour 8).                                                                                         |
-| A cell runs as a formula when the CSV is opened.                      | Vimma writes the CSV and puts `'` before a string that starts with `=`, `+`, `-`, `@`, tab or carriage return (behaviour 10).                                       |
-| The user approves a file without seeing it.                           | The question shows name, type, size and rows; `:mcp request` shows the text whole; the file written is the text the question was asked about (behaviours 7 and 14). |
-| Files fill the disk.                                                  | The size cap, 5 saves a minute and 50 a connection, a question for each, and 20 pages or 50 MiB for a followed reply (behaviours 9, 12 and 21).                     |
-| A service's token lands in a file.                                    | The file is written from the scrubbed reply, by the function that makes the agent's result (behaviour 16).                                                          |
-| A next-page link sends the token or a request elsewhere.              | A `rel="next"` target is followed only under the service's `base`, with no redirect, and counted against its rates (behaviours 19 and 20).                          |
-| Private data from an API is left on disk.                             | The user is asked for each file, the folder is private (0700) and the files 0600; the guide says that the files stay until the user deletes them.                   |
-| `save_as` is used to pull more of a reply than `max_chars` allows.    | The model receives no value of the reply, whether the answer is yes or no (behaviours 14 and 17).                                                                   |
-| The export of a conversation writes text that was encrypted in store. | It is the user's own key press and file; the guide says that an exported conversation is plain text (decision 1).                                                   |
+| Threat                                                                 | Mitigation                                                                                                                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A prompt-injected agent writes a file that runs.                       | Seven text types by name, the `.xml` check, the M13 checks on the written bytes, mode 0600, never opened by Vimma (behaviours 6, 8 and 9).                          |
+| The agent places a file where another program reads it.                | The folder is fixed and the name is a base name; no path, no leading dot (behaviours 6 and 8).                                                                      |
+| The agent changes a file the user trusts.                              | Never replaced or appended to; a name in use gets a new name (behaviour 8).                                                                                         |
+| A cell runs as a formula when the CSV is opened.                       | Vimma writes the CSV and puts `'` before a string that starts with `=`, `+`, `-`, `@`, tab or carriage return (behaviour 10).                                       |
+| The user approves a file without seeing it.                            | The question shows name, type, size and rows; `:mcp request` shows the text whole; the file written is the text the question was asked about (behaviours 7 and 14). |
+| Files fill the disk.                                                   | The size cap, 5 saves a minute and 50 a connection, a question for each, and 20 pages or 50 MiB for a followed reply (behaviours 9, 12 and 21).                     |
+| A service's token lands in a file.                                     | The file is written from the scrubbed reply, by the function that makes the agent's result (behaviour 16).                                                          |
+| A next-page link sends the token or a request elsewhere.               | A `rel="next"` target is followed only under the service's `base`, with no redirect, and counted against its rates (behaviours 19 and 20).                          |
+| Private data from an API is left on disk.                              | The user is asked for each file, the folder is private (0700) and the files 0600; the guide says that the files stay until the user deletes them.                   |
+| `save_as` is used to pull more of a reply than `max_chars` allows.     | The model receives no value of the reply, whether the answer is yes or no (behaviours 14 and 17).                                                                   |
+| The export of a conversation writes text that was encrypted in store.  | It is the user's own key press and file; the guide says that an exported conversation is plain text (decision 1).                                                   |
+| A steered reply in an export poses as the user's message or a summary. | A line that reads as the file's own heading or summary line gets a `\` before it (behaviour 4).                                                                     |
 
 Accepted: a `.md` or `.txt` file can hold any text, including a command a page asked the model
 to write down for the user to run. The file is never run or opened by Vimma, and the question

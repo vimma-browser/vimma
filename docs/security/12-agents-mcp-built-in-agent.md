@@ -394,15 +394,23 @@ for the user.
 - M76. Saving a conversation or a reply to a file ([agent-export](../specs/agent-export.md)
   Delivery 1) **must** start only from the user's `e` or `E` in the chat window or
   `:agent export [reply]` on the command line; no agent command or tool reaches it. It **must**
-  write only what the store holds of that conversation (M47), without a task still running, with
-  control and bidi characters removed, and **must** write a new file in Firefox's download
-  folder with mode 0600, never replacing a file. It **must** ask nothing and add no `:mcp log`
-  row, and the file **must** be listed as the user's own download, without the agent mark.
+  write only the entries the store's record holds of that conversation (M47, cut to its newest
+  entries as the record is), without a task still running, with control and bidi characters
+  removed, and with a `\` before a line of the user's or the model's text that would read as
+  the file's own `## You` or `## Agent` heading or as Vimma's task summary, so a steered reply
+  cannot pose as a message of the user's. The file **must** be a new one in Firefox's download folder,
+  created 0600 before any text is written and never replacing a file, a link included; a write
+  that fails **must** remove the file it created. It **must** ask nothing and add no `:mcp log`
+  row, and the file **must** be listed as the user's own download, without the agent mark. A
+  reply is written as the model's Markdown: a viewer that loads remote images may fetch an
+  image address a reply holds when the user opens the file, as it would for any Markdown file.
   [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.js),
   [`test_commands_and_nothing_to_export`](../../tests/browser/browser_vimma_agent_export.js),
   [`a running task is left out; one left unfinished by a crash is kept`](../../packages/vimma-core/test/agent-export.test.ts),
   [`control and bidi characters are removed; line breaks and tabs stay`](../../packages/vimma-core/test/agent-export.test.ts),
-  [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts)
+  [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts),
+  [`a reply's line that reads as a heading of the file or a summary is escaped`](../../packages/vimma-core/test/agent-export.test.ts),
+  [`test_a_failed_write_says_so_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_export.js)
 - M49. Setup **must** write to `config.toml` only the provider's name, kind, endpoint, model,
   vision and prices, never its key, and only when the file parses before and after the edit, with
   every other key unchanged.

@@ -21,6 +21,11 @@ import { chatText } from "./agent-chat.mjs";
 
 /** Characters of the title a file name keeps (behaviour 3). */
 const NAME_CHARS = 60;
+/**
+ * UTF-8 bytes of the title a file name keeps: with `-reply`, the date, ` (9999)` and `.md` it
+ * stays under the 255 bytes Linux allows a name, whatever letters the title has.
+ */
+const NAME_BYTES = 200;
 /** Names tried after the first before an export gives up. */
 const MAX_TRIES = 10_000;
 
@@ -47,6 +52,22 @@ const oneLine = (text) => chatText(text).replace(/\s+/g, " ").trim();
 const block = (/** @type {string} */ text) => chatText(text).replace(/\n+$/, "");
 
 /**
+ * A line of the user's or the model's text that would read as one of the file's own: a heading
+ * `## You` or `## Agent` at any level, or a list item that starts as Vimma's summary does.
+ */
+const OWN_LINE =
+  /^ {0,3}(?:#{1,6}[ \t]*(?:you|agent)[ \t#]*|[-*+][ \t]+task (?:done|stopped|failed)\b.*)$/gim;
+
+/**
+ * A message or a reply in a conversation's file: as written, except that a line that would read
+ * as a heading of the file or a summary gets a `\` before it, so that a reply a page steered
+ * cannot pass its words off as the user's or Vimma's, as the window's indent keeps it from doing
+ * there (security.md M76).
+ * @param {string} text
+ */
+const quoted = (text) => block(text).replace(OWN_LINE, (line) => `\\${line.trimStart()}`);
+
+/**
  * The file's name (behaviour 3): the title in lower case with each run of characters other
  * than letters and digits made one `-`, cut at 60 characters, then `-reply` for a reply, the
  * date and `.md`. An untitled conversation, or one whose title has no letter or digit, is
@@ -61,7 +82,10 @@ export function exportName(title, now, { reply = false } = {}) {
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-"),
   ]
     .slice(0, NAME_CHARS)
-    .join("")
+    .reduce(
+      (kept, ch) => (new TextEncoder().encode(kept + ch).length <= NAME_BYTES ? kept + ch : kept),
+      "",
+    )
     .replace(/^-+|-+$/g, "");
   return `${words || "conversation"}${reply ? "-reply" : ""}-${day(now)}.md`;
 }
@@ -116,8 +140,8 @@ export function conversationMarkdown({ title, model, first, last, tasks }) {
   const dates = day(first) === day(last) ? day(first) : `${day(first)} to ${day(last)}`;
   const lines = [`# ${oneLine(title) || "conversation"}`, "", `${oneLine(model)} · ${dates}`, ""];
   for (const t of tasks) {
-    for (const u of t.users) lines.push("## You", "", block(u), "");
-    if (t.reply !== null) lines.push("## Agent", "", block(t.reply), "");
+    for (const u of t.users) lines.push("## You", "", quoted(u), "");
+    if (t.reply !== null) lines.push("## Agent", "", quoted(t.reply), "");
     if (t.summary.length) lines.push(...t.summary.map((s) => `- ${oneLine(s)}`), "");
   }
   return lines.join("\n");

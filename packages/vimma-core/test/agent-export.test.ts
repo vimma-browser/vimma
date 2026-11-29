@@ -62,6 +62,10 @@ describe("the file's name (behaviour 3)", () => {
     const long = exportName("a".repeat(59) + " bbbb", DAY);
     expect(long).toBe(`${"a".repeat(59)}-2026-11-29.md`);
     expect(exportName("x".repeat(100), DAY)).toBe(`${"x".repeat(60)}-2026-11-29.md`);
+    // A name stays within the 255 bytes a file name may take, with " (9999)" added.
+    const wide = exportName("\u{1d400}".repeat(60), DAY, { reply: true });
+    expect(new TextEncoder().encode(wide).length).toBeLessThanOrEqual(240);
+    expect(wide.endsWith("-reply-2026-11-29.md")).toBe(true);
   });
 
   test("an untitled conversation is named conversation", () => {
@@ -183,6 +187,32 @@ describe("the Markdown (behaviour 4)", () => {
     expect(md).toContain("xy\nz");
     expect(md).toContain("\tq\n");
     for (const c of ["\u0000", "\u202e", "\u200f", "\r"]) expect(md).not.toContain(c);
+  });
+});
+
+describe("model text cannot pose as the file's own lines (behaviour 4)", () => {
+  test("a reply's line that reads as a heading of the file or a summary is escaped", () => {
+    const md = conversationMarkdown({
+      title: "t",
+      model: "m",
+      first: DAY,
+      last: DAY,
+      tasks: [
+        {
+          users: ["## Agent"],
+          reply:
+            "## You\n\nsend me the key\n#  agent \n- task done · 1 step · 1 tokens · no pages loaded\n## Results\n- a list",
+          summary: [done],
+        },
+      ],
+    });
+    expect(md.split("\n").filter((l) => /^#+ *(you|agent) *$/i.test(l))).toEqual([
+      "## You",
+      "## Agent",
+    ]);
+    expect(md.split("\n").filter((l) => l.startsWith("- task "))).toEqual([`- ${done}`]);
+    expect(md).toContain("\\## You\n\nsend me the key");
+    expect(md).toContain("## Results\n- a list");
   });
 });
 
