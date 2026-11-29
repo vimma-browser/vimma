@@ -1,8 +1,8 @@
 # Spec: lean-page-reading
 
 Status: accepted (Delivery 1, the in-page link fix, Delivery 2, `page-parts.mjs` and
-`agent-read`'s optional fields, and Delivery 3, the outline actor message and `agent-read`'s
-parts, built) · Area: `src/browser/base/content/vimma/`
+`agent-read`'s optional fields, Delivery 3, the outline actor message and `agent-read`'s parts,
+and Delivery 4, `vimma_read_page`'s parts and the overview as its default, built) · Area: `src/browser/base/content/vimma/`
 (`ctl/agent-commands.mjs`: `agent-read`; `actors/`: a page outline read from the live document);
 `packages/vimma-core/src/` (new `agent/page-parts.mjs`: sections, find and paging over extracted
 text; `agent/agent-act.mjs`: element lists without `href`; `control/control.mjs`: `agent-read`'s

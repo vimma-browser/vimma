@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use vimma_ctl::json::{self, Value};
 use vimma_ctl::mcp::{
-    Action, Call, Era, Failure, FillField, FillValue, ListFilters, Protocol, ToolCall, tool_result,
+    Action, Call, Era, Failure, FillField, FillValue, ListFilters, Protocol, ReadPart, ToolCall,
+    tool_result,
 };
 
 const FIXED_SEED: u64 = 20_261_014;
@@ -185,7 +186,9 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Read {
             tab,
             format: None,
-            max_chars: None
+            max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
         }),
         any::<String>().prop_map(|url| ToolCall::Open {
             url,

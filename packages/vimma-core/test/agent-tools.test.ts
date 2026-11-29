@@ -18,6 +18,22 @@ describe("agent tools", () => {
     expect(AGENT_TOOL_LIST, regen).toEqual(fixture.tools);
   });
 
+  // lean-page-reading Tests: the built-in agent reads a page's parts as MCP agents do.
+  test("agent-tools-data: vimma_read_page's schema lists section, find, offset and links", () => {
+    const read = AGENT_TOOL_LIST.find((t) => t.name === "vimma_read_page")!;
+    const props = (read.inputSchema as { properties: Record<string, { type: string }> }).properties;
+    expect(Object.fromEntries(Object.entries(props).map(([k, v]) => [k, v.type]))).toEqual({
+      tab: expect.anything(),
+      format: "string",
+      max_chars: "integer",
+      section: "string",
+      find: "string",
+      offset: "integer",
+      links: "boolean",
+    });
+    expect(AGENT_INSTRUCTIONS).toContain("with only a tab it gives the page's overview");
+  });
+
   test("the system text equals vimma-ctl's INSTRUCTIONS", () => {
     expect(AGENT_INSTRUCTIONS, regen).toBe(rustStringConst(mcpRs, "INSTRUCTIONS"));
     expect(AGENT_INSTRUCTIONS).toMatch(/^Vimma is the user's web browser\. These tools reach/);

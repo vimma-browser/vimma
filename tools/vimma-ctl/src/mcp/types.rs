@@ -33,6 +33,20 @@ pub enum Format {
     Text,
 }
 
+/// What part of a page `vimma_read_page` asks for (docs/specs/lean-page-reading.md Design 1, 2,
+/// 10): the overview unless a part or a format is given; the whole text with a format alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadPart {
+    Overview,
+    Whole,
+    /// A section's number in the outline, as the protocol takes it: "1" to "50".
+    Section(String),
+    /// Words that every passage holds.
+    Find(String),
+    /// A range of the text from this character offset, `max_chars` long.
+    Offset(u64),
+}
+
 /// A tool call, checked: one agent command (decision 5's table).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolCall {
@@ -41,6 +55,9 @@ pub enum ToolCall {
         tab: String,
         format: Option<Format>,
         max_chars: Option<u64>,
+        part: ReadPart,
+        /// Links keep their URLs (a section, find or range only, Design 7).
+        links: bool,
     },
     /// With `elements`, waits for the page and returns its element list (issue #584).
     Open {

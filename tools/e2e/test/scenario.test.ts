@@ -130,6 +130,36 @@ describe("validateScenario", () => {
     ).toEqual([]);
   });
 
+  // lean-page-reading Tests: a read's result is held to a budget of characters, and to the
+  // words it must hold, so that a later change that makes reads larger fails.
+  it("accepts an mcp-result with a budget and words it contains", () => {
+    expect(
+      validateScenario(
+        scenario({
+          steps: [
+            { mcp: { method: "tools/call", as: "r" } },
+            { "mcp-result": { of: "r", expect: {}, maxChars: 4000, contains: ["Outline ("] } },
+          ],
+        }),
+        undefined,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [{ maxChars: 0 }, /step 2: mcp-result: maxChars is a positive integer/],
+    [{ maxChars: 1.5 }, /step 2: mcp-result: maxChars is a positive integer/],
+    [{ contains: "x" }, /step 2: mcp-result: contains is a list of strings/],
+    [{ contains: [3] }, /step 2: mcp-result: contains is a list of strings/],
+    [{ extra: 1 }, /step 2: mcp-result: unknown field/],
+  ])("rejects an mcp-result with %o", (more, message) => {
+    const steps = [
+      { mcp: { method: "tools/call", as: "r" } },
+      { "mcp-result": { of: "r", expect: {}, ...more } },
+    ];
+    expect(validateScenario(scenario({ steps }), undefined).join("\n")).toMatch(message);
+  });
+
   it.each([
     [[{ mcp: { as: "a" } }], /step 1: mcp: method is a string/],
     [[{ mcp: { method: 3 } }], /step 1: mcp: method is a string/],
@@ -603,6 +633,29 @@ describe("runSteps", () => {
       'agent agent-read {"tab":"42"} as read1',
       "ctl state as c1",
     ]);
+  });
+
+  it("an mcp-result's budget counts the characters of its text items", async () => {
+    const run = (more: object) => {
+      const { ctl } = fakeCtl([{ mode: "normal" }]);
+      return runSteps(
+        scenario({
+          steps: [
+            { mcp: { method: "tools/call", params: { name: "vimma_show" }, as: "shown1" } },
+            { "mcp-result": { of: "shown1", expect: {}, ...more } },
+          ],
+        }),
+        { ctl, control: fakeControl().control, screenshot: async () => {} },
+      );
+    };
+    // "Opened https://a/ in tab 42 of Vimma's agent workspace." is 55 characters.
+    await expect(run({ maxChars: 55, contains: ["in tab 42"] })).resolves.toBeUndefined();
+    await expect(run({ maxChars: 54 })).rejects.toThrow(
+      "shown1: 55 characters of text, over its budget of 54",
+    );
+    await expect(run({ contains: ["in tab 43"] })).rejects.toThrow(
+      'shown1: no text item contains "in tab 43"',
+    );
   });
 
   it("mcp steps send JSON-RPC, then check the answer, with $name.path anywhere in params", async () => {

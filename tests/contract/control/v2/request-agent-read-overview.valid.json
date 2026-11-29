@@ -1,0 +1,13 @@
+{
+  "description": "Ask for an agent tab's overview: outline, forms, counts and opening text (lean-page-reading Design 1, 10); vimma_read_page sends this for a read with only a tab",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 4,
+    "command": "agent-read",
+    "args": {
+      "tab": "12",
+      "overview": true
+    }
+  }
+}
