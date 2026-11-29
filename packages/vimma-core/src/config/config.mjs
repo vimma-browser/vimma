@@ -48,7 +48,7 @@ import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
-import { checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,
@@ -391,7 +391,6 @@ const SECRET_IN_CONFIG =
 /** An unknown key of `[agent]`, a provider or `[mcp]` named like a credential (#1474). */
 const SECRET_LIKE = /key|token|secret|passw|auth|bearer|credential/i;
 const MAX_PROVIDER_NAME = 32;
-const MAX_PRICE = 1_000_000;
 
 /** The private workspace's name (privatews.mjs): never the agent workspace's. */
 const PRIVATE_WORKSPACE_NAME = "private";

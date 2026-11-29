@@ -21,6 +21,7 @@ import {
 } from "../core/agent-cli.mjs";
 import { checkEndpoint, isLocalEndpoint } from "../core/agent-providers.mjs";
 import {
+  parsePrices,
   pickerEntries,
   placementText,
   sameProvider,
@@ -503,9 +504,35 @@ export function useProvider(chat, provider) {
 }
 
 /**
+ * A hosted provider's prices per million tokens, on the prompt line (agent-chat-v2 Behaviour
+ * 26, V17), so that `max_cost` applies without a hand edit of config.toml; Enter on an empty
+ * line skips them. A wrong answer is named and asked again with what was typed. Then its key.
+ * @param {AgentChatWindow} chat
+ * @param {AgentProviderConfig} provider
+ * @param {string} [value]  what was typed before, to correct
+ */
+function askPrices(chat, provider, value = "") {
+  chat.prompted++;
+  return chat.host.prompt({
+    label: "agent price in/out per million (Enter skips): ",
+    value,
+    placeholder: "3 15",
+    submit: (text) => {
+      const answer = parsePrices(text);
+      if ("error" in answer) {
+        chat.host.say(`agent: ${answer.error}`, true);
+        return askPrices(chat, provider, text);
+      }
+      return chat.askKey(answer.prices ? { ...provider, ...answer.prices } : provider);
+    },
+  });
+}
+
+/**
  * Setup's hosted provider (Behaviour 3): Anthropic's API, or an OpenAI-compatible endpoint,
- * which must be https:// off this machine; then its model on the prompt line, then its key in
- * the window's masked field. The provider lasts the session; config.toml keeps one for good.
+ * which must be https:// off this machine; then its model on the prompt line, a hosted one's
+ * prices, then its key in the window's masked field. The provider lasts the session;
+ * config.toml keeps one for good.
  * @param {AgentChatWindow} chat
  * @param {"anthropic" | "openai"} kind
  */
@@ -524,13 +551,17 @@ export function addProvider(chat, kind) {
           kind === "anthropic" ? "anthropic" : new URL(endpoint).hostname,
         );
         if (!model.trim()) return chat.host.say("agent: a model name is needed", true);
-        return chat.askKey({
+        /** @type {AgentProviderConfig} */
+        const provider = {
           name,
           kind,
           endpoint,
           model: model.trim(),
           vision: kind === "anthropic",
-        });
+        };
+        // A model on this machine costs nothing per token, so it is not asked (agent-chat-v2
+        // Behaviour 26).
+        return isLocalEndpoint(endpoint) ? chat.askKey(provider) : askPrices(chat, provider);
       },
     });
   };
