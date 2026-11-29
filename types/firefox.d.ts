@@ -1917,7 +1917,7 @@ interface DownloadListView<D extends DownloadListEntry = DownloadListEntry> {
 }
 interface DownloadList<D extends DownloadListEntry = DownloadListEntry> {
   getAll(): Promise<D[]>;
-  add(download: D | SessionDownload): Promise<void>;
+  add(download: D): Promise<void>;
   remove(download: D): Promise<void>;
   addView(view: DownloadListView<D>): Promise<void>;
   removeView(view: DownloadListView<D>): Promise<void>;
@@ -2209,17 +2209,17 @@ interface DownloadsModule {
   readonly ALL: string;
   getList(type: string): Promise<DownloadList<FirefoxDownload>>;
   createDownload(properties: { source: string; target: string }): Promise<SessionDownload>;
-  /**
-   * A finished download listed without a saver (agent/AgentExport.sys.mjs): fromSerializable
-   * copies `succeeded` and `contentType`, and takes `startTime` as a Date.
-   */
+  // A download that has already succeeded, as a restored session's (kPlainSerializableDownloadProperties):
+  // no saver runs for it (ctl/AgentDownloads.sys.mjs lists a file Vimma wrote this way).
   createDownload(properties: {
     source: { url: string };
-    target: string;
+    target: { path: string };
     succeeded: true;
+    totalBytes: number;
     contentType: string;
-    startTime: Date;
-  }): Promise<SessionDownload & { refresh(): Promise<void> }>;
+    /** When it was saved, for the lists' times (agent/AgentExport.sys.mjs). */
+    startTime?: Date;
+  }): Promise<FirefoxDownload>;
   getPreferredDownloadsDirectory(): Promise<string>;
 }
 // engine/browser/components/downloads/DownloadsCommon.sys.mjs: the downloads panel's commands.

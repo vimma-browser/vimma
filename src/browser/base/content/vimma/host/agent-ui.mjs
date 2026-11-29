@@ -24,6 +24,7 @@ import {
   questionLine,
   RAN_MS,
   ranNotice,
+  requestView,
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
@@ -76,6 +77,9 @@ const HELD_MS = 6000;
  * @property {() => boolean} [chatFocused]  focus is in the chat window
  * @property {() => void} [slotChanged]  the slot opened or closed
  * @property {() => void} [focusChat]  focus the chat window (its question waits there)
+ * @property {(view: { title: string, body: string }, waits: () => boolean) => boolean}
+ *   [showRequest]  opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7)
+ * @property {() => boolean} [requestOpen]  that view is open: its keys are its own
  */
 
 /** @type {Map<BrowserWindow, AgentWindow>} */
@@ -384,6 +388,8 @@ export const AgentUi = {
     const w = windows.get(win);
     const prompt = promptOf(current);
     if (!w || !prompt?.isOpen) return false;
+    // `:mcp request` is open over the question: its keys scroll and close it (VimmaHost).
+    if (w.requestOpen?.()) return false;
     // The slot takes keys only while focus is in its chat window (Behaviour 27).
     if (current.slot && !w.chatFocused?.()) return false;
     const chord = chordFromEvent(e);
@@ -397,6 +403,23 @@ export const AgentUi = {
       close();
       sync();
       return false;
+    }
+    // A question with a text the line cannot show (a save's file): `:` opens the command line
+    // over the line, for `:mcp request` (docs/specs/agent-export.md behaviour 7). `:` never
+    // answers a question, so letting it through cannot answer this one. In the chat window's
+    // slot, which takes every key while the window has focus, `:` opens the view itself.
+    const view = formatKey(chord) === ":" ? requestView(current.question) : null;
+    if (view && !current.slot) {
+      close();
+      sync();
+      return false;
+    }
+    if (view && current.slot) {
+      e.preventDefault();
+      e.stopPropagation();
+      const { id } = current;
+      w.showRequest?.(view, () => AgentGate.waiting.some((q) => q.id === id));
+      return true;
     }
     e.preventDefault();
     e.stopPropagation();

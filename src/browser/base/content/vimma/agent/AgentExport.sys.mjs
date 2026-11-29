@@ -76,8 +76,9 @@ export async function exportConversation(source, task) {
     const path = await writeNew(dir, plan.name, plan.text);
     const download = await lazy.Downloads.createDownload({
       source: { url: PathUtils.toFileURI(path) },
-      target: path,
+      target: { path },
       succeeded: true,
+      totalBytes: new TextEncoder().encode(plan.text).length,
       contentType: "text/markdown",
       startTime: new Date(),
     });

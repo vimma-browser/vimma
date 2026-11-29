@@ -424,6 +424,7 @@ describe("mergeWithDefaults", () => {
         loadPerMinute: 60,
         apiPerMinute: 30,
         apiPropose: "ask",
+        saveMaxChars: 500000,
       },
       ui: {
         toolbar: "hidden",
