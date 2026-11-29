@@ -1435,12 +1435,23 @@ describe("names (builtin-agent Behaviour 31)", () => {
     expect(builtinLabel("Weekly groceries")).toBe("built-in · Weekly groceries");
   });
 
+  test("a conversation that runs an agent CLI is named after the CLI", () => {
+    expect(builtinLabel("Weekly groceries", "claude-code")).toBe("claude-code · Weekly groceries");
+    expect(builtinLabel("Weekly groceries", "codex")).toBe("codex · Weekly groceries");
+    expect(builtinLabel("Weekly groceries", "gemini")).toBe("gemini · Weekly groceries");
+    // Only a CLI Vimma knows names it: anything else a config holds stays built-in.
+    for (const cli of ["", "built-in", "claude", "toString", "evil · x", undefined]) {
+      expect(builtinLabel("Weekly groceries", cli)).toBe("built-in · Weekly groceries");
+    }
+  });
+
   test("a client named built-in over MCP is shown with (mcp)", () => {
     expect(mcpClientName("built-in")).toBe("built-in (mcp)");
     expect(mcpClientName("Built-In · Weekly groceries")).toBe("Built-In · Weekly groceries (mcp)");
     expect(mcpClientName("  built-in")).toBe("  built-in (mcp)");
     expect(mcpClientName("builtin")).toBe("builtin (mcp)");
     expect(mcpClientName("claude-code")).toBe("claude-code");
+    expect(mcpClientName("codex-mcp-client")).toBe("codex-mcp-client");
     // Invisible characters, other separators and compatibility forms do not get past it.
     for (const name of [
       "\u200bbuilt-in",
@@ -1449,6 +1460,22 @@ describe("names (builtin-agent Behaviour 31)", () => {
       "built_in",
       "built\u2011in",
       "ｂｕｉｌｔ-ｉｎ",
+    ]) {
+      expect(mcpClientName(name)).toBe(`${name} (mcp)`);
+    }
+  });
+
+  test("a client named as a CLI conversation over MCP is shown with (mcp)", () => {
+    for (const name of [
+      "claude-code · Weekly groceries",
+      "Claude Code · Weekly groceries",
+      "claude-code Weekly groceries",
+      " codex · Weekly groceries",
+      "gemini · Weekly groceries",
+      "\u200bclaude-code · Weekly groceries",
+      "claude\u2011code \u30fb Weekly groceries",
+      "ｃｌａｕｄｅ-ｃｏｄｅ · Weekly groceries",
+      "claude-code\u2022Weekly groceries",
     ]) {
       expect(mcpClientName(name)).toBe(`${name} (mcp)`);
     }

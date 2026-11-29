@@ -1010,7 +1010,11 @@ addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask
       "vimma_show asks under the conversation grant",
     ),
   );
-  Assert.ok(q.label.client.startsWith("built-in"), `asked as the conversation: ${q.label.client}`);
+  Assert.equal(
+    q.label.client,
+    `claude-code · ${AgentChat.get(c.id).title}`,
+    "asked as the conversation, named after the CLI that asks (builtin-agent-cli decision 1)",
+  );
   AgentGate.answer(q.id, { kind: "deny" });
   const result = await AgentChat.done(c.id);
   Assert.equal(result.outcome, "done", `done: ${result.error}`);
@@ -1026,6 +1030,28 @@ addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask
   const report = await readReport(fake.report);
   Assert.ok(report.calls.at(-1)?.isError, "the CLI read the no");
   Assert.equal(agentTabs().length, 1, "its tab is in the agent workspace");
+});
+
+addTidyTask(async function test_the_label_follows_the_conversations_provider() {
+  /** @type {AgentProviderConfig} */
+  const model = {
+    name: "m",
+    kind: "openai",
+    endpoint: "http://127.0.0.1:9/v1",
+    model: "fake",
+    vision: false,
+  };
+  const labelled = (/** @type {string} */ client) =>
+    AgentGate.connections.filter((l) => l.client === client).length;
+  const c = AgentChat.create({ provider: model });
+  Assert.equal(labelled("built-in · New conversation"), 1, "a model provider's is built-in");
+  Assert.equal(AgentChat.setProvider(c.id, CLI), null, "the picker moves it to the CLI");
+  Assert.equal(labelled("claude-code · New conversation"), 1, "and it is named after the CLI");
+  Assert.equal(labelled("built-in · New conversation"), 0, "no longer built-in");
+  Assert.equal(AgentChat.setProvider(c.id, model), null, "and back");
+  Assert.equal(labelled("built-in · New conversation"), 1, "built-in again");
+  AgentChat.create({ provider: CLI });
+  Assert.equal(labelled("claude-code · New conversation"), 1, "a new CLI conversation too");
 });
 
 addTidyTask(async function test_own_tool_lines_are_marked() {

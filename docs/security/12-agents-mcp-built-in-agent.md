@@ -135,9 +135,16 @@ vision; its key stays in login storage.
 - M38. An `agent-hello` whose client name starts with `built-in` (in any case, with any
   separator or none, after invisible characters or in compatibility forms) **must** be shown
   with ` (mcp)` after it, so no other program passes as the built-in agent in a question, a
-  notice or `:mcp log`. Look-alike letters of other scripts are not caught; the name is a label
-  and grants nothing.
+  notice or `:mcp log`. A conversation that runs an agent CLI is labelled with the CLI's id
+  (`claude-code · Weekly groceries`), so the user knows which program asks, and an MCP client's
+  name that starts as such a label does (a CLI's id, then a space or a dot, under the same
+  folding) **must** get ` (mcp)` too; the CLI's own name over MCP (`claude-code`) stays as it
+  is. Look-alike letters of other scripts are not caught; the name is a label and grants
+  nothing.
   [`a client named built-in over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a conversation that runs an agent CLI is named after the CLI`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a client named as a CLI conversation over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`test_the_label_follows_the_conversations_provider`](../../tests/browser/browser_vimma_agent_cli_run.js),
   [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.js)
 - M39. Model requests **must** go only to the configured endpoint, `https://` unless on a
   loopback address, with `credentials: "omit"` and `redirect: "error"`; `[agent] local_only`
