@@ -168,11 +168,14 @@ export class Transcript {
     });
   }
 
-  /** The CLI's own settings refused that step. @param {string} id */
-  ownToolRefused(id) {
+  /**
+   * The CLI's own settings refused that step.
+   * @param {string} id @param {string | null} [allow]  agent-cli.mjs's claudeAllowText (#1728)
+   */
+  ownToolRefused(id, allow = null) {
     const entry = [...this.entries].reverse().find((e) => e.kind === "own" && e.id === id);
     if (!entry) return;
-    entry.outcome = "refused by its settings";
+    entry.outcome = `refused by its settings${allow ? `; to allow it, ${chatText(allow)}` : ""}`;
     this.version++;
   }
 

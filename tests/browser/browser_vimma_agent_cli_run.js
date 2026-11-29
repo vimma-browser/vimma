@@ -1036,9 +1036,25 @@ addTidyTask(async function test_own_tool_lines_are_marked() {
   Assert.equal(own?.text, 'claude-code ran its own tool: Bash "ls ~/Downloads"');
   Assert.ok(own?.detail?.includes('"command": "ls ~/Downloads"'), "its whole input is its detail");
   Assert.ok(!entries(c.id).some((e) => e.kind === "step"), "it is not a step in the browser");
+  Assert.equal(own?.outcome, undefined, "a step its settings allowed has no outcome");
   Assert.ok(
     entries(c.id).some((e) => e.kind === "agent" && e.text === "fake reply: done"),
     "and the reply is the agent's",
+  );
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 42 (#1728): a call no rule allowed names the rule.
+addTidyTask(async function test_refused_own_tool_names_the_settings_line() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  await run(c.id, "[[own-denied Bash rm -f notes.txt]]");
+  const own = entries(c.id).find((e) => e.kind === "own");
+  Assert.equal(own?.text, 'claude-code ran its own tool: Bash "rm -f notes.txt"');
+  Assert.equal(
+    own?.outcome,
+    'refused by its settings; to allow it, add "Bash(rm -f notes.txt)" to permissions.allow ' +
+      "in ~/.claude/settings.json",
+    "the line names the rule and the file it goes in",
   );
 });
 

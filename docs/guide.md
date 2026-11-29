@@ -3022,8 +3022,16 @@ A `config.toml` shared between machines on different versions keeps working on e
   and the transcript's `run started` line counts them (`its own tools: 27`); `Enter` on that line
   in normal mode lists them all. Each use is a line marked `◆` with the tool and one argument,
   cut to fit (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`), with
-  `refused by its settings` when its settings said no; `Enter` on it shows the tool's whole input. A page that steers the model can make
-  it use them, so allow only what you would allow it in a terminal.
+  `refused by its settings` when its settings said no; `Enter` on it shows the tool's whole input.
+  When Claude Code refused a call because no rule of its settings allowed it, the line also says
+  what to add and where, so that allowing it is one edit: `refused by its settings; to allow it,`
+  `add "Bash(rm -f notes.txt)" to permissions.allow in ~/.claude/settings.json` (in
+  `$CLAUDE_CONFIG_DIR/settings.json` if you moved its folder). The rule allows only that call:
+  the exact command, the file, or the site. A shell command that names a file or folder outside
+  the run's folder (`ls ~/Downloads`) needs a rule for that path too, which depends on the
+  command, so its line names none. Vimma never changes the CLI's settings itself. A page that
+  steers the model can make it use its own tools, so allow only what you would allow it in a
+  terminal.
 - A message you send while it works is added to the running task, marked
   `(added during the task)`. A CLI that cannot take one mid-task (Codex) gets it as the next task
   once this one is done, marked `(sent after the running task)`; several such messages go as one
