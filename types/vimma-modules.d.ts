@@ -29,6 +29,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/user-gesture.mjs": typeof import("../src/browser/base/content/vimma/actors/user-gesture.mjs");
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mjs");
   "chrome://browser/content/vimma/agent/AgentCli.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mjs");
+  "chrome://browser/content/vimma/agent/AgentExport.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentExport.sys.mjs");
   "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mjs");
   "chrome://browser/content/vimma/agent/AgentStore.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentStore.sys.mjs");
   "chrome://browser/content/vimma/config/BookmarksFile.sys.mjs": typeof import("../src/browser/base/content/vimma/config/BookmarksFile.sys.mjs");
@@ -42,6 +43,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-cli.mjs": typeof import("../src/browser/base/content/vimma/core/agent-cli.mjs");
   "chrome://browser/content/vimma/core/agent-downloads.mjs": typeof import("../src/browser/base/content/vimma/core/agent-downloads.mjs");
   "chrome://browser/content/vimma/core/agent-element.mjs": typeof import("../src/browser/base/content/vimma/core/agent-element.mjs");
+  "chrome://browser/content/vimma/core/agent-export.mjs": typeof import("../src/browser/base/content/vimma/core/agent-export.mjs");
   "chrome://browser/content/vimma/core/agent-keys.mjs": typeof import("../src/browser/base/content/vimma/core/agent-keys.mjs");
   "chrome://browser/content/vimma/core/agent-loop.mjs": typeof import("../src/browser/base/content/vimma/core/agent-loop.mjs");
   "chrome://browser/content/vimma/core/agent-markdown.mjs": typeof import("../src/browser/base/content/vimma/core/agent-markdown.mjs");

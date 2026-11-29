@@ -95,6 +95,8 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   | { refused: string, pick?: true }>} send
  * @property {(id: number) => void} stop
  * @property {(id: number) => string | null} clear  why not, or null
+ * @property {(id: number, o?: { entry?: number }) => Promise<{ text: string, error?: true }>}
+ *   exportFile  `E`, or with `entry` `e` (agent-export behaviour 1): the notice
  * @property {(id: number) => Promise<void>} delete
  * @property {() => Promise<void>} forgetAll
  * @property {(id: number) => Readonly<Transcript>} transcript
@@ -642,6 +644,10 @@ export class AgentChatWindow {
         reveal(at);
         return undefined;
       }
+      case "export":
+        return this.exportFile();
+      case "export-reply":
+        return this.exportFile({ reply: true });
       case "yank": {
         const text = entries[at]?.getAttribute("data-text") ?? "";
         if (text) {
@@ -655,6 +661,24 @@ export class AgentChatWindow {
       default:
         return undefined;
     }
+  }
+
+  /**
+   * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the open conversation,
+   * or with `reply` the final reply of the selected entry's task (the last entry's when none is
+   * selected), to a file; the notice says where.
+   * @param {{ reply?: boolean }} [opts]
+   */
+  async exportFile({ reply = false } = {}) {
+    const id = this.conversation;
+    if (id === null || !this.services.chat.list().some((c) => c.id === id)) {
+      this.host.say("nothing to export");
+      return;
+    }
+    const last = this.services.chat.transcript(id).entries.length - 1;
+    const entry = this.entry < 0 ? last : Math.min(this.entry, last);
+    const r = await this.services.chat.exportFile(id, reply ? { entry } : {});
+    this.host.say(r.text, r.error);
   }
 
   /**

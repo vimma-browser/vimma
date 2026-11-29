@@ -91,7 +91,8 @@ What works today, each with the section that explains it:
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
   you already have, on its own login. It
   works in the agent workspace through the same tools and checkpoints, several conversations
-  can run at once, and conversations are kept, encrypted, without page text.
+  can run at once, and conversations are kept, encrypted, without page text; `E` saves one as a
+  Markdown file.
 
 ## Every key is yours
 
@@ -2570,10 +2571,25 @@ waits does not count toward `max_minutes`.
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
 picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, `Enter` shows or hides more of
+gives the selected tab to the agent, `y` copies the selected entry, `e` and `E` save a reply or the
+conversation to a file (below), `Enter` shows or hides more of
 the selected entry where there is more (an agent CLI's full tool list, the whole input of a tool
-of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
-`forget all` do the same from the command line.
+of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give`,
+`forget all`, `export` and `export reply` do the same from the command line.
+
+**Saving a conversation to a file.** `E` (or `:agent export`) saves the open conversation as a
+Markdown file, and `e` (or `:agent export reply`) the final reply of the task the selected entry
+belongs to (the last task's when you have selected none). The file goes to Firefox's download
+folder without a dialog, under the conversation's title and the date, such as
+`weekly-groceries-2026-11-29.md` or `weekly-groceries-reply-2026-11-29.md`; a name in use gets
+` (1)`, ` (2)` and so on, so no file is replaced. A notice says where it went
+(`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`), and the downloads picker (`ctrl+b d`)
+lists it as one of your own downloads. The conversation's file holds the title, the model and
+the dates, then each task: your messages, the agent's final reply as the model wrote it,
+Markdown included, and the task's summary. Step lines are not in it, since they are not kept. A
+task still running is left out. Saving asks nothing and is not an agent request: it is no row
+of `:mcp log`, and the model is not told. The file is plain text, readable by your user alone
+(mode 0600), unlike the stored conversation, which is encrypted; it stays until you delete it.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each

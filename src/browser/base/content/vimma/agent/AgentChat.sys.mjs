@@ -54,7 +54,9 @@ import {
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
+import { taskOfEntry } from "../core/agent-export.mjs";
 import { AgentCli, CLI_ENABLED_PREF } from "./AgentCli.sys.mjs";
+import { exportConversation } from "./AgentExport.sys.mjs";
 import { AgentKeys } from "./AgentKeys.sys.mjs";
 import { AgentStore } from "./AgentStore.sys.mjs";
 
@@ -991,6 +993,29 @@ export const AgentChat = {
     // An agent CLI is never local: Vimma cannot see where it sends (builtin-agent-cli C11).
     const local = c.provider.kind !== "cli" && isLocalEndpoint(c.provider.endpoint);
     return !local && c.confirmed !== noticeTarget(c.provider);
+  },
+
+  /**
+   * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the conversation as it
+   * is stored, without a running task, or with `entry` (a transcript index) the final reply of
+   * the task it belongs to, written to the download folder.
+   * @param {number} id @param {{ entry?: number }} [opts]
+   * @returns {Promise<{ text: string, error?: true }>} the notice
+   */
+  exportFile(id, { entry } = {}) {
+    const c = conversation(id);
+    const source = {
+      title: c.title,
+      model: `${c.provider.name} · ${c.provider.model || c.provider.cli || ""}`,
+      first: c.created,
+      last: c.used,
+      entries: c.stored.map((e) => ({ ...e })),
+      running: isRunning(c),
+    };
+    return exportConversation(
+      source,
+      entry === undefined ? undefined : taskOfEntry(c.transcript.entries, entry),
+    );
   },
 
   /**

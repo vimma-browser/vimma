@@ -1916,6 +1916,7 @@ interface DownloadListView<D extends DownloadListEntry = DownloadListEntry> {
 }
 interface DownloadList<D extends DownloadListEntry = DownloadListEntry> {
   getAll(): Promise<D[]>;
+  add(download: D | SessionDownload): Promise<void>;
   remove(download: D): Promise<void>;
   addView(view: DownloadListView<D>): Promise<void>;
   removeView(view: DownloadListView<D>): Promise<void>;
@@ -2207,6 +2208,18 @@ interface DownloadsModule {
   readonly ALL: string;
   getList(type: string): Promise<DownloadList<FirefoxDownload>>;
   createDownload(properties: { source: string; target: string }): Promise<SessionDownload>;
+  /**
+   * A finished download listed without a saver (agent/AgentExport.sys.mjs): fromSerializable
+   * copies `succeeded` and `contentType`, and takes `startTime` as a Date.
+   */
+  createDownload(properties: {
+    source: { url: string };
+    target: string;
+    succeeded: true;
+    contentType: string;
+    startTime: Date;
+  }): Promise<SessionDownload & { refresh(): Promise<void> }>;
+  getPreferredDownloadsDirectory(): Promise<string>;
 }
 // engine/browser/components/downloads/DownloadsCommon.sys.mjs: the downloads panel's commands.
 interface DownloadsCommonApi {

@@ -1,6 +1,7 @@
 # Spec: agent-export
 
-Status: accepted · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and
+Status: accepted (Delivery 1, the user's export, implemented; the other deliveries not yet
+built) · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and
 `:agent export`; new `agent-export.mjs`: the Markdown of a conversation, file names, CSV and JSON
 writers, the checks of a file's name and text; `agent.mjs` and `agent-tools.mjs` for
 `vimma_save`); `packages/vimma-core/src/api/` (`api-reply.mjs`, `api-agent.mjs` for `save_as`);
@@ -63,7 +64,9 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    fixed keys; neither is a binding in `config.toml`.
 2. The file is written to Firefox's download folder, without a file dialog, and is listed in
    the downloads picker as a finished download of the user's, without the agent mark. A notice
-   gives its name and folder: `saved "weekly-groceries-2026-11-29.md" to ~/Downloads`.
+   gives its name and folder: `saved "weekly-groceries-2026-11-29.md" to ~/Downloads`. The file
+   is written with mode 0600, because its text was encrypted in the store (builtin-agent B15)
+   and only its owner chose to take it out.
 3. The name is the conversation's title in lower case with every run of characters other than
    letters and digits made one `-`, cut at 60 characters, then `-` and the date, then `.md`;
    a reply's file adds `-reply` before the date. An untitled conversation is `conversation`.
@@ -238,16 +241,27 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
 
 - `Downloads.getPreferredDownloadsDirectory()` gives the folder Firefox saves to
   (`toolkit/components/downloads/Downloads.sys.mjs:271`), and
-  `DownloadPaths.createNiceUniqueFile()` the ` (1)` naming
-  (`toolkit/components/downloads/DownloadPaths.sys.mjs:66`).
+  `DownloadPaths.createNiceUniqueFile()` a free name, written `name(1).md` without a space
+  (`toolkit/components/downloads/DownloadPaths.sys.mjs:66`). Delivery 1 builds the ` (1)` names
+  of behaviour 3 itself and writes each with `IOUtils.writeUTF8`'s mode `create`, which refuses
+  a file that exists (`dom/chrome-webidl/IOUtils.webidl`, `WriteMode`).
 - A download is made with `Downloads.createDownload()` (`Downloads.sys.mjs:93`) and listed
   with `DownloadList.add()` (`toolkit/components/downloads/DownloadList.sys.mjs:181`). A saver
   is `DownloadCopySaver` or `DownloadLegacySaver`
   (`toolkit/components/downloads/DownloadCore.sys.mjs:2393`, `:3101`); both fetch or receive a
   network load.
-- Not checked: whether a file Vimma has already written can be listed as a finished download
-  without a saver running, or whether the text must be handed to a `DownloadCopySaver` as a
-  source. Delivery 1 checks this first, and the choice does not change a behaviour above.
+- A file already written can be listed as a finished download without a saver (checked for
+  Delivery 1). `Download.fromSerializable` copies `succeeded` and `contentType` from its
+  argument (`toolkit/components/downloads/DownloadCore.sys.mjs`,
+  `kPlainSerializableDownloadProperties`), and `DownloadStore.sys.mjs` lists a finished download
+  it reads back that way: `createDownload`, then `refresh()`, then `DownloadList.add()`. Firefox's
+  screenshots go the other way, a `blob:` source fetched by a `DownloadCopySaver`
+  (`browser/components/screenshots/ScreenshotsUtils.sys.mjs`, `downloadScreenshot`), which
+  would write the text a second time. Delivery 1 uses the first: the source is the file's own
+  `file:` address, with no container or browsing context, so the agent mark's test
+  (`ctl/AgentDownloads.sys.mjs`, `isAgentDownload`) is false. Such a download is in the session's
+  list only: Firefox keeps a finished download across a restart in its history, which a download
+  from a page is added to while its saver runs.
 
 ### Spreadsheets and CSV
 

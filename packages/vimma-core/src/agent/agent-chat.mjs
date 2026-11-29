@@ -630,22 +630,33 @@ export function builtinStatus(running) {
   )} tok${cost}`;
 }
 
-const WORDS = Object.freeze(["stop", "new", "model", "list", "clear", "give", "forget all"]);
+const WORDS = Object.freeze([
+  "stop",
+  "new",
+  "model",
+  "list",
+  "clear",
+  "give",
+  "forget all",
+  "export",
+  "export reply",
+]);
 
 /**
- * `:agent [stop | new | model | list | clear | give | forget all]` (Behaviour 14); without a
- * word it opens the window.
+ * `:agent [stop | new | model | list | clear | give | forget all | export | export reply]`
+ * (Behaviour 14; agent-export behaviour 1); without a word it opens the window.
  * @param {string | undefined} text
- * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "forget" }
- *   | { kind: "refuse", text: string }}
+ * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "forget"
+ *   | "export" | "export-reply" } | { kind: "refuse", text: string }}
  */
 export function parseAgentCommand(text) {
   // trim() and \s know the same white space, so no word is empty unless the text is.
   const words = (text ?? "").trim().toLowerCase().split(/\s+/).join(" ");
   if (!words) return { kind: "open" };
   if (words === "forget all") return { kind: "forget" };
+  if (words === "export reply") return { kind: "export-reply" };
   if (WORDS.includes(words)) {
-    return /** @type {{ kind: "stop" | "new" | "model" | "list" | "clear" | "give" }} */ ({
+    return /** @type {{ kind: "stop" | "new" | "model" | "list" | "clear" | "give" | "export" }} */ ({
       kind: words,
     });
   }
@@ -673,6 +684,11 @@ const NORMAL = Object.freeze({
   P: "give",
   "shift+p": "give",
   y: "yank",
+  // agent-export behaviour 1: e the selected entry's task's reply, E the conversation, as y and
+  // Y copy (decision 3).
+  e: "export-reply",
+  E: "export",
+  "shift+e": "export",
   q: "close",
   // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
   // its own, so no key of the keymap changes.

@@ -55,7 +55,10 @@ session store or `about:logins`. With a desktop keyring a copied profile does no
 without one they are as safe as saved passwords. A deleted file is removed, not overwritten. A
 reopened or cleared conversation sends its provider the stored text again, and nothing else from
 before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
-vision; its key stays in login storage.
+vision; its key stays in login storage. The user can save a conversation or a reply as a
+Markdown file in Firefox's download folder (`e`, `E`, `:agent export`; M76): that copy holds
+what the store holds, in plain text, readable by the user alone, and stays until the user
+deletes it.
 
 - M35. The built-in agent **must** act only through `runAgentCommand`, on one gate connection per
   conversation (`builtin:<n>`, an id no socket connection can have), with the arguments checked
@@ -388,6 +391,18 @@ for the user.
   [`test_a_deleted_conversations_task_writes_nothing_after`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_keep_days`](../../tests/browser/browser_vimma_agent_store.js),
   [`only with keep_days, and only when unused for longer`](../../packages/vimma-core/test/agent-store.test.ts)
+- M76. Saving a conversation or a reply to a file ([agent-export](../specs/agent-export.md)
+  Delivery 1) **must** start only from the user's `e` or `E` in the chat window or
+  `:agent export [reply]` on the command line; no agent command or tool reaches it. It **must**
+  write only what the store holds of that conversation (M47), without a task still running, with
+  control and bidi characters removed, and **must** write a new file in Firefox's download
+  folder with mode 0600, never replacing a file. It **must** ask nothing and add no `:mcp log`
+  row, and the file **must** be listed as the user's own download, without the agent mark.
+  [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.js),
+  [`test_commands_and_nothing_to_export`](../../tests/browser/browser_vimma_agent_export.js),
+  [`a running task is left out; one left unfinished by a crash is kept`](../../packages/vimma-core/test/agent-export.test.ts),
+  [`control and bidi characters are removed; line breaks and tabs stay`](../../packages/vimma-core/test/agent-export.test.ts),
+  [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts)
 - M49. Setup **must** write to `config.toml` only the provider's name, kind, endpoint, model,
   vision and prices, never its key, and only when the file parses before and after the edit, with
   every other key unchanged.
