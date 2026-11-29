@@ -374,13 +374,67 @@ const SESSION_ID = /^[0-9a-f]{32,128}$/;
 
 /** @param {Obj} args @param {string[]} errors */
 function checkAgentReadArgs(args, errors) {
-  noExtraFields(args, ["tab", "format", "max_chars"], errors, "args.");
+  noExtraFields(args, ["tab", "format", "max_chars", ...READ_PART_ARGS], errors, "args.");
   checkTabArg(args, errors);
   if ("format" in args && args.format !== "markdown" && args.format !== "text") {
     errors.push('format must be "markdown" or "text"');
   }
   if ("max_chars" in args && !isInt(args.max_chars, 1, MAX_READ_CHARS)) {
     errors.push(`max_chars must be an integer from 1 to ${MAX_READ_CHARS}`);
+  }
+  checkReadPartArgs(args, errors);
+}
+
+/** The optional parts of a read (lean-page-reading Design 9), on top of protocol 2's fields. */
+const READ_PART_ARGS = ["overview", "section", "find", "offset", "links"];
+
+/** The highest section number: the outline holds at most 50 entries (page-parts.mjs). */
+const MAX_READ_SECTION = 50;
+
+/**
+ * A read's part (lean-page-reading Design 2, 5, 6, 7 and 10): one of the overview, a section,
+ * a find or a range; `links` only on a part that can keep URLs, since the overview writes none
+ * and the whole text has them already; `format` picks the extraction a part cuts, so it does
+ * not come with the overview, which is the read without a format. `find` is held to an element
+ * list's `query` (MAX_LIST_QUERY), as it matches words the same way.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkReadPartArgs(args, errors) {
+  const { section, find } = args;
+  if ("overview" in args && typeof args.overview !== "boolean") {
+    errors.push("overview must be a boolean");
+  }
+  if (
+    "section" in args &&
+    !(typeof section === "string" && /^[1-9][0-9]?$/.test(section) && +section <= MAX_READ_SECTION)
+  ) {
+    errors.push(`section must be a section number from 1 to ${MAX_READ_SECTION}`);
+  }
+  if (
+    "find" in args &&
+    !(
+      typeof find === "string" &&
+      find.trim() !== "" &&
+      [...find].length <= MAX_LIST_QUERY &&
+      !FILL_CONTROL.test(find) &&
+      !find.includes("\n") &&
+      !hasInvisible(find)
+    )
+  ) {
+    errors.push(`find must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+  }
+  if ("offset" in args && !isInt(args.offset, 0, MAX_READ_CHARS)) {
+    errors.push(`offset must be an integer from 0 to ${MAX_READ_CHARS}`);
+  }
+  if ("links" in args && typeof args.links !== "boolean") errors.push("links must be a boolean");
+  const parts = ["section", "find", "offset"].filter((k) => k in args);
+  if (args.overview === true) parts.push("overview");
+  if (parts.length > 1) errors.push("only one of overview, section, find and offset");
+  if ("links" in args && !parts.some((k) => k !== "overview")) {
+    errors.push("links comes only with section, find or offset");
+  }
+  if (args.overview === true && "format" in args) {
+    errors.push("format does not come with overview");
   }
 }
 
@@ -752,7 +806,8 @@ function checkRequest(m, errors) {
  *   "agent-hello": { client: { name: string, version?: string }, via?: string, ctl?: string,
  *     session?: string },
  *   "agent-tabs": Record<string, never>,
- *   "agent-read": TabArgs & { format?: "markdown" | "text", max_chars?: number },
+ *   "agent-read": TabArgs & { format?: "markdown" | "text", max_chars?: number,
+ *     overview?: boolean, section?: string, find?: string, offset?: number, links?: boolean },
  *   "agent-open": StepListArgs & { url: string, tab?: string },
  *   "agent-close": TabArgs,
  *   "agent-ping": Record<string, never>,
@@ -884,13 +939,18 @@ export function parseAgentRequest(command, given) {
     return isBookmarkletName(args.name) ? { command, args: { tab, name: args.name } } : null;
   }
   if (command === "agent-read") {
-    const { format, max_chars } = args;
+    const { format, max_chars, overview, section, find, offset, links } = args;
     return {
       command,
       args: {
         tab,
         ...(format === "markdown" || format === "text" ? { format } : {}),
         ...(typeof max_chars === "number" ? { max_chars } : {}),
+        ...(typeof overview === "boolean" ? { overview } : {}),
+        ...(typeof section === "string" ? { section } : {}),
+        ...(typeof find === "string" ? { find } : {}),
+        ...(typeof offset === "number" ? { offset } : {}),
+        ...(typeof links === "boolean" ? { links } : {}),
       },
     };
   }
