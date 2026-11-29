@@ -6,6 +6,9 @@
 // passes, and a mutant that makes the code quadratic still fails the test. Tests of a tight speed
 // budget (a bench, not a complexity check) carry the tag `timing` instead and stay out of the run.
 
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+
 /** How much longer a budget is while Stryker runs the tests. */
 export const STRYKER_SLOWDOWN = 20;
 
@@ -30,6 +33,19 @@ export function budget(ms: number): number {
 // for the smallest ratio. The smallest ratio leans toward passing, as a spike in a small run
 // lowers its pair's ratio: a quadratic export once gave 8.5 under load, though 17 or more in
 // every other run.
+//
+// A full collection before each run (#1672): a large run leaves tens of MiB of dead objects
+// behind (102 MiB over the four large runs of budget.test.ts), and without a collection a later
+// run starts on them and pays for a mark-compact sized by the whole heap, not by its own work. On
+// Node 22 the export's ratios then climbed pair by pair (7.8, 9.2, 12.0, idle, on Linux) and gave
+// 13.9, 14.4, 12.6 on the macOS runner, though every step of the export visits each item once.
+// With the collection the export's smallest ratio is 3.9 to 6.7 idle and 2.0 to 7.2 on two busy
+// CPUs, on Node 22 and 26; the busy runs read lower because the collector's helper threads slow
+// the small run that follows, which leans toward passing, as the smallest ratio already does. A
+// namer that scans every name taken so far (a quadratic part) still fails at 25.8 to 40.2. The
+// collection runs before `run` builds its input, outside the clock. `gc` comes as Jest's leak
+// detector takes it, from a context made after `--expose-gc` is set, rather than from vitest's
+// `execArgv`: Stryker's vitest runner uses worker threads, which refuse that flag at start.
 
 /**
  * The most `growth()` may give for code that runs in linear time. It admits n log n as well:
@@ -37,21 +53,33 @@ export function budget(ms: number): number {
  */
 export const LINEAR_GROWTH = 12;
 
+/** `gc()` as `node --expose-gc` defines it: a full garbage collection. */
+function collector(): () => void {
+  setFlagsFromString("--expose-gc");
+  return runInNewContext("gc") as () => void;
+}
+
 /**
  * How many times longer `run(size)` takes than `run(size / 8)`. `run` builds its input outside
- * the clock and returns the milliseconds of the code under test alone. One pair warms the JIT up
- * (without it the first small run is the slow one), then three pairs run back to back; the
- * smallest ratio counts, so one pair that load spared is enough, while a quadratic part is slow
- * in every pair. `ratios` lists them all, for the failure message.
+ * the clock and returns the milliseconds of the code under test alone; each run starts from a
+ * collected heap. One pair warms the JIT up (without it the first small run is the slow one),
+ * then three pairs run back to back; the smallest ratio counts, so one pair that load spared is
+ * enough, while a quadratic part is slow in every pair. `ratios` lists them all, for the failure
+ * message.
  */
 export function growth(run: (size: number) => number, size: number) {
+  const collect = collector();
+  const timed = (n: number) => {
+    collect();
+    return run(n);
+  };
   const small = Math.round(size / 8);
-  run(small);
-  run(size);
+  timed(small);
+  timed(size);
   const ratios: number[] = [];
   for (let pair = 0; pair < 3; pair++) {
-    const before = run(small);
-    ratios.push(run(size) / before);
+    const before = timed(small);
+    ratios.push(timed(size) / before);
   }
   return {
     smallest: Math.min(...ratios),
