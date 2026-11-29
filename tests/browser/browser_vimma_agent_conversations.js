@@ -502,10 +502,12 @@ addTidyTask(async function test_requests_only_to_the_endpoint_without_credential
   await AgentChat.send(moved.id, script([{ reply: "never" }]));
   const result = await AgentChat.done(moved.id);
   Assert.equal(result.outcome, "error", "a redirect fails the request");
+  // fetch reports a refused redirect as it does a dropped connection, without a status, so it
+  // is tried three times as a network error is (agent-chat-v2 Behaviour 9).
   Assert.deepEqual(
     requests.map((r) => r.path),
-    ["/moved/v1/chat/completions"],
-    "and is not followed",
+    ["/moved/v1/chat/completions", "/moved/v1/chat/completions", "/moved/v1/chat/completions"],
+    "and is never followed",
   );
   Services.cookies.removeAll();
 });

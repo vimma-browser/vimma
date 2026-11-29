@@ -34,7 +34,9 @@
  * @typedef {{ method?: "GET" | "POST", headers?: Record<string, string>, body?: string,
  *   credentials?: "omit", redirect?: "error", signal?: AbortSignal }} FetchInit
  *   What Vimma passes `fetch`: a model's requests send no cookies and follow no redirects (B11).
- * @typedef {(url: string, init: FetchInit) => Promise<{ ok: boolean, status: number, text(): Promise<string> }>} Fetch
+ * @typedef {(url: string, init: FetchInit) => Promise<{ ok: boolean, status: number,
+ *   text(): Promise<string>, headers?: { get(name: string): string | null } }>} Fetch
+ *   `headers`: read only for an error's `Retry-After`.
  */
 
 export const ANTHROPIC_VERSION = "2023-06-01";
@@ -44,11 +46,18 @@ export const ANTHROPIC_MAX_OUTPUT = 8192;
 export const ERROR_CHARS = 200;
 
 export class ProviderError extends Error {
-  /** @param {string} message @param {number} [status] */
-  constructor(message, status) {
+  /**
+   * @param {string} message @param {number} [status]
+   * @param {{ retryAfter?: string | null, network?: boolean }} [more]
+   *   `retryAfter`: the error's `Retry-After` header; `network`: the request failed before any
+   *   HTTP status (no connection, a reset, a DNS failure)
+   */
+  constructor(message, status, { retryAfter = null, network = false } = {}) {
     super(message);
     this.name = "ProviderError";
     this.status = status;
+    this.retryAfter = retryAfter;
+    this.network = network;
   }
 }
 
@@ -398,16 +407,28 @@ export async function callModel(provider, input) {
   const refused = checkEndpoint(provider.endpoint, { localOnly: input.localOnly ?? false });
   if (refused) throw new ProviderError(refused);
   const req = buildRequest(provider, input);
-  const res = await input.fetch(req.url, {
-    method: "POST",
-    headers: req.headers,
-    body: req.body,
-    credentials: "omit",
-    redirect: "error",
-    signal: input.signal,
-  });
+  let res;
+  try {
+    res = await input.fetch(req.url, {
+      method: "POST",
+      headers: req.headers,
+      body: req.body,
+      credentials: "omit",
+      redirect: "error",
+      signal: input.signal,
+    });
+  } catch (e) {
+    if (input.signal?.aborted) throw e;
+    throw new ProviderError(e instanceof Error ? e.message : String(e), undefined, {
+      network: true,
+    });
+  }
   const text = await res.text();
-  if (!res.ok) throw new ProviderError(providerErrorText(res.status, text, input.key), res.status);
+  if (!res.ok) {
+    throw new ProviderError(providerErrorText(res.status, text, input.key), res.status, {
+      retryAfter: res.headers?.get("retry-after") ?? null,
+    });
+  }
   let json;
   try {
     json = JSON.parse(text);
