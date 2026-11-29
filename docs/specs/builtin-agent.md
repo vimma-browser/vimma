@@ -262,6 +262,9 @@ first, so that what the guide says a model can do is what the bench measured.
     title (the first line of the first message, cut at 40 columns), provider, model and last
     use, with a marker on those running. `j`/`k` move, `Enter` opens, `d` deletes after
     `Delete "Weekly groceries"? y/N`, `n` starts a new one, `/` filters by title.
+    (Since changed: the marker is `●`, and a running conversation's row shows its steps against
+    the limit, its cost when one is known and `asks` while a question of it waits, in place of
+    its last use, and changes while the list is open; agent-chat-v2 Behaviour 34.)
 20. **Kept across restarts, without page text.** For each conversation Vimma stores the user's
     messages, the agent's replies, a summary per task, the provider and model, and nothing else:
     no page text, tool results, element lists, screenshots or transcript step lines. A task's

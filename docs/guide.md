@@ -2587,6 +2587,13 @@ conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at on
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
+**Seeing how each task is doing.** The conversation list (`c` or `:agent list`) shows a
+conversation's title, provider, model and when you last used it. A running conversation has a `●`
+before its title, and its row shows its steps against the limit, its cost when its provider has
+prices (or the cost an agent CLI reports), and `asks` while a question of it waits for you:
+`● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`. The rows change as the tasks go
+on, so you can keep the list open and see which conversation needs you.
+
 **When the provider is busy or out of reach.** A rate limit from the provider (HTTP 429) does
 not end the task: the agent waits and sends the same request again, for as long as the
 provider's `Retry-After` asks, or else 5, 20 and 60 seconds, and the transcript shows a line
