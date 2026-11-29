@@ -1393,6 +1393,9 @@ interface CanonicalBrowsingContext extends BrowsingContext {
   /** Its embedder element, or one around it, is hidden or has no frame. */
   readonly isUnderHiddenEmbedderElement: boolean;
   readonly currentURI: nsIURI | null;
+  /** The frame's document loads as its process reports them (BrowsingContextWebProgress, made for
+   * every content context in BrowsingContext::Attach), null for a chrome one. */
+  readonly webProgress: nsIWebProgress | null;
   /** Top-level only; the setter throws on another. */
   downloadFolderOverride: string;
   /** The tab's back/forward list (engine/docshell/shistory/nsISHistory.idl), null for a context

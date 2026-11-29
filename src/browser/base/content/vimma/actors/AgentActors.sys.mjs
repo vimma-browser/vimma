@@ -19,6 +19,7 @@ import {
   noteSubmitting,
   saidSkipped,
   setMark,
+  stillEnding,
   whereOf,
 } from "./submit-marks.mjs";
 
@@ -28,6 +29,19 @@ import {
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
 );
+
+/**
+ * Waits, until `until` (ms since the epoch) at most, for the submissions the blocker cancelled in
+ * `target`'s tab to have ended in their frames (issue #1587): until then Firefox refuses another
+ * submission of the same form, so the asked one, sent earlier, would silently do nothing.
+ * @param {HintTarget} target @param {number} until
+ */
+async function afterCancelledSubmissions(target, until) {
+  const id = target.bc.top?.browserId;
+  while (id && stillEnding(id) && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 export const AgentActors = {
   /**
@@ -84,6 +98,7 @@ export const AgentActors = {
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
   async agentActivate(target, { submit, href, until }) {
+    if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -512,6 +527,7 @@ export const AgentActors = {
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
   async agentSubmit(target, { submit, until }) {
+    await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {

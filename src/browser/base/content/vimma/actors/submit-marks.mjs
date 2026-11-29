@@ -20,12 +20,20 @@
  */
 
 /**
+ * A submission the blocker cancelled, with the frame it was to load in, until it has ended there
+ * (`stillEnding`).
+ * @typedef {{ channel: nsIChannel, frame: CanonicalBrowsingContext }} Ending
+ */
+
+/**
  * Agent tabs an agent just stepped in (docs/specs/mcp-forms.md F16; security.md M28), by their
  * browserId, which survives a move to another window: the top document of the step, the one
  * submission a question allowed during the running call (its method and destination without
  * query, and the channel id of the request the agent's step started, once its child names it),
- * and the hosts of the submissions stopped since the step began.
- * @type {Map<number, { doc: number, allowed: Allowed | null, blocked: string[] }>}
+ * the hosts of the submissions stopped since the step began, and the requests it stopped that may
+ * not have ended yet (`stillEnding`).
+ * @type {Map<number, { doc: number, allowed: Allowed | null, blocked: string[],
+ *   ending: Ending[] }>}
  */
 const submitMarks = new Map();
 /** @type {typeof onRequest | null} */
@@ -139,6 +147,13 @@ function onRequest(subject) {
     return;
   }
   channel.cancel(Cr.NS_BINDING_ABORTED);
+  if (info.browsingContext) {
+    mark.ending = mark.ending.filter(ending);
+    mark.ending.push({
+      channel,
+      frame: /** @type {CanonicalBrowsingContext} */ (info.browsingContext),
+    });
+  }
   let host = "";
   try {
     host = String(uri.asciiHost);
@@ -192,7 +207,37 @@ export function setMark(top, doc, allowed) {
     doc,
     allowed: allowed && where ? newAllowed(allowed.method, where) : null,
     blocked: [],
+    ending: [],
   });
+}
+
+/**
+ * Whether a cancelled submission has not yet ended in its frame. The parent winds it down with
+ * the frame's process: its request tells its listeners first, then the parent hands the failure
+ * to the frame's process, clears the frame's current load (`CanonicalBrowsingContext::
+ * EndDocumentLoad`, in `DocumentLoadListener::FinishReplacementChannelSetup`), and only then does
+ * the frame's own load stop, which its process reports to the parent's progress of the frame.
+ * The progress said the load had started before the request was opened: the load group starts it
+ * before the frame's process asks the parent to open the request, over the same IPC channel.
+ * @param {Ending} e
+ */
+const ending = (e) =>
+  e.channel.isPending() || (!e.frame.isDiscarded && !!e.frame.webProgress?.isLoadingDocument);
+
+/**
+ * Whether a submission the mark of the tab `id` cancelled has not yet ended in its frame (issue
+ * #1587). Until then the frame's page counts it as loading and Firefox refuses another submission
+ * of the same form, the asked one included (`HTMLFormElement::DoSubmit`, "Preventing double form
+ * submission": `IsSubmitting` compares the form's load with the frame's current load, which the
+ * parent clears only when the cancelled one has ended). What the parent sends the frame's process
+ * after this is false reaches it after that clear: both go over the same IPC channel.
+ * @param {number} id  a browserId
+ */
+export function stillEnding(id) {
+  const mark = submitMarks.get(id);
+  if (!mark) return false;
+  mark.ending = mark.ending.filter(ending);
+  return mark.ending.length > 0;
 }
 
 /**
