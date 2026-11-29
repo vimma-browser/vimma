@@ -402,6 +402,8 @@ interface BrowserCommandsApi {
 // engine/browser/components/tabbrowser/Tabbrowser.sys.mjs (addTab's options)
 interface TabbrowserAddOptions {
   pinned?: boolean;
+  /** The browser the tab is opened from: tabbrowser sets the new tab's openerTab to its tab. */
+  openerBrowser?: MozBrowser;
 }
 
 // engine/dom/chrome-webidl/XULPopupElement.webidl: a <menupopup> or <panel>.
