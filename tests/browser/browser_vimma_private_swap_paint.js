@@ -31,6 +31,8 @@ const FRAME = { x: 40, y: 60, width: 900, height: 700 };
 const SMALL = { x: 120, y: 100, width: 700, height: 560 };
 /** How long the page takes to paint after its resize: far more than a swap takes without it. */
 const SLOW_PAINT_MS = 300;
+/** How long the parent stays busy right after a page woke late (pagesWakeAfterARefresh). */
+const WAKE_BUSY_MS = 100;
 
 /** @param {() => unknown} cond @param {string} msg */
 function until(cond, msg) {
@@ -195,6 +197,70 @@ add_task(async function a_window_shown_at_a_new_size_waits_for_its_page_to_paint
       } ms after it)`,
     );
   } finally {
+    BrowserTestUtils.removeTab(tab);
+    await teardown();
+  }
+});
+
+/**
+ * Makes `win`'s pages wake one refresh after the window does, the next time it is made active.
+ * Made active, a window updates its document's visibility in a runnable of its own
+ * (nsDocShell::ActivenessMaybeChanged, Document::PostVisibilityUpdateEvent), and its pages
+ * become active only in that event (Tabbrowser's on_visibilitychange); a refresh of the window
+ * can run first, as on the macOS runner (#1625, #1626). This makes that order certain. Every
+ * visibilitychange until then waits too: the window's document gets more than one.
+ * @param {BrowserWindow} win
+ * @returns {() => void} puts Tabbrowser's own handler back, if no visibilitychange did
+ */
+function pagesWakeAfterARefresh(win) {
+  // Tabbrowser's handleEvent calls `this["on_" + type]`: an own property shadows its method.
+  const g = /** @type {{ on_visibilitychange?: (e: Event) => void }} */ (
+    /** @type {unknown} */ (win.gBrowser)
+  );
+  const wake = /** @type {(e: Event) => void} */ (g.on_visibilitychange);
+  let waiting = false;
+  g.on_visibilitychange = (/** @type {Event} */ e) => {
+    if (waiting) return;
+    waiting = true;
+    win.requestAnimationFrame(() =>
+      Services.tm.dispatchToMainThread(() => {
+        delete g.on_visibilitychange;
+        wake.call(g, e);
+        // Busy a while, as a loaded runner is: the woken page paints meanwhile, before this
+        // window's next refresh could send it a size.
+        const t = Date.now();
+        while (Date.now() - t < WAKE_BUSY_MS);
+      }),
+    );
+  };
+  return () => {
+    delete g.on_visibilitychange;
+  };
+}
+
+add_task(async function a_window_whose_page_wakes_late_waits_for_its_paint_at_the_new_size() {
+  // An inactive page gets no new size (Document::UpdateEffectsOnBrowsingContext skips an
+  // inactive top), so a refresh of the window before its page woke sent none, and the page's
+  // first paint once awake is still at the old size.
+  const { tab, priv } = await enterThenShrink();
+  let restore = () => {};
+  try {
+    await slowNextPaint(tab.linkedBrowser);
+    shownAt.clear();
+    await SimpleTest.promiseFocus(priv);
+    restore = pagesWakeAfterARefresh(window);
+    togglePrivate(priv);
+    await until(() => hidden(priv) && !hidden(window), "back to the normal window");
+    await settled();
+    const painted = await paintedAt(tab.linkedBrowser);
+    const shown = shownAt.get(window) ?? 0;
+    Assert.greaterOrEqual(
+      shown,
+      painted,
+      `shown after its page painted at its new size (shown ${shown - painted} ms after it)`,
+    );
+  } finally {
+    restore();
     BrowserTestUtils.removeTab(tab);
     await teardown();
   }
