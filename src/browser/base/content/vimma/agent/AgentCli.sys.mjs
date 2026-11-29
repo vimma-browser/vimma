@@ -31,6 +31,8 @@ import {
   exitText,
   geminiLeftover,
   geminiProjects,
+  KeptReads,
+  keptRead,
   pathProblem,
   refusedText,
   searchFolders,
@@ -39,6 +41,8 @@ import {
   VERSION_MS,
   versionText,
 } from "../core/agent-cli.mjs";
+import { toolResult } from "../core/agent-results.mjs";
+import { AgentTabOwners } from "../ctl/agent-commands.mjs";
 
 /**
  * @typedef {"AgentDownloads" | "clearInterval" | "clearTimeout" | "FileUtils" | "setInterval"
@@ -90,6 +94,64 @@ const RUN_MARK = ".vimma-run";
 const RUN_LIFE_MS = (MAX_MINUTES + 60) * 60_000;
 /** Run folders of this Vimma's that are going. @type {Set<string>} */
 const liveRuns = new Set();
+
+/**
+ * Each conversation's kept page reads, by its gate connection (agent-chat-v2 Behaviours 24-25,
+ * V16): in memory only, so a restart drops them; `forgetReads` drops them on `C`, a change of
+ * model and a deleted conversation, and a tab's close drops its read.
+ * @type {Map<string, KeptReads>}
+ */
+const kept = new Map();
+/**
+ * The tabs whose close is listened for, one listener each, with the conversations that keep a
+ * read of it and the id it was read under.
+ * @type {WeakMap<MozTabbrowserTab, Map<string, string>>}
+ */
+const readTabs = new WeakMap();
+
+/**
+ * A `vimma_read_page` result on its way to conversation `conn`'s CLI, kept for its next run.
+ * @param {string} conn @param {Record<string, unknown>} args @param {unknown} result
+ */
+function keepRead(conn, args, result) {
+  const id = typeof args.tab === "string" ? args.tab : "";
+  const text = id ? keptRead(toolResult("vimma_read_page", args, result)) : null;
+  const tab = text === null ? null : AgentTabOwners.find(conn, id);
+  if (text === null || !tab) return;
+  let reads = kept.get(conn);
+  if (!reads) kept.set(conn, (reads = new KeptReads()));
+  reads.keep(id, text);
+  let readers = readTabs.get(tab);
+  if (!readers) {
+    const by = (readers = new Map());
+    readTabs.set(tab, by);
+    tab.addEventListener(
+      "TabClose",
+      () => {
+        for (const [c, i] of by) kept.get(c)?.drop(i);
+        readTabs.delete(tab);
+      },
+      { once: true },
+    );
+  }
+  readers.set(conn, id);
+}
+
+/**
+ * The reads conversation `conn`'s next run is given, newest first: those of tabs it still owns.
+ * @param {string} conn
+ */
+function keptReads(conn) {
+  const reads = kept.get(conn);
+  if (!reads) return [];
+  // A tab given away, released or moved since is no longer the conversation's own.
+  const owned = reads.newest((id) => !!AgentTabOwners.find(conn, id));
+  if (!reads.size) kept.delete(conn);
+  return owned;
+}
+
+/** @param {Uint8Array} bytes */
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** @param {number} ms */
 const delay = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
@@ -608,6 +670,15 @@ async function findVimmaCtl(binDir = binaryDir()) {
 }
 
 export const AgentCli = {
+  /**
+   * `C`, a change of model and a deleted conversation drop its kept page reads (agent-chat-v2
+   * Behaviour 25): text read for one model is not sent to another unasked (V16).
+   * @param {string} conn  the conversation's gate connection
+   */
+  forgetReads(conn) {
+    kept.delete(conn);
+  },
+
   findVimmaCtl,
 
   /**
@@ -916,6 +987,18 @@ export const AgentCli = {
           state: o.state,
           label: cli.id,
           onCommandEnd: o.onCommandEnd,
+          onResult: (command, args, result) => {
+            if (command !== "agent-read") return;
+            try {
+              keepRead(o.conn, args, result);
+            } catch (e) {
+              // Kept or not, the result still reaches the CLI.
+              console.error(
+                "vimma agent: a page read was not kept",
+                /** @type {Thrown} */ (e)?.name,
+              );
+            }
+          },
           onCommand: () => {
             // A command while a checkpoint waits is work: its time counts (agent-chat-v2 V3).
             o.budget.waiting(false, Date.now());
@@ -974,7 +1057,9 @@ export const AgentCli = {
         tick = lazy.setInterval(() => o.onEvent({ type: "tick" }), TICK_MS);
         if (stopped) end();
         else {
-          await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note)));
+          const reads = keptReads(o.conn);
+          const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+          await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));
           if (cli.live) {
             // Lines added meanwhile, in order, before a later one may go straight to the input.
             while (pending.length) await proc.stdin.write(/** @type {string} */ (pending.shift()));

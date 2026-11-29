@@ -2160,7 +2160,7 @@ export function builtinHello(conn, state, label) {
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
  * and a deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs,
  * so that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in
- * agent reaches ownership through these three calls only.
+ * agent reaches ownership through these calls only.
  */
 export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
@@ -2174,6 +2174,19 @@ export const AgentTabOwners = {
   /** @param {ConnId} conn */
   forget(conn) {
     forgetOwners(conn);
+  },
+  /**
+   * The conversation's open agent tab with id `id`, or null: closed, moved out of the agent
+   * workspace, or no longer its own.
+   * @param {ConnId} conn @param {string} id
+   * @returns {Tab | null}
+   */
+  find(conn, id) {
+    try {
+      return findAgentTab(agentWorkspace(), id, conn).tab;
+    } catch {
+      return null;
+    }
   },
 };
 

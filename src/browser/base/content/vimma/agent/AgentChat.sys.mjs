@@ -297,6 +297,7 @@ function drop(c) {
   AgentGate.disconnect(c.conn);
   forgetAgentConnection(c.conn);
   AgentTabOwners.forget(c.conn);
+  AgentCli.forgetReads(c.conn);
   conversations.delete(c.id);
 }
 
@@ -939,6 +940,7 @@ export const AgentChat = {
     if (refused) return refused;
     c.provider = provider;
     c.cli = null;
+    AgentCli.forgetReads(c.conn);
     AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation"));
     c.transcript.notice(`model: ${provider.name} · ${provider.model || provider.cli || ""}`);
     persist(c);
@@ -1005,6 +1007,7 @@ export const AgentChat = {
     if (isRunning(c)) return "a task is running; s stops it";
     c.messages = modelMessages(c.stored);
     forgetListedSites(c.conn);
+    AgentCli.forgetReads(c.conn);
     c.transcript.notice("context cleared: earlier page reads are no longer sent to the model");
     changed();
     return null;
