@@ -182,7 +182,8 @@ export class Budget {
   status(now = Date.now()) {
     return {
       steps: this.steps,
-      maxSteps: this.limits.maxSteps,
+      // The counts go on after a continue, each limit given once more (agent-chat-v2 B13).
+      maxSteps: this.base.steps + this.limits.maxSteps,
       tokens: this.tokens,
       estimated: this.estimated,
       cost: this.cost(),

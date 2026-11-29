@@ -95,6 +95,7 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   | { refused: string, pick?: true }>} send
  * @property {(id: number) => void} stop
  * @property {(id: number) => string | null} clear  why not, or null
+ * @property {(id: number) => string | null} lastTask  the text of its last task, for `r`
  * @property {(id: number) => Promise<void>} delete
  * @property {() => Promise<void>} forgetAll
  * @property {(id: number) => Readonly<Transcript>} transcript
@@ -479,6 +480,31 @@ export class AgentChatWindow {
     this.services.chat.stop(this.conversation);
   }
 
+  /**
+   * `r` (agent-chat-v2 Behaviour 14, V6): the last task's text in the input, focused and not
+   * sent, so that a task still starts from Enter, its grant. It replaces nothing typed.
+   */
+  recall() {
+    const id = this.conversation;
+    const input = this.input;
+    if (id === null || !input) return;
+    if (this.services.chat.get(id).running) {
+      this.host.say("agent: a task is running; s stops it");
+      return;
+    }
+    if (input.value) {
+      this.host.say("agent: the input is not empty");
+      return;
+    }
+    const text = this.services.chat.lastTask(id);
+    if (!text) {
+      this.host.say("agent: no task to bring back");
+      return;
+    }
+    input.value = text;
+    this.insert();
+  }
+
   /** `C`, `:agent clear` (Behaviour 22). */
   clear() {
     if (this.conversation === null) return;
@@ -631,6 +657,8 @@ export class AgentChatWindow {
         return this.clear();
       case "give":
         return this.give();
+      case "recall":
+        return this.recall();
       case "detail": {
         const c = this.conversation;
         const entry = c === null ? undefined : this.services.chat.transcript(c).entries[at];

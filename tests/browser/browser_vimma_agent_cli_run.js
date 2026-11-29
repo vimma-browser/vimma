@@ -1343,10 +1343,13 @@ addTidyTask(async function test_max_minutes_stops_the_task() {
   Assert.equal(result.outcome, "budget", `stopped by time: ${JSON.stringify(result)}`);
   Assert.equal(found(result.exceeded).limit, "minutes");
   Assert.less(Date.now() - started, 15000, "well before the CLI would have ended");
+  // docs/specs/agent-chat-v2.md Behaviour 15: a stop Vimma made names its reason, not the
+  // exit code its signal left; Behaviour 12: the hint under it says how to go on.
   Assert.ok(
-    texts(c.id).at(-1)?.startsWith("end: stopped: 0.02 minutes, the limit of max_minutes"),
-    texts(c.id).at(-1),
+    texts(c.id).at(-2)?.startsWith("end: stopped: 0.02 minutes, the limit of max_minutes"),
+    texts(c.id).at(-2),
   );
+  Assert.equal(texts(c.id).at(-1), 'hint: send "continue" to go on from here');
 });
 
 addTidyTask(async function test_stop_closes_the_connection_before_the_signal() {
@@ -1364,7 +1367,11 @@ addTidyTask(async function test_stop_closes_the_connection_before_the_signal() {
     atStop + 1,
     "no step after the stop but one already past the gate",
   );
-  Assert.equal(texts(c.id).at(-1), "end: stopped");
+  // docs/specs/agent-chat-v2.md Behaviour 15: the user's stop is named as theirs.
+  Assert.deepEqual(texts(c.id).slice(-2), [
+    "end: stopped by you",
+    "hint: r brings the task back to the input",
+  ]);
 });
 
 addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_step() {
@@ -1392,6 +1399,18 @@ addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_
   );
 });
 
+// docs/specs/agent-chat-v2.md Behaviour 15, V8: Vimma names every stop it makes, so an exit by
+// a signal it did not send says so.
+addTidyTask(async function test_an_exit_by_a_signal_vimma_did_not_send_says_so() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  const result = await run(c.id, "[[fail 143 Terminated]]");
+  Assert.equal(
+    result.error,
+    `claude-code at ${fake.bin} exited (143): ended by a signal Vimma did not send; Terminated`,
+  );
+});
+
 addTidyTask(async function test_missing_or_failing_cli_reports_its_error() {
   if (!(await needCtl())) return;
   const c = conversation();
@@ -1400,7 +1419,8 @@ addTidyTask(async function test_missing_or_failing_cli_reports_its_error() {
   // It printed nothing before it failed: the line names the program that ran.
   const failed = `claude-code at ${fake.bin} exited (1): Invalid API key · Please run /login`;
   Assert.equal(result.error, failed);
-  Assert.equal(texts(c.id).at(-1), `end: stopped: ${failed}`);
+  // docs/specs/agent-chat-v2.md Behaviour 12: the CLI's own login command under the end line.
+  Assert.deepEqual(texts(c.id).slice(-2), [`end: stopped: ${failed}`, "hint: run claude /login"]);
   Services.prefs.clearUserPref(pathPref("claude-code"));
   const missing = await run(c.id, "again");
   Assert.equal(missing.error, "claude-code is not set up: m in the window finds it");

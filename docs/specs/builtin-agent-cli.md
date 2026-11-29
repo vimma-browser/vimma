@@ -188,7 +188,10 @@ select:…`), cut at 60 characters. `Enter` on the line shows the whole input as
     on its output, the line also names the program that ran
     (`claude-code at /usr/bin/mise exited (2): For more information, try '--help'.`), because
     the program then most likely never started as the CLI, and its path is the first thing to
-    check.
+    check. (Since changed: a stop Vimma made is named by its reason and never by an exit code,
+    and an exit by a signal says `ended by a signal Vimma did not send`; a CLI that is not
+    logged in gets its login command under the end line, agent-chat-v2 Behaviours 12 and 15.
+    Issue #1701.)
 
 ### Budgets and cost
 

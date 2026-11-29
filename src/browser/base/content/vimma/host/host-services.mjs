@@ -135,6 +135,7 @@ const UNPROVIDED = Object.freeze({
     send: async () => notStarted(),
     stop() {},
     clear: () => NOT_STARTED,
+    lastTask: () => null,
     delete: async () => {},
     forgetAll: async () => {},
     transcript: notStarted,

@@ -110,6 +110,17 @@ describe("Budget", () => {
     expect(b.exceeded()).toEqual({ limit: "steps", used: 2, max: 2 });
   });
 
+  // docs/specs/agent-chat-v2.md Behaviour 13: the counts go on, and each limit is given once
+  // more, so the header and the status bar read `114/200 steps` after a continue.
+  test("after continue the shown limit is the steps used plus max_steps", () => {
+    const b = new Budget({ maxSteps: 100 });
+    for (let i = 0; i < 100; i++) b.step();
+    expect(b.status()).toMatchObject({ steps: 100, maxSteps: 100 });
+    b.renew();
+    b.step();
+    expect(b.status()).toMatchObject({ steps: 101, maxSteps: 200 });
+  });
+
   test("max_cost stops at the limit itself, counted from the last continue", () => {
     // priceIn 1 per million: 1000 input tokens cost exactly 0.001.
     const b = new Budget({ maxCost: 0.001 }, { priceIn: 1, priceOut: 0 });

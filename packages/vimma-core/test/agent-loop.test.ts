@@ -382,6 +382,9 @@ describe("the loop", () => {
     const res = await start({ fetch, runTool: runner().runTool }).done;
     expect(res.outcome).toBe("error");
     expect(res.error).toBe("401: bad key");
+    // docs/specs/agent-chat-v2.md Behaviour 12: the status picks the end line's hint.
+    expect(res.status).toBe(401);
+    expect(res.waited).toBeUndefined();
   });
 
   test("a server error ends the model's turn with a note, and the task goes on", async () => {
@@ -674,7 +677,7 @@ describe("waiting for the provider", () => {
     const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
     expect(f.bodies).toHaveLength(4);
     expect(z.waits).toEqual([5_000, 20_000, 60_000]);
-    expect(res).toMatchObject({ outcome: "error", error: "429: slow down" });
+    expect(res).toMatchObject({ outcome: "error", error: "429: slow down", waited: true });
   });
 
   test("Retry-After above 120 s ends the task at once with the figure", async () => {
@@ -685,6 +688,7 @@ describe("waiting for the provider", () => {
     expect(res).toMatchObject({
       outcome: "error",
       error: "the provider asks to wait 900 s (rate limit)",
+      waited: true,
     });
   });
 
@@ -744,6 +748,7 @@ describe("waiting for the provider", () => {
     expect(res).toMatchObject({
       outcome: "error",
       error: "NetworkError when attempting to fetch resource.",
+      waited: true,
     });
   });
 
