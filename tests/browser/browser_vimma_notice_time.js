@@ -104,15 +104,18 @@ add_task(async function ui_notice_ms_scales_the_times() {
       ["vimma.config.pollMs", 100],
     ],
   });
-  await IOUtils.writeUTF8(configFile, "[ui]\nnotice_ms = 3000\n");
-  await until(() => ConfigHost.config?.ui.noticeMs === 3000, "the poll reads the file");
-  notice().show("tab 3");
-  Assert.equal(notice().ms, 6000, "twice the base: twice the time");
-  notice().hide();
-
-  await IOUtils.remove(configFile);
-  await SpecialPowers.popPrefEnv();
-  await ConfigHost.reload();
+  // The defaults come back even when the poll times out, so later tasks see a 1.5 s base.
+  try {
+    await IOUtils.writeUTF8(configFile, "[ui]\nnotice_ms = 3000\n");
+    await until(() => ConfigHost.config?.ui.noticeMs === 3000, "the poll reads the file");
+    notice().show("tab 3");
+    Assert.equal(notice().ms, 6000, "twice the base: twice the time");
+    notice().hide();
+  } finally {
+    await IOUtils.remove(configFile);
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+  }
   await until(() => ConfigHost.config?.ui.noticeMs === 1500, "no config: the default");
   notice().show("tab 3");
   Assert.equal(notice().ms, 3000, "back to 3 s");
