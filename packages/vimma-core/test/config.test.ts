@@ -423,6 +423,7 @@ describe("mergeWithDefaults", () => {
         openPerMinute: 15,
         loadPerMinute: 60,
         apiPerMinute: 30,
+        apiPropose: "ask",
       },
       ui: {
         toolbar: "hidden",

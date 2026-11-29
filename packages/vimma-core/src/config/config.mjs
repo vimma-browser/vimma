@@ -169,7 +169,7 @@ import { API_RATE } from "../agent/agent.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number, apiPerMinute?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off" }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -316,6 +316,8 @@ const MCP_KEYS = [
   // docs/specs/agent-apis.md behaviour 4: accepted while the agent APIs are behind
   // vimma.feature.agent_apis, and listed in defaults.toml with the feature's last pull request.
   "api_per_minute",
+  // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service, likewise.
+  "api_propose",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -1029,6 +1031,10 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (key === "api_propose") {
+      if (typeof v !== "string") typeError(path, v, "a string");
+      else if (v !== "ask" && v !== "off")
+        fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
       if (problem === "type") typeError(path, v, "a string");
@@ -1322,6 +1328,7 @@ function resolveMcp(mcp) {
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
+    apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
   };
 }
 

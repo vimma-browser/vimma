@@ -369,7 +369,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   characters), within 2 minutes of the close, once, and never while another open connection holds
   that id; **never** when the connection was muted (`x`); and never for a connection that said
   hello or closed after `:mcp off`, until MCP is on again. `:mcp revoke`, `ctrl+b shift+a` and
-  `:mcp off` **must** end such a waiting grant too.
+  `:mcp off` **must** end such a waiting grant too. Every other effect of an agent ends with its
+  grant or its connection, with one exception: the entry a yes to an agent's proposal appends to
+  `apis.toml`, read-only, without a token and marked `proposed` (M73).
   [`a muted connection's grant is not kept for a reconnect`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`while MCP is off no session is taken or parked, until it is on again`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`keeps its grant within RECONNECT_MS`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -2015,3 +2017,67 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_body_with_more_fields_than_the_question_shows_is_refused`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`x_and_a_on_a_write_change_no_grant_or_mute`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)
+- M73. A proposal of a service (`agent-api-propose`, [agent-apis](../specs/agent-apis.md)
+  behaviours 22 to 25, decision 21) **must** take exactly a name, a `spec` and a `base`, and
+  nothing that sets a token, `auth`, `write`, `only`, `read_ops`, `sites` or any other key: the
+  socket's validator refuses any other argument. It is refused before anything is asked while
+  `[mcp] api_propose` is `"off"` (default `"ask"`), after 3 proposals of one connection in a
+  minute or 10 on one connection (counted before any check, so a refused one counts), for a name
+  that is not 1 to 32 of `a`-`z`, `0`-`9` and `-` or is already in force in `apis.toml`, and for a
+  `spec` or `base` that fails behaviour 4 (`checkBase`: `https`, a host that is not a local
+  address or name, no user name, query, fragment, `%`, double quote, backslash, space or control) or is
+  not written as `checkBase` writes it, so the question shows what the file will hold and no
+  address can be read as another, or is longer than 256 characters, so that the question shown
+  whole stays readable. As M70 says of a call, the refusal of a taken name tells an
+  agent, unasked, that the name is in `apis.toml`. It **must** ask every time, under any grant
+  (the built-in agent's conversation grant included), as a checkpoint does (M28): `▲`, the name,
+  `base` whole with its host in bold and `spec` whole, never cut, and that the entry is read-only,
+  without a token and kept until the user removes it; only `y` adds it: `a` or a count is no
+  answer there, because the entry outlasts the connection and a key pressed by habit to grant a
+  busy agent must not add it; `x` is a plain no, and three answers of no in a row mute the
+  connection (M3). Nothing is fetched before the yes. After it, `ApiHost`
+  downloads the description as M69 says (no cookie, no redirect, the byte cap, the local-address
+  checks), and nothing is written unless an absolute `servers` address of the description has
+  `base`'s origin, or the description names none and `spec` has it, and the description has an
+  operation; `[mcp] api_propose` is read again after the question. The entry is then written
+  through `ConfigHost`'s one edit queue and atomic writer (08-config-toml.md F10), which
+  `ConfigHost` hands `ApiHost` once at load, refusing a second writer: exactly
+  `[api.<name>]`, `spec`, `base`, `write = false` and `proposed = true`, appended, never on a
+  file with an error, a name taken meanwhile or a file changed meanwhile, and only when the file
+  reads back with that entry as exactly the service proposed and every other entry as it was;
+  `appendProposal` checks the three values again itself. A refusal after the yes is in fixed
+  words: it names the file `apis.toml`, never its path, and never quotes the parser's message,
+  which could carry the user's text. An
+  entry marked `proposed = true` **must** be listed as proposed by `vimma_api_find` and `:api`,
+  and its first read on each connection other than the one whose proposal wrote it **must** ask
+  even under a grant, once, naming it as proposed and showing `base` whole; `a` there covers that
+  service at the origin of its `base` for the rest of the grant, with the same key as M71's
+  cover, so a proposed token service asks once. The marker stays until the user deletes the line
+  by hand; Vimma never removes it, and no agent command edits `apis.toml` other than by appending
+  a new table. A proposal comes only from an agent connection, whose questions are asked only in
+  a normal window, so no proposal is written from a private window. Not covered: one yes, given
+  without reading the question, makes a steered agent's entry last across sessions under a name
+  chosen to look trusted and with a `base` that may be the attacker's; within its session it adds
+  nothing an open under a grant cannot do, and later the marker, the question at its first call
+  on each later connection and the token field's warning (M71) are what stand between it and a
+  token the user enters for a look-alike host. The description's summaries reach later models in
+  `vimma_api_find` results, inside the untrusted-content delimiters (M70).
+  [`a_proposal_asks_and_fetches_nothing_before_the_yes`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_base_the_description_does_not_name_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_file_with_an_error_or_changed_meanwhile_is_not_written`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_feature_off_has_no_propose_command`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`base's origin must be an absolute server's, or spec's when the description names none`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`the entry a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`a proposal's entry holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`a proposed entry's first call asks under a grant, except on the connection that proposed it`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`its question is a checkpoint with the name, base whole and spec whole`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`agent-api-propose: a name, a spec and a base, and nothing else`](../../packages/vimma-core/test/control-v2.test.ts)
