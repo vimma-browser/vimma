@@ -16,7 +16,7 @@
 // tool output, encrypted in its own file (AgentStore.sys.mjs). A reopened or cleared one sends the
 // model only those. Until the feature is finished its pref keeps it off.
 
-import { Budget } from "../core/agent-budget.mjs";
+import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
@@ -168,9 +168,23 @@ function onGate(event) {
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
   }
+  for (const c of conversations.values()) syncClock(c);
   changed();
 }
 let gateListening = false;
+
+/**
+ * An agent CLI's max_minutes leaves out the time a checkpoint of its waits (agent-chat-v2
+ * Behaviour 5, V3): its clock stands while every call it has in flight waits on one. Looked at
+ * on every gate change and at the end of each of its calls; its next command or line of output
+ * starts the clock again at once (startCli, AgentCli's onCommand).
+ * @param {Conversation} c
+ */
+function syncClock(c) {
+  if (!c.task || !c.budget?.cli) return;
+  const inFlight = lazy.VimmaControl.ticketInFlight(c.conn);
+  c.budget.waiting(cliClockPaused(AgentGate.waiting, c.conn, inFlight), Date.now());
+}
 
 /** The parent process's fetch: requests from the system principal, with no page's cookies. */
 const parentFetch = (/** @type {string} */ url, /** @type {RequestInit} */ init) =>
@@ -489,7 +503,11 @@ function startCli(c, text, budget) {
     // What is stored, never this session's tool results: the CLI keeps no session (C5).
     messages: modelMessages(c.stored.slice(0, -1)),
     budget,
+    onCommandEnd: () => syncClock(c),
     onEvent: (e) => {
+      // Its own work: the time from here counts toward max_minutes, even while a checkpoint
+      // of its waits (agent-chat-v2 V3). `tick` is Vimma's own clock.
+      if (e.type !== "tick") budget.waiting(false, Date.now());
       if (e.type === "init") {
         c.cli = { model: e.model, tools: e.tools };
         if (cli) {
@@ -711,12 +729,16 @@ export const AgentChat = {
     c.stopped = false;
     c.task = handle;
     c.budget = budget;
+    // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
+    // no question can be asked before the task's first await.
+    AgentGate.task(c.conn, true);
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
     const ended = () => {
       if (c.task !== handle) return;
       c.task = null;
       AgentGate.endGrant(c.conn);
+      AgentGate.task(c.conn, false);
     };
     c.done = handle.done.then(
       (result) => {
@@ -770,6 +792,7 @@ export const AgentChat = {
     lazy.VimmaControl.revokeTickets(c.conn);
     c.task?.stop();
     for (const withdraw of [...(c.state.cancels?.values() ?? [])]) withdraw();
+    AgentGate.withdraw(c.conn);
     AgentGate.endGrant(c.conn);
     changed();
   },

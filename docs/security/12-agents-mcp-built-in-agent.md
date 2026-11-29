@@ -14,7 +14,8 @@ conversation's grant can do what any grant allows (above), within its own tabs a
 
 **The conversation grant.** A task the user sends from Vimma's own chat window is known to come
 from the user, so sending it with `Enter` grants that conversation's connection, with no
-question and no timer, until that task ends, however it ends (B18). Between tasks a
+question and no timer, until that task ends, however it ends (B18). A checkpoint it asks waits
+for the user's answer with no timeout (M74). Between tasks a
 conversation holds no grant, so the status bar's `◇ agent granted` means an agent is working. Nothing but Vimma's chrome calls it: the
 control socket has no command that sends a task, and page key events never reach chrome. The
 steps that cannot be taken back still ask under it.
@@ -106,6 +107,48 @@ vision; its key stays in login storage.
   [`a conversation grant has no expiry and ends on stop`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation grant leaves checkpoints asking`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`:mcp revoke ends a conversation grant as any other`](../../packages/vimma-core/test/agent-gate.test.ts)
+- M74. A checkpoint asked on a conversation's connection (`builtin:<n>`, a model's or an agent
+  CLI's ticket connection) while its task runs, that is a question its grant does not cover
+  (M37), **must** wait without the ask timeout until the user answers it, a stop withdraws it
+  (M61, builtin-agent Behaviour 16) or Vimma restarts ([agent-chat-v2](../specs/agent-chat-v2.md)
+  V1). A stop **must** withdraw every question of the conversation, a download's too, which asks
+  after the step that started it; a question still waiting when the task ends **must** get the
+  ask timeout from then. Every other question **must** keep `[mcp] ask_timeout` (M3): an MCP
+  client's, whose connection id is a number and so never `builtin:`, checkpoints included; a
+  conversation's step questions under `ctrl+Enter`; a harmless form, which its grant runs; a
+  token service's read, which asks until `a` covers the service. Untimed questions **must**
+  count toward the queue's limits (4 per connection, 16 in all), at most 8 of them at once (one
+  more is asked with the timeout), so half the places always free in time for MCP clients, a
+  page's downloads and full control; questions with a deadline **must** be asked before them
+  (V2). Its yes runs the step only after the checks when it runs (decision 19), however long it
+  waited, and a payment step later in a `vimma_keys` call stops if the page is no longer the
+  one it was asked on. The time an agent CLI's checkpoint waits **must not** count toward its
+  `max_minutes` (V3): its clock stands only while every call it has in flight waits on such a
+  checkpoint, a download's question holding none, and starts again at its next command or line
+  of output. `agent-ping`, vimma-ctl's keep-alive
+  while a call waits, **must not** count as a step. `vimma-ctl mcp` run with a ticket, and the
+  CLI with its call limit set to about 23 days, wait as long; the CLI's turn may still end on
+  its own, taking the task, and its checkpoint, with it.
+  [`a conversation's checkpoint has no time limit`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`an MCP client's questions keep the timeout, checkpoints included`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a conversation's per-step questions under ctrl+Enter keep the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`questions with a time limit come first, each kind oldest first`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`an untimed checkpoint still counts towards the queue's limits`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`only while the conversation's task runs: its end gives the rest the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`at most 8 wait without a time limit in all; more ask with the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`test_stop_withdraws_a_conversations_download_question`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_a_question_left_at_the_tasks_end_gets_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_a_page_that_moves_on_during_a_later_payment_question_stops`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
+  [`test_a_tickets_keep_alive_is_not_a_step`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_a_ticket_counts_its_calls_in_flight`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`the clock stands while every call in flight waits on a checkpoint`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`the time a checkpoint waits is left out of max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`is about 23 days, inside what a Node timer holds`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`test_a_conversations_checkpoint_waits_past_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_stop_withdraws_the_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_an_mcp_clients_checkpoint_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_a_per_step_question_under_ctrl_enter_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_a_timed_question_is_asked_before_a_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js)
 - M38. An `agent-hello` whose client name starts with `built-in` (in any case, with any
   separator or none, after invisible characters or in compatibility forms) **must** be shown
   with ` (mcp)` after it, so no other program passes as the built-in agent in a question, a
@@ -651,8 +694,8 @@ own process, not a process group.
   [`test_header_and_start_line_name_codexs_configuration`](../../tests/browser/browser_vimma_agent_cli_codex.js),
   [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.js)
 - M59. A CLI task's steps **must** be counted where they reach the gate, and the next one
-  refused at `max_steps`, so a CLI cannot under-report them; `max_minutes` (default 30)
-  **must** stop it; tokens the CLI reports (cached input included, as for a hosted provider)
+  refused at `max_steps`, so a CLI cannot under-report them; `max_minutes` (default 30),
+  less the time its checkpoints wait for the user (M74), **must** stop it; tokens the CLI reports (cached input included, as for a hosted provider)
   count toward `max_tokens` at each model call, so
   that limit **must** stop a turn still running, not only end it. `max_cost` is not
   enforced for a CLI, whose reported cost is shown as its own estimate (`≈`), and the first task

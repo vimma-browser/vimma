@@ -15,6 +15,7 @@ import {
   GeminiStream,
   MAX_MODEL,
   claudeArguments,
+  CLI_CALL_TIMEOUT_MS,
   codexArguments,
   codexServers,
   cliEnvironment,
@@ -204,6 +205,9 @@ describe("claude-code's command line (C2)", () => {
           command: "/opt/vimma/vimma-ctl",
           args: ["mcp"],
           env: { VIMMA_AGENT_TICKET: "ab".repeat(32), VIMMA_AGENT_PORT: "4123" },
+          // agent-chat-v2 V1: a checkpoint waits for the user, past Claude Code's 30 minutes
+          // of silence.
+          timeout: CLI_CALL_TIMEOUT_MS,
         },
       },
     });
@@ -851,7 +855,18 @@ const RUN = "/run/user/1000/vimma-agent-cli-a1b2c3";
 const VIMMA_TABLE =
   `mcp_servers.${"vimma_chat"}={command="${CTL}",args=["mcp"],` +
   'env_vars=["VIMMA_AGENT_TICKET","VIMMA_AGENT_PORT"],' +
-  'default_tools_approval_mode="approve",required=true,enabled=true}';
+  'default_tools_approval_mode="approve",required=true,enabled=true,tool_timeout_sec=2000000}';
+
+// agent-chat-v2 V1: Claude Code gives up on a call silent for 30 minutes, Codex after 300 s and
+// Gemini CLI after 10 minutes (measured with 2.1.332, 0.172.0 and 0.66.0); a checkpoint may
+// wait longer. Node's timers fire at once past 2^31 - 1 ms, so the limit stays below it.
+describe("a cli's limit on a vimma call", () => {
+  test("is about 23 days, inside what a Node timer holds", () => {
+    expect(CLI_CALL_TIMEOUT_MS).toBe(2_000_000_000);
+    expect(CLI_CALL_TIMEOUT_MS).toBeLessThan(2 ** 31 - 1);
+    expect(CLI_CALL_TIMEOUT_MS).toBeGreaterThan(20 * 24 * 3600 * 1000);
+  });
+});
 
 describe("codex's command line (C2, C3, C7)", () => {
   test("codex's arguments are the fixture", () => {
@@ -1157,6 +1172,7 @@ describe("gemini's command line (C2, C3, C5, C7)", () => {
           args: ["mcp"],
           env: { VIMMA_AGENT_TICKET: ticket, VIMMA_AGENT_PORT: "4123" },
           trust: true,
+          timeout: CLI_CALL_TIMEOUT_MS,
         },
       },
       experimental: { enableAgents: false },
