@@ -310,14 +310,15 @@ add_task(async function a_stopped_window_close_keeps_the_new_tab_and_popups_clos
   CloseLastTab.configure("keep");
   await SimpleTest.promiseFocus(window);
   const opener = await onlyTab(window, "opener");
-  const popupOpened = BrowserTestUtils.waitForNewWindow();
+  // The load is awaited from the window's opening: awaited after it, the page may have loaded
+  // already (macOS) and a later browserLoaded would wait for a load that never comes (#1599).
+  const popupOpened = BrowserTestUtils.waitForNewWindow({ url: `${PAGE}?popup` });
   await SpecialPowers.pushPrefEnv({ set: [["dom.disable_open_during_load", false]] });
   await SpecialPowers.spawn(opener.linkedBrowser, [`${PAGE}?popup`], (url) => {
     content.open(url, "", "popup,width=400,height=300");
   });
   const popup = /** @type {BrowserWindow} */ (await popupOpened);
   Assert.equal(popup.toolbar.visible, false, "a pop-up without a toolbar");
-  await BrowserTestUtils.browserLoaded(popup.gBrowser.selectedBrowser);
   await focusContent(popup.gBrowser.selectedBrowser);
   const gone = BrowserTestUtils.domWindowClosed(popup);
   EventUtils.synthesizeKey("x", {}, popup);
