@@ -824,7 +824,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   a fragment of the page itself, which Firefox's extractor writes on a null principal's URL
   (`moz-nullprincipal:{uuid}#frag`) when it reads through Reader View, is first given the
   tab's URL (core's `markdownInPageLinks`, spec lean-page-reading Design 7), so that target
-  loses them too, and no `moz-nullprincipal:` URL reaches the agent.
+  loses them too, and no link target on a null principal's URL reaches the agent.
   [`a read page's in-page links get the page's URL, never moz-nullprincipal:`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`a link's href loses its user name and password`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`a link's href loses the user name and password of a URL in its path`](../../packages/vimma-core/test/agent-path-userinfo.test.ts),

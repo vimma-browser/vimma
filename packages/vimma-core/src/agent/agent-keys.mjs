@@ -923,8 +923,17 @@ const NULL_PRINCIPAL_TARGET = /^moz-nullprincipal:\{[0-9a-f-]+\}([?#].*)?$/i;
  * @param {string} text @param {string} page  the tab's URL
  */
 export function markdownInPageLinks(text, page) {
-  // Percent-encoded parentheses, as DOMExtractor's escapeMarkdownLink writes a target.
-  const base = page.replace(/#.*$/s, "").replace(/\(/g, "%28").replace(/\)/g, "%29");
+  // Percent-encoded parentheses, as DOMExtractor's escapeMarkdownLink writes a target. Cut
+  // past markdownWithoutUserinfo's window, which reads no further and marks the target as cut:
+  // a page can pushState a URL of about 1 MiB, and copying it whole into thousands of `#x`
+  // links would build a string of gigabytes in the parent. Each copy also repeats the page's
+  // query, so a query markdownWithoutUserinfo reads closely spends its shared budget sooner;
+  // a target past the budget is dropped as `…`, never left unread.
+  const base = page
+    .replace(/#.*$/s, "")
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29")
+    .slice(0, 4 * AGENT_LINKS.href + 1);
   return text.replace(MARKDOWN_TARGET, (whole, open, url) => {
     const m = NULL_PRINCIPAL_TARGET.exec(url);
     if (!m) return whole;

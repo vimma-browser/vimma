@@ -691,6 +691,14 @@ describe("URLs without user names and passwords (security.md M21, #1209)", () =>
     expect(
       markdownWithoutUserinfo(markdownInPageLinks(`[a](${nul}#f)`, "https://ada:pw@h/p")),
     ).toBe("[a](https://h/p#f)");
+    // A page URL of about 1 MiB (pushState) is not copied whole into every in-page link.
+    const long = `https://h/${"p".repeat(1 << 20)}`;
+    const links = `[a](${nul}#f) `.repeat(4000);
+    const out = markdownInPageLinks(links, long);
+    expect(out.length).toBeLessThan(4000 * (4 * AGENT_LINKS.href + 20));
+    expect(markdownWithoutUserinfo(out)).toBe(
+      `[a](https://h/${"p".repeat(4 * AGENT_LINKS.href - 10)}…) `.repeat(4000),
+    );
   });
 
   test("a read page's markdown links lose their user names and passwords", () => {
