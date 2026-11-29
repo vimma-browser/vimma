@@ -6,7 +6,10 @@ index, the agent commands `agent-api-find` and `agent-api-call` for reads, with 
 local-address check at connect time, tokens: `:api token`'s masked field, `ApiKeys`, the
 service grant and the reply scrub, writes, each asked every time, and proposals:
 `agent-api-propose`, the append to `apis.toml` and the proposed marker's question, behind
-`vimma.feature.agent_apis`; no MCP tool yet) · Area:
+`vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref; Deliveries 9
+to 14 move the services to one file each in `apis/`, add trying a service before keeping it,
+scoping a large one to a purpose and several writes under one question, and remove the pref
+last; Delivery 10 waits on open questions 1 and 2) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -81,6 +84,13 @@ Terms: a **service** is one `[api.<name>]` table. An **operation** is one method
 the service's description. A **read** is an operation whose method is `GET` or `HEAD`, or that
 `read_ops` names; every other operation is a **write**. The whole feature is behind `vimma.feature.agent_apis` (default `false`) until its
 last pull request (Delivery).
+
+(Since changed: a service is one file, `apis/<name>.toml`, and `apis.toml` is not read
+(behaviours 27 to 29, decision 27); a proposal can be tried before it is kept (behaviours 30 to
+34, decision 28); a large service is proposed for a purpose with an `only` list (behaviours 35
+to 37, decision 30); several writes can be sent as one batch under one question (behaviour 38,
+decision 34). Behaviours 1 to 3, 22 to 26 and the file's name elsewhere in this spec
+read with those changes.)
 
 ### The file
 
@@ -226,6 +236,8 @@ last pull request (Delivery).
 23. The proposal **must** ask every time, with only `y` and `n`, under any grant, the built-in
     agent's conversation grant included. The question shows the name, `base` whole and `spec`
     whole, never cut, and says that the entry is kept. No request is made before the yes.
+    (Since changed: the question offers to try or keep, behaviour 30, and the description is
+    downloaded before it, behaviour 35.)
 
     ```text
     ▲ claude-code proposes an API for apis.toml: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until you remove it   y · n
@@ -262,6 +274,131 @@ last pull request (Delivery).
     file and line, and `proposed` where it is set. `:api refresh <name>` downloads the
     description again. An agent cannot run these: agent keys have no command line (mcp-drive
     D9).
+
+### One file per service
+
+27. Services are read from the folder `apis/` beside `config.toml` (`~/.config/vimma/apis/` on
+    Linux), one file per service named `<name>.toml`, where the service's name is the file's
+    name without `.toml` and follows behaviour 2's rule for names (decision 27). The folder is
+    read at start and whenever a file in it is added, changed or removed. A file whose name
+    does not end in `.toml` is not a service: a description such as `github.json` may sit
+    beside its service file and is read only when a `spec` names it. A `.toml` file whose name
+    is not a valid service name is an error for that file. At most 32 service files are read;
+    the files after the 32nd, in name order, are errors. The folder need not exist, and Vimma
+    creates it, with mode 0700, only when it writes the first kept service. `apis.toml` is not
+    read.
+28. A service file holds the keys of behaviour 3 at its top level, and `purpose`: a string of
+    1 to 120 printable characters without a line break, saying what the service was set up for
+    (behaviour 36). It holds no table; any other key, and any table, is an error at its line. A
+    relative `spec` is relative to the `apis/` folder.
+
+    ```toml
+    # ~/.config/vimma/apis/github.toml
+    spec = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
+    base = "https://api.github.com"
+    auth = "token"
+    purpose = "triage the open issues of my repositories"
+    only = ["issues", "/repos/{owner}/{repo}/labels"]
+    sites = ["github.com"]
+    ```
+
+29. A file with an error puts its service out of force, and no other, until the file is fixed;
+    the status bar shows the error with the file's name and line, and `:api` lists the service
+    with its error. Removing a file removes its service and its cached index. A token stays
+    stored for its service's name and the origin of its `base` (decision 6) until
+    `:api token <name> --forget`, so a file removed and added again with the same `base` needs
+    no new token, and one with another origin has none.
+
+### Trying and keeping a service
+
+30. A proposal's question offers three answers (decision 28): `t` tries the service, `k` keeps
+    it, `n` refuses it. `y`, `a` and a count are no answer, because each would hide which of
+    two lifetimes was picked.
+
+    ```text
+    ▲ claude-code proposes an API: "petstore" for "list the pets that are sold" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token   t try for this task · k keep · n no
+    ```
+
+31. A tried service is in force in memory only, for the agent whose proposal it was: the MCP
+    client's connection, or the built-in agent's conversation (Open question 2 settles which
+    end applies in the chat). It ends with that connection or conversation, with `:mcp revoke`
+    and with a restart. Nothing is written, to `apis/` or to the profile's index cache; its
+    index is held in memory while it is tried. Other connections do not see it. It reads only
+    and has no token (Open question 1). Its calls are asked, run under a grant, rated and logged
+    as any service's are, and its first call is not asked again on the connection that tried
+    it.
+32. `:api keep <name>` writes a tried service's file without a new proposal or question,
+    because the user typed it: the values the question showed (`spec`, `base`, `purpose`,
+    `only`), `write = false`, and `proposed = true` when an agent proposed it. It works while
+    the service is tried and, after the try has ended, until Vimma quits, so that a user who
+    decides once the task is done can still keep it. It never replaces an existing file. The
+    kept service is in force for every connection once the folder is read again.
+33. `:api add <description-address> [<name>]` adds a service the user names (decision 29). The
+    address follows `spec`'s rules for a proposal (Delivery 7). Vimma downloads the
+    description at once. Its `base` is the first absolute `https` address of the description's
+    `servers` that passes behaviour 4, or, when the description names only a relative one or
+    none, that path on the origin of the description's address. Its name is the second argument
+    or, without one, the first label of `base`'s host that is not `api` or `www`. A taken
+    name, a `base` that fails behaviour 4 and a description that does not index are refused
+    with the reason, and nothing is asked. Otherwise Vimma asks the question of behaviour 30
+    with every operation counted: `t` tries it for every connection until Vimma quits or
+    `:api drop <name>`, `k` writes its file without `proposed`, `n` drops it.
+34. `:api` marks each service `kept`, `tried` (with the agent that tried it, or `:api add`) or
+    `tried, ended`, and shows a kept service's `purpose`. `:api drop <name>` ends a try at once
+    and is refused on a kept service, which is removed by deleting its file.
+    `vimma_api_find`'s list marks a tried service as tried for this task.
+
+### A purpose for each service
+
+35. `vimma_api_propose(name, spec, base, purpose, only?)` (decision 30). `purpose` is required,
+    1 to 120 printable characters without a line break, and says what the agent means to do
+    with the service. `only` holds at most 16 entries, each a tag or a path that follows
+    decision 26. Vimma downloads the description before it asks (decision 31), so that the
+    checks of behaviour 24 and the count of behaviour 36 come before the question: a `base` the
+    description does not name, and a description that does not index, are refused without a
+    question. When the description, cut to `only`, holds more than 100 operations, the proposal
+    is refused before asking, with a tool error that lists the description's tags with their
+    operation counts (at most 40, the largest first, inside the untrusted-content delimiters;
+    the first path segments when the description has no tags) and asks for a narrower `only`.
+36. The question shows `purpose` as an escaped string in quotes, and the operations as
+    `87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`, the entries of `only` cut
+    at 80 columns; without `only` it shows the count alone. A kept file records `purpose` and
+    `only`. `purpose` is shown to the user, in the question and in `:api`, and never in a tool
+    result.
+37. A proposal that names a service in force, with the same `spec` and `base`, and an `only`
+    that adds operations to the ones in force, widens it: the question shows the new purpose
+    and `adds 24 operations (pulls) to the 87 in force`. `t` widens it for the proposing agent
+    in memory, as a try; `k` rewrites only the file's `only` (the union) and `purpose` lines and
+    leaves every other line as it is, and is offered only for a file with `proposed = true`;
+    for any other file the question offers `t` and `n` and says to edit `<name>.toml` to keep
+    the change. A proposal for a service in force with another `spec` or `base`, or one that
+    adds nothing, is refused as taken (behaviour 22).
+
+### Several writes under one question
+
+38. `vimma_api_call(service, calls, fields?, max_chars?)` sends a batch (decision 34): `calls`
+    is a list of 2 to 20 items, each an `operation` with its `args` and `body`, all writes of
+    one service; it replaces `operation`, `args` and `body`, and a call with both is a tool
+    error. Every item is built and checked as a single write is (behaviour 13) before anything
+    is asked, and one item that fails refuses the batch. The batch counts as one call an item
+    towards `[mcp] api_per_minute`, and one that would pass the rate is refused before asking.
+    Vimma asks one question for the whole batch, every time, under any grant, with only `y` and
+    `n`, showing the count and each request's method, whole address and top-level fields cut as
+    behaviour 17 cuts them, one numbered line a request; `:mcp request` shows every request's
+    body whole, numbered, scrolling with `j` and `k`.
+
+    ```text
+    ▲ claude-code wants to send 12 requests: github → 1. POST https://api.github.com/repos/o/r/issues/31/labels labels ["triage"] · 2. POST https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] · …   y send all 12 · n stop · :mcp request shows them whole
+    ```
+
+    A `y` sends exactly those requests, in that order, and nothing else. If the service's file,
+    the folder or the token changes while the question waits, nothing is sent (behaviour 18);
+    Vimma checks again before each request, and a change during the batch stops it there. The
+    batch stops at the first request that fails (a status of 400 or above, a timeout, a
+    refusal); the rest are not sent. The result has one header line an item, in order, saying
+    `sent` with the status and the reply inside the delimiters, `failed` with the reason, or
+    `not sent`, and the replies together are held to `max_chars`, shared equally. Each request
+    is a `:mcp log` row, with the batch it belongs to.
 
 ## Research
 
@@ -402,7 +539,8 @@ not measured.
    bookmarks are (routes-file decision 1 gives it for routes). The tables sit under `api.` so that a later
    file-wide key cannot collide with a service's name. Rejected: `mcp.toml`, because agent
    hosts use that name for a list of MCP servers, which is what this file replaces, and
-   `[mcp]` in `config.toml` already means Vimma's own MCP settings.
+   `[mcp]` in `config.toml` already means Vimma's own MCP settings. (Since changed: one file per
+   service in `apis/`, decision 27.)
 3. **`base` comes from the file, never from the description.** Requests go only to addresses
    under `base`, because the description is a downloaded file and its `servers` entry is the
    one line an attacker would change; a relative or missing entry (Petstore) could not be used
@@ -519,7 +657,8 @@ not measured.
     tokens and the tools belong to the agent workspace, which a private window does not have
     (private-workspace decision 6), so `:api` there lists nothing and writes nothing. While
     `vimma.feature.agent_apis` is `false` the file is not read, the commands and tools do not
-    exist and no request is made, so that `main` stays releasable through the delivery.
+    exist and no request is made, so that `main` stays releasable through the delivery. (Since
+    changed: the pref stays after Delivery 8 and goes in Delivery 14, decision 33.)
 19. **Sources: a published description, with no authentication or a token Vimma holds.**
     `auth` is `"none"` or `"token"`, because published APIs take tokens and rarely accept a
     browser's cookies, while the endpoints that do accept cookies are sites' internal ones,
@@ -558,7 +697,10 @@ not measured.
     its next use, after the task rather than in the middle of it; only the user editing
     `apis.toml`, for the pasting it leads to; a pending file (`apis-proposed.toml`) the user
     promotes, because it is a second file to explain, it gives the task that wanted the service
-    nothing until promoted, and a pending list grows unread.
+    nothing until promoted, and a pending list grows unread. (Since changed: a proposal can be
+    tried for the task, or kept, and a tried service can be kept later with `:api keep`, decision
+    28; the description is downloaded before the question, decision 31; a proposal carries a
+    `purpose` and may carry `only`, decision 30.)
 22. **Only the user starts the token step,** by typing `:api token <name>`; no agent tool, page
     or control-socket command opens the field (behaviour 5), because a field that appears when
     an agent asks teaches the user to paste a secret on demand, and a page can make an agent
@@ -609,6 +751,107 @@ not measured.
     it is in no index and keeps nothing. Both read as a limit and are not one, and an error is
     how `apis.toml` reports every other value that does not do what it says. Rejected: `/` as
     "every path", because leaving `only` out already says that.
+27. **One file per service, in `apis/` beside `config.toml`.** A service is `apis/<name>.toml`,
+    its name is the file's name, its keys sit at the top level, and its description may sit
+    beside it as `<name>.json` (behaviours 27 to 29). This is so because a service is then
+    added, removed or shared as one file, with no table to find in a longer one; a proposal or a
+    keep creates its own file and never edits a file that holds other services; and an error
+    puts only its own service out of force. An error no longer keeps a last good version in
+    force, because with one service a file the blast radius is that service alone, and keeping
+    an old version after the user edited the file would leave an agent working with a service
+    the file no longer describes. `apis.toml` is dropped without a migration, since no release
+    has read it. Rejected: `apis.toml` with `[api.<name>]` tables, for the reasons above; one
+    folder holding both service files and the index cache, because the cache is the profile's
+    and the service files are the user's configuration.
+28. **A proposal is tried, kept or refused.** The question offers `t` to try the service for
+    the agent's task, in memory and gone when the task ends, `k` to keep it in its file, and
+    `n` (behaviours 30 to 34), because a user in the middle of a task often cannot yet judge
+    whether a service is worth keeping, and a try lets the task go on without leaving
+    configuration behind. `:api keep <name>` keeps a tried service afterwards without a second
+    proposal, so that the decision can wait until the task's result is seen; it works until
+    Vimma quits, because a try usually ends when the task does, which is when the user decides.
+    A tried service that an agent proposed is kept with `proposed = true`, because its values
+    were still chosen by the agent. `y` is no answer, so that the user picks a lifetime and
+    does not get one by habit. Rejected: a question at the end of the task asking whether to
+    keep each tried service, because it arrives when the user has moved on and invites a yes
+    without reading; keeping only, as before, because it writes configuration for every task
+    that needed a service once. (This changes decision 21's rejection of a session service the
+    user keeps with a command: the marker remains for a kept service, and the try is the
+    lighter step that decision 21 lacked.)
+29. **`:api add <description-address> [<name>]` sets up a service from Vimma.** The user names
+    only the description's address; Vimma downloads it, takes `base` from it, derives a name
+    and asks the same question as a proposal (behaviour 33). One address is enough because it
+    is what a user finds on a service's developer page, while `base` is in the description
+    and a name can be derived; both are shown whole in the question and written to the file,
+    so the file stays where `base` is decided (decision 3) and the user checks it before any
+    request goes there. The optional name covers a derived name that is taken or unclear. A
+    kept service from `:api add` carries no `proposed` line, because the address came
+    from the user. The command keeps every operation the description has, because the user adding a
+    service sees the count and narrows it with `only` in the file; the purpose rule exists to
+    bound what an agent chose. Rejected: `:api add <name> <spec> <base>`, because it asks the
+    user to copy a `base` the description already holds; a form in about:vimma, because every
+    other `:api` step is a command and a form would be the only place a page of Vimma's writes
+    configuration.
+30. **A large service is proposed for a purpose, with an `only` list chosen for it.** The agent
+    states in `purpose` what it means to do and may limit the operations with `only`; above
+    100 operations it must, and the refusal lists the description's tags so that it can choose
+    (behaviours 35 to 37). The question shows how many of the operations the list keeps, the
+    kept file records `purpose` and `only`, and widening is a new proposal with its own
+    question. This is so because the operations a service holds are what an agent can reach
+    through it, and a user answering a question about GitHub's 1,281 operations cannot judge
+    them, while "87 of 1,281 (issues, labels)" for a stated purpose can be judged in a glance.
+    The purpose is not about context: `vimma_api_find` already returns at most 8 lines from the
+    local index (behaviour 10), and the tool list is the same three tools however large a
+    service is (decision 11). `purpose` is the one free text from an agent that reaches a
+    file, so it is held to 120 printable characters on one line, written as an escaped TOML
+    string, and shown only to the user, never in a tool result, so that a steered agent cannot
+    plant text that later models read. A widening rewrites only `only` and `purpose`, and
+    only in a file that carries `proposed = true`, because Vimma does not rewrite a file the
+    user wrote or confirmed. Rejected: Vimma choosing `only` from the purpose's words, because a
+    word match the user cannot check would decide the agent's reach; a fixed cap on operations
+    with no list, because it cannot say which ones.
+31. **The description is downloaded before the proposal's question.** A proposal's
+    description is downloaded and indexed before the question, without a grant only after the
+    proposal is asked as any agent command is (M1), because the question can show the count
+    of operations and the check that the description names `base` only once Vimma has read it,
+    and a proposal that fails the check should not cost the user a question. The download is
+    the anonymous request of decision 5, to an `https` address that passes behaviour 4, through
+    the channel that refuses a local peer, which is what an agent under a grant can already
+    cause with `vimma_open`; the proposal rate counts before it (Delivery 7). The index is kept
+    in memory and reaches the profile's cache only when the service is kept. Rejected: the
+    download after the answer, as before, because the question could then show neither the
+    count nor a `base` the description does not name.
+32. **A service without an OpenAPI description is used through its pages.** Nothing changes for
+    a service that publishes no description, such as a grocery shop: the agent works through
+    its pages, where every rule of the page tools applies. Agents do not write descriptions,
+    because a description an agent wrote from a site's own requests is the learning of decision
+    19, with its open questions, and a question cannot show the user whether a hand-made
+    description is honest. Rejected: an agent proposing a description it wrote, for those
+    reasons.
+33. **The feature stays behind `vimma.feature.agent_apis` until it is validated.** The pref,
+    default `false`, stays through Delivery 8, which adds the tools, and through Deliveries 9 to
+    13; Delivery 14 removes it once the feature has been tried in real use against public
+    APIs, because the file format and the proposal's question change in Deliveries 9 to 11,
+    and a release that shipped `apis.toml` or the old question would need compatibility with a
+    format that is about to go. `main` stays releasable meanwhile (`CONTRIBUTING.md`,
+    "Unfinished features"). Rejected: turning the feature on in Delivery 8, for that reason.
+34. **Several writes can be sent as one batch, under one question.** `vimma_api_call` takes a
+    list of writes of one service, and Vimma asks once for the whole list, showing each request
+    as a single write's question does, with `:mcp request` showing every body whole
+    (behaviour 38). This is so because a task such as labelling 12 issues otherwise asks 12
+    times, and a user who reads the batch once gives the same informed consent as 12 yeses,
+    since each request is shown and a `y` sends exactly those, in order, with the guarantee of
+    behaviour 18. The batch is at most 20 requests, because the question must stay readable in
+    full and 20 lines are about what a window shows without scrolling; it stops at the first
+    request that fails, because later requests in a list usually depend on earlier ones, and a
+    partial result reported item by item is easier to recover from than a run that went on
+    after an error. A batch holds writes only, because reads run under the grant one by one and
+    gain nothing from a question. The list is an argument of `vimma_api_call` rather than a
+    fourth tool, because decision 11 keeps the tool list fixed and under its budget, and an
+    agent that knows how to call one write knows the batch's items. Rejected: a separate
+    `vimma_api_batch` tool, because its definition would be sent with every request to the
+    model for a step most tasks never take; a standing allowance for writes, which Open question
+    3 keeps open.
 
 ### A service entry made by an agent
 
@@ -661,7 +904,8 @@ It stays within the rule's intent because the yes answers a question that shows 
 whole; the values are validated to a fixed shape (a name of `a`-`z`, `0`-`9` and `-`, and two
 `https` addresses that pass behaviour 4) and written as escaped TOML strings that Vimma
 serialises, as `:route add` writes a domain it was given (F4); the two other lines are fixed;
-no comment, summary or other free text from the agent or the description reaches the file;
+no comment, summary or other free text from the agent or the description reaches the file
+(since changed: `purpose` does, held to a fixed shape and never shown to a model, decision 30);
 the write appends a new table and never changes an existing one; and it goes through the same
 queue and atomic writer, never on a parse error or over a file changed meanwhile, and never
 from a private window. Security gains a statement of this exception (Security and privacy).
@@ -790,7 +1034,27 @@ user has set up, which is why it is a file of its own.
   statement of what protects it with and without a desktop keyring.
 - `tools/layering/`: `ApiKeys` as a restricted module.
 
-Sub-PRs 4 to 7 of Delivery are security-sensitive and each gets a review by a fresh session
+**What Deliveries 9 to 12 change in `docs/security/`:**
+
+- `08-config-toml.md`: the `apis.toml` rule names the folder `apis/` and one file per service,
+  created with mode 0600 in a folder created with mode 0700, never replacing a file; F1's list
+  gains `:api keep`, `:api add`'s keep and a widening's rewrite of `only` and `purpose` in a
+  file with `proposed = true`; `purpose` is recorded as the one free text from an agent that
+  reaches a file, with its shape and the rule that no tool result shows it.
+- `12-agents-mcp.md`: a tried service lives in memory, for the proposing connection or
+  conversation, reads only and holds no token, and ends with it, with `:mcp revoke` and with a
+  restart, so M5's exception stays limited to a kept service; the description is downloaded
+  before the proposal's question, through the channel that refuses a local peer and after the
+  proposal rate; a large service is refused without `only`.
+- `09-privacy-defaults.md`: the proposal's download happens before the question.
+- `12-agents-mcp.md`, with Delivery 12: a new rule for batches, with its tests: one question for
+  at most 20 writes of one service, asked under any grant with `y` and `n` only, showing every
+  request, with `:mcp request` showing every body; a `y` sends exactly the requests shown, in
+  order; a change to the service's file or token before or during the batch sends nothing
+  more; the batch stops at the first failure; each request counts towards the rate and is a
+  log row.
+
+Sub-PRs 4 to 7 and 9 to 12 of Delivery are security-sensitive and each gets a review by a fresh session
 before it merges.
 
 ## Tests
@@ -885,10 +1149,68 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `a_name_that_resolves_to_a_local_address_is_refused_before_the_request_is_written`
 - `browser_vimma_security_invariants.js`: the invariants above that `docs/security/` links to.
 
+### One file per service, trying, keeping and purpose (Deliveries 9 to 11)
+
+- `apis-file.test.ts`:
+  - `a service file holds the keys at its top level and nothing else`
+  - `the service's name is the file's name, and a bad file name is an error`
+  - `purpose is 1 to 120 printable characters on one line`
+  - `the file a proposal or a keep writes reads back as the same service`
+- `api-proposal.test.ts`:
+  - `a description of more than 100 operations without only is refused with its tags`
+  - `the question shows N of M operations and the entries of only`
+  - `a widening counts only the operations it adds`
+  - `a name is derived from base's host, skipping api and www`
+  - `base comes from the first public https server, or from the description's own origin`
+- `agent-gate.test.ts`: `t, k and n answer a proposal, and y, a and a count do not`
+- Fuzz: `no service file text makes the parser throw`; `purpose never reaches a tool result`.
+- `api-batch.test.ts`:
+  - `a batch holds 2 to 20 writes of one service`
+  - `one bad item refuses the batch before asking`
+  - `a batch that would pass the rate is refused before asking`
+  - `the question shows every request numbered, cut as a single write's`
+  - `the results say sent, failed or not sent for each item, within max_chars`
+- Rust: `api_call_takes_a_batch_of_calls_or_one_operation_never_both`,
+  `api_propose_takes_a_purpose_and_an_optional_only`, and
+  `the_three_api_tools_fit_their_character_budget` with the new arguments.
+- `browser_vimma_agent_apis_folder.js`:
+  - `each_file_in_apis_is_a_service`
+  - `an_error_in_one_file_leaves_the_other_services_in_force`
+  - `a_removed_file_removes_its_service_and_its_index`
+  - `apis_toml_is_not_read`
+  - `a_kept_proposal_creates_its_own_file_and_never_replaces_one`
+- `browser_vimma_agent_apis_try.js`:
+  - `t_tries_the_service_for_the_proposing_agent_only_and_writes_nothing`
+  - `a_tried_service_ends_with_its_connection_and_with_mcp_revoke`
+  - `a_tried_service_reads_only_and_has_no_token`
+  - `api_keep_writes_the_tried_service_after_the_try_ended`
+  - `api_add_downloads_derives_base_and_name_and_asks`
+  - `api_add_refuses_a_local_base_and_a_taken_name_without_asking`
+  - `api_lists_kept_tried_and_ended_services`
+  - `api_drop_ends_a_try_and_refuses_a_kept_service`
+- `browser_vimma_agent_apis_purpose.js`:
+  - `the_description_is_downloaded_before_the_question_and_cached_only_when_kept`
+  - `a_base_the_description_does_not_name_is_refused_without_a_question`
+  - `a_large_service_without_only_is_refused_before_asking`
+  - `the_kept_file_records_purpose_and_only`
+  - `a_widening_asks_and_rewrites_only_only_and_purpose_of_a_proposed_file`
+  - `a_widening_of_a_hand_written_file_offers_only_a_try`
+  - `purpose_is_in_no_tool_result`
+
+- `browser_vimma_agent_apis_batch.js`:
+  - `a_batch_asks_once_under_a_grant_and_sends_every_request_in_order`
+  - `mcp_request_shows_every_body_of_the_batch`
+  - `a_changed_file_or_token_while_the_batch_waits_sends_nothing`
+  - `a_change_during_the_batch_stops_it_there`
+  - `the_batch_stops_at_the_first_failed_request`
+  - `n_sends_nothing_and_counts_once_towards_the_mute`
+
 ### End to end
 
 - One scenario with a `fixture:` description and server: the built-in agent's scripted
   provider finds an operation, reads with `fields`, and a write stops at its question.
+  (Delivery 13 builds it, with a proposal tried, then kept with `:api keep`, and a batch of
+  writes asked once.)
 
 ## Docs and changelog
 
@@ -900,7 +1222,13 @@ Written first and seen to fail. Names are the acceptance criteria.
 - `packages/vimma-core/defaults.toml`: `api_per_minute` and `api_propose` under `[mcp]`.
 - `tools/vimma-ctl`: the instructions gain the paragraph of "The page or the API" (decision 23).
 - Changelog, from the commit subjects: "agents can call a service's API from its OpenAPI
-  description (`apis.toml`)".
+  description (`apis.toml`)". (Since changed: the line names `apis/<name>.toml`, and comes
+  with Delivery 14.)
+- Deliveries 9 to 12: the guide's "APIs for agents" describes the folder, trying and keeping,
+  `:api add`, `:api keep` and `:api drop`, purpose and `only` in proposals, and batches of
+  writes; the table of
+  Vimma's files gains `~/.config/vimma/apis/`, and its line that Vimma reads only
+  `config.toml` there names the folder too.
 
 ## Delivery
 
@@ -977,11 +1305,102 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 8. **Tools and docs.** The MCP tools and instructions in `vimma-ctl`, the regenerated built-in
    tool list, the `sites` hint, the guide, a view of a waiting write's whole request in `:mcp`
    (behaviour 17), removal of the feature pref. This one stops at
-   ready, because it turns on a new capability.
+   ready, because it turns on a new capability. (Since changed: it keeps
+   `vimma.feature.agent_apis`, so that it merges without turning the feature on; the removal
+   moves to Delivery 14, decision 33.)
+9. **One file per service.** `config/apis-file.mjs` parses one service file (behaviour 28);
+   `ConfigHost` and `ApiHost` read the folder `apis/` and keep each file's errors to its own
+   service (behaviours 27 and 29); `:api` names each service's file; a kept proposal creates
+   `apis/<name>.toml` and never replaces a file; every read of `apis.toml` goes, in the code,
+   the guide and `docs/security/`. Tests: the `apis-file.test.ts` cases and
+   `browser_vimma_agent_apis_folder.js` of Tests, and the existing proposal tests moved to the
+   folder.
+10. **Try, keep and `:api add`.** The question's three answers, the tried service in memory,
+    `:api keep`, `:api add`, `:api drop` and `:api`'s marks (behaviours 30 to 34), built once
+    the open questions are answered. Tests: the `agent-gate.test.ts` and `api-proposal.test.ts`
+    cases for names and `base`, and `browser_vimma_agent_apis_try.js`.
+11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
+    `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
+    tool list, the download before the question, the refusal with the description's tags, the
+    count in the question, the kept `purpose` and `only`, and widening (behaviours 35 to 37).
+    Tests: the remaining `api-proposal.test.ts` cases, the Rust tests and
+    `browser_vimma_agent_apis_purpose.js`.
+12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
+    (within decision 11's budget), the regenerated built-in tool list, the batch's question,
+    `:mcp request` for every body, the re-check before each request, the stop at the first
+    failure and the per-item result (behaviour 38), and the new rule in
+    `docs/security/12-agents-mcp.md`. Tests: `api-batch.test.ts`, the Rust test and
+    `browser_vimma_agent_apis_batch.js`.
+13. **End to end and agent runs.** The e2e harness gains a scripted model provider and a way to
+    serve a `fixture:` description and its replies at a public `https` origin for the test
+    profile alone, as the mochitest server does with a proxy and a test certificate, so that
+    the rules of behaviour 4 are not relaxed for a test. The scenario of Tests then runs: a
+    proposal tried, a read with `fields`, a write stopped at its question, a batch of three
+    writes asked once and sent in order, `:api keep`, and a file with an error beside a good
+    one. Then real runs of Vimma's own chat, in agent CLI mode
+    with Claude Code, each in a throwaway profile and configuration folder under Xvfb, against
+    public APIs, reads only and no account: Swagger Petstore (a proposal tried, then kept with
+    `:api keep`), JSONPlaceholder (through a description file the person running the test
+    writes beside its service file, since it publishes none; its writes are answered and not
+    kept, so a batch of writes is tried there), and api.weather.gov (a proposal
+    scoped by purpose with `only`, then widened). The pull request records each run's
+    questions and results, and the context each task used against the same task through pages.
+14. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
+    and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
+    the maintainer's validation of Deliveries 9 to 13 in real use, and stops at ready, because
+    it turns on a new capability.
 
 ## Open questions
 
-None.
+1. **May a tried service have writes or a token?** A tried service is one key press on values an
+   agent chose, in the middle of a task (decision 28).
+   - _Read-only and without a token until kept._ To give it writes or a token, the user keeps
+     it, then sets `write` or `auth = "token"` in its file and runs `:api token`. A try then
+     adds nothing to what an open under a grant can do (decision 21's analysis holds). A task
+     that needs a write keeps the service first.
+   - _The proposal may ask for writes._ The question says so, and each write still asks. Little
+     is gained without a token, since most services refuse an anonymous write, and the
+     question grows.
+   - _A token for the try, in memory._ `:api token` works on a tried service and the token is
+     forgotten when the try ends. This invites entering a token, mid-task, for an origin an
+     agent chose, which is the look-alike risk decision 22 guards against.
+   - _A separate question after keeping,_ offering writes or the token field. A question an
+     agent can bring about is what a steered agent would use, and decision 22 keeps the token
+     field to the user's own command.
+
+   Recommendation: read-only and without a token until kept, then the user edits the file, because
+   the try is the step where the user has seen least and the agent chose every value, and a
+   token there turns an agent-chosen origin into a route to the user's account.
+
+2. **How long does a tried service last in Vimma's own chat: the task or the conversation?** An
+   MCP client has one answer, its connection, whose grant ends when it quits (mcp-session-grants);
+   in the chat, the conversation grant ends with each task (builtin-agent decision 18), while
+   the conversation goes on.
+   - _The task._ The tried service ends with the task's grant. It matches the grant, but a
+     follow-up in the same conversation ("now only the ones from this week") proposes and asks
+     again, and its download is repeated.
+   - _The conversation._ The tried service lasts until the conversation is deleted, until
+     `:mcp revoke` or until a restart. Between tasks no grant stands and the model gets no turn, so the
+     service gives nothing on its own until the user sends the next task.
+
+   Recommendation: the conversation in the chat and the connection for an MCP client, both ended
+   by `:mcp revoke` and a restart, because each is the unit the user sees as one piece of work,
+   follow-ups in a conversation would otherwise ask again for the same service, and the
+   conversation's tried service can act only under the grant of a task the user sent.
+
+3. **Should there also be a standing allowance for writes, or only batches?** A batch is asked
+   once with every request shown (decision 34).
+   - _Batches only._ Every write the agent sends was shown before its `y`, alone or in a batch.
+     A task whose writes the agent cannot list in advance asks once per batch it can list.
+   - _A standing allowance._ `a` on a write's question allows further writes of that operation,
+     or that service, for the rest of the task, up to a count. Fewer questions, but the
+     requests after the first are ones the user never saw, chosen by an agent that a page it
+     reads can steer.
+
+   Recommendation: batches only for now, because a standing allowance approves requests the
+   user never saw, which is what the `y`/`n`-only rule of behaviour 17 exists to prevent; to be
+   looked at again after real use (Delivery 13) shows how often tasks need writes they cannot
+   list in advance.
 
 ## Out of scope
 
