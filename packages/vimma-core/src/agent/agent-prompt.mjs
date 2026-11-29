@@ -207,8 +207,7 @@ export const isCheckpoint = (q) =>
 /**
  * A write through a service's API as its question shows it (docs/specs/agent-apis.md behaviour
  * 17): the service, the method in bold, the whole address with its host in bold, then each
- * top-level field of the body as api-agent.mjs cut it, the list cut where the line ends and the
- * rest counted.
+ * top-level field of the body as api-agent.mjs escaped and cut it, every one of them.
  * @param {What} w
  * @returns {Part[]}
  */
@@ -223,29 +222,23 @@ function writeParts(w) {
     { text: " → " },
     { text: clean(w.method), strong: true },
     { text: " " },
+    // The whole address with its scheme, where a read's drops it (displayUrl): behaviour 17
+    // shows the address a write goes to exactly as sent.
     ...urlParts(clean(w.url), clean(w.host)),
     { text: "  " },
   ];
   if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }];
-  let left = Number(write.more) || 0;
-  let width = 0;
+  // Every field, however long the line: it wraps, and a field left out of sight would be sent
+  // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
+  const left = Number(write.more) || 0;
   let said = false;
-  for (const [i, f] of fields.entries()) {
-    /** @type {Part[]} */
-    const piece = [
+  for (const f of fields) {
+    parts.push(
       ...(said ? [{ text: ", " }] : []),
       { text: clean(f?.name), isolate: /** @type {const} */ ("auto") },
       { text: " " },
       { text: clean(f?.value), isolate: /** @type {const} */ ("auto") },
-    ];
-    const wide = textWidth(piece.map((p) => p.text).join(""));
-    if (said && width + wide > FILL_COLUMNS) {
-      // The fields left out are counted, so the user knows the line does not show them all.
-      left += fields.length - i;
-      break;
-    }
-    width += wide;
-    parts.push(...piece);
+    );
     said = true;
   }
   if (left) parts.push({ text: `${said ? ", " : ""}+ ${left} more` });

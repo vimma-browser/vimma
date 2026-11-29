@@ -1802,15 +1802,15 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
     expect(agentAlertText(write)).toBe("claude-code asks to send a request to a service's API");
   });
 
-  test("a long field list is cut where the line ends and the rest counted", () => {
+  test("a long field list is shown whole: the line wraps rather than hide a field", () => {
     const fields = Array.from({ length: 12 }, (_, i) => ({
       name: `field${i}`,
       value: `"${"v".repeat(30)}"`,
     }));
     const long = { ...write, what: { ...write.what, write: { fields, more: 0 } } };
     const t = text(questionLine(long, { grantMinutes: 0 }));
-    expect(t).toMatch(/, \+ \d+ more$/);
     expect(t).toContain('field0 "');
-    expect(t).not.toContain("field11");
+    expect(t).toContain(`field11 "${"v".repeat(30)}"`);
+    expect(t).not.toContain("more");
   });
 });

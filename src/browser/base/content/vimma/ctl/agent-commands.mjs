@@ -553,7 +553,14 @@ const COMMANDS = {
     }
     // The question is made from the request that will be sent, and the gate keeps its own
     // frozen copy of it (M62): what is asked is what is sent (decision 16).
-    const what = callWhat(request, { token: withToken });
+    let what;
+    try {
+      what = callWhat(request, { token: withToken });
+    } catch (e) {
+      // A write whose question could not show every field of its body (behaviour 17).
+      if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
     if (!request.read) {
       // agent-apis behaviour 17, decision 15: a write asks every time, under any grant (the
       // built-in agent's conversation grant included, and a token service's cover), with y and

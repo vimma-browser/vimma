@@ -930,12 +930,14 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    (mcp-checkpoints C1), with `▲` and the hint `y send it · n stop`, because decision 15 treats
    it as a form submission and the checkpoint already makes `a` a yes for that step only and
    `x` a plain no; the question says when the user's token goes with the request, as a token
-   read's does (behaviour 16), because the yes then acts as the user; a string value cut at 40
-   columns is followed by its length, and any other value is shown as its JSON, cut alike; a
-   field name is cleaned and cut at 24 columns but never left out, and past 32 fields the rest
-   are counted, because a field the question hides would be sent unseen; a write without a body
-   says `no body`; a write resolves the name of `base` just before it is sent and is refused when
-   any address is local, because Firefox's check at connect time counts a few ranges as public
+   read's does (behaviour 16), because the yes then acts as the user; a name is shown as it is
+   only when it is plain, otherwise as an escaped JSON string, and a string value as an escaped
+   JSON string cut at 40 columns with its length after it, because a name with a trailing space
+   or an invisible character, or a value holding a quote, could otherwise pass for another
+   field; every field is shown, the line wrapping, and a body of more than 32 top-level fields
+   is refused before asking, because a field behind a count would be sent unseen; a write
+   without a body says `no body`; a write resolves the name of `base` just before it is sent
+   and is refused when any address is local, because Firefox's check at connect time counts a few ranges as public
    that behaviour 4 counts as local, and for those only the check once connected stops a
    request, after it was written; through a proxy no name is looked up, because the proxy
    resolves it. `:mcp` showing the waiting request whole moves to Delivery 8, because Vimma's

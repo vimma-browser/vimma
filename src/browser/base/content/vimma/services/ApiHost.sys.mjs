@@ -542,7 +542,9 @@ export const ApiHost = {
     // What is asked is what is sent (decision 16): the entry the question was built from, and
     // only while it is still the one in force, checked again after every wait below.
     const still = () => sameService(serviceNamed(asked.name), asked);
-    // buildRequest freezes what it builds, so the request sent is the one the question showed.
+    // What is sent is what was asked because agent-commands passes the very object it made the
+    // question from; buildRequest freezes it, and this shallow check only keeps a later caller
+    // in Vimma from handing in a request it changed.
     if (!Object.isFrozen(request)) {
       return { net: "off", error: `${asked.name}: the request is not as asked; nothing was sent` };
     }

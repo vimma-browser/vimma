@@ -158,16 +158,25 @@ function localPeer(channel) {
 }
 
 /**
- * Whether a proxy carries requests to `url`: the proxy then resolves the name and is the peer,
- * so a lookup here would say nothing of where the request goes.
- * @param {string} url
+ * Whether a proxy carries requests to `url` made in the container `userContextId`: the proxy
+ * then resolves the name and is the peer, so a lookup here would say nothing of where the
+ * request goes. The channel is made as `send` makes its own, with the request principal and the
+ * container, so that a proxy chosen per container (an extension's) is judged as for the request.
+ * @param {string} url @param {number} userContextId
  * @returns {Promise<boolean>}
  */
-function proxied(url) {
+function proxied(url, userContextId) {
   const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(
     Ci.nsIProtocolProxyService,
   );
-  const channel = lazy.NetUtil.newChannel({ uri: url, loadUsingSystemPrincipal: true });
+  const channel = lazy.NetUtil.newChannel({
+    uri: url,
+    loadingPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    triggeringPrincipal: requestPrincipal(userContextId),
+    securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+    contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+  });
+  channel.loadInfo.originAttributes = userContextId ? { userContextId } : {};
   return new Promise((resolve) => {
     try {
       pps.asyncResolve(channel, 0, {
@@ -193,9 +202,11 @@ export const ApiNet = {
    * counts a few ranges as public that Vimma counts as local (documentation, benchmarking,
    * IPv4-mapped loopback other than `::ffff:127.0.0.1`, NAT64, site-local IPv6;
    * netwerk/dns/DNS.cpp), and for those only the check once connected stops the request, after
-   * it was written. The lookup fills the DNS cache that the request's connection then reads, so
-   * the two see the same addresses unless the entry expires in between. Through a proxy nothing
-   * is looked up, since the proxy resolves the name itself.
+   * it was written. The lookup usually fills the DNS cache entry that the request's connection
+   * then reads; it may not when the connection resolves with other flags (a TRR mode, a retry
+   * without IPv6) or another cache key, or follows an HTTPS record to another name, and then only
+   * Firefox's check covers the connection. Through a proxy nothing is looked up, since the proxy
+   * resolves the name itself.
    * @param {string} url
    * @param {number} [userContextId]
    * @param {number} [timeoutMs]
@@ -204,52 +215,64 @@ export const ApiNet = {
   async resolve(url, userContextId = 0, timeoutMs = 30_000) {
     const pref = uncheckedBy();
     if (pref) return { kind: "unchecked", pref };
-    if (await proxied(url)) return null;
     const host = Services.io.newURI(url).asciiHost;
-    return new Promise((resolve) => {
-      /** @type {nsICancelable | null} */
-      let lookup = null;
-      const timer = lazy.setTimeout(() => {
+    /** @type {nsICancelable | null} */
+    let lookup = null;
+    /** @type {ReturnType<typeof lazy.setTimeout> | null} */
+    let timer = null;
+    // One time limit for the proxy's answer (a PAC script may hang) and the lookup together.
+    /** @type {Promise<NetResult>} */
+    const late = new Promise((resolve) => {
+      timer = lazy.setTimeout(() => {
         lookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
         resolve({ kind: "timeout", ms: timeoutMs });
       }, timeoutMs);
-      try {
-        lookup = Services.dns.asyncResolve(
-          host,
-          Ci.nsIDNSService.RESOLVE_TYPE_DEFAULT,
-          Ci.nsIDNSService.RESOLVE_DEFAULT_FLAGS,
-          null,
-          {
-            QueryInterface: ChromeUtils.generateQI(["nsIDNSListener"]),
-            onLookupComplete(_request, record, status) {
-              lazy.clearTimeout(timer);
-              if (!Components.isSuccessCode(status) || !record) {
-                resolve({ kind: "error" });
-                return;
-              }
-              const addresses = /** @type {nsIDNSAddrRecord} */ (
-                record.QueryInterface(Ci.nsIDNSAddrRecord)
-              );
-              let any = false;
-              while (addresses.hasMore()) {
-                const address = addresses.getNextAddrAsString();
-                any = true;
-                if (isLocalHost(address.includes(":") ? `[${address}]` : address)) {
-                  resolve({ kind: "local" });
+    });
+    /** @returns {Promise<NetResult | null>} */
+    const check = async () => {
+      if (await proxied(url, userContextId)) return null;
+      return new Promise((resolve) => {
+        try {
+          lookup = Services.dns.asyncResolve(
+            host,
+            Ci.nsIDNSService.RESOLVE_TYPE_DEFAULT,
+            Ci.nsIDNSService.RESOLVE_DEFAULT_FLAGS,
+            null,
+            {
+              QueryInterface: ChromeUtils.generateQI(["nsIDNSListener"]),
+              onLookupComplete(_request, record, status) {
+                if (!Components.isSuccessCode(status) || !record) {
+                  resolve({ kind: "error" });
                   return;
                 }
-              }
-              resolve(any ? null : { kind: "error" });
+                const addresses = /** @type {nsIDNSAddrRecord} */ (
+                  record.QueryInterface(Ci.nsIDNSAddrRecord)
+                );
+                let any = false;
+                while (addresses.hasMore()) {
+                  const address = addresses.getNextAddrAsString();
+                  any = true;
+                  if (isLocalHost(address.includes(":") ? `[${address}]` : address)) {
+                    resolve({ kind: "local" });
+                    return;
+                  }
+                }
+                resolve(any ? null : { kind: "error" });
+              },
             },
-          },
-          Services.tm.mainThread,
-          userContextId ? { userContextId } : {},
-        );
-      } catch {
-        lazy.clearTimeout(timer);
-        resolve({ kind: "error" });
-      }
-    });
+            Services.tm.mainThread,
+            userContextId ? { userContextId } : {},
+          );
+        } catch {
+          resolve({ kind: "error" });
+        }
+      });
+    };
+    try {
+      return await Promise.race([check(), late]);
+    } finally {
+      if (timer !== null) lazy.clearTimeout(timer);
+    }
   },
 
   /**

@@ -481,17 +481,59 @@ describe("a write (behaviours 17 and 19)", () => {
     expect(what.detail).toBe("pets DELETE https://petstore3.swagger.io/api/v3/pet/7  no body");
   });
 
-  test("a field name the question cannot show plainly is cleaned and cut, never left out", () => {
+  test("a field name the question cannot show plainly is quoted and escaped, never left out", () => {
+    const r = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: { "a\u202ename\nthat is far too long to be a name": 1, plain_name: 2 },
+    });
+    const w = writeOf(callWhat(r));
+    expect(w.fields[0]?.name).toBe('"a\\u202ename\\nthat is far too long to b…');
+    expect(w.fields[1]?.name).toBe("plain_name");
+  });
+
+  // The security review of Delivery 6: names that look alike, a value that looks like more
+  // fields, and real fields pushed out of sight behind "+ N more".
+  test("a decoy name or value cannot pass for another field, and none is hidden", () => {
+    const pad = "p".repeat(40);
+    const r = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: {
+        "amount ": 1,
+        "to\u200b": "alice",
+        note: 'x", amount "5',
+        f1: pad,
+        f2: pad,
+        f3: pad,
+        amount: 99999,
+        to: "mallory",
+      },
+    });
+    const w = writeOf(callWhat(r));
+    expect(w.more).toBe(0);
+    expect(w.fields.map((f) => f.name)).toEqual([
+      '"amount "',
+      '"to\\u200b"',
+      "note",
+      "f1",
+      "f2",
+      "f3",
+      "amount",
+      "to",
+    ]);
+    expect(w.fields[1]?.value).toBe('"alice"');
+    expect(w.fields[2]?.value).toBe('"x\\", amount \\"5"');
+    expect(w.fields[7]?.value).toBe('"mallory"');
+  });
+
+  test("a body with more top-level fields than the question can show is refused", () => {
     const many = Object.fromEntries(
-      Array.from({ length: 40 }, (_, i) => [`f${i}`, i] as [string, number]),
+      Array.from({ length: 33 }, (_, i) => [`f${i}`, i] as [string, number]),
     );
     const r = buildRequest(gh, wIndex, "createIssue", {
       args: { owner: "o", repo: "r" },
-      body: { "a‮name\nthat is far too long to be a name": 1, ...many },
+      body: many,
     });
-    const w = writeOf(callWhat(r));
-    expect(w.fields[0]?.name).toBe("a name that is far too …");
-    expect(w.fields.length).toBe(32);
-    expect(w.more).toBe(9);
+    expect(() => callWhat(r)).toThrow(ApiAgentError);
+    expect(() => callWhat(r)).toThrow(/33 top-level fields/);
   });
 });

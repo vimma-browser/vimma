@@ -1820,10 +1820,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   request itself is written only to a peer with a valid certificate for the host of `base`. A
   write (M72) is checked before its channel opens as well: `ApiNet.resolve` looks the name up
   as the connection will, in the agent container, and refuses the write when any of its
-  addresses is local by Vimma's ranges, so no write reaches a peer in those ranges. The lookup
-  fills the DNS cache that the connection then reads, so a name that answers differently a
-  moment later (DNS rebinding) is caught only if the cached entry expires in between, and then
-  by the two checks above. A request with a body (a write, or a read that `read_ops` names)
+  addresses is local by Vimma's ranges. The lookup is made with the request's own principal and
+  container to tell whether a proxy carries it, and proxy answer and lookup together stop after
+  30 s. It usually fills the DNS cache entry that the connection then reads, but not always:
+  the connection may resolve with other flags (a TRR mode, a retry without IPv6) or another
+  cache key, a short-lived entry may answer differently a moment later (DNS rebinding), and an
+  HTTPS record's target name and address hints are not looked at. Then only the two checks above
+  cover the connection, so a write could still be written to a peer in a range only Vimma counts
+  as local that holds a valid certificate for the host of `base`. A request with a body (a write, or a read that `read_ops` names)
   carries `Origin: https://agent-api.vimma.invalid`, which tells the service that Vimma sent it
   and is never a site's origin, so a service that checks the origin of a request treats it as
   cross-site. Not covered: a request through a proxy, whose peer is the proxy
@@ -1843,6 +1847,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_request_firefox_refuses_to_open_resolves_as_failed`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_write_to_a_name_firefox_counts_public_but_vimma_local_opens_no_channel`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
@@ -1971,10 +1976,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   17 to 19, decisions 15, 16 and 25), any operation that is not a read, **must** ask every time,
   under any grant (the built-in agent's conversation grant and a token service's cover of M71
   included), as a checkpoint does (M28): `▲`, the service, the method, the whole address with
-  its host in bold, whether the user's token goes with it, and each top-level field of the body
-  with its value cut at 40 columns and a cut string's length after it (a field name is cleaned
-  and cut, never left out; past 32 fields, or where the line ends, the rest are counted), or
-  `no body`. Only `y` sends it; `a` or a count is a yes for that one request and makes or
+  its host in bold, whether the user's token goes with it, and every top-level field of the body,
+  or `no body`. A name is shown as it is only when it is plain (letters, digits and `_.-[]`),
+  otherwise as a JSON string with every character outside printable ASCII escaped, so that
+  `amount ` or a name with a zero-width space never reads as another; a string value is shown as
+  an escaped JSON string whose content is cut at 40 columns, with the string's length after it
+  when cut, so a quote in a value cannot pass for another field, and any other value as its
+  escaped JSON, cut alike; two names that are the same once cut are shown whole. The line wraps
+  rather than hide a field, and a body of more than 32 top-level fields is refused before
+  anything is asked, so no field is sent behind a count. Only `y` sends it; `a` or a count is a yes for that one request and makes or
   lengthens no grant, `x` is a plain no, and three answers of no in a row mute the connection
   as for every tool (M3). A service with `write = false` refuses every write before anything is
   asked. Vimma builds the request before the question; the question and the `:mcp log` row are
@@ -1986,8 +1996,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   elsewhere meanwhile sends nothing (M8). The `:mcp log` row has the method, the whole address
   and the body's fields as the question showed them. Not covered: the question shows a body's
   top-level fields with their values cut, so a long value, or a nested object past its first
-  40 columns, is sent as the user did not see it whole; the agent chose those values, as it
+  40 columns, is sent as the user did not see it whole, and no view shows a waiting write's
+  whole body yet (agent-apis Delivery 8 adds one to `:mcp`); the agent chose those values, as it
   chooses a form's, and the guide advises a token that can make only the changes the task needs.
+  A token removed and entered again for the same origin while the question waits is the one
+  sent, since the question says only that the user's token goes.
   [`a_write_asks_under_a_grant_with_method_address_and_body`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`its_yes_makes_no_grant_and_the_body_shown_is_the_body_sent`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`n_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_write.js),
@@ -1996,5 +2009,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`three_noes_mute_as_for_page_tools`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`a_write_asks_under_the_cover_and_a_token_gone_meanwhile_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`each top-level field with its value cut at 40 columns, and the rest counted`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a field name the question cannot show plainly is cleaned and cut, never left out`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a field name the question cannot show plainly is quoted and escaped, never left out`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a decoy name or value cannot pass for another field, and none is hidden`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a body with more top-level fields than the question can show is refused`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a_body_with_more_fields_than_the_question_shows_is_refused`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`x_and_a_on_a_write_change_no_grant_or_mute`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)

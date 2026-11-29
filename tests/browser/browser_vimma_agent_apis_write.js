@@ -285,3 +285,42 @@ add_task(async function three_noes_mute_as_for_page_tools() {
     c.close();
   });
 });
+
+// Delivery 6's security review: `x` on a write is a plain no that mutes nothing, `a` there
+// neither makes nor lengthens a grant, and a body with more fields than the question can show is
+// refused before anything is asked.
+add_task(async function x_and_a_on_a_write_change_no_grant_or_mute() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const before = AgentGate.grants().map((/** @type {{ until: number }} */ g) => g.until);
+    const xId = c.request("agent-api-call", ADD);
+    AgentGate.answer((await question()).id, { kind: "mute" });
+    Assert.equal((await c.response(xId)).error?.reason, "user", "x is a plain no");
+    const aId = c.request("agent-api-call", ADD);
+    AgentGate.answer((await question()).id, { kind: "grant", minutes: 600 });
+    Assert.equal((await c.response(aId)).result?.status, 200, "a sends that one write");
+    Assert.deepEqual(
+      AgentGate.grants().map((/** @type {{ until: number }} */ g) => g.until),
+      before,
+      "the grant is as it was",
+    );
+    const read = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
+    Assert.equal(read.result?.status, 200, "not muted: reads still run under the grant");
+    Assert.equal(await calls(), 2);
+    c.close();
+  });
+});
+
+add_task(async function a_body_with_more_fields_than_the_question_shows_is_refused() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    const body = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`f${i}`, i]));
+    const r = await c.call("agent-api-call", { service: "fixture", operation: "addPet", body });
+    Assert.equal(r.error?.code, "invalid-args");
+    Assert.stringContains(r.error?.message ?? "", "33 top-level fields");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
+  });
+});
