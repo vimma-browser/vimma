@@ -1001,8 +1001,10 @@ class Connection {
     // question beyond agent-cancel and the withdrawal when the connection drops.
     if (this.rids.has(id)) throw new AgentError("bad-request", `request id ${id} is in flight`);
     // The run's step budget is counted here, by what reaches the gate, so a CLI cannot
-    // under-report it (builtin-agent-cli C10).
-    const over = ticket.onCommand?.(command) ?? null;
+    // under-report it (builtin-agent-cli C10). `agent-ping` never reaches the gate: it is
+    // vimma-ctl's keep-alive, sent every 30 s while a checkpoint waits, which may be hours
+    // (agent-chat-v2 V3).
+    const over = command === "agent-ping" ? null : (ticket.onCommand?.(command) ?? null);
     if (over) throw new AgentError("failed", over);
     const rid = --ticketRids;
     this.rids.set(id, rid);

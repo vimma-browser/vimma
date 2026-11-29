@@ -17,6 +17,7 @@
 // model only those. Until the feature is finished its pref keeps it off.
 
 import { Budget } from "../core/agent-budget.mjs";
+import { DOWNLOAD_TOOL } from "../core/agent-downloads.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
@@ -167,17 +168,20 @@ function onGate(event) {
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
   }
-  // An agent CLI's max_minutes leaves out the time a checkpoint of its waits, one with no
-  // deadline (agent-chat-v2 Behaviour 5, V3): every question asked, answered or withdrawn
-  // passes through here.
+  // An agent CLI's max_minutes leaves out the time a checkpoint of its waits (agent-chat-v2
+  // Behaviour 5, V3), from its question until the CLI does anything else (a command, a model
+  // call, a line of its output: startCli, AgentCli's onCommand) or no checkpoint of its waits.
+  // Every question asked, answered or withdrawn passes through here.
   const now = Date.now();
   const untimed = AgentGate.waiting.filter((q) => q.deadline === null);
   for (const c of conversations.values()) {
-    if (c.task)
-      c.budget?.waiting(
-        untimed.some((q) => q.conn === c.conn),
-        now,
-      );
+    if (!c.task || !c.budget) continue;
+    if (!untimed.some((q) => q.conn === c.conn)) c.budget.waiting(false, now);
+    else if (event?.kind === "asked" && event.question.conn === c.conn) {
+      // A download asks beside the CLI's calls, which go on meanwhile: no pause for it.
+      const q = event.question;
+      if (q.deadline === null && q.tool !== DOWNLOAD_TOOL) c.budget.waiting(true, now);
+    }
   }
   changed();
 }
@@ -501,6 +505,9 @@ function startCli(c, text, budget) {
     messages: modelMessages(c.stored.slice(0, -1)),
     budget,
     onEvent: (e) => {
+      // Its own work: the time from here counts toward max_minutes, even while a checkpoint
+      // of its waits (agent-chat-v2 V3). `tick` is Vimma's own clock.
+      if (e.type !== "tick") budget.waiting(false, Date.now());
       if (e.type === "init") {
         c.cli = { model: e.model, tools: e.tools };
         if (cli) c.transcript.notice(runStartedText(cli, e.version, e.model, e.tools));
@@ -690,6 +697,9 @@ export const AgentChat = {
           }
         : undefined,
     );
+    // Before the task starts, so its first checkpoint already waits without a time limit
+    // (agent-chat-v2 V1).
+    AgentGate.task(c.conn, true);
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -723,6 +733,7 @@ export const AgentChat = {
       if (c.task !== handle) return;
       c.task = null;
       AgentGate.endGrant(c.conn);
+      AgentGate.task(c.conn, false);
     };
     c.done = handle.done.then(
       (result) => {
@@ -776,6 +787,7 @@ export const AgentChat = {
     lazy.VimmaControl.revokeTickets(c.conn);
     c.task?.stop();
     for (const withdraw of [...(c.state.cancels?.values() ?? [])]) withdraw();
+    AgentGate.withdraw(c.conn);
     AgentGate.endGrant(c.conn);
     changed();
   },

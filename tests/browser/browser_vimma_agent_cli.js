@@ -207,6 +207,36 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
   VimmaControl.revokeTicket(ticket);
 });
 
+// agent-chat-v2 V1, V3: vimma-ctl keeps a waiting call's connection alive with agent-ping every
+// 30 s; a ping is no step, or a checkpoint that waits an hour would use up max_steps.
+addTidyTask(async function test_a_tickets_keep_alive_is_not_a_step() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  /** @type {string[]} */
+  const counted = [];
+  const { ticket, port } = await VimmaControl.issueTicket({
+    conn: c.conn,
+    // The conversation's own state has said its agent-hello in the browser.
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+    onCommand: (command) => {
+      counted.push(command);
+      return null;
+    },
+  });
+  const client = await connect(port, ticket);
+  // Granted as Enter grants, so the step runs without a question.
+  AgentGate.grantConnection(c.conn);
+  for (let i = 0; i < 3; i++) {
+    const ping = await client.call("agent-ping");
+    Assert.ok(ping.ok, `a ping: ${JSON.stringify(ping.error)}`);
+  }
+  const tabs = await client.call("agent-tabs");
+  Assert.ok(tabs.ok, `the step ran: ${JSON.stringify(tabs.error)}`);
+  Assert.deepEqual(counted, ["agent-tabs"], "only the command that reaches the gate is a step");
+  client.close();
+  VimmaControl.revokeTicket(ticket);
+});
+
 addTidyTask(async function test_ticket_listener_with_mcp_off_takes_only_tickets() {
   Assert.equal(VimmaControl.port, null, "MCP and full control off: no listener");
   const c = AgentChat.create({ provider: PROVIDER });

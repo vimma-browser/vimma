@@ -185,6 +185,18 @@ const questionOf = (id) => {
   return Object.freeze({ id, conn, tool, what, label, asked, deadline });
 };
 
+/**
+ * Question `id` is denied as `timeout` after `ms`.
+ * @param {number} id @param {number} ms
+ */
+function expireAfter(id, ms) {
+  return lazy.setTimeout(() => {
+    const question = questionOf(id);
+    settle(queue.expire(id, Date.now()).resolved);
+    changed(question ? { kind: "timeout", question } : undefined);
+  }, ms);
+}
+
 function askTimeoutMs() {
   const override = Services.prefs.getIntPref(ASK_TIMEOUT_PREF, 0);
   if (override > 0) return override;
@@ -316,14 +328,7 @@ export const AgentGate = {
     const { id } = admission;
     const timeout = admission.untimed ? null : askTimeoutMs();
     return new Promise((resolve) => {
-      const timer =
-        timeout === null
-          ? null
-          : lazy.setTimeout(() => {
-              const question = questionOf(id);
-              settle(queue.expire(id, Date.now()).resolved);
-              changed(question ? { kind: "timeout", question } : undefined);
-            }, timeout);
+      const timer = timeout === null ? null : expireAfter(id, timeout);
       pending.set(id, {
         id,
         conn,
@@ -479,6 +484,37 @@ export const AgentGate = {
     const made = queue.grantConnection(conn);
     if (made) changed();
     return made;
+  },
+
+  /**
+   * A built-in conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it
+   * runs, its checkpoints wait without a time limit; at its end those still waiting (a
+   * download's) get the ask timeout from now. Only AgentChat calls it, for its own connections.
+   * @param {ConnId} conn @param {boolean} running
+   */
+  task(conn, running) {
+    if (!isBuiltinConn(conn)) return;
+    const timed = queue.task(conn, running);
+    if (!timed.length) return;
+    const now = Date.now();
+    const timeout = askTimeoutMs();
+    for (const id of timed) {
+      const p = pending.get(id);
+      if (!p) continue;
+      p.timer = expireAfter(id, timeout);
+      p.deadline = now + timeout;
+    }
+    changed();
+  },
+
+  /**
+   * Withdraw every question `conn` waits on, unanswered, its connection staying open: a stop of
+   * a conversation (builtin-agent Behaviour 16), whose downloads ask after the step that
+   * started them and so are not among its running calls (agent-chat-v2 Behaviour 2).
+   * @param {ConnId} conn
+   */
+  withdraw(conn) {
+    for (const p of [...pending.values()]) if (p.conn === conn) cancel(p.id);
   },
 
   /**

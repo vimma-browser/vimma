@@ -91,7 +91,7 @@ describe("the tools", () => {
 describe("queueing (decision 17)", () => {
   test("two connections sending 5 each: 4 of each wait in order, the 5th of each is busy", () => {
     const q = queue();
-    expect(QUEUE_LIMITS).toEqual({ perConnection: 4, total: 16 });
+    expect(QUEUE_LIMITS).toEqual({ perConnection: 4, total: 16, untimed: 8 });
     const out = [];
     for (let i = 0; i < 5; i++) {
       out.push(q.ask(1, READ, 0));
@@ -140,10 +140,14 @@ describe("queueing (decision 17)", () => {
 describe("questions without a time limit", () => {
   const CONV = "builtin:1";
   const SHOW = "vimma_show";
-  /** A queue with MCP connection 1 and conversation `builtin:1`, granted as Enter grants. */
+  /**
+   * A queue with MCP connection 1 and conversation `builtin:1` running a task, granted as Enter
+   * grants.
+   */
   function withConversation() {
     const q = queue();
     q.connect(CONV);
+    q.task(CONV, true);
     q.grantConnection(CONV);
     return q;
   }
@@ -196,6 +200,37 @@ describe("questions without a time limit", () => {
     q.expire(read.id, 50_000);
     q.expire(open.id, 50_000);
     expect(q.head()?.id).toBe(show.id);
+  });
+
+  test("only while the conversation's task runs: its end gives the rest the timeout", () => {
+    const q = withConversation();
+    const show = waiting(q.ask(CONV, SHOW, 0));
+    const read = waiting(q.ask(1, READ, 1));
+    expect(q.task(CONV, false)).toEqual([show.id]);
+    // Timed now: asked in the order they came.
+    expect(q.waiting.map((r) => r.id)).toEqual([show.id, read.id]);
+    expect(q.waiting[0]?.untimed).toBeUndefined();
+    // A dangerous download after the task ended asks with the timeout.
+    expect(waiting(q.ask(CONV, "vimma_download", 2, { always: true })).untimed).toBeUndefined();
+    expect(q.task(CONV, false)).toEqual([]);
+    expect(q.task("builtin:9", true)).toEqual([]); // not connected: nothing to mark
+    q.task(CONV, true);
+    expect(waiting(q.ask(CONV, SHOW, 3)).untimed).toBe(true);
+  });
+
+  test("at most 8 wait without a time limit in all; more ask with the timeout", () => {
+    const q = withConversation();
+    expect(QUEUE_LIMITS.untimed).toBe(8);
+    const convs = ["builtin:2", "builtin:3"];
+    for (const conv of convs) {
+      q.connect(conv);
+      q.task(conv, true);
+      q.grantConnection(conv);
+    }
+    for (const conv of [CONV, ...convs.slice(0, 1)]) {
+      for (let i = 0; i < 4; i++) expect(waiting(q.ask(conv, SHOW, 0)).untimed).toBe(true);
+    }
+    expect(waiting(q.ask("builtin:3", SHOW, 0)).untimed).toBeUndefined();
   });
 
   test("an untimed checkpoint still counts towards the queue's limits", () => {

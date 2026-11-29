@@ -208,3 +208,42 @@ addTidyTask(async function test_a_timed_question_is_asked_before_a_waiting_check
   Assert.deepEqual(await later, { allow: false, reason: "timeout" }, "it ran out at its timeout");
   Assert.equal(AgentGate.waiting[0]?.id, q.id, "and the checkpoint is first again");
 });
+
+/** What a dangerous download's question shows, as AgentDownloads asks it. */
+const DOWNLOAD = { file: "setup.sh", host: "example.com", danger: "a script" };
+
+addTidyTask(async function test_stop_withdraws_a_conversations_download_question() {
+  // A download asks after the step that started it returned, so it is not among the task's
+  // running calls; a stop withdraws it all the same (Behaviour 2).
+  const c = AgentChat.create({ provider: PROVIDER });
+  AgentGate.task(c.conn, true);
+  const outcome = AgentGate.request(c.conn, "vimma_download", DOWNLOAD, { always: true });
+  await until(() => AgentGate.waiting.length === 1, "the download asks");
+  Assert.equal(AgentGate.waiting[0].deadline, null, "without a time limit while the task runs");
+  AgentChat.stop(c.id);
+  Assert.deepEqual(await outcome, { allow: false, reason: "cancelled" }, "the stop withdrew it");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing waits");
+});
+
+addTidyTask(async function test_a_question_left_at_the_tasks_end_gets_the_ask_timeout() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  AgentGate.task(c.conn, true);
+  const outcome = AgentGate.request(c.conn, "vimma_download", DOWNLOAD, { always: true });
+  await until(() => AgentGate.waiting.length === 1, "the download asks");
+  await pastTheTimeout();
+  Assert.equal(AgentGate.waiting.length, 1, "it waits while the task runs");
+  const ended = Date.now();
+  AgentGate.task(c.conn, false);
+  Assert.notEqual(
+    AgentGate.waiting[0]?.deadline ?? null,
+    null,
+    "the task's end gave it a deadline",
+  );
+  Assert.deepEqual(await outcome, { allow: false, reason: "timeout" }, "and it ran out");
+  Assert.less(Date.now() - ended, ASK_MS * 10, "at the ask timeout from the task's end");
+  // A download asked after the end has the timeout from the start.
+  const later = AgentGate.request(c.conn, "vimma_download", DOWNLOAD, { always: true });
+  await until(() => AgentGate.waiting.length === 1, "a later download asks");
+  Assert.notEqual(AgentGate.waiting[0].deadline, null, "with a deadline");
+  Assert.deepEqual(await later, { allow: false, reason: "timeout" }, "and runs out");
+});

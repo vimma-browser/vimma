@@ -394,11 +394,15 @@ export const AgentDrive = {
       // with no `until`, and the call's time limit moves on by the wait, which was the user's.
       const untimed = isBuiltinConn(/** @type {import("../core/agent.mjs").ConnId} */ (conn));
       const asked = Date.now();
+      const before = pageMark(browser);
       const refused = await askPay(step, index, found, untimed ? undefined : deadline);
       if (untimed) deadline += Date.now() - asked;
       if (refused === null) {
-        // The question took a while: the call may have run out, or the tab moved on.
-        const why = halt();
+        // The question took a while: the call may have run out, or the tab moved on. A step
+        // reuses what it found before the question (a history entry, a URL up), so the page
+        // must still be the one the question showed, however long the user took.
+        const now = pageMark(browser);
+        const why = now.doc !== before.doc || now.url !== before.url ? "changed" : halt();
         if (!why) return false;
         Object.assign(result, { ok: false, note: "the call stopped while it was asked" });
         stopped = why;

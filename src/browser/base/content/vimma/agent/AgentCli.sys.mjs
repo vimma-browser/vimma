@@ -915,6 +915,8 @@ export const AgentCli = {
           state: o.state,
           label: cli.id,
           onCommand: () => {
+            // A command while a checkpoint waits is work: its time counts (agent-chat-v2 V3).
+            o.budget.waiting(false, Date.now());
             const e = o.budget.exceeded();
             if (e) {
               overBudget(e);
@@ -960,7 +962,10 @@ export const AgentCli = {
         const minutes = o.provider.maxMinutes ?? 30;
         const watchLimit = () => {
           const left = o.budget.cli ? o.budget.msLeft(Date.now()) : 0;
-          if (left > 0) limit = lazy.setTimeout(watchLimit, left);
+          // While a checkpoint waits the time left stands still: look again in a minute, not
+          // at once, so a wait of hours costs a timer a minute.
+          const paused = !!o.budget.cli && o.budget.cli.waitingSince !== null;
+          if (left > 0) limit = lazy.setTimeout(watchLimit, paused ? Math.max(left, 60_000) : left);
           else overBudget(o.budget.exceeded() ?? { limit: "minutes", used: minutes, max: minutes });
         };
         limit = lazy.setTimeout(watchLimit, minutes * 60_000);

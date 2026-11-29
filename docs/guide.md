@@ -2560,7 +2560,8 @@ leave a task at the payment step, come back hours later, and answer it then. Its
 transcript reads `waiting for you`, and the question waits in the slot, or on the question line
 (`◇ agent 1?`, `ctrl+b shift+a`) while the window is closed or shows another conversation.
 Stopping the task (`s`, `:agent stop` or `ctrl+b shift+a`) withdraws it, and so does restarting
-Vimma. Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints
+Vimma; a question still waiting when the task ends (a download's) gets the usual 50 s from
+then. Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints
 included, and the step questions of a task sent with `ctrl+Enter`. A question that has a time
 limit is shown first, so a waiting checkpoint never makes another agent's question run out
 unseen; the checkpoint comes back once the line is free. For an agent CLI, the time a checkpoint
