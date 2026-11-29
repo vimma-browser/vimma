@@ -48,7 +48,12 @@ import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.m
 import { HostServices } from "./host-services.mjs";
 import { Find } from "./find.mjs";
 import { ElementFocus } from "./element-focus.mjs";
-import { CHAT_SERVICES, giveSelectedTab } from "./agent-chat-ops.mjs";
+import {
+  CHAT_SERVICES,
+  giveSelectedTab,
+  releaseSelectedTab,
+  showConversationTab,
+} from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
   openUserBookmark,
@@ -576,6 +581,8 @@ export function newWindowState(host, win, keymap, env) {
             (question, yes) => state.rename.ask(question, yes),
             (text) => state.notice.show(text),
           ),
+        tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
+        release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
         copy: (text) =>
           Cc["@mozilla.org/widget/clipboardhelper;1"]
             .getService(Ci.nsIClipboardHelper)
