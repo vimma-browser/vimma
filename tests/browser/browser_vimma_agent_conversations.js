@@ -19,7 +19,11 @@
 /* global unloadTab -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
-/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
+
+// Two tasks send to an endpoint that redirects, which the agent tries three times as a network
+// error, waiting 2 s and 10 s each time (agent-chat-v2 Behaviour 9).
+requestLongerTimeout(2);
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(

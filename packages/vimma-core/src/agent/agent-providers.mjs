@@ -423,7 +423,16 @@ export async function callModel(provider, input) {
       network: true,
     });
   }
-  const text = await res.text();
+  let text;
+  try {
+    text = await res.text();
+  } catch (e) {
+    // A connection reset while the body arrives is a network error too (agent-chat-v2 B9).
+    if (input.signal?.aborted) throw e;
+    throw new ProviderError(e instanceof Error ? e.message : String(e), undefined, {
+      network: true,
+    });
+  }
   if (!res.ok) {
     throw new ProviderError(providerErrorText(res.status, text, input.key), res.status, {
       retryAfter: res.headers?.get("retry-after") ?? null,

@@ -327,7 +327,8 @@ async function run(opts, signal, pending) {
   const stopped = () => ({ outcome: /** @type {const} */ ("stopped"), messages, after });
 
   let serverErrors = 0;
-  // 429s and network errors in a row; an answered turn resets both.
+  // 429s and network errors in a row, each counted on its own as SERVER_ERRORS is: only an
+  // answered turn resets them, so failures of different kinds in turn still end the task.
   let rateLimits = 0;
   let networkErrors = 0;
   const sleep = opts.sleep ?? sleepWith(setTimeout, clearTimeout);

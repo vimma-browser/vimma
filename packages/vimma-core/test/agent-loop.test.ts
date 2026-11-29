@@ -747,6 +747,21 @@ describe("waiting for the provider", () => {
     });
   });
 
+  test("a connection reset while the body arrives is a network error too", async () => {
+    const reset = () => ({
+      ok: true,
+      status: 200,
+      text: async () => {
+        throw new TypeError("NetworkError when attempting to fetch resource.");
+      },
+    });
+    const f = answering([reset, () => ok()]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(res.outcome).toBe("done");
+    expect(z.waits).toEqual([2_000]);
+  });
+
   test("a network error twice, then an answer, goes on with the task", async () => {
     const f = answering([offline, offline, () => ok()]);
     const z = sleeper();

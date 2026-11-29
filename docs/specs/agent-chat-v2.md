@@ -1,6 +1,7 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented) · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
+Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented) · Area:
+`packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
@@ -345,7 +346,8 @@ tools".
 3. **V3. Waits do not spend the budget.** A checkpoint's wait is left out of an agent CLI's
    `max_minutes`, and a wait for a rate limit or the network adds no step, token or cost,
    because a budget limits what the agent does, and while it waits it does nothing. The waits
-   are bounded instead by their own counts (three tries, 120 s) and by `s`.
+   are bounded instead by their own counts (three waits for a rate limit, three tries for a
+   network error, 120 s) and by `s`.
 4. **V4. Back-off follows the provider, within a bound.** `Retry-After` is honoured up to
    120 s, because the provider knows its own limit better than a fixed schedule does; a longer
    wait ends the task with the figure, so that the user decides whether to come back later.
@@ -466,9 +468,9 @@ Written first and seen to fail, per delivery item.
 ### Vitest (`packages/vimma-core/test/`)
 
 - `agent-loop`: a 429 with `Retry-After: 20` waits 20 s and sends the same messages again; a
-  429 without the header waits 5, 20, 60 s; a 429 after the third wait ends as an error; `Retry-After`
-  above 120 s ends at once with the figure; a network error is tried three times; a wait emits
-  a `waiting` event, adds no step, token or cost, and aborts on stop.
+  429 without the header waits 5, 20, 60 s; a 429 after the third wait ends as an error;
+  `Retry-After` above 120 s ends at once with the figure; a network error is tried three times;
+  a wait emits a `waiting` event, adds no step, token or cost, and aborts on stop.
 - `agent-chat`: the `waiting 20 s (rate limit)` line; the hint under each end line of
   Behaviour 12; `chatKey` for `r`, `Y`, `/`, `gt`, `gx`, and `n`/`N` with and without a find;
   `parseAgentCommand` for `tab` and `release`; the header's `no prices: max_cost off`; the
