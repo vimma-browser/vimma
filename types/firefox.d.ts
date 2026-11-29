@@ -109,6 +109,8 @@ interface nsIPrefBranch {
   prefIsLocked(name: string): boolean;
   clearUserPref(name: string): void;
   savePrefFile(file: null): void;
+  // nsIPrefService.idl: changes not yet handed to a save of prefs.js.
+  readonly dirty: boolean;
   getDefaultBranch(root: string): nsIPrefDefaultBranch;
   addObserver(
     name: string,
