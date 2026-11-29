@@ -394,9 +394,6 @@ esac
     return { dir, app, ...rcodesignStub(dir, options) };
   };
 
-  // One run of the script per test: a run that reaches the Info.plist checks costs about 1 s on
-  // the loaded macOS runner (run 46272659209: 0.9 to 1.3 s for the single-run tests below), so
-  // five runs in one test outgrew vitest's 5 s budget there (#1694).
   it.each([
     [{ team: "ZZZZZ99999" }, /team/i],
     [{ subject: `Apple Development: Vimma (${TEAM})` }, /Developer ID Application/],
@@ -535,7 +532,10 @@ esac
   });
 
   // A name becomes part of rcodesign's `<path>:<value>` scope syntax, so a `:` or a newline in it
-  // would change what is signed with which setting.
+  // would change what is signed with which setting. One run of the script per case, as in the
+  // certificate and failure tests: a run that reaches the Info.plist checks costs about 1 s on the
+  // loaded macOS runner (0.9 to 1.3 s for this file's single-run tests there), and the five names
+  // in one test outgrew vitest's 5 s budget (#1694).
   it.each(["lib:evil.dylib", "lib@0.dylib", "lib\tx.dylib", "lib\nx.dylib", "libé.dylib"])(
     "refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to (%j)",
     (name) => {
