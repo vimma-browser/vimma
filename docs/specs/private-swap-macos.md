@@ -309,6 +309,16 @@ refresh. Asked then, the page answered with the paint its waking causes, still a
 and X was shown about one slow paint before its page had the new size, as seen on the macOS
 runner.)
 
+(Since changed: Vimma asks each page in the same refresh that sends it the size, from that
+refresh's frame callbacks, so the question reaches the page before the size, and the page answers
+once a paint after its size changed has reached the compositor: it looks at its own size in each
+of its refreshes before that refresh paints
+([#1680](https://github.com/vimma-browser/vimma/issues/1680)). Reason: asked after the size, a
+page whose own refresh ran between the two had already painted at the new size, waited for one
+more paint that a still page never makes, and held the swap until the 300 ms timeout. The window
+was shown late, never stale. Counting only paints after the size changed keeps a paint at the old
+size, made while the question waits for the size, from ending the wait.)
+
 ### Decisions
 
 1. **Swap in place on macOS by native window visibility.** Vimma hides the normal window with
@@ -508,6 +518,9 @@ this.)
 - (Since changed: the same mochitest covers a page that wakes one refresh after its window, with
   the parent busy for a moment after: the window is still shown only after its page painted at
   the new size (#1625, #1626).)
+- (Since changed: the same mochitest covers a parent busy for a moment as it asks, so that the
+  page paints at its new size before it could read a question sent after the size: the window is
+  shown within the timeout of that paint, and still after it (#1680).)
 - **e2e:** none. The e2e harness runs under Xvfb on Linux, where this backend is never selected.
 - **By hand on a Mac** (recorded in a Results section, as private-swap does), on the current
   macOS release with a non-headless build (`npm start`, or `npm run mochitest -- --headed` for
