@@ -394,18 +394,19 @@ esac
     return { dir, app, ...rcodesignStub(dir, options) };
   };
 
-  it("checks the certificate is a Developer ID Application of APPLE_TEAM_ID before signing", () => {
-    for (const [options, message] of [
-      [{ team: "ZZZZZ99999" }, /team/i],
-      [{ subject: `Apple Development: Vimma (${TEAM})` }, /Developer ID Application/],
-    ] as const) {
+  it.each([
+    [{ team: "ZZZZZ99999" }, /team/i],
+    [{ subject: `Apple Development: Vimma (${TEAM})` }, /Developer ID Application/],
+  ])(
+    "checks the certificate is a Developer ID Application of APPLE_TEAM_ID before signing (%j)",
+    (options, message) => {
       const { dir, app, log, env } = setup(options);
       const { status, stdout, stderr } = run(SIGN, [app], dir, env);
       expect(status).not.toBe(0);
       expect(stdout + stderr).toMatch(message);
       expect(readFileSync(log, "utf8")).not.toMatch(/rcodesign sign|notary-submit/);
-    }
-  });
+    },
+  );
 
   it("signs in one rcodesign run, nested code inside-out with mach macos-sign's settings", () => {
     const { dir, app, log, env } = setup();
@@ -531,23 +532,21 @@ esac
   });
 
   // A name becomes part of rcodesign's `<path>:<value>` scope syntax, so a `:` or a newline in it
-  // would change what is signed with which setting.
-  it("refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to", () => {
-    for (const name of [
-      "lib:evil.dylib",
-      "lib@0.dylib",
-      "lib\tx.dylib",
-      "lib\nx.dylib",
-      "libé.dylib",
-    ]) {
+  // would change what is signed with which setting. One run of the script per case, as in the
+  // certificate and failure tests: a run that reaches the Info.plist checks costs about 1 s on the
+  // loaded macOS runner (0.9 to 1.3 s for this file's single-run tests there), and the five names
+  // in one test outgrew vitest's 5 s budget (#1694).
+  it.each(["lib:evil.dylib", "lib@0.dylib", "lib\tx.dylib", "lib\nx.dylib", "libé.dylib"])(
+    "refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to (%j)",
+    (name) => {
       const { dir, app, log, env } = setup();
       writeFileSync(join(app, "Contents/MacOS", name), "x");
       const { status, stderr } = run(SIGN, [app], dir, env);
-      expect(status, JSON.stringify(name)).not.toBe(0);
+      expect(status).not.toBe(0);
       expect(stderr).toMatch(/name/);
       expect(existsSync(log)).toBe(false);
-    }
-  });
+    },
+  );
 
   // The layout of the released Vimma 0.1.10 app (Firefox 159.0), read with find: its GPU and
   // media helpers' executables have spaces in their names, which a dry run of the sign script on
@@ -725,13 +724,14 @@ esac
     expect(existsSync(log)).toBe(false);
   });
 
-  it("fails when signing or notarisation fails, or nothing was stapled", () => {
-    for (const options of [{ signFails: true }, { notaryFails: true }, { staples: false }]) {
+  it.each([{ signFails: true }, { notaryFails: true }, { staples: false }])(
+    "fails when signing or notarisation fails, or nothing was stapled (%j)",
+    (options) => {
       const { dir, app, env } = setup(options);
       const { status } = run(SIGN, [app], dir, env);
-      expect(status, JSON.stringify(options)).not.toBe(0);
-    }
-  });
+      expect(status).not.toBe(0);
+    },
+  );
 
   // What the job holding the secrets runs is this script and rcodesign; nothing that came from
   // the build, and no other tool of this repository.
