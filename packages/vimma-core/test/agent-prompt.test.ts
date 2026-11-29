@@ -1210,6 +1210,24 @@ describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
     expect(logRow({ ...e, outcome: "stopped", why: "local address" })).toMatch(
       / · stopped \(local address\)$/,
     );
+    // An entry that changed after the yes is not a tab that changed (behaviour 18).
+    expect(logRow({ ...e, outcome: "changed" })).toMatch(
+      / · denied \(apis\.toml or the token changed\)$/,
+    );
+  });
+  test("a write's value keeps its runs of spaces, as it is sent", () => {
+    const w = {
+      tool: "vimma_api_call",
+      label: { client: "a" },
+      what: {
+        service: "s",
+        method: "POST",
+        url: "https://x.example/p",
+        host: "x.example",
+        write: { fields: [{ name: "q", value: '"a  b"' }], more: 0 },
+      },
+    };
+    expect(text(questionLine(w, { grantMinutes: 0 }))).toContain('q "a  b"');
   });
 });
 

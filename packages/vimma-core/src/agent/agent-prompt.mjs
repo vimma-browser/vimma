@@ -79,6 +79,13 @@ const clean = (s) =>
     .replace(/ {2,}/g, " ")
     .trim();
 
+/**
+ * A write's field name or value as api-agent.mjs escaped it: unsafe characters become spaces,
+ * but runs of spaces stay, so the question shows `"a  b"` as it is sent.
+ * @param {unknown} s
+ */
+const exact = (s) => String(s ?? "").replace(UNSAFE, " ");
+
 /** `[mcp] workspace`'s default. */
 const AGENT_WORKSPACE = "agent";
 /** The agent workspace's name as a question shows it: one line, never empty. @param {string} s */
@@ -235,9 +242,9 @@ function writeParts(w) {
   for (const f of fields) {
     parts.push(
       ...(said ? [{ text: ", " }] : []),
-      { text: clean(f?.name), isolate: /** @type {const} */ ("auto") },
+      { text: exact(f?.name), isolate: /** @type {const} */ ("auto") },
       { text: " " },
-      { text: clean(f?.value), isolate: /** @type {const} */ ("auto") },
+      { text: exact(f?.value), isolate: /** @type {const} */ ("auto") },
     );
     said = true;
   }
@@ -932,7 +939,10 @@ export function logCells(e) {
       ? `stopped (${clean(e.why) || "early"})`
       : e.outcome === "replied"
         ? `replied ${clean(e.why)}`
-        : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+        : e.outcome === "changed" && e.tool === "vimma_api_call"
+          ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
+            "denied (apis.toml or the token changed)"
+          : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 

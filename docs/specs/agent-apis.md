@@ -199,7 +199,7 @@ last pull request (Delivery).
     at 40 columns, and `:mcp` shows the waiting request whole.
 
     ```text
-    ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), + 1 more
+    ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]
     ```
 
 18. The request sent after a yes is the one the question showed, byte for byte. If the

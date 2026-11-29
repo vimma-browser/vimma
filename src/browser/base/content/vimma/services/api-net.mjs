@@ -163,9 +163,10 @@ function localPeer(channel) {
  * request goes. The channel is made as `send` makes its own, with the request principal and the
  * container, so that a proxy chosen per container (an extension's) is judged as for the request.
  * @param {string} url @param {number} userContextId
+ * @param {(c: nsICancelable) => void} keep  given the proxy service's request, to cancel it
  * @returns {Promise<boolean>}
  */
-function proxied(url, userContextId) {
+function proxied(url, userContextId, keep) {
   const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(
     Ci.nsIProtocolProxyService,
   );
@@ -179,12 +180,13 @@ function proxied(url, userContextId) {
   channel.loadInfo.originAttributes = userContextId ? { userContextId } : {};
   return new Promise((resolve) => {
     try {
-      pps.asyncResolve(channel, 0, {
+      const asked = pps.asyncResolve(channel, 0, {
         QueryInterface: ChromeUtils.generateQI(["nsIProtocolProxyCallback"]),
         onProxyAvailable(_request, _channel, info) {
           resolve(!!info && info.type !== "direct");
         },
       });
+      keep(asked);
     } catch {
       // No answer from the proxy service: treated as direct, so the name is checked.
       resolve(false);
@@ -220,17 +222,24 @@ export const ApiNet = {
     let lookup = null;
     /** @type {ReturnType<typeof lazy.setTimeout> | null} */
     let timer = null;
+    let timedOut = false;
+    /** @type {nsICancelable | null} */
+    let proxyLookup = null;
     // One time limit for the proxy's answer (a PAC script may hang) and the lookup together.
     /** @type {Promise<NetResult>} */
     const late = new Promise((resolve) => {
       timer = lazy.setTimeout(() => {
+        timedOut = true;
+        proxyLookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
         lookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
         resolve({ kind: "timeout", ms: timeoutMs });
       }, timeoutMs);
     });
     /** @returns {Promise<NetResult | null>} */
     const check = async () => {
-      if (await proxied(url, userContextId)) return null;
+      if (await proxied(url, userContextId, (c) => (proxyLookup = c))) return null;
+      // Past the time limit no lookup starts: the write has already been refused.
+      if (timedOut) return null;
       return new Promise((resolve) => {
         try {
           lookup = Services.dns.asyncResolve(
