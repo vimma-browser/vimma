@@ -402,3 +402,39 @@ add_task(async function a_new_file_vimma_did_not_write_is_said_once() {
     Assert.ok(!noticeText().includes("new API file"), "not said again for the same file");
   });
 });
+
+// Decision 27: the index cache is the profile's and the service files are the user's, so the
+// cache's pruning and its removal never reach a service file, even with config.toml in the
+// profile's own vimma/ folder (as `npm start` and the e2e profiles have it).
+add_task(async function the_index_cache_never_touches_the_service_files() {
+  const dir = PathUtils.join(PathUtils.profileDir, "vimma");
+  const folder = apisFolder(dir);
+  await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
+  const file = PathUtils.join(folder, "inprofile.toml");
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.writeUTF8(file, `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`);
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  try {
+    await ConfigHost.reload();
+    Assert.ok("index" in (await ApiHost.index("inprofile")), "indexed and cached");
+    await ConfigHost.reload();
+    await TestUtils.waitForTick();
+    Assert.ok(await exists(file), "pruning the cache leaves the service file");
+    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
+    await ConfigHost.reload();
+    await until(async () => !(await IOUtils.exists(ApiHost.cacheDir)), "the cache goes");
+    Assert.ok(await exists(file), "turning the feature off leaves the service file");
+    await SpecialPowers.popPrefEnv();
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(folder, { recursive: true, ignoreAbsent: true });
+    await IOUtils.remove(PathUtils.join(dir, "config.toml"), { ignoreAbsent: true });
+  }
+});

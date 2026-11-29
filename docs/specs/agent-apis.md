@@ -2538,7 +2538,11 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    `invalid/`, since no release read the old form; the mochitests write their services as
    `[api.<name>]` tables split into files by `head_vimma_apis.js`, so that a test's services
    read side by side; agent-facing words name no file (`set up in Vimma`), because an agent
-   neither reads nor writes the folder.
+   neither reads nor writes the folder; the index cache of decision 9 moves from
+   `<profile>/vimma/apis/` to `<profile>/vimma/api-index/` and prunes only its own hash-named
+   files, because with `config.toml` in the profile's own `vimma/` folder, as `npm start` and the
+   e2e profiles have it, the two were one folder, the layout decision 27 rejects, and the
+   cache's pruning would have deleted the service files.
 10. **Try, keep and `:api add`.** The question's three answers, the tried service in memory,
     `:api keep`, `:api add`, `:api drop` and `:api`'s marks (behaviours 30 to 34), with
     the answers of decisions 35 and 36. Tests: the `agent-gate.test.ts` and `api-proposal.test.ts`

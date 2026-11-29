@@ -11,7 +11,7 @@
 // A service's description is downloaded (or read, for a file path) here and converted in a
 // worker (api-index-worker.mjs) only when it is first used or on `:api refresh <name>`, never when the
 // file is read, so that no host learns of a service the user only listed. The compiled index,
-// never the description, is cached in `<profile>/vimma/apis/`, named by a hash of the spec
+// never the description, is cached in `<profile>/vimma/api-index/`, named by a hash of the spec
 // address and the converter's version, revalidated with the description's ETag at most once a
 // day; in memory an index is dropped ten minutes after its last use.
 
@@ -146,7 +146,12 @@ function sha256(text) {
   );
 }
 
-const cacheDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "apis");
+// Not `apis`: with config.toml in the profile's own vimma/ folder (`npm start`, the e2e profiles),
+// that is the folder of the user's service files, which the cache must never prune or remove
+// (decision 27).
+const cacheDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-index");
+/** A cache file's name: a SHA-256 in hex (cachePath); prune touches no other file. */
+const CACHE_FILE = /^[0-9a-f]{64}\.json$/;
 /** @param {string} key */
 const cachePath = (key) => PathUtils.join(cacheDir(), `${sha256(key)}.json`);
 
@@ -280,7 +285,9 @@ async function prune() {
     return;
   }
   for (const file of files) {
-    if (!kept.has(file)) await IOUtils.remove(file, { ignoreAbsent: true });
+    if (!kept.has(file) && CACHE_FILE.test(PathUtils.filename(file))) {
+      await IOUtils.remove(file, { ignoreAbsent: true });
+    }
   }
 }
 
@@ -1070,7 +1077,7 @@ export const ApiHost = {
     return filePath;
   },
 
-  /** `<profile>/vimma/apis/`, where the compiled indexes are kept. */
+  /** `<profile>/vimma/api-index/`, where the compiled indexes are kept. */
   get cacheDir() {
     return cacheDir();
   },

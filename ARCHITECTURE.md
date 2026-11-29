@@ -315,7 +315,7 @@ In words, as the code stands:
 | Control socket port and token                   | `<profile>/vimma-control.json`, mode 0600, written when the server starts                                                                                                                                  |
 | Agent gate, grants, `:mcp log`                  | Memory only; a restart ends them                                                                                                                                                                           |
 | Built-in agent's conversations and API keys     | `<profile>/vimma/agent/`, encrypted with the OS keyring; keys in Firefox's login store under the same encryption                                                                                           |
-| Agent APIs' operation indexes                   | `<profile>/vimma/apis/`, one per description, compiled from it and revalidated daily; nothing of the user's                                                                                                |
+| Agent APIs' operation indexes                   | `<profile>/vimma/api-index/`, one per description, compiled from it and revalidated daily; nothing of the user's                                                                                           |
 | Switches and small settings                     | Prefs (`vimma.*`), default values in `firefox-branding.js`                                                                                                                                                 |
 
 Persisted formats carry a version and have fixtures in `tests/contract/`; the specs

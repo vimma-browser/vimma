@@ -106,7 +106,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   stopped there rather than buffered. The download and a file's
   read happen in the parent; the worker that converts the description is handed its bytes and
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
-  is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
+  is the compiled operation index, in `<profile>/vimma/api-index/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's; an index whose service leaves
   `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
   folder when the feature turns off.
