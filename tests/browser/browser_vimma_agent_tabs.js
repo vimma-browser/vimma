@@ -123,6 +123,12 @@ async function openChat() {
 /** Focus back in the window's input, as `ctrl+b i` brings it after `gt` selected a page. */
 async function focusInput() {
   const chat = hostState().agentChat;
+  // A tab just selected (gt) takes focus into its page once its switch ends; asked before, the
+  // input would lose focus to it again, so wait for the switch to land first.
+  await until(
+    () => document.activeElement === input() || document.activeElement === gBrowser.selectedBrowser,
+    "focus has settled after the tab switch",
+  );
   if (document.activeElement !== input()) {
     if (chat.isOpen) chat.insert();
     else chat.open();
@@ -367,8 +373,7 @@ addTidyTask(async function test_another_conversations_tab_names_its_owner() {
   ww().showTab(page);
   await until(() => gBrowser.selectedTab === page, "the first conversation's tab is selected");
   // Back to the window, whose P gives the browser window's selected tab.
-  hostState().agentChat.open();
-  await until(() => document.activeElement === input(), "the window has focus");
+  await focusInput();
   await normalMode();
   const refusal = `agent: tab "Agent fixture" belongs to built-in · ${owner}; release it there first`;
   EventUtils.synthesizeKey("P", { shiftKey: true });
