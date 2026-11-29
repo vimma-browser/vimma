@@ -69,11 +69,19 @@ vision; its key stays in login storage.
   opened from one it owns) and **must** be refused another tab with the error a tab outside the
   agent workspace gets; an MCP agent **must** see and act only on the agent tabs no conversation
   owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and
-  when its opener closes; after a restart no tab is owned.
+  when its opener closes; after a restart no tab is owned. Only the user moves a tab between
+  owners: `P` gives a tab no conversation owns, and `:agent release` (agent-chat-v2 Behaviour 18) makes the open conversation's own tab owned by none, never another conversation's, and
+  never while that conversation's task runs. A released tab **must** stay owned by none when its
+  opener is still the conversation's (it does not go back through the opener). The refusal the user sees for another conversation's tab
+  names that conversation; the model's error for it names no one (agent-chat-v2 V10).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_release_hands_the_tab_back_to_mcp_agents`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_a_released_tab_opened_from_an_owned_one_stays_released`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_another_conversations_tab_names_its_owner`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M37. A conversation's grant **must** be made only by the user sending a task without asking

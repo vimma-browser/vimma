@@ -104,15 +104,18 @@ import {
   findAgentTab,
   forgetOwners,
   isAgentTab,
+  lastTabOf,
   normalWindows,
   // Renamed: fill's handler has a local `own` (a form's own submit), which would shadow it.
   own as ownTab,
   ownerOf,
+  release as releaseTab,
   siteOfTab,
   stillAsAsked,
   tabId,
   tabTitle,
   tabUrl,
+  used as usedTab,
 } from "./agent-tabs.mjs";
 import {
   cut,
@@ -985,7 +988,10 @@ const COMMANDS = {
       }),
     );
     // Not for a conversation deleted while the open ran: its tab would belong to no one alive.
-    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) AgentTabOwners.give(tab, conn);
+    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) {
+      AgentTabOwners.give(tab, conn);
+      usedTab(tab, conn);
+    }
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
     if (!elements) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.
@@ -2032,8 +2038,9 @@ export function forgetAgentConnection(conn) {
 }
 
 // docs/specs/hover.md decision 9: an agent's hover ends when its tab leaves the agent workspace
-// (the workspace renamed away, deleted, or the agent workspace changed).
-Services.obs.addObserver(() => {
+// (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
+// reach (a tab released, agent-chat-v2 Behaviour 18).
+function recheckHovers() {
   /** @type {AgentWorkspace | null} */
   let agent = null;
   try {
@@ -2048,7 +2055,8 @@ Services.obs.addObserver(() => {
     const tab = win?.gBrowser?.getTabForBrowser(browser);
     return !!agent && !!win && !!tab && !win.closed && isAgentTab(win, tab, agent, conn);
   });
-}, CHANGED_TOPIC);
+}
+Services.obs.addObserver(recheckHovers, CHANGED_TOPIC);
 
 /**
  * A built-in conversation's own hello (docs/specs/builtin-agent.md B4): the connection is
@@ -2066,9 +2074,10 @@ export function builtinHello(conn, state, label) {
 
 /**
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
- * and a deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs,
- * so that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in
- * agent reaches ownership through these three calls only.
+ * releasing it and finding the one its agent used last (agent-chat-v2 Behaviours 17-18), and a
+ * deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs, so
+ * that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in agent
+ * reaches ownership through these calls only.
  */
 export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
@@ -2082,6 +2091,26 @@ export const AgentTabOwners = {
   /** @param {ConnId} conn */
   forget(conn) {
     forgetOwners(conn);
+  },
+  /**
+   * Conversation `conn`'s tab goes to no one, so MCP connections see it; whether it was its.
+   * @param {Tab} tab @param {ConnId} conn
+   */
+  release(tab, conn) {
+    if (!releaseTab(tab, conn)) return false;
+    // The conversation's hover on that tab ends, as it does when a tab leaves its reach.
+    recheckHovers();
+    return true;
+  },
+  /** The conversation's agent tab it used last, or null. @param {ConnId} conn @returns {Tab | null} */
+  lastTab(conn) {
+    let agent;
+    try {
+      agent = agentWorkspace();
+    } catch {
+      return null;
+    }
+    return lastTabOf(agent, conn);
   },
 };
 

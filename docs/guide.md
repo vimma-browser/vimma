@@ -2558,10 +2558,10 @@ writes answers it. A message sent while a task runs reaches the model at its nex
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
 picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, `Enter` shows or hides more of
-the selected entry where there is more (an agent CLI's full tool list, the whole input of a tool
-of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
-`forget all` do the same from the command line.
+gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the selected
+entry, `Enter` shows or hides more of the selected entry where there is more (an agent CLI's full
+tool list, the whole input of a tool of its own), and `q` closes the window. `:agent stop`, `new`,
+`model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from the command line.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
@@ -2580,6 +2580,19 @@ and tokens), even with the window closed.
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
 workspace, where it is reopened with the agent workspace's cookies and without its history, and
 makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+
+**Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
+agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
+alternate workspace) takes you back. A conversation with no tab says
+`this conversation has no tab`.
+
+**Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
+it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
+until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
+never hands a tab to other agents. Giving or releasing another conversation's tab names that
+conversation, such as
+`tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
 
 **Several conversations.** Each conversation has its own tabs in the agent workspace (those it
 opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
