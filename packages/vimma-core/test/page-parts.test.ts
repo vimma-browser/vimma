@@ -114,6 +114,27 @@ describe("page-parts", () => {
     budget(60_000),
   );
 
+  // growth() as above: trailing permalink marks stripped by an unanchored regex backtrack over
+  // every run of marks inside a line, which makes a page of one long line of marks quadratic.
+  test(
+    "sections are found in linear time, whatever marks a line holds",
+    () => {
+      for (const make of [
+        (n: number) => `x${"§".repeat(n)}y`,
+        (n: number) => `x${" #".repeat(n / 2)}y\nHeading`,
+      ]) {
+        const g = growth((size) => {
+          const input = make(size);
+          const start = performance.now();
+          pageSection(input, [{ level: 2, text: "Heading" }], 1);
+          return performance.now() - start;
+        }, 160_000);
+        expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(60_000),
+  );
+
   test("the outline numbers h1 to h3, and h4 only when there are fewer than five sections", () => {
     const few = pageOutline([
       { level: 2, text: "One" },

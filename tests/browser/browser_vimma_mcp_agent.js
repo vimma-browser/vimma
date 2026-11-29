@@ -380,6 +380,7 @@ add_task(async function test_agent_read_overview_holds_the_outline_forms_counts_
   Assert.ok(/^ {4}3\. Early recipes \([1-9]\d*\)$/m.test(text), "an h3 under it");
   Assert.ok(/^ {2}5\. Buying \([1-9]\d*\)$/m.test(text), "the last section");
   Assert.ok(!/\[form/.test(text), "a form without an accessible name is no landmark");
+  Assert.ok(!text.includes("Hidden drawing"), "a hidden SVG heading is not in the outline");
   Assert.ok(
     text.includes("- form (get, to search.example): search: Search the site"),
     "the search form with its field's type and caption",

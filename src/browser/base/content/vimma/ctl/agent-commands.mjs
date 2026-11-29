@@ -818,7 +818,9 @@ const COMMANDS = {
     if (parted) {
       // The outline, forms and counts from the live page (Design 3); a page that does not
       // answer gives none, and its overview and finds stand on the text alone.
-      const live = await AgentActors.agentOutline(tab.linkedBrowser, OUTLINE_TIMEOUT_MS);
+      const answer = await AgentActors.agentOutline(tab.linkedBrowser, OUTLINE_TIMEOUT_MS);
+      // Only the outline of the document the text came from: a reload since gives none.
+      const live = tab.linkedBrowser.browsingContext?.currentWindowGlobal === wg ? answer : null;
       const got = readPart(
         text,
         { url: what.url, ...(live ?? { outline: [], forms: [], counts: {} }) },
@@ -831,7 +833,11 @@ const COMMANDS = {
           maxChars: limit,
         },
       );
-      if ("error" in got) throw new AgentError("invalid-args", got.error);
+      if ("error" in got) {
+        // The count names the outline of the page asked about, never one it navigated to.
+        stillAsAsked(agent, id, what.url, conn);
+        throw new AgentError("invalid-args", got.error);
+      }
       // Every part within the read cap, as the whole text is (Behaviour 7).
       const capped = cut(wf(got.text), most);
       text = capped.text;

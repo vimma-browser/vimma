@@ -66,10 +66,21 @@ const flat = (/** @type {string} */ s) => s.normalize("NFC").replace(/\s+/g, " "
  * link symbol). Firefox's extractor keeps a mark the page hides until hover, which the heading's
  * rendered text leaves out, so a heading and its line are compared without them.
  */
-const MARKS = /^[\s#¶§🔗⚓]+|[\s#¶§🔗⚓]+$/gu;
+const MARK = new Set([..." #¶§🔗⚓"]);
 
-/** A heading or a line as compared (sectionSpans): flat, without permalink marks. */
-const headingKey = (/** @type {string} */ s) => flat(s).replace(MARKS, "");
+/**
+ * A heading or a line as compared (sectionSpans): flat, without permalink marks at either end.
+ * A loop rather than an unanchored `[…]+$`, which backtracks over every run of marks inside a
+ * line and takes quadratic time on a page's line of them.
+ */
+function headingKey(/** @type {string} */ s) {
+  const chars = [...flat(s)];
+  let from = 0;
+  let to = chars.length;
+  while (from < to && MARK.has(/** @type {string} */ (chars[from]))) from++;
+  while (to > from && MARK.has(/** @type {string} */ (chars[to - 1]))) to--;
+  return chars.slice(from, to).join("");
+}
 
 /** @param {unknown} s @param {number} max */
 const clean = (s, max) => cutTo(flat(typeof s === "string" ? s : ""), max);
@@ -514,10 +525,10 @@ export function parseOutlineReply(raw) {
   for (const f of raw.forms.slice(0, C.forms)) {
     if (!isObj(f) || !Array.isArray(f.fields)) continue;
     const fields = [];
-    for (const field of f.fields) {
-      if (room <= 0) break;
-      if (!isObj(field) || typeof field.type !== "string") continue;
+    // Every entry counts against the room, valid or not, so a reply of junk is not walked whole.
+    for (const field of f.fields.slice(0, Math.max(room, 0))) {
       room--;
+      if (!isObj(field) || typeof field.type !== "string") continue;
       fields.push({
         type: field.type.slice(0, C.type),
         caption: str(field.caption, C.caption) ?? "",

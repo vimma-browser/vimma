@@ -425,7 +425,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   inside the delimiters with its text; they come from a child-actor message
   (`Vimma:AgentOutline`, top document only) whose reply the parent checks and caps
   (`parseOutlineReply`) and from which no field value is copied. What a part holds outside the
-  delimiters (`part`) is numbers and flags only, which the protocol's validator checks.
+  delimiters (`part`) is numbers and flags only: `readPart` builds it from numbers, and the
+  protocol's validator and contract fixtures pin its shape. A section request is refused only
+  after the tab is checked again (M8), and an outline read from a document other than the one
+  the text came from is dropped.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out well-formed, with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`%j comes out well-formed, any look-alike in it broken`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -447,6 +450,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_agent_read_overview_holds_the_outline_forms_counts_and_opening`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_agent_read_section_find_and_range_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`the outline reply from the page is checked: unknown entries and fields are dropped`](../../packages/vimma-core/test/page-parts.test.ts),
+  [`sections are found in linear time, whatever marks a line holds`](../../packages/vimma-core/test/page-parts.test.ts),
   [`a part of another kind, with a string for a number or an extra field, is refused`](../../packages/vimma-core/test/control-v2.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded

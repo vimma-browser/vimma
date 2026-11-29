@@ -1513,7 +1513,8 @@ export function pageOutlineOf(doc) {
   const outline = [];
   for (const el of doc.querySelectorAll(OUTLINE_SELECTOR)) {
     if (outline.length >= OUTLINE.entries) break;
-    if (isHTMLElement(el) && !el.checkVisibility()) continue;
+    // Every element, SVG and MathML ones too: hidden text the extractor leaves out stays out.
+    if (!el.checkVisibility()) continue;
     const level = headingLevelOf(el);
     if (level !== null) {
       const text = oneLine(cap(isHTMLElement(el) ? el.innerText : el.textContent, TEXT));
@@ -1532,7 +1533,7 @@ export function pageOutlineOf(doc) {
     const fields = [];
     for (const el of els) {
       if (room <= 0) break;
-      if (!isOutlineField(el) || (isHTMLElement(el) && !el.checkVisibility())) continue;
+      if (!isOutlineField(el) || !el.checkVisibility()) continue;
       room--;
       const type = isHTML(el, "input") ? el.type : el.localName;
       // A label's or placeholder's text, else the accessible label: never the value.
