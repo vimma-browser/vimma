@@ -185,7 +185,8 @@ none of its choices (behaviour 9).
     always ask the user. `enter` on "on" is the user's consent, as answering `y` to `:mcp on`
     is. The step also says that `:mcp off` turns agents off until Vimma restarts, whatever the
     file says and however often it is read again (decision 16). That `enter` is checked and
-    applied as the yes is (decision 20).
+    applied as the yes is (decision 20). (Since changed: a last line names the key of the
+    built-in agent's chat, by [agent-chat-v2](agent-chat-v2.md) Behaviour 29.)
 29. Neither the control socket nor an MCP agent can open, read or drive the page (unchanged
     from first-run-setup, behaviour 10).
 
