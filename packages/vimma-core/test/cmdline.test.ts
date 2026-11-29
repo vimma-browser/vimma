@@ -1140,3 +1140,20 @@ describe(":sleep, :sleep all and :sleep N", () => {
     expect(completeCommandLine("sleep a").candidates.map((c) => c.value)).toEqual(["sleep all"]);
   });
 });
+
+// docs/specs/agent-apis.md decision 62: `:api ` completes its subcommands, and the service names
+// after the ones that take one, from the words the host passes.
+describe(":api completion", () => {
+  const api = ["list", "refresh github", "remove github", "remove petstore", "restore old"];
+  test("subcommands and service names complete", () => {
+    expect(completeCommandLine("api ", { args: { api } }).candidates.map((c) => c.value)).toEqual(
+      api.map((w) => `api ${w}`),
+    );
+    expect(
+      completeCommandLine("api remove pet", { args: { api } }).candidates.map((c) => c.value),
+    ).toEqual(["api remove petstore"]);
+    expect(completeCommandLine("api rest", { args: { api } }).candidates[0]?.value).toBe(
+      "api restore old",
+    );
+  });
+});

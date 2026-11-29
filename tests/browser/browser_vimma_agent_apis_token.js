@@ -15,6 +15,7 @@
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
+/* global apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
@@ -27,6 +28,7 @@ const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
 );
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -78,16 +80,17 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
- * A throwaway config folder with config.toml and apis.toml, in force for `task` with the feature
+ * A throwaway config folder with config.toml and the services of `apis` as files of apis/
+ * (head_vimma_apis.js), in force for `task` with the feature
  * on; the cache, the stored tokens and the fixture's counters are emptied before and after.
  * @param {{ apis: string }} files
  * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
 async function withApis({ apis }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-token");
-  const paths = { dir, apis: PathUtils.join(dir, "apis.toml") };
+  const paths = { dir, apis: apisFolder(dir) };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
-  await IOUtils.writeUTF8(paths.apis, apis);
+  await writeApis(dir, apis);
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
@@ -193,7 +196,7 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
     const info = fieldBox()?.textContent ?? "";
     Assert.stringContains(info, "token for gh");
     Assert.stringContains(info, "sent only to https://example.com", "the origin the token goes to");
-    Assert.stringContains(info, `${apis}:1`, "the file and line of the entry");
+    Assert.stringContains(info, "apis/gh.toml:1", "the service's file");
     Assert.ok(!info.includes("proposal"), "no warning on an entry the user wrote");
     // Masked: its value is never drawn and cannot be copied or revealed.
     EventUtils.sendString(TOKEN);
@@ -226,7 +229,10 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
     const logins = await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" });
     Assert.equal(logins.length, 1, "one login of chrome://vimma-api");
     Assert.ok(!holdsToken(logins[0].password), "the login holds only the ciphertext");
-    Assert.ok(!(await IOUtils.readUTF8(apis)).includes(TOKEN), "apis.toml never holds it");
+    Assert.ok(
+      !(await IOUtils.readUTF8(PathUtils.join(apis, "gh.toml"))).includes(TOKEN),
+      "the service file never holds it",
+    );
     const about = await ApiHost.list();
     Assert.equal(about[0].token, true, ":api lists the token as set");
     Assert.ok(!holdsToken(JSON.stringify(about)), ":api never shows it");
@@ -311,9 +317,9 @@ add_task(async function the_field_closing_on_a_focus_move_says_nothing_was_store
 });
 
 add_task(async function a_token_of_a_removed_entry_can_be_forgotten() {
-  await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+  await withApis({ apis: tokenEntry("gh") }, async ({ dir }) => {
     await storeToken();
-    await IOUtils.writeUTF8(apis, tokenEntry("other"));
+    await writeApis(dir, tokenEntry("other"));
     await ConfigHost.reload();
     await runCommand("api token gh --forget");
     await until(() => noticeText().includes("token removed"), "removed though gh is gone");
@@ -408,12 +414,12 @@ add_task(async function token_header_sends_the_token_in_that_header() {
 });
 
 add_task(async function a_changed_base_has_no_token() {
-  await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+  await withApis({ apis: tokenEntry("gh") }, async ({ dir }) => {
     await storeToken();
     Assert.ok(await ApiHost.hasToken("gh"));
     // The same service name, its base now on another origin.
-    await IOUtils.writeUTF8(
-      apis,
+    await writeApis(
+      dir,
       tokenEntry("gh").replace(SERVICE_BASE, SERVICE_BASE.replace("example.com", "example.org")),
     );
     await ConfigHost.reload();
@@ -424,12 +430,12 @@ add_task(async function a_changed_base_has_no_token() {
     Assert.equal(AgentGate.waiting.length, 0, "refused before asking");
     Assert.equal((await served()).count, 0, "nothing was sent");
     // A base changed while the question waited sends nothing either.
-    await IOUtils.writeUTF8(apis, tokenEntry("gh"));
+    await writeApis(dir, tokenEntry("gh"));
     await ConfigHost.reload();
     const id = c.request("agent-api-call", { service: "gh", operation: "listPets" });
     const q = await question();
-    await IOUtils.writeUTF8(
-      apis,
+    await writeApis(
+      dir,
       tokenEntry("gh").replace(SERVICE_BASE, SERVICE_BASE.replace("example.com", "example.org")),
     );
     await ConfigHost.reload();

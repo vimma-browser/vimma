@@ -353,7 +353,7 @@
         "name": "Rex"
       },
       "expect": {
-        "error": "stripe is set up for reads only (write = false in apis.toml): addPet changes something"
+        "error": "stripe is set up for reads only (write = false in its file): addPet changes something"
       }
     },
     {

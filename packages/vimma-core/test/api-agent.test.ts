@@ -259,7 +259,7 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     expect(busy.problem).toBe("the service asks to wait 30 s before the next call (429)");
     const unauth = callResult(request, reply({ status: 401 }), {});
     expect(unauth.problem).toBe(
-      'the service wants a token (401), and apis.toml gives pets none (auth = "none"): tell the ' +
+      'the service wants a token (401), and its file gives pets none (auth = "none"): tell the ' +
         "user, or use the service's pages",
     );
     expect(callResult(request, reply({ status: 503 }), {}).problem).toBe(

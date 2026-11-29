@@ -21,6 +21,7 @@ import { HintOverlay } from "../ui/hint-overlay.mjs";
 import { Notice } from "../ui/notice.mjs";
 import {
   AddonPicker,
+  ApiListPicker,
   BookmarkPicker,
   DownloadPicker,
   GotoPicker,
@@ -33,6 +34,7 @@ import {
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiRequestView } from "../ui/api-request-view.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
+import { apiCompletions, apiListRows, askRemove } from "./api-ops.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
@@ -167,6 +169,7 @@ export function newWindowState(host, win, keymap, env) {
       state.rename.close({ tabChanged: true });
       state.apiToken.close({ restoreFocus: false });
       state.apiRequest.close();
+      state.apiList.close({ tabChanged: true });
       // The outline belongs to its tab's document; the new tab's PDF shows its own.
       if (state.outline.isOpen && state.outline.browser !== win.gBrowser?.selectedBrowser) {
         state.outline.close();
@@ -269,6 +272,7 @@ export function newWindowState(host, win, keymap, env) {
         search: SearchHost.completions,
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
+        api: apiCompletions(),
       }),
       // docs/specs/agent-apis.md: no `:api` while the feature is off.
       hidden: () => (apiCommandOn() ? [] : ["api.command"]),
@@ -436,6 +440,25 @@ export function newWindowState(host, win, keymap, env) {
     }),
     apiToken: new ApiTokenField(win, { changed: () => host._emit(state) }),
     apiRequest: new ApiRequestView(win, { changed: () => host._emit(state) }),
+    // `:api` and `:api list` (docs/specs/agent-apis.md decision 60). `d` closes it for its y/N
+    // question, as the downloads picker's `D` does, so the `y` reaches the question; it opens
+    // again on the answer, with the rows read again.
+    apiList: new ApiListPicker(win, {
+      load: apiListRows,
+      select: () => {},
+      notice: (text) => state.notice.show(text, { error: true }),
+      api: (key, id) => {
+        if (key !== "d") return;
+        state.apiList.close();
+        const said = askRemove(
+          id,
+          (text, options) => state.notice.show(text, options),
+          (question, yes, no) => state.rename.ask(question, yes, no),
+          () => state.apiList.open(),
+        );
+        if (said) state.notice.show(said.text, { error: said.error, ms: said.ms });
+      },
+    }),
     find: new Find(win, () => host._emit(state)),
     // The PDF viewer's page and match count (docs/specs/pdf-mode.md decision 13).
     stopPdf: PdfOps.subscribe((browser) => {

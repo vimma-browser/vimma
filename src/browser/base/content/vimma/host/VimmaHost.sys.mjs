@@ -88,7 +88,7 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { Find } from "./find.mjs" */
 /** @import { ElementFocus } from "./element-focus.mjs" */
 /** @import { Notice } from "../ui/notice.mjs" */
-/** @import { AddonPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
+/** @import { AddonPicker, ApiListPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
@@ -242,6 +242,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {ApiTokenField} apiToken  `:api token`'s masked field (docs/specs/agent-apis.md)
  * @property {ApiRequestView} apiRequest  `:mcp request`, the waiting write through an API whole
  *   (docs/specs/agent-apis.md behaviour 17)
+ * @property {ApiListPicker} apiList  `:api` and `:api list` (docs/specs/agent-apis.md decision 60)
  * @property {AgentPrompt} agentPrompt  the agent question line (docs/specs/vimma-mcp.md)
  * @property {AgentPrompt} updatePrompt  the security update question
  *   (docs/specs/update-notices.md)
@@ -291,6 +292,7 @@ function vimmaSurfaceOpen(s) {
     s.rename.isOpen ||
     s.apiToken.isOpen ||
     s.apiRequest.isOpen ||
+    s.apiList.isOpen ||
     s.panel.isOpen ||
     s.bookmarks.isOpen ||
     s.outline.isActive ||
@@ -972,6 +974,7 @@ export const VimmaHost = {
     state.rename.destroy();
     state.apiToken.destroy();
     state.apiRequest.destroy();
+    state.apiList.destroy();
     state.panel.destroy();
     state.bookmarks.destroy();
     state.outline.destroy();
@@ -1499,7 +1502,7 @@ export const VimmaHost = {
   _mode(state) {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
-    if (state.apiRequest.isOpen) return "help";
+    if (state.apiRequest.isOpen || state.apiList.isOpen) return "help";
     if (state.messages.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
@@ -1658,6 +1661,7 @@ export const VimmaHost = {
       state.splitPicker,
       state.bookmarkPicker,
       state.downloadPicker,
+      state.apiList,
       state.mcpLog,
       state.messages,
       state.grep,
