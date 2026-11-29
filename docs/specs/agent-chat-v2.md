@@ -198,7 +198,8 @@ Each item names what happens today, with the file that does it.
     to no conversation, the prompt slot asks
     `Give the 3 agent tabs this conversation had? y/N`, or for one tab
     `Give the agent tab this conversation had? y/N`. `y` makes them the conversation's; `n` or
-    `Esc` leaves them owned by none and does not ask again. Deleting the conversation removes the mark from its tabs.
+    `Esc` leaves them owned by none and does not ask again. Deleting the conversation removes
+    the mark from its tabs.
 
 ### The stored record
 
