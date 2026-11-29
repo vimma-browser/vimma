@@ -1,6 +1,6 @@
 # Spec: lean-page-reading
 
-Status: draft · Area: `src/browser/base/content/vimma/` (`ctl/agent-commands.mjs`: `agent-read`;
+Status: draft (Delivery 1, the in-page link fix, built) · Area: `src/browser/base/content/vimma/` (`ctl/agent-commands.mjs`: `agent-read`;
 `actors/`: a page outline read from the live document); `packages/vimma-core/src/` (new
 `agent/page-parts.mjs`: sections, find and paging over extracted text; `control/control.mjs`:
 `agent-read`'s arguments; `agent/agent-tools-data.mjs`, regenerated); `tools/vimma-ctl`

@@ -43,6 +43,7 @@ import { ApiHost } from "../services/ApiHost.sys.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
+  markdownInPageLinks,
   markdownWithoutUserinfo,
   parseAgentKeys,
   shownKeys,
@@ -706,8 +707,12 @@ const COMMANDS = {
     if (typeof read !== "string") {
       throw new AgentError("failed", "Vimma could not read text from this page");
     }
-    // The extractor resolves each link against the page's URL, user name and password included.
-    let { text, truncated } = cut(wf(markdownWithoutUserinfo(read)), limit);
+    // The extractor resolves each link against the page's URL, user name and password included;
+    // a link to the page itself it leaves on a null principal's URL, given the page's here.
+    let { text, truncated } = cut(
+      wf(markdownWithoutUserinfo(markdownInPageLinks(read, what.url))),
+      limit,
+    );
     const picked = await VimmaActors.selection(tab.linkedBrowser, limit);
     /** @type {string | null} */
     let selection = picked === null ? null : wf(picked);
