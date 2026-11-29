@@ -108,7 +108,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
   is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's; an index whose service leaves
-  `apis.toml` is deleted at the next read.
+  `apis.toml` is deleted at the next read, and every index once `apis.toml` itself is gone.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
   [`without_apis_toml_nothing_is_in_force_or_downloaded`](../../tests/browser/browser_vimma_agent_apis.js),

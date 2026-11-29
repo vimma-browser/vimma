@@ -400,3 +400,62 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
   });
   await SpecialPowers.popPrefEnv();
 });
+
+// Delivery 8's review: the view shows one question, the one the line shows, and only while it
+// waits: once that question is answered, withdrawn or timed out the view closes and says so, so
+// a new question with other values never sits behind an old body. Not in a private window.
+add_task(async function the_request_view_follows_its_question_and_stays_out_of_private_windows() {
+  const view = () =>
+    /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-request"));
+  const viewOpen = () => view()?.hidden === false;
+  /** @param {string} line @param {BrowserWindow} win */
+  const run = async (line, win) => {
+    if (win === window) await focusContent(win.gBrowser.selectedBrowser);
+    else await SimpleTest.promiseFocus(win.gBrowser.selectedBrowser);
+    EventUtils.synthesizeKey(":", { shiftKey: true }, win);
+    EventUtils.sendString(line, win);
+    EventUtils.synthesizeKey("KEY_Enter", {}, win);
+  };
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    // A read waits first: the line shows it, so there is no write to show.
+    const readId = c.request("agent-api-call", { service: "fixture", operation: "listPets" });
+    const read = await question();
+    const writeId = c.request("agent-api-call", ADD);
+    await until(() => AgentGate.waiting.length === 2, "the write waits behind the read");
+    await run("mcp request", window);
+    await until(
+      () => noticeText() === "mcp: the waiting question is not a request to a service's API",
+      "only the question the line shows",
+    );
+    Assert.ok(!viewOpen());
+    AgentGate.answer(read.id, { kind: "deny" });
+    await c.response(readId);
+    const write = await question();
+    const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    try {
+      await run("mcp request", priv);
+      await until(
+        () =>
+          (priv.document.getElementById(NOTICE_ID)?.textContent ?? "") ===
+          "mcp: agent requests are shown in a normal window",
+        "refused in a private window",
+      );
+      Assert.ok(priv.document.getElementById("vimma-api-request")?.hidden !== false);
+    } finally {
+      await BrowserTestUtils.closeWindow(priv);
+    }
+    await run("mcp request", window);
+    await until(viewOpen, "the write's view opens");
+    // Its question ends while the view is open, as a timeout or a withdrawn call would end it.
+    AgentGate.answer(write.id, { kind: "deny" });
+    await until(() => !viewOpen(), "the view closes with its question");
+    await until(
+      () => noticeText() === "mcp: that request is no longer waiting; nothing was sent",
+      "and says why",
+    );
+    Assert.equal((await c.response(writeId)).error?.reason, "user");
+    Assert.equal(await calls(), 0);
+    c.close();
+  });
+});

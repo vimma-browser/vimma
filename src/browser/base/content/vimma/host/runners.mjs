@@ -747,7 +747,11 @@ export function hostRunners(host, page) {
         (question, yes) => s.rename.ask(question, yes),
         (t) => s.notice.show(t),
         () => s.mcpLog.open(),
-        (view) => s.apiRequest.open(view),
+        (view, waits) =>
+          s.apiRequest.open(view, waits, () =>
+            s.notice.show("mcp: that request is no longer waiting; nothing was sent"),
+          ),
+        s.private,
       );
       if (said) s.notice.show(said);
     },

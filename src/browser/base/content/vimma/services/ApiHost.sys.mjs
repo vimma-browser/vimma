@@ -502,6 +502,8 @@ export const ApiHost = {
     if ("missing" in read) {
       services = [];
       errors = [];
+      // Without the file no service is in force, so no index of one stays (P12).
+      prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
       return;
     }
     if ("problem" in read) {

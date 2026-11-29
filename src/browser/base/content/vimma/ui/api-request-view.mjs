@@ -17,6 +17,8 @@ const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** One line's scroll, in CSS pixels: about a line of the panel's 13px monospace text. */
 const LINE_PX = 20;
+/** How often an open view checks that its question still waits. */
+const WAIT_CHECK_MS = 200;
 
 export class ApiRequestView {
   /**
@@ -32,6 +34,8 @@ export class ApiRequestView {
     this.title = null;
     /** @type {HTMLElement | null} */
     this.body = null;
+    /** @type {number | null} the check that its question still waits */
+    this.timer = null;
   }
 
   get isOpen() {
@@ -39,11 +43,15 @@ export class ApiRequestView {
   }
 
   /**
-   * Shows `view`; its text goes in as text, never markup.
+   * Shows `view`; its text goes in as text, never markup. It stays open only while `waits`
+   * holds: once its question is answered, withdrawn or timed out it closes and calls `gone`, so a
+   * new question with other values never comes back on the line behind an old body.
    * @param {{ title: string, body: string }} view
+   * @param {() => boolean} waits  the question shown still waits
+   * @param {() => void} [gone]  the question ended while the view was open
    * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
    */
-  open(view) {
+  open(view, waits, gone = () => {}) {
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.el) this.build();
     /** @type {HTMLElement} */ (this.title).textContent = view.title;
@@ -51,11 +59,25 @@ export class ApiRequestView {
     body.textContent = view.body;
     body.scrollTop = 0;
     /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.stopWatching();
+    this.timer = this.win.setInterval(() => {
+      if (this.isOpen && waits()) return;
+      const was = this.isOpen;
+      this.close();
+      if (was) gone();
+    }, WAIT_CHECK_MS);
     this.changed();
     return true;
   }
 
+  /** @private */
+  stopWatching() {
+    if (this.timer !== null) this.win.clearInterval(this.timer);
+    this.timer = null;
+  }
+
   close() {
+    this.stopWatching();
     if (!this.isOpen) return;
     /** @type {HTMLElement} */ (this.el).hidden = true;
     this.changed();

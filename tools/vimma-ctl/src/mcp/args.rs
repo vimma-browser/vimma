@@ -396,6 +396,35 @@ fn api_operation_arg(value: Option<&Value>) -> Result<String, String> {
     }
 }
 
+/// Unicode's format characters (`\p{Cf}`, Unicode 16), which vimma-core's `isApiQuery` refuses;
+/// Rust's standard library has no general-category test.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
 /// `vimma_api_find`'s arguments (agent-apis behaviours 9 and 10): nothing, or a service with a
 /// query or an operation id; never an address, since services come from apis.toml alone.
 pub(super) fn api_find_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
@@ -409,7 +438,9 @@ pub(super) fn api_find_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
         Some(Value::String(q))
             if !q.is_empty()
                 && q.encode_utf16().count() <= MAX_API_QUERY
-                && !q.chars().any(keys_control) =>
+                && !q
+                    .chars()
+                    .any(|c| c == '\t' || keys_control(c) || is_format(c)) =>
         {
             Some(q.clone())
         }
@@ -1340,6 +1371,17 @@ mod tests {
             (
                 "vimma_api_find",
                 r#"{"service":"github","query":"a\nb"}"#,
+                "query must be 1 to 200",
+            ),
+            // vimma-core's isApiQuery refuses \p{Cc} and \p{Cf}: a tab, a zero-width space.
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"a\tb"}"#,
+                "query must be 1 to 200",
+            ),
+            (
+                "vimma_api_find",
+                "{\"service\":\"github\",\"query\":\"a\u{200b}b\"}",
                 "query must be 1 to 200",
             ),
             (

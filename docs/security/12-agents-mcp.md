@@ -2016,7 +2016,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   token bound to the origin of that entry's `base`: an entry changed, a token removed or bound
   elsewhere meanwhile sends nothing (M8). The `:mcp log` row has the method, the whole address
   and the body's fields as the question showed them. The question cuts each value at 40
-  columns, so `:mcp request` shows the oldest waiting write whole: the question's words up to
+  columns, so `:mcp request` shows the waiting write whole: only the question the line shows
+  (the oldest waiting), only in a normal window, and only while that question waits; once it is
+  answered, withdrawn or timed out the view closes and says so, so a new question with other
+  values never comes back on the line behind an old body. It shows the question's words up to
   the address, then the body made from the same frozen request (`requestText`), JSON indented
   with every character outside printable ASCII escaped, a form one escaped field a line. It
   reads the gate's frozen copy of the question (M62), puts its text in as text, takes only keys
@@ -2041,6 +2044,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_body_with_more_fields_than_the_question_shows_is_refused`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`x_and_a_on_a_write_change_no_grant_or_mute`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`mcp_request_shows_the_waiting_write_whole`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`the_request_view_follows_its_question_and_stays_out_of_private_windows`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`a JSON body is indented, nested values whole, invisible characters escaped`](../../packages/vimma-core/test/api-agent.test.ts),
   [`its hint names :mcp request, which shows the whole body`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)

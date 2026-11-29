@@ -446,6 +446,13 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
     );
     const [kept] = await IOUtils.getChildren(ApiHost.cacheDir);
     Assert.ok((await IOUtils.readJSON(kept)).key.endsWith(`${SJS}?ok`), "the other one stays");
+    // P12: with apis.toml gone, no index of the services it listed stays.
+    await IOUtils.remove(apis);
+    await ConfigHost.reload();
+    await until(
+      async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 0,
+      "a removed apis.toml leaves no cached index",
+    );
   });
 });
 

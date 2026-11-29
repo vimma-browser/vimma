@@ -973,7 +973,10 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    (behaviour 17), removal of the feature pref. This one stops at
    ready, because it turns on a new capability. Built with these choices, each within
    behaviours 9 to 21 and decisions 11 and 23: the view is `:mcp request`, a panel at the
-   window's foot that shows the oldest waiting write's question words up to the address, then
+   window's foot that shows the question the line shows, when it is a write, only in a normal
+   window and only while that question waits, because a view left open after its question timed
+   out would sit in front of the next question with other values; it shows the question's words
+   up to the address, then
    its body made from the frozen request, JSON indented with every character outside printable
    ASCII escaped and a form one escaped field a line, because a reader must see every value
    whole and nothing invisible in it, and the question line cuts each at 40 columns; it takes
