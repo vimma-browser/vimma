@@ -1,4 +1,4 @@
-// Fuzzing apis.toml and the requests of agent APIs (docs/specs/agent-apis.md, behaviours 4 and 13):
+// Fuzzing service files and the requests of agent APIs (docs/specs/agent-apis.md, behaviours 4 and 13):
 // no file text may make the parser throw or accept a base that is not https or is local, and no
 // arguments, however hostile, may build an address outside the service's base or a request the
 // module did not refuse with its own error.
@@ -6,8 +6,8 @@ import { describe, expect, test } from "vitest";
 import fc from "fast-check";
 import { buildIndex } from "../../src/api/openapi-index.mjs";
 import { ApiRequestError, buildRequest } from "../../src/api/api-request.mjs";
-import { checkBase, isLocalHost, parseApisFile } from "../../src/config/apis-file.mjs";
-import { ApiProposeError, appendProposal, checkProposal } from "../../src/api/api-propose.mjs";
+import { checkBase, isLocalHost, parseServiceFile } from "../../src/config/apis-file.mjs";
+import { ApiProposeError, checkProposal, proposalFile } from "../../src/api/api-propose.mjs";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, throwsOnly, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 
@@ -103,15 +103,15 @@ const body = fc.oneof(
   fc.dictionary(nastyString, fc.jsonValue({ maxDepth: 3 }), { maxKeys: 5 }),
 );
 
-describe("apis.toml", () => {
+describe("service files", () => {
   test(
-    "no apis.toml text makes the parser throw",
+    "no service file text makes the parser throw",
     () =>
       fuzz(
-        "no apis.toml text makes the parser throw",
+        "no service file text makes the parser throw",
         fc.property(configText, (text) => {
-          const r = within(2000, () => parseApisFile(text));
-          expect((r.services === null) !== (r.errors.length === 0)).toBe(true);
+          const r = within(2000, () => parseServiceFile("s.toml", text));
+          expect((r.service === null) !== (r.errors.length === 0)).toBe(true);
         }),
         { weight: 5 },
       ),
@@ -202,14 +202,13 @@ describe("a proposal (agent-apis behaviour 24)", () => {
     nastyString,
     fc.constantFrom(...PROTO_NAMES),
   );
-  const before = fc.oneof(fc.constant(null), configText);
 
   test(
-    "a proposal's entry holds the name, spec and base as given, or nothing is written",
+    "a proposal's file holds the name, spec and base as given, or nothing is written",
     () =>
       fuzz(
-        "a proposal's entry holds the name, spec and base as given, or nothing is written",
-        fc.property(name, address, address, before, (n, spec, base, text) => {
+        "a proposal's file holds the name, spec and base as given, or nothing is written",
+        fc.property(name, address, address, (n, spec, base) => {
           let p;
           const err = throwsOnly(() => {
             p = within(500, () => checkProposal({ name: n, spec, base }, { taken: [] }));
@@ -217,16 +216,13 @@ describe("a proposal (agent-apis behaviour 24)", () => {
           if (err || !p) return;
           const checked = p as ReturnType<typeof checkProposal>;
           expect([checked.name, checked.spec, checked.base]).toEqual([n, spec, base]);
-          const r = within(2000, () => appendProposal(text, checked));
+          const r = within(2000, () => proposalFile(null, checked));
           if ("error" in r) return;
-          // The text before is kept and the entry appended; the file reads back with the entry
-          // as given, read-only and proposed, and every other entry as it was.
-          expect(r.text.startsWith(text ?? "")).toBe(true);
-          const read = parseApisFile(r.text);
-          const added = read.services?.filter((s) => s.name === n) ?? [];
-          expect(added).toHaveLength(1);
-          const [s] = added;
-          expect(s).toMatchObject({
+          // The new file reads back as the service given, read-only and proposed, in four lines.
+          const read = parseServiceFile(`${n}.toml`, r.text);
+          expect(read.errors).toEqual([]);
+          expect(read.service).toMatchObject({
+            name: n,
             spec,
             base,
             auth: "none",
@@ -236,12 +232,9 @@ describe("a proposal (agent-apis behaviour 24)", () => {
             write: false,
             sites: [],
             proposed: true,
+            purpose: null,
           });
-          const lines = r.text
-            .slice((text ?? "").length)
-            .trim()
-            .split("\n");
-          expect(lines).toHaveLength(5);
+          expect(r.text.trim().split("\n")).toHaveLength(4);
         }),
         { weight: 5 },
       ),

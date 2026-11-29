@@ -1,0 +1,6 @@
+# A service an agent may call (docs/specs/agent-apis.md, behaviours 27 and 28).
+spec = "~/apis/stripe.json"
+base = "https://api.stripe.com"
+auth = "token"
+token_header = "X-Stripe-Key"
+write = false

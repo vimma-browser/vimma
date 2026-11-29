@@ -16,17 +16,18 @@ import {
   isStale,
 } from "../src/api/api-services.mjs";
 import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
-import { parseApisFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 
 const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
 
-/** The one service of an apis.toml holding `spec`. */
+/** The service of a file `pets.toml` holding `spec`. */
 const serviceWith = (spec: string) => {
-  const r = parseApisFile(
-    `[api.pets]\nspec = ${JSON.stringify(spec)}\nbase = "https://petstore3.swagger.io/api/v3"\n`,
+  const r = parseServiceFile(
+    "pets.toml",
+    `spec = ${JSON.stringify(spec)}\nbase = "https://petstore3.swagger.io/api/v3"\n`,
   );
   expect(r.errors).toEqual([]);
-  return r.services![0]!;
+  return r.service!;
 };
 
 const WHERE = { folder: "/home/u/.config/vimma", home: "/home/u" };

@@ -16,7 +16,7 @@ import {
 } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseApisFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { validateMessage } from "../src/control/control.mjs";
 
 const DESCRIPTION = {
@@ -45,13 +45,15 @@ const DESCRIPTION = {
   },
 };
 const index = buildIndex(DESCRIPTION);
-const toml =
-  '[api.pets]\nspec = "pets.json"\nbase = "https://petstore3.swagger.io/api/v3"\n\n' +
-  '[api.gh]\nspec = "https://example.com/gh.json"\nbase = "https://api.github.com"\nauth = "token"\n';
-const parsed = parseApisFile(toml);
-const pets = parsed.services?.[0];
-const gh = parsed.services?.[1];
-if (!pets || !gh) throw new Error("fixture apis.toml did not parse");
+const pets = parseServiceFile(
+  "pets.toml",
+  'spec = "pets.json"\nbase = "https://petstore3.swagger.io/api/v3"\n',
+).service;
+const gh = parseServiceFile(
+  "gh.toml",
+  'spec = "https://example.com/gh.json"\nbase = "https://api.github.com"\nauth = "token"\n',
+).service;
+if (!pets || !gh) throw new Error("fixture service files did not parse");
 
 const inside = (s: unknown) =>
   typeof s === "string" &&

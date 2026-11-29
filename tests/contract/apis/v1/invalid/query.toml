@@ -1,0 +1,2 @@
+spec = "x.json"
+base = "https://api.example.com/v1?key=1"
