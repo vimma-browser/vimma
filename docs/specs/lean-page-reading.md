@@ -1,0 +1,352 @@
+# Spec: lean-page-reading
+
+Status: draft · Area: `src/browser/base/content/vimma/` (`ctl/agent-commands.mjs`: `agent-read`;
+`actors/`: a page outline read from the live document); `packages/vimma-core/src/` (new
+`agent/page-parts.mjs`: sections, find and paging over extracted text; `control/control.mjs`:
+`agent-read`'s arguments; `agent/agent-tools-data.mjs`, regenerated); `tools/vimma-ctl`
+(`src/mcp/`: `vimma_read_page`'s schema, argument checks and result text; `INSTRUCTIONS`);
+`docs/guide.md`, `docs/security/12-agents-mcp.md` · Upstream patches: none · ADR: none
+
+Issue: [#1661](https://github.com/vimma-browser/vimma/issues/1661)
+
+Builds on [vimma-mcp](vimma-mcp.md) (the tools and the agent gate), [mcp-forms](mcp-forms.md)
+(element lists), [agent-speed](agent-speed.md) (element lists that leave out lines already sent,
+decisions "S1" and so on) and [builtin-agent](builtin-agent.md) (the built-in agent's tool list
+and result pruning). Vimma paths are under `src/browser/base/content/vimma/` unless they start
+with `packages/`, `tools/`, `tests/` or `docs/`. Measurements were made at commit `480399f2` on
+an artifact build of Firefox 161.0.
+
+## Summary
+
+`vimma_read_page` returns the whole text of a page, links written out with their full URLs: on
+the real pages measured, 2,500 to 23,000 tokens a call, a fifth to two thirds of it link URLs.
+An agent that only needs to find a link, fill a form or check a price pays for all of it, and
+every later request carries it again. This spec makes a read return an overview first (the
+title, an outline of the page's sections, its forms and fields, and the opening of its text,
+without link URLs) and lets the agent ask for a section, the passages that hold some words, or
+the next page of text when the overview is not enough.
+
+## Problem
+
+An agent that uses Vimma over MCP, or Vimma's built-in agent, works in a context window that
+every request fills again: the system text, the tool definitions and every earlier result.
+Page reads are the largest results it gets.
+
+- On the English Wikipedia article "Web browser", `vimma_read_page` returns 51,787 characters,
+  16,298 tokens. 59 % of the characters are link URLs, and 25 % are footnote links that read
+  `moz-nullprincipal:{…}#cite_ref-17`, which no agent can use (Research, "What dominates").
+- The same read as plain text (`format: "text"`) is 4,690 tokens, but the agent has to know to
+  ask for it, and it is still the whole page.
+- A shopping or form task needs a page's links, buttons and fields. `vimma_open` with
+  `elements: true` gives those for what is on screen in 130 to 4,800 tokens, but an agent that
+  then needs one fact further down the page has only one tool for it: the whole text.
+- A local 27B model on the bench machine's CPU takes about 90 seconds a step
+  ([agent-bench.md](../agent-bench.md)), and reading a changed request again costs it about
+  120 seconds (`KEEP_RESULTS_LOCAL`, `packages/vimma-core/src/agent/agent-loop.mjs`); a
+  32,768-token context, the bench's Ollama setting, holds one 16,000-token read beside the tool
+  definitions and the system text, and little else.
+
+There is no way to ask for less than the whole page except `max_chars`, which cuts the text at a
+length and loses everything after it.
+
+## Behaviour
+
+1. As an agent, when I call `vimma_read_page` with only a tab, I get the page's overview: its
+   URL, title and language; its outline, each section with a number, its heading and its length
+   in characters; its forms, each field with its type and caption; the number of links, buttons
+   and fields on the whole page; and the opening of its main text, at most 1,500 characters, in
+   which links keep their text and lose their URLs. The overview ends with a line saying how to
+   ask for more.
+2. As an agent, with `section: "<n>"` I get the text of that section of the outline, up to
+   `max_chars`, with the number of the next section.
+3. As an agent, with `find: "<words>"` I get the passages of the page's text that hold every
+   word, ignoring case, at most 10 passages of at most 400 characters each, each with the number
+   of its section.
+4. As an agent, with `offset` and `max_chars` I get that range of the page's text, and the
+   result says which characters it holds out of how many and the offset of the next range.
+5. As an agent, with `links: true` on a section, find or range, links keep their URLs, written
+   as today (`[text](url)`); a link within the page is written with the page's URL and its
+   fragment, never `moz-nullprincipal:`.
+6. As an agent, with `format: "markdown"` or `format: "text"` and none of `section`, `find` or
+   `offset`, I get the whole text as today, so a client that asks for a format keeps today's
+   result.
+7. As an agent, every one of these results is inside the untrusted-content delimiters, under the
+   same header as today, and within `[mcp] max_read_chars`.
+8. As a Vimma user, nothing changes in what an agent may read: a read asks, or runs under a
+   grant, exactly as today, whatever part it reads.
+
+## Research
+
+### What the tools return today
+
+Each page was opened in a throwaway profile of the lane's artifact build under its own Xvfb,
+and read over `vimma-ctl mcp` (stdio) by a Node script modelled on the agent bench's
+(`tools/agent-bench/mcp-client.ts`, `tools/agent-bench/run.ts`), with the session granted. Pages
+named `fixture:` are files of `tests/e2e/fixtures/` served from `127.0.0.1`; the
+`fixture:sites/` ones are the site suite's recorded copies of real pages. The public pages were
+opened read-only, with no login and no form sent except the search in the address.
+
+Each cell is characters / characters ÷ 4 / tokens counted with OpenAI's `o200k_base` encoding (a
+byte-pair tokenizer run offline from its published rank file). Other models' tokenizers differ by
+some tens of percent; the ratios between columns hold.
+
+| Page                                   | `vimma_open`  | `vimma_open` with `elements: true` | `vimma_read_page` (markdown, the default) | `vimma_read_page` with `format: "text"` | `vimma_elements` with `full: true` | `vimma_elements` again, same site |
+| -------------------------------------- | ------------- | ---------------------------------- | ----------------------------------------- | --------------------------------------- | ---------------------------------- | --------------------------------- |
+| `fixture:article.html`                 | 129 / 32 / 38 | 751 / 188 / 214                    | 1028 / 257 / 268                          | 949 / 237 / 231                         | 651 / 163 / 184                    | 441 / 110 / 112                   |
+| `fixture:long.html`                    | 126 / 32 / 39 | 489 / 122 / 128                    | 308 / 77 / 74                             | 308 / 77 / 74                           | 392 / 98 / 97                      | 392 / 98 / 97                     |
+| `fixture:form.html`                    | 126 / 32 / 38 | 974 / 244 / 266                    | 348 / 87 / 85                             | 348 / 87 / 85                           | 877 / 219 / 236                    | 524 / 131 / 144                   |
+| `fixture:shop.html`                    | 126 / 32 / 38 | 633 / 158 / 173                    | 445 / 111 / 146                           | 445 / 111 / 146                         | 536 / 134 / 143                    | 446 / 112 / 116                   |
+| `fixture:sites/wikipedia.html`         | 137 / 34 / 40 | 9015 / 2254 / 2929                 | 45844 / 11461 / 17086                     | 20815 / 5204 / 5479                     | 8907 / 2227 / 2897                 | 867 / 217 / 309                   |
+| `fixture:sites/mdn.html`               | 131 / 33 / 40 | 4968 / 1242 / 1540                 | 37228 / 9307 / 10635                      | 25180 / 6295 / 5303                     | 4866 / 1217 / 1508                 | 636 / 159 / 212                   |
+| `fixture:sites/python-docs.html`       | 139 / 35 / 41 | 6402 / 1601 / 1921                 | 77534 / 19384 / 23065                     | 54893 / 13723 / 13189                   | 6292 / 1573 / 1888                 | 766 / 192 / 247                   |
+| en.wikipedia.org, "Web browser"        | 135 / 34 / 32 | 7621 / 1905 / 1957                 | 51787 / 12947 / 16298                     | 19469 / 4867 / 4690                     | 7630 / 1908 / 1963                 | 795 / 199 / 261                   |
+| developer.mozilla.org, `<a>` reference | 164 / 41 / 40 | 6092 / 1523 / 1593                 | 23735 / 5934 / 5794                       | 14419 / 3605 / 2975                     | 7334 / 1834 / 2096                 | 739 / 185 / 244                   |
+| news.ycombinator.com, front page       | 123 / 31 / 33 | 15816 / 3954 / 4805                | 12896 / 3224 / 4008                       | 4045 / 1011 / 1173                      | 15722 / 3931 / 4780                | 1023 / 256 / 430                  |
+| github.com, a public repository        | 132 / 33 / 35 | 7041 / 1760 / 1982                 | 9303 / 2326 / 2467                        | 7146 / 1787 / 1810                      | 10299 / 2575 / 3022                | 841 / 210 / 287                   |
+| html.duckduckgo.com, a search          | 142 / 36 / 40 | 8323 / 2081 / 3025                 | 7737 / 1934 / 3084                        | 2900 / 725 / 670                        | 8210 / 2053 / 2993                 | 629 / 157 / 187                   |
+
+For scale, the tool definitions `vimma-ctl mcp` lists
+(`tools/vimma-ctl/tests/fixtures/mcp/tools-list.json`, 13 tools) are 20,359 characters, 4,923
+tokens, which every request carries: about 380 tokens a tool.
+
+### What dominates
+
+- **`vimma_read_page` is the largest result** on every real page: 2,467 to 23,065 tokens, two to
+  twelve times the element list of the same page. `vimma_open` without elements is about 35
+  tokens, and a second element list of a site already listed is 187 to 430 tokens, because it
+  leaves out the lines already sent (agent-speed S4).
+- **Link URLs** are 22 % to 66 % of the characters of a markdown read (59 % on Wikipedia, 66 % on
+  Hacker News, 62 % on the search results). Writing each link as its text alone gives the token
+  counts below; `format: "text"` already does this, but it is not the default.
+- **Footnote and in-page links are unusable.** On the real Wikipedia and MDN pages and their
+  snapshots, every link to a fragment of the same page is written `moz-nullprincipal:{<uuid>}#…`:
+  166 links on the Wikipedia article, 25 % of its characters, and 211 on the Python
+  documentation snapshot, 22 %. The cause is in Firefox: when a page is readerable,
+  `PageExtractorChild.getText` with `removeBoilerplate` parses Reader View's output with
+  `DOMParser` (`engine/toolkit/components/pageextractor/PageExtractorChild.sys.mjs:467-502`,
+  Firefox 161.0), a document without the page's base URL, and `DOMExtractor` writes each link
+  from the resolved `anchor.href`
+  (`engine/toolkit/components/pageextractor/DOMExtractor.sys.mjs:629-637`), which for `#frag`
+  resolves against the null principal's URL.
+- **The read has no outline.** The extractor writes links as markdown but not headings: a
+  heading comes out as a line of plain text ("History", "Features" on the Wikipedia article), so
+  an agent cannot tell sections from paragraphs, and Vimma has nothing to cut sections at
+  without reading the headings itself.
+- **In element lists, `href` is 39 % to 51 % of the characters.** An agent follows a link by its
+  label (`vimma_keys` with `f` and the label, or `vimma_activate`), so the URL is information
+  for deciding, not for acting.
+- **A page-wide link list would cost more than the text.** The recorded Wikipedia page has 1,096
+  links, the Python documentation page 489, the Rust standard library page 3,653 (counted from the
+  snapshots' `<a href>`). At about 35 tokens a line in today's element lists (2,897 tokens for 81
+  lines on the Wikipedia snapshot, 4,780 for 133 on Hacker News), a list of every link exceeds the
+  page's whole text, so "links first" can only mean the links on screen, the links of one section,
+  or the links near some words.
+
+Token counts after removing parts of the same results (o200k_base tokens):
+
+| Page                                   | Read, markdown | Same-site links relative, in-page links as `#frag` | Links as their text only | Element list | `href` relative for the same site | Element list without `href` |
+| -------------------------------------- | -------------- | -------------------------------------------------- | ------------------------ | ------------ | --------------------------------- | --------------------------- |
+| `fixture:sites/wikipedia.html`         | 17086          | 9358                                               | 5616                     | 2897         | 2083                              | 1372                        |
+| `fixture:sites/mdn.html`               | 10635          | 7271                                               | 5507                     | 1508         | 1123                              | 808                         |
+| `fixture:sites/python-docs.html`       | 23065          | 15991                                              | 13345                    | 1888         | 1404                              | 906                         |
+| en.wikipedia.org, "Web browser"        | 16298          | 10920                                              | 5011                     | 1963         | 1727                              | 1142                        |
+| developer.mozilla.org, `<a>` reference | 5794           | 4708                                               | 2978                     | 2096         | 1943                              | 1172                        |
+| news.ycombinator.com, front page       | 4008           | 3059                                               | 1176                     | 4780         | 3964                              | 2285                        |
+| github.com, a public repository        | 2467           | 2314                                               | 1804                     | 3022         | 2780                              | 1639                        |
+| html.duckduckgo.com, a search          | 3084           | 3077                                               | 670                      | 2993         | 2972                              | 1300                        |
+
+The snapshots' links point at the live sites, not at `127.0.0.1`, so "relative" saves little on
+them; on the live pages it is the saving of the origin alone.
+
+### Outline size
+
+Counted from the recorded pages (`tests/e2e/fixtures/sites/`), `<h1>` to `<h3>` written as
+`## Heading` lines: Wikipedia 20 headings, 300 characters; Python documentation 28, 708; MDN 42,
+1,328; Rust standard library 111, 6,379. An outline is cheap on articles and needs a cap on
+reference pages.
+
+### Vimma today
+
+- `agent-read` (`ctl/agent-commands.mjs:677`) asks or checks the grant, then calls Firefox's
+  `PageExtractor` actor with `removeBoilerplate: true`, `useSimpleText` for `format: "text"`, and
+  `sufficientLength` set to the cap: the smallest of `max_chars`, `[mcp] max_read_chars`
+  (200,000 by default, `DEFAULT_MAX_READ`, `:136`) and `MAX_READ_CHARS` (500,000,
+  `packages/vimma-core/src/control/control.mjs:133`). It removes user names and passwords from
+  link URLs, makes the text well-formed, cuts it at the cap and adds the page's selection (what a
+  `vimma_keys` find matched) and language.
+- `vimma-ctl` puts the result under the untrusted header and inside the delimiters; the browser
+  has already scrubbed look-alike delimiters (`wrapUntrusted`,
+  `packages/vimma-core/src/agent/agent.mjs:988`; [security M7](../security/12-agents-mcp.md)).
+- The control protocol's validator refuses an unknown field of `agent-read`
+  (`packages/vimma-core/src/control/control.mjs:185`, `:664`), so new arguments need a browser
+  that knows them.
+- The built-in agent's tool list and system text are generated from vimma-ctl's tool fixture and
+  `INSTRUCTIONS` (`npm run gen-agent-tools`, `packages/vimma-core/src/agent/agent-tools-data.mjs`),
+  and its loop keeps the latest 6 results whole for a hosted provider and 20 for a local one,
+  older ones cut to their first line (`KEEP_RESULTS`, `KEEP_RESULTS_LOCAL`,
+  `packages/vimma-core/src/agent/agent-loop.mjs`). Pruning bounds a long task; it does not make a
+  single read smaller.
+
+## Design
+
+1. **A read without a part returns the overview.** `vimma_read_page` with a tab and none of
+   `section`, `find`, `offset` or `format` returns: the header as today (URL, title, language); the
+   outline (decision 3); the page's forms, each with its method, its action's host and each field's
+   type and caption, with no values, at most 32 fields; the number of links, buttons and fields on
+   the whole page; and the opening of the extracted text, at most 1,500 characters or `max_chars` if
+   smaller, cut at a sentence or line end, with links as their text alone; then a line naming the
+   arguments that give more. Estimated from the measurements (the header about 70 tokens, 1,500
+   characters about 400, the outline 75 to 700, the forms and counts about 150), this is under about
+   1,300 tokens on the measured pages instead of 2,500 to 23,000, so that the agent reads the rest
+   only when the overview is not enough. Field values are left out because `vimma_elements` shows
+   them with labels the agent can act on, and a value typed by the user does not belong in a
+   summary. Whether this is the default for existing clients is open question 1.
+2. **More comes from arguments of `vimma_read_page`, not new tools.** `section`, `find`,
+   `offset` with `max_chars`, and `links` are optional arguments of the same tool and of
+   `agent-read`, because each tool definition costs every request about 380 tokens (Research),
+   and one tool keeps one question, one grant check, one cap and one header for every part of a
+   page. Rejected: `vimma_outline` and `vimma_find_text` as tools of their own, because they would
+   cost more context than they save on short tasks.
+3. **The outline is read from the live document by Vimma's actor.** A new child-actor message
+   lists the page's `<h1>` to `<h3>` (`<h4>` too when there are fewer than five) and its
+   landmarks (`main`, `nav`, `search`, `form` with an accessible name), in document order, at
+   most 50 entries; each section gets a number and the length of its text. Vimma reads them
+   itself because the extractor's output marks no headings (Research), and an upstream change
+   to `DOMExtractor` would add a patch to rebase on every Firefox release. Rejected: guessing
+   headings from short lines of the extracted text, because a price, a button label or a table
+   cell is a short line too.
+4. **Sections, finds and ranges cut the same extracted text.** The text is the one `agent-read`
+   extracts today; a section is the text between its heading's line and the next heading's line
+   in that text, found in order by the heading's text; a heading not found in it (boilerplate
+   that Reader View removed) leaves its section empty, listed with length 0. The cutting is pure
+   code in `packages/vimma-core/src/agent/page-parts.mjs`, so that it is tested in Vitest
+   without a browser, and every part is a slice of text that has passed the same scrub and cap.
+   Rejected: extracting each section from the live DOM, because a second extraction can differ
+   from the first and would need its own scrub.
+5. **Find returns passages, not a match count.** `find` takes words, matched as
+   `vimma_elements`' `query` matches (every word, ignoring case), and returns at most 10 passages
+   of at most 400 characters around the matches, each with its section's number and offset, so
+   that the agent gets the fact it looks for in one call. The browser's own find (`vimma_keys`
+   `/text<CR>`) stays as it is: it moves the page and makes a selection, which this does not.
+6. **Ranges are by character offset.** `offset` with `max_chars` returns that slice and says
+   `characters A to B of N; next offset B`, because offsets are stable for one load of the page
+   and need no state in the browser. A page that changed between calls gives a different text;
+   the result names the page's URL so the agent can tell a new page.
+7. **Links lose their URLs unless asked.** The overview, sections, finds and ranges write a link
+   as its text, because URLs are 22 % to 66 % of a read and the agent acts on links by label;
+   `links: true` writes `[text](url)` as today. A link to a fragment of the same page is written
+   with the page's URL and the fragment, so that `moz-nullprincipal:` never reaches an agent; the
+   whole-text read (Behaviour 6) gets the same correction, because it is a bug in today's
+   result, not a change of shape.
+8. **The whole-text read stays.** `format: "markdown"` or `format: "text"` without a part
+   returns today's result, so that a client or a prompt that asks for a format keeps working and
+   an agent that wants everything can still have it in one call.
+9. **Protocol 2 gains optional fields.** `agent-read` takes `section`, `find`, `offset` and
+   `links` as optional fields; the protocol version stays 2 because no existing field changes.
+   The validator refuses them on an older browser (`control.mjs:185`); `vimma-ctl` ships with
+   the browser, so the two match, and a `vimma-ctl` newer than its browser shows that refusal as
+   the tool's error.
+
+## Security and privacy
+
+No new reach: every part is read from a tab of the agent workspace that `agent-read` can read
+today, under the same question or grant, and nothing is read that the whole-text read does not
+already return. The outline's headings, the forms' captions and hosts, and the counts are page
+content, so they go inside the untrusted-content delimiters with the text and through the same
+scrub (M7); the overview's closing line, which names the arguments, is Vimma's own and goes after
+the closing delimiter. The new actor message returns only headings, landmark names and lengths
+from the agent workspace's content process, checked in the parent as any child's answer. Field
+values are not in the overview, so a value the user typed reaches an agent only through
+`vimma_elements`, as today. `docs/security/12-agents-mcp.md` M7 gets a line that every part of
+a read is capped and wrapped as the whole text is.
+
+## Tests
+
+Vitest (`packages/vimma-core`):
+
+- `page-parts: the overview holds the outline, the forms, the counts and at most 1500
+characters of opening text`
+- `page-parts: a section is the text between its heading and the next one; a heading not in the
+text gives an empty section`
+- `page-parts: find returns at most 10 passages of at most 400 characters that hold every word`
+- `page-parts: a range says which characters it holds and the next offset`
+- `page-parts: links lose their URLs unless links is true; an in-page link gets the page's URL`
+- `control: agent-read takes section, find, offset and links, and refuses them out of range`
+- `agent-tools-data: vimma_read_page's schema lists section, find, offset and links`
+
+Rust (`tools/vimma-ctl`):
+
+- `vimma_read_page` arguments: `section`, `find`, `offset`, `links` checked and passed on; the
+  overview's closing line outside the delimiters.
+
+Mochitest (`tests/browser/browser_vimma_mcp_agent.js`):
+
+- `test_agent_read_without_a_part_returns_the_overview`
+- `test_agent_read_section_find_and_range_of_a_hidden_tab`
+- `test_agent_read_writes_in_page_links_with_the_page_url` (red today: `moz-nullprincipal:`)
+- `test_agent_read_with_a_format_returns_the_whole_text`
+
+e2e: a scenario that opens `fixture:article.html` and a long fixture with headings over
+`vimma-ctl mcp`, reads the overview, a section and a find, and checks each result's size against
+a budget, so that a later change that makes reads larger fails.
+
+## Docs and changelog
+
+- `docs/guide.md`, the agents section: a read gives an overview first, and how an agent asks for
+  a section, words or the whole text.
+- `docs/security/12-agents-mcp.md` M7: the line in Security and privacy.
+- `CHANGELOG.md` (from the commit subjects): "agents read a page's overview first and ask for a
+  section, a find or the whole text", and the in-page link fix as its own line.
+
+## Delivery
+
+1. The in-page link fix (Design 7, second half) on the whole-text read, with its mochitest: a
+   bug fix that stands alone.
+2. `page-parts.mjs` with its Vitest tests, and `agent-read`'s new optional fields in the
+   validator.
+3. The outline actor message and `agent-read`'s overview, section, find and range, with the
+   mochitests.
+4. `vimma-ctl`: the schema, argument checks, result text and `INSTRUCTIONS`; `npm run
+gen-agent-tools`; the e2e budget scenario; the guide and the security line. The default of
+   Behaviour 1 follows the answer to open question 1.
+
+## Open questions
+
+1. **Is the overview the default of `vimma_read_page`?** (a) Yes: a read with only a tab returns
+   the overview, and `format` asks for the whole text. Every client gets the saving at once;
+   MCP clients read the tool's description each session, so a model learns the new shape there,
+   but a client prompt written for today's result reads an overview where it expected the page.
+   (b) No: the overview is `part: "overview"`, and a read with only a tab stays the whole text.
+   Nothing changes for existing clients, and few agents ask for the lean form unless their
+   prompt tells them to. (c) The default as (a) for `vimma-ctl mcp` and the built-in agent, and
+   as (b) for the control protocol's `agent-read`, so scripts that use `vimma-ctl` directly keep
+   the whole text. Recommendation: (c), because the agents are where context is short, and a
+   script reading the socket has no context to save.
+2. **Do element lists keep `href`?** (a) Keep it as today. (b) Write a same-site `href` as a path,
+   so `https://en.wikipedia.org/wiki/HTTP` becomes `/wiki/HTTP`: 1 % to 17 % fewer tokens on the
+   measured live pages, up to 28 % on the snapshots. (c) Leave `href` out unless `hrefs: true` is
+   passed: 42 % to 57 % fewer tokens. An agent acts on a link by its label, but some decide by the
+   URL (a product page to open in its own tab, a link that leaves the site). Recommendation: (c) for
+   `vimma_elements` and `elements: true`, with the line's `kind` and a `site` field saying when a
+   link leaves the page's site, because what an agent needs to decide is mostly whether a link stays
+   on the site, and `hrefs: true` gives the rest.
+3. **How long is the overview's opening text?** (a) A fixed 1,500 characters. (b) A config key,
+   `[mcp] overview_chars`. (c) 1,500 by default, smaller with `max_chars`. Recommendation: (c),
+   because the agent knows when it needs less, and a config key the user has to tune is friction
+   for a number few would change.
+4. **Do `vimma_open`, `vimma_activate` and `vimma_fill` return the overview with a flag?** (a) No:
+   the agent calls `vimma_read_page`. (b) A `read: true` argument, like `elements: true`, that
+   adds the overview to the result, saving a round trip after each page change. (c) `elements:
+true` adds the outline (headings only) to the element list. Recommendation: (b), because an
+   overview after every page change is the common pattern, and the flag keeps results small for
+   agents that do not set it.
+5. **Does the overview list fields of the whole page or of the screen?** (a) The whole page,
+   with captions and no labels, since labels belong to the elements on screen. (b) The screen
+   only, with labels, as `vimma_elements` does. (c) Counts only. Recommendation: (a), because a
+   form below the fold is what the agent most often misses, and it then scrolls or calls
+   `vimma_elements` with a `query` to get labels.
+6. **How deep is the outline?** (a) `<h1>` to `<h3>`, and `<h4>` when there are fewer than five
+   sections, at most 50 entries. (b) Every heading level, at most 50 entries. (c) `<h1>` and `<h2>`
+   only. Recommendation: (a): on the Rust standard library page (111 headings to `<h3>`, about 57
+   characters each) the cap of 50 holds the outline to about 700 tokens, and articles keep their
+   subsections.
