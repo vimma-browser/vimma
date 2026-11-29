@@ -157,7 +157,133 @@ function localPeer(channel) {
   return isLocalHost(address.includes(":") ? `[${address}]` : address);
 }
 
+/**
+ * Whether a proxy carries requests to `url` made in the container `userContextId`: the proxy
+ * then resolves the name and is the peer, so a lookup here would say nothing of where the
+ * request goes. The channel is made as `send` makes its own, with the request principal and the
+ * container, so that a proxy chosen per container (an extension's) is judged as for the request.
+ * @param {string} url @param {number} userContextId
+ * @param {(c: nsICancelable) => void} keep  given the proxy service's request, to cancel it
+ * @returns {Promise<boolean>}
+ */
+function proxied(url, userContextId, keep) {
+  const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(
+    Ci.nsIProtocolProxyService,
+  );
+  const channel = lazy.NetUtil.newChannel({
+    uri: url,
+    loadingPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    triggeringPrincipal: requestPrincipal(userContextId),
+    securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+    contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+  });
+  channel.loadInfo.originAttributes = userContextId ? { userContextId } : {};
+  return new Promise((resolve) => {
+    try {
+      const asked = pps.asyncResolve(channel, 0, {
+        QueryInterface: ChromeUtils.generateQI(["nsIProtocolProxyCallback"]),
+        onProxyAvailable(_request, _channel, info) {
+          resolve(!!info && info.type !== "direct");
+        },
+      });
+      keep(asked);
+    } catch {
+      // No answer from the proxy service: treated as direct, so the name is checked.
+      resolve(false);
+    }
+  });
+}
+
 export const ApiNet = {
+  /**
+   * Resolves the host of `url` as the request's connection would, in the container
+   * `userContextId`, and returns `{ kind: "local" }` when any of its addresses is local by
+   * Vimma's ranges (apis-file.mjs, isLocalHost), `{ kind: "error" }` when it does not resolve,
+   * the `unchecked` result while Firefox's check is off, or null to go ahead. A write calls it
+   * just before send (docs/specs/agent-apis.md decision 25): Firefox's check at connect time
+   * counts a few ranges as public that Vimma counts as local (documentation, benchmarking,
+   * IPv4-mapped loopback other than `::ffff:127.0.0.1`, NAT64, site-local IPv6;
+   * netwerk/dns/DNS.cpp), and for those only the check once connected stops the request, after
+   * it was written. The lookup usually fills the DNS cache entry that the request's connection
+   * then reads; it may not when the connection resolves with other flags (a TRR mode, a retry
+   * without IPv6) or another cache key, or follows an HTTPS record to another name, and then only
+   * Firefox's check covers the connection. Through a proxy nothing is looked up, since the proxy
+   * resolves the name itself.
+   * @param {string} url
+   * @param {number} [userContextId]
+   * @param {number} [timeoutMs]
+   * @returns {Promise<NetResult | null>}
+   */
+  async resolve(url, userContextId = 0, timeoutMs = 30_000) {
+    const pref = uncheckedBy();
+    if (pref) return { kind: "unchecked", pref };
+    const host = Services.io.newURI(url).asciiHost;
+    /** @type {nsICancelable | null} */
+    let lookup = null;
+    /** @type {ReturnType<typeof lazy.setTimeout> | null} */
+    let timer = null;
+    let timedOut = false;
+    /** @type {nsICancelable | null} */
+    let proxyLookup = null;
+    // One time limit for the proxy's answer (a PAC script may hang) and the lookup together.
+    /** @type {Promise<NetResult>} */
+    const late = new Promise((resolve) => {
+      timer = lazy.setTimeout(() => {
+        timedOut = true;
+        proxyLookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
+        lookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
+        resolve({ kind: "timeout", ms: timeoutMs });
+      }, timeoutMs);
+    });
+    /** @returns {Promise<NetResult | null>} */
+    const check = async () => {
+      if (await proxied(url, userContextId, (c) => (proxyLookup = c))) return null;
+      // Past the time limit no lookup starts: the write has already been refused.
+      if (timedOut) return null;
+      return new Promise((resolve) => {
+        try {
+          lookup = Services.dns.asyncResolve(
+            host,
+            Ci.nsIDNSService.RESOLVE_TYPE_DEFAULT,
+            Ci.nsIDNSService.RESOLVE_DEFAULT_FLAGS,
+            null,
+            {
+              QueryInterface: ChromeUtils.generateQI(["nsIDNSListener"]),
+              onLookupComplete(_request, record, status) {
+                if (!Components.isSuccessCode(status) || !record) {
+                  resolve({ kind: "error" });
+                  return;
+                }
+                const addresses = /** @type {nsIDNSAddrRecord} */ (
+                  record.QueryInterface(Ci.nsIDNSAddrRecord)
+                );
+                let any = false;
+                while (addresses.hasMore()) {
+                  const address = addresses.getNextAddrAsString();
+                  any = true;
+                  if (isLocalHost(address.includes(":") ? `[${address}]` : address)) {
+                    resolve({ kind: "local" });
+                    return;
+                  }
+                }
+                resolve(any ? null : { kind: "error" });
+              },
+            },
+            Services.tm.mainThread,
+            userContextId ? { userContextId } : {},
+          );
+        } catch {
+          resolve({ kind: "error" });
+        }
+      });
+    };
+    try {
+      return await Promise.race([check(), late]);
+    } finally {
+      if (timer !== null) lazy.clearTimeout(timer);
+    }
+  },
+
   /**
    * Sends one request and reads its reply, as the comment at the top says.
    * @param {NetRequest} request

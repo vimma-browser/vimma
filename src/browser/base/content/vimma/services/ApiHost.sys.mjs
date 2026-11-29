@@ -542,6 +542,12 @@ export const ApiHost = {
     // What is asked is what is sent (decision 16): the entry the question was built from, and
     // only while it is still the one in force, checked again after every wait below.
     const still = () => sameService(serviceNamed(asked.name), asked);
+    // What is sent is what was asked because agent-commands passes the very object it made the
+    // question from; buildRequest freezes it, and this shallow check only keeps a later caller
+    // in Vimma from handing in a request it changed.
+    if (!Object.isFrozen(request)) {
+      return { net: "off", error: `${asked.name}: the request is not as asked; nothing was sent` };
+    }
     if (asked.name !== request.service || !still())
       return { net: "changed", error: changed(asked) };
     const service = asked;
@@ -565,6 +571,18 @@ export const ApiHost = {
         ? token
         : `Bearer ${token}`;
     }
+    if (!request.read) {
+      // A write is refused before its channel opens when the name resolves to a local address
+      // (ApiNet.resolve), since the check once connected would stop it only after the request
+      // was written. The lookup may wait: the entry is checked again after it.
+      const refused = await ApiNet.resolve(
+        request.url,
+        userContextId,
+        ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
+      );
+      if (!still()) return { net: "changed", error: changed(service) };
+      if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
+    }
     const net = await ApiNet.send({
       url: request.url,
       method: request.method,
@@ -575,16 +593,23 @@ export const ApiHost = {
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
     });
+    return ApiHost.shaped(request, net, {
+      fields,
+      maxChars,
+      serviceMax,
+      token: token ?? undefined,
+    });
+  },
+
+  /**
+   * What `call` returns for what the network answered: the result, or the tool error.
+   * @param {Readonly<ApiRequest>} request @param {NetResult} net
+   * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
+   * @returns {{ net: string, result: CallResult } | { net: string, error: string }}
+   */
+  shaped(request, net, shape) {
     try {
-      return {
-        net: net.kind,
-        result: callResult(request, net, {
-          fields,
-          maxChars,
-          serviceMax,
-          token: token ?? undefined,
-        }),
-      };
+      return { net: net.kind, result: callResult(request, net, shape) };
     } catch (e) {
       if (e instanceof ApiAgentError) return { net: net.kind, error: e.message };
       throw e;

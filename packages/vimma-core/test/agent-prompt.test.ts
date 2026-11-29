@@ -1210,6 +1210,24 @@ describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
     expect(logRow({ ...e, outcome: "stopped", why: "local address" })).toMatch(
       / · stopped \(local address\)$/,
     );
+    // An entry that changed after the yes is not a tab that changed (behaviour 18).
+    expect(logRow({ ...e, outcome: "changed" })).toMatch(
+      / · denied \(apis\.toml or the token changed\)$/,
+    );
+  });
+  test("a write's value keeps its runs of spaces, as it is sent", () => {
+    const w = {
+      tool: "vimma_api_call",
+      label: { client: "a" },
+      what: {
+        service: "s",
+        method: "POST",
+        url: "https://x.example/p",
+        host: "x.example",
+        write: { fields: [{ name: "q", value: '"a  b"' }], more: 0 },
+      },
+    };
+    expect(text(questionLine(w, { grantMinutes: 0 }))).toContain('q "a  b"');
   });
 });
 
@@ -1743,5 +1761,74 @@ describe("every chosen text is its own bidi run (mutation-tested)", () => {
       'listed the buttons and fields of "T"',
     );
     expect(parseControlCommand("at 15").kind).toBe("refuse");
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 17 and decision 15: a write asks as a checkpoint does, under
+// any grant with y and n only, showing the method, the whole address and the body's fields.
+describe("a write through an API (agent-apis behaviour 17)", () => {
+  const write = {
+    tool: "vimma_api_call",
+    label: { client: "claude-code" },
+    what: {
+      service: "github",
+      method: "POST",
+      url: "https://api.github.com/repos/o/r/issues",
+      host: "api.github.com",
+      write: {
+        fields: [
+          { name: "title", value: '"Crash on start"' },
+          { name: "body", value: '"Steps: 1. …" (212 characters)' },
+          { name: "labels", value: '["bug"]' },
+        ],
+        more: 1,
+      },
+      detail: "github POST https://api.github.com/repos/o/r/issues  title …",
+    },
+  };
+
+  test("its question is a checkpoint with the method, the whole address and the fields", () => {
+    expect(isCheckpoint(write)).toBe(true);
+    expect(noGrant(write)).toBe(true);
+    const line = questionLine(write, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues" +
+        '  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"], + 1 more',
+    );
+    expect(line.hint).toBe("y send it · n stop");
+    // y and n only: a, a count and x make no grant and no mute.
+    expect(promptKey({ count: "" }, "a", { noGrant: noGrant(write) })).toEqual({ kind: "ignore" });
+    expect(promptKey({ count: "" }, "5", { noGrant: noGrant(write) })).toEqual({ kind: "ignore" });
+    expect(promptKey({ count: "" }, "x", { noGrant: noGrant(write) })).toEqual({
+      kind: "answer",
+      answer: { kind: "deny" },
+    });
+  });
+
+  test("with the token, without a body, and the notices", () => {
+    const tokenDelete = {
+      ...write,
+      what: { ...write.what, method: "DELETE", token: true, write: { fields: [], more: 0 } },
+    };
+    expect(text(questionLine(tokenDelete, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request with your token: github → DELETE " +
+        "https://api.github.com/repos/o/r/issues  no body",
+    );
+    expect(checkpointNotice(write)).toBe("allowed sending the request to POST api.github.com");
+    expect(deniedNotice(write, "user")).toBe("stopped claude-code's request to api.github.com");
+    expect(checkpointText(write)).toBe("▲ asked to send a request to api.github.com");
+    expect(agentAlertText(write)).toBe("claude-code asks to send a request to a service's API");
+  });
+
+  test("a long field list is shown whole: the line wraps rather than hide a field", () => {
+    const fields = Array.from({ length: 12 }, (_, i) => ({
+      name: `field${i}`,
+      value: `"${"v".repeat(30)}"`,
+    }));
+    const long = { ...write, what: { ...write.what, write: { fields, more: 0 } } };
+    const t = text(questionLine(long, { grantMinutes: 0 }));
+    expect(t).toContain('field0 "');
+    expect(t).toContain(`field11 "${"v".repeat(30)}"`);
+    expect(t).not.toContain("more");
   });
 });

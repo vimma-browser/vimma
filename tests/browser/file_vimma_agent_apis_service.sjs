@@ -17,6 +17,8 @@
 //   a JSON body, a Link to the next page and as text (browser_vimma_agent_apis_token.js);
 // - `away`: 302 to `?case=elsewhere` of this file on example.org, which counts its requests
 //   (`elsewhere`), so a followed redirect would show.
+// A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
+// method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
 // `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with
 // the Authorization and X-Api-Key headers the description's requests and `elsewhere` got.
 
@@ -49,6 +51,7 @@ const DESCRIPTION = {
           },
         },
       },
+      delete: { operationId: "deletePets", summary: "Delete every pet", tags: ["pet"] },
     },
   },
 };
@@ -127,6 +130,19 @@ function handleRequest(request, response) {
     return;
   }
   setState("count", String(Number(getState("count") || 0) + 1));
+  if (request.method !== "GET") {
+    const stream = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
+    stream.setInputStream(request.bodyInputStream);
+    json(response, {
+      method: request.method,
+      body: stream.readBytes(stream.available()),
+      contentType: header(request, "Content-Type"),
+      origin: header(request, "Origin"),
+      cookie: header(request, "Cookie"),
+      authorization: header(request, "Authorization"),
+    });
+    return;
+  }
   const kind = params.get("case") ?? "";
   if (kind === "headers") {
     json(response, {

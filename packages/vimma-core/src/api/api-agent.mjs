@@ -16,6 +16,7 @@
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
+import { truncate } from "../ui/statusbar.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
@@ -118,6 +119,26 @@ export function callWhat(request, { token = false } = {}) {
     host: new URL(request.url).host,
     ...(token ? { token: true } : {}),
   };
+  if (!request.read) {
+    // Behaviours 17 and 19: a write's question and its log row show each top-level field of the
+    // body that its yes sends, so that the user answers for the values, not only the address.
+    const write = writeFields(request);
+    // Every field is shown, so that none goes out unseen behind a count (Delivery 6's review).
+    if (write.more) {
+      throw new ApiAgentError(
+        `a write's question shows every top-level field of its body, and this body has ` +
+          `${write.fields.length + write.more} top-level fields, more than ${WRITE_FIELDS}: ` +
+          "send fewer, or use the service's pages",
+      );
+    }
+    const shown = write.fields.map((f) => `${f.name} ${f.value}`);
+    if (write.more) shown.push(`+ ${write.more} more`);
+    return {
+      ...head,
+      write,
+      detail: `${request.service} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
+    };
+  }
   if (request.body === null)
     return { ...head, detail: `${request.service} ${request.method} ${request.url}` };
   // A read that read_ops names may carry a body the agent wrote (a search's text): the question
@@ -128,6 +149,108 @@ export function callWhat(request, { token = false } = {}) {
     body,
     detail: `${request.service} ${request.method} ${request.url}  body ${body}`,
   };
+}
+
+/** A write's body field value is cut at this many columns in its question (behaviour 17). */
+export const WRITE_VALUE_COLUMNS = 40;
+/** A field's name is cut at this many columns. */
+const WRITE_NAME_COLUMNS = 40;
+/** The most top-level fields a write's body may have: its question shows every one. */
+export const WRITE_FIELDS = 32;
+/** A name shown as it is; any other is shown as an escaped JSON string. */
+const PLAIN_NAME = /^[A-Za-z0-9_.[\]-]+$/;
+
+/**
+ * `s` as a JSON string with every character outside printable ASCII escaped, so that no
+ * invisible, look-alike, bidi or line-breaking character reaches the question, and a quote in a
+ * value cannot pass for the end of it and the start of another field (Delivery 6's review).
+ * @param {string} s
+ */
+const escaped = (s) => ascii(JSON.stringify(s));
+
+/** JSON text with every character outside printable ASCII as a \\u escape. @param {string} json */
+const ascii = (json) =>
+  json.replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+/**
+ * One body value as a write's question shows it: a string as an escaped JSON string whose
+ * content is cut at WRITE_VALUE_COLUMNS, with its length after it when cut; anything else as its
+ * escaped JSON, cut alike.
+ * @param {unknown} value
+ */
+function shownValue(value) {
+  if (typeof value === "string") {
+    const inner = escaped(value).slice(1, -1);
+    const cut = truncate(inner, WRITE_VALUE_COLUMNS, "end");
+    return cut === inner ? `"${cut}"` : `"${cut}" (${fmt(value.length)} characters)`;
+  }
+  const json = JSON.stringify(value) ?? String(value);
+  const safe = ascii(json);
+  const cut = truncate(safe, WRITE_VALUE_COLUMNS, "end");
+  return cut === safe ? cut : `${cut} (${fmt(json.length)} characters)`;
+}
+
+/**
+ * A field's name as a write's question shows it: as it is when it is plain, else as an escaped
+ * JSON string, so that `amount ` or `to` with a zero-width space never reads as `amount` or `to`.
+ * @param {string} name
+ */
+function shownName(name) {
+  const shown = PLAIN_NAME.test(name) ? name : escaped(name);
+  return truncate(shown, WRITE_NAME_COLUMNS, "end");
+}
+
+/**
+ * A write's body as its question shows it (behaviour 17): each top-level field's name as
+ * shownName makes it, and its value as shownValue makes it, at most WRITE_FIELDS with the rest
+ * counted (callWhat refuses a body with more). A JSON body that is not an object is one field
+ * named `body`.
+ * @param {Readonly<ApiRequest>} request
+ * @returns {{ fields: { name: string, value: string }[], more: number }}
+ */
+export function writeFields(request) {
+  if (request.body === null) return { fields: [], more: 0 };
+  /** @type {[string, unknown][]} */
+  let entries;
+  if (request.contentType === "application/x-www-form-urlencoded") {
+    entries = request.body
+      .split("&")
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf("=");
+        const decode = (/** @type {string} */ s) => {
+          try {
+            return decodeURIComponent(s.replace(/\+/g, " "));
+          } catch {
+            return s;
+          }
+        };
+        return at === -1
+          ? [decode(pair), ""]
+          : [decode(pair.slice(0, at)), decode(pair.slice(at + 1))];
+      });
+  } else {
+    /** @type {unknown} */
+    let v;
+    try {
+      v = JSON.parse(request.body);
+    } catch {
+      v = request.body;
+    }
+    entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
+  }
+  const fields = entries.slice(0, WRITE_FIELDS).map(([name, value]) => ({
+    name: shownName(name),
+    value: shownValue(value),
+  }));
+  // Two names that are the same once cut are shown whole, so that neither passes for the other.
+  for (const [i, f] of fields.entries()) {
+    if (fields.some((g, j) => j !== i && g.name === f.name)) {
+      const name = /** @type {[string, unknown]} */ (entries[i])[0];
+      f.name = PLAIN_NAME.test(name) ? name : escaped(name);
+    }
+  }
+  return { fields, more: entries.length - fields.length };
 }
 
 /** `n` with thousands separated by commas. @param {number} n */

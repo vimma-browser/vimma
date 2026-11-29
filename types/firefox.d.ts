@@ -6,6 +6,7 @@
 interface FirefoxServices {
   prefs: nsIPrefBranch;
   console: nsIConsoleService;
+  dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
   io: {
     createExposableURI(uri: { spec: string }): { spec: string; displaySpec: string };
@@ -882,6 +883,47 @@ interface nsIStreamListener extends nsISupports {
   onStartRequest(request: nsIRequest): void;
   onDataAvailable(request: nsIRequest, stream: nsIInputStream, offset: number, count: number): void;
   onStopRequest(request: nsIRequest, status: number): void;
+}
+// engine/netwerk/base/nsICancelable.idl
+interface nsICancelable extends nsISupports {
+  cancel(reason: number): void;
+}
+// engine/netwerk/base/nsIProtocolProxyService.idl and nsIProtocolProxyCallback.idl: the proxy a
+// channel's request would go through (`info` null or of type "direct" for none).
+interface nsIProtocolProxyCallback extends nsISupports {
+  onProxyAvailable(
+    request: nsICancelable,
+    channel: nsIChannel,
+    info: { readonly type: string } | null,
+    status: number,
+  ): void;
+}
+interface nsIProtocolProxyService extends nsISupports {
+  asyncResolve(
+    channel: nsIChannel,
+    flags: number,
+    callback: nsIProtocolProxyCallback,
+  ): nsICancelable;
+}
+// engine/netwerk/dns/nsIDNSService.idl, nsIDNSListener.idl and nsIDNSRecord.idl
+interface nsIDNSAddrRecord extends nsISupports {
+  hasMore(): boolean;
+  getNextAddrAsString(): string;
+}
+interface nsIDNSListener extends nsISupports {
+  onLookupComplete(request: nsICancelable, record: nsISupports | null, status: number): void;
+}
+interface nsIDNSService extends nsISupports {
+  asyncResolve(
+    host: string,
+    type: number,
+    flags: number,
+    info: null,
+    listener: nsIDNSListener,
+    target: unknown,
+    originAttributes?: object,
+  ): nsICancelable;
+  clearCache(trrToo: boolean): void;
 }
 // engine/netwerk/base/nsIProxiedChannel.idl: the proxy a request went through, or null.
 interface nsIProxiedChannel extends nsISupports {
@@ -2348,6 +2390,7 @@ interface XPCOMClasses {
   "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
+  "@mozilla.org/network/protocol-proxy-service;1": nsIJSCID;
   "@mozilla.org/network/server-socket;1": nsIJSCID;
   "@mozilla.org/network/socket-transport-service;1": nsIJSCID;
   "@mozilla.org/process/util;1": nsIJSCID;
@@ -2482,6 +2525,14 @@ interface XPCOMInterfaces {
   nsISelectionDisplay: nsIJSIID<nsISupports>;
   nsISelectionListener: nsIJSIID<nsISelectionListener>;
   nsIServerSocket: nsIJSIID<nsIServerSocket>;
+  nsIProtocolProxyService: nsIJSIID<nsIProtocolProxyService>;
+  nsIProtocolProxyCallback: nsIJSIID<nsIProtocolProxyCallback>;
+  nsIDNSService: nsIJSIID<nsIDNSService> & {
+    readonly RESOLVE_TYPE_DEFAULT: number;
+    readonly RESOLVE_DEFAULT_FLAGS: number;
+  };
+  nsIDNSListener: nsIJSIID<nsIDNSListener>;
+  nsIDNSAddrRecord: nsIJSIID<nsIDNSAddrRecord>;
   nsIServiceManager: nsIJSIID<nsIServiceManager>;
   nsIStreamListener: nsIJSIID<nsIStreamListener>;
   nsIStringInputStream: nsIJSIID<nsIStringInputStream>;

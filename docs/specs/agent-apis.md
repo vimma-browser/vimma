@@ -1,11 +1,11 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 to 5 built: the converter, `apis.toml`'s parser, the request
+Status: accepted (Deliveries 1 to 6 built: the converter, `apis.toml`'s parser, the request
 builder, the host that reads `apis.toml`, lists it with `:api` and caches each description's
 index, the agent commands `agent-api-find` and `agent-api-call` for reads, with the
-local-address check at connect time, and tokens: `:api token`'s masked field, `ApiKeys`, the
-service grant and the reply scrub, behind `vimma.feature.agent_apis`; no MCP tool and no write
-yet) · Area:
+local-address check at connect time, tokens: `:api token`'s masked field, `ApiKeys`, the
+service grant and the reply scrub, and writes, each asked every time, behind
+`vimma.feature.agent_apis`; no MCP tool and no proposal yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -199,7 +199,7 @@ last pull request (Delivery).
     at 40 columns, and `:mcp` shows the waiting request whole.
 
     ```text
-    ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), + 1 more
+    ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]
     ```
 
 18. The request sent after a yes is the one the question showed, byte for byte. If the
@@ -925,11 +925,29 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    session, so that a reconnect, which starts fresh rates, asks again; and before the question
    Vimma checks only that a token is stored, without decrypting it, so that no agent can make
    Vimma ask for the primary password or a keyring.
-6. **Writes.** The always-ask question, the re-check after the yes, `write`.
+6. **Writes.** The always-ask question, the re-check after the yes, `write`. Built with these
+   choices, each within behaviours 17 to 19: the gate asks a write as a checkpoint
+   (mcp-checkpoints C1), with `▲` and the hint `y send it · n stop`, because decision 15 treats
+   it as a form submission and the checkpoint already makes `a` a yes for that step only and
+   `x` a plain no; the question says when the user's token goes with the request, as a token
+   read's does (behaviour 16), because the yes then acts as the user; a name is shown as it is
+   only when it is plain, otherwise as an escaped JSON string, and a string value as an escaped
+   JSON string cut at 40 columns with its length after it, because a name with a trailing space
+   or an invisible character, or a value holding a quote, could otherwise pass for another
+   field; every field is shown, the line wrapping, and a body of more than 32 top-level fields
+   is refused before asking, because a field behind a count would be sent unseen; a write
+   without a body says `no body`; a write resolves the name of `base` just before it is sent
+   and is refused when any address is local, because Firefox's check at connect time counts a few ranges as public
+   that behaviour 4 counts as local, and for those only the check once connected stops a
+   request, after it was written; through a proxy no name is looked up, because the proxy
+   resolves it. `:mcp` showing the waiting request whole moves to Delivery 8, because Vimma's
+   lists show one line a row and a body needs a view of its own; until then the question and
+   the `:mcp log` row show the fields as cut.
 7. **Proposals.** `agent-api-propose`, the write to `apis.toml`, the proposed marker and its
    question.
 8. **Tools and docs.** The MCP tools and instructions in `vimma-ctl`, the regenerated built-in
-   tool list, the `sites` hint, the guide, removal of the feature pref. This one stops at
+   tool list, the `sites` hint, the guide, a view of a waiting write's whole request in `:mcp`
+   (behaviour 17), removal of the feature pref. This one stops at
    ready, because it turns on a new capability.
 
 ## Open questions

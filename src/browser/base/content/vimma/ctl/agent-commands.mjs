@@ -503,14 +503,15 @@ const COMMANDS = {
   },
 
   /**
-   * One read of a service (docs/specs/agent-apis.md behaviours 7, 8, 11 to 16, 19 and 20;
-   * Deliveries 4 and 5): the request is built and checked against the operation before anything
+   * One call of a service (docs/specs/agent-apis.md behaviours 7, 8, 11 to 20; Deliveries 4 to
+   * 6): the request is built and checked against the operation before anything
    * is asked, asked with the service, the method and the whole address, and after the yes sent
    * exactly as asked, only if the service's entry is still the one it was built from. A service
    * with `auth = "token"` and no token for the origin of its base is refused before anything is
    * asked; with one, its read asks even under a grant until `a` on that question covers the
    * service for the rest of the grant (behaviour 16), and ApiHost attaches the token, which this
-   * module never sees. Writes are refused before anything is asked until Delivery 6.
+   * module never sees. A write asks every time, under any grant, with y and n only (behaviour
+   * 17), and is sent only to a name that does not resolve to a local address (decision 25).
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-call"]} args
    * @param {number | undefined} rid
    */
@@ -550,16 +551,23 @@ const COMMANDS = {
       if (e instanceof ApiRequestError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    if (!request.read) {
-      // Delivery 6 brings writes, each asked every time; until then none is sent.
-      throw new AgentError(
-        "failed",
-        `${request.operation} changes something, and Vimma does not send API writes yet: use ` +
-          "the service's pages",
-      );
+    // The question is made from the request that will be sent, and the gate keeps its own
+    // frozen copy of it (M62): what is asked is what is sent (decision 16).
+    let what;
+    try {
+      what = callWhat(request, { token: withToken });
+    } catch (e) {
+      // A write whose question could not show every field of its body (behaviour 17).
+      if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
+      throw e;
     }
-    const what = callWhat(request, { token: withToken });
-    if (withToken) {
+    if (!request.read) {
+      // agent-apis behaviour 17, decision 15: a write asks every time, under any grant (the
+      // built-in agent's conversation grant included, and a token service's cover), with y and
+      // n only; the gate treats it as a checkpoint, so its yes makes no grant. A service with
+      // `write = false` refused it in buildRequest, before anything was asked.
+      await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+    } else if (withToken) {
       // agent-apis behaviour 16: asked under a grant too, until `a` here covers the service for
       // this connection; the key is the service's name and its base's origin, so a cover is
       // never another service's, nor this one's after its base moved to another origin.
