@@ -1120,6 +1120,11 @@ interface WebExtensionApi {
   readonly runtime: {
     getBrowserInfo(): Promise<{ name: string; vendor: string; version: string; buildID: string }>;
   };
+  // engine/browser/components/extensions/schemas/tabs.json's events; listeners' arguments unread.
+  readonly tabs: {
+    readonly onActivated: { addListener(listener: () => void): void };
+    readonly onRemoved: { addListener(listener: () => void): void };
+  };
   readonly test: { sendMessage(msg: string, ...args: unknown[]): void };
 }
 
