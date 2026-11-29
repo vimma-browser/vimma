@@ -98,7 +98,10 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   local address (M69 lists what this does not cover: a proxy, a locked captive portal, and the
   local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
   `vimma_api_call` downloads a description not yet cached before its question, since the
-  request it asks about is built from the index. It tells the description's host only that this browser asked for it. At most
+  request it asks about is built from the index. An agent's proposal of a service downloads
+  its description once, only after the user's yes (12-agents-mcp.md M73), from the `spec` the
+  question showed, to check that it names `base`'s origin; a refused proposal keeps nothing of
+  it. It tells the description's host only that this browser asked for it. At most
   32 MiB of the unpacked body is read, counted as each piece arrives, so a compression bomb is
   stopped there rather than buffered. The download and a file's
   read happen in the parent; the worker that converts the description is handed its bytes and

@@ -15,6 +15,7 @@
 // day; in memory an index is dropped ten minutes after its last use.
 
 import { APIS_FILE, parseApisFile } from "../core/apis-file.mjs";
+import { appendProposal, namesBase } from "../core/api-propose.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
@@ -38,6 +39,7 @@ import {
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
+/** @import { Proposal } from "../core/api-propose.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
 
 const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
@@ -77,6 +79,16 @@ const problems = new Map();
 const running = new Map();
 /** @type {number | null} */
 let sweepTimer = null;
+/**
+ * apis.toml's one writer, which ConfigHost hands in (ADR-026: services/ reaches config/ through
+ * an interface object): `append` runs `compute` on the file's text in ConfigHost's one edit queue
+ * and writes its result atomically, never over a file changed meanwhile; `reload` reads the
+ * files again.
+ * @typedef {{ append: (compute: (text: string | null) => { text: string } | { error: string })
+ *   => Promise<{ text: string } | { error: string }>, reload: () => Promise<void> }} ApisWriter
+ * @type {ApisWriter | null}
+ */
+let writer = null;
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 
@@ -431,6 +443,26 @@ function underBase(url, service) {
 /** @param {string} name */
 const noService = (name) => `no service ${name} in ${APIS_FILE}`;
 
+/**
+ * The index of a proposal's description, downloaded after the user's yes as a service's is
+ * (decision 9, M69: api-net.mjs, no redirect, the byte cap, the local-address checks), with the
+ * cache entry a service with that `spec` would have, which is saved only once the entry is
+ * written, so that a refused proposal leaves nothing in the profile.
+ * @param {string} spec  an address checkProposal accepted
+ * @returns {Promise<{ entry: CacheEntry } | { error: string }>}
+ */
+async function proposalIndex(spec) {
+  const location = specLocation({ spec, specIsUrl: true }, { folder: "/", home: home() });
+  if (location.kind !== "url") {
+    return { error: location.kind === "error" ? location.message : "spec is not an address" };
+  }
+  const key = cacheKeySource(location);
+  const r = await runJob({ location, etag: null });
+  if ("notModified" in r) return { error: "the description could not be downloaded" };
+  if ("error" in r) return r;
+  return { entry: { key, etag: r.etag, checked: Date.now(), index: r.index } };
+}
+
 export const ApiHost = {
   /** Whether the feature is on (decision 18): off, apis.toml is not read and `:api` is hidden. */
   get enabled() {
@@ -510,6 +542,69 @@ export const ApiHost = {
       );
     }
   },
+
+  /**
+   * ConfigHost hands in apis.toml's writer once, when it loads; a second writer is refused, so
+   * no other module can put its own in the proposal's path.
+   * @param {ApisWriter} files
+   */
+  connectFile(files) {
+    if (writer) throw new Error("apis.toml already has its writer");
+    writer = files;
+  },
+
+  /**
+   * Adds the service an agent proposed, after the user's yes (behaviour 24): the description is
+   * downloaded and indexed, then the five lines are appended to apis.toml only when the
+   * description names `base`'s origin and has an operation, the file reads with no error, the name
+   * is still free and the entry reads back as proposed (appendProposal), all checked again on the
+   * file's text inside ConfigHost's edit queue, which writes nothing over a file changed
+   * meanwhile. The files are then read again, so the service is in force for every connection.
+   * @param {Proposal} p  as checkProposal accepted it
+   * @returns {Promise<{ operations: number } | { error: string }>}
+   */
+  async addProposed(p) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (!writer) return { error: `${APIS_FILE} cannot be written yet; nothing was written` };
+    if (serviceNamed(p.name)) {
+      return { error: `${APIS_FILE} has a service named ${p.name} now; nothing was written` };
+    }
+    const indexed = await proposalIndex(p.spec);
+    if ("error" in indexed) return { error: `${indexed.error}; nothing was written` };
+    const { index } = indexed.entry;
+    if (!namesBase(index, p)) {
+      return {
+        error:
+          `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
+          "the service's own address; nothing was written",
+      };
+    }
+    const operations = index.operations.length;
+    if (!operations) return { error: "the description has no operation; nothing was written" };
+    // The download may have waited: the feature may be off now.
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
+    const written = await writer.append((text) => {
+      hook?.();
+      return appendProposal(text, p);
+    });
+    if ("error" in written) {
+      // The refusal reaches the agent: the file's path, which names the user's home folder,
+      // becomes the file's name.
+      const path = filePath || "\0";
+      return { error: written.error.split(path).join(APIS_FILE) };
+    }
+    // The entry's first use reads the index from here rather than downloading it again.
+    await save(indexed.entry);
+    await writer.reload();
+    return { operations };
+  },
+
+  /**
+   * Tests only: runs inside the proposal's write, between reading apis.toml and renaming over it.
+   * @type {(() => void) | null}
+   */
+  _duringProposalWriteForTests: null,
 
   /**
    * The service in force named `name`, or null.

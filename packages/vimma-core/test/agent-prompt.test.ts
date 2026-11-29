@@ -1832,3 +1832,81 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
     expect(t).not.toContain("more");
   });
 });
+
+// docs/specs/agent-apis.md behaviours 22 to 25, decision 21 (Delivery 7): a proposal asks as a
+// checkpoint, under any grant with y and n only, showing the name, base whole and spec whole;
+// a proposed entry's first call on another connection names it as proposed and shows base whole.
+describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
+  const proposal = {
+    tool: "vimma_api_propose",
+    label: { client: "claude-code" },
+    what: {
+      proposal: true,
+      name: "petstore",
+      spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+      base: "https://petstore3.swagger.io/api/v3",
+      host: "petstore3.swagger.io",
+      detail: "petstore → https://petstore3.swagger.io/api/v3 · description …",
+    },
+  };
+
+  test("its question is a checkpoint with the name, base whole and spec whole", () => {
+    expect(isCheckpoint(proposal)).toBe(true);
+    expect(noGrant(proposal)).toBe(true);
+    const line = questionLine(proposal, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes an API for apis.toml: "petstore" → requests go to ' +
+        "https://petstore3.swagger.io/api/v3 · description " +
+        "https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until " +
+        "you remove it",
+    );
+    expect(line.hint).toBe("y add it · n stop");
+    expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
+    expect(promptKey({ count: "" }, "a", { noGrant: noGrant(proposal) })).toEqual({
+      kind: "ignore",
+    });
+    expect(checkpointNotice(proposal)).toBe('allowed adding "petstore" to apis.toml');
+    expect(deniedNotice(proposal, "user")).toBe('stopped claude-code\'s proposal of "petstore"');
+    expect(checkpointText(proposal)).toBe(
+      '▲ asked to add "petstore" (petstore3.swagger.io) to apis.toml',
+    );
+    expect(agentAlertText(proposal)).toBe("claude-code asks to add a service's API to apis.toml");
+    expect(stepText(proposal)).toBe('proposed "petstore" for apis.toml');
+  });
+
+  test("a long address is shown whole, never cut", () => {
+    const spec = `https://petstore3.swagger.io/${"a/".repeat(100)}openapi.json`;
+    const long = { ...proposal, what: { ...proposal.what, spec } };
+    expect(text(questionLine(long, { grantMinutes: 0 }))).toContain(spec);
+  });
+
+  test("a proposed entry's first call names it as proposed and shows base whole", () => {
+    const call = {
+      tool: "vimma_api_call",
+      label: { client: "claude-code" },
+      what: {
+        service: "petstore",
+        method: "GET",
+        url: "https://petstore3.swagger.io/api/v3/pet/findByStatus",
+        host: "petstore3.swagger.io",
+        proposed: true,
+        base: "https://petstore3.swagger.io/api/v3",
+        detail: "petstore GET https://petstore3.swagger.io/api/v3/pet/findByStatus",
+      },
+    };
+    expect(text(questionLine(call, { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants to read petstore, an entry an agent proposed (requests go to " +
+        "https://petstore3.swagger.io/api/v3): GET petstore3.swagger.io/api/v3/pet/findByStatus",
+    );
+    expect(grantNotice(call, null)).toBe(
+      "claude-code may read petstore, which an agent proposed, until its grant ends " +
+        "(ctrl+b shift+a ends it)",
+    );
+    const token = { ...call, what: { ...call.what, token: true } };
+    expect(text(questionLine(token, { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants to read petstore with your token, an entry an agent proposed " +
+        "(requests go to https://petstore3.swagger.io/api/v3): GET " +
+        "petstore3.swagger.io/api/v3/pet/findByStatus",
+    );
+  });
+});

@@ -152,6 +152,21 @@ describe("what the question and the log show (behaviours 15 and 19)", () => {
       detail: "pets GET https://petstore3.swagger.io/api/v3/pet/findByStatus?status=sold",
     });
   });
+
+  // docs/specs/agent-apis.md behaviour 25: a proposed entry's call names it as proposed and
+  // shows its base whole; the log row says so too.
+  test("a call of a proposed entry says so and shows base whole", () => {
+    expect(callWhat(request, { proposed: pets.base })).toEqual({
+      service: "pets",
+      method: "GET",
+      url: "https://petstore3.swagger.io/api/v3/pet/findByStatus?status=sold",
+      host: "petstore3.swagger.io",
+      proposed: true,
+      base: "https://petstore3.swagger.io/api/v3",
+      detail:
+        "pets (proposed) GET https://petstore3.swagger.io/api/v3/pet/findByStatus?status=sold",
+    });
+  });
 });
 
 describe("a read with a body (read_ops)", () => {

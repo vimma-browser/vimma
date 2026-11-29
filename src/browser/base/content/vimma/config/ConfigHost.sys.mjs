@@ -12,7 +12,8 @@
 // `:config` create a missing config.toml from the commented template, never touching an existing
 // one; `:route add` appends one `[[routes]]` table to the routes file (routes.toml when it
 // exists, else config.toml; routes-file decision 7), checked to parse first; the built-in agent's setup, `:siteunbind --save` / `:sitebind --delete` and the setup's
-// keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig).
+// keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig);
+// a yes to an agent's proposal appends one `[api.<name>]` table to apis.toml (ApiHost.addProposed).
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
 
@@ -1130,6 +1131,25 @@ function readOnly(error, lines) {
   const name = PathUtils.filename(configPath());
   return `cannot write ${name} (read-only?); add by hand: ${shown.join(" / ")}`;
 }
+
+/**
+ * apis.toml's one writer (docs/specs/agent-apis.md behaviour 24; docs/security/08-config-toml.md
+ * F1): a proposal's entry, after the user's yes, appended in the one edit queue through
+ * writeFileNow, so that it never races another edit, never writes over a file changed meanwhile,
+ * creates a missing file with mode 0600 and keeps a symlinked file a link. ApiHost decides what
+ * is written (`compute`, which checks the text again); this module only writes it.
+ */
+ApiHost.connectFile({
+  append: (compute) =>
+    edits.run(() =>
+      writeFileNow(
+        PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE),
+        compute,
+        MAX_APIS_FILE_BYTES,
+      ),
+    ),
+  reload: () => ConfigHost.reload(),
+});
 
 export const ConfigHost = {
   /**

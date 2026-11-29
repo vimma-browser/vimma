@@ -4,8 +4,9 @@ Status: accepted (Deliveries 1 to 6 built: the converter, `apis.toml`'s parser, 
 builder, the host that reads `apis.toml`, lists it with `:api` and caches each description's
 index, the agent commands `agent-api-find` and `agent-api-call` for reads, with the
 local-address check at connect time, tokens: `:api token`'s masked field, `ApiKeys`, the
-service grant and the reply scrub, and writes, each asked every time, behind
-`vimma.feature.agent_apis`; no MCP tool and no proposal yet) · Area:
+service grant and the reply scrub, writes, each asked every time, and proposals:
+`agent-api-propose`, the append to `apis.toml` and the proposed marker's question, behind
+`vimma.feature.agent_apis`; no MCP tool yet) · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -944,7 +945,29 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    lists show one line a row and a body needs a view of its own; until then the question and
    the `:mcp log` row show the fields as cut.
 7. **Proposals.** `agent-api-propose`, the write to `apis.toml`, the proposed marker and its
-   question.
+   question. Built with these choices, each within behaviours 22 to 25: the proposal is asked as
+   a checkpoint (mcp-checkpoints C1), with `▲` and the hint `y add it · n stop`, because a write
+   to the configuration is a step of the same weight as a write through an API and the
+   checkpoint already makes no grant and `x` a plain no; `spec` is held to
+   `base`'s rules (behaviour 4: no query, fragment or `%`, and a path), because it is downloaded
+   from chrome as `base` is requested and both are written to the file; an address not written
+   as `checkBase` writes it (a trailing slash, an upper-case host, a default port) is refused
+   with that form rather than rewritten, so that the question shows what the file will hold;
+   each address is at most 256 characters, because the question shows both whole and longer
+   ones would push the name out of a small window's view; `a` and a count are no answer to the
+   question, unlike a write's, because its entry outlasts the connection; a refusal after the yes
+   names the file and never its path or the parser's message, which could carry the user's text;
+   the
+   three-a-minute and ten-a-connection limits count before any check, as the call rate does
+   (behaviour 20), so a refused proposal counts; the file is checked again on its text inside
+   ConfigHost's edit queue, and written only when it reads back with the new entry as exactly
+   the read-only, proposed service and every other entry as it was, because that read-back is
+   what proves the five lines say only what was asked; ConfigHost hands ApiHost its writer once
+   when it loads, because `services/` may not import `config/` (ADR-026) and a second writer
+   would be a second way into the file; the description's cache entry is kept only once the
+   entry is written, so a refused proposal leaves nothing in the profile; and the proposed
+   entry's first read on another connection shares the token service's cover key, so a
+   proposed token service asks once.
 8. **Tools and docs.** The MCP tools and instructions in `vimma-ctl`, the regenerated built-in
    tool list, the `sites` hint, the guide, a view of a waiting write's whole request in `:mcp`
    (behaviour 17), removal of the feature pref. This one stops at

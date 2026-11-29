@@ -108,17 +108,22 @@ export function findWhat({ service, query, operation }) {
 /**
  * What a call's question, notice and `:mcp log` row show (behaviours 15, 16 and 19): the
  * service, the method and the whole address, as sent, and whether the user's token goes with it.
+ * An entry an agent proposed (behaviour 25) is named as proposed, with its base whole.
  * @param {Readonly<ApiRequest>} request
- * @param {{ token?: boolean }} [options]  token: the service's token is attached
+ * @param {{ token?: boolean, proposed?: string }} [options]  token: the service's token is
+ *   attached; proposed: the base of an entry marked `proposed = true`
  */
-export function callWhat(request, { token = false } = {}) {
+export function callWhat(request, { token = false, proposed } = {}) {
   const head = {
     service: request.service,
     method: request.method,
     url: request.url,
     host: new URL(request.url).host,
     ...(token ? { token: true } : {}),
+    ...(proposed === undefined ? {} : { proposed: true, base: proposed }),
   };
+  // The log row says so too: the marker is what the user checks the entry by.
+  const named = proposed === undefined ? request.service : `${request.service} (proposed)`;
   if (!request.read) {
     // Behaviours 17 and 19: a write's question and its log row show each top-level field of the
     // body that its yes sends, so that the user answers for the values, not only the address.
@@ -136,19 +141,39 @@ export function callWhat(request, { token = false } = {}) {
     return {
       ...head,
       write,
-      detail: `${request.service} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
+      detail: `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
     };
   }
   if (request.body === null)
-    return { ...head, detail: `${request.service} ${request.method} ${request.url}` };
+    return { ...head, detail: `${named} ${request.method} ${request.url}` };
   // A read that read_ops names may carry a body the agent wrote (a search's text): the question
   // and the log say what it holds, since the yes sends it.
   const body = `${bodyFields(request)} (${fmt(request.body.length)} characters)`;
   return {
     ...head,
     body,
-    detail: `${request.service} ${request.method} ${request.url}  body ${body}`,
+    detail: `${named} ${request.method} ${request.url}  body ${body}`,
   };
+}
+
+/**
+ * How the gate asks a call (behaviours 15 to 17 and 25), as ctl/agent-commands.mjs passes it to
+ * AgentGate.request: a write every time, under any grant (`always`, a checkpoint); the first read
+ * of a token service, or of an entry an agent proposed on a connection other than the one whose
+ * proposal wrote it, under a grant too until `a` covers that service at the origin of its base
+ * for the rest of the grant (`covered`, `grants`); any other read as every agent command is.
+ * One key covers both, so a proposed token service asks once.
+ * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed">} service
+ * @param {Pick<ApiRequest, "read">} request
+ * @param {{ proposedHere: boolean }} options  this connection's proposal wrote the entry
+ * @returns {{ always?: true, covered?: string, grants?: true }}
+ */
+export function callAsk(service, request, { proposedHere }) {
+  if (!request.read) return { always: true };
+  if (service.auth === "token" || (service.proposed && !proposedHere)) {
+    return { always: true, covered: `api:${service.name}:${service.origin}`, grants: true };
+  }
+  return {};
 }
 
 /** A write's body field value is cut at this many columns in its question (behaviour 17). */

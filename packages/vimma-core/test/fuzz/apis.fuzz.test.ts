@@ -7,6 +7,7 @@ import fc from "fast-check";
 import { buildIndex } from "../../src/api/openapi-index.mjs";
 import { ApiRequestError, buildRequest } from "../../src/api/api-request.mjs";
 import { checkBase, isLocalHost, parseApisFile } from "../../src/config/apis-file.mjs";
+import { ApiProposeError, appendProposal, checkProposal } from "../../src/api/api-propose.mjs";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, throwsOnly, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 
@@ -183,6 +184,66 @@ describe("api-request", () => {
           expect(req.body ?? "").not.toMatch(/[\r\n]/);
         }),
         { weight: 10 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+});
+
+describe("a proposal (agent-apis behaviour 24)", () => {
+  const address = fc.oneof(
+    joined.map((s) => `https://${s}`),
+    fc.tuple(joined, joined).map(([h, s]) => `https://${h}.example${s}`),
+    fc.tuple(fc.webUrl(), joined).map(([u, s]) => u + s),
+    fc.webPath().map((path) => `https://api.example.com${path}`),
+    joined,
+  );
+  const name = fc.oneof(
+    fc.stringMatching(/^[a-z][a-z0-9-]{0,31}$/),
+    nastyString,
+    fc.constantFrom(...PROTO_NAMES),
+  );
+  const before = fc.oneof(fc.constant(null), configText);
+
+  test(
+    "a proposal's entry holds the name, spec and base as given, or nothing is written",
+    () =>
+      fuzz(
+        "a proposal's entry holds the name, spec and base as given, or nothing is written",
+        fc.property(name, address, address, before, (n, spec, base, text) => {
+          let p;
+          const err = throwsOnly(() => {
+            p = within(500, () => checkProposal({ name: n, spec, base }, { taken: [] }));
+          }, ApiProposeError);
+          if (err || !p) return;
+          const checked = p as ReturnType<typeof checkProposal>;
+          expect([checked.name, checked.spec, checked.base]).toEqual([n, spec, base]);
+          const r = within(2000, () => appendProposal(text, checked));
+          if ("error" in r) return;
+          // The text before is kept and the entry appended; the file reads back with the entry
+          // as given, read-only and proposed, and every other entry as it was.
+          expect(r.text.startsWith(text ?? "")).toBe(true);
+          const read = parseApisFile(r.text);
+          const added = read.services?.filter((s) => s.name === n) ?? [];
+          expect(added).toHaveLength(1);
+          const [s] = added;
+          expect(s).toMatchObject({
+            spec,
+            base,
+            auth: "none",
+            tokenHeader: null,
+            only: [],
+            readOps: [],
+            write: false,
+            sites: [],
+            proposed: true,
+          });
+          const lines = r.text
+            .slice((text ?? "").length)
+            .trim()
+            .split("\n");
+          expect(lines).toHaveLength(5);
+        }),
+        { weight: 5 },
       ),
     FUZZ_TIMEOUT,
   );

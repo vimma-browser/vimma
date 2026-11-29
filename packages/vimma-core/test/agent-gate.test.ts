@@ -40,6 +40,7 @@ import {
   wrapUntrusted,
 } from "../src/agent/agent.mjs";
 import { logCells, logRow } from "../src/agent/agent-prompt.mjs";
+import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
 import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
 
@@ -82,6 +83,7 @@ describe("the tools", () => {
       "agent-hover": "vimma_hover",
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
+      "agent-api-propose": "vimma_api_propose",
     });
   });
 });
@@ -974,6 +976,52 @@ describe("a token service's read (agent-apis behaviour 16)", () => {
     const r = q.answer(waiting(one).id, { kind: "grant", minutes: 5 }, 0);
     expect(r.grant).toBeUndefined();
     expect(q.grants(1)).toEqual([]);
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 25 (Delivery 7): an entry an agent proposed asks at its
+// first call on each connection even under a grant, as a token service's first read does, until
+// `a` there covers it; the connection whose proposal wrote it is not asked again.
+describe("a proposed entry's call (agent-apis behaviour 25)", () => {
+  const CALL = "vimma_api_call";
+  const service = {
+    name: "pets",
+    origin: "https://pets.example",
+    auth: "none" as const,
+    proposed: true,
+  };
+  const read = { read: true };
+
+  test("a proposed entry's first call asks under a grant, except on the connection that proposed it", () => {
+    const elsewhere = callAsk(service, read, { proposedHere: false });
+    expect(elsewhere).toEqual({
+      always: true,
+      covered: "api:pets:https://pets.example",
+      grants: true,
+    });
+    const here = callAsk(service, read, { proposedHere: true });
+    expect(here).toEqual({});
+    const q = new AgentQueue();
+    q.connect(1);
+    q.connect(2);
+    for (const c of [1, 2]) {
+      q.answer(waiting(q.ask(c, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    }
+    // Connection 1 proposed it: its grant covers the call. Connection 2 is asked, once.
+    expect(q.ask(1, CALL, 1000, here).kind).toBe("run");
+    const first = q.ask(2, CALL, 1000, elsewhere);
+    q.answer(waiting(first).id, { kind: "grant", minutes: 10 }, 1000);
+    expect(q.ask(2, CALL, 2000, elsewhere).kind).toBe("run");
+    // With the marker removed by hand, which confirms the entry, it is an entry like any other.
+    expect(callAsk({ ...service, proposed: false }, read, { proposedHere: false })).toEqual({});
+  });
+
+  test("a write asks every time; a token service's read asks once, proposed or not", () => {
+    expect(callAsk(service, { read: false }, { proposedHere: true })).toEqual({ always: true });
+    const token = { ...service, auth: "token" as const, proposed: false };
+    const once = { always: true, covered: "api:pets:https://pets.example", grants: true };
+    expect(callAsk(token, read, { proposedHere: false })).toEqual(once);
+    expect(callAsk({ ...token, proposed: true }, read, { proposedHere: true })).toEqual(once);
   });
 });
 

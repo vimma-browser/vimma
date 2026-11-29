@@ -796,6 +796,7 @@ describe("[mcp]", () => {
       openPerMinute: 15,
       loadPerMinute: 60,
       apiPerMinute: 30,
+      apiPropose: "ask",
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -843,6 +844,7 @@ describe("[mcp]", () => {
         "open_per_minute = 600",
         "load_per_minute = 1",
         "api_per_minute = 5",
+        'api_propose = "off"',
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -859,6 +861,7 @@ describe("[mcp]", () => {
       openPerMinute: 600,
       loadPerMinute: 1,
       apiPerMinute: 5,
+      apiPropose: "off",
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);
