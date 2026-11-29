@@ -255,6 +255,20 @@ describe("page-parts", () => {
       truncated: true,
       length: 110,
     });
+    // A heading's permalink mark (Sphinx's ¶, a #) is no part of its words: the line is found
+    // whether the page hid the mark from the heading's rendered text or not.
+    const marked =
+      "Intro\nBasic use[¶](https://docs.example/p#basic-use)\nImport it.\n# Notes #\nOne.";
+    const marks = [
+      { level: 2, text: "Basic use" },
+      { level: 2, text: "Notes" },
+    ];
+    expect(pageSection(marked, marks, 1)?.text).toBe("Basic use¶\nImport it.\n");
+    expect(pageSection(marked, marks, 2)?.text).toBe("# Notes #\nOne.");
+    expect(pageSection(marked, [{ level: 2, text: "Basic use ¶" }], 1)?.length).toBeGreaterThan(0);
+    expect(pageSection("a\n\nb", [{ level: 2, text: "¶" }], 1)?.length).toBe(0);
+    // A heading's own punctuation inside its words stays: "C++" is not "C".
+    expect(pageSection("C\nx\nC++\ny", [{ level: 2, text: "C++" }], 1)?.text).toBe("C++\ny");
     // A heading that is a link is still found; with links, the section keeps the URL.
     const linked = "Intro\n[Specs](https://a.example/s)\nThe specs.";
     const head = [{ level: 2, text: "Specs" }];

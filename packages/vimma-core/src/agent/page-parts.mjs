@@ -61,6 +61,16 @@ const LANDMARKS = new Set(["main", "nav", "search", "form"]);
 /** White space collapsed, NFC, trimmed: how a heading and a line of the text are compared. */
 const flat = (/** @type {string} */ s) => s.normalize("NFC").replace(/\s+/g, " ").trim();
 
+/**
+ * The permalink marks a heading carries before or after its words (Sphinx's `¶`, `#`, `§`, a
+ * link symbol). Firefox's extractor keeps a mark the page hides until hover, which the heading's
+ * rendered text leaves out, so a heading and its line are compared without them.
+ */
+const MARKS = /^[\s#¶§🔗⚓]+|[\s#¶§🔗⚓]+$/gu;
+
+/** A heading or a line as compared (sectionSpans): flat, without permalink marks. */
+const headingKey = (/** @type {string} */ s) => flat(s).replace(MARKS, "");
+
 /** @param {unknown} s @param {number} max */
 const clean = (s, max) => cutTo(flat(typeof s === "string" ? s : ""), max);
 
@@ -190,15 +200,17 @@ function sectionSpans(text, headings) {
   const lines = [];
   let at = 0;
   for (const line of text.split("\n")) {
-    lines.push({ offset: at, key: flat(linksAsText(line)) });
+    lines.push({ offset: at, key: headingKey(linksAsText(line)) });
     at += line.length + 1;
   }
   /** @type {(number | null)[]} */
   const starts = [];
   let next = 0;
-  for (const heading of headings) {
+  for (const text of headings) {
+    const heading = headingKey(text);
     let found = null;
-    for (let j = next; j < lines.length; j++) {
+    // A heading of marks alone would match every blank line.
+    for (let j = heading ? next : lines.length; j < lines.length; j++) {
       const line = lines[j];
       if (line?.key === heading) {
         found = line.offset;
