@@ -1,6 +1,7 @@
 # Spec: lean-page-reading
 
-Status: accepted (Delivery 1, the in-page link fix, built) · Area: `src/browser/base/content/vimma/`
+Status: accepted (Delivery 1, the in-page link fix, and Delivery 2, `page-parts.mjs` and
+`agent-read`'s optional fields, built) · Area: `src/browser/base/content/vimma/`
 (`ctl/agent-commands.mjs`: `agent-read`; `actors/`: a page outline read from the live document);
 `packages/vimma-core/src/` (new `agent/page-parts.mjs`: sections, find and paging over extracted
 text; `agent/agent-act.mjs`: element lists without `href`; `control/control.mjs`: `agent-read`'s
@@ -259,7 +260,11 @@ reference pages.
    returns today's result, so that a client or a prompt that asks for a format keeps working and
    an agent that wants everything can still have it in one call.
 9. **Protocol 2 gains optional fields.** `agent-read` takes `section`, `find`, `offset` and
-   `links` as optional fields; the protocol version stays 2 because no existing field changes.
+   `links` as optional fields, and `overview: true`, which asks for the overview (decision 10);
+   the protocol version stays 2 because no existing field changes. At most one of `overview`,
+   `section`, `find` and `offset` comes in a request, `links` only with one of the last three,
+   and `format` not with `overview`, because each combination left out has no meaning: the
+   overview writes no URLs and is the read without a format, and the whole text keeps its URLs.
    The validator refuses them on an older browser (`control.mjs:185`); `vimma-ctl` ships with
    the browser, so the two match, and a `vimma-ctl` newer than its browser shows that refusal as
    the tool's error.
