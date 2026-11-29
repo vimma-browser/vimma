@@ -9,6 +9,7 @@
 import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { ACTIVATE_CHANGES } from "../core/control.mjs";
+import { parseOutlineReply } from "../core/page-parts.mjs";
 import { actorFor } from "./actor-for.mjs";
 import {
   markOf,
@@ -585,6 +586,32 @@ export const AgentActors = {
       return parsePayInfo(raw);
     } catch {
       return null;
+    }
+  },
+
+  /**
+   * The top page's headings, landmarks, forms and counts, for an agent's read (docs/specs/
+   * lean-page-reading.md Design 3), checked like any reply from a content process (security.md
+   * M7); null when the page did not answer within `ms`, failed or answered malformed.
+   * @param {MozBrowser} browser @param {number} ms
+   * @returns {Promise<ReturnType<typeof parseOutlineReply>>}
+   */
+  async agentOutline(browser, ms) {
+    /** @type {number | undefined} */
+    let timer;
+    /** @type {Promise<"late">} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, "late");
+    });
+    try {
+      const actor = actorFor(browser.browsingContext);
+      if (!actor) return null;
+      const raw = await Promise.race([actor.sendQuery("Vimma:AgentOutline"), late]);
+      return raw === "late" ? null : parseOutlineReply(raw);
+    } catch {
+      return null; // the page navigated or its process went away
+    } finally {
+      clearTimeout(timer);
     }
   },
 

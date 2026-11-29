@@ -1390,3 +1390,50 @@ describe("parseAgentRequest", () => {
     expect(parseAgentRequest("agent-hello", { client })).toBeNull();
   });
 });
+
+// docs/specs/lean-page-reading.md Design 1 to 6: a read's part holds numbers and flags only.
+describe("agent-read's part", () => {
+  const read = (part: unknown) => ({
+    url: "https://a.example/",
+    title: "A",
+    text: "<untrusted-web-content>\nx\n</untrusted-web-content>",
+    truncated: false,
+    selection: null,
+    language: null,
+    background: true,
+    part,
+  });
+  const check = (part: unknown) => errorsOf(ok(read(part)), { command: "agent-read" });
+
+  test("each kind of part with its numbers is valid", () => {
+    expect(check({ kind: "overview", sections: 4, length: 900, cut: true })).toEqual([]);
+    expect(
+      check({ kind: "section", n: 2, offset: 10, length: 50, next: null, cut: false }),
+    ).toEqual([]);
+    expect(
+      check({
+        kind: "find",
+        passages: [
+          { section: null, offset: 0 },
+          { section: 3, offset: 9 },
+        ],
+        more: false,
+      }),
+    ).toEqual([]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: 5 })).toEqual([]);
+  });
+
+  test("a part of another kind, with a string for a number or an extra field, is refused", () => {
+    expect(check({ kind: "all" })).not.toEqual([]);
+    expect(check("overview")).not.toEqual([]);
+    expect(
+      check({ kind: "overview", sections: 4, length: 900, cut: true, heading: "x" }),
+    ).not.toEqual([]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: "5" })).not.toEqual([]);
+    expect(
+      check({ kind: "find", passages: [{ section: 1, offset: 0, text: "x" }], more: false }),
+    ).not.toEqual([]);
+    const eleven = Array.from({ length: 11 }, () => ({ section: 1, offset: 0 }));
+    expect(check({ kind: "find", passages: eleven, more: true })).not.toEqual([]);
+  });
+});

@@ -1,0 +1,14 @@
+{
+  "description": "The overview writes no URLs, so links does not come with it",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 4,
+    "command": "agent-read",
+    "args": {
+      "tab": "12",
+      "overview": true,
+      "links": true
+    }
+  }
+}

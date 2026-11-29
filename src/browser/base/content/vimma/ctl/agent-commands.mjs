@@ -71,7 +71,9 @@ import {
   parseAgentRequest,
 } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
+import { PAGE_PARTS, readPart } from "../core/page-parts.mjs";
 import { AGENTS_OFF, bookmarkletDecision } from "../core/bookmarks.mjs";
+import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
 import {
@@ -146,6 +148,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** How long the extractor may take on a loaded page: a hostile page must not hold a read. */
 const EXTRACT_TIMEOUT_MS = 30000;
+/** How long a read waits for the page's outline (lean-page-reading Design 3) before going on. */
+const OUTLINE_TIMEOUT_MS = 5000;
 /** Room in the 1 MiB reply line for everything but the text (protocol, decision 4). */
 const REPLY_OVERHEAD = 64 * 1024;
 const DEFAULT_MAX_READ = 200000;
@@ -766,17 +770,22 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-read"]} args
    * @param {number | undefined} rid
    */
-  async "agent-read"(conn, state, { tab: id, format = "markdown", max_chars }, rid) {
+  async "agent-read"(conn, state, args, rid) {
+    const { tab: id, format = "markdown", max_chars, overview, section, find, offset } = args;
+    // A part (docs/specs/lean-page-reading.md Design 2, 10): without one the whole text, as
+    // today, so that a script's read keeps its result.
+    const parted =
+      overview === true || section !== undefined || find !== undefined || offset !== undefined;
     const agent = agentWorkspace();
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-read", what, state, rid);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
-    const limit = Math.min(
-      max_chars ?? Infinity,
-      McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ,
-      MAX_READ_CHARS,
-    );
+    const most = Math.min(McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ, MAX_READ_CHARS);
+    const limit = Math.min(max_chars ?? Infinity, most);
+    // A part is cut from the whole text up to the read cap, as a read without max_chars gets it:
+    // a section or range past max_chars characters is still in it (Design 4, 6).
+    const extracted = parted ? most : limit;
     const wg = await loadedPage(win, tab, what.url, agent.userContextId);
     let extractor;
     try {
@@ -789,7 +798,7 @@ const COMMANDS = {
       extractor.getText({
         removeBoilerplate: true,
         useSimpleText: format === "text",
-        sufficientLength: limit,
+        sufficientLength: extracted,
         sourceUrl: what.url,
       }),
     );
@@ -802,9 +811,37 @@ const COMMANDS = {
     // a link to the page itself it leaves on a null principal's URL, given the page's here.
     let { text, truncated } = cut(
       wf(markdownWithoutUserinfo(markdownInPageLinks(read, what.url))),
-      limit,
+      extracted,
     );
-    const picked = await VimmaActors.selection(tab.linkedBrowser, limit);
+    /** @type {import("../core/page-parts.mjs").ReadPartInfo | undefined} */
+    let part;
+    if (parted) {
+      // The outline, forms and counts from the live page (Design 3); a page that does not
+      // answer gives none, and its overview and finds stand on the text alone.
+      const live = await AgentActors.agentOutline(tab.linkedBrowser, OUTLINE_TIMEOUT_MS);
+      const got = readPart(
+        text,
+        { url: what.url, ...(live ?? { outline: [], forms: [], counts: {} }) },
+        {
+          ...(overview === true ? { overview } : {}),
+          ...(section !== undefined ? { section } : {}),
+          ...(find !== undefined ? { find } : {}),
+          ...(offset !== undefined ? { offset } : {}),
+          links: args.links === true,
+          maxChars: limit,
+        },
+      );
+      if ("error" in got) throw new AgentError("invalid-args", got.error);
+      // Every part within the read cap, as the whole text is (Behaviour 7).
+      const capped = cut(wf(got.text), most);
+      text = capped.text;
+      truncated ||= capped.truncated;
+      part = got.part;
+    }
+    const picked = await VimmaActors.selection(
+      tab.linkedBrowser,
+      overview === true ? Math.min(limit, PAGE_PARTS.opening) : limit,
+    );
     /** @type {string | null} */
     let selection = picked === null ? null : wf(picked);
     let language = null;
@@ -828,6 +865,7 @@ const COMMANDS = {
       selection: selection === null ? null : wrapUntrusted(selection),
       language,
       background,
+      ...(part ? { part } : {}),
     });
     // The whole reply line must fit the protocol's 1 MiB (decision 4): cut the longer of the
     // text and the selection until it does.

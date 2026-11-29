@@ -1466,6 +1466,60 @@ function checkApiProposeResult(result, errors) {
   if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
 }
 
+/** The fields of each kind of read part, and whether each may be null. */
+const READ_PARTS = /** @type {Record<string, Record<string, "count" | "count?" | "flag">>} */ ({
+  overview: { sections: "count", length: "count", cut: "flag" },
+  section: { n: "count", offset: "count", length: "count", next: "count?", cut: "flag" },
+  find: { more: "flag" },
+  range: { from: "count", to: "count", total: "count", next: "count?" },
+});
+
+/**
+ * `agent-read`'s `part` (lean-page-reading Design 1 to 6): what a part of the page's text
+ * holds, as numbers and flags only, so that nothing of the page's stands outside the
+ * untrusted-content delimiters (security.md M7).
+ * @param {unknown} part @param {string[]} errors
+ */
+function checkReadPart(part, errors) {
+  const kind = isObject(part) ? part.kind : undefined;
+  const fields = typeof kind === "string" && Object.hasOwn(READ_PARTS, kind) && READ_PARTS[kind];
+  if (!isObject(part) || !fields) {
+    errors.push(`result.part.kind must be one of ${Object.keys(READ_PARTS).join(", ")}`);
+    return;
+  }
+  const names = Object.keys(fields);
+  noExtraFields(
+    part,
+    ["kind", ...names, ...(kind === "find" ? ["passages"] : [])],
+    errors,
+    "result.part.",
+  );
+  for (const [name, type] of Object.entries(fields)) {
+    const v = part[name];
+    const ok =
+      type === "flag" ? typeof v === "boolean" : isCount(v) || (type === "count?" && v === null);
+    if (!ok)
+      errors.push(`result.part.${name} must be ${type === "flag" ? "a boolean" : "a count"}`);
+  }
+  if (kind === "find") {
+    const { passages } = part;
+    if (!Array.isArray(passages) || passages.length > 10) {
+      errors.push("result.part.passages must be an array of at most 10");
+      return;
+    }
+    passages.forEach((p, i) => {
+      if (
+        !isObject(p) ||
+        Object.keys(p).some((k) => k !== "section" && k !== "offset") ||
+        !isCount(p.offset) ||
+        !(p.section === null || isCount(p.section))
+      ) {
+        errors.push(`result.part.passages[${i}] must be a section (or null) and an offset`);
+      }
+    });
+  }
+}
+
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
   if (command === "agent-hello") {
@@ -1489,6 +1543,7 @@ function checkAgentResult(result, command, errors) {
       nullable: ["selection", "language"],
     };
     checkFields(result, "result", shape, errors);
+    if ("part" in result) checkReadPart(result.part, errors);
   } else if (command === "agent-open") {
     checkOpenResult(result, errors);
   } else if (command === "agent-close" && result.closed !== true) {

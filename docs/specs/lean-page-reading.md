@@ -1,7 +1,8 @@
 # Spec: lean-page-reading
 
-Status: accepted (Delivery 1, the in-page link fix, and Delivery 2, `page-parts.mjs` and
-`agent-read`'s optional fields, built) · Area: `src/browser/base/content/vimma/`
+Status: accepted (Delivery 1, the in-page link fix, Delivery 2, `page-parts.mjs` and
+`agent-read`'s optional fields, and Delivery 3, the outline actor message and `agent-read`'s
+parts, built) · Area: `src/browser/base/content/vimma/`
 (`ctl/agent-commands.mjs`: `agent-read`; `actors/`: a page outline read from the live document);
 `packages/vimma-core/src/` (new `agent/page-parts.mjs`: sections, find and paging over extracted
 text; `agent/agent-act.mjs`: element lists without `href`; `control/control.mjs`: `agent-read`'s
@@ -336,7 +337,7 @@ Rust (`tools/vimma-ctl`):
 
 Mochitest (`tests/browser/browser_vimma_mcp_agent.js`):
 
-- `test_agent_read_without_a_part_returns_the_overview`
+- `test_agent_read_overview_holds_the_outline_forms_counts_and_opening`
 - `test_agent_read_section_find_and_range_of_a_hidden_tab`
 - `test_agent_read_writes_in_page_links_with_the_page_url` (red today: `moz-nullprincipal:`)
 - `test_agent_read_with_a_format_returns_the_whole_text`
