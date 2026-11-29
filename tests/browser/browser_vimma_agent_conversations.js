@@ -19,7 +19,11 @@
 /* global unloadTab -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
-/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
+
+// Two tasks send to an endpoint that redirects, which the agent tries three times as a network
+// error, waiting 2 s and 10 s each time (agent-chat-v2 Behaviour 9).
+requestLongerTimeout(2);
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(
@@ -502,10 +506,12 @@ addTidyTask(async function test_requests_only_to_the_endpoint_without_credential
   await AgentChat.send(moved.id, script([{ reply: "never" }]));
   const result = await AgentChat.done(moved.id);
   Assert.equal(result.outcome, "error", "a redirect fails the request");
+  // fetch reports a refused redirect as it does a dropped connection, without a status, so it
+  // is tried three times as a network error is (agent-chat-v2 Behaviour 9).
   Assert.deepEqual(
     requests.map((r) => r.path),
-    ["/moved/v1/chat/completions"],
-    "and is not followed",
+    ["/moved/v1/chat/completions", "/moved/v1/chat/completions", "/moved/v1/chat/completions"],
+    "and is never followed",
   );
   Services.cookies.removeAll();
 });

@@ -2578,6 +2578,14 @@ conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at on
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
+**When the provider is busy or out of reach.** A rate limit from the provider (HTTP 429) does
+not end the task: the agent waits and sends the same request again, for as long as the
+provider's `Retry-After` asks, or else 5, 20 and 60 seconds, and the transcript shows a line
+such as `waiting 20 s (rate limit)`. A request that cannot reach the provider at all is tried
+again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no step, token or
+cost, and `s` stops the task during it. The task ends when the provider asks for more than
+120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
+
 **What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
 summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
 model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
