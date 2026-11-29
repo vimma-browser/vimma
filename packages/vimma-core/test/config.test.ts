@@ -432,6 +432,7 @@ describe("mergeWithDefaults", () => {
         pdfOutline: "shown",
         tabline: "auto",
         tablineWidth: 14,
+        noticeMs: 1500,
       },
       statusbar: { tab: true },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker" },

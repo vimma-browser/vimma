@@ -56,6 +56,11 @@
               "mode": "help"
             }
           ]
+        },
+        {
+          "name": "messages",
+          "description": "List the window's last notices with their time (:messages)",
+          "keys": []
         }
       ]
     },

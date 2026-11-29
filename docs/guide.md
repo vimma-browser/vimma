@@ -1450,6 +1450,14 @@ After `ctrl+b` (or any key that starts a longer sequence) only the pending keys 
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then
 whatever your layout types `?` with): the overlay is the one place that lists them.
 
+**Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
+of the window, just above the status bar, and screen readers announce it. A notice stays long
+enough to read: 3 seconds for a few words, longer for a sentence (1.5 s plus 50 ms a
+character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
+what to do stays until your next key. `:messages` lists the window's last 50 notices with their
+time, so one that went by can be read again. `[ui] notice_ms` in `config.toml` makes every
+notice stay longer or shorter: `3000` doubles these times.
+
 ### Hiding the toolbar
 
 Firefox's toolbar, the row with the address bar, the back and reload buttons and the add-on
@@ -5309,6 +5317,7 @@ give the rest.
 | `:tabnew`, `:tabnew text`             | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
 | `:q`, `:quit`                         | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
 | `:map`, `:help`, `:h`                 | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
+| `:messages`, `:mes`                   | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
 | `:scroll_down`, `:tab.next`…          | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
 | `:tabrename [name]`                   | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
 | `:ls`                                 | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
@@ -5512,12 +5521,14 @@ font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS
 
 # toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
 # changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
 # bookmarks_toolbar = "shown"  # "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
 tab = true    # false drops the status bar's tab number and title while the tab line shows them

@@ -50,7 +50,7 @@ const TICK_MS = 15_000;
 /**
  * A held notice (spec ship-vimma-ctl, decision 9) shows this long after the line is free, so the
  * agent's first question, which follows its hello at once, comes first, and an answer's own
- * notice (NOTICE_MS, ui/notice.mjs) is read before it.
+ * notice is read before it (showHeld also waits for that notice to go).
  */
 const HELD_DELAY_MS = 1600;
 /** How long a held notice stays: as long as an update announcement. */

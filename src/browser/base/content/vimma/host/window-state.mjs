@@ -14,6 +14,7 @@
 import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
+import { messageItems } from "../core/notice.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -23,6 +24,7 @@ import {
   BookmarkPicker,
   DownloadPicker,
   GotoPicker,
+  MESSAGES,
   PermissionPicker,
   PopupPicker,
   SplitPicker,
@@ -159,6 +161,7 @@ export function newWindowState(host, win, keymap, env) {
       state.bookmarkPicker.close({ tabChanged: true });
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
+      state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
       state.apiToken.close({ restoreFocus: false });
@@ -344,6 +347,12 @@ export function newWindowState(host, win, keymap, env) {
       },
     }),
     mcpLog: env.mcpLog,
+    // `:messages` (issue #1686): read only, as `:mcp log`.
+    messages: new GotoPicker(
+      win,
+      { items: () => messageItems(state.notice.history), activeId: () => null, select: () => {} },
+      MESSAGES,
+    ),
     addonPicker: new AddonPicker(win, {
       load: addonPickerItems,
       select: (id) => void sayAddon(state, openAddonById(win, id)),

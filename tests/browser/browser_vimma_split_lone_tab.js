@@ -12,6 +12,9 @@
 
 /* global focusContent -- from head.js */
 
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
 );
@@ -226,7 +229,9 @@ add_task(async function at_max_splits_the_key_is_refused_until_the_next_key() {
     prefix(key);
     await until(() => notice() === want, `ctrl+b ${key} is refused, naming the limit`);
   }
-  // Longer than a plain notice stays (NOTICE_MS, 1500 ms in ui/notice.mjs).
+  // Until the next key, not for a time: an error's own time (6 s since #1686) would outlast
+  // any wait short enough for a test, so the notice says how it is held.
+  Assert.ok(VimmaHost._state(window)?.notice.untilKey, "held until the next key");
   await new Promise((r) => setTimeout(r, 2000));
   Assert.equal(notice(), want, "still shown after 2 s");
   Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
