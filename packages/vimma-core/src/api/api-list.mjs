@@ -40,6 +40,19 @@ import { isServiceName } from "../config/apis-file.mjs";
 /** The list's keys on a row in browse mode; the others of decision 53 come later. */
 export const API_LIST_KEYS = Object.freeze(["d"]);
 
+/**
+ * A file name from the folder as Vimma's interface shows it: controls, format and bidi characters
+ * and line breaks escaped as `\uXXXX`, because a name a sync brought could otherwise reorder or
+ * hide the words of the notice that warns about it.
+ * @param {string} name
+ */
+export function shownName(name) {
+  return name.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 /** @param {string} path */
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -52,10 +65,10 @@ export function apiItems(rows) {
   return [...rows]
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((r) => {
-      const file = r.description ? `${r.file}, ${baseName(r.description)}` : r.file;
+      const file = shownName(r.description ? `${r.file}, ${baseName(r.description)}` : r.file);
       /** @type {string[]} */
       let parts;
-      if (r.state === "error") parts = [r.error ?? "error", file];
+      if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
       else {
         const token =
           r.auth === "token"
@@ -75,7 +88,7 @@ export function apiItems(rows) {
       return {
         kind: /** @type {const} */ ("api"),
         apiId: r.fileName,
-        display: r.name,
+        display: shownName(r.name),
         state: r.state,
         detail: parts.join(" · "),
         active: false,
@@ -91,7 +104,8 @@ export function apiItems(rows) {
  * @param {boolean} token  a token is stored for it
  */
 export function removeQuestion(name, files, token) {
-  if (!isServiceName(name)) return `remove apis/${files[0]}? it is moved aside y/N`;
+  if (!isServiceName(name))
+    return `remove apis/${shownName(files[0] ?? "")}? it is moved aside y/N`;
   const listed = files.map((f) => `apis/${f}`).join(" and ");
   const back =
     files.length > 1

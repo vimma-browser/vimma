@@ -109,7 +109,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   is the compiled operation index, in `<profile>/vimma/api-index/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's; an index whose service leaves
   `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
-  folder when the feature turns off.
+  folder when the feature turns off. The indexes earlier builds kept in `<profile>/vimma/apis/`
+  (only the files named by a hash) are deleted at the first read.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
   [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),

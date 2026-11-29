@@ -847,7 +847,9 @@ again after a restore y/N` (decision 59). The files are the service's own file a
     `new API file github.toml → https://api.github.com`, or, for a file with an error,
     `new API file x.toml (it has an error: :api lists it)` (decision 61). The notice stays until
     a key and `:messages` keeps it. The files Vimma writes (a kept proposal's, a restored one)
-    are never said. A file removed with `:api remove` and copied back by hand is said again.
+    are never said. A file that leaves the folder and comes back is said again; a change to a
+    seen file's content is not, since the file is the user's as `config.toml` is. One notice names
+    at most five files and counts the rest.
 72. The status bar shows one file's first error with the file and line
     (`apis/github.toml:3: base: …`); with errors in two or more files it shows one segment,
     `apis: 2 files with errors · :api`, and the list shows each.
@@ -2206,13 +2208,17 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`
   - `api_remove_and_restore_move_the_file_and_its_description`
   - `a_new_file_vimma_did_not_write_is_said_once`
+  - `the_index_cache_never_touches_the_service_files`
+  - `a_file_deleted_by_hand_ends_its_records_and_allowances`
+  - `a_token_that_cannot_be_forgotten_is_said`
 - With Delivery 9's list and commands: `apis-file.test.ts`:
   `each .toml file is a service file; descriptions and removed copies are not`,
   `at most 32 service files are read, in name order; the rest are errors`,
   `a removed copy never takes the name of an earlier one, and restore takes the newest`;
   `api-list.test.ts`: `one row a file, sorted by name, each saying its state, base, token, write
 and operations`, `d on a row removes it; j/k move, / searches, Esc and q close`,
-  `the question names the files moved aside and that the token must be entered again`;
+  `the question names the files moved aside and that the token must be entered again`,
+  `controls, bidi and format characters are escaped; other names are as they are`;
   `api-services.test.ts`: `list, remove <name> and restore <name>`; `cmdline.test.ts`:
   `subcommands and service names complete`; `agent-gate.test.ts`:
   `a removed service's allowance ends on every connection; the grant stays`.

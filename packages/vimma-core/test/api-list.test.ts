@@ -2,7 +2,7 @@
 // service file, by name, with its state, file, base, auth and token state, write and operations,
 // and a file with an error listed with that error; `d` on a row is the one key that acts.
 import { describe, expect, test } from "vitest";
-import { API_LIST_KEYS, apiItems, removeQuestion } from "../src/api/api-list.mjs";
+import { API_LIST_KEYS, apiItems, removeQuestion, shownName } from "../src/api/api-list.mjs";
 import { pickerKey, openPicker } from "../src/ui/picker.mjs";
 
 const KEPT = {
@@ -107,5 +107,21 @@ describe("the list's keys", () => {
     expect(removeQuestion("My API", ["My API.toml"], false)).toBe(
       "remove apis/My API.toml? it is moved aside y/N",
     );
+  });
+});
+
+// Review of Delivery 9: a file name from a sync can hold controls or bidi overrides; the list, the
+// question and the notice show them escaped, so no name can disguise itself.
+describe("shownName", () => {
+  test("controls, bidi and format characters are escaped; other names are as they are", () => {
+    expect(shownName("github.toml")).toBe("github.toml");
+    expect(shownName("My API.toml")).toBe("My API.toml");
+    expect(shownName("evil\u202egnp.toml")).toBe("evil\\u202egnp.toml");
+    expect(shownName("a\nb\u0000.toml")).toBe("a\\u000ab\\u0000.toml");
+    expect(removeQuestion("x\u202ey", ["x\u202ey.toml"], false)).toBe(
+      "remove apis/x\\u202ey.toml? it is moved aside y/N",
+    );
+    const [item] = apiItems([{ ...BROKEN, fileName: "b\u202e.toml", name: "b\u202e" }]);
+    expect(item?.display).toBe("b\\u202e");
   });
 });

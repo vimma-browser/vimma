@@ -38,6 +38,7 @@ import {
 } from "../core/routes-file.mjs";
 import {
   APIS_DIR,
+  MAX_SERVICES,
   MAX_SERVICE_FILE_BYTES,
   newestRemoved,
   removedName,
@@ -568,7 +569,10 @@ async function readConfig(path, maxBytes = MAX_CONFIG_FILE_BYTES) {
     signature = signatureHead(path, info);
     if (info.type !== "regular") return { problem: "not a regular file; not read", signature };
     const tooLarge = {
-      problem: `larger than ${maxBytes / (1024 * 1024)} MiB; not read`,
+      problem:
+        maxBytes < 1024 * 1024
+          ? `larger than ${maxBytes / 1024} KiB; not read`
+          : `larger than ${maxBytes / (1024 * 1024)} MiB; not read`,
       signature,
     };
     if ((info.size ?? 0) > maxBytes) return tooLarge;
@@ -787,6 +791,14 @@ async function checkApis(force) {
   const names = await folderNames(dir);
   /** @type {import("../services/ApiHost.sys.mjs").ServiceFileRead[]} */
   const files = [];
+  // A folder that is there but cannot be listed is an error the status bar shows, not "none".
+  if (names === null && (isLink(dir) || existsNow(dir))) {
+    files.push({
+      fileName: "",
+      path: dir,
+      problem: "not a folder Vimma can read; no service read",
+    });
+  }
   const { read, over } = serviceFiles(names ?? []);
   const signatures = [];
   for (const fileName of read) {
@@ -1310,6 +1322,13 @@ ApiHost.connectFile({
   create: (fileName, compute) =>
     edits.run(async () => {
       const path = PathUtils.join(apisDir(), fileName);
+      // Counted again inside the queue: a file added meanwhile must not push the user's
+      // last-named file past the 32nd (behaviour 27).
+      if (serviceFiles((await folderNames(apisDir())) ?? []).read.length >= MAX_SERVICES) {
+        return {
+          error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
+        };
+      }
       const r = compute(isLink(path) || existsNow(path) ? "" : null);
       if ("error" in r) return r;
       return createFileNow(path, r.text);

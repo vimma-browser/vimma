@@ -438,3 +438,56 @@ add_task(async function the_index_cache_never_touches_the_service_files() {
     await IOUtils.remove(PathUtils.join(dir, "config.toml"), { ignoreAbsent: true });
   }
 });
+
+/** A grant for `c`, made on a find answered `a`. @param {Client} c */
+async function grant(c) {
+  const id = c.request("agent-api-find", {});
+  AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+  await c.response(id);
+}
+
+// Review of Delivery 9: a service that leaves the folder by any way, here a file deleted by hand,
+// takes the proposer's record with it, so a file of that name later asks as a new one.
+add_task(async function a_file_deleted_by_hand_ends_its_records_and_allowances() {
+  await withApis(null, async ({ folder }) => {
+    const c = await agentClient();
+    await grant(c);
+    const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
+    AgentGate.answer((await question()).id, { kind: "once" });
+    Assert.equal((await c.response(id)).result?.added, "pets");
+    const call = () => c.call("agent-api-call", { service: "pets", operation: "listPets" });
+    Assert.equal((await call()).result?.status, 200, "its proposer calls it under the grant");
+    const file = PathUtils.join(folder, "pets.toml");
+    const text = await IOUtils.readUTF8(file);
+    await IOUtils.remove(file);
+    await ConfigHost.reload();
+    await IOUtils.writeUTF8(file, text);
+    await ConfigHost.reload();
+    const again = c.request("agent-api-call", { service: "pets", operation: "listPets" });
+    const q = await question();
+    Assert.equal(q.tool, "vimma_api_call", "the same name, back by hand, asks again");
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(again);
+    c.close();
+  });
+});
+
+// Review of Delivery 9: a token the login store could not forget is said, never hidden behind
+// "removed".
+add_task(async function a_token_that_cannot_be_forgotten_is_said() {
+  await withApis(service("gh", 'auth = "token"\n'), async () => {
+    const real = ApiKeys.delete;
+    ApiKeys.delete = async () => {
+      throw new Error("the primary password was refused");
+    };
+    try {
+      const said = await ApiHost.remove("gh.toml");
+      Assert.deepEqual(said, {
+        text: "gh: removed, but its token could not be forgotten (:api token gh --forget)",
+        error: true,
+      });
+    } finally {
+      ApiKeys.delete = real;
+    }
+  });
+});

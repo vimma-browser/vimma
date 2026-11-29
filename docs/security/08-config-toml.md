@@ -374,8 +374,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     strings. No comment, summary, token, `auth`, `only`, `read_ops`, `sites`, `purpose` or other
     text from the agent or the description reaches the file. The text is checked to read back
     as exactly that read-only, proposed service, and written into a 0600 temporary file in the
-    folder that is moved into place only when no file has the name (`IOUtils.move` with
-    `noOverwrite`), so a file the user or a sync made meanwhile, of that name, is never replaced;
+    folder that is moved into place only when no file or link has the name, checked inside the
+    edit queue immediately before the move (`IOUtils.move` with `noOverwrite`, which is a check
+    and then `rename()`, not an atomic no-replace), so a file the user or a sync made before
+    that check is never replaced; a local writer that creates the name in the instant between
+    the check and the rename is outside this guarantee, as any local process with write access
+    to the folder is (§11);
     a name any file of the folder already has, one with an error included, is refused before
     the question. The folder is created with mode 0700 when it is missing; a folder the user
     made keeps its mode. This is the one write of F1 whose values an agent chose, and a page may
@@ -384,17 +388,28 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     the other two lines are fixed, and the write creates a new file and never changes one. The
     question is asked only in a normal window, so nothing is written from a private window.
   - **Removing and restoring.** `:api remove <name>` and `d` in `:api list` are the user's,
-    typed on the command line or pressed in Vimma's own list, neither of which agent keys,
-    pages or the control socket reach (mcp-drive D9); no agent command removes, restores or
-    renames a file. After one `y` to a question that names the files, Vimma renames the
+    typed on the command line or pressed in Vimma's own list, neither of which agent keys or
+    pages reach (mcp-drive D9), within what `:control on` grants (full control's `send-keys`
+    presses trusted keys, so it can type the command and its `y`, as it can any command: S13);
+    no agent command removes, restores or renames a file. A removal moves only the files its
+    question named, and the folder holds at most 32 service files when a proposal's file is
+    created, counted again inside the queue. After one `y` to a question that names the files, Vimma renames the
     service's own file, and `<name>.json` when the service's `spec` names exactly that file in
     the folder, to `<file>.removed` (or `.removed.<n>`, never over an existing copy); it deletes
     nothing and moves no other file. A symlink is moved as a link, so the file it points to is
     never touched. `:api restore <name>` moves the newest copy back, never over a file of that
-    name. The service's token is forgotten on removal (12-agents-mcp.md M71).
-  - **A file Vimma did not write** is said once in a notice with its `base` when it first
+    name (checked as above). The service's token is forgotten on removal (12-agents-mcp.md M71);
+    when the login store cannot forget it (a refused primary password), the notice says so as an
+    error and names `:api token <name> --forget`. Every agent's allowance for a service and each
+    connection's record of its proposal end when its name leaves the services in force, however
+    it left (removed, deleted by hand, broken), so a file of that name later asks as a new one.
+    File names from the folder are shown with control, format and bidi characters escaped.
+  - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
-    in the folder. The folder is trusted as `config.toml` is: a file put there by hand, a sync or
+    in the folder, and only while the file is there, so a file that goes and comes back is said
+    again. A change to a seen file's content is not said: the file is the user's, as
+    `config.toml` is. One notice names at most five files and counts the rest; the files past the
+    32nd are listed up to 32 more, then counted in one row. The folder is trusted as `config.toml` is: a file put there by hand, a sync or
     a repository is in force at once, which the guide says, with the advice to bring such files
     only from a repository one controls.
     [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),

@@ -11,7 +11,7 @@
 // 18), so there it does nothing.
 
 import { parseApiCommand } from "../core/api-services.mjs";
-import { apiItems, removeQuestion } from "../core/api-list.mjs";
+import { apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 
@@ -75,20 +75,23 @@ export function apiCompletions() {
  */
 export function askRemove(fileName, say, ask, after = () => {}) {
   const plan = ApiHost.removal(fileName);
-  const stem = serviceStem(fileName) ?? fileName;
+  const stem = shownName(serviceStem(fileName) ?? fileName);
   if (!plan) return { text: `${stem}: no such service file in apis/`, error: true, ms: OUTCOME_MS };
   if (!ask)
     return { text: `${stem}: no question line in this window`, error: true, ms: OUTCOME_MS };
   const service = plan.row.service;
   // Never decrypts: a question must not ask for the primary password first (ApiKeys.peek).
-  const tokenAsked = service ? ApiHost.mayHaveToken(service.name) : Promise.resolve(false);
+  // A broken file with a valid name may have a stored token, which the removal forgets too.
+  const tokenAsked = service
+    ? ApiHost.mayHaveToken(service.name)
+    : Promise.resolve(/^[a-z][a-z0-9-]{0,31}$/.test(stem));
   tokenAsked
     .catch(() => false)
     .then((token) => {
       const asked = ask(
         removeQuestion(stem, plan.files, !!token),
         () => {
-          ApiHost.remove(fileName).then(
+          ApiHost.remove(fileName, plan.files).then(
             (said) => {
               say(said.text, { error: said.error, ms: OUTCOME_MS });
               after();
@@ -107,10 +110,13 @@ export function askRemove(fileName, say, ask, after = () => {}) {
       );
       // The question line does not show over a page in DOM fullscreen.
       if (!asked)
-        say(`${stem}: leave fullscreen to remove it; nothing was done`, {
-          error: true,
-          ms: OUTCOME_MS,
-        });
+        say(
+          `${stem}: cannot ask now (another question is open, or full screen); nothing was done`,
+          {
+            error: true,
+            ms: OUTCOME_MS,
+          },
+        );
     });
   return null;
 }

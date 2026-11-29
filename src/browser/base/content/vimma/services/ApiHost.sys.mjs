@@ -26,6 +26,7 @@ import {
   serviceStem,
 } from "../core/apis-file.mjs";
 import { namesBase, proposalFile } from "../core/api-propose.mjs";
+import { shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { formatConfigError } from "../core/config.mjs";
@@ -159,6 +160,31 @@ const cachePath = (key) => PathUtils.join(cacheDir(), `${sha256(key)}.json`);
 function locate(service) {
   // A relative spec is relative to the folder apis/ (behaviour 28).
   return specLocation(service, { folder: filePath || "/", home: home() });
+}
+
+/** The new files one notice names; the rest are counted. */
+const NOTICE_FILES = 5;
+/** Whether the Delivery 8 cache in `<profile>/vimma/apis/` was swept this session. */
+let oldCacheSwept = false;
+
+/**
+ * Deletes the index files the builds before Delivery 9 kept in `<profile>/vimma/apis/` (P12),
+ * only those named by a hash: with config.toml in the profile's vimma/ folder that is the folder
+ * of the user's service files.
+ */
+async function sweepOldCache() {
+  const old = PathUtils.join(PathUtils.profileDir, "vimma", "apis");
+  /** @type {string[]} */
+  let files;
+  try {
+    files = await IOUtils.getChildren(old);
+  } catch {
+    return;
+  }
+  for (const f of files) {
+    if (CACHE_FILE.test(PathUtils.filename(f))) await IOUtils.remove(f, { ignoreAbsent: true });
+  }
+  if (!(await IOUtils.getChildren(old)).length) await IOUtils.remove(old, { ignoreAbsent: true });
 }
 
 /** Where the seen service files are kept: the profile's, not the user's folder (decision 61). */
@@ -627,6 +653,7 @@ export const ApiHost = {
       IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true }).catch((e) =>
         console.error("vimma: cannot remove the API index cache", e),
       );
+      sweepOldCache().catch((e) => console.error("vimma: cannot remove the old API cache", e));
       return;
     }
     filePath = read.dir;
@@ -639,14 +666,36 @@ export const ApiHost = {
           fileName: f.fileName,
           path: f.path,
           service: null,
-          errors: [{ file: `${APIS_DIR}/${f.fileName}`, path: "", message: f.problem }],
+          errors: [
+            {
+              file: f.fileName ? `${APIS_DIR}/${f.fileName}` : APIS_DIR,
+              path: "",
+              message: f.problem,
+            },
+          ],
         });
         continue;
       }
       const r = parseServiceFile(f.fileName, f.text);
       next.push({ fileName: f.fileName, path: f.path, service: r.service, errors: r.errors });
     }
-    for (const fileName of read.over) {
+    // Past the 32nd, a row each for the next 32 and one that counts the rest, so a folder of
+    // thousands of files neither floods the list nor the notice.
+    if (read.over.length > MAX_SERVICES) {
+      next.push({
+        fileName: `${read.over.length - MAX_SERVICES} more .toml files`,
+        path: read.dir,
+        service: null,
+        errors: [
+          {
+            file: APIS_DIR,
+            path: "",
+            message: `${read.over.length - MAX_SERVICES} more service files past the 32nd; not read`,
+          },
+        ],
+      });
+    }
+    for (const fileName of read.over.slice(0, MAX_SERVICES)) {
       next.push({
         fileName,
         path: PathUtils.join(read.dir, fileName),
@@ -655,23 +704,47 @@ export const ApiHost = {
       });
     }
     next.sort((x, y) => (x.fileName < y.fileName ? -1 : x.fileName > y.fileName ? 1 : 0));
+    const before = new Set(services.map((x) => x.name));
     rows = next;
     services = next.flatMap((r) => (r.service ? [r.service] : []));
+    // Decision 59: a service that left the folder, removed with `:api remove`, deleted by hand or
+    // by a sync, or out of force with an error, leaves no allowance or record behind, so a file
+    // of that name later is asked about as a new service.
+    for (const s of services) before.delete(s.name);
+    for (const name of before) {
+      for (const listener of removedListeners) {
+        try {
+          listener(name);
+        } catch (e) {
+          console.error("vimma: removed-service listener", e);
+        }
+      }
+    }
     errors = next.flatMap((r) => r.errors);
     prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
-    // Decision 61: a service file Vimma did not write is said once, when it first appears.
+    // Decision 61: a service file Vimma did not write is said once, when it first appears. The
+    // names seen are only those present, so a file that goes and comes back is said again.
     const known = await loadSeen();
+    const present = new Set(next.map((r) => r.fileName));
     const fresh = next.filter((r) => !known.has(r.fileName));
+    const gone = [...known].filter((f) => !present.has(f));
+    for (const f of gone) known.delete(f);
+    for (const r of fresh) known.add(r.fileName);
     if (fresh.length) {
-      for (const r of fresh) known.add(r.fileName);
-      newFiles.push(
-        ...fresh.map((r) =>
+      const said = fresh
+        .slice(0, NOTICE_FILES)
+        .map((r) =>
           r.service
-            ? `new API file ${r.fileName} → ${r.service.base}`
-            : `new API file ${r.fileName} (it has an error: :api lists it)`,
-        ),
-      );
-      await saveSeen();
+            ? `new API file ${shownName(r.fileName)} → ${r.service.base}`
+            : `new API file ${shownName(r.fileName)} (it has an error: :api lists it)`,
+        );
+      if (fresh.length > NOTICE_FILES) said.push(`and ${fresh.length - NOTICE_FILES} more (:api)`);
+      newFiles.push(...said);
+    }
+    if (fresh.length || gone.length) await saveSeen();
+    if (!oldCacheSwept) {
+      oldCacheSwept = true;
+      sweepOldCache().catch((e) => console.error("vimma: cannot remove the old API cache", e));
     }
   },
 
@@ -730,14 +803,14 @@ export const ApiHost = {
     if (!operations) return { error: "the description has no operation; nothing was written" };
     // The download may have waited: the feature may be off now.
     if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    // Vimma writes it: no notice of a new file (decision 61), also for a poll during the write.
+    (await loadSeen()).add(fileName);
     const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
     const written = await writer.create(fileName, (text) => {
       hook?.();
       return proposalFile(text, p);
     });
     if ("error" in written) return { error: written.error };
-    // Vimma wrote it: no notice of a new file (decision 61).
-    (await loadSeen()).add(fileName);
     await saveSeen();
     // The entry's first use reads the index from here rather than downloading it again.
     await save(indexed.entry);
@@ -753,6 +826,11 @@ export const ApiHost = {
    * @returns {{ row: ServiceRow, files: string[] } | null}
    */
   removal(fileName) {
+    // Only a `.toml` file the folder's listing holds: never the folder's own row, the row that
+    // counts the files past the 32nd, or a path.
+    if (!fileName.endsWith(".toml") || fileName.includes("/") || !folderNames.includes(fileName)) {
+      return null;
+    }
     const row = rows.find((r) => r.fileName === fileName);
     if (!row) return null;
     const json = row.service ? ownDescription(row.service) : null;
@@ -769,28 +847,28 @@ export const ApiHost = {
    * place a service is removed, so that a later choice of how (moved aside, or deleted) changes
    * here alone.
    * @param {string} fileName
+   * @param {string[] | null} [asked]  the files the question named
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async remove(fileName) {
-    const shown = serviceStem(fileName) ?? fileName;
+  async remove(fileName, asked = null) {
+    const shown = shownName(serviceStem(fileName) ?? fileName);
     if (!writer) return { text: `${shown}: apis/ cannot be written yet`, error: true };
     const plan = ApiHost.removal(fileName);
     if (!plan) return { text: `${shown}: no such file in ${APIS_DIR}/`, error: true };
-    const moved = await writer.trash(plan.files);
+    // Only the files the question named: a spec changed while it waited moves nothing more.
+    const files = asked ? plan.files.filter((f) => asked.includes(f)) : plan.files;
+    const moved = await writer.trash(files);
     if ("error" in moved) return { text: `${shown}: ${moved.error}`, error: true };
     const name = serviceStem(fileName);
+    let tokenKept = false;
     if (name && isServiceName(name)) {
       try {
         await ApiKeys.delete(name);
       } catch (e) {
+        // A locked store whose primary password was refused, or a keyring that failed: the token
+        // stays, and a restore would bring it back, so the user is told (review of Delivery 9).
         console.error("vimma: a removed service's token could not be forgotten", e);
-      }
-      for (const listener of removedListeners) {
-        try {
-          listener(name);
-        } catch (e) {
-          console.error("vimma: removed-service listener", e);
-        }
+        tokenKept = true;
       }
       problems.delete(name);
     }
@@ -798,6 +876,12 @@ export const ApiHost = {
     (await loadSeen()).delete(fileName);
     await saveSeen();
     await writer.reload();
+    if (tokenKept) {
+      return {
+        text: `${shown}: removed, but its token could not be forgotten (:api token ${name} --forget)`,
+        error: true,
+      };
+    }
     const restore = name && isServiceName(name) ? ` (:api restore ${name} brings it back)` : "";
     return { text: `${shown}: removed${restore}`, error: false };
   },
@@ -1068,7 +1152,10 @@ export const ApiHost = {
   get statusErrors() {
     const broken = rows.filter((r) => r.errors.length);
     if (broken.length === 0) return [];
-    if (broken.length === 1) return [/** @type {ConfigError} */ (broken[0]?.errors[0])];
+    if (broken.length === 1) {
+      const e = /** @type {ConfigError} */ (broken[0]?.errors[0]);
+      return [{ ...e, ...(e.file ? { file: shownName(e.file) } : {}) }];
+    }
     return [{ file: APIS_DIR, path: "", message: `${broken.length} files with errors · :api` }];
   },
 
@@ -1155,7 +1242,7 @@ export const ApiHost = {
           const e = /** @type {ConfigError} */ (row.errors[0]);
           return {
             fileName: row.fileName,
-            name: serviceStem(row.fileName) ?? row.fileName,
+            name: serviceStem(row.fileName) ?? (row.fileName || APIS_DIR),
             file: shown,
             description: null,
             state: /** @type {const} */ ("error"),

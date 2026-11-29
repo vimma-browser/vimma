@@ -2107,9 +2107,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   cover, so a proposed token service asks once. The marker stays until the user deletes the line
   by hand; Vimma never removes it, and no agent command writes in `apis/` other than by creating
   a new file. Removing a service (`:api remove`, `d` in `:api list`) and restoring it are the
-  user's alone (08-config-toml.md F10): no agent command, page or control-socket command reaches
-  them, and a removal ends every connection's allowance for the service and each connection's
-  record of its proposal, so a service added again under that name asks as a new one. A proposal comes only from an agent connection, whose questions are asked only in
+  user's alone (08-config-toml.md F10): no agent command or page reaches them, within what
+  `:control on` grants (S13). When a service leaves the services in force, by a removal, a file
+  deleted by hand or an error, every connection's allowance for it and each connection's record
+  of its proposal end, so a service added again under that name asks as a new one. A proposal comes only from an agent connection, whose questions are asked only in
   a normal window, so no proposal is written from a private window. Not covered: one yes, given
   without reading the question, makes a steered agent's entry last across sessions under a name
   chosen to look trusted and with a `base` that may be the attacker's; within its session it adds
