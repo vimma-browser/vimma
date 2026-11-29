@@ -51,6 +51,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-prompt.mjs": typeof import("../src/browser/base/content/vimma/core/agent-prompt.mjs");
   "chrome://browser/content/vimma/core/agent-providers.mjs": typeof import("../src/browser/base/content/vimma/core/agent-providers.mjs");
   "chrome://browser/content/vimma/core/agent-results.mjs": typeof import("../src/browser/base/content/vimma/core/agent-results.mjs");
+  "chrome://browser/content/vimma/core/agent-save.mjs": typeof import("../src/browser/base/content/vimma/core/agent-save.mjs");
   "chrome://browser/content/vimma/core/agent-setup.mjs": typeof import("../src/browser/base/content/vimma/core/agent-setup.mjs");
   "chrome://browser/content/vimma/core/agent-store.mjs": typeof import("../src/browser/base/content/vimma/core/agent-store.mjs");
   "chrome://browser/content/vimma/core/agent-tools-data.mjs": typeof import("../src/browser/base/content/vimma/core/agent-tools-data.mjs");
@@ -245,6 +246,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/pdf-outline.mjs": typeof import("../src/browser/base/content/vimma/ui/pdf-outline.mjs");
   "chrome://browser/content/vimma/ui/picker.mjs": typeof import("../src/browser/base/content/vimma/ui/picker.mjs");
   "chrome://browser/content/vimma/ui/rename-prompt.mjs": typeof import("../src/browser/base/content/vimma/ui/rename-prompt.mjs");
+  "chrome://browser/content/vimma/ui/request-view.mjs": typeof import("../src/browser/base/content/vimma/ui/request-view.mjs");
   "chrome://browser/content/vimma/ui/side-panel.mjs": typeof import("../src/browser/base/content/vimma/ui/side-panel.mjs");
   "chrome://browser/content/vimma/ui/statusbar.mjs": typeof import("../src/browser/base/content/vimma/ui/statusbar.mjs");
   "chrome://browser/content/vimma/ui/tabline.mjs": typeof import("../src/browser/base/content/vimma/ui/tabline.mjs");

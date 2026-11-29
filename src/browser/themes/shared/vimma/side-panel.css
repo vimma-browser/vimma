@@ -609,6 +609,16 @@
       padding: 0.35rem 0.5rem;
       white-space: normal;
     }
+
+    /* The slot is narrow: a hint too long to share the row with the question goes under it,
+       instead of squeezing the question to a column of single letters. */
+    & .vimma-cmdline-row {
+      flex-wrap: wrap;
+    }
+
+    & .vimma-agent-prompt-text {
+      flex: 1 1 12rem;
+    }
   }
 
   /* Setup's masked key field (Behaviour 3): its label, then the password field. */
