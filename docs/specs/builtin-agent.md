@@ -297,7 +297,9 @@ first, so that what the guide says a model can do is what the bench measured.
     applies as usual.
 26. **Checkpoints always ask.** Sending a form, a payment step (mcp-checkpoints), `vimma_show`
     and the downloads that always ask (mcp-grants G2) ask under the conversation's grant, every
-    time, in the window's prompt slot (Behaviour 27), with `y` and `n` only.
+    time, in the window's prompt slot (Behaviour 27), with `y` and `n` only. (Since changed:
+    such a checkpoint waits until it is answered, with no `[mcp] ask_timeout`; agent-chat-v2
+    Behaviours 1-5.)
 27. **Questions in the window.** While the window is open on the conversation that asks, its
     questions (checkpoints, and every step under `ctrl+Enter`) appear in the prompt slot, not on
     the question line: a bordered element between the transcript and the input, with the
@@ -307,7 +309,8 @@ first, so that what the guide says a model can do is what the bench measured.
     question line's arming delay, and `Esc` is `n`. A question is shown in one place at a time:
     when the window is closed, or open on another conversation, it waits on the question line
     as today (`◇ agent 1?`, `ctrl+b shift+a`), and opening the window on its conversation moves
-    it to the prompt slot.
+    it to the prompt slot. (Since changed: on the question line, a question with a time limit is
+    shown before a conversation's checkpoint, which has none; agent-chat-v2 Behaviour 4.)
 28. **Questions are never answered by the input or the model.** Nothing typed in the input
     answers a question, and nothing the model outputs answers one, makes a grant or appears in
     the prompt slot (B19).

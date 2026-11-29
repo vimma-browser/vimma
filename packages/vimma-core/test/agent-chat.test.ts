@@ -289,8 +289,10 @@ describe("an agent CLI's steps from the gate", () => {
       ["step", "asked → yes"],
       ["checkpoint", "waiting for you"],
     ]);
+    // agent-chat-v2 Behaviour 2: a stop withdraws the waiting checkpoint, and its line says so
+    // instead of waiting for you on.
     t.end({ outcome: "stopped" });
-    expect(t.entries[2]?.outcome).toBe("waiting for you");
+    expect(t.entries[2]?.outcome).toBe("withdrawn");
     // A step that ran is not the running step: a later answer changes nothing of it.
     t.cliGate({ kind: "answered", tool: "vimma_tabs", what: {}, answer: "deny" });
     expect(t.entries[0]?.outcome).toBe("ran under grant");
@@ -706,6 +708,23 @@ describe("the transcript's edges", () => {
       t.end({ outcome: "stopped" });
       expect(t.entries[0]?.outcome, `${wait}`).toBe("withdrawn");
     }
+  });
+
+  // agent-chat-v2 Behaviour 2: a stop withdraws a checkpoint that waits; the call's result comes
+  // back with no answer before it, and the line no longer says waiting for you.
+  test("a checkpoint whose call returns while it waits is withdrawn", () => {
+    const t = new Transcript();
+    const pay = {
+      kind: "asked",
+      tool: "vimma_activate",
+      what: { label: "Pay", pay: true },
+    } as const;
+    t.task({ type: "call", call: call("vimma_activate") });
+    t.gate(pay);
+    expect(t.entries[0]?.outcome).toBe("waiting for you");
+    t.task({ type: "result", call: call("vimma_activate"), result: { ...ok, isError: true } });
+    t.end({ outcome: "stopped" });
+    expect(t.entries[0]?.outcome).toBe("withdrawn");
   });
 
   test("stopped after names the latest step or checkpoint, not a reply after it", () => {
