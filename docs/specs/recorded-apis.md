@@ -169,7 +169,7 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     service in force asks again and shows what it adds, as agent-apis behaviour 55 does.
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
-    follows, because the user chose them.
+    follows, because marking them is the choice.
 
 ### A kept recorded service
 
@@ -211,8 +211,8 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     and asks once for the batch. `write` is `false` until the user runs
     `:api set <name> write on`.
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
-    description says where it comes from, as `header X-CSRF-Token: field csrfToken of
-get-session` or `header X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived value cannot
+    description says where it comes from, as `X-CSRF-Token: field csrfToken of get-session`
+    or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived value cannot
     be fetched is a tool error that says to use the pages.
 28. Recorded calls run at the pace of a person: writes and batches at the batch pace of
     agent-apis behaviour 51 (one request a second), reads at a rate that open question 2
@@ -355,7 +355,7 @@ get-session` or `header X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived v
    Rejected: approving every seen operation at once, because the reach of the service would
    then be whatever the site happened to request during the recording.
 8. **Without an agent, the user picks from the seen list.** The picker of behaviour 20 keeps
-   marked operations without a question, since the user chose them directly and a question
+   marked operations without a question, since marking them is the choice itself and a question
    would repeat that choice.
 9. **Every write asks on every call; no standing allowance.** Every non-`GET` request, every
    GraphQL mutation and every request of unknown kind is a write, and `m` is never offered for
@@ -367,7 +367,7 @@ get-session` or `header X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived v
    Rejected: reading an operation's name to guess that it is harmless, because names in a
    site's internal API promise nothing.
 10. **A recorded service is a file in `apis/` with `source = "recorded"` and a description in
-    Vimma's own format.** `apis/<name>.toml` holds what the user approved and
+    Vimma's own format.** `apis/<name>.toml` holds the approved operations and
     `apis/<name>.recorded.json` the shapes; the description compiles to the operation index of
     agent-apis (behaviours 21 and 22), so that the tools, the rates, the log and `:api` are the
     ones a user and an agent already know. The format is not OpenAPI, because OpenAPI has no
@@ -409,7 +409,7 @@ get-session` or `header X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived v
     internal API changes without notice and a call that half-fits is worse than a page step
     that works. The pages are always the fallback, so a stale service costs speed, never the
     task. Recording again is the user's act and shows a diff (behaviour 30), because a new
-    description changes what the approved ids mean, and the user approved the old one.
+    description changes what the approved ids mean, and the approval was given for the old one.
     Rejected: refreshing a description on its own from the agent's page traffic, because that
     is a recording nobody started.
 15. **Local only, with a plain notice, at the pace of a person.** Vimma ships no recorded
@@ -474,7 +474,7 @@ may treat any automated use as a breach of its terms whatever the pace.
 - `11-out-of-scope-and-trust-boundaries.md`: sites' terms, anti-bot measures and signed
   requests.
 
-Each phase that adds a rule gets the separate security review that `AGENTS.md` requires.
+Each phase that adds a rule gets the separate security review that every security-sensitive change gets.
 
 ## Tests
 
