@@ -238,6 +238,11 @@ export class AgentChatWindow {
     this.row = 0;
     /** The entry selected in normal mode, for `y`; -1: none yet (the last). */
     this.entry = -1;
+    /**
+     * @type {WeakSet<import("../core/agent-chat.mjs").Entry>} the entries whose detail Enter
+     *   shows (#1696); a conversation's entries are its own objects, so no other's opens
+     */
+    this.shown = new WeakSet();
     /** `g` waiting for a second `g`. */
     this.pending = "";
     /** The transcript version last drawn, and whose. */
@@ -588,10 +593,13 @@ export class AgentChatWindow {
     const log = /** @type {HTMLElement} */ (this.log);
     const entries = log.querySelectorAll(".vimma-agent-chat-entry");
     const last = entries.length - 1;
+    // A redraw makes the entries anew, so the one to scroll to is looked up after it.
+    const reveal = (/** @type {number} */ i) =>
+      log.querySelectorAll(".vimma-agent-chat-entry")[i]?.scrollIntoView({ block: "nearest" });
     const select = (/** @type {number} */ i) => {
       this.entry = Math.max(0, Math.min(last, i));
       this.render();
-      entries[this.entry]?.scrollIntoView({ block: "nearest" });
+      reveal(this.entry);
     };
     const at = this.entry < 0 ? last : this.entry;
     switch (what) {
@@ -623,6 +631,17 @@ export class AgentChatWindow {
         return this.clear();
       case "give":
         return this.give();
+      case "detail": {
+        const c = this.conversation;
+        const entry = c === null ? undefined : this.services.chat.transcript(c).entries[at];
+        if (!entry?.detail) return undefined;
+        if (this.shown.has(entry)) this.shown.delete(entry);
+        else this.shown.add(entry);
+        this.drawn = -1;
+        this.render();
+        reveal(at);
+        return undefined;
+      }
       case "yank": {
         const text = entries[at]?.getAttribute("data-text") ?? "";
         if (text) {

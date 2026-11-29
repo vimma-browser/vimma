@@ -44,6 +44,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-element.mjs": typeof import("../src/browser/base/content/vimma/core/agent-element.mjs");
   "chrome://browser/content/vimma/core/agent-keys.mjs": typeof import("../src/browser/base/content/vimma/core/agent-keys.mjs");
   "chrome://browser/content/vimma/core/agent-loop.mjs": typeof import("../src/browser/base/content/vimma/core/agent-loop.mjs");
+  "chrome://browser/content/vimma/core/agent-markdown.mjs": typeof import("../src/browser/base/content/vimma/core/agent-markdown.mjs");
   "chrome://browser/content/vimma/core/agent-owners.mjs": typeof import("../src/browser/base/content/vimma/core/agent-owners.mjs");
   "chrome://browser/content/vimma/core/agent-pages.mjs": typeof import("../src/browser/base/content/vimma/core/agent-pages.mjs");
   "chrome://browser/content/vimma/core/agent-prompt.mjs": typeof import("../src/browser/base/content/vimma/core/agent-prompt.mjs");
@@ -227,6 +228,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/start/StartPage.sys.mjs": typeof import("../src/browser/base/content/vimma/start/StartPage.sys.mjs");
   "chrome://browser/content/vimma/start/start.mjs": typeof import("../src/browser/base/content/vimma/start/start.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-key.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-key.mjs");
+  "chrome://browser/content/vimma/ui/agent-chat-markdown.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-markdown.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-models.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-models.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-view.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-view.mjs");
   "chrome://browser/content/vimma/ui/agent-chat.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat.mjs");

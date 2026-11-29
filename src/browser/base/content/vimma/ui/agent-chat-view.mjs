@@ -6,8 +6,9 @@
 // box and its fields, built once, and each redraw of the header, the transcript, a list or the
 // key field from the window's state. The state stays on the AgentChatWindow (ui/agent-chat.mjs)
 // passed in, which is never imported here, so the two do not form a cycle. Every value is set
-// as text through `el` (security.md C1, M42): no Markdown, HTML, image or link the model wrote
-// becomes anything but characters.
+// as text through `el` (security.md C1, M42); an agent's reply is drawn from core's Markdown
+// tree by ui/agent-chat-markdown.mjs, from fixed elements and text alone, so no HTML, image or
+// link the model wrote becomes markup, a request or a link.
 
 import {
   USER_LABEL,
@@ -17,7 +18,9 @@ import {
   noModelReason,
   whereDataGoes,
 } from "../core/agent-chat.mjs";
+import { parseMarkdown } from "../core/agent-markdown.mjs";
 import { keyField } from "./agent-chat-key.mjs";
+import { blockNodes } from "./agent-chat-markdown.mjs";
 import { buildPanelBox } from "./side-panel.mjs";
 
 /** @import { AgentChatServices, AgentChatWindow } from "./agent-chat.mjs" */
@@ -32,7 +35,8 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const INSERT_HINT = "Enter sends · ctrl+Enter asks every step · shift+Enter new line · Esc";
 const NORMAL_HINT =
-  "i write · j k move · s stop · m model · n new · c list · P give · y copy · q close";
+  "i write · j k move · Enter more · s stop · m model · n new · c list · P give · y copy · " +
+  "q close";
 const LIST_HINT = "j k move · Enter open · d delete · n new · / filter · Esc back";
 const MODELS_HINT = "j k move · Enter use · D default · x delete its key · Esc back";
 const SLOT_HINT = "a question waits: answer it here";
@@ -134,7 +138,12 @@ export function render(chat) {
       const selected = focusedLog(chat) ? chat.entry : -2;
       log.replaceChildren(
         ...t.entries.map((entry, i) =>
-          entryNode(doc, entry, i === selected || (selected === -1 && i === t.entries.length - 1)),
+          entryNode(
+            doc,
+            entry,
+            i === selected || (selected === -1 && i === t.entries.length - 1),
+            chat.shown.has(entry),
+          ),
         ),
       );
       if (atEnd || chat.drawnId !== c.id) log.scrollTop = log.scrollHeight;
@@ -155,23 +164,33 @@ function focusedLog(chat) {
 }
 
 /**
- * One transcript entry, as text: a label line, then its lines, indented (B19).
+ * One transcript entry: a label line, then its lines, indented (B19); an agent's reply drawn
+ * from its Markdown (Behaviour 13); its detail below it while `open` (#1696). `data-text`, what
+ * `y` copies, is the entry as written, a reply's Markdown included, with its detail.
  * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry
- * @param {boolean} selected
+ * @param {boolean} selected @param {boolean} [open]
  */
-export function entryNode(doc, entry, selected) {
+export function entryNode(doc, entry, selected, open = false) {
   const view = entryView(entry);
   const node = el(doc, "div", `vimma-agent-chat-entry vimma-agent-chat-${view.tone}`);
-  node.setAttribute("data-text", view.lines.join("\n"));
+  const text = view.lines.join("\n");
+  node.setAttribute("data-text", view.detail ? `${text}\n${view.detail}` : text);
   if (selected) node.setAttribute("aria-current", "true");
   if (view.label) {
     const label = el(doc, "div", "vimma-agent-chat-label", view.label);
     if (view.label === USER_LABEL) label.classList.add("vimma-agent-chat-you");
     node.append(label);
   }
-  for (const line of view.lines) {
-    node.append(el(doc, "div", view.indent ? "vimma-agent-chat-line" : "", line));
+  if (entry.kind === "agent") {
+    const reply = el(doc, "div", "vimma-agent-chat-line vimma-agent-chat-md");
+    reply.append(...blockNodes(doc, parseMarkdown(text)));
+    node.append(reply);
+  } else {
+    for (const line of view.lines) {
+      node.append(el(doc, "div", view.indent ? "vimma-agent-chat-line" : "", line));
+    }
   }
+  if (view.detail && open) node.append(el(doc, "div", "vimma-agent-chat-detail", view.detail));
   return node;
 }
 

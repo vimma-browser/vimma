@@ -17,7 +17,7 @@
 // model only those. Until the feature is finished its pref keeps it off.
 
 import { Budget } from "../core/agent-budget.mjs";
-import { CLIS, DEFAULT_MAX_MINUTES, runStartedText } from "../core/agent-cli.mjs";
+import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
@@ -491,9 +491,14 @@ function startCli(c, text, budget) {
     onEvent: (e) => {
       if (e.type === "init") {
         c.cli = { model: e.model, tools: e.tools };
-        if (cli) c.transcript.notice(runStartedText(cli, e.version, e.model, e.tools));
+        if (cli) {
+          c.transcript.notice(
+            runStartedText(cli, e.version, e.model, e.tools),
+            runStartedDetail(e.tools),
+          );
+        }
       } else if (e.type === "reply") c.transcript.task({ type: "reply", text: e.text });
-      else if (e.type === "own-tool") c.transcript.ownTool(e.id, e.text);
+      else if (e.type === "own-tool") c.transcript.ownTool(e.id, e.text, e.detail);
       else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id);
       changed();
     },

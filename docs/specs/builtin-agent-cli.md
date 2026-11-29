@@ -131,6 +131,9 @@ own configuration allows; Vimma does not confine them, and the window states whi
    for a CLI that does not report its tools (Codex), the line says
    `its own tools: as its configuration allows`. The transcript's run-started line lists the
    reported tools in full.
+   (Since changed: the run-started line counts them, `its own tools: 27`, and `Enter` on it in
+   normal mode lists them all (builtin-agent Behaviour 14), because a list of 27 names on every
+   run took eight lines of a 420 px window and pushed the replies out of view. Issue #1696.)
 6. **`local_only` refuses a CLI.** With `[agent] local_only = true`, a CLI provider is refused in
    setup, in the picker and at each task, with
    `an agent CLI may send page text off this machine ([agent] local_only)` (C11).
@@ -151,6 +154,11 @@ own configuration allows; Vimma does not confine them, and the window states whi
    `◆ claude-code ran its own tool: Bash "ls ~/Downloads"`, cut at 200 characters, in the
    muted colour, so it is never mistaken for a step in the browser. Vimma shows it; it does not
    approve or refuse it, and the gate never sees it (C7).
+   (Since changed: the line names the tool and one argument, never the raw JSON input: the
+   tool's known field (a command, a path, a URL, a query) quoted, else the input's first field
+   with a plain value as `name: value` (`◆ claude-code ran its own tool: ToolSearch query:
+select:…`), cut at 60 characters. `Enter` on the line shows the whole input as indented
+   JSON, cut at 4,000 characters, because a tool's input can be a page long. Issue #1696.)
 10. **Added instructions.** A message sent while a Claude Code task runs is written to the CLI's
     input at once and reaches the model no later than its next turn, marked
     `(added during the task)` (builtin-agent Behaviour 15). For a CLI without a live input
