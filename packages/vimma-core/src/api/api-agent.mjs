@@ -1,0 +1,411 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The pure part of the agent commands `agent-api-find` and `agent-api-call`
+ * (docs/specs/agent-apis.md, behaviours 9 to 15 and 19, decisions 8 and 14): the services list,
+ * a find's result, what the question and `:mcp log` show, and a call's result or tool error by
+ * what the network answered (services/api-net.mjs). ctl/agent-commands.mjs asks the gate and
+ * sends; nothing here reaches the network.
+ *
+ * Everything that came from the network, the description's summaries and signatures, a reply's
+ * body, its next page's address and a redirect's target, goes back inside the untrusted-content
+ * delimiters (M7); what stays outside them is Vimma's own words, apis.toml's values and numbers.
+ */
+import { wrapUntrusted } from "../agent/agent.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
+import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
+import { truncate } from "../ui/statusbar.mjs";
+
+/** @import { ApiRequest } from "./api-request.mjs" */
+/** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { ApiService } from "../config/apis-file.mjs" */
+
+/** The longest a call waits for its reply (behaviour 14). */
+export const CALL_TIMEOUT_MS = 30_000;
+/** The longest next-page address a result carries. */
+const MAX_NEXT_CHARS = 2048;
+/** A Retry-After value as the result passes it on: seconds, or an HTTP date. */
+const RETRY_AFTER = /^(?:\d{1,7}|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)$/;
+
+/** A find or a call that cannot be answered, with a message for the agent. */
+export class ApiAgentError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = "ApiAgentError";
+  }
+}
+
+/** @param {string} base */
+const hostOf = (base) => new URL(base).host;
+
+/**
+ * One service as `vimma_api_find` with no arguments lists it (behaviour 9): its name, the host
+ * of its base, whether it has a token (never the token) and its operations once indexed.
+ * @param {Pick<ApiService, "name" | "base" | "auth" | "proposed">} service
+ * @param {number | null} operations  after `only`; null before the description was indexed
+ * @param {boolean} [token]  whether a token is stored for the origin of its base
+ */
+export function serviceRow(service, operations, token = false) {
+  return {
+    name: service.name,
+    host: hostOf(service.base),
+    auth: service.auth,
+    token,
+    operations,
+    proposed: service.proposed,
+  };
+}
+
+/**
+ * A find's result (behaviour 10): at most 8 operation lines, or one operation's signature, inside
+ * the delimiters.
+ * @param {Pick<ApiService, "name" | "only" | "readOps">} service
+ * @param {ApiIndex} index  the service's whole index; `only` is applied here
+ * @param {{ query?: string, operation?: string }} find
+ * @returns {{ service: string, operations: string, count: number } | { service: string, signature: string }}
+ * @throws {ApiAgentError}
+ */
+export function findResult(service, index, { query, operation }) {
+  const kept = selectOperations(index, service.only);
+  const readOps = service.readOps;
+  if (operation !== undefined) {
+    const signature = operationSignature(kept, operation, { readOps });
+    if (signature === null) {
+      throw new ApiAgentError(
+        `${service.name} has no operation "${operation}": search with a query, or use the ` +
+          "service's pages",
+      );
+    }
+    return { service: service.name, signature: wrapUntrusted(signature) };
+  }
+  const lines = findOperations(kept, query ?? "", { readOps });
+  if (!lines.length) {
+    throw new ApiAgentError(
+      `no operation of ${service.name} matches those words: try other words, or use the ` +
+        "service's pages",
+    );
+  }
+  return {
+    service: service.name,
+    operations: wrapUntrusted(lines.join("\n")),
+    count: lines.length,
+  };
+}
+
+/**
+ * What a find's question, notice and `:mcp log` row show (behaviour 15).
+ * @param {{ service?: string, query?: string, operation?: string }} find
+ */
+export function findWhat({ service, query, operation }) {
+  if (service === undefined) return { detail: "the list of APIs" };
+  if (operation !== undefined) return { service, operation, detail: `${service} ${operation}` };
+  return { service, query, detail: `${service} "${query ?? ""}"` };
+}
+
+/**
+ * What a call's question, notice and `:mcp log` row show (behaviours 15, 16 and 19): the
+ * service, the method and the whole address, as sent, and whether the user's token goes with it.
+ * @param {Readonly<ApiRequest>} request
+ * @param {{ token?: boolean }} [options]  token: the service's token is attached
+ */
+export function callWhat(request, { token = false } = {}) {
+  const head = {
+    service: request.service,
+    method: request.method,
+    url: request.url,
+    host: new URL(request.url).host,
+    ...(token ? { token: true } : {}),
+  };
+  if (!request.read) {
+    // Behaviours 17 and 19: a write's question and its log row show each top-level field of the
+    // body that its yes sends, so that the user answers for the values, not only the address.
+    const write = writeFields(request);
+    // Every field is shown, so that none goes out unseen behind a count (Delivery 6's review).
+    if (write.more) {
+      throw new ApiAgentError(
+        `a write's question shows every top-level field of its body, and this body has ` +
+          `${write.fields.length + write.more} top-level fields, more than ${WRITE_FIELDS}: ` +
+          "send fewer, or use the service's pages",
+      );
+    }
+    const shown = write.fields.map((f) => `${f.name} ${f.value}`);
+    if (write.more) shown.push(`+ ${write.more} more`);
+    return {
+      ...head,
+      write,
+      detail: `${request.service} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
+    };
+  }
+  if (request.body === null)
+    return { ...head, detail: `${request.service} ${request.method} ${request.url}` };
+  // A read that read_ops names may carry a body the agent wrote (a search's text): the question
+  // and the log say what it holds, since the yes sends it.
+  const body = `${bodyFields(request)} (${fmt(request.body.length)} characters)`;
+  return {
+    ...head,
+    body,
+    detail: `${request.service} ${request.method} ${request.url}  body ${body}`,
+  };
+}
+
+/** A write's body field value is cut at this many columns in its question (behaviour 17). */
+export const WRITE_VALUE_COLUMNS = 40;
+/** A field's name is cut at this many columns. */
+const WRITE_NAME_COLUMNS = 40;
+/** The most top-level fields a write's body may have: its question shows every one. */
+export const WRITE_FIELDS = 32;
+/** A name shown as it is; any other is shown as an escaped JSON string. */
+const PLAIN_NAME = /^[A-Za-z0-9_.[\]-]+$/;
+
+/**
+ * `s` as a JSON string with every character outside printable ASCII escaped, so that no
+ * invisible, look-alike, bidi or line-breaking character reaches the question, and a quote in a
+ * value cannot pass for the end of it and the start of another field (Delivery 6's review).
+ * @param {string} s
+ */
+const escaped = (s) => ascii(JSON.stringify(s));
+
+/** JSON text with every character outside printable ASCII as a \\u escape. @param {string} json */
+const ascii = (json) =>
+  json.replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+/**
+ * One body value as a write's question shows it: a string as an escaped JSON string whose
+ * content is cut at WRITE_VALUE_COLUMNS, with its length after it when cut; anything else as its
+ * escaped JSON, cut alike.
+ * @param {unknown} value
+ */
+function shownValue(value) {
+  if (typeof value === "string") {
+    const inner = escaped(value).slice(1, -1);
+    const cut = truncate(inner, WRITE_VALUE_COLUMNS, "end");
+    return cut === inner ? `"${cut}"` : `"${cut}" (${fmt(value.length)} characters)`;
+  }
+  const json = JSON.stringify(value) ?? String(value);
+  const safe = ascii(json);
+  const cut = truncate(safe, WRITE_VALUE_COLUMNS, "end");
+  return cut === safe ? cut : `${cut} (${fmt(json.length)} characters)`;
+}
+
+/**
+ * A field's name as a write's question shows it: as it is when it is plain, else as an escaped
+ * JSON string, so that `amount ` or `to` with a zero-width space never reads as `amount` or `to`.
+ * @param {string} name
+ */
+function shownName(name) {
+  const shown = PLAIN_NAME.test(name) ? name : escaped(name);
+  return truncate(shown, WRITE_NAME_COLUMNS, "end");
+}
+
+/**
+ * A write's body as its question shows it (behaviour 17): each top-level field's name as
+ * shownName makes it, and its value as shownValue makes it, at most WRITE_FIELDS with the rest
+ * counted (callWhat refuses a body with more). A JSON body that is not an object is one field
+ * named `body`.
+ * @param {Readonly<ApiRequest>} request
+ * @returns {{ fields: { name: string, value: string }[], more: number }}
+ */
+export function writeFields(request) {
+  if (request.body === null) return { fields: [], more: 0 };
+  /** @type {[string, unknown][]} */
+  let entries;
+  if (request.contentType === "application/x-www-form-urlencoded") {
+    entries = request.body
+      .split("&")
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf("=");
+        const decode = (/** @type {string} */ s) => {
+          try {
+            return decodeURIComponent(s.replace(/\+/g, " "));
+          } catch {
+            return s;
+          }
+        };
+        return at === -1
+          ? [decode(pair), ""]
+          : [decode(pair.slice(0, at)), decode(pair.slice(at + 1))];
+      });
+  } else {
+    /** @type {unknown} */
+    let v;
+    try {
+      v = JSON.parse(request.body);
+    } catch {
+      v = request.body;
+    }
+    entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
+  }
+  const fields = entries.slice(0, WRITE_FIELDS).map(([name, value]) => ({
+    name: shownName(name),
+    value: shownValue(value),
+  }));
+  // Two names that are the same once cut are shown whole, so that neither passes for the other.
+  for (const [i, f] of fields.entries()) {
+    if (fields.some((g, j) => j !== i && g.name === f.name)) {
+      const name = /** @type {[string, unknown]} */ (entries[i])[0];
+      f.name = PLAIN_NAME.test(name) ? name : escaped(name);
+    }
+  }
+  return { fields, more: entries.length - fields.length };
+}
+
+/** `n` with thousands separated by commas. @param {number} n */
+const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * A body's top-level field names as the question lists them: printable and short, at most 5,
+ * the rest counted.
+ * @param {Readonly<ApiRequest>} request
+ */
+function bodyFields(request) {
+  /** @type {string[]} */
+  let names = [];
+  try {
+    if (request.contentType === "application/x-www-form-urlencoded") {
+      names = [
+        ...new Set(
+          (request.body ?? "")
+            .split("&")
+            .map((p) => decodeURIComponent(p.split("=")[0] ?? "").replace(/\[.*$/, "")),
+        ),
+      ];
+    } else {
+      const v = JSON.parse(request.body ?? "null");
+      if (v && typeof v === "object" && !Array.isArray(v)) names = Object.keys(v);
+    }
+  } catch {
+    names = [];
+  }
+  const shown = names.filter((n) => /^[\w.-]{1,24}$/.test(n)).slice(0, 5);
+  const more = names.length - shown.length;
+  if (!shown.length) return more ? `${more} fields` : "a body";
+  return `${shown.join(", ")}${more ? `, +${more} more` : ""}`;
+}
+
+/**
+ * The `rel="next"` target of a Link header, or "".
+ * @param {string} link
+ */
+function nextOf(link) {
+  for (const part of link.slice(0, 8192).split(",")) {
+    const m = /^\s*<([^<>]*)>\s*;(.*)$/.exec(part);
+    if (m && /(?:^|;)\s*rel\s*=\s*"?(?:[^";]*\s)?next(?:\s[^";]*)?"?\s*(?:;|$)/i.test(m[2] ?? "")) {
+      return (m[1] ?? "").slice(0, MAX_NEXT_CHARS);
+    }
+  }
+  return "";
+}
+
+/**
+ * What to do next after a status that is not a success (behaviour 14), or "".
+ * @param {number} status @param {string} retryAfter @param {string} service
+ * @param {boolean} token  the request carried the service's token
+ */
+function problemOf(status, retryAfter, service, token) {
+  if (status === 401 && token) {
+    return `the token was refused (401): tell the user to run :api token ${service}`;
+  }
+  if (status === 401) {
+    return (
+      `the service wants a token (401), and apis.toml gives ${service} none (auth = "none"): ` +
+      "tell the user, or use the service's pages"
+    );
+  }
+  if (status === 429) {
+    return `the service asks to wait${retryAfter ? ` ${retryAfter}${/^\d+$/.test(retryAfter) ? " s" : ""}` : ""} before the next call (429)`;
+  }
+  if (status >= 500)
+    return `the service failed (${status}): try again later, or use the service's pages`;
+  if (status >= 400) return `the service refused the arguments (${status}): its reply says why`;
+  return "";
+}
+
+/** @param {number} bytes */
+const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
+
+/**
+ * A call's result (behaviour 12) from what the network answered, or the tool error that says
+ * what happened (behaviour 14).
+ * @param {Readonly<ApiRequest>} request  as sent
+ * @param {{ kind: string, status?: number, location?: string, contentType?: string,
+ *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
+ *   pref?: string }} net
+ * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
+ *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `token`: the token the
+ *   request carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
+ * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
+ *   problem?: string }}
+ * @throws {ApiAgentError}
+ */
+export function callResult(request, net, { fields, maxChars, serviceMax, token }) {
+  const host = new URL(request.url).host;
+  if (net.kind === "timeout") {
+    throw new ApiAgentError(`${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`);
+  }
+  if (net.kind === "too-large") {
+    throw new ApiAgentError(
+      `the reply is over ${mib(net.maxBytes ?? MAX_REPLY_BYTES)}: ask for less (a filter or a smaller page)`,
+    );
+  }
+  if (net.kind === "local") {
+    throw new ApiAgentError(
+      `${host} is at a local address, which Vimma never sends API requests to; nothing was sent`,
+    );
+  }
+  if (net.kind === "unchecked") {
+    throw new ApiAgentError(
+      `Firefox's local network check is off or has an exception (${net.pref ?? ""}), so Vimma ` +
+        "sends no API request",
+    );
+  }
+  if (net.kind === "redirect") {
+    return {
+      header: scrubToken(
+        `${request.method} ${request.url} → ${net.status ?? 0}, a redirect, not followed`,
+        token,
+      ),
+      body: wrapUntrusted(
+        // Scrubbed whole, then cut, so that no cut leaves part of the token behind.
+        `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,
+      ),
+      status: net.status ?? 0,
+      problem:
+        "the service answered with a redirect, which Vimma does not follow; its target is in the body",
+    };
+  }
+  if (net.kind !== "reply" || !net.bytes || net.status === undefined) {
+    throw new ApiAgentError(`the request to ${host} failed (network error)`);
+  }
+  const text = new TextDecoder("utf-8").decode(net.bytes);
+  /** @type {{ header: string, body: string }} */
+  let shaped;
+  try {
+    shaped = shapeReply({
+      method: request.method,
+      url: request.url,
+      status: net.status,
+      contentType: net.contentType,
+      text,
+      fields,
+      maxChars: replyCap(serviceMax, maxChars),
+      token,
+    });
+  } catch (e) {
+    if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
+    throw e;
+  }
+  const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
+  const next = nextOf(scrubToken(net.link ?? "", token));
+  const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
+  return {
+    ...shaped,
+    status: net.status,
+    ...(next ? { next: wrapUntrusted(next) } : {}),
+    ...(retryAfter ? { retryAfter } : {}),
+    ...(problem ? { problem } : {}),
+  };
+}

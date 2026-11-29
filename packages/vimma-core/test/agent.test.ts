@@ -165,6 +165,7 @@ describe("the agent workspace's picker row (decision 9)", () => {
       workspaceIndex: 2,
       tabCount: 3,
       foreignCount: 0,
+      temporaryCount: 0,
       display: `${AGENT_GLYPH} agent`,
       active: false,
       agent: true,
@@ -189,14 +190,16 @@ describe(":mcp and its action (group Agents, no default key)", () => {
 
   test("mcp_command is in the Agents group and unbound", () => {
     expect(getAction("mcp_command")).toMatchObject({ id: "mcp.command", group: "Agents" });
-    // agent_chat (prefix+i), agent_prompt (prefix+shift+a) and control_command (:control) share
-    // the group.
+    // agent_chat (prefix+i), agent_prompt (prefix+shift+a), control_command (:control) and
+    // api_command (:api, docs/specs/agent-apis.md) share the group.
     expect(ACTIONS.filter((a) => a.group === "Agents").map((a) => a.name)).toEqual([
       "agent_chat",
       "mcp_command",
       "agent_prompt",
       "control_command",
+      "api_command",
     ]);
+    expect(compileKeymap().bindingsFor("api_command")).toEqual([]);
     expect(compileKeymap().bindingsFor("mcp_command")).toEqual([]);
   });
 });

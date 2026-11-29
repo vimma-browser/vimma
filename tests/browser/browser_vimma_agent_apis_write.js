@@ -1,0 +1,326 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/agent-apis.md, Delivery 6 (writes), behaviours 17 to 19, decisions 15, 16 and
+// 25. A write (an operation that is not a read) asks every time, under any grant, with y and n
+// only, showing the method, the whole address and the body's top-level fields; its yes makes no
+// grant. `write = false` refuses it before anything is asked. Vimma builds the request before
+// the question and sends exactly that request after the yes, only while the service's entry is
+// still the one it was built from. The fixture service echoes what a write sent.
+
+"use strict";
+
+/* global Client -- from head_vimma_control.js */
+
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/api-net.mjs",
+);
+const { questionLine } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
+const SERVICE_BASE = DIR.replace(/\/$/, "");
+const SERVICE_URL = `${SERVICE_BASE}/file_vimma_agent_apis_service.sjs`;
+const SERVICE_ENTRY = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+const NOTICE_ID = "vimma-notice";
+
+registerCleanupFunction(async () => {
+  for (const p of Services.perms.all) {
+    if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+  }
+  Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+  await VimmaControl.settled();
+});
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
+
+/**
+ * A throwaway config folder with apis.toml `apis`, in force for `task` with the feature on.
+ * @param {string} apis
+ * @param {(paths: { apis: string }) => Promise<void>} task
+ */
+async function withApis(apis, task) {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-write");
+  const paths = { apis: PathUtils.join(dir, "apis.toml") };
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.writeUTF8(paths.apis, apis);
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  await ApiHost.clearCacheForTests();
+  await fetch(`${SERVICE}?reset`, { cache: "no-store" });
+  try {
+    await ConfigHost.reload();
+    await task(paths);
+  } finally {
+    AgentGate.revoke();
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+}
+
+/** The fixture service's operation requests so far. */
+async function calls() {
+  const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
+  return /** @type {{ count: number }} */ (await r.json()).count;
+}
+
+/** An agent connection after its hello, with MCP on. */
+async function agentClient() {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+  await VimmaControl.settled();
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "api-agent" } });
+  return c;
+}
+
+/** The oldest waiting question, once there is one. */
+async function question() {
+  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+}
+
+/**
+ * A grant for `c`, made on a find answered `a`.
+ * @param {Client} c
+ */
+async function grant(c) {
+  const id = c.request("agent-api-find", {});
+  AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+  await c.response(id);
+  Assert.equal(AgentGate.grants().length, 1, "the connection has a grant");
+}
+
+/** @param {AskedQuestion} q */
+const lineOf = (q) => questionLine(q, { grantMinutes: 0 });
+
+/** What the fixture echoes of a write. */
+/** @typedef {{ method: string, body: string, contentType: string, origin: string, cookie: string }} Echo */
+
+/** @param {{ body?: string }} result */
+const echoOf = (result) => {
+  const body = String(result.body ?? "");
+  const json = body.slice(body.indexOf("\n") + 1, body.lastIndexOf("\n"));
+  return /** @type {Echo} */ (JSON.parse(json));
+};
+
+const ADD = { service: "fixture", operation: "addPet", body: { name: "Rex", note: "a good dog" } };
+
+add_task(async function a_write_asks_under_a_grant_with_method_address_and_body() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const id = c.request("agent-api-call", ADD);
+    const q = await question();
+    Assert.equal(q.tool, "vimma_api_call", "the write is asked under the grant");
+    const line = lineOf(q);
+    Assert.equal(
+      line.parts.map((p) => p.text).join(""),
+      `▲ api-agent wants to send a request: fixture → POST ${SERVICE_URL}` +
+        '  name "Rex", note "a good dog"',
+      "the question shows the method, the whole address and each field",
+    );
+    Assert.equal(line.hint, "y send it · n stop", "y and n only");
+    Assert.equal(await calls(), 0, "nothing is sent before the yes");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.result?.status, 200);
+    await until(
+      () => noticeText().includes("allowed sending the request to POST example.com"),
+      "the yes's notice says where the request goes",
+    );
+    // A DELETE without a body asks too, and says it has none.
+    const delId = c.request("agent-api-call", { service: "fixture", operation: "deletePets" });
+    const del = await question();
+    Assert.stringContains(
+      lineOf(del)
+        .parts.map((p) => p.text)
+        .join(""),
+      `→ DELETE ${SERVICE_URL}  no body`,
+    );
+    AgentGate.answer(del.id, { kind: "once" });
+    Assert.equal((await c.response(delId)).result?.status, 200);
+    Assert.equal(await calls(), 2);
+    c.close();
+  });
+});
+
+add_task(async function its_yes_makes_no_grant_and_the_body_shown_is_the_body_sent() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", ADD);
+    const q = await question();
+    // `a` on a write is a yes for that request only: it makes no grant (behaviour 17).
+    AgentGate.answer(q.id, { kind: "grant", minutes: null });
+    const r = await c.response(id);
+    Assert.equal(r.result?.status, 200);
+    Assert.equal(AgentGate.grants().length, 0, "the yes made no grant");
+    const echo = echoOf(/** @type {{ body?: string }} */ (r.result));
+    Assert.equal(echo.method, "POST");
+    Assert.equal(echo.body, JSON.stringify(ADD.body), "the body sent is the body asked about");
+    Assert.equal(echo.contentType, "application/json");
+    Assert.equal(echo.origin, REQUEST_ORIGIN, "a write carries Vimma's own request origin");
+    Assert.equal(echo.cookie, "", "and no cookie");
+    const row = AgentGate.log.find(
+      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call" && e.outcome !== "replied",
+    );
+    Assert.equal(
+      row?.detail,
+      `fixture POST ${SERVICE_URL}  name "Rex", note "a good dog"`,
+      ":mcp log has the body as the question showed it",
+    );
+    Assert.equal(row?.outcome, "checkpoint-yes");
+    // The next write asks again.
+    const again = c.request("agent-api-call", ADD);
+    const q2 = await question();
+    AgentGate.answer(q2.id, { kind: "deny" });
+    Assert.equal((await c.response(again)).error?.code, "denied");
+    c.close();
+  });
+});
+
+add_task(async function n_sends_nothing() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const id = c.request("agent-api-call", ADD);
+    AgentGate.answer((await question()).id, { kind: "deny" });
+    const r = await c.response(id);
+    Assert.equal(r.error?.code, "denied");
+    Assert.equal(r.error?.reason, "user");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    Assert.equal(AgentGate.grants().length, 1, "a no to a write leaves the grant in force");
+    Assert.equal(
+      (await c.call("agent-api-call", { service: "fixture", operation: "listPets" })).result
+        ?.status,
+      200,
+      "reads still run under the grant",
+    );
+    c.close();
+  });
+});
+
+add_task(async function write_false_refuses_before_asking() {
+  await withApis(`${SERVICE_ENTRY}write = false\n`, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const r = await c.call("agent-api-call", ADD);
+    Assert.equal(r.error?.code, "invalid-args");
+    Assert.stringContains(r.error?.message ?? "", "write = false in apis.toml");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function a_changed_entry_after_the_question_sends_nothing() {
+  await withApis(SERVICE_ENTRY, async ({ apis }) => {
+    const c = await agentClient();
+    for (const changed of [
+      // Reads only now: the write must not go out on the yes given before.
+      `${SERVICE_ENTRY}write = false\n`,
+      // Any other change to the entry, such as its reply cap.
+      `${SERVICE_ENTRY}max_chars = 5000\n`,
+    ]) {
+      await IOUtils.writeUTF8(apis, SERVICE_ENTRY);
+      await ConfigHost.reload();
+      const id = c.request("agent-api-call", ADD);
+      const q = await question();
+      await IOUtils.writeUTF8(apis, changed);
+      await ConfigHost.reload();
+      AgentGate.answer(q.id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error?.reason, "changed", changed);
+      Assert.stringContains(r.error?.message ?? "", "changed after the user was asked");
+    }
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function three_noes_mute_as_for_page_tools() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    for (let i = 0; i < 3; i++) {
+      const id = c.request("agent-api-call", ADD);
+      AgentGate.answer((await question()).id, { kind: "deny" });
+      Assert.equal((await c.response(id)).error?.reason, "user");
+    }
+    const muted = await c.call("agent-api-call", ADD);
+    Assert.equal(muted.error?.reason, "muted", "the fourth is denied unasked");
+    Assert.equal(AgentGate.waiting.length, 0);
+    Assert.equal(await calls(), 0);
+    c.close();
+  });
+});
+
+// Delivery 6's security review: `x` on a write is a plain no that mutes nothing, `a` there
+// neither makes nor lengthens a grant, and a body with more fields than the question can show is
+// refused before anything is asked.
+add_task(async function x_and_a_on_a_write_change_no_grant_or_mute() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const before = AgentGate.grants().map((/** @type {{ until: number }} */ g) => g.until);
+    const xId = c.request("agent-api-call", ADD);
+    AgentGate.answer((await question()).id, { kind: "mute" });
+    Assert.equal((await c.response(xId)).error?.reason, "user", "x is a plain no");
+    const aId = c.request("agent-api-call", ADD);
+    AgentGate.answer((await question()).id, { kind: "grant", minutes: 600 });
+    Assert.equal((await c.response(aId)).result?.status, 200, "a sends that one write");
+    Assert.deepEqual(
+      AgentGate.grants().map((/** @type {{ until: number }} */ g) => g.until),
+      before,
+      "the grant is as it was",
+    );
+    const read = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
+    Assert.equal(read.result?.status, 200, "not muted: reads still run under the grant");
+    Assert.equal(await calls(), 2);
+    c.close();
+  });
+});
+
+add_task(async function a_body_with_more_fields_than_the_question_shows_is_refused() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    const body = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`f${i}`, i]));
+    const r = await c.call("agent-api-call", { service: "fixture", operation: "addPet", body });
+    Assert.equal(r.error?.code, "invalid-args");
+    Assert.stringContains(r.error?.message ?? "", "33 top-level fields");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
+  });
+});

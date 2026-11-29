@@ -29,6 +29,7 @@ import {
   WorkspacePicker,
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
+import { ApiTokenField } from "../ui/api-token-field.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
@@ -56,6 +57,7 @@ import { pickerWorkspaces, selectedTabId, tabById } from "./goto.mjs";
 import { goToTab, reopenClosed, tabSearchList } from "./tab-search.mjs";
 import { GrepSession } from "./grep.mjs";
 import { closeTabById, selectableTabs } from "./tab-ops.mjs";
+import { lastTabRule } from "./close-last-ops.mjs";
 import { sleepRows } from "./sleep-ops.mjs";
 import { firefoxIds } from "./browser-ops.mjs";
 import {
@@ -67,6 +69,7 @@ import {
   splitPickerRows,
 } from "./pane-ops.mjs";
 import { moveTabFromPicker, workspaceNames } from "./workspace-ops.mjs";
+import { apiCommandOn } from "./api-ops.mjs";
 import {
   PRIVATE_WORKSPACE_ID,
   isPrivateBrowsing,
@@ -158,6 +161,7 @@ export function newWindowState(host, win, keymap, env) {
       state.mcpLog.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
+      state.apiToken.close({ restoreFocus: false });
       // The outline belongs to its tab's document; the new tab's PDF shows its own.
       if (state.outline.isOpen && state.outline.browser !== win.gBrowser?.selectedBrowser) {
         state.outline.close();
@@ -261,6 +265,8 @@ export function newWindowState(host, win, keymap, env) {
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
       }),
+      // docs/specs/agent-apis.md: no `:api` while the feature is off.
+      hidden: () => (apiCommandOn() ? [] : ["api.command"]),
     }),
     tabStrip: null,
     toolbar: null,
@@ -417,6 +423,7 @@ export function newWindowState(host, win, keymap, env) {
       },
       changed: () => host._emit(state),
     }),
+    apiToken: new ApiTokenField(win, { changed: () => host._emit(state) }),
     find: new Find(win, () => host._emit(state)),
     // The PDF viewer's page and match count (docs/specs/pdf-mode.md decision 13).
     stopPdf: PdfOps.subscribe((browser) => {
@@ -490,6 +497,8 @@ export function newWindowState(host, win, keymap, env) {
           url: browser?.currentURI?.spec ?? "",
           label: getTabLabel(tab),
           foreign: !!WindowWorkspaces.get(win)?.isForeign(tab),
+          // docs/specs/temporary-containers.md decision 16: `tmp1` in the panel and tab line.
+          temporary: WindowWorkspaces.get(win)?.temporaryNumber(tab) ?? null,
           playing: !!tab.soundPlaying,
           pinned: !!tab.pinned,
           asleep: tabAsleep(tab),
@@ -497,7 +506,8 @@ export function newWindowState(host, win, keymap, env) {
       },
       closeTab: (tabId) => {
         const tab = tabById(win, tabId);
-        if (tab) closeTabById(win, tab);
+        // `x` in the side panel is a user close (docs/specs/close-last-tab.md, decision 11).
+        if (tab) closeTabById(win, tab, lastTabRule(state));
       },
       sleep: (rows) => {
         /** @type {{ tab: MozTabbrowserTab, number: number }[]} */

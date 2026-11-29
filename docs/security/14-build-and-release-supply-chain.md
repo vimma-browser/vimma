@@ -730,7 +730,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`fails when an SVG was edited after the render`](../../tools/diagrams/test/render.test.ts),
   [`the committed SVGs hold none of them`](../../tools/diagrams/test/render.test.ts)
 - B18. A guard that a workflow runs from the base branch (`git show "$BASE:tools/…"`: the
-  docs-only classifier in ci.yml and e2e.yml, the release key guard in key-guard.yml) judges the
+  classifier of docs-only, browser and Rust changes in ci.yml and e2e.yml (B22), the release key guard in key-guard.yml) judges the
   pull request whose checkout it runs in, so **nothing** of that checkout may run before it. In
   such a job exactly one step runs the guard, and only `actions/checkout`, pinned by its full
   commit, comes before it, with no input but `fetch-depth` and `persist-credentials`, and no
@@ -959,3 +959,62 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`writes pacman's database itself: no MD5SUM, and the same bytes from the same desc`](../../tools/package/test/repos.test.ts),
   [`talks only to Cloud KMS, or to a fake on a literal loopback address`](../../tools/package/test/openpgp-kms.test.ts),
   [`refuses a key that is not the certificate's`](../../tools/package/test/openpgp-kms.test.ts)
+- B22. A pull request **must not** be able to skip the work of a required check that its
+  changes can reach. `tools/ci/docs-only.mjs`, run from the base branch (B18), lets the mochitest
+  jobs of e2e.yml skip only when every changed path is on an allowlist of paths that no required
+  job of e2e.yml reads (prose Markdown, workflows other than e2e.yml, named configs and `tools/`
+  folders, and Vitest files outside `tools/e2e/` and `tools/branding/`), and lets ci.yml's cargo
+  steps skip only when none of vimma-ctl's inputs changed. A path the allowlist does not name,
+  a new folder included, runs everything, and so do an empty answer (any event but
+  `pull_request`, a failed classifier, a base whose classifier predates the answer) and an
+  empty change. A skipped job still reports success, so the required check names stay; the
+  lint, typecheck and Vitest steps of the check job, commitlint, Semgrep, CodeQL and the release
+  key guard are never gated by these two answers. The allowlist holds only while no file that the browser jobs
+  run imports a skipped file, which a test checks over every tracked script.
+  The classifier guards against a path misjudged in good faith; a pull request runs its own copy
+  of the workflows, so it could rewrite an `if:` outright, and review of `.github/workflows/`
+  keeps the workflows themselves honest (as for the key guard, B10). The informational macOS
+  job's `npm test` skips with the mochitests, so a tooling change gets no macOS Vitest run.
+  **⚠ limit:** the test follows imports, not a path that a script the browser jobs run passes
+  to node or a shell; such a call to a skipped tool must move that tool off the allowlist. The
+  pull request that adds the call changes a file the browser jobs read, so it runs them.
+  [`#1600's files skip the browser jobs`](../../tools/ci/test/docs-only.test.ts),
+  [`%s runs the browser jobs, and the reason names it`](../../tools/ci/test/docs-only.test.ts),
+  [`no file that runs the browser jobs imports a file that skips them`](../../tools/ci/test/docs-only.test.ts),
+  [`%s runs cargo, and the reason names it`](../../tools/ci/test/docs-only.test.ts),
+  [`e2e.yml: the mochitest job runs unless the change cannot reach the browser`](../../tools/ci/test/docs-only.test.ts),
+  [`ci.yml: Markdown checks run on every change, the rest unless docs-only`](../../tools/ci/test/docs-only.test.ts)
+- B23. claude.yml `spec` runs Claude Code with the Claude credential on a runner where Claude
+  edits files and runs the tests it writes, so what reaches the model and what those commands
+  see **must** stay narrow. The job runs only on an issue the maintainer opened and labelled
+  (someone else's request is copied into a new issue). Claude gets the issue's title and body
+  from the label event, saved to a file outside the checkout, and no `gh` tool: anyone can
+  comment on a public issue, and `gh issue view --comments` would hand those comments to the
+  model. The maintainer reads the issue's comments before adding `claude:go` and puts everything
+  Claude should follow in the body. The tool list is pinned whole: edits only inside the checkout
+  and never in `.git/`, reads only inside the checkout and the issue's folder (the default
+  permission mode's reach, with no bare `Read` rule), no MCP server and no web tool. The job sets
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, which claude-code-action turns on by itself only for
+  `allowed_non_write_users`: Claude Code then removes the Anthropic, cloud and Actions secrets
+  from its tools' environments, runs them under bubblewrap in their own PID namespace (so the
+  Claude process's `/proc/<pid>/environ` is out of reach) and keeps to the default permission
+  mode, where only the allowlist decides. The job's setup-node saves no npm cache: an `issues`
+  run uses `main`'s cache scope, which every pull request restores, and the commands Claude runs
+  can write `~/.npm`. The patch is made with `/usr/bin/git` with hooks and fsmonitor off, and a
+  patch holding what looks like an Anthropic credential is neither uploaded nor pushed.
+  **⚠ limit:** the scrub is best-effort, as the action's documentation says. Claude's own process
+  still holds the credential, so a model steered by the issue text could try to write it into a
+  committed file in another form than the one the patch check matches; the artifact (7 days)
+  and the `claude/spec-*` branch are public before anyone reviews them, and GitHub's secret
+  scanning, which reports Anthropic keys to Anthropic for revocation, is the backstop. The
+  commands Claude runs have network access and can read the job's `GITHUB_TOKEN`, which the
+  action stores in the checkout's `origin` URL; that token is read-only (contents and issues) and
+  expires with the job. The issue's author is the maintainer, so the body is the maintainer's
+  text up to the label event.
+  [`gives Claude no gh tool`](../../tools/test/claude-workflow.test.ts),
+  [`runs only on the maintainer's own issue`](../../tools/test/claude-workflow.test.ts),
+  [`saves only the issue's title and body before Claude, and the prompt names that file`](../../tools/test/claude-workflow.test.ts),
+  [`keeps the Claude credential from the commands Claude runs`](../../tools/test/claude-workflow.test.ts),
+  [`exports the patch with the system git and checks it for a credential before the upload`](../../tools/test/claude-workflow.test.ts),
+  [`the header asks the maintainer to read the issue's comments before claude:go`](../../tools/test/claude-workflow.test.ts),
+  [`a setup-node before a guard or a token-holding tool never caches by itself`](../../tools/test/runner-node.test.ts)

@@ -158,6 +158,18 @@ export default [
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
+    // Agent APIs (docs/specs/agent-apis.md decision 9): the index worker, and test limits read
+    // only under a harness (Cu.isInAutomation).
+    files: ["src/**/vimma/services/ApiHost.sys.mjs"],
+    languageOptions: { globals: { ChromeWorker: "readonly", Cu: "readonly" } },
+  },
+  {
+    // The agent APIs' requests (docs/specs/agent-apis.md decision 5): a channel's results and the
+    // exception a stream listener throws to stop a decoder.
+    files: ["src/**/vimma/services/api-net.mjs"],
+    languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
     // Test keys and a test install type are honoured only under a harness: Cu.isInAutomation
     // (docs/specs/m6a-updater.md §4 rule 1).
     files: ["src/**/vimma/updates/VimmaUpdates.sys.mjs"],

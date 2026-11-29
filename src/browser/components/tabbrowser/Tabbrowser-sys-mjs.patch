@@ -1,5 +1,5 @@
 diff --git a/browser/components/tabbrowser/Tabbrowser.sys.mjs b/browser/components/tabbrowser/Tabbrowser.sys.mjs
-index 6787ab6028bebbf2df58f41134e91ecc600d2852..2cb941db6ea5b829f9fb0f734750a29d56231321 100644
+index 6787ab6028bebbf2df58f41134e91ecc600d2852..f2bc69d6612c99582a216239227d5d95122b2d38 100644
 --- a/browser/components/tabbrowser/Tabbrowser.sys.mjs
 +++ b/browser/components/tabbrowser/Tabbrowser.sys.mjs
 @@ -748,6 +748,10 @@ export class Tabbrowser {
@@ -13,7 +13,22 @@ index 6787ab6028bebbf2df58f41134e91ecc600d2852..2cb941db6ea5b829f9fb0f734750a29d
  
      let remoteTypeOptions = { window: this.documentGlobal, userContextId };
      if (triggeringRemoteType) {
-@@ -3913,6 +3917,18 @@ export class Tabbrowser {
+@@ -3165,6 +3169,14 @@ export class Tabbrowser {
+ 
+     if (userContextId) {
+       b.setAttribute("usercontextid", userContextId);
++      // Vimma (temporary-containers, decision 12): a temporary tab's visits stay out of history.
++      if (
++        ChromeUtils.importESModule(
++          "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"
++        ).WorkspaceStore.keepsNoHistory(userContextId)
++      ) {
++        b.setAttribute("disableglobalhistory", "true");
++      }
+     }
+ 
+     if (remoteType) {
+@@ -3913,6 +3925,18 @@ export class Tabbrowser {
        (openerBrowser && this.getTabForBrowser(openerBrowser)) ||
        (relatedToCurrent && this.selectedTab) ||
        null;

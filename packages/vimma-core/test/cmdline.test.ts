@@ -78,6 +78,21 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":priv", run("private", "workspace.private")],
     [":private close", run("private", "workspace.private", { text: "close" })],
     [":private_workspace", run("private_workspace", "workspace.private")],
+    // docs/specs/temporary-containers.md behaviour 1: a new tab in a new temporary container.
+    [":tmp", run("tmp", "workspace.temporary_tab")],
+    [":temporary", run("tmp", "workspace.temporary_tab")],
+    [":tmp example.com", run("tmp", "workspace.temporary_tab", { text: "example.com" })],
+    [":temporary cats", run("tmp", "workspace.temporary_tab", { text: "cats" })],
+    [":temporary_tab", run("temporary_tab", "workspace.temporary_tab")],
+    // Behaviour 2: the host reads these words as a split with a temporary pane.
+    [":tmp vsplit", run("tmp", "workspace.temporary_tab", { text: "vsplit" })],
+    [":tmp vs", run("tmp", "workspace.temporary_tab", { text: "vs" })],
+    [":tmp split", run("tmp", "workspace.temporary_tab", { text: "split" })],
+    // docs/specs/agent-apis.md behaviour 26: the services, or one description downloaded again.
+    [":api", run("api", "api.command")],
+    [":api refresh petstore", run("api", "api.command", { text: "refresh petstore" })],
+    [":api_command", run("api_command", "api.command")],
+    [":temporary sp", run("tmp", "workspace.temporary_tab", { text: "sp" })],
     [":ls", run("ls", "goto.picker")],
     // docs/specs/tab-search.md decision 2: tab search, with the text as its query.
     [":tabsearch", run("tabsearch", "goto.picker")],
@@ -349,6 +364,15 @@ describe("completeCommandLine", () => {
     expect(c).toMatchObject({ label: "system", kind: "argument", description: "appearance" });
   });
 
+  test(":tmp completes vsplit and split (temporary-containers behaviour 2)", () => {
+    expect(values(":tmp ")).toEqual(["tmp vsplit", "tmp split"]);
+    expect(values(":temporary vs")).toEqual(["temporary vsplit"]);
+    const c = completeCommandLine(":tmp sp").candidates[0];
+    expect(c).toMatchObject({ label: "split", kind: "argument", description: "temporary pane" });
+    const hidden = ["workspace.temporary_tab"];
+    expect(completeCommandLine(":tmp ", { hidden }).candidates).toEqual([]);
+  });
+
   test(":settings completes its panes", () => {
     expect(values(":settings ")).toEqual([
       "settings home",
@@ -524,6 +548,33 @@ describe("history", () => {
     pushHistory(h, "a");
     expect(h.entries).toEqual([]);
     expect(Object.isFrozen(h)).toBe(true);
+  });
+
+  // docs/specs/agent-apis.md behaviour 5: a token pasted after `:api token <name>` by mistake is
+  // refused, and the line is not kept for Up to bring back.
+  test("no :api token line is kept, so a token typed there never comes back", () => {
+    const h = push(
+      createHistory(),
+      "ls",
+      "api token github ghp_secret",
+      "  api   token gh x y",
+      // A token typed in place of the name: refused or not, never kept.
+      "api token GHP_Secret0123",
+      "api token 0123456789abcdef0123456789abcdef",
+      // An abbreviation or another case runs the same command.
+      "ap token abcd1234",
+      "API token x",
+      "Api   TOKEN y",
+    );
+    expect(h.entries).toEqual(["ls"]);
+    // A token that looks like a name cannot be told from one, so no :api token line is kept.
+    expect(push(createHistory(), "api token github", "api token github --forget").entries).toEqual(
+      [],
+    );
+    expect(push(createHistory(), "api", "api refresh github").entries).toEqual([
+      "api",
+      "api refresh github",
+    ]);
   });
 
   test("a bad limit throws", () => {
@@ -740,6 +791,27 @@ describe("parseCommandLine: messages and edges", () => {
 });
 
 describe("parseCommandLine: hidden actions", () => {
+  test(":api does not exist while agent APIs are off (CONTRIBUTING, unfinished)", () => {
+    const hidden = ["api.command"];
+    for (const line of [":api", ":api refresh petstore", ":api_command"]) {
+      expect(errorOf(line, { hidden }).code).toBe("unknown-command");
+    }
+    expect(completeCommandLine(":ap", { hidden }).candidates.map((c) => c.value)).not.toContain(
+      "api",
+    );
+    expect(completeCommandLine(":ap").candidates.map((c) => c.value)).toContain("api");
+  });
+
+  test("a hidden action's commands do not exist (CONTRIBUTING, unfinished features)", () => {
+    const hidden = ["workspace.temporary_tab"];
+    for (const line of [":tmp", ":temporary", ":tmp example.com", ":temporary_tab"]) {
+      expect(errorOf(line, { hidden }).code).toBe("unknown-command");
+    }
+    const words = completeCommandLine(":tm", { hidden }).candidates.map((c) => c.value);
+    expect(words).not.toContain("tmp");
+    expect(completeCommandLine(":tm").candidates.map((c) => c.value)).toContain("tmp");
+  });
+
   test("a hidden action's name neither runs nor is suggested", () => {
     expect(errorOf("new_tab", { hidden: ["tab.new"] }).code).toBe("unknown-command");
     expect(errorOf("new_tabb", { hidden: ["tab.new"] }).suggestions).not.toContain("new_tab");

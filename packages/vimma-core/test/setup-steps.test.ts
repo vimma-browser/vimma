@@ -56,16 +56,20 @@ const parses = (key: string) =>
   });
 
 describe("the chapters and steps (decision 11)", () => {
-  test("eleven steps in five chapters, in the spec's order, chapter digits by list order", () => {
+  test("thirteen steps in five chapters, in the spec's order, chapter digits by list order", () => {
     expect(CHAPTERS.map((c) => [c.digit, c.name, c.steps.map((s) => s.id)])).toEqual([
-      [1, "Essentials", ["content_blocker", "search_engine", "colours"]],
+      [
+        1,
+        "Essentials",
+        ["content_blocker", "password_manager", "saved_passwords", "search_engine", "colours"],
+      ],
       [2, "Moving in", ["default_browser", "bring_your_data"]],
       [3, "The window", ["address_bar", "tab_line"]],
       [4, "Your keys", ["prefix_key", "hint_letters"]],
       [5, "Privacy and agents", ["updates", "agents"]],
     ]);
-    expect(STEPS.length).toBe(11);
-    expect(new Set(STEPS.map((s) => s.id)).size).toBe(11);
+    expect(STEPS.length).toBe(13);
+    expect(new Set(STEPS.map((s) => s.id)).size).toBe(13);
   });
 
   test("every setting step's choices are a table, a key and a value the config schema accepts", () => {
@@ -96,7 +100,12 @@ describe("the chapters and steps (decision 11)", () => {
   });
 
   test("an action step has no choices and writes nothing", () => {
-    for (const id of ["content_blocker", "default_browser", "bring_your_data"]) {
+    for (const id of [
+      "content_blocker",
+      "password_manager",
+      "default_browser",
+      "bring_your_data",
+    ]) {
       expect(step(id)).toMatchObject({ kind: "action", choices: [] });
     }
   });
@@ -149,6 +158,12 @@ describe("keys named on the page (decisions 8 and 9)", () => {
     expect(stepKeys(compileKeymap({ keys: { prefix: "ctrl+a" } }), "toggle_toolbar")).toEqual([
       "ctrl+a u",
     ]);
+  });
+
+  test("a key typed as a run of characters is named", () => {
+    // keysFor shows gF for the sequence g shift+f; it still runs the action from a page.
+    expect(stepKeys(keymap, "follow_link_new_tab")).toEqual(["gF"]);
+    expect(stepKeys(compileKeymap({ keys: { next_tab: ["[l"] } }), "next_tab")).toContain("[l");
   });
 
   test("keys with a mode suffix are left out of a placeholder", () => {
@@ -1089,5 +1104,43 @@ describe("the Moving in chapter's action steps", () => {
       expect(o.saved).toEqual([]);
       expect(o.said).not.toBe("");
     }
+  });
+});
+
+// docs/specs/password-storage.md behaviour 5 and decision 6.
+describe("the password steps", () => {
+  test("the password manager step follows the content blocker in essentials", () => {
+    const essentials = CHAPTERS.find((c) => c.id === "essentials");
+    const ids = essentials?.steps.map((s) => s.id) ?? [];
+    expect(ids.slice(0, 3)).toEqual(["content_blocker", "password_manager", "saved_passwords"]);
+    expect(step("password_manager")).toMatchObject({ kind: "action", title: "Password manager" });
+    expect(step("saved_passwords")).toMatchObject({
+      kind: "setting",
+      title: "Saved passwords",
+      question: "Turn off passwords saved in Vimma?",
+    });
+  });
+
+  test("the saved passwords step writes save = true to keep and save = false to turn off", () => {
+    const s = step("saved_passwords");
+    expect(s.choices).toEqual([
+      {
+        label: "Keep saving passwords in Vimma",
+        edits: [{ table: "passwords", key: "save", value: true }],
+      },
+      { label: "Turn them off", edits: [{ table: "passwords", key: "save", value: false }] },
+    ]);
+    const [keep, off] = s.choices;
+    if (!keep || !off) throw new Error("no choices");
+    // Without the key, saving is on (Firefox's default): keep is in force and writes nothing.
+    const none = inForceOf(parseConfig("").config);
+    expect(none["passwords.save"]).toBe(true);
+    expect(stepChoices(s, none)).toEqual({ choices: [keep, off], selected: 0 });
+    expect(planChoice(keep, none)).toEqual([]);
+    expect(planChoice(off, none)).toEqual([{ table: "passwords", key: "save", value: false }]);
+    const turnedOff = inForceOf(parseConfig("[passwords]\nsave = false\n").config);
+    expect(stepChoices(s, turnedOff).selected).toBe(1);
+    expect(planChoice(keep, turnedOff)).toEqual([{ table: "passwords", key: "save", value: true }]);
+    expect(choiceLines(s, keep, turnedOff)).toEqual(["[passwords] save = true"]);
   });
 });

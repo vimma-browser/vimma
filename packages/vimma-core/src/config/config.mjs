@@ -18,6 +18,7 @@ import {
 } from "./defaults.mjs";
 import { INSERT_SITE_MODES } from "../keys/editable.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
+import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
 import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
 import { MODES, isKeymapTable } from "../keys/modes.mjs";
@@ -55,8 +56,10 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
+import { API_RATE } from "../agent/agent.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
+/** @import { CloseLast } from "../workspaces/closelast.mjs" */
 /** @import { UserConfig } from "./defaults.mjs" */
 /** @import { Path } from "./toml.mjs" */
 /** @import { ThemeConfig } from "./theme.mjs" */
@@ -127,9 +130,14 @@ import { hasControl } from "../text/strings.mjs";
  *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
- * @property {{ sleepAfter: number, sleepOnLowMemory: boolean }} tabs  `[tabs]`: `sleepAfter` is
- *   `sleep_after`, minutes a tab stays loaded unseen, 0 never; `sleepOnLowMemory` is
- *   `sleep_on_low_memory`, whether Firefox's low-memory unloader runs (docs/specs/tab-sleep.md)
+ * @property {{ sleepAfter: number, sleepOnLowMemory: boolean, closeLast: CloseLast }} tabs
+ *   `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
+ *   `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
+ *   (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
+ *   does (docs/specs/close-last-tab.md)
+ * @property {{ save: boolean, fillOnLoad: boolean }} passwords  `[passwords]`: `save` is
+ *   Firefox's `signon.rememberSignons`, `fillOnLoad` its `signon.autofillForms`
+ *   (docs/specs/password-storage.md)
  * @property {ResolvedSearch | null} search              `[search]`, null without it;
  *   docs/specs/search-engines.md
  * @property {{ check: boolean }} updates                `[updates]`,
@@ -161,7 +169,7 @@ import { hasControl } from "../text/strings.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -234,6 +242,7 @@ const TOP_KEYS = [
   "scroll",
   "statusbar",
   "tabs",
+  "passwords",
 ];
 const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
@@ -257,8 +266,10 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
-/** `[tabs]` (docs/specs/tab-sleep.md, decision 11). */
-const TABS_KEYS = ["sleep_after", "sleep_on_low_memory"];
+/** `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md). */
+const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last"];
+/** `[passwords]` (docs/specs/password-storage.md, decision 9). */
+const PASSWORDS_KEYS = ["save", "fill_on_load"];
 const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
@@ -302,6 +313,9 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
+  // docs/specs/agent-apis.md behaviour 4: accepted while the agent APIs are behind
+  // vimma.feature.agent_apis, and listed in defaults.toml with the feature's last pull request.
+  "api_per_minute",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -313,6 +327,8 @@ export const MCP_BOUNDS = Object.freeze({
   // which an agent's own round trips are slower than the limit and it would bound nothing.
   openPerMinute: Object.freeze({ min: 1, max: 600 }),
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
+  apiPerMinute: Object.freeze({ min: 1, max: 600 }),
 });
 
 /**
@@ -817,6 +833,15 @@ function validate(raw, warnings = []) {
       if (key === "sleep_on_low_memory") {
         // Decision 21: Firefox's low-memory unloader, on by default.
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      } else if (key === "close_last") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!CLOSE_LAST_VALUES.includes(/** @type {CloseLast} */ (v))) {
+          fail(
+            path,
+            'must be "picker", "new_tab", "ask", "quit" or "keep"',
+            closest(v, CLOSE_LAST_VALUES),
+          );
+        }
       } else if (key !== "sleep_after") unknownKey(path, key, TABS_KEYS);
       else if (typeof v !== "bigint") typeError(path, v, "an integer");
       else if (v !== 0n && (v < BigInt(SLEEP_AFTER.min) || v > BigInt(SLEEP_AFTER.max))) {
@@ -825,6 +850,14 @@ function validate(raw, warnings = []) {
           `must be 0 (never) or an integer between ${SLEEP_AFTER.min} and ${SLEEP_AFTER.max} (minutes)`,
         );
       }
+    }
+  }
+
+  if (isTable(raw.passwords)) {
+    for (const [key, v] of Object.entries(raw.passwords)) {
+      const path = ["passwords", key];
+      if (!PASSWORDS_KEYS.includes(key)) unknownKey(path, key, PASSWORDS_KEYS);
+      else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
 
@@ -986,9 +1019,15 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
     } else if (key === "clamav_max_age_days") {
       const { min, max: top } = MCP_BOUNDS.clamavMaxAgeDays;
       integer(path, v, min, top, " (days)");
-    } else if (key === "open_per_minute" || key === "load_per_minute") {
+    } else if (key === "open_per_minute" || key === "load_per_minute" || key === "api_per_minute") {
       const { min, max: top } =
-        MCP_BOUNDS[key === "open_per_minute" ? "openPerMinute" : "loadPerMinute"];
+        MCP_BOUNDS[
+          key === "open_per_minute"
+            ? "openPerMinute"
+            : key === "load_per_minute"
+              ? "loadPerMinute"
+              : "apiPerMinute"
+        ];
       integer(path, v, min, top, " (per minute)");
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
@@ -1282,6 +1321,7 @@ function resolveMcp(mcp) {
     clamavMaxAgeDays: mcp?.clamav_max_age_days ?? d.clamav_max_age_days,
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
+    apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
   };
 }
 
@@ -1394,6 +1434,12 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
+      closeLast: user.tabs?.close_last ?? CLOSE_LAST_DEFAULT,
+    },
+    // Firefox's defaults (decisions 6 and 8).
+    passwords: {
+      save: user.passwords?.save ?? true,
+      fillOnLoad: user.passwords?.fill_on_load ?? true,
     },
     search: resolveSearch(user.search),
     updates: { check: user.updates?.check ?? true },
@@ -1408,8 +1454,27 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
  * @property {Keymap | null} keymap
  * @property {ConfigError[]} errors           in file order
  * @property {ConfigError[]} warnings         what was left out of a file that applies, in file
- *   order: a provider whose `cli` this build does not know
+ *   order: a provider whose `cli` this build does not know; and what applies differently from
+ *   the defaults: a default key that a `[keys]` binding of the user's took (#1633)
  */
+
+/**
+ * compileKeymap names actions canonically; a problem says what the user wrote (prev_workspace).
+ * @param {string} at  compileKeymap's path, `keys.previous_workspace[0]`
+ * @param {string} message
+ * @param {UserConfig} user
+ * @returns {Problem}
+ */
+function asWritten(at, message, user) {
+  let path = parsePath(at);
+  for (const written of Object.keys(user.keys ?? {})) {
+    const name = resolveActionName(written)?.name;
+    if (!name || name === written) continue;
+    if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
+    message = message.replace(new RegExp(`\\b${name}\\b`, "g"), written);
+  }
+  return { path, message };
+}
 
 /**
  * @param {string} text  contents of config.toml
@@ -1469,18 +1534,11 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
         },
         { mac },
       );
+      for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
       /* c8 ignore next */
       if (!(e instanceof KeymapError)) throw e;
-      // compileKeymap names actions canonically; say what the user wrote (prev_workspace)
-      let path = parsePath(e.path);
-      let message = e.detail;
-      for (const written of Object.keys(user.keys ?? {})) {
-        const name = resolveActionName(written)?.name;
-        if (!name || name === written) continue;
-        if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
-        message = message.replace(new RegExp(`\\b${name}\\b`, "g"), written);
-      }
+      const { path, message } = asWritten(e.path, e.detail, user);
       problems.push({ path, message, ...(e.suggestion ? { suggestion: e.suggestion } : {}) });
     }
   }
@@ -1507,7 +1565,7 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
  * @returns {{ active: ActiveConfig, errors: ConfigError[], warnings: ConfigError[],
  *   kept: boolean }}
  *   kept: the text was not applied; `active` is the previous config, or the defaults.
- *   warnings: what an applied text left out (parseConfig)
+ *   warnings: what an applied text left out or took from a default (parseConfig)
  */
 export function reloadConfig(active, text, { mac = false, routesFile = false } = {}) {
   const r = parseConfig(text, { mac, routesFile });

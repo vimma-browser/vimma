@@ -91,6 +91,7 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { AddonPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
+/** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
 /** @import { SidePanel } from "../ui/side-panel.mjs" */
 /** @import { BookmarksPanel } from "../ui/bookmarks-panel.mjs" */
 /** @import { OutlinePanel } from "../ui/pdf-outline.mjs" */
@@ -236,6 +237,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {DownloadRows} downloadRows  the picker's rows while it is open
  * @property {GrepSession} grep  prefix+f g, `:grep`, `]q`/`[q` (docs/specs/live-grep.md)
  * @property {RenamePrompt} rename  the prefix+shift+t prompt (m2-picker-rename)
+ * @property {ApiTokenField} apiToken  `:api token`'s masked field (docs/specs/agent-apis.md)
  * @property {AgentPrompt} agentPrompt  the agent question line (docs/specs/vimma-mcp.md)
  * @property {AgentPrompt} updatePrompt  the security update question
  *   (docs/specs/update-notices.md)
@@ -282,6 +284,7 @@ function vimmaSurfaceOpen(s) {
     s.grep.isOpen ||
     s.cmdline.focused ||
     s.rename.isOpen ||
+    s.apiToken.isOpen ||
     s.panel.isOpen ||
     s.bookmarks.isOpen ||
     s.outline.isActive ||
@@ -960,6 +963,7 @@ export const VimmaHost = {
     state.mcpLog.destroy();
     state.grep.destroy();
     state.rename.destroy();
+    state.apiToken.destroy();
     state.panel.destroy();
     state.bookmarks.destroy();
     state.outline.destroy();
@@ -1021,6 +1025,7 @@ export const VimmaHost = {
    *   pane?: { index: number, count: number } | null, configErrors?: readonly ConfigError[],
    *   configFile?: string, alerts?: readonly string[],
    *   workspace?: { name: string, index: number, color?: string, private?: boolean } | null,
+   *   temporary?: number | null,
    *   agent?: { waiting: number, minutes: number | null, ran: boolean } | null,
    *   update?: import("../core/updates.mjs").UpdateNotice | null,
    *   element?: import("../core/statusbar.mjs").ElementStatus | null,
@@ -1041,6 +1046,10 @@ export const VimmaHost = {
       pdf: browser ? PdfOps.state(browser) : null,
       pane: paneStatus(win),
       workspace: privateStatus(win) ?? WindowWorkspaces.get(win)?.status() ?? null,
+      // docs/specs/temporary-containers.md decision 16: `◇ tmp1` on a temporary tab.
+      temporary: win.gBrowser?.selectedTab
+        ? (WindowWorkspaces.get(win)?.temporaryNumber(win.gBrowser.selectedTab) ?? null)
+        : null,
       configErrors: settings.configErrors,
       configFile: settings.configFile,
       // Persistent, unlike a notice: containers off or lost at startup (m3-workspaces).
@@ -1192,7 +1201,7 @@ export const VimmaHost = {
    * Shows `text` as the window's notice (ConfigHost's `:config` when it cannot create the file).
    * @param {BrowserWindow} win
    * @param {string} text
-   * @param {{ untilKey?: boolean }} [options]  as Notice.show's
+   * @param {{ untilKey?: boolean, ms?: number }} [options]  as Notice.show's
    * @returns {boolean} whether it is shown
    */
   say(win, text, options) {
@@ -1230,7 +1239,11 @@ export const VimmaHost = {
   promptBusy(win) {
     const state = states.get(win);
     return (
-      !!state && (state.rename.isOpen || state.cmdline.isOpen || this._mode(state) === "insert")
+      !!state &&
+      (state.rename.isOpen ||
+        state.apiToken.isOpen ||
+        state.cmdline.isOpen ||
+        this._mode(state) === "insert")
     );
   },
 
@@ -1485,7 +1498,7 @@ export const VimmaHost = {
     // and the dialog's keys (Esc) are its own, not the line's `command.cancel` (#1304).
     if (state.cmdline.focused) return "command";
     // A prompt over a panel (the bookmarks' add, rename, a y/N) types: keys are its input's.
-    if (state.rename.isOpen) return "insert";
+    if (state.rename.isOpen || state.apiToken.isOpen) return "insert";
     if (state.outline.isActive) return "index";
     if (state.panel.isOpen || state.bookmarks.isOpen) return "panel";
     // Only while the window shows two panes: the flag itself is cleared where the panes go
@@ -1786,8 +1799,10 @@ export const VimmaHost = {
         // Another binding in hint mode (a ctrl+b sequence) leaves hint mode first.
         if (mode === "hint" && result.action.id !== "hint.cancel") this._cancelHints(state);
         // So does one in ELEMENT mode; its Esc (mode.normal) only leaves, so it neither blurs
-        // the page nor stops it loading (element-focus decision 7).
-        if (mode === "element" && !result.action.id.startsWith("element.")) {
+        // the page nor stops it loading (element-focus decision 7). gy copies the block's links
+        // (copy-link-url decision 15) and leaves only when it copied.
+        const ownKey = result.action.id.startsWith("element.") || result.action.id === "link.yank";
+        if (mode === "element" && !ownKey) {
           state.element.leave();
           if (result.action.id === "mode.normal") return;
         }

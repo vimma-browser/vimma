@@ -834,6 +834,16 @@
               "chords": ["ctrl+shift+p"]
             }
           ]
+        },
+        {
+          "name": "temporary_tab",
+          "description": "New tab in a new temporary container (deleted when its last tab closes)",
+          "keys": [
+            {
+              "keys": "ctrl+b t",
+              "chords": ["ctrl+b", "t"]
+            }
+          ]
         }
       ]
     },
@@ -2404,6 +2414,26 @@
               "mode": "visual"
             }
           ]
+        },
+        {
+          "name": "yank_link",
+          "description": "Copy the URL of the link at the caret, selection or focus",
+          "keys": [
+            {
+              "keys": "gy",
+              "chords": ["gy"]
+            },
+            {
+              "keys": "gy",
+              "chords": ["gy"],
+              "mode": "visual"
+            },
+            {
+              "keys": "gy",
+              "chords": ["gy"],
+              "mode": "element"
+            }
+          ]
         }
       ]
     },
@@ -2832,6 +2862,11 @@
         {
           "name": "control_command",
           "description": "Full control for a while: :control on <minutes>, off",
+          "keys": []
+        },
+        {
+          "name": "api_command",
+          "description": "APIs for agents: list the services (:api), :api refresh <name>",
           "keys": []
         }
       ]

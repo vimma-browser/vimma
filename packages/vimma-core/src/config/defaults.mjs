@@ -14,6 +14,7 @@ import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
 import { DEFAULT_THEME_NAME } from "./theme.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
+import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
 import { LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
 
 /** @typedef {"off" | "always" | "auto"} TabLineSetting */
@@ -39,9 +40,11 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {Record<string, { insert?: import("../keys/editable.mjs").InsertSiteMode,
  *   unbind?: string[], sleep?: boolean }>} [sites]  per-site insert mode, keys the page keeps
  *   (docs/specs/site-unbind.md) and whether its tabs may sleep (docs/specs/tab-sleep.md)
- * @property {{ sleep_after?: number, sleep_on_low_memory?: boolean }} [tabs]  minutes a tab
+ * @property {{ sleep_after?: number, sleep_on_low_memory?: boolean,
+ *   close_last?: import("../workspaces/closelast.mjs").CloseLast }} [tabs]  minutes a tab
  *   stays loaded unseen, and whether Firefox unloads tabs when memory runs low
- *   (docs/specs/tab-sleep.md)
+ *   (docs/specs/tab-sleep.md); what closing a window's last tab does
+ *   (docs/specs/close-last-tab.md)
  * @property {Record<string, string>[]} [routes]  `[[routes]]` (workspace-routing)
  * @property {{ default_workspace?: string }} [routing]  where links from other programs that no
  *   rule matches open (docs/specs/app-routes.md)
@@ -65,13 +68,16 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  *   Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
  *   (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
  *   (docs/specs/pdf-mode.md decision 19), and the tab line (docs/specs/tab-line.md)
+ * @property {{ save?: boolean, fill_on_load?: boolean }} [passwords]  saving and filling saved
+ *   logins, Firefox's `signon.rememberSignons` and `signon.autofillForms`
+ *   (docs/specs/password-storage.md)
  * @property {{ tab?: boolean }} [statusbar]  whether the status bar keeps its tab and title while
  *   the tab line is drawn (docs/specs/tab-line.md decision 16)
  * @property {{ enabled?: boolean, workspace?: string, ask_timeout?: number,
  *   grant_minutes?: number, grant_max_minutes?: number, max_read_chars?: number,
  *   notify?: boolean, download_dir?: string, download_max_mb?: number,
  *   clamav_max_age_days?: number, open_per_minute?: number,
- *   load_per_minute?: number }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
+ *   load_per_minute?: number, api_per_minute?: number }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
  * @property {{ default?: string, aliases?: Record<string, string> }} [search]  the default
  *   search engine and `@alias` keywords (docs/specs/search-engines.md)
  * @property {Record<string, unknown>} [agent]  the built-in agent (docs/specs/builtin-agent.md),
@@ -148,6 +154,8 @@ const keys = {
   // docs/specs/private-workspace.md: ctrl+shift+p is Firefox's "New Private Window", done
   // Vimma's way (go to the one private workspace, or open it).
   private_workspace: ["prefix+shift+p", "ctrl+shift+p"],
+  // docs/specs/temporary-containers.md decision 14: t for temporary, with the other tab keys.
+  temporary_tab: ["prefix+t"],
   goto_picker: ["prefix+g", "ctrl+shift+a"],
   // docs/specs/live-grep.md decision 2: prefix+f is the find group, Telescope's <leader>fg.
   live_grep: ["prefix+f g"],
@@ -329,6 +337,8 @@ const modal = {
     "]s": "pane.next_split",
     "[s": "pane.previous_split",
     yy: "page.yank_url",
+    // docs/specs/copy-link-url.md decisions 11, 14 and 15: the focused link, in every mode.
+    gy: "link.yank",
     p: "page.open_clipboard",
     P: "page.open_clipboard_new_tab",
     gi: "page.focus_input",
@@ -426,6 +436,7 @@ const modal = {
     ap: "selection.a_block",
     y: "selection.yank",
     Y: "selection.yank_lines",
+    gy: "link.yank",
     I: "urlbar.focus",
   },
   command: { "<Esc>": "command.cancel" },
@@ -437,6 +448,7 @@ const modal = {
     v: "element.visual",
     V: "element.visual_line",
     y: "element.yank",
+    gy: "link.yank",
     "+": "element.parent",
     "-": "element.child",
     j: "element.next",
@@ -581,6 +593,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     tabline_width: TABLINE_WIDTH.default,
   },
   statusbar: { tab: true },
+  passwords: { save: true, fill_on_load: true },
   updates: { check: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
   mcp: {
@@ -1038,6 +1051,26 @@ export function configTables({ brief = false } = {}) {
             "sleep_on_low_memory",
             true,
             "false: Firefox never unloads tabs when memory runs low",
+          ),
+          set(
+            "close_last",
+            CLOSE_LAST_DEFAULT,
+            'closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"',
+          ),
+        ]),
+      ],
+    },
+    {
+      name: "passwords",
+      lines: [
+        "# Firefox's own saved passwords (about:logins); a change made in Settings wins over these.",
+        "[passwords]",
+        ...annotate([
+          set("save", c.passwords.save, "false: never offer to save, fill or list a saved login"),
+          set(
+            "fill_on_load",
+            c.passwords.fill_on_load,
+            "false: a saved login fills only when you pick it in the field's list",
           ),
         ]),
       ],

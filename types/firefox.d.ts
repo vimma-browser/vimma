@@ -6,6 +6,7 @@
 interface FirefoxServices {
   prefs: nsIPrefBranch;
   console: nsIConsoleService;
+  dns: nsIDNSService;
   // engine/netwerk/base/nsIIOService.idl
   io: {
     createExposableURI(uri: { spec: string }): { spec: string; displaySpec: string };
@@ -156,6 +157,8 @@ interface nsIPermissionManager {
   readonly UNKNOWN_ACTION: number;
   readonly ALLOW_ACTION: number;
   readonly DENY_ACTION: number;
+  /** An expiry type: the permission lasts until the browser quits, and is never written. */
+  readonly EXPIRE_SESSION: 1;
   testPermissionFromPrincipal(principal: unknown, type: string): number;
   testExactPermissionFromPrincipal(principal: unknown, type: string): number;
   addFromPrincipal(
@@ -211,6 +214,9 @@ declare const Cc: XPCOMClasses;
 declare const Cr: Record<string, number> & {
   readonly NS_BINDING_ABORTED: number;
   readonly NS_ERROR_FILE_TOO_BIG: number;
+  readonly NS_ERROR_LOCAL_NETWORK_ACCESS_DENIED: number;
+  readonly NS_ERROR_NET_TIMEOUT: number;
+  readonly NS_ERROR_REDIRECT_LOOP: number;
   readonly NS_OK: number;
 };
 
@@ -315,6 +321,8 @@ declare const Components: {
   ID(id: string): nsID;
   readonly manager: nsIComponentManager;
   isSuccessCode(code: number): boolean;
+  /** An exception with an XPCOM result, which a listener throws to fail with that result. */
+  Exception(message?: string, result?: number): Error;
   // The calling script's frame (xpccomponents.idl, nsIStackFrame): host/host-services.mjs checks
   // that only vimma.js provides the host's services.
   readonly stack: {
@@ -473,6 +481,8 @@ interface Window {
   readonly windowUtils: nsIDOMWindowUtils;
 }
 interface nsIDOMWindowUtils {
+  /** The current drag session on this window's widget, null when none (and with no drag service). */
+  readonly dragSession: nsIDragSession | null;
   readonly AGENT_SHEET: number;
   readonly AUTHOR_SHEET: number;
   loadSheetUsingURIString(sheetURI: string, type: number): void;
@@ -654,11 +664,34 @@ interface LazyModules {
   OSKeyStore: {
     encrypt(plainText: string): Promise<string>;
     decrypt(cipherText: string, trigger?: string | boolean, reauth?: boolean): Promise<string>;
+    ensureLoggedIn(
+      reauth: string | false,
+      dialogCaption?: string,
+      parentWindow?: Window | null,
+      generateKeyIfNotAvailable?: boolean,
+    ): Promise<{ authenticated: boolean }>;
+  };
+  // engine/toolkit/components/passwordmgr/LoginHelper.sys.mjs
+  LoginHelper: {
+    isPrimaryPasswordSet(): boolean;
+    getOSAuthEnabled(): boolean;
   };
   // engine/toolkit/modules/FileUtils.sys.mjs (an nsIFile constructor)
   FileUtils: { File: new (path: string) => nsIFile };
   // engine/netwerk/base/NetUtil.sys.mjs
-  NetUtil: { newURI(spec: string, charset?: string | null, base?: unknown): nsIURI };
+  NetUtil: {
+    newURI(spec: string, charset?: string | null, base?: unknown): nsIURI;
+    newChannel(options: {
+      uri: string | nsIURI;
+      loadingPrincipal?: nsIPrincipal;
+      triggeringPrincipal?: nsIPrincipal;
+      loadUsingSystemPrincipal?: boolean;
+      securityFlags?: number;
+      contentPolicyType?: number;
+    }): nsIChannel;
+    /** `count` bytes of `stream`, which must have them now. */
+    readInputStream(stream: nsIInputStream, count: number): ArrayBuffer;
+  };
   // engine/toolkit/modules/UpdateUtils.sys.mjs
   UpdateUtils: { readonly ABI: string; readonly UpdateChannel: string };
   // engine/browser/components/customizableui/CustomizableUI.sys.mjs
@@ -831,7 +864,8 @@ interface nsIURI {
 interface nsIHttpChannel {
   readonly URI: nsIURI;
   readonly loadInfo: nsILoadInfo;
-  readonly requestMethod: string;
+  /** Set before the request is opened; an upload stream sets it too. */
+  requestMethod: string;
   /** nsIIdentChannel's: a document load's is the one its DocumentChannel had in the child. */
   readonly channelId: number;
   /** nsIRequest's: the request's result so far, a failure code once it failed. */
@@ -841,7 +875,78 @@ interface nsIHttpChannel {
   /** Throws for a header the response does not have. */
   getResponseHeader(header: string): string;
   setResponseHeader(header: string, value: string, merge: boolean): void;
+  setRequestHeader(header: string, value: string, merge: boolean): void;
   cancel(status: number): void;
+}
+// engine/netwerk/base/nsIStreamListener.idl and nsIRequestObserver.idl
+interface nsIStreamListener extends nsISupports {
+  onStartRequest(request: nsIRequest): void;
+  onDataAvailable(request: nsIRequest, stream: nsIInputStream, offset: number, count: number): void;
+  onStopRequest(request: nsIRequest, status: number): void;
+}
+// engine/netwerk/base/nsICancelable.idl
+interface nsICancelable extends nsISupports {
+  cancel(reason: number): void;
+}
+// engine/netwerk/base/nsIProtocolProxyService.idl and nsIProtocolProxyCallback.idl: the proxy a
+// channel's request would go through (`info` null or of type "direct" for none).
+interface nsIProtocolProxyCallback extends nsISupports {
+  onProxyAvailable(
+    request: nsICancelable,
+    channel: nsIChannel,
+    info: { readonly type: string } | null,
+    status: number,
+  ): void;
+}
+interface nsIProtocolProxyService extends nsISupports {
+  asyncResolve(
+    channel: nsIChannel,
+    flags: number,
+    callback: nsIProtocolProxyCallback,
+  ): nsICancelable;
+}
+// engine/netwerk/dns/nsIDNSService.idl, nsIDNSListener.idl and nsIDNSRecord.idl
+interface nsIDNSAddrRecord extends nsISupports {
+  hasMore(): boolean;
+  getNextAddrAsString(): string;
+}
+interface nsIDNSListener extends nsISupports {
+  onLookupComplete(request: nsICancelable, record: nsISupports | null, status: number): void;
+}
+interface nsIDNSService extends nsISupports {
+  asyncResolve(
+    host: string,
+    type: number,
+    flags: number,
+    info: null,
+    listener: nsIDNSListener,
+    target: unknown,
+    originAttributes?: object,
+  ): nsICancelable;
+  clearCache(trrToo: boolean): void;
+}
+// engine/netwerk/base/nsIProxiedChannel.idl: the proxy a request went through, or null.
+interface nsIProxiedChannel extends nsISupports {
+  readonly proxyInfo: unknown;
+}
+// engine/netwerk/protocol/http/nsIHttpChannelInternal.idl: the peer's address once connected.
+interface nsIHttpChannelInternal extends nsISupports {
+  readonly remoteAddress: string;
+}
+// engine/xpcom/io/nsIStringStream.idl
+interface nsIStringInputStream extends nsIInputStream {
+  setUTF8Data(data: string): void;
+}
+// engine/netwerk/base/nsIUploadChannel2.idl: the body, its type and length (-1: the stream's),
+// and the method it goes with.
+interface nsIUploadChannel2 extends nsISupports {
+  explicitSetUploadStream(
+    stream: nsIInputStream,
+    contentType: string,
+    contentLength: number,
+    method: string,
+    streamHasHeaders: boolean,
+  ): void;
 }
 // engine/netwerk/base/nsILoadInfo.idl
 interface nsILoadInfo {
@@ -855,8 +960,15 @@ interface nsILoadInfo {
   readonly redirectChainIncludingInternalRedirects: readonly unknown[];
   /** nsContentPolicyType: one of nsIContentPolicy's TYPE_ constants. */
   readonly externalContentPolicyType: number;
-  /** Webidl `jsval`: an OriginAttributesDictionary. */
-  readonly originAttributes: { readonly userContextId: number; readonly privateBrowsingId: number };
+  /** Webidl `jsval`: an OriginAttributesDictionary; chrome may set it before the request opens. */
+  originAttributes: { readonly userContextId?: number; readonly privateBrowsingId?: number };
+  /**
+   * nsILoadInfo_IPAddressSpace: the address space the request counts as coming from, which
+   * Firefox's local network check compares with the peer's.
+   */
+  parentIpAddressSpace: number;
+  /** The principal the request is made for; the local network check asks about it. */
+  readonly triggeringPrincipal: nsIPrincipal;
 }
 
 // engine/dom/webidl/Window.webidl: every window's own constructors (a page's differ from
@@ -891,6 +1003,11 @@ interface ChromeWindow extends Window {
 
 // engine/toolkit/content/widgets/browser-custom-element.mjs (MozBrowser): a <browser>.
 interface MozBrowser extends Element {
+  /**
+   * Links a content process dropped on its page, three strings each (URL, name, type), for the
+   * browser's droppedLinkHandler (browser-custom-element.mjs; BrowserParent::RecvDropLinks).
+   */
+  dropLinks(links: string[], triggeringPrincipal: nsIPrincipal): boolean;
   /** Null without a frame loader (browser-custom-element.mjs, `get browsingContext`). */
   readonly browsingContext: CanonicalBrowsingContext | null;
   /** Null while the browser has no docshell or remote navigation yet. */
@@ -913,7 +1030,7 @@ interface MozBrowser extends Element {
   readonly contentPrincipal: nsIPrincipal | null;
   /** engine/dom/chrome-webidl/MozFrameLoaderOwner.webidl; FrameLoader.remoteTab is the remote
    * browser's nsIRemoteTab (engine/dom/interfaces/base/nsIRemoteTab.idl). */
-  readonly frameLoader: { readonly remoteTab: { priorityHint: boolean } | null } | null;
+  readonly frameLoader: { readonly remoteTab: nsIRemoteTab | null } | null;
   /** Its context is active: shown, or kept rendering. */
   docShellIsActive: boolean;
   gotoIndex(index: number): void;
@@ -927,6 +1044,12 @@ interface MozBrowser extends Element {
   ): void;
   /** The page's full zoom, 1 at 100 % (the fullZoom getter and setter). */
   fullZoom: number;
+}
+
+// engine/widget/nsIDragSession.idl: the member Vimma reads (a writable attribute). Null for a
+// drag from outside the app; a drag a content process starts names its page's top window.
+interface nsIDragSession {
+  sourceTopWindowContext: WindowGlobalParent | null;
 }
 
 // engine/dom/chrome-webidl/WindowGlobalActors.webidl (WindowGlobalParent): the parts Vimma uses
@@ -1151,6 +1274,10 @@ interface BrowserWindow extends ChromeWindow {
   ): void;
   // toolkit globalOverlay.js and contentAreaUtils.js
   goQuitApplication(event?: { ctrlKey?: boolean; metaKey?: boolean }): boolean;
+  closeWindow(close: boolean, promptFunction?: () => boolean, source?: string): boolean;
+  // browser.js: every tab's beforeunload, as WindowIsClosing (ctrl+shift+w) asks it
+  CanCloseWindow(): boolean;
+  skipNextCanClose: boolean;
   DownloadURL(url: string, fileName: string | null, initiatingDocument: Document): void;
   // browser-addons.js: the extensions button's code.
   readonly gUnifiedExtensions: UnifiedExtensions;
@@ -1248,6 +1375,8 @@ interface BrowsingContext {
    * field; its setter throws on a discarded context).
    */
   fullZoom: number;
+  /** False when its embedder has `disableglobalhistory`: its visits stay out of history. */
+  useGlobalHistory: boolean;
   getAllBrowsingContextsInSubtree(): BrowsingContext[];
 }
 // The parent process's context (BrowsingContext.webidl). In the parent every context is one
@@ -1645,6 +1774,9 @@ interface TabDialogBox {
     options?: { features?: string; modalType?: number },
     ...args: unknown[]
   ): { closedPromise: Promise<void>; dialog: unknown };
+  // The tab-modal and the content-modal dialogs open over the tab (browser.js, TabDialogBox).
+  getTabDialogManager(): { readonly dialogs: readonly unknown[] };
+  getContentDialogManager(): { readonly dialogs: readonly unknown[] };
 }
 // engine/browser/components/tabbrowser/Tabbrowser.sys.mjs (removeTab's options): the
 // TabMetrics context of a user's close.
@@ -2251,11 +2383,14 @@ interface XPCOMClasses {
   "@mozilla.org/binaryinputstream;1": nsIJSCID;
   "@mozilla.org/browser/shell-service;1": nsIJSCID;
   "@mozilla.org/consoleAPI-storage;1": nsIJSCID;
+  "@mozilla.org/content/style-sheet-service;1": nsIJSCID;
   "@mozilla.org/file/local;1": nsIJSCID;
   /** Only where Firefox is built with GIO (Linux). */
   "@mozilla.org/gio-service;1"?: nsIJSCID;
+  "@mozilla.org/io/string-input-stream;1": nsIJSCID;
   "@mozilla.org/login-manager/loginInfo;1": nsIJSCID;
   "@mozilla.org/network/file-input-stream;1": nsIJSCID;
+  "@mozilla.org/network/protocol-proxy-service;1": nsIJSCID;
   "@mozilla.org/network/server-socket;1": nsIJSCID;
   "@mozilla.org/network/socket-transport-service;1": nsIJSCID;
   "@mozilla.org/process/util;1": nsIJSCID;
@@ -2313,6 +2448,7 @@ interface XPCOMInterfaces {
     readonly OPEN_NEWWINDOW: number;
   };
   nsIClipboardHelper: nsIJSIID<nsIClipboardHelper>;
+  nsIStyleSheetService: nsIJSIID<nsIStyleSheetService>;
   nsICommandLine: nsIJSIID<nsICommandLine> & {
     readonly STATE_INITIAL_LAUNCH: number;
     readonly STATE_REMOTE_AUTO: number;
@@ -2347,8 +2483,13 @@ interface XPCOMInterfaces {
   nsIGIOService: nsIJSIID<nsIGIOService>;
   nsIHelperAppLauncherDialog: nsIJSIID<nsISupports>;
   nsIHttpChannel: nsIJSIID<nsIHttpChannel>;
+  nsIHttpChannelInternal: nsIJSIID<nsIHttpChannelInternal>;
   nsIInterfaceRequestor: nsIJSIID<nsIInterfaceRequestor>;
   nsILoadContext: nsIJSIID<nsILoadContext>;
+  nsILoadInfo: nsIJSIID<nsILoadInfo> & {
+    readonly Public: number;
+    readonly SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL: number;
+  };
   nsILoginInfo: nsIJSIID<nsILoginInfo>;
   nsINestedURI: nsIJSIID<nsINestedURI>;
   nsIPrincipal: nsIJSIID<nsIPrincipal>;
@@ -2357,11 +2498,18 @@ interface XPCOMInterfaces {
   // tests' prompts).
   nsIPrompt: { readonly MODAL_TYPE_CONTENT: number; readonly MODAL_TYPE_WINDOW: number };
   nsIPropertyBag2: nsIJSIID<nsIPropertyBag2>;
+  nsIProxiedChannel: nsIJSIID<nsIProxiedChannel>;
   nsIReferrerInfo: nsIJSIID<nsIReferrerInfo> & {
     readonly EMPTY: number;
     readonly NO_REFERRER: number;
   };
-  nsIRequest: nsIJSIID<nsIRequest> & { readonly LOAD_ANONYMOUS: number };
+  nsIRemoteTab: nsIJSIID<nsIRemoteTab>;
+  nsIRequest: nsIJSIID<nsIRequest> & {
+    readonly LOAD_ANONYMOUS: number;
+    readonly INHIBIT_CACHING: number;
+    readonly LOAD_BYPASS_CACHE: number;
+  };
+  nsIRequestObserver: nsIJSIID<nsISupports>;
   nsIScriptError: nsIJSIID<nsIScriptError> & { readonly warningFlag: number };
   nsIScriptSecurityManager: nsIJSIID<nsISupports> & {
     readonly DISALLOW_INHERIT_PRINCIPAL: number;
@@ -2377,7 +2525,17 @@ interface XPCOMInterfaces {
   nsISelectionDisplay: nsIJSIID<nsISupports>;
   nsISelectionListener: nsIJSIID<nsISelectionListener>;
   nsIServerSocket: nsIJSIID<nsIServerSocket>;
+  nsIProtocolProxyService: nsIJSIID<nsIProtocolProxyService>;
+  nsIProtocolProxyCallback: nsIJSIID<nsIProtocolProxyCallback>;
+  nsIDNSService: nsIJSIID<nsIDNSService> & {
+    readonly RESOLVE_TYPE_DEFAULT: number;
+    readonly RESOLVE_DEFAULT_FLAGS: number;
+  };
+  nsIDNSListener: nsIJSIID<nsIDNSListener>;
+  nsIDNSAddrRecord: nsIJSIID<nsIDNSAddrRecord>;
   nsIServiceManager: nsIJSIID<nsIServiceManager>;
+  nsIStreamListener: nsIJSIID<nsIStreamListener>;
+  nsIStringInputStream: nsIJSIID<nsIStringInputStream>;
   nsIShellService: nsIJSIID<nsISupports>;
   nsISocketTransportService: nsIJSIID<nsISocketTransportService>;
   nsISupports: nsIJSIID<nsISupports>;
@@ -2387,6 +2545,7 @@ interface XPCOMInterfaces {
   nsITransferable: nsIJSIID<nsITransferable>;
   nsITransport: nsIJSIID<nsITransport> & { readonly OPEN_UNBUFFERED: number };
   nsIURIFixup: nsIJSIID<nsISupports> & { readonly FIXUP_FLAG_NONE: number };
+  nsIUploadChannel2: nsIJSIID<nsIUploadChannel2>;
   nsIUpdateChecker: nsIJSIID<nsIUpdateChecker> & {
     readonly BACKGROUND_CHECK: number;
     readonly FOREGROUND_CHECK: number;
@@ -2400,6 +2559,7 @@ interface XPCOMInterfaces {
   };
   nsIChannel: nsIJSIID<nsIChannel> & {
     readonly LOAD_DOCUMENT_URI: number;
+    readonly LOAD_BYPASS_SERVICE_WORKER: number;
   };
   nsIIdentChannel: nsIJSIID<nsIIdentChannel>;
   nsISupportsWeakReference: nsIJSIID<nsISupports>;
@@ -2464,6 +2624,8 @@ interface nsIChannel extends nsIRequest {
   originalURI: nsIURI;
   readonly URI: nsIURI;
   readonly loadInfo: nsILoadInfo;
+  /** Opens the request; the listener hears its start, its data and its end. */
+  asyncOpen(listener: nsIStreamListener): void;
 }
 interface nsIHttpChannel extends nsIChannel {
   /** How many redirects it follows; 0 makes a redirect fail. */
@@ -2621,6 +2783,12 @@ interface nsIAppStartup extends nsISupports {
   restartInSafeMode(mode: number): void;
 }
 // engine/widget/nsIBaseWindow.idl
+// engine/dom/interfaces/base/nsIRemoteTab.idl: a remote browser's tab; `tabId` names it in
+// `ipc:browser-destroyed`.
+interface nsIRemoteTab extends nsISupports {
+  readonly tabId: number;
+  priorityHint: boolean;
+}
 interface nsIBaseWindow extends nsISupports {
   visibility: boolean;
   destroy(): void;
@@ -2629,6 +2797,13 @@ interface nsIBaseWindow extends nsISupports {
 // private window's copy is marked private.
 interface nsIClipboardHelper extends nsISupports {
   copyString(text: string, context?: WindowGlobalParent | null): void;
+}
+// engine/layout/base/nsIStyleSheetService.idl: a registered sheet applies to every document,
+// in every process.
+interface nsIStyleSheetService extends nsISupports {
+  readonly AGENT_SHEET: number;
+  loadAndRegisterSheet(uri: nsIURI, type: number): void;
+  unregisterSheet(uri: nsIURI, type: number): void;
 }
 // engine/widget/nsITransferable.idl: getTransferData sets `data.value` to an nsISupportsString
 // for text, and throws when there is none.

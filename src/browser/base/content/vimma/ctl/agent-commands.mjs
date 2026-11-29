@@ -18,6 +18,8 @@
 import {
   ACT_RATE,
   AGENT_TOOLS,
+  API_FIND_RATE,
+  API_RATE,
   BOOKMARKLET_RATE,
   CallRate,
   CONSOLE_RATE,
@@ -34,6 +36,10 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
+import { ApiAgentError, callWhat, findResult, findWhat, serviceRow } from "../core/api-agent.mjs";
+import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -162,6 +168,13 @@ const shotCalls = new CallRate(SCREENSHOT_RATE);
 /** Each connection's `agent-console`: at most CONSOLE_RATE a minute, counted when asked (F26). */
 const consoleCalls = new CallRate(CONSOLE_RATE);
 /**
+ * Each connection's `agent-api-call`, at most `[mcp] api_per_minute` a minute, and its
+ * `agent-api-find`, at most API_FIND_RATE: counted before anything is checked or asked, so a
+ * call counts whether it was asked, ran under a grant or was refused (agent-apis behaviour 20).
+ */
+const apiCalls = new CallRate(API_RATE, () => McpHost.config?.apiPerMinute ?? API_RATE.max);
+const apiFinds = new CallRate(API_FIND_RATE);
+/**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
  */
@@ -220,12 +233,24 @@ function rateDenied(rate, conn, calls) {
  * notifications/cancelled); the connection's `state.cancels` keeps the way to, until answered.
  * With `until`, the question is withdrawn then (a step of a call that must end by then);
  * `always`: asked even under a grant, and never granted (mcp-drive D4); `covered`: a form the
- * grant runs all the same (docs/specs/mcp-consequence.md K1, K5).
+ * grant runs all the same (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and
+ * a `covered` key, `a` makes the grant when there is none and covers that key (a token
+ * service's read, docs/specs/agent-apis.md behaviour 16).
  * @param {ConnId} conn @param {string} command @param {GateWhat} what
  * @param {AgentConn} state @param {number | undefined} rid @param {number} [until]
- * @param {boolean} [always] @param {true | string} [covered]
+ * @param {boolean} [always] @param {true | string} [covered] @param {boolean} [grants]
  */
-async function ask(conn, command, what, state, rid, until, always = false, covered = undefined) {
+async function ask(
+  conn,
+  command,
+  what,
+  state,
+  rid,
+  until,
+  always = false,
+  covered = undefined,
+  grants = false,
+) {
   const tool = /** @type {Record<string, string>} */ (AGENT_TOOLS)[command];
   /** @type {number | null} */
   let timer = null;
@@ -237,6 +262,7 @@ async function ask(conn, command, what, state, rid, until, always = false, cover
     const outcome = await AgentGate.request(conn, /** @type {string} */ (tool), what, {
       always,
       ...(covered === undefined ? {} : { covered }),
+      ...(grants ? { grants } : {}),
       onCancel,
     });
     if (!outcome.allow) throw denied(outcome.reason);
@@ -413,7 +439,172 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
+/** The agent commands of the agent APIs, which exist only while their feature is on. */
+const API_COMMANDS = ["agent-api-find", "agent-api-call"];
+
+/** @param {string} name  a service with `auth = "token"` and no token for its base */
+const noToken = (name) =>
+  `${name} needs a token (auth = "token") and has none: tell the user to run ` +
+  `:api token ${name} (the user enters it; no agent can)`;
+
+/** @param {string} name  a service name the validator accepted */
+const noApi = (name) =>
+  `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
+
+/** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
+const stopWhy = (kind) =>
+  ({
+    local: "local address",
+    unchecked: "local network check off",
+    "too-large": "over 5 MiB",
+    timeout: "timeout",
+    "no-token": "no token",
+  })[kind] ?? "failed";
+
 const COMMANDS = {
+  /**
+   * The services of apis.toml, a service's operations, or one operation's signature
+   * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
+   * run under the connection's grant; the description is downloaded and indexed after the yes,
+   * so a find the user refused fetches nothing. A call fetches it before its question, since it
+   * needs the index to build the request it asks about (docs/security/12-agents-mcp.md M70).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-find"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-find"(conn, state, args, rid) {
+    const tool = "vimma_api_find";
+    const what = findWhat(args);
+    if (!apiFinds.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, what, "busy");
+      throw rateDenied(apiFinds, conn, "vimma_api_find calls");
+    }
+    if (args.service === undefined) {
+      await ask(conn, "agent-api-find", what, state, rid);
+      const services = await Promise.all(
+        ApiHost.services.map(async (s) =>
+          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.mayHaveToken(s.name)),
+        ),
+      );
+      return { services };
+    }
+    const service = ApiHost.service(args.service);
+    if (!service) throw new AgentError("failed", noApi(args.service));
+    await ask(conn, "agent-api-find", what, state, rid);
+    const indexed = await ApiHost.index(service.name);
+    if ("error" in indexed) {
+      throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    }
+    try {
+      return findResult(service, indexed.index, args);
+    } catch (e) {
+      if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+      throw e;
+    }
+  },
+
+  /**
+   * One call of a service (docs/specs/agent-apis.md behaviours 7, 8, 11 to 20; Deliveries 4 to
+   * 6): the request is built and checked against the operation before anything
+   * is asked, asked with the service, the method and the whole address, and after the yes sent
+   * exactly as asked, only if the service's entry is still the one it was built from. A service
+   * with `auth = "token"` and no token for the origin of its base is refused before anything is
+   * asked; with one, its read asks even under a grant until `a` on that question covers the
+   * service for the rest of the grant (behaviour 16), and ApiHost attaches the token, which this
+   * module never sees. A write asks every time, under any grant, with y and n only (behaviour
+   * 17), and is sent only to a name that does not resolve to a local address (decision 25).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-call"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-call"(conn, state, args, rid) {
+    const tool = "vimma_api_call";
+    if (!apiCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
+      throw rateDenied(apiCalls, conn, "vimma_api_call calls");
+    }
+    const service = ApiHost.service(args.service);
+    if (!service) throw new AgentError("failed", noApi(args.service));
+    const withToken = service.auth === "token";
+    // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
+    // for the primary password or a keyring. The token itself is read after the yes.
+    if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
+      throw new AgentError("failed", noToken(service.name));
+    }
+    // Checked before the index is fetched, so a bad cap or field list costs no request.
+    let maxChars;
+    try {
+      parseFields(args.fields);
+      maxChars = replyCap(service.maxChars, args.max_chars);
+    } catch (e) {
+      if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const indexed = await ApiHost.index(service.name);
+    if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
+    let request;
+    try {
+      request = buildRequest(service, indexed.index, args.operation, {
+        args: args.args,
+        body: args.body,
+      });
+    } catch (e) {
+      if (e instanceof ApiRequestError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    // The question is made from the request that will be sent, and the gate keeps its own
+    // frozen copy of it (M62): what is asked is what is sent (decision 16).
+    let what;
+    try {
+      what = callWhat(request, { token: withToken });
+    } catch (e) {
+      // A write whose question could not show every field of its body (behaviour 17).
+      if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    if (!request.read) {
+      // agent-apis behaviour 17, decision 15: a write asks every time, under any grant (the
+      // built-in agent's conversation grant included, and a token service's cover), with y and
+      // n only; the gate treats it as a checkpoint, so its yes makes no grant. A service with
+      // `write = false` refused it in buildRequest, before anything was asked.
+      await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+    } else if (withToken) {
+      // agent-apis behaviour 16: asked under a grant too, until `a` here covers the service for
+      // this connection; the key is the service's name and its base's origin, so a cover is
+      // never another service's, nor this one's after its base moved to another origin.
+      await ask(
+        conn,
+        "agent-api-call",
+        what,
+        state,
+        rid,
+        undefined,
+        true,
+        `api:${service.name}:${service.origin}`,
+        true,
+      );
+    } else {
+      await ask(conn, "agent-api-call", what, state, rid);
+    }
+    // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
+    // the one the request was built from, checked again after the token is read (M8).
+    const sent = await ApiHost.call(request, {
+      asked: service,
+      userContextId: agentWorkspace().userContextId,
+      fields: args.fields,
+      maxChars,
+      serviceMax: service.maxChars,
+    });
+    if ("error" in sent && sent.net === "changed") {
+      AgentGate.note(conn, tool, what, "changed");
+      throw new AgentError("denied", sent.error, "changed");
+    }
+    if ("result" in sent) {
+      AgentGate.note(conn, tool, what, "replied", String(sent.result.status));
+      return sent.result;
+    }
+    AgentGate.note(conn, tool, what, "stopped", stopWhy(sent.net));
+    throw new AgentError("failed", sent.error);
+  },
   /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-hello"]} args
@@ -1690,6 +1881,8 @@ export function forgetAgentConnection(conn) {
   actCalls.forget(conn);
   shotCalls.forget(conn);
   consoleCalls.forget(conn);
+  apiCalls.forget(conn);
+  apiFinds.forget(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -1804,7 +1997,8 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  if (!AGENT_COMMANDS.includes(command)) {
+  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
+  if (!AGENT_COMMANDS.includes(command) || (API_COMMANDS.includes(command) && !ApiHost.enabled)) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);

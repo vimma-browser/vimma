@@ -1,0 +1,260 @@
+// The host's pure part of agent APIs (docs/specs/agent-apis.md, behaviours 1 and 26, decisions
+// 4, 9 and 18): `:api`'s words, where a service's description comes from, and the cached
+// compiled index, keyed by the spec address and the converter's version.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+  CACHE_FORMAT,
+  REVALIDATE_MS,
+  cacheEntryText,
+  cacheKeySource,
+  operationsText,
+  checkToken,
+  parseApiCommand,
+  readCacheEntry,
+  specLocation,
+  isStale,
+} from "../src/api/api-services.mjs";
+import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
+import { parseApisFile } from "../src/config/apis-file.mjs";
+
+const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
+
+/** The one service of an apis.toml holding `spec`. */
+const serviceWith = (spec: string) => {
+  const r = parseApisFile(
+    `[api.pets]\nspec = ${JSON.stringify(spec)}\nbase = "https://petstore3.swagger.io/api/v3"\n`,
+  );
+  expect(r.errors).toEqual([]);
+  return r.services![0]!;
+};
+
+const WHERE = { folder: "/home/u/.config/vimma", home: "/home/u" };
+
+describe("parseApiCommand", () => {
+  test("without a word, the list; refresh takes one service name", () => {
+    expect(parseApiCommand("")).toEqual({ kind: "list" });
+    expect(parseApiCommand("  ")).toEqual({ kind: "list" });
+    expect(parseApiCommand("refresh petstore")).toEqual({ kind: "refresh", name: "petstore" });
+    expect(parseApiCommand(" refresh   my-api ")).toEqual({ kind: "refresh", name: "my-api" });
+  });
+
+  test("anything else is refused with what :api takes", () => {
+    for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "lst"]) {
+      const r = parseApiCommand(text);
+      expect(r.kind).toBe("refuse");
+      expect(r.kind === "refuse" && r.text).toMatch(/^:api /);
+    }
+    const near = parseApiCommand("refrsh pets");
+    expect(near.kind === "refuse" && near.text).toContain('did you mean "refresh"');
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 5: `:api token <name>` opens the masked field, and
+// `--forget` removes the token. The token itself never goes on the command line.
+describe("parseApiCommand: token", () => {
+  test("token takes one service name, and --forget after it removes the token", () => {
+    expect(parseApiCommand("token github")).toEqual({ kind: "token", name: "github" });
+    expect(parseApiCommand(" token  my-api ")).toEqual({ kind: "token", name: "my-api" });
+    expect(parseApiCommand("token github --forget")).toEqual({ kind: "forget", name: "github" });
+  });
+
+  test("a word after the name is refused, and the refusal never repeats it", () => {
+    const secret = "ghp_0123456789abcdef";
+    const r = parseApiCommand(`token github ${secret}`);
+    expect(r.kind).toBe("refuse");
+    expect(r.kind === "refuse" && r.text).toBe(
+      ":api token takes a service name only: the token goes in the masked field it opens",
+    );
+    expect(JSON.stringify(r)).not.toContain(secret);
+    for (const text of ["token", "token Bad_Name", "token --forget", "token a --forget b"]) {
+      const bad = parseApiCommand(text);
+      expect(bad.kind, text).toBe("refuse");
+    }
+  });
+});
+
+describe("checkToken", () => {
+  test("a token of printable ASCII is kept, without the spaces around it", () => {
+    expect(checkToken("  ghp_abc-DEF.123/+=~  ")).toEqual({ token: "ghp_abc-DEF.123/+=~" });
+    expect(checkToken("x".repeat(4096))).toEqual({ token: "x".repeat(4096) });
+  });
+
+  test("an empty, long or non-ASCII token is refused, and the refusal never repeats it", () => {
+    for (const text of [
+      "",
+      "   ",
+      "x".repeat(4097),
+      "tök",
+      "a b",
+      "a\tb",
+      "a\nb",
+      "ａbc",
+      "a\u200bb",
+    ]) {
+      const r = checkToken(text);
+      expect("error" in r, JSON.stringify(text)).toBe(true);
+      if ("error" in r && text.trim()) expect(r.error).not.toContain(text.trim());
+    }
+    expect(checkToken("")).toEqual({ error: "no token was entered" });
+  });
+});
+
+describe("specLocation", () => {
+  test("an https spec is downloaded from its address", () => {
+    expect(specLocation(serviceWith("https://example.com/openapi.json"), WHERE)).toEqual({
+      kind: "url",
+      url: "https://example.com/openapi.json",
+    });
+  });
+
+  test("a file path is absolute, ~/ from home, or relative to apis.toml's folder", () => {
+    expect(specLocation(serviceWith("/srv/api.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/srv/api.json",
+    });
+    expect(specLocation(serviceWith("~/apis/pets.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/home/u/apis/pets.json",
+    });
+    expect(specLocation(serviceWith("petstore.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/home/u/.config/vimma/petstore.json",
+    });
+    expect(specLocation(serviceWith("specs/pets.json"), WHERE)).toEqual({
+      kind: "file",
+      path: "/home/u/.config/vimma/specs/pets.json",
+    });
+  });
+
+  test("a spec on a local address or name is refused before any download", () => {
+    for (const spec of [
+      "https://127.0.0.1/openapi.json",
+      "https://0x7f.1/openapi.json",
+      "https://2130706433/openapi.json",
+      "https://[::1]/openapi.json",
+      "https://192.168.1.10/openapi.json",
+      "https://localhost/openapi.json",
+      "https://printer.local/openapi.json",
+      "https://intranet/openapi.json",
+    ]) {
+      const r = specLocation(serviceWith(spec), WHERE);
+      expect(r.kind, spec).toBe("error");
+      expect(r.kind === "error" && r.message, spec).toMatch(/local address or name/);
+    }
+  });
+});
+
+describe("the cached index", () => {
+  const index = indexDescription(PETSTORE);
+  const url = { kind: "url" as const, url: "https://example.com/openapi.json" };
+
+  test("is keyed by the spec address and the converter's version", () => {
+    expect(cacheKeySource(url)).toBe(
+      `${CACHE_FORMAT}.${INDEX_VERSION} url https://example.com/openapi.json`,
+    );
+    expect(cacheKeySource({ kind: "file", path: "/srv/a.json" })).toBe(
+      `${CACHE_FORMAT}.${INDEX_VERSION} file /srv/a.json`,
+    );
+    expect(cacheKeySource(url)).not.toBe(cacheKeySource({ kind: "url", url: `${url.url}?v=2` }));
+  });
+
+  test("reads back what was written, for the same key only", () => {
+    const key = cacheKeySource(url);
+    const text = cacheEntryText({ key, etag: '"abc"', checked: 1000, index });
+    const back = readCacheEntry(text, key);
+    expect(back).toEqual({ key, etag: '"abc"', checked: 1000, index });
+    expect(
+      readCacheEntry(text, cacheKeySource({ kind: "url", url: "https://example.org/x" })),
+    ).toBe(null);
+  });
+
+  test("an entry of another converter version, or not an index, is not used", () => {
+    const key = cacheKeySource(url);
+    const old = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+    old.index.version = INDEX_VERSION + 1;
+    expect(readCacheEntry(JSON.stringify(old), key)).toBe(null);
+    for (const text of [
+      "",
+      "not json",
+      "[]",
+      JSON.stringify({ key }),
+      JSON.stringify({ key, etag: null, checked: 1, index: { version: INDEX_VERSION } }),
+      JSON.stringify({ key, etag: 5, checked: 1, index }),
+      JSON.stringify({ key, etag: null, checked: "x", index }),
+      JSON.stringify({
+        key,
+        etag: null,
+        checked: 1,
+        index: { ...index, operations: [{ id: 1 }] },
+      }),
+    ]) {
+      expect(readCacheEntry(text, key), text.slice(0, 60)).toBe(null);
+    }
+  });
+
+  // Delivery 3's review: a find reads an operation's body (its fields, for the line), so a body
+  // of another shape in a damaged or planted cache file is not used.
+  test("an operation whose body is not the converter's shape is not used", () => {
+    const key = cacheKeySource(url);
+    const withBody = index.operations.find((o) => o.body !== null);
+    expect(withBody).toBeDefined();
+    const entry = (body: unknown) =>
+      JSON.stringify({
+        key,
+        etag: null,
+        checked: 1,
+        index: { ...index, operations: [{ ...withBody, body }] },
+      });
+    expect(readCacheEntry(entry(withBody?.body), key)).not.toBe(null);
+    for (const body of [
+      {},
+      { media: "xml", contentType: "application/xml", required: false, fields: [], moreFields: 0 },
+      { media: "json", contentType: 5, required: false, fields: [], moreFields: 0 },
+      { media: "json", contentType: "application/json", required: "no", fields: [], moreFields: 0 },
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: "a",
+        moreFields: 0,
+      },
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [{ name: 1, required: true }],
+        moreFields: 0,
+      },
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [],
+        moreFields: -1,
+      },
+    ]) {
+      expect(readCacheEntry(entry(body), key), JSON.stringify(body)).toBe(null);
+    }
+  });
+
+  test("is checked again with the description's ETag at most once a day", () => {
+    expect(isStale(0, REVALIDATE_MS - 1)).toBe(false);
+    expect(isStale(0, REVALIDATE_MS)).toBe(true);
+    // A clock set back is no reason to keep an entry for ever.
+    expect(isStale(10 * REVALIDATE_MS, 0)).toBe(true);
+  });
+});
+
+describe("operationsText", () => {
+  test("says how many operations a service has, after only, and when the index was cut", () => {
+    expect(operationsText({ kept: 19, total: 19, truncated: false })).toBe("19 operations");
+    expect(operationsText({ kept: 1, total: 1, truncated: false })).toBe("1 operation");
+    expect(operationsText({ kept: 4, total: 19, truncated: false })).toBe(
+      "4 operations (of 19; only)",
+    );
+    expect(operationsText({ kept: 5000, total: 5000, truncated: true })).toBe(
+      "5000 operations (the description had more)",
+    );
+  });
+});

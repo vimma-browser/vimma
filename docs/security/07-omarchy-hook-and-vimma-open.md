@@ -114,8 +114,8 @@ of its parent processes, and reads `TERM_PROGRAM`, which any program can set.
   page and the window script that registers it import the setup host, so no control, MCP or
   agent code calls it. The page acts on trusted keys and clicks only, and a full-control client's
   `vimma-ctl send-keys` presses trusted keys (through `nsITextInputProcessor`), so full control
-  can press `enter` on the setup page as on any tab: it is within what `:control on` already
-  grants (M22), and an agent connection has no `send-keys` and cannot open the page.
+  can press `enter` on the setup page as on any tab, the primary password dialog it opens
+  included: it is within what `:control on` already grants (M22), as about:preferences is, and an agent connection has no `send-keys` and cannot open the page.
   [`set_default_browser_calls_the_shell_service`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`set_default_browser_does_nothing_under_flatpak`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`full_control_send_keys_reach_the_setup_page`](../../tests/browser/browser_vimma_setup_moving_in.js),

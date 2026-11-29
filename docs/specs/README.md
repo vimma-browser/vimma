@@ -8,6 +8,10 @@ it as finished technical documentation, not as a record of how it was decided.
 Every new spec follows this page. A spec that is edited for any other reason is brought up to it
 in the same PR.
 
+Anyone can propose a spec with the
+[spec proposal](https://github.com/vimma-browser/vimma/issues/new?template=spec_proposal.yml)
+issue form, whose fields follow the template below; an accepted proposal becomes a draft spec.
+
 ## Writing rules
 
 - **Write for an outside reader.** Assume they know Vimma's guide and Firefox's front end, but

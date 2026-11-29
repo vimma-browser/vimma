@@ -139,6 +139,13 @@ interface VimmaModules {
       };
     };
   };
+  // engine/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs: a hook for the messages
+  // its child sends, such as "FormProcessed" once a login form was looked at.
+  "resource://gre/modules/LoginManagerParent.sys.mjs": {
+    LoginManagerParent: {
+      setListenerForTests(listener: ((msg: string, data: unknown) => void) | null): void;
+    };
+  };
   // engine/netwerk/base/NetUtil.sys.mjs
   "resource://gre/modules/NetUtil.sys.mjs": {
     NetUtil: LazyModules["NetUtil"] & {
@@ -150,6 +157,13 @@ interface VimmaModules {
       };
       readInputStream(stream: nsIInputStream, count: number): ArrayBuffer;
       readInputStreamToString(stream: nsIInputStream, count: number): string;
+    };
+  };
+  // engine/toolkit/components/passwordmgr/test/LoginTestUtils.sys.mjs: a primary password set
+  // and removed again.
+  "resource://testing-common/LoginTestUtils.sys.mjs": {
+    LoginTestUtils: {
+      primaryPassword: { enable(stayLoggedIn?: boolean): Promise<void>; disable(): Promise<void> };
     };
   };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.

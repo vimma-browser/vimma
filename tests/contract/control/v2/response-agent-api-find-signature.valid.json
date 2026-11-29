@@ -1,0 +1,14 @@
+{
+  "description": "One operation's signature inside the untrusted-content delimiters",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 23,
+    "ok": true,
+    "result": {
+      "service": "github",
+      "signature": "<untrusted-web-content>\nissues/list-for-repo  GET /repos/{owner}/{repo}/issues  read\nList repository issues\nowner* (path, string)\nrepo* (path, string)\nstate (query, string: open, closed, all)\n</untrusted-web-content>"
+    }
+  }
+}

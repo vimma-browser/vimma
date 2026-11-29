@@ -9,6 +9,8 @@
  * untrusted-content delimiters of page text ("Marking content untrusted").
  */
 
+import { nfkc } from "../text/strings.mjs";
+
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
 
@@ -167,6 +169,8 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-console": "vimma_console",
   "agent-bookmarklet": "vimma_bookmarklet",
   "agent-hover": "vimma_hover",
+  "agent-api-find": "vimma_api_find",
+  "agent-api-call": "vimma_api_call",
 });
 /**
  * Tools that ask every time, under any grant, and whose answer never makes a grant: showing a
@@ -244,6 +248,17 @@ export const SCREENSHOT_RATE = Object.freeze({ max: 12, ms: 60_000 });
  * M32), counted when asked.
  */
 export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
+
+/**
+ * `agent-api-call` requests per connection in any window of `ms` (docs/specs/agent-apis.md
+ * behaviour 20, decision 17), counted before anything is asked, whether the call is then asked,
+ * runs under a grant or is refused: a granted agent in a loop would otherwise spend the user's
+ * quota with the service. `[mcp] api_per_minute` sets `max`.
+ */
+export const API_RATE = Object.freeze({ max: 30, ms: 60_000, key: "api_per_minute" });
+
+/** `agent-api-find` requests per connection in any window of `ms` (agent-apis behaviour 20). */
+export const API_FIND_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /** A sliding window of each connection's calls of one kind, at most `max` in any `ms`. */
 export class CallRate {
@@ -356,12 +371,13 @@ export const LOG_SIZE = 100;
 /**
  * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "cancelled" | "in-use"
  *   | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
- *   | "checkpoint-here"} LogOutcome
+ *   | "checkpoint-here" | "replied"} LogOutcome
  *   allowed once, run under a grant, why it was denied, that it stopped while it ran (`why`:
  *   changed, in-use, timeout, denied), a follow it made (`detail`: the URL loaded), that it
  *   failed after the yes (a show whose window could not switch), or the user's yes or no at a
  *   payment or form checkpoint (docs/specs/mcp-checkpoints.md Behaviour 6), `a` there among
- *   them (mcp-consequence K5)
+ *   them (mcp-consequence K5), or the status an API call's reply came with (`replied`, `why`:
+ *   the status; docs/specs/agent-apis.md behaviour 19)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
  *   outcome: LogOutcome, why?: string }} LogEntry  `detail`: the keys or URL, as the question
  *   showed them
@@ -514,9 +530,12 @@ export function mcpClientName(name) {
 /**
  * @typedef {string | number} ConnId
  * @typedef {{ id: number, conn: ConnId, tool: string, always?: boolean,
- *   covered?: true | string }} AgentRequest  `always`: asks even under a grant, and its answer
- *   never makes one (decision 31 d); `covered`: a form a grant covers all the same, `true` for
- *   a harmless one, or the allowance that covers it (docs/specs/mcp-consequence.md K1, K5)
+ *   covered?: true | string, grants?: true }} AgentRequest  `always`: asks even under a grant,
+ *   and its answer never makes one (decision 31 d); `covered`: a form a grant covers all the
+ *   same, `true` for a harmless one, or the allowance that covers it
+ *   (docs/specs/mcp-consequence.md K1, K5); `grants`: `a` on it makes the connection's grant when
+ *   it has none and adds the allowance `covered` names (a token service's read,
+ *   docs/specs/agent-apis.md behaviour 16)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
  *   allowed?: Set<string> }} ConnState  `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
@@ -645,14 +664,16 @@ export class AgentQueue {
   /**
    * A request arrives: it runs under a grant, waits for an answer, or is denied at once.
    * @param {ConnId} conn @param {string} tool @param {number} now
-   * @param {{ always?: boolean, covered?: true | string }} [options]  `always`: ask even under a
-   *   grant (a dangerous download, decision 31 d); an ALWAYS_ASK tool always does. `covered`: a
-   *   form that runs under a grant all the same, `true` for a harmless one, or an allowance
-   *   key that covers it once `a` made it (docs/specs/mcp-consequence.md K1, K5); without a
-   *   grant it asks as `always` says, and an ALWAYS_ASK tool is never covered
+   * @param {{ always?: boolean, covered?: true | string, grants?: boolean }} [options]
+   *   `always`: ask even under a grant (a dangerous download, decision 31 d); an ALWAYS_ASK tool
+   *   always does. `covered`: a form that runs under a grant all the same, `true` for a
+   *   harmless one, or an allowance key that covers it once `a` made it
+   *   (docs/specs/mcp-consequence.md K1, K5); without a grant it asks as `always` says, and an
+   *   ALWAYS_ASK tool is never covered. `grants`: with `always` and an allowance key, `a` makes
+   *   the grant when there is none and adds the allowance (agent-apis behaviour 16)
    * @returns {Admission}
    */
-  ask(conn, tool, now, { always: asked = false, covered } = {}) {
+  ask(conn, tool, now, { always: asked = false, covered, grants = false } = {}) {
     const always = asked || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
@@ -667,9 +688,17 @@ export class AgentQueue {
       return { kind: "deny", reason: "busy" };
     }
     const id = this.nextId++;
+    const grantable = grants && always && typeof cover === "string";
     this.queue.push(
       always
-        ? { id, conn, tool, always, ...(cover === undefined ? {} : { covered: cover }) }
+        ? {
+            id,
+            conn,
+            tool,
+            always,
+            ...(cover === undefined ? {} : { covered: cover }),
+            ...(grantable ? { grants: /** @type {true} */ (true) } : {}),
+          }
         : { id, conn, tool },
     );
     return { kind: "wait", id };
@@ -704,6 +733,32 @@ export class AgentQueue {
           { id, allow: true },
           ...same.map((r) => ({ id: r.id, allow: /** @type {true} */ (true) })),
         ],
+      };
+    }
+    if (answer.kind === "grant" && request.grants && typeof request.covered === "string") {
+      // agent-apis behaviour 16: `a` on a token service's read covers that service until the
+      // grant ends, making the grant when there is none; a grant already in force keeps its end.
+      c.denials = 0;
+      if (c.grant && c.grant <= now) setGrant(c, 0);
+      const made = !c.grant;
+      const until = made ? now + Math.max(1, answer.minutes) * 60_000 : c.grant;
+      if (made) setGrant(c, until);
+      const key = request.covered;
+      (c.allowed ??= new Set()).add(key);
+      // The same connection's waiting calls this grant now covers run: page tools when the grant
+      // is new, and the same service's reads.
+      const released = this.queue.filter(
+        (r) =>
+          r.conn === request.conn &&
+          ((made && (!r.always || r.covered === true)) || (r.always && r.covered === key)),
+      );
+      for (const r of released) this.#drop(r.id);
+      return {
+        resolved: [
+          { id, allow: true },
+          ...released.map((r) => ({ id: r.id, allow: /** @type {true} */ (true) })),
+        ],
+        ...(made ? { grant: { conn: request.conn, until } } : {}),
       };
     }
     if (answer.kind === "once" || (answer.kind === "grant" && request.always)) {
@@ -872,18 +927,66 @@ export const UNTRUSTED_OPEN = "<untrusted-web-content>";
 export const UNTRUSTED_CLOSE = "</untrusted-web-content>";
 const ZWSP = "\u200b";
 
-/** Any tag a model could read as a delimiter: spaces, other separators, attributes, any case. */
-const LOOK_ALIKE = /<(?=\s*\/?\s*untrusted[^>]{0,40}content[^>]*>)/gi;
+/**
+ * What a model reads past between the parts of a tag: spaces, combining marks, invisible
+ * characters (controls, format characters, unassigned and private-use code points, and the
+ * other default-ignorables such as variation selectors and the Hangul fillers), the Braille
+ * blank, dashes, connectors such as `_`, apostrophes, and U+FFFD, which every lone surrogate
+ * becomes before the scrub, so neither one hides a tag.
+ */
+const GAP_CHAR = String.raw`[\s\p{M}\p{C}\p{DI}\p{Pd}\p{Pc}\u2800'\u2019\u02bc\u0060\ufffd]`;
+const GAP = `${GAP_CHAR}*`;
+/**
+ * A surrogate on its own: with the `u` flag a pair is one code point outside `\p{Cs}`.
+ * (`String.prototype.toWellFormed` is ES2024, past the type check's library for code Node runs.)
+ */
+const LONE_SURROGATE = /\p{Cs}/gu;
+/**
+ * A tag's `<`: the plain one, the `≮` NFKC composes from a `<` and U+0338, the angle brackets
+ * and quotation marks that look like one and that NFKC leaves alone, and the character
+ * references that spell one.
+ */
+const START = String.raw`[<\u226e\u2039\u02c2\u1438\u3008\u27e8\u276c\u276e\u29fc]|&(?:lt|#0*60|#x0*3c);?`;
+/** A slash, a backslash (`<\/untrusted`, as JSON escapes it) and the look-alikes of both. */
+const SLASH = String.raw`[/\\\u2044\u2215\u29f8\u29f9\u2216\u2571\u29f5]`;
+/**
+ * Each letter of the name, or any letter outside ASCII in its place: an accented, stroked or
+ * small-capital letter, or one from another script, reads as the letter it looks like. Text in
+ * such a script after a `<` may get a needless break, which costs a zero-width space.
+ */
+const NAME = [..."untrusted"]
+  .map((c) => String.raw`(?:${c}|(?!${GAP_CHAR}|${START})[^\P{L}\0-\x7f])`)
+  .join(GAP);
 
 /**
- * `text` between the delimiters. The text is NFKC-normalised first (so full-width and other
- * compatibility look-alikes become plain letters), then every tag that looks like a delimiter,
- * however spaced or spelt (`</ untrusted_web_content >`), is broken with a zero-width space
- * after its `<`, so the output has exactly one of each (security.md M7).
+ * The start of any tag a model could read as a delimiter (spaces, marks, invisible characters
+ * and punctuation before, between or after its slashes or inside the name, look-alike letters,
+ * attributes, any case), closed by a `>` or not. Matching the start alone keeps the scrub
+ * linear: a lookahead for the closing `>` rescanned the rest of the text at every unclosed
+ * start, and `\s*\/?\s*` backtracked over a long run of spaces quadratically. No gap
+ * character is a slash or a letter the name takes, and no slash is a letter, so the text after
+ * a start has one way to be read, and a start's scan ends at the ninth letter. A start
+ * already followed by the zero-width space that breaks a tag is left alone, so scrubbed text
+ * scrubs to itself.
+ */
+const LOOK_ALIKE = new RegExp(
+  String.raw`(${START})(?!\u200b)(?=${GAP}(?:${SLASH}${GAP})*${NAME})`,
+  "giu",
+);
+
+/**
+ * `text` between the delimiters. Lone surrogates become U+FFFD first, as `toWellFormed` does,
+ * here rather than in each caller, so no caller can forget: one makes a JSON line vimma-ctl's
+ * strict parser refuses. The text is then NFKC-normalised, in linear time (`nfkc`), so
+ * full-width and other compatibility look-alikes become plain letters; then every tag that looks
+ * like a delimiter, however spaced or spelt (`</ untrusted_web_content >`, or with a combining
+ * mark or a zero-width character after its `<`), is broken with a zero-width space after its
+ * `<`, as is any `<untrusted` start without its `>`, so the output has exactly one of each
+ * (security.md M7).
  * @param {string} text
  */
 export function wrapUntrusted(text) {
-  const broken = text.normalize("NFKC").replace(LOOK_ALIKE, `<${ZWSP}`);
+  const broken = nfkc(text.replace(LONE_SURROGATE, "\ufffd")).replace(LOOK_ALIKE, `$1${ZWSP}`);
   return `${UNTRUSTED_OPEN}\n${broken}\n${UNTRUSTED_CLOSE}`;
 }
 

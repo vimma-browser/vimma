@@ -7,7 +7,10 @@
 // picker's rows, over the app's WorkspaceStore and the window's WindowWorkspaces. Each operation
 // returns the text to show in the notice, or null.
 
+import { refusedScheme } from "../core/pageurl.mjs";
 import { workspaceItems } from "../core/picker.mjs";
+import { TEMPORARY_REFUSALS, temporaryRefusal, temporarySplit } from "../core/tempcontainers.mjs";
+import { PaneViews, isSplitLimitRefusal } from "../split/PaneView.mjs";
 import {
   closeWorkspaceQuestion,
   deleteBookmarksQuestion,
@@ -24,12 +27,101 @@ import {
   renameWorkspaceFolder,
   workspaceFolder,
 } from "./bookmark-ops.mjs";
+import { BLOCKED_URL_TEXT } from "./tab-ops.mjs";
 
 /** @import { WorkspaceItem } from "../core/picker.mjs" */
+/** @import { PaneResult, Tab as PaneTab } from "../split/PaneView.mjs" */
 /** @import { WorkspaceRef, Workspaces } from "../core/workspaces.mjs" */
 /** @import { WorkspaceDefinition } from "../core/workspacedefs.mjs" */
 
 export const NO_WORKSPACES = "no workspaces in this window";
+
+const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
+ChromeUtils.defineESModuleGetters(lazy, {
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+});
+
+/**
+ * `:tmp [text]` (docs/specs/temporary-containers.md, behaviour 1): a new tab, selected, in a new
+ * temporary container of the window's workspace, showing the new-tab page or what was typed
+ * (a URL, or words for the default search engine, as `:tabnew` loads them). Refused in the
+ * private and the agent workspace (behaviour 8). The container is given explicitly, so neither
+ * a routing rule nor the selected tab's container decides it. `:tmp vsplit` / `:tmp split`
+ * split the focused pane instead, as `:vsplit` / `:split` do, with the new pane's tab in the new
+ * container (behaviour 2); a refused split makes no container.
+ * @param {BrowserWindow} win
+ * @param {string} [text]
+ * @returns {string | null} why not, or null
+ */
+export function openTemporaryTab(win, text = "") {
+  const ww = WindowWorkspaces.get(win);
+  const refusal = temporaryRefusal({
+    privateWindow: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
+    agentWorkspace: !!ww?.model && ww.model.active === WorkspaceStore.agent?.id,
+  });
+  if (refusal) return TEMPORARY_REFUSALS[refusal];
+  if (!ww?.model) return NO_WORKSPACES;
+  const typed = text.trim();
+  const direction = temporarySplit(typed);
+  if (direction) return splitTemporary(win, ww.model.active, direction, typed);
+  if (typed && refusedScheme(typed)) {
+    return BLOCKED_URL_TEXT;
+  }
+  /** @type {number} */
+  let userContextId;
+  try {
+    userContextId = WorkspaceStore.createTemporary(ww.model.active);
+  } catch (e) {
+    return `:tmp: ${/** @type {Error} */ (e).message}`;
+  }
+  /** @type {{ openTrustedLinkIn: (url: string, where: string, params: object) => void }} */ (
+    /** @type {unknown} */ (win)
+  ).openTrustedLinkIn(typed || win.BROWSER_NEW_TAB_URL, "tab", {
+    userContextId,
+    inBackground: false,
+    ...(typed ? { allowThirdPartyFixup: true } : {}),
+  });
+  return null;
+}
+
+/**
+ * `:tmp vsplit` / `:tmp split` (decision 9): the focused pane split right / down, the new pane
+ * on the new-tab page in a new temporary container of `workspace`, focused, its URL bar ready
+ * for an address as after `:vsplit`. The container is made only once the split is allowed.
+ * @param {BrowserWindow} win
+ * @param {string} workspace
+ * @param {"vertical" | "horizontal"} direction
+ * @param {string} word  as typed, for the refusal
+ * @returns {string | null} why not, or null
+ */
+function splitTemporary(win, workspace, direction, word) {
+  const view = PaneViews.get(win);
+  if (!view) return `:tmp ${word}: no panes in this window`;
+  /** @type {PaneResult} */
+  let result;
+  try {
+    result = view.split(direction, {
+      // A new tab has its panel at once (addTab), as PaneView's own new pane does.
+      open: () =>
+        /** @type {PaneTab} */ (
+          /** @type {unknown} */ (
+            win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
+              inBackground: true,
+              userContextId: WorkspaceStore.createTemporary(workspace),
+            })
+          )
+        ),
+    });
+  } catch (e) {
+    return `:tmp ${word}: ${/** @type {Error} */ (e).message}`;
+  }
+  if (!result.ok) {
+    // It already says what happened; the command's name would only lengthen it (pane-ops).
+    return isSplitLimitRefusal(result.reason) ? result.reason : `:tmp ${word}: ${result.reason}`;
+  }
+  win.gURLBar?.select();
+  return null;
+}
 
 /**
  * What the user typed as a workspace: a workspace of exactly that name first (config.toml
@@ -337,6 +429,11 @@ export function workspacePickerItems(win) {
       return !!tab && ww.isForeign(tab);
     },
     WorkspaceStore.agent?.id ?? null,
+    // docs/specs/temporary-containers.md behaviour 4: `2 temporary` in the row's count.
+    (id) => {
+      const tab = ww.tabOf(id);
+      return !!tab && ww.isTemporary(tab);
+    },
   );
 }
 
@@ -361,6 +458,8 @@ export function moveTabFromPicker(win, id, ask, say, row) {
   if (!target) return "that workspace is gone";
   const gBrowser = win.gBrowser;
   const tab = row ?? gBrowser.selectedTab;
+  // Before the question: the move would be refused after the yes (temporary-containers 4).
+  if (ww.isTemporary(tab)) return TEMPORARY_REFUSALS["move-temporary"];
   if (target.tabs.includes(ww.idOf(tab)) && !ww.isForeign(tab)) {
     return `already in "${target.name}"`;
   }

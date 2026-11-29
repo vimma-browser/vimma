@@ -46,7 +46,10 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * image of an agent tab's viewport (F18), and `agent-console` its script errors and failed
  * requests (F22). `agent-bookmarklet` runs one of the user's bookmarklets, named by its title,
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
- * or releases the connection's hover (docs/specs/hover.md decision 9).
+ * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
+ * services of `apis.toml`, searches one's operations or gives one's signature, and
+ * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11);
+ * the browser runs both only while `vimma.feature.agent_apis` is on.
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",
@@ -65,6 +68,8 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-console",
   "agent-bookmarklet",
   "agent-hover",
+  "agent-api-find",
+  "agent-api-call",
 ]);
 /** The longest bookmark title `agent-bookmarklet` takes, in code points (bookmarklets B12). */
 export const MAX_BOOKMARKLET_NAME = 1024;
@@ -273,6 +278,11 @@ function checkDiscovery(m, errors) {
   // (docs/specs/ship-vimma-ctl.md, behaviour 5).
   if ("version" in m && !isCtlVersion(m.version)) {
     errors.push("version must be a Vimma version (X.Y.Z)");
+  }
+  // A new full connection asks the user first (MCP on, or an agent CLI's ticket live), so
+  // vimma-ctl sends its code and waits for the answer (docs/specs/vimma-mcp.md decision 29).
+  if ("fullAsks" in m && typeof m.fullAsks !== "boolean") {
+    errors.push("fullAsks must be a boolean");
   }
 }
 
@@ -547,6 +557,95 @@ function checkAgentFillArgs(args, errors) {
   }
 }
 
+/** A service's name in apis.toml (agent-apis behaviour 2). */
+const API_SERVICE = /^[a-z][a-z0-9-]{0,31}$/;
+/** An operation id as the converter keeps one (openapi-index.mjs, ID and MAX_ID). */
+const API_OPERATION = /^[\w./:-]{1,100}$/;
+/** The longest find query: what the search reads of one (openapi-index.mjs, MAX_QUERY). */
+export const MAX_API_QUERY = 200;
+/** Fields one call may name, and characters in one (api-reply.mjs, MAX_FIELDS, MAX_FIELD_CHARS). */
+const MAX_API_FIELDS = 50;
+const MAX_API_FIELD_CHARS = 200;
+/** The largest `max_chars` (api-reply.mjs, MAX_MAX_CHARS). */
+const MAX_API_CHARS = 500_000;
+const SERVICE_TEXT =
+  "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+const OPERATION_TEXT =
+  "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
+
+/** @param {unknown} v @returns {v is string} */
+const isApiService = (v) => typeof v === "string" && API_SERVICE.test(v);
+/** @param {unknown} v @returns {v is string} */
+const isApiOperation = (v) => typeof v === "string" && API_OPERATION.test(v);
+/** @param {unknown} v @returns {v is string} */
+const isApiQuery = (v) =>
+  typeof v === "string" &&
+  v.length > 0 &&
+  v.length <= MAX_API_QUERY &&
+  !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
+/** @param {unknown} v @returns {v is string[]} */
+const isApiFields = (v) =>
+  Array.isArray(v) &&
+  v.length <= MAX_API_FIELDS &&
+  v.every(
+    (f) =>
+      typeof f === "string" &&
+      f.length > 0 &&
+      f.length <= MAX_API_FIELD_CHARS &&
+      /^[\x20-\x7e]+$/.test(f),
+  );
+
+/**
+ * `agent-api-find` (agent-apis behaviours 9 and 10): nothing (the services), or a service with
+ * a query or an operation id; never an address, since services come from apis.toml alone.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkAgentApiFindArgs(args, errors) {
+  noExtraFields(args, ["service", "query", "operation"], errors, "args.");
+  const has = (/** @type {string} */ k) => k in args;
+  if (has("service") && !isApiService(args.service)) errors.push(SERVICE_TEXT);
+  if (has("query") && !isApiQuery(args.query)) {
+    errors.push(`query must be 1 to ${MAX_API_QUERY} characters without control characters`);
+  }
+  if (has("operation") && !isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
+  if (has("query") && has("operation")) {
+    errors.push("agent-api-find takes a query or an operation, not both");
+  } else if (has("service") && !has("query") && !has("operation")) {
+    errors.push("a service takes a query or an operation");
+  } else if (!has("service") && (has("query") || has("operation"))) {
+    errors.push("a query or an operation needs a service");
+  }
+}
+
+/**
+ * `agent-api-call` (agent-apis behaviour 11, decision 8): a service, an operation, its path and
+ * query arguments by name, a body, the fields to keep and a cap; never a method, an address or a
+ * header. What the arguments may hold is checked against the operation in the browser
+ * (api-request.mjs), which alone has the service's index.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkAgentApiCallArgs(args, errors) {
+  noExtraFields(
+    args,
+    ["service", "operation", "args", "body", "fields", "max_chars"],
+    errors,
+    "args.",
+  );
+  if (!isApiService(args.service)) errors.push(SERVICE_TEXT);
+  if (!isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
+  if ("args" in args && !isObject(args.args)) errors.push("args must be an object of parameters");
+  if ("body" in args && !isObject(args.body)) errors.push("body must be an object");
+  if ("fields" in args && !isApiFields(args.fields)) {
+    errors.push(
+      `fields must be a list of at most ${MAX_API_FIELDS} dotted paths of 1 to ` +
+        `${MAX_API_FIELD_CHARS} printable characters`,
+    );
+  }
+  if ("max_chars" in args && !isInt(args.max_chars, 1, MAX_API_CHARS)) {
+    errors.push(`max_chars must be an integer from 1 to ${MAX_API_CHARS}`);
+  }
+}
+
 /** @param {Obj} m @param {string[]} errors */
 function checkRequest(m, errors) {
   noExtraFields(m, ["type", "id", "command", "args"], errors);
@@ -568,6 +667,8 @@ function checkRequest(m, errors) {
   else if (command === "agent-activate") checkAgentActivateArgs(args, errors);
   else if (command === "agent-fill") checkAgentFillArgs(args, errors);
   else if (command === "agent-hover") checkAgentHoverArgs(args, errors);
+  else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
+  else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
   else if (command === "agent-screenshot") {
     // The viewport of one tab, never an area of the page or another tab (mcp-forms F18).
     noExtraFields(args, ["tab", "labels", "full"], errors, "args.");
@@ -636,6 +737,9 @@ function checkRequest(m, errors) {
  *   "agent-bookmarklet": TabArgs & { name: string },
  *   "agent-hover": TabArgs & StepListArgs & ({ label: string, release?: undefined }
  *     | { release: true, label?: undefined }),
+ *   "agent-api-find": { service?: string, query?: string, operation?: string },
+ *   "agent-api-call": { service: string, operation: string, args?: Record<string, unknown>,
+ *     body?: Record<string, unknown>, fields?: string[], max_chars?: number },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
  * @typedef {{ [C in AgentCommand]: { command: C, args: AgentArgs[C] } }[AgentCommand]} AgentRequest
@@ -706,6 +810,32 @@ export function parseAgentRequest(command, given) {
   if (command === "agent-tabs" || command === "agent-ping") return { command, args: {} };
   if (command === "agent-cancel") {
     return typeof args.id === "number" ? { command, args: { id: args.id } } : null;
+  }
+  if (command === "agent-api-find") {
+    const { service, query, operation } = args;
+    return {
+      command,
+      args: {
+        ...(isApiService(service) ? { service } : {}),
+        ...(isApiQuery(query) ? { query } : {}),
+        ...(isApiOperation(operation) ? { operation } : {}),
+      },
+    };
+  }
+  if (command === "agent-api-call") {
+    const { service, operation, args: params, body, fields, max_chars } = args;
+    if (!isApiService(service) || !isApiOperation(operation)) return null;
+    return {
+      command,
+      args: {
+        service,
+        operation,
+        ...(isObject(params) ? { args: params } : {}),
+        ...(isObject(body) ? { body } : {}),
+        ...(isApiFields(fields) ? { fields: [...fields] } : {}),
+        ...(typeof max_chars === "number" ? { max_chars } : {}),
+      },
+    };
   }
   if (command === "agent-open") {
     const { url } = args;
@@ -1147,6 +1277,88 @@ function checkKeysResult(result, errors) {
   }
 }
 
+/**
+ * `agent-api-find`'s result (agent-apis behaviours 9 and 10, decision 14): the services, in
+ * apis.toml's own words, never a token; or a service's operation lines, or one operation's
+ * signature, inside the untrusted-content delimiters, since a description is someone else's text.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiFindResult(result, errors) {
+  const kinds = ["services", "operations", "signature"].filter((k) => k in result);
+  if (kinds.length !== 1) {
+    errors.push("result has services, operations or a signature, one of them");
+    return;
+  }
+  if (kinds[0] === "services") {
+    noExtraFields(result, ["services"], errors, "result.");
+    if (!Array.isArray(result.services)) {
+      errors.push("result.services must be an array");
+      return;
+    }
+    result.services.forEach((s, i) => {
+      const at = `result.services[${i}]`;
+      if (!isObject(s)) {
+        errors.push(`${at} must be an object`);
+        return;
+      }
+      noExtraFields(
+        s,
+        ["name", "host", "auth", "token", "operations", "proposed"],
+        errors,
+        `${at}.`,
+      );
+      checkFields(s, at, { strings: ["name", "host"], flags: ["token", "proposed"] }, errors);
+      if (s.auth !== "none" && s.auth !== "token")
+        errors.push(`${at}.auth must be "none" or "token"`);
+      if (s.operations !== null && !isCount(s.operations)) {
+        errors.push(`${at}.operations must be a non-negative integer or null`);
+      }
+    });
+    return;
+  }
+  checkFields(result, "result", { strings: ["service"] }, errors);
+  if (kinds[0] === "operations") {
+    noExtraFields(result, ["service", "operations", "count"], errors, "result.");
+    if (!insideDelimiters(result.operations)) {
+      errors.push("result.operations must be inside the untrusted-content delimiters");
+    }
+    if (!isCount(result.count)) errors.push("result.count must be a non-negative integer");
+  } else {
+    noExtraFields(result, ["service", "signature"], errors, "result.");
+    if (!insideDelimiters(result.signature)) {
+      errors.push("result.signature must be inside the untrusted-content delimiters");
+    }
+  }
+}
+
+/**
+ * `agent-api-call`'s result (agent-apis behaviours 12 and 14, decision 8): Vimma's header line,
+ * the reply and the next page's address inside the untrusted-content delimiters, the status,
+ * the wait a 429 asks for, and what to do next when the service did not answer with a success.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiCallResult(result, errors) {
+  noExtraFields(
+    result,
+    ["header", "body", "status", "next", "retryAfter", "problem"],
+    errors,
+    "result.",
+  );
+  checkFields(result, "result", { strings: ["header"] }, errors);
+  if (!insideDelimiters(result.body)) {
+    errors.push("result.body must be inside the untrusted-content delimiters");
+  }
+  if (!isInt(result.status, 100, 599))
+    errors.push("result.status must be an HTTP status from 100 to 599");
+  if ("next" in result && !insideDelimiters(result.next)) {
+    errors.push("result.next must be inside the untrusted-content delimiters");
+  }
+  for (const key of ["retryAfter", "problem"]) {
+    if (key in result && typeof result[key] !== "string")
+      errors.push(`result.${key} must be a string`);
+  }
+}
+
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
   if (command === "agent-hello") {
@@ -1197,6 +1409,10 @@ function checkAgentResult(result, command, errors) {
     checkScreenshotResult(result, errors);
   } else if (command === "agent-console") {
     checkConsoleResult(result, errors);
+  } else if (command === "agent-api-find") {
+    checkApiFindResult(result, errors);
+  } else if (command === "agent-api-call") {
+    checkApiCallResult(result, errors);
   }
 }
 
@@ -1241,6 +1457,10 @@ function checkStateResult(result, errors) {
       // A sleeping tab (docs/specs/tab-sleep.md, behaviour 15): listed only when true.
       if ("asleep" in tab && tab.asleep !== true) {
         errors.push(`result.tabs[${i}].asleep must be true when present`);
+      }
+      // A temporary container's tab (docs/specs/temporary-containers.md, decision 17).
+      if ("temporary" in tab && tab.temporary !== true) {
+        errors.push(`result.tabs[${i}].temporary must be true when present`);
       }
     });
     if (selected > 1) errors.push("result.tabs must have at most one selected tab");

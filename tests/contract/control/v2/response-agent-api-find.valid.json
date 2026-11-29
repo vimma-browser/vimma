@@ -1,0 +1,15 @@
+{
+  "description": "At most 8 operations as one line each, inside the untrusted-content delimiters",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 21,
+    "ok": true,
+    "result": {
+      "service": "github",
+      "operations": "<untrusted-web-content>\nissues/list-for-repo  GET /repos/{owner}/{repo}/issues  List repository issues  read  query: state, per_page, page\n</untrusted-web-content>",
+      "count": 1
+    }
+  }
+}

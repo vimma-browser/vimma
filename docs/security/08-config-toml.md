@@ -6,7 +6,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
 - F1. A config.toml Vimma creates **must** be mode 0600 in a 0700 folder; Vimma never creates
   routes.toml (F9). Vimma changes an existing file only from `:route add` (an append to the
   routes file: routes.toml when it exists, else config.toml), the setup page's setting steps
-  (each step's own keys on its `enter`, never from a private window), the built-in agent's
+  (each step's own keys on its `enter`, never from a private window; the saved passwords step's
+  only key is `[passwords] save`, and its primary password offer writes nothing: the password
+  is typed into Firefox's own dialog, `changemp.xhtml`, which the page never reads), the built-in agent's
   setup, `:siteunbind --save` / `:sitebind --delete`, and the bookmarks write-back into
   config.toml's inline `[bookmarks.<name>]` tables (F7), each run one at a time in the one
   queue of config.toml, routes.toml and bookmarks.toml edits, so that no two edits race. A
@@ -42,6 +44,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.js),
   [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.js),
   [`the host reads only one chord in Vimma's notation`](../../packages/vimma-core/test/setup-steps.test.ts),
+  [`the saved passwords step writes save = true to keep and save = false to turn off`](../../packages/vimma-core/test/setup-steps.test.ts),
+  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
   [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.js)
@@ -192,7 +198,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
-  marks no event touched while it ran. An add-on's write carries no window either and counts as
+  marks no event touched while it ran. A change that lands while Vimma writes to Places (a run's
+  apply, a key's Places step, an export's renames) is told apart from Vimma's own writes by what
+  each write sets, not only by the item it names, so a private window's change to the bookmark
+  Vimma is writing at that moment is still put back. An add-on's write carries no window either and counts as
   the focused window's.
   What an outside change can put into the file is what Places holds in the mirrored folders,
   where the user, Sync or an add-on put it: the merge writes it through the same line writer and
@@ -277,6 +286,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_private_rename_of_the_bookmark_an_apply_renames_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_private_change_during_a_keyed_move_out_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_library_change_from_a_normal_window_is_written_beside_a_private_one`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),

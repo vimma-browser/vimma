@@ -29,13 +29,25 @@ const PAGE = ROOT + "file_vimma_scroll_area.html";
 /** Vimma's j/k step, in CSS pixels. */
 const STEP = 60;
 
+/** How long the parent waits for a frame's areas and its pick (VimmaActors). */
+const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
+
 /**
  * Opens the two-panel fixture in a new tab with content focus and waits for normal mode.
  * @param {(browser: XULBrowserElement) => Promise<void>} fn
  * @param {string} [url]
  */
 async function withPage(fn, url = PAGE) {
-  await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
+  // Generous for the tasks that expect the frame's areas: a cross-origin frame's first answer
+  // comes from its process making the actor, 50 to 100 ms on an idle machine and past the
+  // shipped 150 ms on a loaded CI runner (issue #1640). The tasks about a frame that answers
+  // too late or never set the shipped default back.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["general.smoothScroll", false],
+      [FRAME_TIMEOUT_PREF, 5000],
+    ],
+  });
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await focusContent(browser);
     await TestUtils.waitForCondition(
@@ -296,6 +308,7 @@ add_task(async function a_click_messages_no_frame_but_the_one_holding_a_choice()
 add_task(async function a_frame_that_never_answers_does_not_hold_the_scroll_keys() {
   await withPage(async (browser) => {
     const { frame } = await frameOf(browser);
+    await SpecialPowers.pushPrefEnv({ clear: [[FRAME_TIMEOUT_PREF]] });
     await stubChild(frame, ["Vimma:ScrollAreas"], "hang");
     press("g", "s");
     press("j");
@@ -309,6 +322,7 @@ add_task(async function a_frame_that_never_answers_does_not_hold_the_scroll_keys
 add_task(async function a_frame_that_never_answers_the_pick_does_not_hold_the_scroll_keys() {
   await withPage(async (browser) => {
     const { frame } = await frameOf(browser);
+    await SpecialPowers.pushPrefEnv({ clear: [[FRAME_TIMEOUT_PREF]] });
     await stubChild(frame, ["Vimma:ScrollAreaPick"], "hang");
     press("g", "s");
     press("j");
@@ -323,6 +337,7 @@ add_task(async function a_frame_that_never_answers_the_pick_does_not_hold_the_sc
 add_task(async function a_pick_answered_too_late_leaves_no_hidden_choice() {
   await withPage(async (browser) => {
     const { frame } = await frameOf(browser);
+    await SpecialPowers.pushPrefEnv({ clear: [[FRAME_TIMEOUT_PREF]] });
     await stubChild(frame, ["Vimma:ScrollAreaPick"], "late");
     press("g", "s");
     // The parent gives up on the pick after the frame timeout; the frame has made it anyway
@@ -351,6 +366,7 @@ add_task(async function a_late_pick_in_the_frame_holding_the_choice_ends_its_mar
     const { frame } = await frameOf(browser);
     press("g", "s");
     await TestUtils.waitForCondition(marked, "gs chose the frame's area");
+    await SpecialPowers.pushPrefEnv({ clear: [[FRAME_TIMEOUT_PREF]] });
     await stubChild(frame, ["Vimma:ScrollAreaPick"], "late");
     // The frame's area again, by its number: the frame answers too late, and the parent clears
     // its choice, so the marker must go too.
@@ -496,6 +512,9 @@ add_task(async function gs_reaches_a_cross_origin_frames_document_and_focuses_it
         [],
         () => /** @type {HTMLElement} */ (content.document.getElementById("tree")).scrollTop,
       );
+    // A frame slower to answer than the shipped frame timeout, as a cross-origin frame's first
+    // answer is on a loaded runner (its process creates the actor first, issue #1640).
+    await stubChild(frame, ["Vimma:ScrollAreas"], "late");
     // The top document does not scroll and the frame element itself does not either: the tree
     // is the largest scroller there, so j moves it.
     press("j");

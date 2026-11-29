@@ -292,7 +292,13 @@ function onGate(event) {
   // task in the status bar (docs/specs/builtin-agent.md Behaviour 12, 35): no notice for each.
   const quiet = event?.kind === "ran" && isBuiltinConn(event.conn);
   if (event && w && !quiet) {
-    if (event.kind === "answered" && event.answer === "grant" && event.length) {
+    if (
+      event.kind === "answered" &&
+      event.answer === "grant" &&
+      (event.length || event.question.what?.token === true)
+    ) {
+      // A token service's `a` under a grant in force covers the service only: no length
+      // (docs/specs/agent-apis.md behaviour 16).
       w.notice(grantNotice(event.question, event.length, event.released ?? 0));
     } else if (
       event.kind === "answered" &&

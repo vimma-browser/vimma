@@ -81,6 +81,9 @@ support-files = [
 ["browser_vimma_copy_mode.js"]
 support-files = ["file_vimma_copy.html", "file_vimma_copy_frame.html"]
 
+["browser_vimma_copy_link.js"]
+support-files = ["file_vimma_copy_link.html", "file_vimma_copy_link_frame.html", "file_vimma_pdf_links.pdf"]
+
 ["browser_vimma_copy_motions.js"]
 support-files = ["file_vimma_copy_motions.html"]
 
@@ -100,6 +103,11 @@ support-files = ["file_vimma_copy_motions.html"]
 ["browser_vimma_firefox_settings_trim.js"]
 
 ["browser_vimma_firefox_settings_hidden.js"]
+
+["browser_vimma_firefox_dialogs_look.js"]
+support-files = ["file_vimma_plain.html"]
+
+["browser_vimma_firefox_settings_controls_look.js"]
 
 ["browser_vimma_firefox_page_process.js"]
 
@@ -399,6 +407,22 @@ support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 ["browser_vimma_mcp_log.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 
+["browser_vimma_agent_apis.js"]
+support-files = [
+  "file_vimma_agent_apis.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_apis_local.js"]
+support-files = ["head_vimma_control.js"]
+
+["browser_vimma_agent_apis_token.js"]
+support-files = ["file_vimma_agent_apis_service.sjs", "head_vimma_control.js"]
+
+["browser_vimma_agent_apis_write.js"]
+support-files = ["file_vimma_agent_apis_service.sjs", "head_vimma_control.js"]
+
 ["browser_vimma_agent_outside_opens.js"]
 
 ["browser_vimma_agent_coop.js"]
@@ -454,6 +478,10 @@ support-files = ["file_vimma_plain.html"]
 
 ["browser_vimma_close_active_tab.js"]
 support-files = ["file_vimma_close_active_tab.html"]
+
+["browser_vimma_close_last_tab.js"]
+
+["browser_vimma_close_last_tab_windows.js"]
 
 ["browser_vimma_side_panel_marks.js"]
 
@@ -624,6 +652,9 @@ support-files = ["file_vimma_update_manifest.sjs", "file_vimma_plain.html"]
 ["browser_vimma_password_prompt.js"]
 support-files = ["file_vimma_login.html", "file_vimma_plain.html"]
 
+["browser_vimma_passwords.js"]
+support-files = ["file_vimma_login.html"]
+
 ["browser_vimma_agent_cli.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 
@@ -713,6 +744,8 @@ support-files = [
 ["browser_vimma_tab_sleep_rows.js"]
 
 ["browser_vimma_tab_sleep_command.js"]
+
+["browser_vimma_temporary_containers.js"]
 
 ["browser_vimma_agent_tab_sleep.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]

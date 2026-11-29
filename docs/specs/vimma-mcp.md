@@ -619,7 +619,13 @@ grant_max_minutes` (default 480, at most 1440) caps both the count and the confi
       welcome, and closes. Full-control questions share one queue key: one waits at a time (a
       second new connection is refused `busy` at once), and three noes in a row mute them for a
       minute, so a token holder cannot flood; `x` is a plain no there. With MCP off nothing
-      changes. A full connection already open when MCP is turned on stays open.
+      changes. A full connection already open when MCP is turned on stays open. (Since
+      changed: a new full connection also asks while an agent CLI's one-time ticket is live
+      ([builtin-agent-cli](builtin-agent-cli.md) C3), MCP on or off, because a CLI the built-in
+      agent runs has its own shell and can read the token too; with MCP off and no live ticket
+      nothing asks. The discovery file says `"fullAsks": true` while a new full connection asks,
+      so `vimma-ctl` sends its code and waits for the answer then too; see
+      [m0-control-protocol-and-vimma-ctl](m0-control-protocol-and-vimma-ctl.md).)
     - **A code ties the question to the client the user ran.** While MCP is on, `vimma-ctl`
       prints a 4-character code (2-9 and A-Z without I and O) on stderr and sends it in its auth
       (an optional field of protocol 2's auth); the question shows it. The code is printed only
@@ -1008,6 +1014,11 @@ at risk, and the number could not be changed.
     user's click from a page's scripted one; counting the tab against the agent's rate instead
     would charge the agent for a tab the page chose. Issue #1568; described now in
     docs/security/12-agents-mcp.md M10.)
+    (Since changed: a link dragged out of an agent tab drops nowhere in the window's interface
+    (the tab strip, a tab, the new-tab button, the address bar) and loads nothing in another
+    workspace's page, and several links dropped on an agent tab's own page load only the first, because the page chooses the drag data and Firefox
+    would open the links in new tabs that neither rate counts; counting them would again charge
+    the agent for tabs the page chose. Issue #1592; docs/security/12-agents-mcp.md M10.)
     The two count apart, in a window of 60 s, with
     grants and Vimma's own agent (`ctrl+b i`, which runs the same agent commands) included.
     - **Why two.** The limit exists because a grant runs these unasked: without it, a looping or
