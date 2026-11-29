@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 // The built-in agent's conversation list (docs/specs/builtin-agent.md Behaviour 19): a row for
 // each conversation, by title, provider and model. A running conversation's row shows how far
 // its task is in place of its last use, which is now (agent-chat-v2 Behaviour 34).
