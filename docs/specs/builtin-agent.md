@@ -331,6 +331,9 @@ first, so that what the guide says a model can do is what the bench measured.
     `built-in · Weekly groceries` (the word `built-in`, then the title), and `:mcp log` adds
     the model. An MCP client whose `agent-hello` gives a name starting with `built-in` is
     shown with ` (mcp)` after it, so no other program can pass as the built-in agent.
+    (Since changed: the desktop notification for a conversation's checkpoint names no
+    conversation and says `Vimma's agent: asks to pay`, since it shows outside Vimma;
+    agent-chat-v2 V5.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most

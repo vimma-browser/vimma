@@ -271,10 +271,22 @@ function attention(win, q) {
   } catch (e) {
     console.error("vimma agent: getAttention", e);
   }
+  // A conversation's checkpoint has its own notification, without the conversation's title
+  // (docs/specs/agent-chat-v2.md V5; AgentUi.chatNotice).
+  if (isBuiltinConn(q.conn) && isCheckpoint(q)) return;
+  desktopAlert(`vimma-agent-${q.id}`, agentAlertText(q));
+}
+
+/**
+ * A desktop notification, unless `[mcp] notify = false`. `name`: a later one of the same name
+ * replaces it.
+ * @param {string} name @param {string} text
+ */
+function desktopAlert(name, text) {
   if (McpHost.config?.notify === false) return;
   try {
     const alert = Cc["@mozilla.org/alert-notification;1"].createInstance(Ci.nsIAlertNotification);
-    alert.init(`vimma-agent-${q.id}`, "", "Vimma", agentAlertText(q), false);
+    alert.init(name, "", "Vimma", text, false);
     Cc["@mozilla.org/alerts-service;1"].getService(Ci.nsIAlertsService).showAlert(alert);
   } catch (e) {
     console.error("vimma agent: notification", e);
@@ -332,6 +344,25 @@ function onGate(event) {
 }
 
 export const AgentUi = {
+  /**
+   * A conversation's task ended or asks a checkpoint (docs/specs/agent-chat-v2.md Behaviours
+   * 6-7): the notice in the window that asks, unless a chat window shows that conversation with
+   * focus, where the user sees it already; and the desktop notification while that window is
+   * not in front.
+   * @param {import("../core/agent.mjs").ConnId} conn
+   * @param {import("../core/agent-notices.mjs").ChatNotices} notices
+   */
+  chatNotice(conn, { notice, alert }) {
+    for (const [win, w] of windows) {
+      if (w.slotConn?.() === conn && w.chatFocused?.() && isFocused(win)) return;
+    }
+    const win = askingWindow();
+    const w = win && windows.get(win);
+    if (!win || !w) return;
+    w.notice(notice);
+    if (!isFocused(win)) desktopAlert(`vimma-agent-chat-${conn}`, alert);
+  },
+
   /**
    * A browser window's prompt and what the host knows about it (VimmaHost.init).
    * @param {BrowserWindow} win @param {AgentWindow} w

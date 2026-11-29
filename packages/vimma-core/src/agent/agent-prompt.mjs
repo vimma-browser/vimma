@@ -825,6 +825,20 @@ const sentTo = (w) =>
     : "";
 
 /**
+ * What a checkpoint asks to do, without the amount: `pay on shop.example`, `send a form to
+ * shop.example` (the transcript's line, and docs/specs/agent-chat-v2.md Behaviour 6's notice).
+ * @param {{ what: What }} q
+ */
+export function checkpointAction(q) {
+  const w = q.what ?? {};
+  if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
+  if (w.write) return `send a request to ${clean(w.host)}`;
+  if (w.proposal) return `add "${clean(w.name)}" (${clean(w.host)}) to apis.toml`;
+  const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
+  return `send a form to ${to}`;
+}
+
+/**
  * A checkpoint as the built-in agent's transcript keeps it once asked
  * (docs/specs/builtin-agent.md Behaviour 12): `▲ asked to pay on shop.example · the page says
  * "Total 42,90 €"`, or `▲ asked to send a form to shop.example`.
@@ -832,18 +846,13 @@ const sentTo = (w) =>
  */
 export function checkpointText(q) {
   const w = q.what ?? {};
-  if (w.pay && typeof w.pay === "object") {
-    const total = truncate(pageClean(w.pay.total), TOTAL_COLUMNS, "end");
-    return `${CHECKPOINT_GLYPH} asked to pay on ${paySite(w.pay)}${
-      total ? ` · the page says "${total}"` : ""
-    }`;
-  }
-  if (w.write) return `${CHECKPOINT_GLYPH} asked to send a request to ${clean(w.host)}`;
-  if (w.proposal) {
-    return `${CHECKPOINT_GLYPH} asked to add "${clean(w.name)}" (${clean(w.host)}) to apis.toml`;
-  }
-  const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
-  return `${CHECKPOINT_GLYPH} asked to send a form to ${to}`;
+  const total =
+    w.pay && typeof w.pay === "object"
+      ? truncate(pageClean(w.pay.total), TOTAL_COLUMNS, "end")
+      : "";
+  return `${CHECKPOINT_GLYPH} asked to ${checkpointAction(q)}${
+    total ? ` · the page says "${total}"` : ""
+  }`;
 }
 
 /**
@@ -930,22 +939,28 @@ const ASKS = Object.freeze({
 });
 
 /**
+ * What a question asks, as the desktop notification says it after its "who": `asks to pay`,
+ * never a URL, host or title (decision 15; mcp-checkpoints Behaviour 7).
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export function askedText(q) {
+  if (q.tool === FULL_CONTROL) return "asks for full control of Vimma (every workspace)";
+  if (q.what?.pay) return "asks to pay";
+  if (q.what?.submit) return "asks to send a form";
+  if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
+  if (q.tool === API_PROPOSE) return "asks to add a service's API to apis.toml";
+  const asks = /** @type {Record<string, string>} */ (ASKS);
+  const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
+  return `asks to use Vimma's agent workspace (${what})`;
+}
+
+/**
  * The desktop notification's text (decision 15): who and what kind of request, never a URL or
  * title, since notifications show on lock screens and in screen shares.
  * @param {Asked} q
  */
 export function agentAlertText(q) {
-  const who = clientName(q.label);
-  if (q.tool === FULL_CONTROL) return `${who} asks for full control of Vimma (every workspace)`;
-  // mcp-checkpoints Behaviour 7: no site, amount or URL, as for every question.
-  if (q.what?.pay) return `${who} asks to pay`;
-  if (q.what?.submit) return `${who} asks to send a form`;
-  if (q.tool === API_CALL && q.what?.write)
-    return `${who} asks to send a request to a service's API`;
-  if (q.tool === API_PROPOSE) return `${who} asks to add a service's API to apis.toml`;
-  const asks = /** @type {Record<string, string>} */ (ASKS);
-  const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
-  return `${who} asks to use Vimma's agent workspace (${what})`;
+  return `${clientName(q.label)} ${askedText(q)}`;
 }
 
 /** What `:mcp log` says of each outcome (mcp-drive D14). */
