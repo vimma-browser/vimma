@@ -140,8 +140,8 @@ vision; its key stays in login storage.
   name that starts as such a label does (a CLI's id, then any character but a letter, digit,
   `-` or `_`, under the same folding) **must** get ` (mcp)` too; the CLIs' own names over MCP
   (`claude-code`, `codex-mcp-client`) stay as they are. Invisible characters include the
-  default-ignorable ones (variation selectors, fillers), not only format characters. Look-alike letters of other scripts are not caught; the name is a label and grants
-  nothing.
+  default-ignorable ones (variation selectors, fillers), not only format characters.
+  Look-alike letters of other scripts are not caught; the name is a label and grants nothing.
   [`a client named built-in over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation that runs an agent CLI is named after the CLI`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a client named as a CLI conversation over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
