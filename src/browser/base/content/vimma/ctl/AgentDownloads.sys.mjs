@@ -46,6 +46,7 @@ import {
   zipLocate,
   zipVerdict,
 } from "../core/agent-downloads.mjs";
+import { saveCandidate } from "../core/agent-save.mjs";
 import { DEFAULT_CONFIG } from "../core/defaults.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -1021,6 +1022,102 @@ function wrapDialog() {
   registrar.registerFactory(DIALOG_CID, "Vimma: agent downloads", DIALOG_CONTRACT, factory);
 }
 
+/**
+ * The finished downloads list's entry for a file Vimma wrote itself: a download that already
+ * succeeded, as a restored session's are (DownloadCore.sys.mjs, kPlainSerializableDownloadProperties),
+ * so no saver runs and none of the integration hooks above see it. Its path is in the
+ * quarantine, so isAgentDownload marks it and launchDownload refuses to open it.
+ * @param {string} path @param {number} bytes @param {string} type
+ */
+async function listSaved(path, bytes, type) {
+  const download = await lazy.Downloads.createDownload({
+    source: { url: PathUtils.toFileURI(path) },
+    target: { path },
+    succeeded: true,
+    totalBytes: bytes,
+    contentType: type,
+  });
+  neutralise(download);
+  await download.refresh();
+  const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
+  await list.add(download);
+}
+
+/** The temporary name a save is written under until its checks pass: hidden, never a save's. */
+const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().slice(1, 9)}.part`;
+
+/**
+ * Write a `vimma_save` file after its yes (docs/specs/agent-export.md behaviours 8, 9 and 11;
+ * security.md M74): into the quarantine folder asked about, as a hidden `.part` made with an
+ * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
+ * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
+ * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
+ * a finished agent download. Throws, with the file deleted, on any refusal.
+ * @param {{ name: string, text: string, bytes: number, type: string }} file  as checked
+ * @param {{ dir: string, ask: (more: GateWhat) => Promise<{ allow: boolean }> }} where
+ *   `dir`: the folder the question named; `ask`: the question again with `more`, under no grant
+ * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ */
+async function writeSave(file, { dir, ask }) {
+  /** @param {string} why */
+  const refuse = (why) => {
+    throw new SaveRefused(why);
+  };
+  const problem = await checkFolder();
+  if (problem) refuse(`the agent download folder is not usable: ${problem}`);
+  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
+  const part = PathUtils.join(dir, savePart());
+  // An exclusive create: a file already at that name, or a link put there, is never written to.
+  await IOUtils.write(part, new TextEncoder().encode(file.text), { mode: "create" });
+  try {
+    await IOUtils.setPermissions(part, 0o600, false);
+    if (((await IOUtils.stat(part)).permissions & 0o777) !== 0o600) refuse("its mode is not 0600");
+    const danger = await contentDanger(part);
+    if (danger) refuse(`${danger.text}, not allowed`);
+    /** @type {Tracked["scan"]} */
+    let scanState = "none";
+    const scanned = await scan(part);
+    if (scanned) {
+      const { verdict, stale } = scanned;
+      if (verdict.kind === "infected") refuse(`ClamAV found ${verdict.signature}`);
+      const unscanned =
+        verdict.kind === "partial"
+          ? `not fully scanned (${verdict.reason})`
+          : verdict.kind === "error"
+            ? verdict.why
+            : stale;
+      if (unscanned) {
+        if (!(await ask({ unscanned })).allow) refuse(`${unscanned}; you said no`);
+        scanState = verdict.kind === "partial" || verdict.kind === "error" ? verdict.kind : "stale";
+      } else {
+        scanState = "clean";
+      }
+    }
+    for (let n = 0; n < 10_000; n++) {
+      const name = saveCandidate(file.name, n);
+      const target = PathUtils.join(dir, name);
+      // noOverwrite: a file that took the name meanwhile is never replaced.
+      if (await IOUtils.exists(target)) continue;
+      try {
+        await IOUtils.move(part, target, { noOverwrite: true });
+      } catch (e) {
+        if (await IOUtils.exists(target)) continue;
+        throw e;
+      }
+      await listSaved(target, file.bytes, file.type).catch((e) =>
+        console.error("vimma: a saved file is not in the downloads list", e),
+      );
+      return { saved: name, scan: scanState };
+    }
+    return refuse("every name for it is in use");
+  } finally {
+    await IOUtils.remove(part, { ignoreAbsent: true }).catch(() => {});
+  }
+}
+
+/** A save refused after its yes; the message says why, and the file is gone. */
+class SaveRefused extends Error {}
+
 export const AgentDownloads = {
   /**
    * Test-only: the clamscan candidates in place of CLAM_PATHS; `clamd`, clamdscan's in place
@@ -1076,6 +1173,35 @@ export const AgentDownloads = {
 
   /** The folder agent tabs download into (AgentPages sets it on each tab). */
   overrideDir,
+
+  /**
+   * The folder a `vimma_save` writes to, checked now (M12): its path, how a question shows it,
+   * and why it cannot be used, or null.
+   * @returns {Promise<{ dir: string, shown: string, problem: string | null }>}
+   */
+  async saveFolder() {
+    const problem = await checkFolder();
+    const dir = quarantineDir();
+    return { dir, shown: displayDir(dir, home()), problem };
+  },
+
+  /**
+   * The name a save of `name` would get now in `dir`: the first of `prices.csv`,
+   * `prices (1).csv`, … not in use. The question shows it; the write takes the first free one
+   * again, so a file made meanwhile is still never replaced.
+   * @param {string} dir @param {string} name
+   */
+  async freeSaveName(dir, name) {
+    for (let n = 0; n < 10_000; n++) {
+      const candidate = saveCandidate(name, n);
+      if (!(await IOUtils.exists(PathUtils.join(dir, candidate)))) return candidate;
+    }
+    return name;
+  },
+
+  writeSave,
+
+  SaveRefused,
 
   /** Check (and make) the quarantine folder now: at startup and when `[mcp]` changes. */
   ensureQuarantine() {

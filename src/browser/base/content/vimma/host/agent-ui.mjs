@@ -24,6 +24,7 @@ import {
   questionLine,
   RAN_MS,
   ranNotice,
+  requestView,
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
@@ -388,6 +389,14 @@ export const AgentUi = {
     // Another prompt, picker or the command line opened over the line takes the keys; the line
     // goes back to waiting and comes back when it closes.
     if (!current.slot && w.otherOpen()) {
+      close();
+      sync();
+      return false;
+    }
+    // A question with a text the line cannot show (a save's file): `:` opens the command line
+    // over the line, for `:mcp request` (docs/specs/agent-export.md behaviour 7). `:` never
+    // answers a question, so letting it through cannot answer this one.
+    if (!current.slot && formatKey(chord) === ":" && requestView(current.question)) {
       close();
       sync();
       return false;

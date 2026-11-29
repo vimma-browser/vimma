@@ -180,9 +180,9 @@ the user answered that service's own question on that connection (M71); every ca
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
-through an `apis.toml` service (M72), a show, a
+through an `apis.toml` service (M72), a show, a file Vimma's own agent saves (M74), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
+M28, M33, M74). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site until the grant ends) that shows
 what the step sends or spends and leaves the grant as it was (M28, M33). The question's hint names
@@ -223,7 +223,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M33, M74); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked.
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
@@ -2102,3 +2102,61 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a proposed entry's first call asks under a grant, except on the connection that proposed it`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`its question is a checkpoint with the name, base whole and spec whole`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`agent-api-propose: a name, a spec and a base, and nothing else`](../../packages/vimma-core/test/control-v2.test.ts)
+- M74. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
+  [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
+  be written only to the quarantine folder of M12, checked when the save is asked and again
+  after the yes (a folder M12 refuses refuses the save, and a `download_dir` changed while the
+  question waited writes nothing), under a base name the agent chose: at most 100 characters,
+  ending in `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` or `.txt`, with no path separator,
+  no leading dot and no control or bidi control character, so it cannot land where another
+  program reads it or pass for another type in a file manager. Only a connection of Vimma's own
+  agent (a `builtin:` id that no socket connection has) has the command; any other gets
+  `unknown-command`, as for a command that does not exist. Before anything is asked: at most 5
+  saves a minute and 50 on one connection, counted whether then answered yes or no; Vimma writes
+  `.csv` and `.tsv` itself from rows of scalars and `.json` from a value, so the file is well
+  formed and a string cell that a spreadsheet may read as a formula (one starting with `=`, `+`,
+  `-`, `@`, tab, carriage return, line feed or their full-width forms) gets a `'` before it,
+  while a number stays a number; a `.tsv` cell with a tab or a line break is refused; text with a
+  NUL or another control character but tab, line feed and carriage return, text that is not
+  valid Unicode, and text over `[mcp] save_max_chars` (1,000 to 5,000,000, default 500,000) are
+  refused; and an `.xml` text with a document type declaration or entity, a processing
+  instruction other than the XML declaration at its start, the XHTML, SVG, XSLT or XInclude
+  namespace anywhere, or `&` in a namespace's value is refused, a scan of the text in any case,
+  comments and CDATA included, that errs towards refusing. It **must** ask every time, under any
+  grant (the conversation's included), as a checkpoint (M28): `▲`, the name Vimma will use, the
+  type, the size, the rows or lines and the folder, never the text; only `y` saves it (`a` or a
+  count is no answer, `x` a plain no). `:mcp request` shows the whole text from the gate's frozen
+  copy (M62) while that question waits, and closes when it no longer does; what is written is
+  that text. After the yes the text is written to a hidden `.part` in the folder with an
+  exclusive create, chmod 0600 and checked, then through M13 as a download's `.part`: dangerous
+  first bytes (`#!`, a program, an archive) refuse it with no key to allow it, ClamAV flags
+  delete it, and a file ClamAV could not scan asks again (y/N, no grant). Only then is it moved
+  to the first name not in use, `prices.csv`, `prices (1).csv`, … with no overwrite, so a file is
+  never replaced or appended to, and listed as a finished agent download, which Vimma never
+  opens (M12); a refusal leaves no file. Its `:mcp log` row holds the name, type, size and rows,
+  never the text, and so do its notices, the transcript's step and the desktop notification. The
+  tool's result is one line with the name used. Not covered: a `.md`, `.txt` or `.yaml` file may
+  hold any text, such as a command a page asked the model to write down, and a `.yaml` file
+  tags or aliases that an unsafe loader acts on; the question and `:mcp request` show it, Vimma
+  never opens or runs it, and the user opens it with a program of their choosing. A spreadsheet
+  that reads a formula from a character this list lacks, or Microsoft Excel's handling of a file
+  it saved and reopened, is outside what the `'` guards.
+  [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_name_in_use_is_never_replaced`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_hash_bang_first_line_is_refused_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_save.js),
+  [`refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
+  [`saves_over_the_rate_are_busy_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
+  [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.js),
+  [`mcp_request_shows_the_text_whole_while_the_question_waits`](../../tests/browser/browser_vimma_agent_save.js),
+  [`an_mcp_client_has_no_agent_save`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a name with a separator, a leading dot or a control character is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`fuzz: a file name never leaves the folder`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a string cell that starts a formula gets a quote, a number does not`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`fuzz: a csv cell never starts with a formula character unquoted`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`xml with a doctype, a processing instruction, or an xhtml, svg, xslt or xinclude namespace is refused, in any case and inside comments`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`xml with an ampersand in a namespace value is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`text with a NUL or a control character is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a save asks under a grant and its yes makes none: a checkpoint with y and n only`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`a save's question takes only y and n`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts)

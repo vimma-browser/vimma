@@ -221,6 +221,13 @@ the [user guide](guide.md); planned work is on the
   passwords are: by a primary password if one is set, otherwise readable by anything that can
   read the profile.
 - The window does not open in a private window.
+- A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
+  (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
+  a conversation. The `'` Vimma puts before a CSV or TSV cell that starts like a formula shows
+  as part of the cell in LibreOffice Calc (checked with 26.8.1.1), which reads only a cell that
+  starts with `=` as a formula; Microsoft Excel may read such a file differently after it saves
+  and reopens it. The `.xml` check is a scan of the text, so it refuses some harmless files, such
+  as one that only mentions the XHTML namespace in a comment.
 - The window runs Claude Code, Codex and Gemini CLI (checked with Claude Code 2.1.303, Codex
   0.163.0 and Gemini CLI 0.66.0); opencode is not offered: opencode 2.0.32 cannot be limited to
   Vimma's tools alone.
