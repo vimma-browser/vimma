@@ -142,6 +142,8 @@ const UNPROVIDED = Object.freeze({
     choose() {},
     needsNotice: () => true,
     confirm() {},
+    tabsToOffer: () => 0,
+    takeTabs() {},
     probe: async () => [],
     modelStates: async () => new Map(),
     prepareLocal: async () => notStarted(),

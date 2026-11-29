@@ -114,15 +114,18 @@ import {
   findAgentTab,
   forgetOwners,
   isAgentTab,
+  markedTabs,
   normalWindows,
   // Renamed: fill's handler has a local `own` (a form's own submit), which would shadow it.
   own as ownTab,
   ownerOf,
+  setStoredId,
   siteOfTab,
   stillAsAsked,
   tabId,
   tabTitle,
   tabUrl,
+  unmark,
 } from "./agent-tabs.mjs";
 import {
   cut,
@@ -2158,9 +2161,10 @@ export function builtinHello(conn, state, label) {
 
 /**
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
- * and a deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs,
- * so that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in
- * agent reaches ownership through these three calls only.
+ * a deleted conversation's tabs going back to no one, and the tabs a restart left marked with a
+ * conversation's stored id (docs/specs/agent-chat-v2.md Behaviour 20, V11). It stays here, not
+ * in agent-tabs.mjs, so that the tab model has one importer (tools/layering/layers.ts,
+ * RESTRICTED): the built-in agent reaches ownership through these calls only.
  */
 export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
@@ -2171,9 +2175,24 @@ export const AgentTabOwners = {
   ownerOf(tab) {
     return ownerOf(tab);
   },
-  /** @param {ConnId} conn */
-  forget(conn) {
-    forgetOwners(conn);
+  /**
+   * @param {ConnId} conn
+   * @param {string} [uid]  a deleted conversation's stored id: its tabs lose their mark
+   */
+  forget(conn, uid) {
+    forgetOwners(conn, uid);
+  },
+  /** The stored id the tabs of conversation `conn` carry. @param {ConnId} conn @param {string} uid */
+  storedId(conn, uid) {
+    setStoredId(conn, uid);
+  },
+  /** The restored tabs owned by none that carry `uid`. @param {string} uid @returns {Tab[]} */
+  marked(uid) {
+    return markedTabs(uid);
+  },
+  /** @param {string} uid */
+  unmark(uid) {
+    unmark(uid);
   },
 };
 

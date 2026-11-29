@@ -334,7 +334,9 @@ first, so that what the guide says a model can do is what the bench measured.
     of the others' tabs. A tab the user moved there without giving it to a conversation (the
     picker's `m`, `:wsmove agent`) belongs to none until given. Ownership is kept in memory;
     after a restart, restored tabs belong to none. MCP agents see and act only on the tabs no
-    conversation owns, refused the others with the same error (B17).
+    conversation owns, refused the others with the same error (B17). (Since changed: a
+    reopened conversation is offered its restored tabs back, and they become its own only after
+    the user's `y`; [agent-chat-v2](agent-chat-v2.md) Behaviour 20.)
 31. **Its name.** Questions, notices and `:mcp log` name a conversation
     `built-in · Weekly groceries` (the word `built-in`, then the title), and `:mcp log` adds
     the model. An MCP client whose `agent-hello` gives a name starting with `built-in` is
