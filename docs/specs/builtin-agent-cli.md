@@ -793,7 +793,8 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
     and cost is handled by C13. The `max_minutes` limit exists for CLIs only, because a CLI can spend minutes and money on its
     own tools or its own reasoning without a single step reaching the gate, and wall-clock time
     is the one measure Vimma has of that; 30 minutes is the bench's time limit
-    ([agent-speed](agent-speed.md), Summary). Rejected: a token estimate from the stream's text,
+    ([agent-speed](agent-speed.md), Summary). (Since changed: the time a checkpoint waits for
+    the user is left out of `max_minutes`; agent-chat-v2 V3.) Rejected: a token estimate from the stream's text,
     because most of a CLI's input (its system text, tool definitions, cached context) never
     appears in its output, so the estimate would be far too low and look precise.
 11. **A CLI is never local-only** (C11, Behaviour 6), because Vimma cannot see where a CLI sends

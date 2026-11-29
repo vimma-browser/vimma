@@ -306,7 +306,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   private window's.
   [`test_agent_sees_only_the_agent_workspace`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M3. No answer within `[mcp] ask_timeout`, a full queue (4 per connection, 16 in all), more
+- M3. No answer within `[mcp] ask_timeout` (but for a checkpoint of a built-in conversation,
+  which waits until it is answered, M74), a full queue (4 per connection, 16 in all), more
   than 4 requests of one connection waiting or running at once (grants included), more new
   agent tabs of one connection in a minute than `[mcp] open_per_minute` (15 by default), more
   loads into its existing agent tabs in a minute than `[mcp] load_per_minute` (60 by default;
