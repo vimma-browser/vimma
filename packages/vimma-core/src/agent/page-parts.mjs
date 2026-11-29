@@ -196,41 +196,70 @@ export function pageOutline(input) {
   return { entries, texts, more: kept - entries.length };
 }
 
+/** The first of `sorted` (ascending) at or after `from`, or null; a binary search. */
+/** @param {readonly number[]} sorted @param {number} from */
+function firstFrom(sorted, from) {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (/** @type {number} */ (sorted[mid]) < from) lo = mid + 1;
+    else hi = mid;
+  }
+  return sorted[lo] ?? null;
+}
+
 /**
  * Where each numbered heading's section starts and how long it is (Design 4): a section runs
- * from its heading's line to the next found heading's line. Lines are searched in order, each
- * heading after the one before it; a heading no line matches (boilerplate Reader View removed)
- * has an empty section at the place it would be. Lines are compared as their link text, so a
- * heading that is a link is found in a text that keeps URLs.
+ * from its heading's line to the next found heading's line. A heading's line is a whole line of
+ * its words. Lines are searched in order, each heading after the one before it; a heading no
+ * line matches (boilerplate Reader View removed) has an empty section at the place it would be.
+ * So has a heading whose first line from there lies past every line of two or more later
+ * headings, because taking it would leave those headings without a line, more than the one
+ * heading left empty instead: the line is most likely a later one with the same words (a
+ * caption, a heading that recurs) and the heading's own was dropped. With one such heading,
+ * either choice leaves one empty, and the heading takes its line. Lines are compared as their
+ * link text, so a heading that is a link is found in a text that keeps URLs.
  * @param {string} text @param {readonly string[]} headings
  * @returns {{ offset: number, length: number }[]}
  */
 function sectionSpans(text, headings) {
-  // Each line read once, as the heading it would be; the headings then only compare.
-  /** @type {{ offset: number, key: string }[]} */
-  const lines = [];
+  // Each line read once, as the heading it would be; the headings then only look up the lines
+  // of their words, so the work grows with the text, not with the text times the headings.
+  /** @type {number[]} */
+  const offsets = [];
+  /** @type {Map<string, number[]>} */
+  const linesOf = new Map();
   let at = 0;
   for (const line of text.split("\n")) {
-    lines.push({ offset: at, key: headingKey(linksAsText(line)) });
+    const key = headingKey(linksAsText(line));
+    // A heading of marks alone would match every blank line, so an empty key is no heading's.
+    if (key) {
+      const list = linesOf.get(key);
+      if (list) list.push(offsets.length);
+      else linesOf.set(key, [offsets.length]);
+    }
+    offsets.push(at);
     at += line.length + 1;
   }
+  const keys = headings.map((h) => linesOf.get(headingKey(h)) ?? []);
   /** @type {(number | null)[]} */
   const starts = [];
   let next = 0;
-  for (const text of headings) {
-    const heading = headingKey(text);
-    let found = null;
-    // A heading of marks alone would match every blank line.
-    for (let j = heading ? next : lines.length; j < lines.length; j++) {
-      const line = lines[j];
-      if (line?.key === heading) {
-        found = line.offset;
-        next = j + 1;
-        break;
-      }
+  keys.forEach((lines, i) => {
+    const line = firstFrom(lines, next);
+    // The later headings that would be left without a line: theirs all lie before this one.
+    let stranded = 0;
+    for (let k = i + 1; line !== null && k < keys.length; k++) {
+      const later = /** @type {number[]} */ (keys[k]);
+      if (firstFrom(later, next) !== null && firstFrom(later, line) === null) stranded++;
     }
-    starts.push(found);
-  }
+    if (line === null || stranded > 1) starts.push(null);
+    else {
+      starts.push(offsets[line] ?? null);
+      next = line + 1;
+    }
+  });
   return starts.map((start, i) => {
     const after = starts.slice(i + 1).find((s) => s !== null);
     if (start === null) {

@@ -45,6 +45,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const ARMING_PREF = "security.dialog_enable_delay";
 /** How often a waiting question checks whether it may open now. */
 const POLL_MS = 250;
+/** The same for a question with no time limit, which nothing hurries. */
+const UNTIMED_POLL_MS = 1000;
 /** How often the status bar's grant minutes are redrawn while a grant runs. */
 const TICK_MS = 15_000;
 /**
@@ -222,10 +224,14 @@ function sync() {
     }
   }
   if (head && !current) {
-    poll ??= lazy.setTimeout(() => {
-      poll = null;
-      sync();
-    }, POLL_MS);
+    poll ??= lazy.setTimeout(
+      () => {
+        poll = null;
+        sync();
+      },
+      // A conversation's checkpoint may wait for hours (agent-chat-v2 V1): it looks less often.
+      head.deadline === null ? UNTIMED_POLL_MS : POLL_MS,
+    );
   }
   if (head) freeSince = 0;
   else freeSince ||= Date.now();
