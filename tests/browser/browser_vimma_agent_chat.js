@@ -1276,7 +1276,8 @@ addTidyTask(async function test_Y_copies_the_final_reply_of_the_selected_task() 
 addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agent_tab() {
   await openChat();
   const id = openId();
-  const url = `${DIR}file_vimma_agent_page.html?from=reply`;
+  // Longer than the window is wide: the prompt line wraps it, so it is still shown whole.
+  const url = `${DIR}file_vimma_agent_page.html?from=reply&q=${"x".repeat(300)}`;
   send(script([{ reply: `The page is [here](${url}).` }]));
   await finished();
   selectLastReply();
@@ -1286,6 +1287,12 @@ addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agen
   Assert.ok(
     renameText().includes(`Open ${url} as this conversation's tab in the agent workspace? y/N`),
     `the whole URL is shown before it opens: ${renameText()}`,
+  );
+  const label = found($("vimma-rename")?.querySelector(".vimma-cmdline-prompt"));
+  Assert.lessOrEqual(
+    label.getBoundingClientRect().right,
+    window.innerWidth,
+    "the whole URL fits the window, wrapped",
   );
   Assert.equal(agentTabs().length, 0, "nothing opened before the answer");
   EventUtils.synthesizeKey("y");
