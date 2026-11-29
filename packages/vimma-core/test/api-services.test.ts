@@ -72,7 +72,7 @@ describe("parseApiCommand: token", () => {
       name: "github",
       extra: true,
     });
-    for (const text of ["token", "token Bad_Name", "token --forget"]) {
+    for (const text of ["token", "token Bad_Name", "token --forget", "token a --forget b"]) {
       const bad = parseApiCommand(text);
       expect(bad.kind, text).toBe("refuse");
     }

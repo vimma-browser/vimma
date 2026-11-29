@@ -58,6 +58,11 @@ export function parseApiCommand(text) {
     }
     if (!rest.length) return { kind: "token", name };
     if (rest.length === 1 && rest[0] === "--forget") return { kind: "forget", name };
+    // `--forget` among more words is refused, not taken for a token: opening the field would
+    // answer a user who meant to remove the token with a prompt for one.
+    if (rest.includes("--forget")) {
+      return { kind: "refuse", text: ":api token <name> --forget takes nothing more" };
+    }
     return { kind: "token", name, extra: true };
   }
   const near = closest(verb, ["refresh", "token"]);
