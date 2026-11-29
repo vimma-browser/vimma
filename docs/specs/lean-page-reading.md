@@ -236,8 +236,12 @@ reference pages.
    cell is a short line too.
 4. **Sections, finds and ranges cut the same extracted text.** The text is the one `agent-read`
    extracts today; a section is the text between its heading's line and the next heading's line
-   in that text, found in order by the heading's text; a heading not found in it (boilerplate
-   that Reader View removed) leaves its section empty, listed with length 0. The cutting is pure
+   in that text, found in order by the heading's text as a whole line; a heading not found in it
+   (boilerplate that Reader View removed) leaves its section empty, listed with length 0. So does
+   a heading whose first line from there lies past every line of two or more later headings,
+   because taking it would leave those headings without a line, more than the one left empty
+   instead; such a line is most likely a later one with the same words (a figure caption, a
+   heading text that recurs). The cutting is pure
    code in `packages/vimma-core/src/agent/page-parts.mjs`, so that it is tested in Vitest
    without a browser, and every part is a slice of text that has passed the same scrub and cap.
    Rejected: extracting each section from the live DOM, because a second extraction can differ
@@ -319,6 +323,8 @@ Vitest (`packages/vimma-core`):
 characters of opening text`
 - `page-parts: a section is the text between its heading and the next one; a heading not in the
 text gives an empty section`
+- `page-parts: a heading found only past the lines of later headings leaves its section empty, not
+the ones after it`
 - `page-parts: find returns at most 10 passages of at most 400 characters that hold every word`
 - `page-parts: a range says which characters it holds and the next offset`
 - `page-parts: links lose their URLs unless links is true; an in-page link gets the page's URL`
