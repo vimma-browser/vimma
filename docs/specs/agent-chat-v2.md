@@ -1,8 +1,7 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented; Delivery 14,
-a container for each conversation, waits for the two answers under Open questions, and
-Deliveries 2 to 13 do not) · Area:
+Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented; Deliveries 2
+to 14 not yet built) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
@@ -294,7 +293,7 @@ Behaviours 36 to 41 are Delivery 14. They replace the sharing that Behaviour 35 
 37. **Each conversation signs in separately.** A login made in one conversation, or in the
     agent workspace's own container, is not a login in another: the user signs in on the
     conversation's tab (`gt` goes to it) the first time its task needs an account. The login
-    lasts as long as the conversation's container does (Open questions).
+    lasts as long as the conversation is stored (Behaviour 40; V28).
 38. **`P` reopens the tab in the conversation's container.** Giving a tab (`P`, `:agent give`)
     reopens it by its address in the open conversation's container, without its history, as
     moving a tab to the agent workspace does today. The page is therefore signed out there
@@ -471,7 +470,7 @@ tools".
     user that two agents share a login and a basket, because the agent workspace has one
     container and the user is the only one who can tell whether the two tasks conflict. The
     models are not told, so that neither learns of the other's pages. A container per
-    conversation prevents the sharing; it is Delivery 14 (V22 to V27) and comes last, because
+    conversation prevents the sharing; it is Delivery 14 (V22 to V28) and comes last, because
     it changes where logins live and what `P` moves.
 21. **V21. Starter tasks are text, not buttons.** The empty transcript shows examples and keys
     and sends nothing, because sending a task is the grant and must be the user's own text and
@@ -499,8 +498,8 @@ tools".
 24. **V24. Logins are made again in each conversation.** Vimma copies no cookie into a new
     container, because copying a login is the sharing this delivery removes, and a session
     cookie used from two containers at once is what makes a site end both sessions. The cost,
-    a sign-in for each conversation that needs one, is stated in the guide and is the subject
-    of the first open question.
+    a sign-in for each conversation that needs one, is stated in the guide and is accepted in
+    V28.
 25. **V25. A tab that changes hands is reopened.** `P` and `:agent release` reopen the tab by
     its address in the container it moves to, because a tab's container is fixed for the life
     of its browser (m3-workspaces, Research), and because handing a tab on must not hand on a
@@ -512,7 +511,13 @@ tools".
     container's site data. It is not shown among the containers a user can pick, because it is
     Vimma's, as a temporary container is. A container whose conversation is no longer in the
     store, as after a crash between the two deletions, is deleted at startup, so that no
-    login outlives the conversation it belonged to.
+    login outlives the conversation it belonged to. The site data lives exactly as long as
+    the conversation is stored, `[agent] keep_days` included, and goes with it, because a
+    conversation offered its tabs back after a restart (Behaviour 20) is useful only with the
+    login and the basket in them, and the steps that remove the conversation remove its data.
+    Rejected: deleting the data when Vimma quits, because "carry on with yesterday's order"
+    would find its tabs signed out; and when the task ends, because a follow-up message would
+    start signed out.
 27. **V27. API calls and recorded site APIs follow the conversation's container.** A call
     through [agent-apis](agent-apis.md) is anonymous and carries the agent container's origin
     attributes (its decision 5); from a conversation it carries that conversation's
@@ -522,6 +527,15 @@ tools".
     subject of a sibling spec in preparation, `docs/specs/recorded-apis.md`: such a call can
     then use only the cookies of the conversation that makes it, so it works in a
     conversation that is signed in to that site and in no other. That spec decides the rest.
+28. **V28. Every conversation gets its own container, from its first tab.** No conversation
+    chooses whether it is isolated, because isolation that depends on a choice is forgotten
+    when it matters, and with it a page in one conversation never acts with another's login.
+    MCP agents keep the shared container (V23). The cost is a sign-in in each conversation
+    that needs an account, once while the conversation is stored (V26). Rejected: the shared
+    container by default and a container of its own on request (`:agent new own`), because
+    the isolation would be there only when the user thought of it beforehand; and a container
+    of its own only once a second running task meets it on a host, because the task would
+    then move to a signed-out container in the middle of its work.
 
 ## Security and privacy
 
@@ -542,7 +556,7 @@ tools".
 - **V5** adds a desktop notification with no title, host or address.
 - **V19** is specified so that a model-written link gains no reach beyond the agent workspace.
 - **V20**'s notice names another conversation or MCP agent to the user, never to a model.
-- **V22 to V27** change what an agent command may reach: a conversation's tools reach its own
+- **V22 to V28** change what an agent command may reach: a conversation's tools reach its own
   container's tabs, and an MCP agent's the shared container's. The delivery updates the rules
   of `docs/security/12-agents-mcp.md` and `12-agents-mcp-built-in-agent.md` that name the
   agent container (pages, pop-ups, downloads, the console, the tab model) so that each holds
@@ -661,9 +675,8 @@ other, and after #1696.
 13. The shared-host notice (Behaviour 35; V20).
     [#1710](https://github.com/vimma-browser/vimma/issues/1710)
 
-14. A container for each conversation (Behaviours 36-41; V22-V27). It comes last, after items
-    5, 7 and 13, whose `:agent release`, restored tabs and notice it changes, and after the
-    two open questions are answered. Changes which tabs an agent reaches: security review. It
+14. A container for each conversation (Behaviours 36-41; V22-V28). It comes last, after items
+    5, 7 and 13, whose `:agent release`, restored tabs and notice it changes. Changes which tabs an agent reaches: security review. It
     stops at ready, because it changes where every conversation's logins live.
     [#1727](https://github.com/vimma-browser/vimma/issues/1727)
 
@@ -674,31 +687,4 @@ its own tools naming the exact line of the CLI's settings that would allow it is
 
 ## Open questions
 
-Both concern Delivery 14 only.
-
-1. **Does every conversation get its own container, or only one that asks for it?**
-   - (a) Every conversation, from its first tab. Nothing to choose and nothing shared; each
-     conversation that needs an account is signed in once.
-   - (b) The shared container by default, and its own on request (`:agent new own`). Logins
-     made once keep working everywhere; the isolation is there only when the user thought of
-     it beforehand, and Behaviour 35's notice stays for the rest.
-   - (c) Its own only from the moment a second running task meets it on a host. No cost until
-     there is a conflict; a task is then moved to a signed-out container in the middle of its
-     work.
-
-   Recommendation: (a), because isolation that depends on a choice is forgotten when it
-   matters, a page in one conversation then never acts with another's login, and a
-   conversation keeps its container while it is stored (question 2), so a task continued
-   later is still signed in.
-
-2. **How long does a conversation's site data live?**
-   - (a) As long as the conversation is stored: deleted with it, and by `[agent] keep_days`.
-     Logins and baskets survive a restart; cookies of old conversations stay on disk until
-     the conversation goes.
-   - (b) Until Vimma quits. Nothing is kept on disk for long; "carry on with yesterday's
-     order" (Behaviour 20) finds its tabs signed out.
-   - (c) Until the task ends. The least kept; a follow-up message starts signed out.
-
-   Recommendation: (a), because a conversation that is offered its tabs back after a restart
-   is only useful with the basket and the login in them, and the data is removed by the same
-   steps that remove the conversation.
+None.

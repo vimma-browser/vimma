@@ -1,6 +1,6 @@
 # Spec: recorded-apis
 
-Status: draft (phase 0, the technical check on `fixture:` pages, decides whether phases 1 to 4
+Status: accepted (phase 0, the technical check on `fixture:` pages, decides whether phases 1 to 4
 are built) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`: one request and
 its reply in, a shape out; new `recorded-index.mjs`: a recorded description in, the operation
 index of agent-apis out; `config/apis-file.mjs` for `source`); `src/browser/base/content/vimma/`
@@ -86,7 +86,7 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
    request is observed.
 4. A recording stops on `:api record stop`; when the tab it started on closes; when the agent
    workspace is closed or removed; when Vimma quits; when MCP or the feature is turned off; and
-   at a cap of time or of observed requests (open question 1). A stop for any reason but the
+   at a cap of time or of observed requests (behaviour 33). A stop for any reason but the
    command shows a notice that names the reason.
 5. Only the user starts, stops and approves a recording. No agent tool, page or control-socket
    command does: `vimma_api_propose` for a name that is not recorded, and any tool argument
@@ -132,7 +132,7 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
 12. A seen operation is a **read** when its method is `GET` or `HEAD`, or when it is a GraphQL
     operation of type query. Every other method, every GraphQL mutation and subscription, and
     every request whose kind Vimma cannot tell is a **write**. Only the user relabels a write
-    as a read (open question 4).
+    as a read (behaviour 20).
 13. Raw traffic (addresses with their values, headers, bodies) is held in the parent process's
     memory while the recording runs and is discarded when it stops. It **must never** reach the
     profile, a file, the browser console, `:mcp log`, a tool result or a model.
@@ -169,7 +169,11 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     service in force asks again and shows what it adds, as agent-apis behaviour 55 does.
 20. Without an agent, the user opens the seen list from `:api` and marks operations in a
     picker; `k` there keeps the marked ones, with a purpose the user types. No question
-    follows, because marking them is the choice.
+    follows, because marking them is the choice. In the picker, `r` on a seen write marks it
+    as a read before the keep, and `r` again takes the mark off; the row shows the
+    operation's method, path template and field names while it is selected. An agent's
+    proposal never carries such a label. An operation's id cannot be renamed, in the picker or
+    later.
 
 ### A kept recorded service
 
@@ -215,8 +219,9 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. A call whose derived value cannot
     be fetched is a tool error that says to use the pages.
 28. Recorded calls run at the pace of a person: writes and batches at the batch pace of
-    agent-apis behaviour 51 (one request a second), reads at a rate that open question 2
-    sets, and all of them under a daily cap per service (open question 1). The site's back-off
+    agent-apis behaviour 51 (one request a second), reads at the rates agent-apis
+    behaviour 47 gives a published service's reads, by the same rows, and all of them under a
+    daily cap per service (behaviour 33). The site's back-off
     is kept as agent-apis behaviour 48 keeps it. A recorded service is called only during an
     agent's task that the user started: Vimma makes no scheduled or background call to it.
 
@@ -233,9 +238,36 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     changed, by id) and takes `y` to replace the description or `n` to keep the old one.
     Operations in `only` that are gone are listed and removed from `only`; no operation is
     added to `only` by a new recording.
-31. A kept description older than a set age shows a warning in `:api` (open question 3).
+31. A kept description older than 30 days shows a warning in `:api` and in the first-call
+    question of behaviour 25, with its age and the remedy (`recorded 34 days ago; record it
+again with :api record shop`). Calls keep working; the warning goes when the service is
+    recorded again.
 32. With the feature off, in a private window, and outside the agent workspace, nothing is
     observed, no recorded service is in force and `:api record` says why.
+
+### Caps and their settings
+
+33. A recording stops after 30 minutes or 1,000 observed requests, whichever comes first. A
+    recorded service makes at most 1,000 reads and 200 writes a day, counted for each service
+    across connections over the 24 hours before the call, and across restarts (only the times
+    of calls are kept, never a value). A call over a daily cap is denied as `busy` with the
+    time it frees, before anything is asked or sent, and the error says to use the pages.
+34. The four caps are keys of `[mcp]` in `config.toml`:
+
+    | Key                       | Default | Bounds      | What it caps                         |
+    | ------------------------- | ------- | ----------- | ------------------------------------ |
+    | `record_max_minutes`      | 30      | 1 to 120    | The length of one recording          |
+    | `record_max_requests`     | 1,000   | 10 to 5,000 | The observed requests of a recording |
+    | `recorded_reads_per_day`  | 1,000   | 1 to 5,000  | A recorded service's reads a day     |
+    | `recorded_writes_per_day` | 200     | 0 to 1,000  | A recorded service's writes a day    |
+
+    Each is an integer. A value that is not an integer or is outside its bounds is a config
+    error, as for every `[mcp]` key: the status bar names it and the config last loaded stays
+    in force (`docs/security/08-config-toml.md`, F2). No value turns a cap off. `0` writes a
+    day lets no recorded service write, whatever its `write` says.
+
+35. A change to a key applies when `config.toml` is next read: a running recording keeps the
+    caps it started with, and a daily count already above a lowered cap denies the next call.
 
 ## Research
 
@@ -427,6 +459,45 @@ file says `source = "recorded"`. Everything here is behind `vimma.feature.api_re
     local test server only, because decision 11 rests on three facts that were read and not
     run (Research), and building the recorder before knowing them risks a feature that can
     describe operations it can never call.
+17. **Caps that stay out of the way, which the user can change within bounds.** A recording
+    stops at 30 minutes or 1,000 requests and a service makes at most 1,000 reads and 200
+    writes a day (behaviour 33), because a grocery order with an agent driving the pages
+    takes longer than a short cap allows, and a cap that stops a task part-way costs the user
+    the task while the site's back-off (agent-apis behaviour 48) and every write's question
+    still bound what is sent. The four are keys of `[mcp]` (behaviour 34), because the user
+    knows the site and the account at stake: one who shops on a strict site can lower them,
+    and one whose recording keeps stopping can raise them. The bounds exist for security: an
+    observer of request bodies must end by itself and a recorded service must stay near a
+    person's use of the site, so no value turns a cap off and the upper bounds (2 hours and
+    5,000 requests for a recording, 5,000 reads and 1,000 writes a day) keep each key a cap
+    even when `config.toml` is written by a setup step or copied from elsewhere. A running
+    recording keeps the caps it started with, so that the cap the user saw when it began is
+    the one that ends it. Rejected: 5 minutes and 200 requests with 100 reads and 20 writes,
+    and 15 minutes and 500 requests with 300 reads and 50 writes, because both stop an
+    ordinary agent-driven order; and fixing the numbers in code, because a user who meets a
+    cap would have no remedy but to stop using the feature.
+18. **Recorded reads are rated as published reads.** They use agent-apis behaviour 47's rows,
+    by the service's state, and no lower rate, because the daily cap of decision 17 and the
+    site's own back-off already bound the volume, a lower rate would only make each task
+    slower, and one set of rates is simpler to explain and to test. Rejected: 20 reads a
+    minute and one a second, because a task of 50 reads would take three minutes where a page
+    of results takes seconds.
+19. **A kept description warns at 30 days and keeps working.** Drift detection (decision 14)
+    catches a change that breaks a call, not one that changes what an operation means, so
+    after 30 days `:api` and the first-call question say how old the description is and how
+    to record it again (behaviour 31), because a warning costs nothing and names the remedy,
+    and 30 days is a span in which a site's front end usually ships several times. Rejected:
+    no age rule, because a meaning that changed would go unnoticed; and refusing the service
+    after 90 days, because it would break a weekly task that still works.
+20. **The user can label a write as a read before keeping; ids are never renamed.** `r` in the
+    picker (behaviour 20) marks a seen write as a read, because the user who opens the picker
+    is looking at the operation's method, path template and fields at that moment, and
+    without the label a search sent as `POST` would ask at every call of the first task. An
+    agent's proposal carries no label, because the label decides whether a call runs without
+    a question (decision 9). Ids cannot be renamed, because ids derived from the traffic are
+    what a new recording's diff compares (behaviour 30). Rejected: labelling only after the
+    keep, in the service's view, because the first task would then ask at every search
+    before the user could act.
 
 ## Security and privacy
 
@@ -452,7 +523,8 @@ are bounded as follows.
   Operation ids, field names and GraphQL names come from the site and are untrusted content
   wherever a model reads them (behaviour 15). The question shows ids, so an id is cut and
   escaped as other untrusted text in a question is.
-- **Everything is rated and logged** as agent-apis does, with a lower pace (behaviour 28).
+- **Everything is rated and logged** as agent-apis does, writes at one a second, and a
+  recorded service is capped by day (behaviours 28 and 33).
 
 Not covered, to be stated in `docs/security/`: a value inside a short, letter-only path
 segment (a user name in a path) is kept as a literal when it was seen with one value; a `GET`
@@ -469,7 +541,8 @@ may treat any automated use as a breach of its terms whatever the pace.
   calls are anonymous; the first-call question; writes without `m`; ids and names as
   untrusted content; the refusal of an agent-started recording.
 - `08-config-toml.md`: the two files a keep writes, their writer (F1) and that no agent text
-  but `purpose` and approved ids reaches them.
+  but `purpose` and approved ids reaches them; the four keys of behaviour 34 with their
+  bounds, and that no value turns a cap off.
 - `09-privacy-defaults.md`: what a recording reads, what it keeps and where.
 - `11-out-of-scope-and-trust-boundaries.md`: sites' terms, anti-bot measures and signed
   requests.
@@ -507,12 +580,19 @@ Written first and seen to fail, in the phase that builds each part.
   writes by method and GraphQL type; unknown kinds are writes; a relabelled read.
 - `apis-file.test.ts`: `source = "recorded"` with `site`; refused beside `spec`, `base`,
   `auth` and `[headers]`.
+- `config` tests: the four keys of behaviour 34 default to 30, 1,000, 1,000 and 200; a value
+  outside its bounds or not an integer is an error and keeps the last config.
+- `recorded-caps.test.ts`: the daily counts over 24 hours, per service across connections; a
+  call over a cap is `busy` with the time it frees; `recorded_writes_per_day = 0` denies every
+  write; the age warning after 30 days.
 - `recorded-drift.test.ts`: status class, missing field, non-JSON reply, persisted-query error.
 
 ### Mochitests (`tests/browser/`)
 
 - `browser_vimma_api_record.js`: start and stop, the mark, each refusal of behaviour 1, the
-  notice, each stop reason, the caps.
+  notice, each stop reason, the caps of behaviour 33 and lowered caps from `config.toml`.
+- `browser_vimma_api_record_picker.js`: `r` marks a seen write as a read and `r` again takes
+  the mark off; a kept relabelled operation runs as a read; no key renames an id.
 - `browser_vimma_api_record_scope.js`: requests of another workspace, another site, a private
   window, a document load and a non-JSON reply are not observed.
 - `browser_vimma_api_record_payment.js`: a request on a page with a card field leaves no shape.
@@ -536,7 +616,8 @@ Written first and seen to fail, in the phase that builds each part.
 - `docs/guide.md`: a section "Recording a site's API" under the agents chapter, with
   `:api record`, the mark, the proposal's question, what is stored, the notice about a site's
   terms, and `stale`; "Features at a glance" when phase 2 is on by default.
-- `docs/limits.md`: the caps and rates once open questions 1 and 2 are answered.
+- `docs/limits.md`: the caps of behaviour 33 with their keys, and the rates of behaviour 28.
+- `docs/guide.md`'s `[mcp]` example: the four keys of behaviour 34.
 - `docs/security/`: as listed above.
 - `CHANGELOG.md`: written by release-please from the commits; nothing user-visible before the
   pref is removed.
@@ -561,47 +642,4 @@ tested on its own.
 
 ## Open questions
 
-1. **The caps of a recording and of a day.** A recording must end by itself, and a recorded
-   service must stay within a person's use of the site.
-   - (a) A recording stops after 5 minutes or 200 observed requests; a service makes at most
-     100 reads and 20 writes a day. Safest, but a grocery order with an agent driving takes
-     longer than 5 minutes.
-   - (b) 15 minutes or 500 observed requests; 300 reads and 50 writes a day. Covers one task
-     on one site, and a day's cap near what a person browsing a shop for an hour produces.
-   - (c) 30 minutes or 2,000 requests; 1,000 reads and 200 writes a day. Rarely in the way,
-     but an observer of bodies runs for long and the volume no longer looks like a person's.
-
-   Recommendation: (b), with the numbers fixed in code and not in `config.toml` at first,
-   because a key invites raising them before there is evidence of what sites tolerate.
-
-2. **The rate of recorded reads.** Published services read at 120 a minute (agent-apis
-   behaviour 47).
-   - (a) The same 120 a minute. Fastest, and far above what a page's own use produces.
-   - (b) 60 a minute, the rate of a service an agent proposed.
-   - (c) 20 a minute and at most one a second. About what a person paging through results
-     produces; a task of 50 reads takes three minutes instead of one.
-
-   Recommendation: (c), because the account at risk is the user's, an internal API has no
-   stated quota to stay under, and a recorded read still costs far less context than a page.
-
-3. **How long a kept description is trusted.** Drift detection catches a change that breaks a
-   call, not one that changes what an operation means.
-   - (a) No age rule: drift detection alone.
-   - (b) A warning in `:api` and in the first-call question after 30 days, calls still work.
-   - (c) After 90 days the service is refused until it is recorded again.
-
-   Recommendation: (b), because a warning costs nothing and names the remedy, while a refusal
-   breaks a weekly task that still works; 30 days because a site's front end usually ships
-   several times in that span.
-
-4. **Hand-labelling in the picker before keeping.** A search sent as `POST`, or a GraphQL
-   query sent without a type Vimma can read, is a write and asks on every call.
-   - (a) No labelling before the keep: the user relabels afterwards, in the service's view,
-     once a call has been seen to work.
-   - (b) The picker lets the user mark a seen write as a read (`r`) before keeping, showing
-     its method, path template and field names; an agent's proposal never carries a label.
-   - (c) (b), and the user may also rename an operation's id.
-
-   Recommendation: (b), because the user who opens the picker is looking at the operation's
-   shape at that moment, and without the label the first task asks at every search. Renaming
-   is left out, because ids derived from the traffic are what a new recording's diff compares.
+None.
