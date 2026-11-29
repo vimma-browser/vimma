@@ -2588,8 +2588,8 @@ saves it:
 ```
 
 The question shows the name the file will get, its type, size, rows or lines and the folder;
-`:mcp request` shows its whole text before you answer (`j`/`k` scroll, `q` closes, and the
-question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
+`:mcp request` shows its whole text before you answer; in the chat window, where the question
+waits above the input, `:` opens it (`j`/`k` scroll, `q` closes, and the question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
 with mode 0600, under a new name such as `prices (1).csv` when the name is in use, so it never
 replaces a file; it is listed in the [downloads picker](#downloads) with `◇ agent`, never opened by
 Vimma, and scanned by [ClamAV](#virus-scanning-with-clamav) when you have it. Vimma writes `.csv`

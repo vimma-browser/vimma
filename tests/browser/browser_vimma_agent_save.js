@@ -13,10 +13,15 @@
 "use strict";
 
 /* global Client -- from head_vimma_control.js */
+/* global requests, PROVIDER, script -- from head_vimma_agent_model.js */
 /* global focusContent -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(
+  getRootDirectory(gTestPath) + "head_vimma_agent_model.js",
+  this,
+);
 requestLongerTimeout(2);
 
 const { VimmaControl } = ChromeUtils.importESModule(
@@ -38,6 +43,15 @@ const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+const { AgentChat } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
+);
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+const { AGENT_DEFAULTS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
 
 const ARMING = "security.dialog_enable_delay";
 
@@ -385,4 +399,70 @@ add_task(async function an_mcp_client_has_no_agent_save() {
   Assert.equal(reply.error?.code, "unknown-command", "a socket connection has no agent-save");
   Assert.equal(AgentGate.waiting.length, 0, "and nothing is asked");
   c.close();
+});
+
+// The chat window's prompt slot takes every key while the window has focus, so there `:` opens
+// `:mcp request` itself; `q` closes it and the question is back, still waiting.
+add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it() {
+  await emptyFolder();
+  const saved = McpHost.agentConfig;
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    localOnly: false,
+    keepDays: null,
+    keepResults: null,
+    providers: [PROVIDER],
+  });
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  const state = /** @type {HostState} */ (VimmaHost._state(window));
+  try {
+    await focusContent(tab.linkedBrowser);
+    EventUtils.synthesizeKey(":", { shiftKey: true });
+    EventUtils.sendString("agent");
+    EventUtils.synthesizeKey("KEY_Enter");
+    const input = () => document.getElementById("vimma-agent-chat-input");
+    await until(() => document.activeElement === input(), "the chat window has focus");
+    const text = "# Weekly groceries\n\n- oat drink 1.39\n";
+    EventUtils.sendString(
+      script([{ call: "vimma_save", args: { name: "list.md", content: text } }, { reply: "ok" }]),
+    );
+    EventUtils.synthesizeKey("KEY_Enter");
+    const slot = () => document.getElementById("vimma-agent-chat-slot");
+    await until(() => slot() && !slot()?.hidden, "the save asks in the prompt slot");
+    Assert.ok(slot()?.textContent?.includes('wants to save a file: "list.md"'), "the question");
+    // Past the arming delay, so a key would answer it if the slot took it as an answer.
+    await new Promise((r) => setTimeout(r, 1200));
+    EventUtils.synthesizeKey(":", { shiftKey: true });
+    const view = () => document.getElementById("vimma-request-view");
+    await until(() => view() && !view()?.hidden, "`:` opens the text");
+    Assert.equal(view()?.querySelector(".vimma-request-view-body")?.textContent, text, "whole");
+    Assert.equal(AgentGate.waiting.length, 1, "and answers nothing");
+    EventUtils.synthesizeKey("j");
+    EventUtils.synthesizeKey("q");
+    await until(() => view()?.hidden, "q closes it");
+    Assert.equal(AgentGate.waiting.length, 1, "the question still waits");
+    Assert.ok(!slot()?.hidden, "in the slot");
+    EventUtils.synthesizeKey("y");
+    await until(() => IOUtils.exists(PathUtils.join(quarantine, "list.md")), "y saves the file");
+    await until(
+      () =>
+        requests.some((r) =>
+          r.body?.messages.some(
+            (m) =>
+              m.role === "tool" &&
+              String(m.content).startsWith("saved list.md (3 lines, 37 B) to "),
+          ),
+        ),
+      "the model reads one line naming the file",
+    );
+  } finally {
+    state.agentChat.close();
+    AgentChat.stopAll();
+    for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
+    for (const c of AgentChat.list()) AgentChat.delete(c.id);
+    AgentGate.revoke();
+    McpHost.configureAgent(saved);
+    BrowserTestUtils.removeTab(tab);
+  }
 });

@@ -431,7 +431,9 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
 20. **`:mcp request` is one view for any question with a text (Delivery 2).** The view shows the
     waiting question's whole text from the gate's frozen copy, for a save its file, and closes
     once that question no longer waits, because a save's text needs it before agent-apis'
-    write view lands, and one view keeps one command and one set of keys for both. The
+    write view lands, and one view keeps one command and one set of keys for both. In the chat
+    window's prompt slot, which takes every key while the window has focus, `:` opens the view
+    itself, because `:` could not reach the command line there and never answers a question. The
     `agent-save` command is refused to every connection but a `builtin:` one, as an unknown
     command, because decision 13 gives the tool to Vimma's own agent only and a socket client
     learns no more than of any command that does not exist. The rest of a save's code is a module

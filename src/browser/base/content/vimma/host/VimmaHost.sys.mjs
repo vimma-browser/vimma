@@ -772,6 +772,8 @@ export const VimmaHost = {
       chatFocused: () => state.agentChat.focused,
       slotChanged: () => state.agentChat.slotChanged(),
       focusChat: () => state.agentChat.normal(),
+      showRequest: (view, waits) => state.request.open(view, waits),
+      requestOpen: () => state.request.isOpen,
     });
     HostServices.agentChat.addListener(state.onAgentChat);
     // The update message and the security update question (docs/specs/update-notices.md): the
