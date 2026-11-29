@@ -307,9 +307,7 @@ describe("hostile replies (security.md M42)", () => {
       for (const make of inputs) {
         const g = growth((size) => {
           const md = make(size);
-          const start = performance.now();
-          parseMarkdown(md);
-          return performance.now() - start;
+          return () => parseMarkdown(md);
         }, 3_200_000);
         expect(g.smallest, `${make(8).slice(0, 8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
       }
@@ -331,9 +329,7 @@ describe("hostile replies (security.md M42)", () => {
       for (const make of inputs) {
         const g = growth((size) => {
           const md = make(size);
-          const start = performance.now();
-          parseMarkdown(md);
-          return performance.now() - start;
+          return () => parseMarkdown(md);
         }, 400_000);
         expect(g.smallest, `${make(8).slice(0, 8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
       }
