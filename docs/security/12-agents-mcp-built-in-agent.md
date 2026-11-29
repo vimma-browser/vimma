@@ -137,9 +137,10 @@ vision; its key stays in login storage.
   with ` (mcp)` after it, so no other program passes as the built-in agent in a question, a
   notice or `:mcp log`. A conversation that runs an agent CLI is labelled with the CLI's id
   (`claude-code · Weekly groceries`), so the user knows which program asks, and an MCP client's
-  name that starts as such a label does (a CLI's id, then a space or a dot, under the same
-  folding) **must** get ` (mcp)` too; the CLI's own name over MCP (`claude-code`) stays as it
-  is. Look-alike letters of other scripts are not caught; the name is a label and grants
+  name that starts as such a label does (a CLI's id, then any character but a letter, digit,
+  `-` or `_`, under the same folding) **must** get ` (mcp)` too; the CLIs' own names over MCP
+  (`claude-code`, `codex-mcp-client`) stay as they are. Invisible characters include the
+  default-ignorable ones (variation selectors, fillers), not only format characters. Look-alike letters of other scripts are not caught; the name is a label and grants
   nothing.
   [`a client named built-in over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation that runs an agent CLI is named after the CLI`](../../packages/vimma-core/test/agent-gate.test.ts),

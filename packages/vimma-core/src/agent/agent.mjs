@@ -518,22 +518,33 @@ export const isBuiltinConn = (conn) =>
 /**
  * What questions, notices and `:mcp log` call a conversation (Behaviour 31): `built-in` for a
  * model provider's, the CLI's id for one an agent CLI runs (builtin-agent-cli decision 1), so
- * the user answering a checkpoint knows which program asks. Only an id Vimma knows is shown.
+ * the user answering a checkpoint knows which program asks. Only an id Vimma knows is shown,
+ * and only for a provider of kind `cli`, the only kind that runs one.
  * @param {string} title
- * @param {string} [cli]  the conversation's provider's `cli`
+ * @param {{ kind?: string, cli?: string }} [provider]  the conversation's provider
  */
-export const builtinLabel = (title, cli) =>
-  `${cli && CLI_IDS.includes(cli) ? cli : "built-in"} · ${title}`;
+export const builtinLabel = (title, provider) => {
+  const cli = provider?.kind === "cli" ? (provider.cli ?? "") : "";
+  return `${CLI_IDS.includes(cli) ? cli : "built-in"} · ${title}`;
+};
+
+/** Anything but a letter or digit: a separator, or nothing, between and before the words. */
+const NAME_GAP = "[^\\p{L}\\p{N}]*";
 
 /**
- * The names an MCP client may not start with: `built-in`, and a CLI's id followed by a space or
- * a dot, as a CLI conversation's label is (`claude-code · Weekly groceries`). Any separator or
- * none inside the words; the CLI's own `claude-code` or `codex-mcp-client` stays as it is.
+ * The names an MCP client may not start with: `built-in`, and a CLI's id followed by any
+ * character but a letter, digit, mark, `-` or `_` (a modifier letter such as `ˑ` counts, since
+ * some look like a dot), as a CLI conversation's label is
+ * (`claude-code · Weekly groceries`). The CLIs' own names over MCP (`claude-code`,
+ * `codex-mcp-client`, `gemini-cli-mcp-client`) stay as they are.
  */
 const RESERVED_NAME = new RegExp(
-  `^[\\s\\p{P}]*(?:built[\\s\\p{P}]*in|(?:${CLI_IDS.map((id) =>
-    id.split("-").join("[\\s\\p{P}]*"),
-  ).join("|")})[\\s\\u00b7\\u2022\\u2027\\u2219\\u22c5\\u30fb])`,
+  `^${NAME_GAP}(?:built${NAME_GAP}in|(?:${CLI_IDS.map((id) =>
+    id
+      .split("-")
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(NAME_GAP),
+  ).join("|")})(?:[^\\p{L}\\p{N}\\p{M}_-]|\\p{Lm}))`,
   "iu",
 );
 
@@ -546,8 +557,9 @@ const RESERVED_NAME = new RegExp(
  * @param {string} name  the client's self-reported name
  */
 export function mcpClientName(name) {
-  // Compatibility forms folded, invisible format characters dropped, any separator allowed.
-  const plain = name.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  // Compatibility forms folded, invisible characters (format and default-ignorable ones, such as
+  // variation selectors and the Hangul filler) dropped, any separator allowed.
+  const plain = name.normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "");
   return RESERVED_NAME.test(plain) ? `${name} (mcp)` : name;
 }
 

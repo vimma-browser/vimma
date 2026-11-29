@@ -281,7 +281,7 @@ function make(o) {
     AgentGate.addListener(onGate);
   }
   builtinHello(c.conn, c.state, {
-    client: builtinLabel(c.title || "New conversation", c.provider.cli),
+    client: builtinLabel(c.title || "New conversation", c.provider),
     via: `${o.provider.name} · ${o.provider.model || o.provider.cli || ""}`,
   });
   conversations.set(id, c);
@@ -619,7 +619,7 @@ export const AgentChat = {
     }
     if (!c.title) {
       c.title = titleOf(text);
-      AgentGate.relabel(c.conn, builtinLabel(c.title, c.provider.cli));
+      AgentGate.relabel(c.conn, builtinLabel(c.title, c.provider));
     }
     /** The send's effect on the grant: made by Enter, ended by ctrl+Enter (B18). */
     const applyGrant = () => {
@@ -939,7 +939,7 @@ export const AgentChat = {
     if (refused) return refused;
     c.provider = provider;
     c.cli = null;
-    AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation", provider.cli));
+    AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation", provider));
     c.transcript.notice(`model: ${provider.name} · ${provider.model || provider.cli || ""}`);
     persist(c);
     changed();

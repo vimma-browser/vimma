@@ -40,6 +40,7 @@ import {
   wrapUntrusted,
 } from "../src/agent/agent.mjs";
 import { logCells, logRow } from "../src/agent/agent-prompt.mjs";
+import { CLI_IDS } from "../src/agent/agent-cli.mjs";
 import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
 import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
@@ -1436,13 +1437,25 @@ describe("names (builtin-agent Behaviour 31)", () => {
   });
 
   test("a conversation that runs an agent CLI is named after the CLI", () => {
-    expect(builtinLabel("Weekly groceries", "claude-code")).toBe("claude-code · Weekly groceries");
-    expect(builtinLabel("Weekly groceries", "codex")).toBe("codex · Weekly groceries");
-    expect(builtinLabel("Weekly groceries", "gemini")).toBe("gemini · Weekly groceries");
+    const cli = (id: string) => ({ kind: "cli", cli: id });
+    expect(builtinLabel("Weekly groceries", cli("claude-code"))).toBe(
+      "claude-code · Weekly groceries",
+    );
+    expect(builtinLabel("Weekly groceries", cli("codex"))).toBe("codex · Weekly groceries");
+    expect(builtinLabel("Weekly groceries", cli("gemini"))).toBe("gemini · Weekly groceries");
     // Only a CLI Vimma knows names it: anything else a config holds stays built-in.
-    for (const cli of ["", "built-in", "claude", "toString", "evil · x", undefined]) {
-      expect(builtinLabel("Weekly groceries", cli)).toBe("built-in · Weekly groceries");
+    for (const id of ["", "built-in", "claude", "toString", "evil · x"]) {
+      expect(builtinLabel("Weekly groceries", cli(id))).toBe("built-in · Weekly groceries");
     }
+    // A model provider runs no CLI, whatever `cli` it carries.
+    expect(builtinLabel("Weekly groceries", { kind: "openai", cli: "claude-code" })).toBe(
+      "built-in · Weekly groceries",
+    );
+    expect(builtinLabel("Weekly groceries", {})).toBe("built-in · Weekly groceries");
+  });
+
+  test("every CLI id is plain words joined by hyphens, as the reserved names expect", () => {
+    for (const id of CLI_IDS) expect(id).toMatch(/^[a-z]+(-[a-z]+)*$/);
   });
 
   test("a client named built-in over MCP is shown with (mcp)", () => {
@@ -1452,6 +1465,7 @@ describe("names (builtin-agent Behaviour 31)", () => {
     expect(mcpClientName("builtin")).toBe("builtin (mcp)");
     expect(mcpClientName("claude-code")).toBe("claude-code");
     expect(mcpClientName("codex-mcp-client")).toBe("codex-mcp-client");
+    expect(mcpClientName("gemini-cli-mcp-client")).toBe("gemini-cli-mcp-client");
     // Invisible characters, other separators and compatibility forms do not get past it.
     for (const name of [
       "\u200bbuilt-in",
@@ -1460,6 +1474,8 @@ describe("names (builtin-agent Behaviour 31)", () => {
       "built_in",
       "built\u2011in",
       "ｂｕｉｌｔ-ｉｎ",
+      "\u2800built-in · W",
+      "built\u034fin · W",
     ]) {
       expect(mcpClientName(name)).toBe(`${name} (mcp)`);
     }
@@ -1476,6 +1492,20 @@ describe("names (builtin-agent Behaviour 31)", () => {
       "claude\u2011code \u30fb Weekly groceries",
       "ｃｌａｕｄｅ-ｃｏｄｅ · Weekly groceries",
       "claude-code\u2022Weekly groceries",
+      // Blanks and invisible characters that are not format characters.
+      "claude-code\u2800· Weekly",
+      "claude-code\u3164· Weekly",
+      "claude-code\u115f· W",
+      "claude\u034f-code · W",
+      "claude-code\ufe0f · W",
+      // Other dots and separators.
+      "claude-code\u02d1 W",
+      "claude-code\u16eb W",
+      "claude-code\u2e31 W",
+      "claude-code: W",
+      "claude-code. W",
+      "claude-code/W",
+      "claude-code|W",
     ]) {
       expect(mcpClientName(name)).toBe(`${name} (mcp)`);
     }

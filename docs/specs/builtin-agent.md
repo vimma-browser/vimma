@@ -341,8 +341,8 @@ first, so that what the guide says a model can do is what the bench measured.
     shown with ` (mcp)` after it, so no other program can pass as the built-in agent.
     (Since changed: a conversation that runs an agent CLI is named after the CLI's id instead,
     `claude-code · Weekly groceries`, because the program that asks to pay is the CLI, and an
-    MCP client's name that starts as such a label does (a CLI's id, then a space or a dot) also
-    gets ` (mcp)`, issue #1743.)
+    MCP client's name that starts as such a label does (a CLI's id, then any character but a
+    letter, digit, `-` or `_`) also gets ` (mcp)`, issue #1743.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most
