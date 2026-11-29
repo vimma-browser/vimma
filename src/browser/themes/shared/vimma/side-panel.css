@@ -553,8 +553,10 @@
   }
 
   & .vimma-agent-chat-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* A detail too long to share the line (a running conversation's progress, a long provider
+       name) moves under the label, so the label is never squeezed out of a 420 px window. */
+    display: flex;
+    flex-wrap: wrap;
     column-gap: 0.5rem;
     padding: 0.15rem 0.35rem;
 
@@ -565,12 +567,15 @@
   }
 
   & .vimma-agent-chat-row-label {
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   & .vimma-agent-chat-row-detail {
+    margin-inline-start: auto;
     font-size: 0.85em;
     color: var(--vimma-fg-dim, GrayText);
   }
