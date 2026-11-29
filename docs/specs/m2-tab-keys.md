@@ -25,6 +25,17 @@ moment, and the `ctrl+b ?` overlay shows at a glance which bindings run today.
   per window, `popover="manual"` in the chrome document, `role="status"`, `aria-live="polite"`,
   bottom right, `pointer-events: none`, hidden after `NOTICE_MS` = 1500 ms; a new message replaces
   the old and restarts the timer.
+  (Since changed, issue #1686: a fixed 1.5 s hid a notice of a sentence or more, an error above
+  all, before it could be read. The time now grows with the text, because reading time does: 1.5 s
+  plus 50 ms a character, at least 3 s and at most 10 s; an error stays at least 6 s, and a
+  refusal that says what to do stays until the next key (`untilKey`). An explicit `ms` is kept
+  when it is longer. The rule is core `ui/notice.mjs` `noticeDuration`. `[ui] notice_ms`
+  (500 to 6000, default 1500) scales every one of these times alike, because a reader who needs
+  more time for a short notice needs it for a long one too. Each window keeps its last 50
+  notices, shown or not (one hidden by a fullscreen video is the one to read again), and
+  `:messages` lists them newest first with their time, as Vim's `:messages` does, in a read-only
+  picker like `:mcp log`'s. The same notice again only moves the newest entry's time, so a
+  refused key held down does not fill the list.)
 - **Overlay:** `HelpOverlay(win, keymap, runnable)`; rows get `data-runnable="true|false"`,
   not-yet rows are dimmed (`opacity: 0.45`) and carry `aria-description="not implemented yet"`;
   a legend "Dimmed rows: not implemented yet" sits under the header. Without `runnable` (tests

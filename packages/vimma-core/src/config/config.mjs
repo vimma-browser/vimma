@@ -9,6 +9,7 @@
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
@@ -122,12 +123,13 @@ import { API_RATE } from "../agent/agent.mjs";
  * @property {McpConfig} mcp                             `[mcp]`, docs/specs/vimma-mcp.md
  * @property {{ toolbar: ToolbarSetting, toolbarSet: boolean,
  *   bookmarksToolbar: BookmarksToolbarSetting | null, pdfOutline: ToolbarSetting,
- *   tabline: TabLineSetting, tablineWidth: number }} ui
+ *   tabline: TabLineSetting, tablineWidth: number, noticeMs: number }} ui
  *   `[ui]`: toolbar-toggle; `toolbarSet`, the file has a `toolbar` line (bookmarks-toolbar-hidden
  *   decision 8, changed for issue #1399); `bookmarksToolbar` is null when unset
  *   (docs/specs/bookmarks-toolbar-hidden.md decision 3: Firefox's pref decides); `pdfOutline`,
  *   whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
- *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4)
+ *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
+ *   `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
  * @property {{ sleepAfter: number, sleepOnLowMemory: boolean, closeLast: CloseLast }} tabs
@@ -292,7 +294,14 @@ const PRIVATE_KEYS = ["placement"];
 export const TOOLBAR_SETTINGS = Object.freeze(
   /** @type {ToolbarSetting[]} */ (["shown", "hidden"]),
 );
-const UI_KEYS = ["toolbar", "bookmarks_toolbar", "pdf_outline", "tabline", "tabline_width"];
+const UI_KEYS = [
+  "toolbar",
+  "bookmarks_toolbar",
+  "pdf_outline",
+  "tabline",
+  "tabline_width",
+  "notice_ms",
+];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
 const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
@@ -799,6 +808,15 @@ function validate(raw, warnings = []) {
           fail(
             path,
             `must be an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`,
+          );
+        }
+      } else if (key === "notice_ms") {
+        // docs/specs/m2-tab-keys.md (Since changed): the base every notice time scales with.
+        if (typeof v !== "bigint") typeError(path, v, "an integer");
+        else if (v < BigInt(NOTICE_BASE_MS.min) || v > BigInt(NOTICE_BASE_MS.max)) {
+          fail(
+            path,
+            `must be an integer between ${NOTICE_BASE_MS.min} and ${NOTICE_BASE_MS.max} (milliseconds)`,
           );
         }
       } else if (typeof v !== "string") typeError(path, v, "a string");
@@ -1436,6 +1454,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       pdfOutline: user.ui?.pdf_outline ?? "shown",
       tabline: user.ui?.tabline ?? "auto",
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
+      noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
     statusbar: { tab: user.statusbar?.tab ?? true },
     tabs: {

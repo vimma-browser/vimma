@@ -305,6 +305,11 @@ export function hostRunners(host, page) {
       s.help.toggle();
     },
     "help.close": (/** @type {WindowState} */ s) => s.help.close(),
+    // `:messages` (issue #1686): the toast gives way to the list it is in.
+    "notice.messages": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      s.messages.open();
+    },
     // Run from a key, they wait for the page (`_runAfterPage`); from anywhere else (the `:` line)
     // there is no chord to fall back to.
     "page.suggestion_next": (/** @type {WindowState} */ s, a) =>
