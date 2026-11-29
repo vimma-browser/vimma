@@ -690,7 +690,51 @@ addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("n");
   await until(() => AgentChat.list().length === 2, "n started a new conversation");
-  Assert.equal(logText(), "", "with an empty transcript");
+  Assert.equal(entries().length, 0, "with an empty transcript");
+  Assert.ok(logText().startsWith(INTRO_LEAD), "which shows the starter tasks (Behaviour 28)");
+});
+
+/** The transcript's entries: the empty transcript's lines are none of them. */
+const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
+const INTRO_LEAD = "Write a task in the input below, such as:";
+
+// agent-chat-v2 Behaviour 28, V21: with a model and no message, the transcript shows three
+// starter tasks as text and five keys; no key sends a task, and they go with the first message.
+addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys() {
+  await openChat();
+  const lines = [...log().querySelectorAll(".vimma-agent-chat-empty")].map((l) => l.textContent);
+  Assert.deepEqual(
+    lines,
+    [
+      INTRO_LEAD,
+      "Compare the price of oat drink in three shops",
+      "Summarise the page I gave you",
+      "Find the opening hours of the nearest library",
+      "Enter sends",
+      "ctrl+Enter sends and asks at every step",
+      "Esc then s stops",
+      "Esc then P gives the agent the selected tab",
+      "Esc then m changes the model",
+    ],
+    "the starter tasks, then the keys",
+  );
+  Assert.equal(entries().length, 0, "none of them is an entry");
+  Assert.equal(log().querySelectorAll("button, a").length, 0, "nor a button or a link (V21)");
+  EventUtils.synthesizeKey("KEY_Escape");
+  for (const key of ["j", "k", "KEY_Enter", "y"]) EventUtils.synthesizeKey(key);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.equal(requests.length, 0, "no key sent a starter task to the model");
+  Assert.equal(AgentChat.transcript(openId()).entries.length, 0, "the transcript is still empty");
+  EventUtils.synthesizeKey("i");
+  send(script([{ reply: "Done." }]));
+  await finished();
+  await until(() => logText().includes("Done."), "the reply is shown");
+  Assert.equal(
+    log().querySelectorAll(".vimma-agent-chat-empty").length,
+    0,
+    "the starter tasks went with the first message",
+  );
+  Assert.ok(!logText().includes("oat drink"), `nor is any left: ${logText()}`);
 });
 
 /** The text of the window's notice line. */

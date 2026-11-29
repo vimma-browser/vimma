@@ -763,7 +763,9 @@ What the steps do:
 - **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
   that sending a form, paying and showing a page always ask you; `enter` on "on" is your consent,
   as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
-  whatever the file says ([Agent workspace](#agent-workspace)).
+  whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
+  [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
+  pick with no outside program, whichever you choose here.
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
@@ -2505,7 +2507,11 @@ quick start in [Using an agent CLI in the chat window](#using-an-agent-cli-in-th
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
 normal window, with its input focused. It stays open while you switch workspaces, and `q` closes
-it. A private window has no agent. With no model set up, the window says how to add one.
+it. A private window has no agent. With no model set up, the window says how to add one. With
+a model and no message yet, the transcript shows three example tasks and the five keys a first
+task needs: `Enter`, `ctrl+Enter`, and `Esc` then `s`, `P` or `m`. The examples are text to
+write in your own words; no key sends one, since sending a task is your grant. They go with your
+first message.
 
 **Choosing a model.** `Esc`, then `m`, opens the model picker:
 
@@ -2572,10 +2578,11 @@ waits does not count toward `max_minutes`.
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `r` puts the last
 task's text back in the input to edit or send again (it sends nothing by itself), `m` opens the
 model picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context,
-`P` gives the selected tab to the agent, `y` copies the selected entry, `Enter` shows or hides more of
-the selected entry where there is more (an agent CLI's full tool list, the whole input of a tool
-of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
-`forget all` do the same from the command line.
+`P` gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the
+selected entry, `Enter` shows or hides more of the selected entry where there is more (an agent
+CLI's full tool list, the whole input of a tool of its own), and `q` closes the window.
+`:agent stop`, `new`, `model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from
+the command line.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
@@ -2618,6 +2625,19 @@ own tools.
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
 workspace, where it is reopened with the agent workspace's cookies and without its history, and
 makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+
+**Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
+agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
+alternate workspace) takes you back. A conversation with no tab says
+`this conversation has no tab`.
+
+**Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
+it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
+until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
+never hands a tab to other agents. Giving or releasing another conversation's tab names that
+conversation, such as
+`tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
 
 **Several conversations.** Each conversation has its own tabs in the agent workspace (those it
 opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
