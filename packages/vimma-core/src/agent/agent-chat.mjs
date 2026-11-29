@@ -231,6 +231,10 @@ export class Transcript {
           step.outcome?.endsWith("(rate limit)")
         ) {
           step.outcome = e.result.isError ? "refused" : "done";
+        } else if (step.outcome === "waiting for you") {
+          // A checkpoint has no timeout (agent-chat-v2 V1): its call returns unanswered only
+          // when a stop withdrew it.
+          step.outcome = "withdrawn";
         }
         this.version++;
         return;
@@ -296,10 +300,12 @@ export class Transcript {
     this.dropWait();
     const running = this.step;
     this.step = null;
+    // A checkpoint still waiting is withdrawn by the end too (agent-chat-v2 Behaviour 2).
     if (
       running &&
       (running.outcome === "…" ||
         running.outcome === "asking you" ||
+        running.outcome === "waiting for you" ||
         // Stryker disable next-line OptionalChaining: a running step always has an outcome
         running.outcome?.endsWith("(rate limit)"))
     ) {

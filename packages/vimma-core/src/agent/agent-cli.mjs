@@ -181,6 +181,15 @@ export const MAX_MODEL = 200;
 /** A CLI task's wall-clock limit, in minutes, unless its provider sets `max_minutes` (C10). */
 export const DEFAULT_MAX_MINUTES = 30;
 export const MAX_MINUTES = 1440;
+/**
+ * The limit each CLI is given on one call to Vimma's server, in ms: a conversation's checkpoint
+ * waits until the user answers it (docs/specs/agent-chat-v2.md V1), and by default Claude Code
+ * gives up on a call silent for 30 minutes, Codex after 300 s and Gemini CLI after 10 minutes
+ * (measured with 2.1.332, 0.172.0 and 0.66.0). About 23 days: Node's timers, which Claude Code
+ * and Gemini CLI run on, fire at once for a delay past 2^31 - 1 ms.
+ */
+export const CLI_CALL_TIMEOUT_MS = 2_000_000_000;
+
 /** Native messaging's grace before a forced kill (C9). */
 export const KILL_GRACE_MS = 3000;
 /** `--version` gets this long before it is killed (Behaviour 1). */
@@ -319,6 +328,7 @@ export function codexArguments({ vimmaCtl, dir, model, others }) {
     'default_tools_approval_mode="approve"',
     "required=true",
     "enabled=true",
+    `tool_timeout_sec=${CLI_CALL_TIMEOUT_MS / 1000}`,
   ];
   return [
     "exec",
@@ -402,6 +412,7 @@ export function geminiSettings({ vimmaCtl, ticket, port }) {
         args: ["mcp"],
         env: { VIMMA_AGENT_TICKET: ticket, VIMMA_AGENT_PORT: String(port) },
         trust: true,
+        timeout: CLI_CALL_TIMEOUT_MS,
       },
     },
     experimental: { enableAgents: false },
@@ -465,6 +476,7 @@ export function mcpConfig({ vimmaCtl, ticket, port }) {
         command: vimmaCtl,
         args: ["mcp"],
         env: { VIMMA_AGENT_TICKET: ticket, VIMMA_AGENT_PORT: String(port) },
+        timeout: CLI_CALL_TIMEOUT_MS,
       },
     },
   };

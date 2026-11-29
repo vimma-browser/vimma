@@ -829,7 +829,8 @@ export const AgentCli = {
    * @param {{ provider: AgentProviderConfig, conn: string,
    *   state: import("../ctl/agent-commands.mjs").AgentConn, text: string,
    *   messages: { role: string, text?: string }[], budget: Budget,
-   *   onEvent: (e: RunEvent) => void }} o
+   *   onEvent: (e: RunEvent) => void, onCommandEnd?: () => void }} o  `onCommandEnd`: one of
+   *   the CLI's calls to the browser ended (agent-chat-v2 V3)
    * @returns {{ stop(): void, steer(text: string): void, done: Promise<TaskResult> }}
    */
   start(o) {
@@ -929,7 +930,10 @@ export const AgentCli = {
           conn: o.conn,
           state: o.state,
           label: cli.id,
+          onCommandEnd: o.onCommandEnd,
           onCommand: () => {
+            // A command while a checkpoint waits is work: its time counts (agent-chat-v2 V3).
+            o.budget.waiting(false, Date.now());
             const e = o.budget.exceeded();
             if (e) {
               overBudget(e);
@@ -969,12 +973,19 @@ export const AgentCli = {
           workdir: dir,
           stderr: "pipe",
         });
-        // From the start: a CLI that never reads its input must not hold the task past it.
+        // From the start: a CLI that never reads its input must not hold the task past it. The
+        // budget's minutes leave out a checkpoint's wait (agent-chat-v2 V3), so the timer
+        // looks again when it fires and waits out what is left.
         const minutes = o.provider.maxMinutes ?? 30;
-        limit = lazy.setTimeout(
-          () => overBudget({ limit: "minutes", used: minutes, max: minutes }),
-          minutes * 60_000,
-        );
+        const watchLimit = () => {
+          const left = o.budget.cli ? o.budget.msLeft(Date.now()) : 0;
+          // While a checkpoint waits the time left stands still: look again in a second at the
+          // soonest, not at once, so the limit is at most a second late when the clock starts.
+          const paused = !!o.budget.cli && o.budget.cli.waitingSince !== null;
+          if (left > 0) limit = lazy.setTimeout(watchLimit, paused ? Math.max(left, 1000) : left);
+          else overBudget(o.budget.exceeded() ?? { limit: "minutes", used: minutes, max: minutes });
+        };
+        limit = lazy.setTimeout(watchLimit, minutes * 60_000);
         tick = lazy.setInterval(() => o.onEvent({ type: "tick" }), TICK_MS);
         if (stopped) end();
         else {

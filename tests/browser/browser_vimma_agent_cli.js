@@ -207,6 +207,64 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
   VimmaControl.revokeTicket(ticket);
 });
 
+// agent-chat-v2 V1, V3: vimma-ctl keeps a waiting call's connection alive with agent-ping every
+// 30 s; a ping is no step, or a checkpoint that waits an hour would use up max_steps.
+addTidyTask(async function test_a_tickets_keep_alive_is_not_a_step() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  /** @type {string[]} */
+  const counted = [];
+  const { ticket, port } = await VimmaControl.issueTicket({
+    conn: c.conn,
+    // The conversation's own state has said its agent-hello in the browser.
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+    onCommand: (command) => {
+      counted.push(command);
+      return null;
+    },
+  });
+  const client = await connect(port, ticket);
+  // Granted as Enter grants, so the step runs without a question.
+  AgentGate.grantConnection(c.conn);
+  for (let i = 0; i < 3; i++) {
+    const ping = await client.call("agent-ping");
+    Assert.ok(ping.ok, `a ping: ${JSON.stringify(ping.error)}`);
+  }
+  const tabs = await client.call("agent-tabs");
+  Assert.ok(tabs.ok, `the step ran: ${JSON.stringify(tabs.error)}`);
+  Assert.deepEqual(counted, ["agent-tabs"], "only the command that reaches the gate is a step");
+  client.close();
+  VimmaControl.revokeTicket(ticket);
+});
+
+// agent-chat-v2 V3: the CLI's clock stands while every call it has in flight waits on a
+// checkpoint, so the ticket counts its calls in flight and says when one ends.
+addTidyTask(async function test_a_ticket_counts_its_calls_in_flight() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  let ended = 0;
+  const { ticket, port } = await VimmaControl.issueTicket({
+    conn: c.conn,
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+    onCommand: () => null,
+    onCommandEnd: () => ended++,
+  });
+  const client = await connect(port, ticket);
+  Assert.equal(VimmaControl.ticketInFlight(c.conn), 0, "nothing in flight");
+  // No grant: the call asks, and is in flight while its question waits.
+  const id = client.request("agent-tabs");
+  await until(() => AgentGate.waiting.some((q) => q.conn === c.conn), "the call asks");
+  Assert.equal(VimmaControl.ticketInFlight(c.conn), 1, "one call in flight");
+  await client.call("agent-ping");
+  Assert.equal(ended, 0, "a ping is no call");
+  AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
+  await client.response(id);
+  Assert.equal(VimmaControl.ticketInFlight(c.conn), 0, "none once it answered");
+  Assert.equal(ended, 1, "and the ticket said it ended");
+  client.close();
+  VimmaControl.revokeTicket(ticket);
+});
+
 addTidyTask(async function test_ticket_listener_with_mcp_off_takes_only_tickets() {
   Assert.equal(VimmaControl.port, null, "MCP and full control off: no listener");
   const c = AgentChat.create({ provider: PROVIDER });
