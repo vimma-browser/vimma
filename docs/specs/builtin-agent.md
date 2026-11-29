@@ -537,7 +537,9 @@ agent to a part of the profile, or publishes which steps always ask.
     and each repeat spends a step and a turn's tokens; and a server error (HTTP 500 and above) ends only
     the model's turn, which the next turn is told of, because local servers abort a turn now and
     then (Ollama's `token repeat limit reached` ended three runs) and the next turn may work;
-    three in a row end the task, as does any other error.
+    three in a row end the task, as does any other error. (Since changed: a 429 and a request
+    that fails before any HTTP status are waited out and sent again, agent-chat-v2 Behaviours
+    8-11, [#1698](https://github.com/vimma-browser/vimma/issues/1698).)
 11. **Network calls go only to the configured endpoint** (B11, Behaviour 1-4, 9). Each request
     is a `fetch` from the parent process to the provider's endpoint as configured, with
     `credentials: "omit"` (no cookies of any container) and `redirect: "error"`, so that an

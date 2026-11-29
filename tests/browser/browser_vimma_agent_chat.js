@@ -15,7 +15,7 @@
 "use strict";
 
 /* global tidyTask -- from head_vimma_control.js */
-/* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
+/* global requests, held, server, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup, focusContent -- the harness and head.js */
 /* global InspectorUtils, goDoCommand -- the browser window's globals */
 
@@ -835,4 +835,74 @@ addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_que
     !entries().some((e) => /\(rate limit\)$/.test(e.outcome ?? "")),
     "no step still says it waits",
   );
+});
+
+// agent-chat-v2 Behaviours 8 and 10 (issue #1698): a provider's 429 is waited out and the turn
+// sent again; the wait shows as a step line, which leaves when the turn is answered, and stopping
+// the task during the wait ends it at once.
+/** The `Retry-After` of each 429 still to send, first first; then the provider answers. */
+const limitedQueue = /** @type {string[]} */ ([]);
+let limitedRequests = 0;
+server.registerPathHandler(
+  "/limited/v1/chat/completions",
+  (/** @type {nsIHttpRequest} */ req, /** @type {nsIHttpResponse} */ res) => {
+    limitedRequests++;
+    const retryAfter = limitedQueue.shift();
+    if (retryAfter !== undefined) {
+      res.setStatusLine(req.httpVersion, 429, "Too Many Requests");
+      res.setHeader("Retry-After", retryAfter, false);
+      res.write("slow down");
+      return;
+    }
+    res.setHeader("Content-Type", "application/json", false);
+    res.write(
+      JSON.stringify({
+        choices: [{ message: { role: "assistant", content: "answered" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 10 },
+      }),
+    );
+  },
+);
+const LIMITED = { ...PROVIDER, name: "limited", endpoint: `http://127.0.0.1:${PORT}/limited/v1` };
+
+addTidyTask(async function test_a_rate_limit_is_waited_out_as_a_step_line() {
+  McpHost.configureAgent(agentConfig({ default: "limited", providers: [LIMITED] }));
+  limitedQueue.splice(0, Infinity, "1");
+  limitedRequests = 0;
+  try {
+    await openChat();
+    send("hello");
+    await until(
+      () => logText().includes("· waiting 1 s (rate limit)"),
+      "the window shows the wait as a step line",
+    );
+    const result = await finished();
+    Assert.equal(result.outcome, "done", "the turn sent again was answered");
+    Assert.equal(limitedRequests, 2, "the turn was sent twice");
+    Assert.ok(logText().includes("answered"), "the reply is shown");
+    Assert.ok(!logText().includes("waiting"), "the wait's line left with the answer");
+  } finally {
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
+addTidyTask(async function test_stop_during_a_rate_limit_wait_ends_the_task_at_once() {
+  McpHost.configureAgent(agentConfig({ default: "limited", providers: [LIMITED] }));
+  limitedQueue.splice(0, Infinity, "100");
+  limitedRequests = 0;
+  try {
+    await openChat();
+    send("hello");
+    await until(() => logText().includes("· waiting 100 s (rate limit)"), "the task waits");
+    const before = Date.now();
+    AgentChat.stop(openId());
+    const result = await finished();
+    Assert.equal(result.outcome, "stopped", "the stop ended the wait");
+    Assert.less(Date.now() - before, 5000, "at once, not after the 100 s");
+    Assert.equal(limitedRequests, 1, "the turn was not sent again");
+    Assert.ok(!logText().includes("waiting"), "no line still says it waits");
+  } finally {
+    limitedQueue.length = 0;
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
 });

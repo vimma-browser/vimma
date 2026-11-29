@@ -104,6 +104,16 @@ export class Transcript {
     this.step = null;
     /** Every change raises it, so a window redraws only when it moved. */
     this.version = 0;
+    /** The line of a wait for the provider, until the turn is answered. @type {Entry | null} */
+    this.wait = null;
+  }
+
+  /** The wait's line leaves when the turn is answered or the task ends (agent-chat-v2 B10). */
+  dropWait() {
+    if (!this.wait) return;
+    this.entries.splice(this.entries.indexOf(this.wait), 1);
+    this.wait = null;
+    this.version++;
   }
 
   /** @param {Entry} entry */
@@ -167,6 +177,15 @@ export class Transcript {
    */
   task(e) {
     // `usage` shows in the header and the status bar; `steer` was shown when it was sent.
+    if (e.type === "waiting") {
+      const text = `waiting ${e.seconds} s (${e.reason})`;
+      if (this.wait) {
+        this.wait.text = text;
+        this.version++;
+      } else this.wait = this.push({ kind: "step", text });
+      return;
+    }
+    this.dropWait();
     switch (e.type) {
       case "reply":
         this.push({ kind: "agent", text: chatText(e.text) });
@@ -256,6 +275,7 @@ export class Transcript {
    * @param {TaskEnd} result
    */
   end(result) {
+    this.dropWait();
     const running = this.step;
     this.step = null;
     if (
