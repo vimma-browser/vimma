@@ -634,7 +634,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`runs rcodesign and no disk-image tool, mach, node or other program of the build`](../../tools/package/test/macos-developer-id.test.ts),
   [`refuses a symlink that leaves the app, before rcodesign runs`](../../tools/package/test/macos-developer-id.test.ts),
   [`refuses every symlink, even one that stays inside the app, and an app that is a link`](../../tools/package/test/macos-developer-id.test.ts),
-  [`refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to`](../../tools/package/test/macos-developer-id.test.ts),
+  [`refuses a file name outside [A-Za-z0-9._+ -] in a path it scopes a setting to (%j)`](../../tools/package/test/macos-developer-id.test.ts),
   [`signs the released 0.1.10 bundle's layout, spaced helper names passed intact`](../../tools/package/test/macos-developer-id.test.ts),
   [`refuses a CFBundleExecutable with a / or .., and a binary Info.plist`](../../tools/package/test/macos-developer-id.test.ts),
   [`changes when a byte, an executable bit or a file name changes`](../../tools/package/test/macos-developer-id.test.ts),
@@ -648,7 +648,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`macos-smoke takes the ad hoc dmg only when Developer ID is off`](../../tools/package/test/release-workflow.test.ts),
   [`macos-smoke checks the Developer ID of Vimma's team, notarisation and Gatekeeper`](../../tools/package/test/release-workflow.test.ts),
   [`fails %s`](../../tools/package/test/macos-developer-id.test.ts),
-  [`checks the certificate is a Developer ID Application of APPLE_TEAM_ID before signing`](../../tools/package/test/macos-developer-id.test.ts),
+  [`checks the certificate is a Developer ID Application of APPLE_TEAM_ID before signing (%j)`](../../tools/package/test/macos-developer-id.test.ts),
   [`passes the password and the API key as files, never on a command line`](../../tools/package/test/macos-developer-id.test.ts),
   [`signs in one rcodesign run, nested code inside-out with mach macos-sign's settings`](../../tools/package/test/macos-developer-id.test.ts),
   [`the browser gets Firefox's production entitlements without the restricted pair`](../../tools/package/test/macos-developer-id.test.ts)
