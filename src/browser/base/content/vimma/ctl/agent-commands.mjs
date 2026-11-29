@@ -489,7 +489,7 @@ const PROPOSE_OFF =
 /** @param {string} name  a service with `auth = "token"` and no token for its base */
 const noToken = (name) =>
   `${name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${name} (the user enters it; no agent can)`;
+  `:api token ${name} on its own and type the token in the masked field it opens (no agent can)`;
 
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>

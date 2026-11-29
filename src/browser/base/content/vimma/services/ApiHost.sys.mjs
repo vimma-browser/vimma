@@ -418,7 +418,8 @@ function sameService(now, asked) {
 /** @param {ApiService} service */
 const noToken = (service) =>
   `${service.name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${service.name}; nothing was sent`;
+  `:api token ${service.name} on its own and type the token in the masked field it opens; ` +
+  "nothing was sent";
 
 /**
  * Whether `url` is under the service's `base`: its origin, and a path that is `base`'s or starts

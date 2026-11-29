@@ -1940,12 +1940,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   and line of the entry, and on an entry marked `proposed` warns that it came from an agent's
   proposal and asks the user to check that origin; it is emptied by Enter, Esc and focus
   moving elsewhere in the window (the window losing focus keeps it, so a user who switches
-  windows to copy the token can paste it), each opening gets a new input, so no undo brings
-  back an earlier token, and while it is open the agent question does not take keys. A word
-  typed after `:api token <name>` is refused without being repeated, the `:api token` notices
-  never repeat a name that is not a service in force (a token typed in place of the name may
-  fit one), and no `:api token` line is kept in the command history. `--forget` removes the
-  token of any name, in force or not. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  windows to copy the token can paste it; a focus move that closes it with something typed
+  says that nothing was stored), each opening gets a new input, so no undo brings back an
+  earlier token, and while it is open the agent question does not take keys. Words typed after
+  `:api token <name>` are never used or repeated: the field opens and says they were not used.
+  The `:api token` notices never repeat a name that is not a service in force (a token typed
+  in place of the name may fit one), and no `:api token` line is kept in the command history.
+  `--forget` removes the token of any name, in force or not. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
   stored only as a `chrome://vimma-api` login holding the token and the origin of the
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
@@ -1991,7 +1992,6 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   "the agent never sees the token" is a statement about Vimma's replies, since an agent host
   with a shell runs as the user (§11).
   [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_token_on_the_command_line_is_refused_and_not_kept`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`a_token_of_a_removed_entry_can_be_forgotten`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`a token percent-encoded in part, strictly or in mixed case becomes [token]`](../../packages/vimma-core/test/api-reply.test.ts),
@@ -2005,7 +2005,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a word after the name is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a word after the name still opens the field, and the result never holds the word`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a_token_on_the_command_line_is_not_kept_and_the_field_opens`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`the_field_closing_on_a_focus_move_says_nothing_was_stored`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)

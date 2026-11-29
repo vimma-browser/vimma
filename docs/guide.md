@@ -3785,7 +3785,9 @@ and limited to the repositories or projects the agent works on. A token's reads 
 agent's reach for as long as you let it read, and what it reads can leave in the address of a
 page it opens later, as page text can. Then run `:api token github`: a masked field opens at
 the foot of the window, names the service, the origin the token is sent to (`https://api.github.com`)
-and the line of its entry, and takes the token. `Enter` stores it, encrypted, as Vimma's own
+and the line of its entry, and takes the token: type the command on its own and the token in
+the field, since the command line shows what you type (a token typed after the name is not
+used). `Enter` stores it, encrypted, as Vimma's own
 agent stores its keys; `Esc` cancels. The token is sent only to that origin: change `base` to
 another origin and the service has no token until you enter one again. No agent, page or
 `vimma-ctl` command opens the field or supplies a token, and a token is never shown in a

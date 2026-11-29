@@ -920,9 +920,11 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 5. **Tokens.** `ApiKeys`, `:api token`, the masked field, the service grant, the scrub. Built
    with these choices, each within behaviours 5 to 8 and 16: the field is a panel of its own at
    the window's foot, styled as the command line but not that line, because the line shows and
-   keeps what is typed; a word after `:api token <name>` is refused without being repeated, and
-   no `:api token` line is kept in the command history, because a token pasted after the name
-   or in its place must not come back with Up, and one can look like a name; a token is
+   keeps what is typed; a word after `:api token <name>` is refused without being repeated
+   (Since changed: the field now opens anyway and says above its input that what followed the
+   name was not used, because the refusal alone stored nothing and its notice went before it
+   could be read; the words are still never used or repeated), and no `:api token` line is
+   kept in the command history, because a token pasted after the name or in its place must not come back with Up, and one can look like a name; a token is
    printable ASCII of at most 4,096 characters, because it goes in a header and the scrub then
    covers every spelling a reply can echo; `:api token` on a service with `auth = "none"` is
    refused, because its token would never be sent; `a` on a token service's question makes the
