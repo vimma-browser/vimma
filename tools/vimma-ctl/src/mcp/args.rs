@@ -378,7 +378,8 @@ const MAX_API_CHARS: u64 = 500_000;
 /// The longest `spec` or `base` a proposal takes (vimma-core's `MAX_API_ADDRESS`).
 const MAX_API_ADDRESS: usize = 2048;
 
-const SERVICE_TEXT: &str = "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+const SERVICE_TEXT: &str =
+    "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
 const OPERATION_TEXT: &str =
     "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
 
