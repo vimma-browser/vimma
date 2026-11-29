@@ -69,7 +69,7 @@ Each item names what happens today, with the file that does it.
   restart the restored tabs belong to no conversation (builtin-agent Behaviour 30), and "carry
   on with yesterday's order" starts without the basket tab.
 - **The stored record does not say what was done.** A task's summary holds its outcome, counts
-  and hosts (`agent-store.mjs`, `taskSummary`). Whether the user said yes to paying is only in
+  and hosts (`agent-store.mjs`, `taskSummary`). Whether paying was answered with yes is only in
   the transcript's step lines, which are not stored (builtin-agent Behaviour 20).
 - **A task running at quit leaves no summary.** Nothing in `agent/` observes shutdown. The
   user's message is stored when it is sent (`AgentChat.sys.mjs`, `persist`); the reply and the
@@ -447,7 +447,7 @@ tools".
   method, host, path and status of API writes. Hosts are already stored in summaries. A path
   can identify a resource (an issue number); it is stored without its query.
 - **V16** keeps page text in memory for longer than a task and sends it again to the same CLI
-  the user chose for the conversation. It is never written to disk and is dropped on a model
+  the conversation runs. It is never written to disk and is dropped on a model
   change. It is untrusted web content and is marked so in the task text.
 - **V5** adds a desktop notification with no title, host or address.
 - **V19** is specified so that a model-written link gains no reach beyond the agent workspace.
