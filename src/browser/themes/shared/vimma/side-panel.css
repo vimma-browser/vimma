@@ -409,6 +409,140 @@
     color: var(--vimma-fg-dim, GrayText);
   }
 
+  /* An entry's detail, shown with Enter in normal mode (#1696): a run's tool list, an own
+     tool's whole input. */
+  & .vimma-agent-chat-detail {
+    margin-block-start: 0.2rem;
+    padding-inline-start: 2ch;
+    border-inline-start: 1px solid
+      var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+  }
+
+  /* An agent's reply drawn from its Markdown (ui/agent-chat-markdown.mjs, Behaviour 13): blocks
+     a line apart, code in a tinted box, a table as a grid in a box of its own that scrolls
+     sideways only when its longest words cannot fit, so the transcript never does. */
+  & .vimma-agent-chat-md > * + * {
+    margin-block-start: 0.35rem;
+  }
+
+  & .vimma-agent-chat-md-heading {
+    font-weight: bold;
+    color: var(--vimma-fg-bright, inherit);
+  }
+
+  & .vimma-agent-chat-md strong {
+    color: var(--vimma-fg-bright, inherit);
+  }
+
+  & .vimma-agent-chat-md-code,
+  & .vimma-agent-chat-md-pre {
+    font-family: inherit;
+    background: color-mix(in srgb, var(--vimma-fg, CanvasText) 10%, transparent);
+  }
+
+  & .vimma-agent-chat-md-code {
+    padding-inline: 0.3ch;
+  }
+
+  & .vimma-agent-chat-md-pre {
+    margin: 0;
+    padding: 0.25rem 0.5ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Isolated, so right-to-left letters in a URL, a code span or a cell never reorder the
+     characters Vimma puts around them (`image: `, the parentheses of a link's URL). */
+  & .vimma-agent-chat-md-url,
+  & .vimma-agent-chat-md-code,
+  & .vimma-agent-chat-md-table :is(th, td) {
+    unicode-bidi: isolate;
+  }
+
+  & .vimma-agent-chat-md-url {
+    color: var(--vimma-text-cyan, inherit);
+    overflow-wrap: anywhere;
+  }
+
+  & .vimma-agent-chat-md-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1ch;
+  }
+
+  & .vimma-agent-chat-md-marker {
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
+  & .vimma-agent-chat-md-depth-1 {
+    padding-inline-start: 2ch;
+  }
+
+  & .vimma-agent-chat-md-depth-2 {
+    padding-inline-start: 4ch;
+  }
+
+  & .vimma-agent-chat-md-depth-3 {
+    padding-inline-start: 6ch;
+  }
+
+  & .vimma-agent-chat-md-depth-4 {
+    padding-inline-start: 8ch;
+  }
+
+  & .vimma-agent-chat-md-depth-5 {
+    padding-inline-start: 10ch;
+  }
+
+  & .vimma-agent-chat-md-quote {
+    padding-inline-start: 1ch;
+    border-inline-start: 2px solid
+      var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
+  & .vimma-agent-chat-md-hr {
+    border-block-start: 1px solid
+      var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+  }
+
+  & .vimma-agent-chat-md-table {
+    max-width: 100%;
+    overflow-x: auto;
+
+    & table {
+      border-collapse: collapse;
+    }
+
+    & th,
+    & td {
+      padding: 0 0.75ch;
+      border: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
+      text-align: start;
+      vertical-align: top;
+      /* Words break only where they must, so a column is as wide as its longest word. */
+      overflow-wrap: break-word;
+    }
+
+    & th {
+      font-weight: bold;
+      color: var(--vimma-fg-bright, inherit);
+    }
+
+    & .vimma-agent-chat-md-center {
+      text-align: center;
+    }
+
+    & .vimma-agent-chat-md-right {
+      text-align: end;
+    }
+  }
+
+  & .vimma-agent-chat-md-note {
+    font-size: 0.85em;
+    color: var(--vimma-fg-dim, GrayText);
+  }
+
   & .vimma-agent-chat-warn {
     color: var(--vimma-text-yellow, inherit);
   }

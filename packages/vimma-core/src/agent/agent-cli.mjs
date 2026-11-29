@@ -682,29 +682,41 @@ export function ownToolsText(tools) {
   return tools.length > 4 ? `${shown.join(", ")} +${tools.length - 4}` : shown.join(", ");
 }
 
-/** Tools the run-started line names before `+N`: a CLI's own set is a few dozen. */
-const RUN_TOOLS = 60;
+/** Tools the run-started entry's detail names before `+N`: a CLI's own set is a few dozen. */
+const RUN_TOOLS = 200;
 
 /**
- * The transcript's line when a run starts (Behaviour 5): the CLI's version, its model and every
- * tool of its own it reported, each cut, so a CLI's init can never make a line without bound;
- * a CLI that reports none (`null`, Codex) has its configuration named instead.
+ * The transcript's line when a run starts (Behaviour 5): the CLI's version, its model and how
+ * many tools of its own it reported, each part cut, so a CLI's init can never make a line
+ * without bound; a CLI that reports none (`null`, Codex) has its configuration named instead.
+ * The list itself is the entry's detail (runStartedDetail), shown with Enter (#1696): 27 names
+ * on every run took eight lines of a 420 px window.
  * @param {CliInfo} cli @param {string} version @param {string} model
  * @param {string[] | null} tools
  */
 export function runStartedText(cli, version, model, tools) {
   const head = [`${cli.id}${version ? ` ${cut(plain(version), 40)}` : ""}`];
   head.push(model ? cut(plain(model), 80) : "its default model");
-  return `run started: ${head.join(" · ")} · its own tools: ${runTools(tools)}`;
+  const count = !tools ? ownToolsText(null) : tools.length ? String(tools.length) : "none";
+  return `run started: ${head.join(" · ")} · its own tools: ${count}`;
 }
 
-/** @param {string[] | null} tools */
-function runTools(tools) {
-  if (!tools) return ownToolsText(null);
+/**
+ * The run-started entry's detail: every tool of its own the CLI reported, each cut, up to
+ * RUN_TOOLS; "" when it reported none or no list.
+ * @param {string[] | null} tools
+ */
+export function runStartedDetail(tools) {
+  if (!tools?.length) return "";
   const names = tools.slice(0, RUN_TOOLS).map((t) => cut(plain(t).replace(/\s+/g, " "), 24));
   const more = tools.length > RUN_TOOLS ? ` +${tools.length - RUN_TOOLS}` : "";
-  return `${names.length ? names.join(", ") : "none"}${more}`;
+  return `its own tools: ${names.join(", ")}${more}`;
 }
+
+/** Characters an own-tool line keeps of the argument it names (#1696). */
+export const SUBJECT_CHARS = 60;
+/** Characters an own-tool entry's detail keeps of the tool's whole input. */
+export const DETAIL_CHARS = 4000;
 
 /** The input field that says what an own tool did, by tool: the rest show their input. */
 const SUBJECT = Object.freeze({
@@ -734,8 +746,12 @@ const SUBJECT = Object.freeze({
 });
 
 /**
- * A step the CLI took with a tool of its own (Behaviour 9), as the CLI reported it, cut at 200
- * characters; the window marks it so it never reads as a step in the browser.
+ * A step the CLI took with a tool of its own (Behaviour 9), as the CLI reported it: the tool's
+ * name and one argument on one line, never the raw input (#1696). The argument is the tool's
+ * SUBJECT field when it is a string, quoted, else the input's first field with a string, number
+ * or boolean value, as `name: value`; it is cut at SUBJECT_CHARS and the line at 200
+ * characters. The window marks the line so it never reads as a step in the browser; the whole
+ * input is ownToolDetail's.
  * @param {CliInfo} cli @param {unknown} name @param {unknown} input
  */
 export function ownToolText(cli, name, input) {
@@ -747,11 +763,28 @@ export function ownToolText(cli, name, input) {
   const args = /** @type {Record<string, unknown>} */ (
     input && typeof input === "object" ? input : {}
   );
-  const subject =
-    field && typeof args[field] === "string"
-      ? `"${plain(args[field])}"`
-      : plain(JSON.stringify(args) ?? "");
+  /** @param {unknown} v */
+  const one = (v) => cut(plain(v).replace(/\s+/g, " ").trim(), SUBJECT_CHARS);
+  let subject = "";
+  if (field && typeof args[field] === "string") {
+    subject = `"${one(args[field])}"`;
+  } else {
+    const first = Object.entries(args).find(([, v]) =>
+      ["string", "number", "boolean"].includes(typeof v),
+    );
+    if (first) subject = `${one(first[0])}: ${one(first[1])}`;
+  }
   return cut(`${cli.id} ran its own tool: ${tool} ${subject}`.replace(/\s+/g, " ").trim());
+}
+
+/**
+ * An own-tool entry's detail, shown with Enter (#1696): the tool's whole input as indented
+ * JSON, plain and cut at DETAIL_CHARS; "" for an input with no fields.
+ * @param {unknown} input
+ */
+export function ownToolDetail(input) {
+  if (!input || typeof input !== "object" || !Object.keys(input).length) return "";
+  return cut(plain(JSON.stringify(input, null, 2) ?? ""), DETAIL_CHARS);
 }
 
 /**
@@ -841,7 +874,7 @@ export function besideBinary(walk, trusted) {
 /**
  * @typedef {{ type: "init", model: string, version: string, tools: string[] | null }
  *   | { type: "reply", text: string }
- *   | { type: "own-tool", id: string, text: string }
+ *   | { type: "own-tool", id: string, text: string, detail: string }
  *   | { type: "own-tool-refused", id: string }
  *   | { type: "usage", input: number, output: number }
  *   | { type: "result", ok: boolean, error: string | null,
@@ -1070,6 +1103,7 @@ export class ClaudeStream extends JsonLines {
           type: "own-tool",
           id: typeof block.id === "string" ? block.id : "",
           text: ownToolText(CLAUDE, block.name, block.input),
+          detail: ownToolDetail(block.input),
         });
       }
       // Thinking blocks are not shown.
@@ -1198,15 +1232,18 @@ export class CodexStream extends JsonLines {
     }
     const own =
       item.type === "command_execution"
-        ? ownToolText(CODEX, "shell", { command: item.command })
+        ? ["shell", { command: item.command }]
         : item.type === "file_change" && Array.isArray(item.changes)
-          ? ownToolText(CODEX, "apply_patch", { files: changedFiles(item.changes) })
+          ? ["apply_patch", { files: changedFiles(item.changes) }]
           : null;
     // Reasoning, todo lists, warnings (an `error` item), unknown kinds.
     if (own === null || (id && this.shown.has(id))) return this.skip();
     // "" is never looked up: an item without an id is shown each time.
     this.shown.add(id);
-    return [{ type: "own-tool", id, text: own }];
+    const [tool, input] = own;
+    return [
+      { type: "own-tool", id, text: ownToolText(CODEX, tool, input), detail: ownToolDetail(input) },
+    ];
   }
 }
 
@@ -1315,7 +1352,14 @@ export class GeminiStream extends JsonLines {
     // Without an id its result cannot be told from another's, refused or ran, so the call to
     // another server ends the run itself (M56): fail closed, as Codex does on any such call.
     if (!id && name.startsWith("mcp_")) return this.otherServer(name);
-    return [{ type: "own-tool", id, text: ownToolText(GEMINI, name, m.parameters) }];
+    return [
+      {
+        type: "own-tool",
+        id,
+        text: ownToolText(GEMINI, name, m.parameters),
+        detail: ownToolDetail(m.parameters),
+      },
+    ];
   }
 
   /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */

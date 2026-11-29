@@ -2570,14 +2570,23 @@ waits does not count toward `max_minutes`.
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
 picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, and `q` closes the window.
-`:agent stop`, `new`, `model`, `list`, `clear`, `give` and `forget all` do the same from the
-command line.
+gives the selected tab to the agent, `y` copies the selected entry, `Enter` shows or hides more of
+the selected entry where there is more (an agent CLI's full tool list, the whole input of a tool
+of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
+`forget all` do the same from the command line.
 
-**What the transcript shows.** Your messages, the agent's replies as plain text under an
-`agent` label, one line for every step it takes with how it ran (`ran under grant`,
-`asked → yes`, `denied`), and each checkpoint and your answer. Page text appears only where the
-agent quotes it. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
+**What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
+for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
+checkpoint and your answer. Page text appears only where the agent quotes it.
+
+**Replies read as formatted text.** Models answer in Markdown, and the window draws the common
+parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and numbered lists,
+headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
+the window; one too wide for it scrolls sideways in its own box. Everything else stays the
+characters the model wrote: HTML shows as text, a link shows its text and its address in
+parentheses and is never clickable, and an image shows as its description and address and is never
+loaded, so nothing in a reply can open a page or send a request. `y` copies the reply as the model
+wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.
 
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
@@ -3021,9 +3030,11 @@ A `config.toml` shared between machines on different versions keeps working on e
   from Vimma's own record.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
-  header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`),
-  and each use is a line marked `◆` (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`),
-  with `refused by its settings` when its settings said no. A page that steers the model can make
+  header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)
+  and the transcript's `run started` line counts them (`its own tools: 27`); `Enter` on that line
+  in normal mode lists them all. Each use is a line marked `◆` with the tool and one argument,
+  cut to fit (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`), with
+  `refused by its settings` when its settings said no; `Enter` on it shows the tool's whole input. A page that steers the model can make
   it use them, so allow only what you would allow it in a terminal.
 - A message you send while it works is added to the running task, marked
   `(added during the task)`. A CLI that cannot take one mid-task (Codex) gets it as the next task

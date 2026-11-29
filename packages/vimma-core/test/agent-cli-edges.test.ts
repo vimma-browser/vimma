@@ -125,9 +125,10 @@ describe("codex's stream at its edges (C8)", () => {
       ]),
     );
     const text = 'codex ran its own tool: shell "ls"';
+    const detail = '{\n  "command": "ls"\n}';
     expect(out).toEqual([
-      { type: "own-tool", id: "", text },
-      { type: "own-tool", id: "", text },
+      { type: "own-tool", id: "", text, detail },
+      { type: "own-tool", id: "", text, detail },
     ]);
   });
 
@@ -186,9 +187,10 @@ describe("gemini's stream at its edges (C8, M56)", () => {
     const s = new GeminiStream();
     const use = { type: "tool_use", tool_name: "read_file", parameters: { file_path: "a" } };
     const text = 'gemini ran its own tool: read_file "a"';
+    const detail = '{\n  "file_path": "a"\n}';
     expect(s.push(jsonl([use, use]))).toEqual([
-      { type: "own-tool", id: "", text },
-      { type: "own-tool", id: "", text },
+      { type: "own-tool", id: "", text, detail },
+      { type: "own-tool", id: "", text, detail },
     ]);
   });
 });

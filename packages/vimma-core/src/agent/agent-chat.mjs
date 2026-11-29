@@ -23,8 +23,10 @@ import { formatConfigError } from "../config/config.mjs";
  * @typedef {import("./agent-budget.mjs").Exceeded} Exceeded
  * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
  * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own",
- *   text: string, outcome?: string, warn?: boolean, id?: string }} Entry
+ *   text: string, outcome?: string, warn?: boolean, id?: string, detail?: string }} Entry
  *   `outcome`: a step's or a checkpoint's, as it changes; `warn`: an end the user should read;
+ *   `detail`: more than the line says (a run's tool list, an own tool's whole input), shown
+ *   with Enter in normal mode (#1696);
  *   `own`: a step an agent CLI took with a tool of its own, never in the browser, `id` its
  *   call's id in the CLI's stream
  * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered", tool: string,
@@ -138,9 +140,16 @@ export class Transcript {
     this.push({ kind: "user", text: chatText(text) + mark });
   }
 
-  /** A notice of Vimma's: a grant made or ended, a page given (Behaviour 12, 17). @param {string} text */
-  notice(text) {
-    this.push({ kind: "notice", text: chatText(text) });
+  /**
+   * A notice of Vimma's: a grant made or ended, a page given (Behaviour 12, 17).
+   * @param {string} text @param {string} [detail]  shown with Enter
+   */
+  notice(text, detail = "") {
+    this.push({
+      kind: "notice",
+      text: chatText(text),
+      ...(detail ? { detail: chatText(detail) } : {}),
+    });
   }
 
   /**
@@ -148,9 +157,15 @@ export class Transcript {
    * (docs/specs/builtin-agent-cli.md Behaviour 9): Vimma shows it and neither approves nor
    * refuses it.
    * @param {string} id @param {string} text  agent-cli.mjs's ownToolText
+   * @param {string} [detail]  ownToolDetail's, shown with Enter
    */
-  ownTool(id, text) {
-    this.push({ kind: "own", id, text: chatText(text).replace(/\s+/g, " ") });
+  ownTool(id, text, detail = "") {
+    this.push({
+      kind: "own",
+      id,
+      text: chatText(text).replace(/\s+/g, " "),
+      ...(detail ? { detail: chatText(detail) } : {}),
+    });
   }
 
   /** The CLI's own settings refused that step. @param {string} id */
@@ -324,12 +339,23 @@ export class Transcript {
 /**
  * How the window draws one entry: the user's messages and the agent's replies under a label,
  * indented, so that no line of the model's starts at the window's edge where Vimma's own lines
- * do (B19); a step on one line after `·`, dimmed; a checkpoint in the warning colour.
+ * do (B19); a step on one line after `·`, dimmed; a checkpoint in the warning colour. An entry
+ * with a detail carries it, for Enter to show.
+ * @param {Entry} entry
+ * @returns {{ label: string | null, lines: string[], indent: boolean,
+ *   tone: "normal" | "dim" | "warn", detail?: string }}
+ */
+export function entryView(entry) {
+  const view = viewOf(entry);
+  return entry.detail ? { ...view, detail: entry.detail } : view;
+}
+
+/**
  * @param {Entry} entry
  * @returns {{ label: string | null, lines: string[], indent: boolean,
  *   tone: "normal" | "dim" | "warn" }}
  */
-export function entryView(entry) {
+function viewOf(entry) {
   if (entry.kind === "user" || entry.kind === "agent") {
     return {
       label: entry.kind === "agent" ? AGENT_LABEL : USER_LABEL,
@@ -648,6 +674,9 @@ const NORMAL = Object.freeze({
   "shift+p": "give",
   y: "yank",
   q: "close",
+  // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
+  // its own, so no key of the keymap changes.
+  enter: "detail",
 });
 
 /**

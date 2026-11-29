@@ -20,6 +20,7 @@ import {
   codexServers,
   cliEnvironment,
   cliNotice,
+  DETAIL_CHARS,
   dispatcherOf,
   dispatcherProblem,
   exitText,
@@ -30,13 +31,16 @@ import {
   mcpConfig,
   modelProblem,
   modelPrompt,
+  ownToolDetail,
   ownToolText,
   ownToolsText,
   pathProblem,
   refusedText,
   besideBinary,
+  runStartedDetail,
   runStartedText,
   shimText,
+  SUBJECT_CHARS,
   taskPrompt,
   userLine,
   versionText,
@@ -230,18 +234,25 @@ describe("claude-code's command line (C2)", () => {
     });
   });
 
-  test("the run-started line lists the reported tools, each cut, and stays bounded", () => {
+  // #1696: the line counts the tools; the list, each cut and bounded, is the entry's detail.
+  test("the run-started line counts the reported tools, and its detail lists them", () => {
     const cli = cliOf("claude-code");
     expect(runStartedText(cli, "2.1.303", "sonnet", ["Bash", "Read"])).toBe(
-      "run started: claude-code 2.1.303 · sonnet · its own tools: Bash, Read",
+      "run started: claude-code 2.1.303 · sonnet · its own tools: 2",
     );
+    expect(runStartedDetail(["Bash", "Read"])).toBe("its own tools: Bash, Read");
     expect(runStartedText(cli, "", "", [])).toBe(
       "run started: claude-code · its default model · its own tools: none",
     );
+    expect(runStartedDetail([])).toBe("");
+    expect(runStartedDetail(null)).toBe("");
     const many = Array.from({ length: 500 }, (_, i) => `Tool${i}${"x".repeat(100)}`);
     const line = runStartedText(cli, "9".repeat(500), "m".repeat(500), many);
-    expect([...line].length).toBeLessThanOrEqual(2000);
-    expect(line).toMatch(/\+\d+$/);
+    expect([...line].length).toBeLessThanOrEqual(200);
+    expect(line.endsWith("its own tools: 500")).toBe(true);
+    const detail = runStartedDetail(many);
+    expect([...detail].length).toBeLessThanOrEqual(8000);
+    expect(detail).toMatch(/\+\d+$/);
   });
 
   test("the version line names the version and the path", () => {
@@ -314,6 +325,7 @@ describe("claude-code's stream (C7, C8)", () => {
       type: "own-tool",
       id: "toolu_msg_fake_1_1",
       text: 'claude-code ran its own tool: Bash "ls ~/Downloads"',
+      detail: '{\n  "command": "ls ~/Downloads",\n  "description": "list"\n}',
     });
     expect(out[4]).toEqual({ type: "own-tool-refused", id: "toolu_msg_fake_1_1" });
     expect(out[7]).toEqual({
@@ -566,9 +578,9 @@ describe("claude-code's stream (C7, C8)", () => {
 
 describe("the window's words (Behaviour 4, 9, 13)", () => {
   test("an own-tool line is cut at 200 characters", () => {
-    const line = ownToolText(cliOf("claude-code"), "Bash", { command: "echo " + "y".repeat(400) });
+    const line = ownToolText(cliOf("claude-code"), "B".repeat(400), { command: "echo" });
     expect([...line].length).toBe(200);
-    expect(line.startsWith('claude-code ran its own tool: Bash "echo yyy')).toBe(true);
+    expect(line.startsWith("claude-code ran its own tool: BBB")).toBe(true);
     expect(line.endsWith("…")).toBe(true);
     expect(ownToolText(cliOf("claude-code"), "Read", { file_path: "/etc/hosts" })).toBe(
       'claude-code ran its own tool: Read "/etc/hosts"',
@@ -577,8 +589,36 @@ describe("the window's words (Behaviour 4, 9, 13)", () => {
       'claude-code ran its own tool: WebFetch "https://e.x"',
     );
     expect(ownToolText(cliOf("claude-code"), "Odd\nName", { a: 1 })).toBe(
-      'claude-code ran its own tool: Odd Name {"a":1}',
+      "claude-code ran its own tool: Odd Name a: 1",
     );
+  });
+
+  // #1696: a tool's input is never shown as raw JSON on its line; the line names the tool and
+  // one argument, cut to SUBJECT_CHARS, and the whole input waits behind Enter.
+  test("an own-tool line names one argument, cut, and its whole input is its detail", () => {
+    const claude = cliOf("claude-code");
+    const query = "select:mcp__vimma__vimma_api_find,mcp__vimma__vimma_api_call,mcp__vimma__x";
+    expect(ownToolText(claude, "ToolSearch", { query, max_results: 5 })).toBe(
+      `claude-code ran its own tool: ToolSearch query: ${query.slice(0, SUBJECT_CHARS - 1)}…`,
+    );
+    const long = ownToolText(claude, "Bash", { command: "echo " + "y".repeat(400) });
+    expect(long).toBe(
+      `claude-code ran its own tool: Bash "echo ${"y".repeat(SUBJECT_CHARS - 6)}…"`,
+    );
+    expect(ownToolText(claude, "TodoWrite", { todos: [{ content: "a" }] })).toBe(
+      "claude-code ran its own tool: TodoWrite",
+    );
+    expect(ownToolDetail({ query, max_results: 5 })).toBe(
+      `{\n  "query": "${query}",\n  "max_results": 5\n}`,
+    );
+    expect(ownToolDetail({})).toBe("");
+    expect(ownToolDetail("ls")).toBe("");
+    expect(ownToolDetail({ toJSON: () => undefined })).toBe("");
+    // JSON writes a C0 control as an escape, which is text; a bidi control it keeps is removed.
+    expect(ownToolDetail({ a: "x\u202ey\u0007" })).toBe('{\n  "a": "xy\\u0007"\n}');
+    const huge = ownToolDetail({ a: "z".repeat(10_000) });
+    expect([...huge].length).toBe(DETAIL_CHARS);
+    expect(huge.endsWith("…")).toBe(true);
   });
 
   test("the first-task notice says where data goes and that the cli's own tools are not confined", () => {
@@ -997,6 +1037,7 @@ describe("codex's stream (C7, C8)", () => {
         type: "own-tool",
         id: "item_2",
         text: "codex ran its own tool: shell \"/usr/bin/bash -lc 'ls ~/Downloads'\"",
+        detail: '{\n  "command": "/usr/bin/bash -lc \'ls ~/Downloads\'"\n}',
       },
       { type: "reply", text: "Two tabs are open: Example and Shop." },
       {
@@ -1026,6 +1067,7 @@ describe("codex's stream (C7, C8)", () => {
         type: "own-tool",
         id: "item_0",
         text: 'codex ran its own tool: apply_patch "add /tmp/rec/work/notes.txt"',
+        detail: '{\n  "files": "add /tmp/rec/work/notes.txt"\n}',
       },
     ]);
   });
@@ -1188,6 +1230,7 @@ describe("gemini's stream (C7, C8)", () => {
         type: "own-tool",
         id: shell,
         text: 'gemini ran its own tool: run_shell_command "ls /"',
+        detail: '{\n  "command": "ls /",\n  "description": "list"\n}',
       },
       { type: "own-tool-refused", id: shell },
       { type: "reply", text: "Done: you have one tab." },
@@ -1237,7 +1280,7 @@ describe("gemini's stream (C7, C8)", () => {
       error: { type: "tool_not_registered", message: "not found" },
     });
     expect(geminiEvents(`${use("x")}\n${missing}\n`).out).toEqual([
-      { type: "own-tool", id: "x", text: "gemini ran its own tool: mcp_other_read {}" },
+      { type: "own-tool", id: "x", text: "gemini ran its own tool: mcp_other_read", detail: "" },
       { type: "own-tool-refused", id: "x" },
     ]);
     const ran = JSON.stringify({ type: "tool_result", tool_id: "y", status: "success" });
@@ -1274,7 +1317,7 @@ describe("gemini's stream (C7, C8)", () => {
     ];
     const { out, stream } = geminiEvents(own.map((l) => JSON.stringify(l)).join("\n"));
     expect(out).toEqual([
-      { type: "own-tool", id: "", text: "gemini ran its own tool: read_file {}" },
+      { type: "own-tool", id: "", text: "gemini ran its own tool: read_file", detail: "" },
     ]);
     expect(stream.failed).toBe(false);
   });
@@ -1299,7 +1342,12 @@ describe("gemini's stream (C7, C8)", () => {
       for (const tail of [`\n${done}\n`, "\n"]) {
         const { out, stream } = geminiEvents(`${use}\n${answer}${tail}`);
         expect(out).toEqual([
-          { type: "own-tool", id: "a", text: "gemini ran its own tool: mcp_other_read {}" },
+          {
+            type: "own-tool",
+            id: "a",
+            text: "gemini ran its own tool: mcp_other_read",
+            detail: "",
+          },
           {
             type: "fail",
             error: "gemini called an MCP server that is not Vimma's: mcp_other_read",
@@ -1345,7 +1393,7 @@ describe("gemini's stream (C7, C8)", () => {
       [use("mcp_vimma_chat_vimma_tabs", "a"), ran("a"), use("read_file", "a"), ran("a")].join("\n"),
     );
     expect(out).toEqual([
-      { type: "own-tool", id: "a", text: "gemini ran its own tool: read_file {}" },
+      { type: "own-tool", id: "a", text: "gemini ran its own tool: read_file", detail: "" },
     ]);
     expect(stream.failed).toBe(false);
   });
@@ -1403,7 +1451,12 @@ describe("gemini's stream (C7, C8)", () => {
     ];
     const { out } = geminiEvents(lines.map((l) => JSON.stringify(l)).join("\n"));
     expect(out).toEqual([
-      { type: "own-tool", id: "w", text: 'gemini ran its own tool: write_file "/a"' },
+      {
+        type: "own-tool",
+        id: "w",
+        text: 'gemini ran its own tool: write_file "/a"',
+        detail: '{\n  "file_path": "/a"\n}',
+      },
       { type: "own-tool-refused", id: "w" },
     ]);
   });
@@ -1575,24 +1628,22 @@ describe("the words' edges", () => {
     );
   });
 
-  test("own tools: whitespace collapses, four or sixty are shown whole", () => {
+  test("own tools: whitespace collapses, four or the detail's RUN_TOOLS are shown whole", () => {
     expect(ownToolsText(["a\n\tb", "c"])).toBe("a b, c");
     expect(ownToolsText(["a", "b", "c", "d"])).toBe("a, b, c, d");
     const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
-    expect(runStartedText(claude, "", "", many(60)).endsWith("t58, t59")).toBe(true);
-    expect(runStartedText(claude, "", "", many(61)).endsWith("t59 +1")).toBe(true);
-    expect(runStartedText(claude, "", "", ["x\n\t y"])).toBe(
-      "run started: claude-code · its default model · its own tools: x y",
-    );
+    expect(runStartedDetail(many(200)).endsWith("t198, t199")).toBe(true);
+    expect(runStartedDetail(many(201)).endsWith("t199 +1")).toBe(true);
+    expect(runStartedDetail(["x\n\t y"])).toBe("its own tools: x y");
   });
 
   test("an own tool's line: its name trimmed, its subject a string field or the input", () => {
     expect(ownToolText(claude, " Bash\n", { command: "ls  \n -la" })).toBe(
       'claude-code ran its own tool: Bash "ls -la"',
     );
-    expect(ownToolText(claude, "Bash", "ls")).toBe("claude-code ran its own tool: Bash {}");
+    expect(ownToolText(claude, "Bash", "ls")).toBe("claude-code ran its own tool: Bash");
     expect(ownToolText(claude, "Bash", { command: 5 })).toBe(
-      'claude-code ran its own tool: Bash {"command":5}',
+      "claude-code ran its own tool: Bash command: 5",
     );
   });
 
@@ -1791,7 +1842,12 @@ describe("claude-code's stream, event by event", () => {
       },
     });
     expect(out.slice(1)).toEqual([
-      { type: "own-tool", id: "", text: 'claude-code ran its own tool: Bash "ls"' },
+      {
+        type: "own-tool",
+        id: "",
+        text: 'claude-code ran its own tool: Bash "ls"',
+        detail: '{\n  "command": "ls"\n}',
+      },
       { type: "reply", text: "Done." },
     ]);
   });
@@ -1884,6 +1940,7 @@ describe("codex's stream, event by event", () => {
 
   test("own-tool items without an id are each shown; a file change names its files", () => {
     const shell = { type: "command_execution", command: "ls" };
+    const ls = '{\n  "command": "ls"\n}';
     const { out } = run(
       { type: "item.started", item: { ...shell, id: 7 } },
       { type: "item.started", item: shell },
@@ -1897,12 +1954,13 @@ describe("codex's stream, event by event", () => {
       },
     );
     expect(out).toEqual([
-      { type: "own-tool", id: "", text: 'codex ran its own tool: shell "ls"' },
-      { type: "own-tool", id: "", text: 'codex ran its own tool: shell "ls"' },
+      { type: "own-tool", id: "", text: 'codex ran its own tool: shell "ls"', detail: ls },
+      { type: "own-tool", id: "", text: 'codex ran its own tool: shell "ls"', detail: ls },
       {
         type: "own-tool",
         id: "p",
         text: 'codex ran its own tool: apply_patch "a.md, update b.md"',
+        detail: '{\n  "files": "a.md, update b.md"\n}',
       },
     ]);
   });
@@ -1936,7 +1994,12 @@ describe("gemini's stream, event by event", () => {
   test("a shell command's result is no refusal and no fail", () => {
     const { out } = run(use("run_shell_command", "a"), result("a", "success"));
     expect(out).toEqual([
-      { type: "own-tool", id: "a", text: 'gemini ran its own tool: run_shell_command "ls"' },
+      {
+        type: "own-tool",
+        id: "a",
+        text: 'gemini ran its own tool: run_shell_command "ls"',
+        detail: '{\n  "command": "ls"\n}',
+      },
     ]);
   });
 
@@ -1976,7 +2039,8 @@ describe("gemini's stream, event by event", () => {
       {
         type: "own-tool",
         id: "",
-        text: 'gemini ran its own tool: read_file {"command":"ls"}',
+        text: "gemini ran its own tool: read_file command: ls",
+        detail: '{\n  "command": "ls"\n}',
       },
     ]);
     expect(stream.ignored).toBe(3);

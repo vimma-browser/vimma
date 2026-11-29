@@ -79,9 +79,7 @@ describe("page-parts", () => {
       ]) {
         const g = growth((size) => {
           const input = make(size);
-          const start = performance.now();
-          pageText(input);
-          return performance.now() - start;
+          return () => pageText(input);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       }
@@ -104,9 +102,7 @@ describe("page-parts", () => {
       ] as const) {
         const g = growth((size) => {
           const input = make(size);
-          const start = performance.now();
-          pageFind(input, [], words);
-          return performance.now() - start;
+          return () => pageFind(input, [], words);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       }
@@ -125,9 +121,7 @@ describe("page-parts", () => {
       ]) {
         const g = growth((size) => {
           const input = make(size);
-          const start = performance.now();
-          pageSection(input, [{ level: 2, text: "Heading" }], 1);
-          return performance.now() - start;
+          return () => pageSection(input, [{ level: 2, text: "Heading" }], 1);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       }

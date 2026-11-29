@@ -494,12 +494,185 @@ addTidyTask(async function test_reply_rendered_as_text() {
     "/elsewhere?link)‮evil";
   send(script([{ reply }]));
   await finished();
-  await until(() => logText().includes("![x]"), "the reply is shown");
+  await until(() => logText().includes("image: x ("), "the reply is shown");
   Assert.equal(log().querySelectorAll("img, a, iframe").length, 0, "no markup was made");
   Assert.ok(logText().includes('<img src="http://127.0.0.1'), "the markup shows as text");
+  Assert.ok(
+    logText().includes(`link (http://127.0.0.1:${PORT}/elsewhere?link)`),
+    "a link is its text and its URL, as text",
+  );
   Assert.ok(!logText().includes("‮"), "with no bidi override");
   await new Promise((r) => setTimeout(r, 300));
   Assert.ok(!requests.some((r) => r.path === "/elsewhere"), "and nothing was loaded");
+});
+
+/** The tags the window draws a reply with (ui/agent-chat-view.mjs); nothing else may appear. */
+const REPLY_TAGS = new Set([
+  "div",
+  "span",
+  "strong",
+  "em",
+  "del",
+  "code",
+  "pre",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+]);
+
+// #1696, security.md M42: a reply's Markdown is drawn from text nodes and fixed elements; HTML,
+// links and images in it stay text, and `y` copies the reply as the model wrote it.
+addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_elements() {
+  await openChat();
+  const elsewhere = `http://127.0.0.1:${PORT}/elsewhere`;
+  const reply = [
+    "## Result",
+    "jsonplaceholder returned **201 Created**:",
+    "| Field | Value |",
+    "|---|---|",
+    "| `id` | 101 |",
+    "| `title` | Hello *there* |",
+    "- one",
+    "  - nested",
+    "1. first",
+    "```js",
+    "const a = '<b onclick=x>x</b>';",
+    "```",
+    `<img src="${elsewhere}?html" onerror="window.pwned=1"><script>window.pwned=1</script>`,
+    `[click](javascript:window.pwned=1) [docs](${elsewhere}?link) ![x](${elsewhere}?md)`,
+    "w".repeat(400),
+  ].join("\n");
+  send(script([{ reply }]));
+  await finished();
+  await until(() => !!log().querySelector("table"), "the table is drawn");
+  // The user's entry holds the script, the reply's text included, as text.
+  const entry = found(
+    log().querySelector(".vimma-agent-chat-md")?.closest(".vimma-agent-chat-entry"),
+  );
+  const cellsOf = (/** @type {string} */ sel) =>
+    [...entry.querySelectorAll(sel)].map((c) => c.textContent);
+  Assert.deepEqual(cellsOf("th"), ["Field", "Value"], "the table's header");
+  Assert.deepEqual(cellsOf("td"), ["id", "101", "title", "Hello there"], "and its cells");
+  Assert.equal(entry.querySelector("td code")?.textContent, "id", "with its code");
+  Assert.equal(entry.querySelector("td em")?.textContent, "there", "and its emphasis");
+  Assert.equal(entry.querySelector("strong")?.textContent, "201 Created", "bold is bold");
+  Assert.equal(
+    entry.querySelector(".vimma-agent-chat-md-heading")?.textContent,
+    "Result",
+    "a heading is a line of its own, without its marks",
+  );
+  Assert.deepEqual(
+    [...entry.querySelectorAll(".vimma-agent-chat-md-item")].map((item) => [
+      item.querySelector(".vimma-agent-chat-md-marker")?.textContent,
+      item.querySelector(".vimma-agent-chat-md-text")?.textContent,
+      item.classList.contains("vimma-agent-chat-md-depth-1"),
+    ]),
+    [
+      ["•", "one", false],
+      ["•", "nested", true],
+      ["1.", "first", false],
+    ],
+    "list items, with their markers and depth",
+  );
+  Assert.equal(
+    entry.querySelector("pre")?.textContent,
+    "const a = '<b onclick=x>x</b>';",
+    "a code block keeps its text",
+  );
+  const tags = new Set([...entry.querySelectorAll("*")].map((e) => e.localName));
+  for (const tag of tags) Assert.ok(REPLY_TAGS.has(tag), `only fixed elements: ${tag}`);
+  for (const el of entry.querySelectorAll("*")) {
+    const attrs = [...el.attributes].map((a) => a.name);
+    Assert.ok(
+      attrs.every((a) => a === "class" || a === "data-text" || a === "aria-current"),
+      `no attribute from the reply: ${attrs.join(", ")}`,
+    );
+  }
+  const text = entry.textContent ?? "";
+  Assert.ok(text.includes(`<img src="${elsewhere}?html"`), "HTML shows as its characters");
+  Assert.ok(
+    text.includes("click (javascript:window.pwned=1)"),
+    "a javascript: link is its text and its URL, as text",
+  );
+  Assert.ok(text.includes(`docs (${elsewhere}?link)`), "a link shows its URL");
+  Assert.ok(text.includes(`image: x (${elsewhere}?md)`), "an image is never loaded");
+  Assert.ok(!("pwned" in window), "nothing ran");
+  const table = found(entry.querySelector(".vimma-agent-chat-md-table"));
+  Assert.ok(table.clientWidth <= log().clientWidth, "the table's box fits the window");
+  Assert.ok(log().scrollWidth <= log().clientWidth, "and the transcript never scrolls sideways");
+  await new Promise((r) => setTimeout(r, 300));
+  Assert.ok(!requests.some((r) => r.path === "/elsewhere"), "and nothing was loaded");
+  // gg, then j down to the reply.
+  const at = [...log().querySelectorAll(".vimma-agent-chat-entry")].indexOf(entry);
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+  SpecialPowers.clipboardCopyString("unchanged");
+  EventUtils.synthesizeKey("y");
+  await until(
+    () => SpecialPowers.getClipboardData("text/plain") === reply,
+    "y copies the reply's Markdown as the model wrote it",
+  );
+});
+
+// #1696: an entry's detail (a run's tool list, an own tool's whole input) waits behind Enter.
+addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
+  await openChat();
+  const chat = hostState().agentChat;
+  AgentChat.transcript(openId()).notice(
+    "run started: claude-code · its own tools: 3",
+    "its own tools: Bash, Read, Write",
+  );
+  chat.render();
+  const detail = () => log().querySelector(".vimma-agent-chat-detail");
+  await until(() => logText().includes("its own tools: 3"), "the line is drawn");
+  Assert.ok(!logText().includes("Bash, Read"), "without its detail");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => detail()?.textContent === "its own tools: Bash, Read, Write", "Enter shows it");
+  SpecialPowers.clipboardCopyString("unchanged");
+  EventUtils.synthesizeKey("y");
+  await until(
+    () =>
+      SpecialPowers.getClipboardData("text/plain") ===
+      "run started: claude-code · its own tools: 3\nits own tools: Bash, Read, Write",
+    "y copies the line and its detail",
+  );
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => !detail(), "Enter again hides it");
+  Assert.ok(found(chat.hint).textContent?.includes("Enter more"), "the hint names the key");
+});
+
+// #1696: an entry chosen with j/k or gg is scrolled into view, so its detail can be opened: a
+// redraw makes the entries anew, and the transcript scrolled to its end stayed there.
+addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
+  await openChat();
+  const chat = hostState().agentChat;
+  const transcript = AgentChat.transcript(openId());
+  for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
+  chat.render();
+  await until(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
+  const inView = (/** @type {number} */ i) => {
+    const entry = log().querySelectorAll(".vimma-agent-chat-entry")[i];
+    if (!entry) return false;
+    const r = entry.getBoundingClientRect();
+    const box = log().getBoundingClientRect();
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  };
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  await until(() => inView(59), "G shows the last entry");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  await until(() => inView(0), "gg scrolls to the first");
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  for (let i = 0; i < 30; i++) EventUtils.synthesizeKey("k");
+  await until(() => inView(29), "k scrolls up with the selection");
 });
 
 addTidyTask(async function test_normal_mode_keys_stop_and_close() {
