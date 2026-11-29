@@ -761,7 +761,7 @@ export function hostRunners(host, page) {
       if (said) s.notice.show(said);
     },
     // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
-    // and 26).
+    // and 26), behind its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
       const said = runApi(

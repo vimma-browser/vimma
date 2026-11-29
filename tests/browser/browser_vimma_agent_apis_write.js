@@ -17,7 +17,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost } = ChromeUtils.importESModule(
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -63,7 +63,7 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
- * A throwaway config folder with apis.toml `apis`, in force for `task`.
+ * A throwaway config folder with apis.toml `apis`, in force for `task` with the feature on.
  * @param {string} apis
  * @param {(paths: { apis: string }) => Promise<void>} task
  */
@@ -73,7 +73,10 @@ async function withApis(apis, task) {
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
-    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });

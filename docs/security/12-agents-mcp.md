@@ -1809,7 +1809,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
   `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
   imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
-  `apis.toml`: to the address `buildRequest` built from
+  `apis.toml` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
   the service's index and confined to `base` (origin and path, each path argument one encoded
   segment; M8's re-check: the entry must still be the one the request was built from after
   the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
@@ -1872,6 +1872,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -2120,6 +2121,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_feature_off_has_no_propose_command`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),

@@ -481,6 +481,9 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
+/** The agent commands of the agent APIs, which exist only while their feature is on. */
+const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
+
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
@@ -2149,7 +2152,8 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  if (!AGENT_COMMANDS.includes(command)) {
+  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
+  if (!AGENT_COMMANDS.includes(command) || (API_COMMANDS.includes(command) && !ApiHost.enabled)) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);

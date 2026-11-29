@@ -86,7 +86,8 @@ What works today, each with the section that explains it:
   showing what is sent or the total the page states, except for a form button you allow for the
   grant, a button whose script sends data without a form, and a checkout Vimma does not recognise
   as one ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
-- **[APIs for agents](#apis-for-agents):** list a service in `apis.toml` by its OpenAPI
+- **[APIs for agents](#apis-for-agents)** (experimental, off unless you turn on
+  `vimma.feature.agent_apis`): list a service in `apis.toml` by its OpenAPI
   description, and an agent calls its API instead of working through its pages, with only the
   fields it needs; Vimma holds the token, every change asks, and `:mcp request` shows the whole
   request.
@@ -3754,6 +3755,10 @@ a click per page. You list the services in `apis.toml`, beside `config.toml`, by
 the OpenAPI description each one publishes and the one address its requests may go to. Vimma
 reads the description when an agent first uses it, gives the agent three tools to find an
 operation, call it and propose a service, and holds any token itself, so the agent never sees it.
+
+This feature is experimental and off by default while its file format settles: set
+`vimma.feature.agent_apis` to `true` in `about:config` to try it. While it is off, Vimma does not
+read `apis.toml`, `:api` does not exist, and agents' API tools are refused.
 
 ```toml
 [api.github]

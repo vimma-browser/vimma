@@ -49,7 +49,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
  * services of `apis.toml`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
- * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22).
+ * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22); the
+ * browser runs the three only while `vimma.feature.agent_apis` is on.
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",

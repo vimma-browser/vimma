@@ -2057,8 +2057,11 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    (behaviour 17), removal of the feature pref. This one stops at
    ready, because it turns on a new capability. (Since changed: it keeps
    `vimma.feature.agent_apis`, default `false`, so that it merges without turning the feature
-   on: with the pref off the three tools are absent from `tools/list` and the agent commands
-   refused; the removal moves to Delivery 15, decision 33.) Built with these choices, each within
+   on: with the pref off the browser has no API commands, as before Delivery 8, so the built-in
+   agent lists no API tool (no service is in force) and `vimma-ctl mcp`, which lists the tools
+   whatever the browser (decision 11), answers a call with a result that says the feature is
+   off and sends the agent to the pages; the guide marks the feature experimental; the removal
+   moves to Delivery 15, decision 33.) Built with these choices, each within
    behaviours 9 to 21 and decisions 11 and 23: the view is `:mcp request`, a panel at the
    window's foot that shows the question the line shows, when it is a write, only in a normal
    window and only while that question waits, because a view left open after its question timed

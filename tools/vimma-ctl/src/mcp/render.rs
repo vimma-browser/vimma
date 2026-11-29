@@ -27,6 +27,19 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         {
             tool_error(API_CHANGED)
         }
+        // agent-apis decision 33: while vimma.feature.agent_apis is off the browser has no API
+        // commands, though this server always lists the tools (decision 11).
+        Err(Failure::Refused { code, .. })
+            if code == "unknown-command"
+                && matches!(
+                    call.tool,
+                    ToolCall::ApiFind { .. }
+                        | ToolCall::ApiCall { .. }
+                        | ToolCall::ApiPropose { .. }
+                ) =>
+        {
+            tool_error(API_OFF)
+        }
         Err(failure) => tool_error(&failure_text(failure)),
     };
     respond(&call.id, finish(call.era, result))
@@ -36,6 +49,11 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
 const API_CHANGED: &str = "The service's entry in apis.toml or its token changed after the user \
                            was asked, so nothing was sent. Find the operation again with \
                            vimma_api_find, then call it again.";
+
+/// An API tool while the browser has no API commands (agent-apis decision 33).
+const API_OFF: &str = "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), \
+                       or this Vimma is older than vimma-ctl. Work through the service's pages \
+                       instead.";
 
 /// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
 fn is_service_name(s: &str) -> bool {
@@ -2774,6 +2792,27 @@ mod tests {
             "The service's entry in apis.toml or its token changed after the user was asked, so \
              nothing was sent. Find the operation again with vimma_api_find, then call it again."
         );
+    }
+
+    // agent-apis decision 33: while vimma.feature.agent_apis is off the browser does not know the
+    // API commands; the tools say the feature is off and send the agent to the pages instead of
+    // asking for an update.
+    #[test]
+    fn an_api_tool_while_the_feature_is_off_says_so() {
+        for call in [api_call(), api_find(None, None, None)] {
+            let r = tool_result(
+                &call,
+                Err(&Failure::Refused {
+                    code: "unknown-command".into(),
+                    message: "unknown command agent-api-call".into(),
+                }),
+            );
+            assert_eq!(
+                tool_error_text(&r),
+                "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), or \
+                 this Vimma is older than vimma-ctl. Work through the service's pages instead."
+            );
+        }
     }
 
     // agent-apis behaviour 24: the name added and its operations, nothing of the description's.
