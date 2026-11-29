@@ -122,7 +122,11 @@ async function openChat() {
 
 /** Focus back in the window's input, as `ctrl+b i` brings it after `gt` selected a page. */
 async function focusInput() {
-  if (document.activeElement !== input()) hostState().agentChat.open();
+  const chat = hostState().agentChat;
+  if (document.activeElement !== input()) {
+    if (chat.isOpen) chat.insert();
+    else chat.open();
+  }
   await until(() => document.activeElement === input(), "the input has focus");
 }
 
@@ -445,4 +449,33 @@ addTidyTask(async function test_giving_ends_an_mcp_agents_hover() {
     c.close();
     AgentGate.revoke();
   }
+});
+
+addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
+  await openChat();
+  const id = openId();
+  await runTask(script([openStep(PAGE), { reply: "opened" }]));
+  const page = await tabAt(PAGE);
+  ww().showTab(page);
+  await until(() => gBrowser.selectedTab === page, "the conversation's tab is selected");
+  // A step that runs for seconds: an open that waits for a page answering after 4 s.
+  const slow = `${DIR}file_vimma_agent_slow.sjs?wait=4000`;
+  await focusInput();
+  EventUtils.sendString(
+    script([{ call: "vimma_open", args: { url: slow, elements: true } }, { reply: "late" }]),
+  );
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => agentTabs().length === 2, "the slow open is under way");
+  AgentChat.stop(id);
+  Assert.ok(!AgentChat.get(id).running, "stopped, while its last step still runs (Behaviour 16)");
+  hostState().agentChat.release();
+  await until(
+    () => notice() === "agent: a task is running; s stops it",
+    `refused until the step ends: ${notice()}`,
+  );
+  Assert.equal(AgentChat.ownerOf(page), id, "still the conversation's");
+  await AgentChat.done(id);
+  hostState().agentChat.release();
+  await until(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
+  Assert.equal(AgentChat.ownerOf(page), null, "owned by none once the task has ended");
 });
