@@ -1046,7 +1046,10 @@ class Connection {
     // Only the commands of the connection's role exist for it (security.md S7, S12): an agent
     // connection never reaches send-keys, state or open, and a full one no agent command.
     const agent = this.role === "agent";
-    if (agent !== AGENT_COMMANDS.includes(command)) {
+    // `agent-save` is Vimma's own agent's, run in this process (docs/specs/agent-export.md
+    // decisions 13 and 20): no socket connection has it, an agent CLI's ticket included, and it
+    // is refused before validation, so a client learns no more than of an unknown command.
+    if (agent !== AGENT_COMMANDS.includes(command) || command === "agent-save") {
       this.respond(id, {
         error: {
           code: "unknown-command",
