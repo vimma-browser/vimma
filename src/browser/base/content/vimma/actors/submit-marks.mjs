@@ -147,12 +147,12 @@ function onRequest(subject) {
     return;
   }
   channel.cancel(Cr.NS_BINDING_ABORTED);
-  if (info.browsingContext) {
-    mark.ending = mark.ending.filter(ending);
-    mark.ending.push({
-      channel,
-      frame: /** @type {CanonicalBrowsingContext} */ (info.browsingContext),
-    });
+  const frame = /** @type {CanonicalBrowsingContext | null} */ (info.browsingContext);
+  if (frame) {
+    // The latest of a frame alone: Firefox compares a form's load with its frame's current load
+    // only (HTMLFormElement::IsSubmitting), which also keeps the list as short as the tab's frames.
+    mark.ending = mark.ending.filter((e) => e.frame !== frame && ending(e));
+    mark.ending.push({ channel, frame });
   }
   let host = "";
   try {
@@ -207,7 +207,8 @@ export function setMark(top, doc, allowed) {
     doc,
     allowed: allowed && where ? newAllowed(allowed.method, where) : null,
     blocked: [],
-    ending: [],
+    // A submission stopped during an earlier call on this page may still be ending.
+    ending: submitMarks.get(top.browserId)?.ending.filter(ending) ?? [],
   });
 }
 
@@ -225,19 +226,21 @@ const ending = (e) =>
   e.channel.isPending() || (!e.frame.isDiscarded && !!e.frame.webProgress?.isLoadingDocument);
 
 /**
- * Whether a submission the mark of the tab `id` cancelled has not yet ended in its frame (issue
+ * Whether a submission the mark of the tab `id` cancelled in `frame` has not yet ended (issue
  * #1587). Until then the frame's page counts it as loading and Firefox refuses another submission
  * of the same form, the asked one included (`HTMLFormElement::DoSubmit`, "Preventing double form
  * submission": `IsSubmitting` compares the form's load with the frame's current load, which the
  * parent clears only when the cancelled one has ended). What the parent sends the frame's process
  * after this is false reaches it after that clear: both go over the same IPC channel.
+ * Another frame's are not waited for: they cannot hold back a submission in this one.
  * @param {number} id  a browserId
+ * @param {CanonicalBrowsingContext} frame
  */
-export function stillEnding(id) {
+export function stillEnding(id, frame) {
   const mark = submitMarks.get(id);
   if (!mark) return false;
   mark.ending = mark.ending.filter(ending);
-  return mark.ending.length > 0;
+  return mark.ending.some((e) => e.frame === frame);
 }
 
 /**
