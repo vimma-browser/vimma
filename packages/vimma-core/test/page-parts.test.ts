@@ -10,6 +10,8 @@ import {
   pageRange,
   pageSection,
   pageText,
+  parseOutlineReply,
+  readPart,
 } from "../src/agent/page-parts.mjs";
 
 const PAGE = "https://en.wikipedia.org/wiki/Web_browser";
@@ -104,6 +106,27 @@ describe("page-parts", () => {
           const input = make(size);
           const start = performance.now();
           pageFind(input, [], words);
+          return performance.now() - start;
+        }, 160_000);
+        expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(60_000),
+  );
+
+  // growth() as above: trailing permalink marks stripped by an unanchored regex backtrack over
+  // every run of marks inside a line, which makes a page of one long line of marks quadratic.
+  test(
+    "sections are found in linear time, whatever marks a line holds",
+    () => {
+      for (const make of [
+        (n: number) => `x${"§".repeat(n)}y`,
+        (n: number) => `x${" #".repeat(n / 2)}y\nHeading`,
+      ]) {
+        const g = growth((size) => {
+          const input = make(size);
+          const start = performance.now();
+          pageSection(input, [{ level: 2, text: "Heading" }], 1);
           return performance.now() - start;
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -253,6 +276,20 @@ describe("page-parts", () => {
       truncated: true,
       length: 110,
     });
+    // A heading's permalink mark (Sphinx's ¶, a #) is no part of its words: the line is found
+    // whether the page hid the mark from the heading's rendered text or not.
+    const marked =
+      "Intro\nBasic use[¶](https://docs.example/p#basic-use)\nImport it.\n# Notes #\nOne.";
+    const marks = [
+      { level: 2, text: "Basic use" },
+      { level: 2, text: "Notes" },
+    ];
+    expect(pageSection(marked, marks, 1)?.text).toBe("Basic use¶\nImport it.\n");
+    expect(pageSection(marked, marks, 2)?.text).toBe("# Notes #\nOne.");
+    expect(pageSection(marked, [{ level: 2, text: "Basic use ¶" }], 1)?.length).toBeGreaterThan(0);
+    expect(pageSection("a\n\nb", [{ level: 2, text: "¶" }], 1)?.length).toBe(0);
+    // A heading's own punctuation inside its words stays: "C++" is not "C".
+    expect(pageSection("C\nx\nC++\ny", [{ level: 2, text: "C++" }], 1)?.text).toBe("C++\ny");
     // A heading that is a link is still found; with links, the section keeps the URL.
     const linked = "Intro\n[Specs](https://a.example/s)\nThe specs.";
     const head = [{ level: 2, text: "Specs" }];
@@ -325,5 +362,170 @@ describe("page-parts", () => {
     });
     // Offsets count the text as the range writes it: links as text unless links is true.
     expect(pageRange("[a](https://x.example/) b", { offset: 0, maxChars: 3 }).text).toBe("a b");
+  });
+
+  test("the outline reply from the page is checked: unknown entries and fields are dropped", () => {
+    const reply = parseOutlineReply({
+      outline: [
+        { level: 2, text: "History", extra: "dropped" },
+        { level: 7, text: "Too deep" },
+        { landmark: "form", name: "Search" },
+        { landmark: "banner" },
+        { level: 1, text: 5 },
+        "junk",
+      ],
+      forms: [
+        {
+          method: "get",
+          action: "https://a.example/s",
+          fields: [{ type: "search", caption: "Search", value: "typed by the user" }, 7],
+        },
+        { method: null, action: null, fields: [{ type: "text", caption: "Name" }] },
+      ],
+      counts: { links: 3, buttons: -1, fields: 2.5 },
+    });
+    expect(reply).toEqual({
+      outline: [
+        { level: 2, text: "History" },
+        { landmark: "form", name: "Search" },
+      ],
+      forms: [
+        {
+          method: "get",
+          action: "https://a.example/s",
+          fields: [{ type: "search", caption: "Search" }],
+        },
+        { method: null, action: null, fields: [{ type: "text", caption: "Name" }] },
+      ],
+      counts: { links: 3, buttons: 0, fields: 0 },
+    });
+    expect(parseOutlineReply(null)).toBeNull();
+    expect(parseOutlineReply({ outline: "x", forms: [], counts: {} })).toBeNull();
+    // A page cannot make the reply larger than its caps.
+    const huge = parseOutlineReply({
+      outline: Array.from({ length: 100000 }, () => ({ level: 2, text: "x".repeat(10000) })),
+      forms: [],
+      counts: {},
+    });
+    expect(huge?.outline.length).toBeLessThanOrEqual(2000);
+    expect(huge?.outline[0]).toEqual({ level: 2, text: "x".repeat(512) });
+  });
+
+  /** A part that is no refusal. */
+  const partOf = (...a: Parameters<typeof readPart>) => {
+    const r = readPart(...a);
+    if ("error" in r) throw new Error(r.error);
+    return r;
+  };
+
+  const LIVE = {
+    url: PAGE,
+    outline: HEADINGS,
+    forms: [
+      {
+        method: "get",
+        action: "https://en.wikipedia.org/w/index.php",
+        fields: [{ type: "search", caption: "Search Wikipedia" }],
+      },
+      { method: null, action: null, fields: [{ type: "checkbox", caption: "" }] },
+    ],
+    counts: { links: 1096, buttons: 12, fields: 2 },
+  };
+
+  test("a read's overview is text of the outline, the forms, the counts and the opening", () => {
+    const { text, part } = partOf(TEXT, LIVE, { overview: true, maxChars: Infinity });
+    expect(text).toBe(
+      [
+        "Outline (5 sections, lengths in characters):",
+        "1. Web browser (71)",
+        "[nav: Site]",
+        "  2. History (110)",
+        "    3. Early browsers (0)",
+        "  4. Features (66)",
+        "  5. Security (48)",
+        "",
+        "Forms:",
+        "- form (get, to en.wikipedia.org): search: Search Wikipedia",
+        "- outside a form: checkbox",
+        "",
+        "The whole page has 1096 links, 12 buttons and 2 fields.",
+        "",
+        `Text (all ${pageText(TEXT).length} characters):`,
+        pageText(TEXT),
+      ].join("\n"),
+    );
+    expect(text).not.toContain("https://");
+    expect(part).toEqual({
+      kind: "overview",
+      sections: 5,
+      length: pageText(TEXT).length,
+      cut: false,
+    });
+    const long = `${"A sentence of the page. ".repeat(200)}`;
+    const cut = partOf(
+      long,
+      { ...LIVE, outline: [], forms: [] },
+      {
+        overview: true,
+        maxChars: 50,
+      },
+    );
+    expect(cut.text).toContain("Outline: no headings.");
+    expect(cut.text).toContain("Forms: none.");
+    expect(cut.text).toContain(`Opening text (47 of ${pageText(long).length} characters):`);
+    expect(cut.part).toMatchObject({ cut: true });
+  });
+
+  test("a read's section, find and range are text with what they hold in part", () => {
+    const section = partOf(TEXT, LIVE, { section: "2", maxChars: Infinity });
+    expect(section.text).toBe(
+      "History\nThe first web browser, WorldWideWeb, was written in 1990 by Tim Berners-Lee.\n" +
+        "Mosaic followed in 1993.\n",
+    );
+    expect(section.part).toEqual({
+      kind: "section",
+      n: 2,
+      offset: pageText(TEXT).indexOf("History"),
+      length: 110,
+      next: 3,
+      cut: false,
+    });
+    expect(readPart(TEXT, LIVE, { section: "9", maxChars: Infinity })).toEqual({
+      error: "the page has no section 9: its outline has 5",
+    });
+
+    const found = partOf(`Lead text.\n${TEXT}`, LIVE, { find: "lead", maxChars: Infinity });
+    expect(found.text).toBe("[before the first section, offset 0]\nLead text.");
+    const written = partOf(TEXT, LIVE, { find: "browser written", maxChars: Infinity });
+    const at = pageText(TEXT).indexOf("The first");
+    expect(written.text).toBe(
+      `[section 2, offset ${at}]\n` +
+        "The first web browser, WorldWideWeb, was written in 1990 by Tim Berners-Lee.",
+    );
+    expect(partOf(TEXT, LIVE, { find: "browser", maxChars: Infinity }).part).toEqual({
+      kind: "find",
+      passages: [
+        { section: 1, offset: 0 },
+        { section: 1, offset: 12 },
+        { section: 2, offset: at },
+        { section: 4, offset: pageText(TEXT).indexOf("Browsers display") },
+        { section: 5, offset: pageText(TEXT).indexOf("Browsers are") },
+      ],
+      more: false,
+    });
+    expect(readPart(TEXT, LIVE, { find: "nothing", maxChars: Infinity })).toEqual({
+      text: "",
+      part: { kind: "find", passages: [], more: false },
+    });
+    // With links, a find's passage keeps the URL, and an in-page one has the page's URL.
+    const linked = partOf(TEXT, LIVE, { find: "application", links: true, maxChars: Infinity });
+    expect(linked.text).toContain("[web browser](https://en.wikipedia.org/wiki/Browser)");
+    expect(linked.text).toContain(`(${PAGE}#cite_note-1)`);
+
+    const range = partOf(TEXT, LIVE, { offset: 10, maxChars: 20 });
+    expect(range).toEqual({
+      text: pageText(TEXT).slice(10, 30),
+      part: { kind: "range", from: 10, to: 30, total: pageText(TEXT).length, next: 30 },
+    });
   });
 });

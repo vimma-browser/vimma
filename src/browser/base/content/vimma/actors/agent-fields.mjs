@@ -1446,3 +1446,124 @@ export function sentFieldsOf(el, by, skip) {
  * @typedef {{ name: string, value?: string, secret?: true, file?: true, opaque?: true,
  *   text?: true, identity?: true, cut?: true }} SentEntry
  */
+
+/** The child's caps on an outline reply: core page-parts.mjs's OUTLINE_REPLY_CAPS. */
+const OUTLINE = Object.freeze({ entries: 2000, forms: 256, fields: 2048, type: 32 });
+/** The outline's headings and landmarks (docs/specs/lean-page-reading.md Design 3). */
+const OUTLINE_SELECTOR =
+  "h1, h2, h3, h4, [role='heading'], main, [role='main'], nav, [role='navigation'], search, " +
+  "[role='search'], form, [role='form']";
+/** Landmark roles by element, and the explicit roles the outline lists. */
+const LANDMARK_OF = /** @type {Record<string, string>} */ ({
+  main: "main",
+  nav: "nav",
+  search: "search",
+  form: "form",
+  navigation: "nav",
+});
+
+/**
+ * An element's landmark (main, nav, search or form), its explicit role first; null for none.
+ * @param {Element} el
+ */
+function landmarkOf(el) {
+  const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase();
+  if (role) return role === "heading" ? null : (LANDMARK_OF[role] ?? null);
+  return LANDMARK_OF[el.localName] ?? null;
+}
+
+/**
+ * An element's heading level, 1 to 6, or null: h1 to h4 by name (the outline goes no deeper,
+ * Design 3), an ARIA heading by its `aria-level` (2 when it has none, as ARIA says).
+ * @param {Element} el
+ */
+function headingLevelOf(el) {
+  const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase();
+  if (role && role !== "heading") return null;
+  if (role === "heading") {
+    const level = parseInt(el.getAttribute("aria-level") ?? "2", 10);
+    return level >= 1 && level <= 6 ? level : 2;
+  }
+  const m = /^h([1-4])$/.exec(el.localName);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Whether `el` is a field an agent may fill: an input that is no button and not hidden, a
+ * select or a text area.
+ * @param {Element} el
+ */
+function isOutlineField(el) {
+  if (isHTML(el, "input")) return el.type !== "hidden" && !BUTTON_TYPES.has(el.type);
+  return isHTML(el, "select") || isHTML(el, "textarea");
+}
+
+/**
+ * The page's outline, forms and counts for an agent's overview (docs/specs/lean-page-reading.md
+ * Design 1 and 3): its rendered headings h1 to h4 and landmarks in document order, a form
+ * landmark only with an accessible name (ARIA makes it a landmark only then); each form's
+ * method, action and fields, each field's type and caption and never its value (fields outside
+ * a form come last, with no method); and the links, buttons and fields of the whole document.
+ * The top document only, as Firefox's text extractor reads only it. The parent checks every
+ * value again (core page-parts.mjs, parseOutlineReply).
+ * @param {Document} doc
+ */
+export function pageOutlineOf(doc) {
+  /** @type {({ level: number, text: string } | { landmark: string, name?: string })[]} */
+  const outline = [];
+  for (const el of doc.querySelectorAll(OUTLINE_SELECTOR)) {
+    if (outline.length >= OUTLINE.entries) break;
+    // Every element, SVG and MathML ones too: hidden text the extractor leaves out stays out.
+    if (!el.checkVisibility()) continue;
+    const level = headingLevelOf(el);
+    if (level !== null) {
+      const text = oneLine(cap(isHTMLElement(el) ? el.innerText : el.textContent, TEXT));
+      if (text) outline.push({ level, text });
+      continue;
+    }
+    const landmark = landmarkOf(el);
+    if (!landmark) continue;
+    const name = cap(ariaLabelOf(el) || oneLine(el.getAttribute("title") ?? ""), TEXT);
+    if (landmark === "form" && !name) continue;
+    outline.push({ landmark, ...(name ? { name } : {}) });
+  }
+  let room = OUTLINE.fields;
+  /** @param {Iterable<Element>} els */
+  const fieldsOf = (els) => {
+    const fields = [];
+    for (const el of els) {
+      if (room <= 0) break;
+      if (!isOutlineField(el) || !el.checkVisibility()) continue;
+      room--;
+      const type = isHTML(el, "input") ? el.type : el.localName;
+      // A label's or placeholder's text, else the accessible label: never the value.
+      const caption = captionOf(el) || ariaLabelOf(el) || oneLine(el.getAttribute("title") ?? "");
+      fields.push({ type: cap(type, OUTLINE.type), caption: cap(caption, TEXT) });
+    }
+    return fields;
+  };
+  const forms = [];
+  for (const form of [...doc.forms].slice(0, OUTLINE.forms)) {
+    forms.push({
+      method: String(form.method),
+      action: cap(form.action, ACTION),
+      fields: fieldsOf(form.elements),
+    });
+  }
+  const loose = fieldsOf(
+    [...doc.querySelectorAll("input, select, textarea")].filter(
+      (el) => isOutlineField(el) && !("form" in el && el.form),
+    ),
+  );
+  if (loose.length) forms.push({ method: null, action: null, fields: loose });
+  const buttons = doc.querySelectorAll(
+    "button, input[type='button' i], input[type='submit' i], input[type='reset' i], " +
+      "input[type='image' i], [role='button']",
+  ).length;
+  const fields = [...doc.querySelectorAll("input, select, textarea")].filter(isOutlineField).length;
+  return {
+    outline,
+    forms,
+    counts: { links: doc.querySelectorAll("a[href], area[href]").length, buttons, fields },
+  };
+}
