@@ -1034,6 +1034,7 @@ addTidyTask(async function test_own_tool_lines_are_marked() {
   await run(c.id, "[[own Bash ls ~/Downloads]]");
   const own = entries(c.id).find((e) => e.kind === "own");
   Assert.equal(own?.text, 'claude-code ran its own tool: Bash "ls ~/Downloads"');
+  Assert.ok(own?.detail?.includes('"command": "ls ~/Downloads"'), "its whole input is its detail");
   Assert.ok(!entries(c.id).some((e) => e.kind === "step"), "it is not a step in the browser");
   Assert.ok(
     entries(c.id).some((e) => e.kind === "agent" && e.text === "fake reply: done"),
@@ -1083,11 +1084,15 @@ addTidyTask(async function test_header_lists_the_clis_own_tools_from_its_init() 
   Assert.ok(lines[1].endsWith("its own tools: Bash, Read, Write, WebFetch +3"), lines[1]);
   Assert.ok(
     texts(c.id).some(
-      (l) =>
-        l ===
-        "notice: run started: claude-code 2.1.303 · fake-model-1 · its own tools: Bash, Read, Write, WebFetch, Edit, Glob, Grep",
+      (l) => l === "notice: run started: claude-code 2.1.303 · fake-model-1 · its own tools: 7",
     ),
-    `the run-started line lists them all: ${texts(c.id).join(" | ")}`,
+    `the run-started line counts them (#1696): ${texts(c.id).join(" | ")}`,
+  );
+  Assert.ok(
+    entries(c.id).some(
+      (e) => e.detail === "its own tools: Bash, Read, Write, WebFetch, Edit, Glob, Grep",
+    ),
+    "and lists them all in its detail, for Enter",
   );
 });
 

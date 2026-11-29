@@ -200,6 +200,19 @@ first, so that what the guide says a model can do is what the bench measured.
 13. **Everything is plain text.** The agent's replies are shown as text with line breaks; no
     Markdown, HTML, images or clickable links (B9). Each reply sits under an `agent` label,
     indented, so no line of it starts at the window's left edge.
+
+    (Since changed: a reply's Markdown is drawn, because models answer in it and a table shown as
+    its pipes and dashes cannot be read in a 420 px window. A pure parser in vimma-core
+    (`agent-markdown.mjs`) reads a subset into a tree of plain strings: paragraphs, bold, italic,
+    struck text, inline code, code blocks, bullet and numbered lists, headings (drawn as bold
+    lines), block quotes, rules and tables (an aligned grid whose cells wrap; a table wider than
+    the window scrolls sideways in its own box, and past 24 columns or 200 rows it is cut, with a
+    note). The window builds the reply from a fixed set of elements and text nodes only, never
+    from markup. HTML stays the characters it was; a link is drawn as its text and its URL in
+    parentheses and is not clickable; an image is drawn as its description and URL and never
+    loaded. Both reasons of Decision 9 therefore still hold. `y` copies the reply's Markdown as
+    the model wrote it. Issue #1696.)
+
 14. **Keys.** The input starts focused in insert mode: `Enter` sends with the conversation's
     grant and `ctrl+Enter` sends asking at every step (Behaviour 24-25), `shift+Enter` adds a
     line, `Esc` goes to normal mode. In normal mode `j`/`k`, `ctrl+d`/`ctrl+u`, `gg`/`G` move
@@ -207,6 +220,11 @@ first, so that what the guide says a model can do is what the bench measured.
     opens the model picker, `n` starts a new conversation, `c` opens the conversation list
     (Behaviour 19), `C` clears the context (Behaviour 22), `P` gives the selected tab to the
     agent (item 17), `y` copies the selected transcript entry, `q` closes the window.
+    (Since changed: `Enter` shows or hides the selected entry's detail, where it has one: an
+    agent CLI's full list of its own tools on the run-started line, and the whole input of one of
+    its own tool steps (builtin-agent-cli Behaviour 5 and 9). `Enter` already opens a list's row
+    in the window, and the window's keys are its own, so the keymap is unchanged. `y` copies the
+    entry with its detail. Issue #1696.)
     `:agent stop`, `:agent new`, `:agent model`, `:agent list`, `:agent clear`, `:agent give`
     and `:agent forget all` do the same from the command line.
 15. **Instructions during a task.** A message sent while a task runs is added after the current
@@ -515,6 +533,11 @@ agent to a part of the profile, or publishes which steps always ask.
    for those two reasons; a privileged `about:` page for the window, because untrusted text in
    a page with chrome privileges is a larger risk than in Vimma's chrome boxes, which hold no
    markup from outside.
+   (Since changed: a subset of Markdown is drawn (Behaviour 13), without either risk: no image is
+   loaded and no link is followed, because the window draws both as text, and it builds the
+   reply from fixed elements and text nodes, never from markup. Rejected: an HTML sanitizer over
+   a Markdown library's output, because it would put the model's text through a markup parser in
+   chrome and make the window's safety depend on the sanitizer's allow list. Issue #1696.)
 10. **Budgets stop a task, the model cannot raise them** (B10, Behaviour 34-35), so that a loop
     that does not converge, a page that floods the agent with text, or a model that keeps
     calling tools costs at most what the user allowed. Steps count tool calls because they are

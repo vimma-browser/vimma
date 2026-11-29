@@ -246,6 +246,30 @@ describe("an agent CLI's own tools in the transcript", () => {
   });
 });
 
+// #1696: a run's tool list and an own tool's whole input wait behind Enter (Behaviour 14).
+describe("an entry's detail", () => {
+  test("a notice and an own-tool step keep their detail, plain, and the view carries it", () => {
+    const t = new Transcript();
+    t.notice("run started: claude-code · its own tools: 2", "its own tools: Bash, Read\u202e");
+    t.ownTool("t1", "claude-code ran its own tool: Bash", '{\n  "command": "ls\u0007"\n}');
+    t.notice("context cleared");
+    const [run, own, plain] = t.entries.map(entryView);
+    expect(run).toEqual({
+      label: null,
+      lines: ["run started: claude-code · its own tools: 2"],
+      indent: false,
+      tone: "dim",
+      detail: "its own tools: Bash, Read",
+    });
+    expect(own?.detail).toBe('{\n  "command": "ls"\n}');
+    expect(plain).not.toHaveProperty("detail");
+  });
+
+  test("Enter in normal mode shows or hides the selected entry's detail", () => {
+    expect(chatKey("", "enter")).toEqual({ kind: "do", what: "detail" });
+  });
+});
+
 // docs/specs/builtin-agent-cli.md C8: an agent CLI's steps in the browser are the gate's own
 // record, since the CLI's stream is only its account of them.
 describe("an agent CLI's steps from the gate", () => {
