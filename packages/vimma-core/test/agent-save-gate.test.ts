@@ -219,3 +219,13 @@ describe(":mcp request's view of the text", () => {
     expect(view?.body).toBe("safe ⟨U+202E⟩exe.txt⟨U+200B⟩ ⟨U+2066⟩x⟨U+2069⟩\n");
   });
 });
+
+test("blank fillers are spelt out in :mcp request's view too", () => {
+  const p = prepareSave("a.txt", "aㅤb⠀cﾠdᅟeᅠf", { maxChars: 500_000 });
+  const view = requestView({
+    tool: "vimma_save",
+    label: null,
+    what: saveWhat(p, { name: "a.txt", dir: "~/x" }),
+  });
+  expect(view?.body).toBe("a⟨U+3164⟩b⟨U+2800⟩c⟨U+FFA0⟩d⟨U+115F⟩e⟨U+1160⟩f");
+});

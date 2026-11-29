@@ -409,7 +409,8 @@ function saveParts(w) {
  */
 const shownWhole = (text) =>
   text.replace(
-    /[\p{Cf}\u2028\u2029]/gu,
+    // Letters that draw nothing (the Hangul fillers, the braille blank) too.
+    /[\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu,
     (c) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
   );
 

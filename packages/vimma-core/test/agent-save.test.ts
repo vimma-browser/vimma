@@ -361,3 +361,11 @@ describe("what the review found", () => {
     expect(xmlProblem('<?xml version="1.0"?><r/>')).toBeNull();
   });
 });
+
+describe("what the review's second look found", () => {
+  test("a table's size is not measured as json's indent: a table that fits is saved", () => {
+    const rows = Array.from({ length: 200 }, () => [null, null, null]);
+    expect(refusal("a.csv", rows, 1000)).toBeNull();
+    expect(refusal("a.tsv", rows, 1000)).toBeNull();
+  });
+});

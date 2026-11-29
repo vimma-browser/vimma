@@ -67,7 +67,7 @@ const TEXT_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
  * soft hyphen), line and paragraph separators, and any whitespace but the space, which could push
  * the extension out of view (the review of Delivery 2).
  */
-const NAME_HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u3164\uffa0]|[^\S ]/u;
+const NAME_HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u2800\u3164\uffa0]|[^\S ]/u;
 /** The longest name in UTF-8 bytes: 255 is a file system's limit, less room for ` (9999)`. */
 const MAX_SAVE_NAME_BYTES = 200;
 /** A surrogate without its other half: text that is not valid Unicode. */
@@ -292,9 +292,10 @@ const MAX_DEPTH = 64;
  * of the characters `JSON.stringify(value, null, 2)` writes (each string's own, and two spaces
  * of indent a level for each element), so that a value whose text would pass `maxChars` is
  * refused before it is built. A deep value grows that text with the square of its depth.
- * @param {unknown} value @param {number} maxChars
+ * A table's text has no indent, so for one only the strings count.
+ * @param {unknown} value @param {number} maxChars @param {{ indent: boolean }} how
  */
-function checkValue(value, maxChars) {
+function checkValue(value, maxChars, { indent }) {
   /** @type {[unknown, number][]} */
   const stack = [[value, 0]];
   let chars = 0;
@@ -307,7 +308,7 @@ function checkValue(value, maxChars) {
     const [v, depth] = /** @type {[unknown, number]} */ (stack.pop());
     if (depth > MAX_DEPTH)
       throw new SaveError(`content must not be nested deeper than ${MAX_DEPTH}`);
-    add(2 * depth);
+    if (indent) add(2 * depth);
     if (typeof v === "string") {
       checkString(v);
       add(v.length);
@@ -375,13 +376,13 @@ export function prepareSave(name, content, { maxChars }) {
     if (!Array.isArray(content)) {
       throw new SaveError(`content for .${ext} must be an array of rows ${KINDS}`);
     }
-    checkValue(content, maxChars);
+    checkValue(content, maxChars, { indent: false });
     text = ext === "csv" ? csvText(content) : tsvText(content);
     rows = content.length;
   } else if (ext === "json") {
     if (content === undefined)
       throw new SaveError(`content for .json must be a JSON value ${KINDS}`);
-    checkValue(content, maxChars);
+    checkValue(content, maxChars, { indent: true });
     text = `${JSON.stringify(content, null, 2)}\n`;
   } else {
     if (typeof content !== "string") {

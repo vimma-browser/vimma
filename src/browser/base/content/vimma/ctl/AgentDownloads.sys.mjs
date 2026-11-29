@@ -1126,6 +1126,9 @@ async function writeChecked(file, dir, ask) {
       } catch (e) {
         if (/** @type {{ name?: unknown } | null} */ (e)?.name === "NoModificationAllowedError")
           continue;
+        // Any other error came after the exclusive open made the file, so it is ours: a part
+        // written under the real name is not left behind.
+        await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
         throw e;
       }
       try {
