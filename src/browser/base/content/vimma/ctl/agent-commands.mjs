@@ -42,7 +42,9 @@ import {
   callWhat,
   findResult,
   findWhat,
+  requestText,
   serviceRow,
+  siteServices,
 } from "../core/api-agent.mjs";
 import {
   ApiProposeError,
@@ -66,6 +68,7 @@ import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
   AGENT_COMMANDS,
+  API_HINT_COMMANDS,
   MAX_LINE_LENGTH,
   MAX_READ_CHARS,
   parseAgentRequest,
@@ -203,6 +206,12 @@ const proposalCounts = new Map();
  * @type {Map<ConnId, Set<string>>}
  */
 const proposedHere = new Map();
+/**
+ * The services each connection's page tools have named (agent-apis behaviour 21): a page on a
+ * host a service's `sites` holds names it once per connection. Forgotten with the connection.
+ * @type {Map<ConnId, Set<string>>}
+ */
+const apiHinted = new Map();
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -468,9 +477,6 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
-/** The agent commands of the agent APIs, which exist only while their feature is on. */
-const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
-
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
@@ -594,6 +600,9 @@ const COMMANDS = {
         token: withToken,
         ...(service.proposed ? { proposed: service.base } : {}),
       });
+      // Delivery 8: `:mcp request` shows a waiting write's whole body, made from the same frozen
+      // request, since its question cuts each value at 40 columns (behaviour 17).
+      if (!request.read) what = { ...what, whole: requestText(request) };
     } catch (e) {
       // A write whose question could not show every field of its body (behaviour 17).
       if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
@@ -1982,6 +1991,7 @@ export function forgetAgentConnection(conn) {
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
+  apiHinted.delete(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -2096,8 +2106,7 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
-  if (!AGENT_COMMANDS.includes(command) || (API_COMMANDS.includes(command) && !ApiHost.enabled)) {
+  if (!AGENT_COMMANDS.includes(command)) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);
@@ -2109,8 +2118,29 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   const tab = "tab" in request.args ? request.args.tab : undefined;
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   try {
-    return await start(request, conn, state, rid);
+    return withApiHint(conn, request, await start(request, conn, state, rid));
   } finally {
     release?.();
   }
+}
+
+/**
+ * docs/specs/agent-apis.md behaviour 21, decision 23: a page tool's result for a page whose
+ * host a service's `sites` holds names that service, once per service and connection, so an
+ * agent working on a service's pages learns its API is set up. Only names from apis.toml go in.
+ * An open that waits for no page returns only its tab, so its own address stands for the page.
+ * @template T
+ * @param {ConnId} conn @param {{ command: string, args: object }} request @param {T} result
+ * @returns {T}
+ */
+function withApiHint(conn, request, result) {
+  if (!API_HINT_COMMANDS.includes(request.command)) return result;
+  const shown = /** @type {{ url?: unknown } | null} */ (result)?.url;
+  const opened = /** @type {{ url?: unknown }} */ (request.args).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  if (typeof url !== "string" || !ApiHost.services.length) return result;
+  let told = apiHinted.get(conn);
+  if (!told) apiHinted.set(conn, (told = new Set()));
+  const api = siteServices(ApiHost.services, url, told);
+  return api.length ? { ...result, api } : result;
 }

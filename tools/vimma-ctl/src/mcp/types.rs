@@ -112,7 +112,38 @@ pub enum ToolCall {
         tab: String,
         name: String,
     },
+    /// docs/specs/agent-apis.md behaviours 9 and 10: with no service, the services of
+    /// apis.toml; with one, its operations that match a query, or one operation's signature.
+    ApiFind {
+        service: Option<String>,
+        query: Option<String>,
+        operation: Option<String>,
+    },
+    /// agent-apis behaviour 11: one operation of a service, its path and query arguments by
+    /// name, its body, the fields to keep and a cap; never a method, an address or a header.
+    ApiCall {
+        service: String,
+        operation: String,
+        args: Option<JsonObject>,
+        body: Option<JsonObject>,
+        fields: Option<Vec<String>>,
+        max_chars: Option<u64>,
+    },
+    /// agent-apis behaviour 22: a service for apis.toml, as exactly a name, a spec and a base.
+    ApiPropose {
+        name: String,
+        spec: String,
+        base: String,
+    },
 }
+
+/// A JSON object an API call passes on as it came (its `args` and `body`), which the browser
+/// checks against the operation (vimma-core's api-request.mjs).
+#[derive(Debug, Clone, PartialEq)]
+pub struct JsonObject(pub BTreeMap<String, Value>);
+
+// Parsed JSON holds no NaN, so equality is total.
+impl Eq for JsonObject {}
 
 /// An element list's filters (builtin-agent B2, agent-speed Behaviour 4): words its lines must
 /// hold, and the kinds they must be; vimma-core's `checkListFilters`.

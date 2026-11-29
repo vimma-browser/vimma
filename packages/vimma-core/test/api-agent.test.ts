@@ -10,7 +10,9 @@ import {
   callWhat,
   findResult,
   findWhat,
+  requestText,
   serviceRow,
+  siteServices,
 } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
@@ -550,5 +552,85 @@ describe("a write (behaviours 17 and 19)", () => {
     });
     expect(() => callWhat(r)).toThrow(ApiAgentError);
     expect(() => callWhat(r)).toThrow(/33 top-level fields/);
+  });
+});
+
+// Delivery 8 (behaviour 17): the whole body a write sends, as `:mcp request` shows it. JSON is
+// indented and every character outside printable ASCII escaped, so nothing invisible or
+// look-alike hides in it; a form is one field a line.
+describe("a write's whole request (Delivery 8)", () => {
+  const writer = (contentType: string, body: string | null) =>
+    Object.freeze({
+      service: "pets",
+      operation: "addPet",
+      method: "POST",
+      url: "https://petstore3.swagger.io/api/v3/pet",
+      read: false,
+      contentType,
+      body,
+    });
+
+  test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
+    const body = JSON.stringify({
+      name: "Rex\u200b",
+      note: "x".repeat(300),
+      tags: [{ id: 1, name: "dog" }],
+    });
+    const text = requestText(writer("application/json", body));
+    expect(text).toBe(
+      [
+        "{",
+        '  "name": "Rex\\u200b",',
+        `  "note": "${"x".repeat(300)}",`,
+        '  "tags": [',
+        "    {",
+        '      "id": 1,',
+        '      "name": "dog"',
+        "    }",
+        "  ]",
+        "}",
+      ].join("\n"),
+    );
+    expect(text).not.toMatch(/[^\x20-\x7e\n]/);
+  });
+
+  test("a form is one field a line, a missing body says so", () => {
+    const form = requestText(
+      writer("application/x-www-form-urlencoded", "name=Rex+the+dog&status=sold%0Aout"),
+    );
+    expect(form).toBe('"name" = "Rex the dog"\n"status" = "sold\\nout"');
+    expect(requestText(writer("application/json", null))).toBe("no body");
+  });
+});
+
+// Behaviour 21, decision 23: a page tool's result on a host that a service's `sites` names gets
+// that service's name, once per service and connection.
+describe("the sites hint (behaviour 21)", () => {
+  const withSites = (name: string, sites: string[]) => ({ name, sites });
+  const services = [
+    withSites("github", ["github.com", "gist.github.com"]),
+    withSites("gh-api", ["github.com"]),
+    withSites("pets", []),
+  ];
+
+  test("names each service whose sites hold the page's host, once per connection", () => {
+    const told = new Set<string>();
+    expect(siteServices(services, "https://github.com/o/r/issues", told)).toEqual([
+      "github",
+      "gh-api",
+    ]);
+    expect(siteServices(services, "https://github.com/o/r/pulls", told)).toEqual([]);
+    expect(siteServices(services, "https://gist.github.com/x", new Set())).toEqual(["github"]);
+  });
+
+  test("only the exact host, in any case, never a subdomain or another scheme's look-alike", () => {
+    expect(siteServices(services, "https://GitHub.com./o", new Set())).toEqual([
+      "github",
+      "gh-api",
+    ]);
+    expect(siteServices(services, "https://evil.github.com/", new Set())).toEqual([]);
+    expect(siteServices(services, "https://github.com.evil.example/", new Set())).toEqual([]);
+    expect(siteServices(services, "about:blank", new Set())).toEqual([]);
+    expect(siteServices(services, "not a url", new Set())).toEqual([]);
   });
 });

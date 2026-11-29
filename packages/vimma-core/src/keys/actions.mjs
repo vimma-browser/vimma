@@ -449,7 +449,7 @@ group("Agents", [
   ["mcp_command", "mcp.command", "Agents (MCP): :mcp on, off or forget"],
   ["agent_prompt", "mcp.answer", "Answer the waiting agent request (none: revoke grants)"],
   ["control_command", "control.command", "Full control for a while: :control on <minutes>, off"],
-  // docs/specs/agent-apis.md behaviour 26: no default key; `:api`, behind its feature pref.
+  // docs/specs/agent-apis.md behaviour 26: no default key; `:api`.
   ["api_command", "api.command", "APIs for agents: list the services (:api), :api refresh <name>"],
 ]);
 

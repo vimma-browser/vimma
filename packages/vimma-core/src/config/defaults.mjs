@@ -15,7 +15,7 @@ import { DEFAULT_THEME_NAME } from "./theme.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
-import { LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
+import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
 
 /** @typedef {"off" | "always" | "auto"} TabLineSetting */
 
@@ -609,6 +609,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.
     open_per_minute: OPEN_RATE.max,
     load_per_minute: LOAD_RATE.max,
+    // docs/specs/agent-apis.md decision 17 and behaviour 22.
+    api_per_minute: API_RATE.max,
+    api_propose: /** @type {const} */ ("ask"),
   },
 });
 
@@ -1142,6 +1145,16 @@ export function configTables({ brief = false } = {}) {
             "load_per_minute",
             m.load_per_minute,
             "pages an agent may load into its open tabs a minute (1–600)",
+          ),
+          set(
+            "api_per_minute",
+            m.api_per_minute,
+            "API calls (apis.toml) an agent may make a minute (1–600)",
+          ),
+          set(
+            "api_propose",
+            m.api_propose,
+            '"off" refuses an agent\'s proposal of an API for apis.toml',
           ),
         ]),
       ],

@@ -5,8 +5,7 @@
 // `:api` (docs/specs/agent-apis.md behaviours 5 and 26): without a word, the services of
 // apis.toml in about:vimma; `:api refresh <name>` downloads a service's description again;
 // `:api token <name>` opens the masked field that takes the service's token, and `--forget`
-// removes it. Hidden while vimma.feature.agent_apis is off (window-state.mjs). The services and
-// their tokens belong to the agent workspace, which a private window does not have (decision
+// removes it. The services and their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
 import { parseApiCommand } from "../core/api-services.mjs";
@@ -26,11 +25,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
  */
 const OUTCOME_MS = 5000;
 
-/** Whether `:api` exists now: the feature's pref. */
-export function apiCommandOn() {
-  return ApiHost.enabled;
-}
-
 /**
  * `:api [refresh <name> | token <name> [--forget]]`.
  * @param {BrowserWindow} win
@@ -41,8 +35,6 @@ export function apiCommandOn() {
  * @returns {{ text: string, error: boolean } | null} the notice to show now, or null
  */
 export function runApi(win, text, say, field) {
-  // A key bound to api_command in config.toml reaches here while the command is hidden.
-  if (!ApiHost.enabled) return { text: 'not a command: "api"', error: true };
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return { text: "no APIs for agents in a private window", error: true };
   }

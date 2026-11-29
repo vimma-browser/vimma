@@ -1,12 +1,6 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 to 6 built: the converter, `apis.toml`'s parser, the request
-builder, the host that reads `apis.toml`, lists it with `:api` and caches each description's
-index, the agent commands `agent-api-find` and `agent-api-call` for reads, with the
-local-address check at connect time, tokens: `:api token`'s masked field, `ApiKeys`, the
-service grant and the reply scrub, writes, each asked every time, and proposals:
-`agent-api-propose`, the append to `apis.toml` and the proposed marker's question, behind
-`vimma.feature.agent_apis`; no MCP tool yet) · Area:
+Status: implemented · Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -79,8 +73,9 @@ takes at least 294,996 characters, sent with every request to the model (Researc
 
 Terms: a **service** is one `[api.<name>]` table. An **operation** is one method on one path of
 the service's description. A **read** is an operation whose method is `GET` or `HEAD`, or that
-`read_ops` names; every other operation is a **write**. The whole feature is behind `vimma.feature.agent_apis` (default `false`) until its
-last pull request (Delivery).
+`read_ops` names; every other operation is a **write**. The whole feature was behind
+`vimma.feature.agent_apis` (default `false`) until its last pull request (Delivery 8), which
+removed the pref.
 
 ### The file
 
@@ -882,7 +877,12 @@ Written first and seen to fail. Names are the acceptance criteria.
 ### End to end
 
 - One scenario with a `fixture:` description and server: the built-in agent's scripted
-  provider finds an operation, reads with `fields`, and a write stops at its question.
+  provider finds an operation, reads with `fields`, and a write stops at its question. (Since
+  changed: not built. The e2e page server is plain `http` on a local address, which `base` may
+  never be (behaviour 4), and the e2e harness has no scripted model provider. The mochitests
+  cover the same steps against the test harness's `https://example.com`, `browser_vimma_mcp_*`
+  and `m0-mcp-stdio.json` cover the MCP path, and Delivery 8 was checked by hand end to end
+  through `vimma-ctl mcp` against public services.)
 
 ## Docs and changelog
 
@@ -971,7 +971,24 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 8. **Tools and docs.** The MCP tools and instructions in `vimma-ctl`, the regenerated built-in
    tool list, the `sites` hint, the guide, a view of a waiting write's whole request in `:mcp`
    (behaviour 17), removal of the feature pref. This one stops at
-   ready, because it turns on a new capability.
+   ready, because it turns on a new capability. Built with these choices, each within
+   behaviours 9 to 21 and decisions 11 and 23: the view is `:mcp request`, a panel at the
+   window's foot that shows the oldest waiting write's question words up to the address, then
+   its body made from the frozen request, JSON indented with every character outside printable
+   ASCII escaped and a form one escaped field a line, because a reader must see every value
+   whole and nothing invisible in it, and the question line cuts each at 40 columns; it takes
+   only keys that scroll and close it, so no key typed there answers the question; on a write's
+   question `:` opens the command line instead of being ignored, because the line otherwise
+   takes every key and `:mcp request` could not be typed while the question is shown, and `:`
+   answers no question; the write's hint names `:mcp request`. The `sites` hint is a list of
+   service names in a page tool's result (`api`), which the validator and both renderers accept
+   only as names of `apis.toml`, so no page text can reach the line; the host must equal a
+   `sites` entry, because a subdomain is another site; an open that waits for no page returns
+   only its tab, so its own address stands for the page. The built-in agent lists the three
+   tools only while a service is in force (decision 11); the agent bench keeps the page tools
+   only, so its measurements do not change. The three definitions together are 2,775
+   characters of JSON. A call denied as `changed` says that `apis.toml` or the token changed,
+   not a tab. Without the pref, `apis.toml` is read whenever it exists.
 
 ## Open questions
 

@@ -1793,7 +1793,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
   `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
   imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
-  `apis.toml` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
+  `apis.toml`: to the address `buildRequest` built from
   the service's index and confined to `base` (origin and path, each path argument one encoded
   segment; M8's re-check: the entry must still be the one the request was built from after
   the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
@@ -1856,7 +1856,6 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -1885,8 +1884,23 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   numbers, with only short printable keys of a JSON reply and a media type shown in full only
   when it is one of a fixed list (else as `application/*+json` and the like). A reply is cut at the service's or
   the agent's cap (20,000 characters by default), and one that is not JSON or text is refused
-  with its type and length.
+  with its type and length. The MCP tools `vimma_api_find`, `vimma_api_call` and
+  `vimma_api_propose` of `vimma-ctl mcp` and the built-in agent check their arguments as the
+  socket's validator does and pass on nothing else: no tool takes an address to call, a method,
+  a header or a token. The built-in agent offers the three only while `apis.toml` holds a
+  service; `vimma-ctl mcp` lists them always, since it answers `tools/list` without a running
+  Vimma. A page tool's result for a page whose host a service's `sites` holds gains one line
+  naming that service, once per service and connection (behaviour 21); the line holds only a
+  service name of `apis.toml`, never the page's text, and the validator and both renderers
+  refuse any other value, so a page cannot write it.
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_page_tool_names_the_api_of_its_site_once`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`names each service whose sites hold the page's host, once per connection`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a page result names the API set up for its site, under its header`](../../packages/vimma-core/test/agent-results.test.ts),
+  [`the API tools are listed only while a service is in force`](../../packages/vimma-core/test/agent-tools.test.ts),
+  [`bad_api_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`bad_api_call_and_proposal_arguments_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_page_result_names_the_api_set_up_for_its_site`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_read_returns_the_reply_marked_untrusted_and_capped`](../../tests/browser/browser_vimma_agent_apis.js),
   [`fields_cut_the_reply`](../../tests/browser/browser_vimma_agent_apis.js),
   [`bad_arguments_and_token_services_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -2001,10 +2015,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   checked again after the token is read and after the name is looked up (M69), and with the
   token bound to the origin of that entry's `base`: an entry changed, a token removed or bound
   elsewhere meanwhile sends nothing (M8). The `:mcp log` row has the method, the whole address
-  and the body's fields as the question showed them. Not covered: the question shows a body's
-  top-level fields with their values cut, so a long value, or a nested object past its first
-  40 columns, is sent as the user did not see it whole, and no view shows a waiting write's
-  whole body yet (agent-apis Delivery 8 adds one to `:mcp`); the agent chose those values, as it
+  and the body's fields as the question showed them. The question cuts each value at 40
+  columns, so `:mcp request` shows the oldest waiting write whole: the question's words up to
+  the address, then the body made from the same frozen request (`requestText`), JSON indented
+  with every character outside printable ASCII escaped, a form one escaped field a line. It
+  reads the gate's frozen copy of the question (M62), puts its text in as text, takes only keys
+  that scroll and close it, and never answers the question. On a write's question `:` opens the
+  command line for it and sends the question back to waiting, as any surface opened over the
+  line does; `:` answers no question. Not covered: a user who answers from the line without
+  opening the view answers for values cut at 40 columns; the agent chose those values, as it
   chooses a form's, and the guide advises a token that can make only the changes the task needs.
   A token removed and entered again for the same origin while the question waits is the one
   sent, since the question says only that the user's token goes.
@@ -2021,6 +2040,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a body with more top-level fields than the question can show is refused`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a_body_with_more_fields_than_the_question_shows_is_refused`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`x_and_a_on_a_write_change_no_grant_or_mute`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`mcp_request_shows_the_waiting_write_whole`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`a JSON body is indented, nested values whole, invisible characters escaped`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`its hint names :mcp request, which shows the whole body`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M73. A proposal of a service (`agent-api-propose`, [agent-apis](../specs/agent-apis.md)
   behaviours 22 to 25, decision 21) **must** take exactly a name, a `spec` and a `base`, and
@@ -2076,7 +2098,6 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_feature_off_has_no_propose_command`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),

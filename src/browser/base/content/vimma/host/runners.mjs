@@ -738,7 +738,8 @@ export function hostRunners(host, page) {
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget]` (docs/specs/vimma-mcp.md): agents and the agent workspace.
+    // `:mcp [on|off|forget|log|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // workspace; `request` shows the waiting write through an API whole (agent-apis Delivery 8).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
       const said = McpHost.run(
@@ -746,11 +747,12 @@ export function hostRunners(host, page) {
         (question, yes) => s.rename.ask(question, yes),
         (t) => s.notice.show(t),
         () => s.mcpLog.open(),
+        (view) => s.apiRequest.open(view),
       );
       if (said) s.notice.show(said);
     },
     // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
-    // and 26), behind its feature pref.
+    // and 26).
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
       const said = runApi(

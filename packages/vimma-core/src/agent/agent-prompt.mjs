@@ -53,7 +53,7 @@ const MAX_COUNT_DIGITS = 4;
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
- *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown }} What
+ *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, whole?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -379,6 +379,27 @@ function sentParts(sent, lead) {
   return parts;
 }
 
+/**
+ * The waiting write through an API as `:mcp request` shows it (docs/specs/agent-apis.md
+ * behaviour 17, Delivery 8): the question's words up to the address, then the whole body that
+ * api-agent.mjs's requestText made from the frozen request, every value uncut. Null for any
+ * other question, which has no request to show.
+ * @param {Asked} q
+ * @returns {{ title: string, body: string } | null}
+ */
+export function requestView(q) {
+  const w = q.what ?? {};
+  if (q.tool !== API_CALL || !w.write) return null;
+  const verb =
+    w.token === true ? "wants to send a request with your token" : "wants to send a request";
+  return {
+    title:
+      `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${verb}: ${clean(w.service)} → ` +
+      `${clean(w.method)} ${clean(w.url)}`,
+    body: typeof w.whole === "string" ? w.whole : "no body",
+  };
+}
+
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;
 
@@ -419,7 +440,8 @@ function checkpointLine(q, who) {
         { text: ": " },
         ...writeParts(w),
       ],
-      hint: "y send it · n stop",
+      // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
+      hint: "y send it · n stop · :mcp request shows it whole",
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;

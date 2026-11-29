@@ -11,12 +11,13 @@
 
 "use strict";
 
+/* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -37,6 +38,7 @@ const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
 const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
+const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -61,7 +63,7 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
- * A throwaway config folder with apis.toml `apis`, in force for `task` with the feature on.
+ * A throwaway config folder with apis.toml `apis`, in force for `task`.
  * @param {string} apis
  * @param {(paths: { apis: string }) => Promise<void>} task
  */
@@ -71,10 +73,7 @@ async function withApis(apis, task) {
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, true],
-    ],
+    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });
@@ -152,7 +151,7 @@ add_task(async function a_write_asks_under_a_grant_with_method_address_and_body(
         '  name "Rex", note "a good dog"',
       "the question shows the method, the whole address and each field",
     );
-    Assert.equal(line.hint, "y send it · n stop", "y and n only");
+    Assert.equal(line.hint, "y send it · n stop · :mcp request shows it whole", "y and n only");
     Assert.equal(await calls(), 0, "nothing is sent before the yes");
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);
@@ -323,4 +322,81 @@ add_task(async function a_body_with_more_fields_than_the_question_shows_is_refus
     Assert.equal(await calls(), 0, "nothing was sent");
     c.close();
   });
+});
+
+// Delivery 8 (behaviour 17): the question cuts each body value at 40 columns, so `:mcp request`
+// shows the waiting write whole, as the frozen request a yes sends; `:` on the write's question
+// opens the command line for it. Neither answers the question, and keys in the view are its own.
+add_task(async function mcp_request_shows_the_waiting_write_whole() {
+  await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
+  const line = () =>
+    /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
+  const view = () =>
+    /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-request"));
+  const viewOpen = () => view()?.hidden === false;
+  await withApis(SERVICE_ENTRY, async () => {
+    await focusContent(gBrowser.selectedBrowser);
+    EventUtils.synthesizeKey(":", { shiftKey: true });
+    EventUtils.sendString("mcp request");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => noticeText() === "mcp: no request to a service's API is waiting",
+      "nothing waits yet",
+    );
+    const c = await agentClient();
+    const note = "n".repeat(120);
+    const body = { name: "Rex\u200b", note, tags: [{ id: 1, name: "dog" }] };
+    const id = c.request("agent-api-call", { service: "fixture", operation: "addPet", body });
+    const q = await question();
+    Assert.stringContains(
+      lineOf(q)
+        .parts.map((p) => p.text)
+        .join(""),
+      "(120 characters)",
+      "the question cuts the long value",
+    );
+    AgentUi.answer(window);
+    await until(() => line()?.hidden === false, "the question line opens");
+    EventUtils.synthesizeKey(":", { shiftKey: true });
+    await until(() => line()?.hidden !== false, "':' sends the line back to waiting");
+    EventUtils.sendString("mcp request");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(viewOpen, "the request opens");
+    const shown = /** @type {HTMLElement} */ (view());
+    Assert.equal(
+      shown.querySelector(".vimma-api-request-title")?.textContent,
+      `▲ api-agent wants to send a request: fixture → POST ${SERVICE_URL}`,
+    );
+    Assert.equal(
+      shown.querySelector(".vimma-api-request-body")?.textContent,
+      [
+        "{",
+        '  "name": "Rex\\u200b",',
+        `  "note": "${note}",`,
+        '  "tags": [',
+        "    {",
+        '      "id": 1,',
+        '      "name": "dog"',
+        "    }",
+        "  ]",
+        "}",
+      ].join("\n"),
+      "every value whole, the invisible character escaped",
+    );
+    // The view's keys are its own: y does not answer, j scrolls, q closes.
+    for (const key of ["y", "a", "j"]) EventUtils.synthesizeKey(key);
+    Assert.deepEqual(
+      AgentGate.waiting.map((/** @type {AskedQuestion} */ w) => w.id),
+      [q.id],
+      "the question still waits, unanswered",
+    );
+    EventUtils.synthesizeKey("q");
+    await until(() => !viewOpen(), "q closes the view");
+    Assert.equal(AgentGate.waiting.length, 1, "the question still waits");
+    AgentGate.answer(q.id, { kind: "deny" });
+    Assert.equal((await c.response(id)).error?.reason, "user");
+    Assert.equal(await calls(), 0, "nothing was sent");
+    c.close();
+  });
+  await SpecialPowers.popPrefEnv();
 });

@@ -49,8 +49,7 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
  * services of `apis.toml`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
- * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22); the
- * browser runs the three only while `vimma.feature.agent_apis` is on.
+ * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22).
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",
@@ -1406,8 +1405,49 @@ function checkApiProposeResult(result, errors) {
   if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
 }
 
+/**
+ * The agent commands whose result shows a page, which may name the services whose `sites` hold
+ * the page's host (docs/specs/agent-apis.md behaviour 21).
+ */
+export const API_HINT_COMMANDS = Object.freeze([
+  "agent-read",
+  "agent-open",
+  "agent-keys",
+  "agent-elements",
+  "agent-activate",
+  "agent-fill",
+  "agent-hover",
+  "agent-screenshot",
+  "agent-console",
+]);
+/** The most services one hint names: apis.toml's limit (apis-file.mjs, MAX_SERVICES). */
+const MAX_API_HINT = 32;
+
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
+  if ("api" in result) {
+    // Only service names of apis.toml, Vimma's own words: never a page's text.
+    const api = result.api;
+    if (!API_HINT_COMMANDS.includes(command ?? "")) {
+      errors.push("result.api is only for a result that shows a page");
+    } else if (
+      !Array.isArray(api) ||
+      api.length < 1 ||
+      api.length > MAX_API_HINT ||
+      !api.every(isApiService)
+    ) {
+      errors.push(`result.api must be a list of 1 to ${MAX_API_HINT} service names of apis.toml`);
+    }
+    const rest = { ...result };
+    delete rest.api;
+    checkPageResult(rest, command, errors);
+    return;
+  }
+  checkPageResult(result, command, errors);
+}
+
+/** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
+function checkPageResult(result, command, errors) {
   if (command === "agent-hello") {
     checkFields(result, "result", { strings: ["workspace"], flags: ["exists"] }, errors);
   } else if (command === "agent-tabs") {

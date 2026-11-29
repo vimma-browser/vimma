@@ -737,24 +737,15 @@ function poll(force = false) {
   return running;
 }
 
-/** apis.toml's signature at the last read; "" while the feature is off or before a read. */
+/** apis.toml's signature at the last read; "" before a read. */
 let apisSignature = "";
 
 /**
  * apis.toml beside config.toml (docs/specs/agent-apis.md behaviour 1), read as routes.toml is
- * and handed to ApiHost, only while vimma.feature.agent_apis is on (decision 18). Its errors
- * join the status bar's.
+ * and handed to ApiHost. Its errors join the status bar's.
  * @param {boolean} force  read even when unchanged (`:source`)
  */
 async function checkApis(force) {
-  if (!ApiHost.enabled) {
-    if (apisSignature === "") return;
-    apisSignature = "";
-    const had = ApiHost.errors.length > 0;
-    ApiHost.fileRead(null);
-    if (had) showErrors();
-    return;
-  }
   const path = PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE);
   const got = await readConfig(path, MAX_APIS_FILE_BYTES);
   if (!force && got.signature === apisSignature) return;

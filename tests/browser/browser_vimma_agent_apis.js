@@ -2,14 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-apis.md, Delivery 3 (the host). With vimma.feature.agent_apis on,
-// apis.toml beside config.toml is read and polled, a file with an error keeps the last good
+// Spec: docs/specs/agent-apis.md, Delivery 3 (the host). apis.toml beside config.toml is read
+// and polled, a file with an error keeps the last good
 // services and shows the error with its line, `:api` lists the services in about:vimma, and
 // `:api refresh <name>` downloads the description in a worker, converts it and caches the
 // compiled index in the profile, keyed by the spec address and the converter's version. The
 // download is https only, follows no redirect, stops at a byte limit and a time limit, and
-// refuses a local address before any request. With the feature off nothing is read or
-// downloaded and `:api` does not exist.
+// refuses a local address before any request. Without apis.toml nothing is downloaded.
+//
+// Delivery 8: a page tool on a service's site names its API (behaviour 21).
 //
 // Delivery 4 (reads without a token): the agent commands `agent-api-find` and `agent-api-call`
 // over the control socket's agent role, asked through the gate and run under a grant, rated,
@@ -26,10 +27,9 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
-const { runApi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/api-ops.mjs");
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -110,22 +110,18 @@ async function runCommand(line, win = window) {
 }
 
 /**
- * A throwaway config folder with config.toml and, when given, apis.toml, in force for `task`
- * with the feature `on` or off; the cache and the memory are emptied before and after.
- * @param {{ apis?: string | null, on?: boolean, config?: string }} files  `config`: more of
- *   config.toml
+ * A throwaway config folder with config.toml and, when given, apis.toml, in force for `task`;
+ * the cache and the memory are emptied before and after.
+ * @param {{ apis?: string | null, config?: string }} files  `config`: more of config.toml
  * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
-async function withApis({ apis = null, on = true, config = "" }, task) {
+async function withApis({ apis = null, config = "" }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis");
   const paths = { dir, apis: PathUtils.join(dir, "apis.toml") };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
   if (apis !== null) await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, on],
-    ],
+    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SJS}?reset`, { cache: "no-store" });
@@ -144,21 +140,21 @@ async function withApis({ apis = null, on = true, config = "" }, task) {
   }
 }
 
-add_task(async function the_feature_off_has_no_command_and_makes_no_request() {
-  await withApis({ apis: entry("pets", `${SJS}?ok`), on: false }, async () => {
-    Assert.deepEqual(ApiHost.services, [], "apis.toml is not read while the feature is off");
+// Behaviour 1, decision 9: without apis.toml no service is in force and nothing is downloaded;
+// `:api` lists nothing.
+add_task(async function without_apis_toml_nothing_is_in_force_or_downloaded() {
+  await withApis({}, async () => {
+    Assert.deepEqual(ApiHost.services, [], "no service without apis.toml");
+    Assert.deepEqual(ApiHost.errors, [], "and no error: the file is optional");
     Assert.equal((await ApiHost.refresh("pets")).text, "no service pets in apis.toml");
+    const tabs = gBrowser.tabs.length;
     await runCommand("api");
-    const error = () =>
-      document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
-    await until(() => error().startsWith('not a command: "api"'), "the command line says so");
-    EventUtils.synthesizeKey("KEY_Escape");
-    Assert.deepEqual(
-      runApi(window, "", () => {}),
-      { text: 'not a command: "api"', error: true },
-      "the action refuses too, bound to a key",
+    await until(() => gBrowser.tabs.length === tabs + 1, ":api opens about:vimma");
+    const tab = gBrowser.selectedTab;
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:vimma#apis").catch(
+      () => {},
     );
-    Assert.equal(gBrowser.tabs.length, 1, "no about:vimma tab opened");
+    BrowserTestUtils.removeTab(tab);
     Assert.equal((await served()).count, 0, "no description was downloaded");
   });
 });
@@ -450,30 +446,6 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
     );
     const [kept] = await IOUtils.getChildren(ApiHost.cacheDir);
     Assert.ok((await IOUtils.readJSON(kept)).key.endsWith(`${SJS}?ok`), "the other one stays");
-
-    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
-    await ConfigHost.reload();
-    Assert.deepEqual(
-      await ApiHost.index("pets"),
-      { error: "agent APIs are off (vimma.feature.agent_apis)" },
-      "nothing is fetched with the feature off",
-    );
-    await until(
-      async () => !(await IOUtils.exists(ApiHost.cacheDir)),
-      "turning the feature off empties the cache",
-    );
-    await SpecialPowers.popPrefEnv();
-  });
-});
-
-add_task(async function index_refuses_while_the_feature_is_off_before_the_next_read() {
-  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async () => {
-    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
-    // No poll yet: the services read with the feature on are still held.
-    const got = await ApiHost.index("pets");
-    Assert.ok("error" in got && got.error.includes("off"), "refused at once");
-    Assert.equal((await served()).count, 0, "no request");
-    await SpecialPowers.popPrefEnv();
   });
 });
 
@@ -570,20 +542,50 @@ async function resetService() {
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });
 }
 
-add_task(async function the_feature_off_has_no_agent_command() {
-  await withApis({ apis: SERVICE_ENTRY, on: false }, async () => {
-    await resetService();
-    const c = await agentClient();
-    for (const [command, args] of /** @type {[string, Record<string, unknown>][]} */ ([
-      ["agent-api-find", {}],
-      ["agent-api-call", { service: "fixture", operation: "listPets" }],
-    ])) {
-      const r = await c.call(command, args);
-      Assert.equal(r.error?.code, "unknown-command", `${command} does not exist`);
+/** The services a page tool's result names (behaviour 21). @param {unknown} result */
+const apiOf = (result) => /** @type {{ api?: string[] }} */ (result ?? {}).api;
+
+// Behaviour 21, decision 23: a page tool's result for a page whose host a service's `sites`
+// holds names that service, once per service and connection; another host names none.
+add_task(async function a_page_tool_names_the_api_of_its_site_once() {
+  await withApis({ apis: `${SERVICE_ENTRY}sites = ["example.com"]\n` }, async () => {
+    const page = `${DIR}file_vimma_agent_page.html`;
+    const other = page.replace("https://example.com", "http://mochi.test:8888");
+    try {
+      const c = await agentClient();
+      // With elements, the open waits for the page and its result names the page's address.
+      const id = c.request("agent-open", { url: page, elements: true });
+      AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+      const opened = await c.response(id);
+      Assert.deepEqual(apiOf(opened.result), ["fixture"], "the open names the site's API");
+      Assert.deepEqual(validResult({ r: opened }, "agent-open"), []);
+      const tab = String(opened.result?.tab);
+      const read = await c.call("agent-read", { tab });
+      Assert.equal(read.result?.url, page);
+      Assert.equal(apiOf(read.result), undefined, "named once a connection");
+      const elsewhere = await c.call("agent-open", { url: other });
+      Assert.equal(apiOf(elsewhere.result), undefined, "another host names no API");
+      c.close();
+      AgentGate.revoke();
+      // A new connection is told again, also by an open that waits for no page.
+      const d = await agentClient();
+      const again = d.request("agent-open", { url: page });
+      AgentGate.answer((await question()).id, { kind: "once" });
+      Assert.deepEqual(
+        apiOf((await d.response(again)).result),
+        ["fixture"],
+        "a new connection is told again",
+      );
+      d.close();
+      Assert.equal(await calls(), 0, "the hint makes no request");
+    } finally {
+      for (const t of [...gBrowser.tabs]) {
+        const url = t.linkedBrowser.currentURI.spec;
+        if (url === page || url === other || url === "about:blank") {
+          if (gBrowser.tabs.length > 1 && t !== gBrowser.tabs[0]) BrowserTestUtils.removeTab(t);
+        }
+      }
     }
-    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
-    Assert.equal(await calls(), 0, "no request");
-    c.close();
   });
 });
 

@@ -10,7 +10,7 @@ on page load from `[passwords]`: `ConfigHost` calls it after each read of `confi
 sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services of
 `apis.toml` that agents may call, which `config/ConfigHost.sys.mjs` reads and hands it, and
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
-into an operation index it caches in the profile; all of it behind `vimma.feature.agent_apis`.
+into an operation index it caches in the profile.
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,
 before anything starts Firefox's shell service. `Passwords.configure()`, called by

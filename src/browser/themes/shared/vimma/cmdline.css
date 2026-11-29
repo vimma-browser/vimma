@@ -13,6 +13,7 @@
 #vimma-cmdline,
 #vimma-rename,
 #vimma-api-token,
+#vimma-api-request,
 #vimma-agent-prompt,
 #vimma-update-prompt {
   position: relative;
@@ -30,6 +31,7 @@
 :root[inDOMFullscreen] #vimma-cmdline,
 :root[inDOMFullscreen] #vimma-rename,
 :root[inDOMFullscreen] #vimma-api-token,
+:root[inDOMFullscreen] #vimma-api-request,
 :root[inDOMFullscreen] #vimma-agent-prompt,
 :root[inDOMFullscreen] #vimma-update-prompt {
   display: none !important;
@@ -113,6 +115,28 @@
 .vimma-api-token-warn {
   color: var(--vimma-text-warning, CanvasText);
   overflow-wrap: anywhere;
+}
+
+/* `:mcp request` (ui/api-request-view.mjs, docs/specs/agent-apis.md behaviour 17): the waiting
+   write's title, then its whole body, which scrolls within half the window; long lines wrap
+   rather than hide a value off to the side. */
+.vimma-api-request-title {
+  overflow-wrap: anywhere;
+}
+
+.vimma-api-request-body {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-block: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 15%, transparent));
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vimma-api-request-keys {
+  color: var(--vimma-fg-dim, GrayText);
 }
 
 /* No focus ring on the line's input (docs/specs/m7-a11y.md, "Focus rings in Vimma's UI"): the line

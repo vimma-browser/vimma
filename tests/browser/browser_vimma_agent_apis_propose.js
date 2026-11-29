@@ -17,7 +17,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -63,8 +63,7 @@ registerCleanupFunction(async () => {
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
- * A throwaway config folder, with apis.toml `apis` when it is not null, in force for `task` with
- * the feature on.
+ * A throwaway config folder, with apis.toml `apis` when it is not null, in force for `task`.
  * @param {{ apis: string | null, config?: string, mode?: number }} files
  * @param {(paths: { apis: string }) => Promise<void>} task
  */
@@ -77,10 +76,7 @@ async function withApis({ apis, config = "", mode }, task) {
     if (mode !== undefined) await IOUtils.setPermissions(paths.apis, mode);
   }
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, true],
-    ],
+    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SPEC}?reset`, { cache: "no-store" });
@@ -396,12 +392,4 @@ add_task(async function api_propose_off_refuses_before_asking() {
     Assert.equal(await fileText(paths.apis), null);
     c.close();
   });
-});
-
-add_task(async function the_feature_off_has_no_propose_command() {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  const c = await agentClient();
-  const r = await c.call("agent-api-propose", PROPOSAL);
-  Assert.equal(r.error?.code, "unknown-command");
-  c.close();
 });

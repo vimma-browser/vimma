@@ -92,6 +92,7 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
+/** @import { ApiRequestView } from "../ui/api-request-view.mjs" */
 /** @import { SidePanel } from "../ui/side-panel.mjs" */
 /** @import { BookmarksPanel } from "../ui/bookmarks-panel.mjs" */
 /** @import { OutlinePanel } from "../ui/pdf-outline.mjs" */
@@ -238,6 +239,8 @@ const isRemoteBrowserTarget = (target) =>
  * @property {GrepSession} grep  prefix+f g, `:grep`, `]q`/`[q` (docs/specs/live-grep.md)
  * @property {RenamePrompt} rename  the prefix+shift+t prompt (m2-picker-rename)
  * @property {ApiTokenField} apiToken  `:api token`'s masked field (docs/specs/agent-apis.md)
+ * @property {ApiRequestView} apiRequest  `:mcp request`, the waiting write through an API whole
+ *   (docs/specs/agent-apis.md behaviour 17)
  * @property {AgentPrompt} agentPrompt  the agent question line (docs/specs/vimma-mcp.md)
  * @property {AgentPrompt} updatePrompt  the security update question
  *   (docs/specs/update-notices.md)
@@ -285,6 +288,7 @@ function vimmaSurfaceOpen(s) {
     s.cmdline.focused ||
     s.rename.isOpen ||
     s.apiToken.isOpen ||
+    s.apiRequest.isOpen ||
     s.panel.isOpen ||
     s.bookmarks.isOpen ||
     s.outline.isActive ||
@@ -964,6 +968,7 @@ export const VimmaHost = {
     state.grep.destroy();
     state.rename.destroy();
     state.apiToken.destroy();
+    state.apiRequest.destroy();
     state.panel.destroy();
     state.bookmarks.destroy();
     state.outline.destroy();
@@ -1491,6 +1496,7 @@ export const VimmaHost = {
   _mode(state) {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
+    if (state.apiRequest.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
     if (state.splitPicker.isOpen || state.bookmarkPicker.isOpen) return "help";
@@ -1650,6 +1656,8 @@ export const VimmaHost = {
       state.downloadPicker,
       state.mcpLog,
       state.grep,
+      // `:mcp request` reads only: its keys scroll and close it, and never reach the question.
+      state.apiRequest,
     ].find((p) => p.isOpen);
     if (picker) {
       consume(e);

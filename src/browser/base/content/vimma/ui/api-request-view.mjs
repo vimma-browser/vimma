@@ -1,0 +1,146 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// `:mcp request` (docs/specs/agent-apis.md behaviour 17, Delivery 8): the waiting write through
+// a service's API, whole. Its question cuts each body value at 40 columns, because the question is
+// one line; this view shows the method, the whole address and every value uncut, as the frozen
+// request that a yes sends (core requestView and api-agent.mjs's requestText). A panel at the
+// window's foot, styled as the `:` command line (cmdline.css), read-only: it takes keys only to
+// scroll and close (VimmaHost hands them here as to a picker), and never answers the question,
+// which comes back once the view closes.
+
+import { loadCmdlineSheet } from "./cmdline.mjs";
+
+export const API_REQUEST_ID = "vimma-api-request";
+const STATUSBAR_ID = "vimma-statusbar";
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+/** One line's scroll, in CSS pixels: about a line of the panel's 13px monospace text. */
+const LINE_PX = 20;
+
+export class ApiRequestView {
+  /**
+   * @param {BrowserWindow} win
+   * @param {{ changed?: () => void }} [callbacks]  changed: after it opens or closes
+   */
+  constructor(win, { changed = () => {} } = {}) {
+    this.win = win;
+    this.changed = changed;
+    /** @type {HTMLElement | null} */
+    this.el = null;
+    /** @type {HTMLElement | null} */
+    this.title = null;
+    /** @type {HTMLElement | null} */
+    this.body = null;
+  }
+
+  get isOpen() {
+    return !!this.el && !this.el.hidden;
+  }
+
+  /**
+   * Shows `view`; its text goes in as text, never markup.
+   * @param {{ title: string, body: string }} view
+   * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
+   */
+  open(view) {
+    if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
+    if (!this.el) this.build();
+    /** @type {HTMLElement} */ (this.title).textContent = view.title;
+    const body = /** @type {HTMLElement} */ (this.body);
+    body.textContent = view.body;
+    body.scrollTop = 0;
+    /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.changed();
+    return true;
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    /** @type {HTMLElement} */ (this.el).hidden = true;
+    this.changed();
+  }
+
+  /**
+   * A key while open: j and k (or the arrows) a line, space and ctrl+d or ctrl+u (or the page
+   * keys) a page, g and G the ends; q, Esc and Enter close. Every other key does nothing.
+   * @param {string} key  as formatKey writes it
+   */
+  key(key) {
+    const body = this.body;
+    if (!body) return;
+    const page = Math.max(LINE_PX, body.clientHeight - LINE_PX);
+    switch (key) {
+      case "j":
+      case "down":
+        body.scrollTop += LINE_PX;
+        break;
+      case "k":
+      case "up":
+        body.scrollTop -= LINE_PX;
+        break;
+      case "space":
+      case "ctrl+d":
+      case "pagedown":
+        body.scrollTop += page;
+        break;
+      case "ctrl+u":
+      case "pageup":
+        body.scrollTop -= page;
+        break;
+      case "g":
+      case "home":
+        body.scrollTop = 0;
+        break;
+      case "G":
+      case "shift+g":
+      case "end":
+        body.scrollTop = body.scrollHeight;
+        break;
+      case "q":
+      case "esc":
+      case "enter":
+        this.close();
+        break;
+    }
+  }
+
+  /** Close and remove the element (VimmaHost.uninit). */
+  destroy() {
+    this.close();
+    this.el?.remove();
+    this.el = this.title = this.body = null;
+  }
+
+  /** @private */
+  build() {
+    const doc = this.win.document;
+    loadCmdlineSheet(this.win);
+    /** @param {string} tag @param {string} [className] */
+    const el = (tag, className) => {
+      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+      if (className) node.className = className;
+      return node;
+    };
+    const container = el("div");
+    container.id = API_REQUEST_ID;
+    container.hidden = true;
+    container.setAttribute("role", "dialog");
+    container.setAttribute("aria-label", "The waiting request, whole");
+    const panel = el("div", "vimma-cmdline-panel");
+    const title = el("div", "vimma-cmdline-row vimma-api-request-title");
+    const body = el("pre", "vimma-api-request-body");
+    const keys = el("div", "vimma-cmdline-row vimma-api-request-keys");
+    keys.textContent = "j k scroll · q closes · answer the question with y or n once it is back";
+    panel.append(title, body, keys);
+    container.append(panel);
+    const statusBar = doc.getElementById(STATUSBAR_ID);
+    const browser = doc.getElementById("browser");
+    if (statusBar) statusBar.before(container);
+    else if (browser) browser.after(container);
+    else doc.body.append(container);
+    this.el = container;
+    this.title = title;
+    this.body = body;
+  }
+}

@@ -144,6 +144,7 @@ browser.jar:
         skin/classic/browser/vimma/grep.css               (/browser/themes/shared/vimma/grep.css)
         content/browser/vimma/host/grep.mjs               (host/grep.mjs)
         content/browser/vimma/ui/rename-prompt.mjs        (ui/rename-prompt.mjs)
+        content/browser/vimma/ui/api-request-view.mjs     (ui/api-request-view.mjs)
         content/browser/vimma/ui/api-token-field.mjs      (ui/api-token-field.mjs)
         content/browser/vimma/ui/agent-prompt.mjs         (ui/agent-prompt.mjs)
         content/browser/vimma/ui/agent-chat.mjs           (ui/agent-chat.mjs)

@@ -20,21 +20,23 @@ export const MCP_FORGET_QUESTION =
 
 /**
  * @typedef {{ kind: "status" } | { kind: "on" } | { kind: "off" } | { kind: "forget" }
- *   | { kind: "revoke" } | { kind: "log" } | { kind: "refuse", text: string }} McpCommand
+ *   | { kind: "revoke" } | { kind: "log" } | { kind: "request" }
+ *   | { kind: "refuse", text: string }} McpCommand
  */
 
 /**
- * `:mcp [on|off|revoke|forget|log]` (`log`: docs/specs/mcp-drive.md D14).
+ * `:mcp [on|off|revoke|forget|log|request]` (`log`: docs/specs/mcp-drive.md D14; `request`:
+ * the waiting write through an API, whole, docs/specs/agent-apis.md Delivery 8).
  * @param {string | undefined} text
  * @returns {McpCommand}
  */
 export function parseMcpCommand(text) {
   const word = (text ?? "").trim().toLowerCase();
   if (!word) return { kind: "status" };
-  if (["on", "off", "forget", "revoke", "log"].includes(word)) {
+  if (["on", "off", "forget", "revoke", "log", "request"].includes(word)) {
     return /** @type {McpCommand} */ ({ kind: word });
   }
-  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget or log" };
+  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget, log or request" };
 }
 
 /**

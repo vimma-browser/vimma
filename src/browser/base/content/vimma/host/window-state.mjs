@@ -29,6 +29,7 @@ import {
   WorkspacePicker,
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
+import { ApiRequestView } from "../ui/api-request-view.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
@@ -69,7 +70,6 @@ import {
   splitPickerRows,
 } from "./pane-ops.mjs";
 import { moveTabFromPicker, workspaceNames } from "./workspace-ops.mjs";
-import { apiCommandOn } from "./api-ops.mjs";
 import {
   PRIVATE_WORKSPACE_ID,
   isPrivateBrowsing,
@@ -162,6 +162,7 @@ export function newWindowState(host, win, keymap, env) {
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
       state.apiToken.close({ restoreFocus: false });
+      state.apiRequest.close();
       // The outline belongs to its tab's document; the new tab's PDF shows its own.
       if (state.outline.isOpen && state.outline.browser !== win.gBrowser?.selectedBrowser) {
         state.outline.close();
@@ -265,8 +266,6 @@ export function newWindowState(host, win, keymap, env) {
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
       }),
-      // docs/specs/agent-apis.md: no `:api` while the feature is off.
-      hidden: () => (apiCommandOn() ? [] : ["api.command"]),
     }),
     tabStrip: null,
     toolbar: null,
@@ -424,6 +423,7 @@ export function newWindowState(host, win, keymap, env) {
       changed: () => host._emit(state),
     }),
     apiToken: new ApiTokenField(win, { changed: () => host._emit(state) }),
+    apiRequest: new ApiRequestView(win, { changed: () => host._emit(state) }),
     find: new Find(win, () => host._emit(state)),
     // The PDF viewer's page and match count (docs/specs/pdf-mode.md decision 13).
     stopPdf: PdfOps.subscribe((browser) => {

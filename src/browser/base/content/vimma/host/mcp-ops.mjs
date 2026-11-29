@@ -17,6 +17,7 @@ import {
   parseMcpCommand,
   planMcpSwitch,
 } from "../core/agent.mjs";
+import { requestView } from "../core/agent-prompt.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
@@ -202,15 +203,17 @@ export const McpHost = {
   },
 
   /**
-   * `:mcp [on|off|forget|revoke|log]`: returns the notice's text, or null while a y/N question
-   * or the log is open.
+   * `:mcp [on|off|forget|revoke|log|request]`: returns the notice's text, or null while a y/N
+   * question, the log or the request is open.
    * @param {string | undefined} text
    * @param {(question: string, yes: () => void) => void} ask
    * @param {(text: string) => void} say  the notice, after the answer
    * @param {() => void} [showLog]  opens `:mcp log`'s list (docs/specs/mcp-drive.md D14)
+   * @param {(view: { title: string, body: string }) => boolean} [showRequest]  opens the view of
+   *   the waiting write through an API (docs/specs/agent-apis.md behaviour 17, Delivery 8)
    * @returns {string | null}
    */
-  run(text, ask, say, showLog) {
+  run(text, ask, say, showLog, showRequest) {
     const command = parseMcpCommand(text);
     const agent = WorkspaceStore.agent;
     const name = this.workspaceName;
@@ -236,6 +239,14 @@ export const McpHost = {
       }
       case "forget":
         return forget(ask, say);
+      case "request": {
+        // The oldest waiting write, whole: the question cuts each value at 40 columns. Its
+        // `what` is the gate's frozen copy (M62), made from the request a yes sends.
+        const view = lazy.AgentGate.waiting.map(requestView).find((v) => v !== null);
+        if (!view) return "mcp: no request to a service's API is waiting";
+        if (!showRequest || !showRequest(view)) return "mcp request: leave full screen to see it";
+        return null;
+      }
       case "log": {
         if (showLog) {
           showLog();
