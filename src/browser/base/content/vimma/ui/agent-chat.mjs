@@ -253,8 +253,9 @@ export class AgentChatWindow {
     /** @type {import("../core/agent-chat-nav.mjs").HistoryState | null} ctrl+p's place */
     this.history = null;
     /**
-     * @type {{ entry: number, labels: string[], urls: string[], typed: string } | null} the
-     *   labels `gx` shows over an entry's links (Behaviour 33)
+     * @type {{ entry: number, ref: import("../core/agent-chat.mjs").Entry, text: string,
+     *   labels: string[], urls: string[], typed: string } | null} the labels `gx` shows over an
+     *   entry's links (Behaviour 33), with the entry and its text when they were made
      */
     this.linkHints = null;
     /** The transcript version last drawn, and whose. */

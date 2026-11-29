@@ -2590,8 +2590,9 @@ and `y` opens it there, as a tab the conversation's agent can read, and shows it
 each link gets a label as page hints do; type a label to choose one, or `Esc`. A link opens only in
 the agent workspace, never among your own tabs, because a reply is model output that a page may
 have shaped, and your workspaces hold your logins. Only `http` and `https` addresses open: a
-`javascript:` link, any other scheme, an address with a user name or password in it, and a relative
-link such as `/basket` (a reply has no page it could be relative to) are refused with a notice.
+`javascript:` link, any other scheme, an address with a user name or password in it, one longer than
+2,048 characters, and a relative link such as `/basket` (a reply has no page it could be relative
+to) are refused with a notice.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
@@ -2602,8 +2603,9 @@ parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and num
 headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
 the window; one too wide for it scrolls sideways in its own box. Everything else stays the
 characters the model wrote: HTML shows as text, a link shows its text and its address in
-parentheses and opens only with `gx` (above), never with a click, and an image shows as its description and address and is never
-loaded, so nothing in a reply can open a page or send a request. `y` copies the reply as the model
+parentheses and opens only with `gx` (above), never with a click, and an image shows as its
+description and address and is never loaded, so nothing in a reply can open a page or send a
+request. `y` copies the reply as the model
 wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.
 

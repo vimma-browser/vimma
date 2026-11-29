@@ -270,9 +270,10 @@ Each item names what happens today, with the file that does it.
     their links ([#1696](https://github.com/vimma-browser/vimma/issues/1696)) and is built
     after it. Only an absolute `http` or `https` URL without a user name or password opens,
     because those are the addresses an agent's own `vimma_open` may load; any other scheme, and
-    a relative link, which has no page to resolve against, is refused with a notice. The tab
-    is shown after it opens, because `gx` and the `y` after it are a request to see that page. A link is a Markdown link
-    or autolink of a reply; an address in plain text is not followed.
+    a relative link, which has no page to resolve against, and one over 2,048 characters, which
+    the question could not show in a few lines, is refused with a notice. The tab is shown
+    after it opens, because `gx` and the `y` after it are a request to see that page. A link
+    is a Markdown link or autolink of a reply; an address in plain text is not followed.
 34. **The conversation list shows progress.** Each running conversation's row in the list
     (`c`) adds its steps against the limit, its cost when one is known, and `asks` while a
     question of it waits: `● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`.

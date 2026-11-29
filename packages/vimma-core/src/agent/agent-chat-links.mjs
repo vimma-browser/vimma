@@ -10,7 +10,7 @@
 // workspace, never in the user's own.
 
 import { hintLabels } from "../page/hints.mjs";
-import { parseMarkdown } from "./agent-markdown.mjs";
+import { inlineText, parseMarkdown } from "./agent-markdown.mjs";
 
 /**
  * @typedef {import("./agent-chat.mjs").Entry} Entry
@@ -23,7 +23,9 @@ function inlineLinks(parts, out) {
   for (const p of parts) {
     if (p.type === "link") {
       out.push(p.url);
-      inlineLinks(p.children, out);
+      // ui/agent-chat-markdown.mjs draws a link whose text is its URL as the URL alone, without
+      // the links nested in its text: they are not drawn, so they get no label.
+      if (inlineText(p.children) !== p.url) inlineLinks(p.children, out);
     } else if (p.type === "strong" || p.type === "em" || p.type === "del") {
       inlineLinks(p.children, out);
     }
@@ -68,6 +70,12 @@ export function entryLinks(entry) {
   return out;
 }
 
+/**
+ * The longest URL `gx` opens: the question shows it whole, and a page-written URL of many
+ * thousands of characters would fill the window with it.
+ */
+export const MAX_LINK_CHARS = 2048;
+
 /** A refusal names the scheme, cut, since a page may have written a long one. */
 const SCHEME_COLUMNS = 24;
 
@@ -94,6 +102,9 @@ export function linkTarget(url) {
   }
   if (parsed.username || parsed.password) {
     return { refused: "the link carries a user name or password; it is not opened" };
+  }
+  if (parsed.href.length > MAX_LINK_CHARS) {
+    return { refused: `the link is longer than ${MAX_LINK_CHARS} characters; it is not opened` };
   }
   return { href: parsed.href };
 }

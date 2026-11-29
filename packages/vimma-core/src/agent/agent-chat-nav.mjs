@@ -118,32 +118,47 @@ export function historyStep(sent, state, dir, value) {
 /** A message that starts a task: any but one added while a task ran. @param {Entry} e */
 const startsTask = (e) => e.kind === "user" && !e.text.endsWith(" (added during the task)");
 
+/** A message an agent CLI holds until the task running ends (Transcript.user's `after`). */
+const queued = (/** @type {Entry} */ e) => e.text.endsWith(" (sent after the running task)");
+
 /**
- * The final reply of the task entry `at` belongs to: the last agent reply between the user's
- * message that started it and the next one that starts a task. `ended`: the task has an end
- * line or a later task follows it, so the reply is its last; a running task's is the latest so
- * far. Null: the entry belongs to no task, or the task has no reply.
+ * The final reply of the task entry `at` belongs to. Each entry belongs to the oldest task still
+ * open: a task opens at the message that starts it and closes at its end line, or, in a stored
+ * conversation, which keeps no end lines, at the next message that starts a task. A message sent
+ * after a running task (an agent CLI's) waits without closing it, so that task's last reply and
+ * end line, which come after the message, stay its own. `ended`: the task closed, so the reply
+ * is its last; a running task's is the latest so far. Null: the entry belongs to no task, or its
+ * task has no reply.
  * @param {readonly Entry[]} entries @param {number} at
  * @returns {{ text: string, ended: boolean } | null}
  */
 export function finalReply(entries, at) {
-  let start = -1;
-  for (let i = Math.min(at, entries.length - 1); i >= 0; i--) {
-    if (startsTask(/** @type {Entry} */ (entries[i]))) {
-      start = i;
-      break;
+  /** @type {{ reply: string | null, ended: boolean }[]} */
+  const tasks = [];
+  /** @type {number[]} the open tasks, oldest first */
+  let open = [];
+  let mine = -1;
+  entries.forEach((e, i) => {
+    if (startsTask(e)) {
+      if (!queued(e)) {
+        for (const t of open) /** @type {{ ended: boolean }} */ (tasks[t]).ended = true;
+        open = [];
+      }
+      tasks.push({ reply: null, ended: false });
+      open.push(tasks.length - 1);
+      if (i === at) mine = tasks.length - 1;
+      return;
     }
-  }
-  if (start < 0) return null;
-  let stop = entries.length;
-  for (let i = start + 1; i < entries.length; i++) {
-    if (startsTask(/** @type {Entry} */ (entries[i]))) {
-      stop = i;
-      break;
+    const owner = open[0] ?? tasks.length - 1;
+    if (i === at) mine = owner;
+    if (owner < 0) return;
+    const task = /** @type {{ reply: string | null, ended: boolean }} */ (tasks[owner]);
+    if (e.kind === "agent") task.reply = e.text;
+    if (e.kind === "end" && open.length) {
+      task.ended = true;
+      open.shift();
     }
-  }
-  const task = entries.slice(start + 1, stop);
-  const reply = [...task].reverse().find((e) => e.kind === "agent");
-  if (!reply) return null;
-  return { text: reply.text, ended: stop < entries.length || task.some((e) => e.kind === "end") };
+  });
+  const task = tasks[mine];
+  return !task || task.reply === null ? null : { text: task.reply, ended: task.ended };
 }

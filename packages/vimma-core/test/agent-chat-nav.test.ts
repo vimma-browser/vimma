@@ -182,6 +182,22 @@ describe("finalReply (Behaviour 32)", () => {
     expect(finalReply(entries, 10)).toBe(null);
   });
 
+  test("a message sent after a running task waits; that task's reply after it is still its own", () => {
+    const e = [
+      user("first"),
+      agent("first so far"),
+      user("second (sent after the running task)"),
+      agent("first answer"),
+      end("done"),
+      agent("second answer"),
+      end("done"),
+    ];
+    expect(finalReply(e, 0)).toEqual({ text: "first answer", ended: true });
+    expect(finalReply(e, 3)).toEqual({ text: "first answer", ended: true });
+    expect(finalReply(e, 2)).toEqual({ text: "second answer", ended: true });
+    expect(finalReply(e, 5)).toEqual({ text: "second answer", ended: true });
+  });
+
   test("an entry before any task belongs to none", () => {
     const e = [{ kind: "notice", text: "you gave tab" } as Entry, user("go"), agent("ok")];
     expect(finalReply(e, 0)).toBe(null);

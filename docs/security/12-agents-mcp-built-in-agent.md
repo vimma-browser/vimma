@@ -226,10 +226,11 @@ for the user.
   opens; it opens as the conversation's tab in the agent workspace's container, loaded with a
   null principal as an agent's `vimma_open` is, never in the user's own workspaces, so a link a
   page talked the model into writing reaches no cookie of the user's and nothing the agent could
-  not already open. A `javascript:`, `data:`, `file:`, `about:` or `chrome:` link and a relative
-  one are refused with a notice. The hint labels over several links are elements of Vimma's with
-  fixed text, added beside the drawn links. The
-  parse is bounded against a reply a page wrote: quotes and emphasis nest at most four deep, a
+  not already open; like `vimma_open`, that includes `localhost` and addresses on the local
+  network, after the user's `y` to the whole URL. A `javascript:`, `data:`, `file:`, `about:` or
+  `chrome:` link, a relative one and one over 2,048 characters (`MAX_LINK_CHARS`, so the question
+  stays a few lines) are refused with a notice. The hint labels over several links are elements
+  of Vimma's with fixed text, added beside the drawn links. The parse is bounded against a reply a page wrote: quotes and emphasis nest at most four deep, a
   list's depth is clamped, a table keeps 24 columns and 200 rows, a reply draws at most 5,000
   table cells in all, and the parse runs in linear time, every search for a closing mark and
   every pattern included; each reply is parsed and built once and copied on later redraws.
@@ -249,6 +250,7 @@ for the user.
   [`test_gx_opens_a_replys_link_as_the_conversations_agent_tab`](../../tests/browser/browser_vimma_agent_chat.js),
   [`test_gx_never_opens_a_javascript_or_relative_link`](../../tests/browser/browser_vimma_agent_chat.js),
   [`%s does not open`](../../packages/vimma-core/test/agent-chat-links.test.ts),
+  [`a URL longer than MAX_LINK_CHARS is refused, so the question it would need fits`](../../packages/vimma-core/test/agent-chat-links.test.ts),
   [`user name and password in a URL are refused, so none is sent unseen`](../../packages/vimma-core/test/agent-chat-links.test.ts),
   [`a host in other scripts is shown as its punycode, as the address bar would`](../../packages/vimma-core/test/agent-chat-links.test.ts),
   [`an own-tool line names one argument, cut, and its whole input is its detail`](../../packages/vimma-core/test/agent-cli.test.ts),

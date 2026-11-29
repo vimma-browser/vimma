@@ -143,6 +143,9 @@ export function openReplyLink(win, id, href, say) {
     return;
   }
   const userContextId = agent.userContextId;
+  // No AgentDownloads.openedBy and no gate or rate limit, unlike an agent's own open: the user,
+  // not the model, asked for this load, and a download from it is then the page's own (M11),
+  // the stricter case.
   const tab = ww.quietly(() =>
     win.gBrowser.addTab(uri.href, {
       triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ userContextId }),
@@ -151,7 +154,8 @@ export function openReplyLink(win, id, href, say) {
       skipAnimation: true,
     }),
   );
-  HostServices.agentChat.give(id, tab, [...uri.href].slice(0, 60).join(""));
+  const shown = [...uri.href].slice(0, 60).join("");
+  HostServices.agentChat.give(id, tab, shown, `you opened ${shown} from a reply`);
   const refused = ww.showTab(tab);
   if (refused) say(`agent: opened in "${agent.name}", but not shown: ${refused}`);
 }

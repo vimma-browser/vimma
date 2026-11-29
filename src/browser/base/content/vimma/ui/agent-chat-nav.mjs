@@ -19,7 +19,10 @@ import {
 } from "../core/agent-chat-links.mjs";
 import { findEntry, finalReply, historyStep, sentMessages } from "../core/agent-chat-nav.mjs";
 
-/** @typedef {import("./agent-chat.mjs").AgentChatWindow} AgentChatWindow */
+/**
+ * @typedef {import("./agent-chat.mjs").AgentChatWindow} AgentChatWindow
+ * @typedef {import("../core/agent-chat.mjs").Entry} Entry
+ */
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -139,9 +142,28 @@ function followLink(chat, at) {
     askToOpen(chat, /** @type {string} */ (urls[0]));
     return;
   }
-  chat.linkHints = { entry: at, labels: linkHints(urls.length), urls, typed: "" };
+  chat.linkHints = {
+    entry: at,
+    ref: /** @type {Entry} */ (entry),
+    text: entry?.text ?? "",
+    labels: linkHints(urls.length),
+    urls,
+    typed: "",
+  };
   chat.drawn = -1;
   chat.render();
+}
+
+/**
+ * Whether the hints still stand over the entry they were made for: a transcript cleared or
+ * changed under them (ctrl+b chords reach the keymap while they show) ends them.
+ * @param {AgentChatWindow} chat
+ */
+function hintsCurrent(chat) {
+  const hints = chat.linkHints;
+  if (!hints) return false;
+  const entry = entriesOf(chat)[hints.entry];
+  return entry === hints.ref && entry.text === hints.text;
 }
 
 /**
@@ -151,7 +173,9 @@ function followLink(chat, at) {
 export function linkHintsKey(chat, key) {
   const hints = chat.linkHints;
   if (!hints) return;
-  const r = linkHintKey(hints.labels, hints.typed, key);
+  const r = hintsCurrent(chat)
+    ? linkHintKey(hints.labels, hints.typed, key)
+    : /** @type {{ kind: "end" }} */ ({ kind: "end" });
   if (r.kind === "more") {
     hints.typed = r.typed;
     return;
@@ -183,7 +207,7 @@ function askToOpen(chat, url) {
  */
 export function hintEntry(chat, i, node) {
   const hints = chat.linkHints;
-  if (!hints || hints.entry !== i) return node;
+  if (!hints || hints.entry !== i || !hintsCurrent(chat)) return node;
   const doc = node.ownerDocument;
   node.querySelectorAll(".vimma-agent-chat-md-link").forEach((link, n) => {
     const label = hints.labels[n];

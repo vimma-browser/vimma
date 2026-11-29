@@ -1300,6 +1300,10 @@ addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agen
   const tab = found(agentTabs()[0]);
   Assert.equal(AgentChat.ownerOf(tab), id, "as a tab of the conversation (V19)");
   await until(() => tab.linkedBrowser.currentURI.spec === url, "at the link's URL");
+  await until(
+    () => logText().includes(`you opened ${url.slice(0, 60)} from a reply`),
+    "and the transcript says the user opened it",
+  );
   Assert.ok(
     gBrowser.tabs.every((t) => t === tab || t.linkedBrowser.currentURI.spec !== url),
     "and in no tab of the user's own workspaces",
@@ -1348,4 +1352,31 @@ addTidyTask(async function test_gx_shows_hints_over_several_links() {
   Assert.equal(hints().length, 0, "and the hints went");
   EventUtils.synthesizeKey("n");
   Assert.equal(agentTabs().length, 0, "n opens nothing");
+});
+
+addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() {
+  await openChat();
+  send(script([{ reply: "[one](https://example.com/one) and [two](https://example.org/two)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  const hints = () => log().querySelectorAll(".vimma-agent-chat-hint").length;
+  await until(() => hints() === 2, "the hints show");
+  // The transcript changes under them, as a clear from the keymap would.
+  // The window's view of it is read-only; the test changes it as the conversation would.
+  const transcript = /** @type {{ entries: { kind: string, text: string }[], version: number }} */ (
+    /** @type {unknown} */ (AgentChat.transcript(openId()))
+  );
+  const at = transcript.entries.findLastIndex((e) => e.kind === "agent");
+  transcript.entries.splice(at, 1, {
+    kind: "agent",
+    text: "[three](https://example.net/three) [four](https://example.net/four)",
+  });
+  transcript.version++;
+  hostState().agentChat.render();
+  await until(() => logText().includes("three"), "the new entry is drawn");
+  Assert.equal(hints(), 0, "with no labels from the old one");
+  EventUtils.synthesizeKey("s");
+  Assert.ok(!shown("vimma-rename"), "and a label picks none of the old links");
 });

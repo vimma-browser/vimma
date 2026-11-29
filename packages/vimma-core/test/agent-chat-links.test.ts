@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest";
 import type { Entry } from "../src/agent/agent-chat.mjs";
 import {
+  MAX_LINK_CHARS,
   entryLinks,
   linkHintKey,
   linkHints,
@@ -42,6 +43,12 @@ describe("entryLinks", () => {
       "https://x.example/",
     ]);
     expect(entryLinks(agent("go to https://plain.example/ now"))).toEqual([]);
+  });
+
+  test("a link whose text is its own URL counts once, as the window draws it once", () => {
+    expect(
+      entryLinks(agent("[<http://a.example>](http://a.example) [x](http://b.example)")),
+    ).toEqual(["http://a.example", "http://b.example"]);
   });
 
   test("a javascript: or relative link is listed as written, to be refused when followed", () => {
@@ -92,6 +99,15 @@ describe("linkTarget: which links open (V19)", () => {
       });
     },
   );
+
+  test("a URL longer than MAX_LINK_CHARS is refused, so the question it would need fits", () => {
+    const long = `https://shop.example/${"x".repeat(MAX_LINK_CHARS)}`;
+    expect(linkTarget(long)).toEqual({
+      refused: `the link is longer than ${MAX_LINK_CHARS} characters; it is not opened`,
+    });
+    const fits = `https://shop.example/${"x".repeat(MAX_LINK_CHARS - 30)}`;
+    expect(linkTarget(fits)).toEqual({ href: fits });
+  });
 
   test("user name and password in a URL are refused, so none is sent unseen", () => {
     expect(linkTarget("https://user:pw@shop.example/")).toEqual({
