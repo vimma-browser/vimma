@@ -12,6 +12,8 @@
 // can spend time and money on its own tools without a step Vimma counts. The cost a CLI reports
 // is its own estimate at list prices, so it is shown and never stops the task.
 
+import { DOWNLOAD_TOOL } from "./agent-downloads.mjs";
+
 /** @typedef {{ maxSteps: number, maxTokens: number, maxCost: number }} Limits */
 /** @typedef {{ priceIn?: number, priceOut?: number }} Prices  per million tokens */
 /**
@@ -194,6 +196,22 @@ export class Budget {
         : {}),
     };
   }
+}
+
+/**
+ * Whether an agent CLI's clock stands (docs/specs/agent-chat-v2.md V3): while every call it has
+ * in flight waits on a checkpoint with no time limit, because then it does nothing. A call
+ * beside them runs, and a download's question holds no call of the CLI's.
+ * @param {readonly { conn: unknown, tool: string, deadline: number | null }[]} waiting  the
+ *   gate's questions
+ * @param {unknown} conn  the CLI's conversation's connection
+ * @param {number} inFlight  the CLI's calls running, those waiting on a question included
+ */
+export function cliClockPaused(waiting, conn, inFlight) {
+  const held = waiting.filter(
+    (q) => q.conn === conn && q.deadline === null && q.tool !== DOWNLOAD_TOOL,
+  ).length;
+  return held > 0 && held >= inFlight;
 }
 
 const KEYS = {

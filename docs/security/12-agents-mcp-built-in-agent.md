@@ -106,8 +106,9 @@ vision; its key stays in login storage.
   (V2). Its yes runs the step only after the checks when it runs (decision 19), however long it
   waited, and a payment step later in a `vimma_keys` call stops if the page is no longer the
   one it was asked on. The time an agent CLI's checkpoint waits **must not** count toward its
-  `max_minutes` (V3), from the question until the CLI sends a command, reports model use or
-  prints anything; a download's question pauses nothing. `agent-ping`, vimma-ctl's keep-alive
+  `max_minutes` (V3): its clock stands only while every call it has in flight waits on such a
+  checkpoint, a download's question holding none, and starts again at its next command or line
+  of output. `agent-ping`, vimma-ctl's keep-alive
   while a call waits, **must not** count as a step. `vimma-ctl mcp` run with a ticket, and the
   CLI with its call limit set to about 23 days, wait as long; the CLI's turn may still end on
   its own, taking the task, and its checkpoint, with it.
@@ -122,6 +123,8 @@ vision; its key stays in login storage.
   [`test_a_question_left_at_the_tasks_end_gets_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
   [`test_a_page_that_moves_on_during_a_later_payment_question_stops`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`test_a_tickets_keep_alive_is_not_a_step`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_a_ticket_counts_its_calls_in_flight`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`the clock stands while every call in flight waits on a checkpoint`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`the time a checkpoint waits is left out of max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`is about 23 days, inside what a Node timer holds`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_a_conversations_checkpoint_waits_past_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),

@@ -1,7 +1,12 @@
 // docs/specs/builtin-agent.md B10, Behaviour 34-35: a task's budget of steps, tokens and cost,
 // which the model cannot raise.
 import { describe, expect, test } from "vitest";
-import { Budget, DEFAULT_LIMITS, budgetLimitText } from "../src/agent/agent-budget.mjs";
+import {
+  Budget,
+  DEFAULT_LIMITS,
+  budgetLimitText,
+  cliClockPaused,
+} from "../src/agent/agent-budget.mjs";
 import type { Limits } from "../src/agent/agent-budget.mjs";
 
 describe("Budget", () => {
@@ -208,6 +213,27 @@ describe("an agent CLI's budget", () => {
     expect(b.msLeft(125 * MIN)).toBe(0);
     b.waiting(false, 130 * MIN); // no wait to end
     expect(b.minutes(130 * MIN)).toBe(40);
+  });
+
+  // agent-chat-v2 V3: the clock stands only while every call the CLI has in flight waits on an
+  // untimed checkpoint; a call beside it, or a download's question, is work going on.
+  test("the clock stands while every call in flight waits on a checkpoint", () => {
+    const show = { conn: "builtin:1", tool: "vimma_show", deadline: null };
+    const pay = { conn: "builtin:1", tool: "vimma_activate", deadline: null };
+    const download = { conn: "builtin:1", tool: "vimma_download", deadline: null };
+    const timed = { conn: "builtin:1", tool: "vimma_open", deadline: 5000 };
+    const other = { conn: "builtin:2", tool: "vimma_show", deadline: null };
+    expect(cliClockPaused([show], "builtin:1", 1)).toBe(true);
+    expect(cliClockPaused([show, pay], "builtin:1", 2)).toBe(true);
+    // A second call came after the question, and runs: work.
+    expect(cliClockPaused([show], "builtin:1", 2)).toBe(false);
+    // Its question has a deadline: a step's, not a checkpoint's.
+    expect(cliClockPaused([show, timed], "builtin:1", 2)).toBe(false);
+    // A download asks beside the calls: it holds none of them.
+    expect(cliClockPaused([download], "builtin:1", 0)).toBe(false);
+    expect(cliClockPaused([download], "builtin:1", 1)).toBe(false);
+    expect(cliClockPaused([other], "builtin:1", 1)).toBe(false);
+    expect(cliClockPaused([], "builtin:1", 0)).toBe(false);
   });
 
   test("a model's task has no minutes to leave out", () => {

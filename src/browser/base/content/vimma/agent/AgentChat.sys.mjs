@@ -16,8 +16,7 @@
 // tool output, encrypted in its own file (AgentStore.sys.mjs). A reopened or cleared one sends the
 // model only those. Until the feature is finished its pref keeps it off.
 
-import { Budget } from "../core/agent-budget.mjs";
-import { DOWNLOAD_TOOL } from "../core/agent-downloads.mjs";
+import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
@@ -168,24 +167,23 @@ function onGate(event) {
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
   }
-  // An agent CLI's max_minutes leaves out the time a checkpoint of its waits (agent-chat-v2
-  // Behaviour 5, V3), from its question until the CLI does anything else (a command, a model
-  // call, a line of its output: startCli, AgentCli's onCommand) or no checkpoint of its waits.
-  // Every question asked, answered or withdrawn passes through here.
-  const now = Date.now();
-  const untimed = AgentGate.waiting.filter((q) => q.deadline === null);
-  for (const c of conversations.values()) {
-    if (!c.task || !c.budget) continue;
-    if (!untimed.some((q) => q.conn === c.conn)) c.budget.waiting(false, now);
-    else if (event?.kind === "asked" && event.question.conn === c.conn) {
-      // A download asks beside the CLI's calls, which go on meanwhile: no pause for it.
-      const q = event.question;
-      if (q.deadline === null && q.tool !== DOWNLOAD_TOOL) c.budget.waiting(true, now);
-    }
-  }
+  for (const c of conversations.values()) syncClock(c);
   changed();
 }
 let gateListening = false;
+
+/**
+ * An agent CLI's max_minutes leaves out the time a checkpoint of its waits (agent-chat-v2
+ * Behaviour 5, V3): its clock stands while every call it has in flight waits on one. Looked at
+ * on every gate change and at the end of each of its calls; its next command or line of output
+ * starts the clock again at once (startCli, AgentCli's onCommand).
+ * @param {Conversation} c
+ */
+function syncClock(c) {
+  if (!c.task || !c.budget?.cli) return;
+  const inFlight = lazy.VimmaControl.ticketInFlight(c.conn);
+  c.budget.waiting(cliClockPaused(AgentGate.waiting, c.conn, inFlight), Date.now());
+}
 
 /** The parent process's fetch: requests from the system principal, with no page's cookies. */
 const parentFetch = (/** @type {string} */ url, /** @type {RequestInit} */ init) =>
@@ -504,6 +502,7 @@ function startCli(c, text, budget) {
     // What is stored, never this session's tool results: the CLI keeps no session (C5).
     messages: modelMessages(c.stored.slice(0, -1)),
     budget,
+    onCommandEnd: () => syncClock(c),
     onEvent: (e) => {
       // Its own work: the time from here counts toward max_minutes, even while a checkpoint
       // of its waits (agent-chat-v2 V3). `tick` is Vimma's own clock.
@@ -697,9 +696,6 @@ export const AgentChat = {
           }
         : undefined,
     );
-    // Before the task starts, so its first checkpoint already waits without a time limit
-    // (agent-chat-v2 V1).
-    AgentGate.task(c.conn, true);
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -727,6 +723,9 @@ export const AgentChat = {
     c.stopped = false;
     c.task = handle;
     c.budget = budget;
+    // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
+    // no question can be asked before the task's first await.
+    AgentGate.task(c.conn, true);
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
     const ended = () => {

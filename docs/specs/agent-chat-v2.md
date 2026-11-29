@@ -350,10 +350,10 @@ tools".
    free up in time for MCP clients, a page's downloads and full control.
 3. **V3. Waits do not spend the budget.** A checkpoint's wait is left out of an agent CLI's
    `max_minutes`, and a wait for a rate limit or the network adds no step, token or cost,
-   because a budget limits what the agent does, and while it waits it does nothing. The wait
-   counts as such only until the CLI does anything else (a command, a model call, a line of
-   output), because a CLI may go on with other calls beside a waiting one; a download's question
-   pauses nothing for the same reason; and vimma-ctl's keep-alive (`agent-ping`, every 30 s
+   because a budget limits what the agent does, and while it waits it does nothing. The clock
+   stands only while every call the CLI has in flight waits on a checkpoint, because a CLI may go
+   on with other calls beside a waiting one, and starts again at its next command or line of
+   output; a download's question holds no call and stands nothing; and vimma-ctl's keep-alive (`agent-ping`, every 30 s
    while a call waits) is no step. The waits
    are bounded instead by their own counts (three waits for a rate limit, three tries for a
    network error, 120 s) and by `s`.
