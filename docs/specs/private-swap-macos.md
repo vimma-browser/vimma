@@ -317,7 +317,9 @@ of its refreshes before that refresh paints
 page whose own refresh ran between the two had already painted at the new size, waited for one
 more paint that a still page never makes, and held the swap until the 300 ms timeout. The window
 was shown late, never stale. Counting only paints after the size changed keeps a paint at the old
-size, made while the question waits for the size, from ending the wait.)
+size, made while the question waits for the size, from ending the wait. A page whose size does
+not change waits for the timeout, as a hung page does; a swap changes the size of each page it
+shows.)
 
 ### Decisions
 
@@ -518,9 +520,11 @@ this.)
 - (Since changed: the same mochitest covers a page that wakes one refresh after its window, with
   the parent busy for a moment after: the window is still shown only after its page painted at
   the new size (#1625, #1626).)
-- (Since changed: the same mochitest covers a parent busy for a moment as it asks, so that the
-  page paints at its new size before it could read a question sent after the size: the window is
-  shown within the timeout of that paint, and still after it (#1680).)
+- (Since changed: the same mochitest covers a parent busy for a moment before it asks, so that a
+  page asked after the size would paint at the new size before reading the question: the window
+  is shown after that paint, and less than the 300 ms timeout after it. It also covers a parent
+  busy right after it asks, while the page keeps painting at its old size: the window is still
+  shown only after its page painted at the new size (#1680).)
 - **e2e:** none. The e2e harness runs under Xvfb on Linux, where this backend is never selected.
 - **By hand on a Mac** (recorded in a Results section, as private-swap does), on the current
   macOS release with a non-headless build (`npm start`, or `npm run mochitest -- --headed` for
