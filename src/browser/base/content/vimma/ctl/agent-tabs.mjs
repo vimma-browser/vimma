@@ -35,19 +35,25 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * Which built-in conversation owns which agent tab (docs/specs/builtin-agent.md B17, Behaviour
  * 30), by the tab element: unloading a tab gives its browser a new id but keeps the element, and
  * a tab moved between workspaces is reopened as a new element, which belongs to none. In memory
- * only: after a restart no tab is owned.
- * @type {WeakMap<Tab, ConnId>}
+ * only: after a restart no tab is owned. A released tab (agent-chat-v2 Behaviour 18) is kept as
+ * null, owned by none, so that its opener's conversation does not take it back through
+ * `openerTab` (ownerOf).
+ * @type {WeakMap<Tab, ConnId | null>}
  */
 const owners = new WeakMap();
 /** @type {Map<ConnId, Set<WeakRef<Tab>>>} each conversation's tabs, to let them go with it */
 const ownedBy = new Map();
+/** @type {Map<ConnId, WeakRef<Tab>>} the tab each conversation's agent used last (`gt`) */
+const lastUsed = new Map();
 
 /** @param {Tab} tab @param {ConnId} conn */
 export function own(tab, conn) {
+  const was = owners.get(tab);
   owners.set(tab, conn);
   let set = ownedBy.get(conn);
   if (!set) ownedBy.set(conn, (set = new Set()));
-  set.add(new WeakRef(tab));
+  // Once per tab, so that giving and releasing it again and again does not grow the set.
+  if (was !== conn) set.add(new WeakRef(tab));
 }
 
 /**
@@ -63,6 +69,7 @@ export function ownerOf(tab) {
   for (let t = /** @type {Tab | null | undefined} */ (tab); t && !seen.has(t); t = t.openerTab) {
     seen.add(t);
     const conn = owners.get(t);
+    if (conn === null) return null;
     if (conn !== undefined) {
       if (t !== tab) own(tab, conn);
       return conn;
@@ -176,6 +183,8 @@ export function findAgentTab(agent, id, conn) {
   if (!found) {
     throw new AgentError("invalid-args", `tab ${id} is not a tab of the agent workspace`);
   }
+  // A command named the tab, asked or not, ran or not: `gt` goes to it.
+  if (isBuiltinConn(conn)) used(found.tab, conn);
   return { ...found, index: index + 1 };
 }
 
@@ -255,4 +264,53 @@ export function forgetOwners(conn) {
     if (tab && owners.get(tab) === conn) owners.delete(tab);
   }
   ownedBy.delete(conn);
+  lastUsed.delete(conn);
+}
+
+/**
+ * A conversation's agent named or opened `tab` (agent-chat-v2 Behaviour 17).
+ * @param {Tab} tab @param {ConnId} conn
+ */
+export function used(tab, conn) {
+  lastUsed.set(conn, new WeakRef(tab));
+}
+
+/**
+ * `:agent release` (agent-chat-v2 Behaviour 18): conversation `conn`'s tab becomes a tab no
+ * conversation owns, which MCP connections see. Another's tab, or one no conversation owns,
+ * stays as it is. Returns whether it was released.
+ * @param {Tab} tab @param {ConnId} conn
+ */
+export function release(tab, conn) {
+  if (!isBuiltinConn(conn) || ownerOf(tab) !== conn) return false;
+  // Every tab opened from this one stays the conversation's: its owner is fixed now, before the
+  // opener walk would find the released tab, so a release moves exactly the selected tab,
+  // whether or not a listing had already asked who owns the others.
+  for (const win of normalWindows()) for (const t of win.gBrowser.tabs) if (t !== tab) ownerOf(t);
+  owners.set(tab, null);
+  const set = ownedBy.get(conn);
+  for (const ref of set ?? []) if (ref.deref() === tab) set?.delete(ref);
+  if (lastUsed.get(conn)?.deref() === tab) lastUsed.delete(conn);
+  return true;
+}
+
+/**
+ * The tab `gt` goes to (agent-chat-v2 Behaviour 17): the one conversation `conn`'s agent used
+ * last, while it is still the conversation's agent tab, else the conversation's tab it came to
+ * last; null with none.
+ * @param {AgentWorkspace} agent @param {ConnId} conn
+ * @returns {Tab | null}
+ */
+export function lastTabOf(agent, conn) {
+  const mine = (/** @type {Tab | undefined} */ tab) => {
+    const win = /** @type {Win | null | undefined} */ (
+      /** @type {unknown} */ (tab?.ownerDocument?.defaultView)
+    );
+    if (!tab || !win || win.closed || !tab.isConnected) return false;
+    return !lazy.PrivateBrowsingUtils.isWindowPrivate(win) && isAgentTab(win, tab, agent, conn);
+  };
+  const last = lastUsed.get(conn)?.deref();
+  if (mine(last)) return /** @type {Tab} */ (last);
+  const owned = [...(ownedBy.get(conn) ?? [])].map((ref) => ref.deref()).reverse();
+  return owned.find(mine) ?? null;
 }

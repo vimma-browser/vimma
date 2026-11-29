@@ -876,7 +876,9 @@ describe(":agent's words: edges", () => {
   test("the refusal lists every word", () => {
     expect(parseAgentCommand("zzzzzzzz")).toEqual({
       kind: "refuse",
-      text: ':agent takes "stop", "new", "model", "list", "clear", "give", "forget all" or nothing',
+      text:
+        ':agent takes "stop", "new", "model", "list", "clear", "give", "tab", "release", ' +
+        '"forget all" or nothing',
     });
   });
 });
