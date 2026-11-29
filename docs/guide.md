@@ -2472,6 +2472,7 @@ you, and `a` lets it work without asking until it quits, except where
 | `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                             |
 | `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). The workspace stays.                                                                      |
 | `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                         |
+| `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save; `q` closes it and the question comes back.              |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant at once.                                                                                                |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                         |
 
@@ -2588,6 +2589,30 @@ parentheses and is never clickable, and an image shows as its description and ad
 loaded, so nothing in a reply can open a page or send a request. `y` copies the reply as the model
 wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.
+
+**Asking it for a file.** Ask for "the prices as a CSV" or "these notes as Markdown", and the agent
+can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` or
+`.txt`. Each file asks first, every time, also while the task runs under your grant, and only `y`
+saves it:
+
+```text
+▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+```
+
+The question shows the name the file will get, its type, size, rows or lines and the folder;
+`:mcp request` shows its whole text before you answer; in the chat window, where the question
+waits above the input, `:` opens it (`j`/`k` scroll, `q` closes, and the question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
+with mode 0600, under a new name such as `prices (1).csv` when the name is in use, so it never
+replaces a file; it is listed in the [downloads picker](#downloads) with `◇ agent`, never opened by
+Vimma, and scanned by [ClamAV](#virus-scanning-with-clamav) when you have it. Vimma writes `.csv`
+and `.tsv` files itself from the rows the agent sends, quotes every text cell of a `.csv` file,
+and puts a `'` before a cell that starts with `=`, `+`, `-` or `@`, so that a spreadsheet shows it
+as text instead of running it as a formula. An `.xml` file that declares a document type, carries a style sheet or names the XHTML,
+SVG, XSLT or XInclude namespace is refused, because a browser opening it could run it as a page.
+A file holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to 5,000,000),
+an agent saves at most 5 files a minute and 50 in a conversation, and the files stay until you
+delete them. Only Vimma's own agent has this tool: an MCP agent's program writes files with its
+own tools.
 
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
 workspace, where it is reopened with the agent workspace's cookies and without its history, and
@@ -3966,6 +3991,9 @@ grant it had:
   `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
+- **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
+  ([Asking it for a file](#vimmas-own-agent)).
+
 - **It stands out.** A checkpoint starts with `▲` instead of `◇`, and its `▲` and verb are in
   your theme's warning colour, so it is not taken for a routine question.
 - **One key.** `y` runs that one step. `n`, `Esc`, `Enter` or `x` stops it: the agent is told
@@ -5198,8 +5226,8 @@ moment with no key pressed, as in Firefox's other dialogs ([Answering a dialog](
 or the file is named as malware, which can only be removed. A file your organization's scanner
 blocked as malware cannot be removed or deleted from the picker either.
 
-**Agent downloads.** A file the agent workspace downloaded is listed with `◇ agent` so you can
-find it, show it in its folder, copy its path or delete it, but Vimma never opens it, retries
+**Agent downloads.** A file the agent workspace downloaded, or one
+[Vimma's own agent](#vimmas-own-agent) saved, is listed with `◇ agent` so you can find it, show it in its folder, copy its path or delete it, but Vimma never opens it, retries
 it, allows it or opens the page it came from
 ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
 
@@ -5678,6 +5706,7 @@ download_max_mb = 200           # agent downloads larger than this are refused, 
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
+save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 # [agent]

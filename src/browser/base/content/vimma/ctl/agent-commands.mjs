@@ -65,6 +65,16 @@ import {
 import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
+  SAVES_PER_CONNECTION,
+  SAVE_MAX_CHARS,
+  SAVE_RATE,
+  SAVE_TOOL,
+  SaveError,
+  prepareSave,
+  saveWhat,
+} from "../core/agent-save.mjs";
+import { downloadSavedNotice } from "../core/agent-downloads.mjs";
+import {
   AGENT_COMMANDS,
   MAX_LINE_LENGTH,
   MAX_READ_CHARS,
@@ -204,6 +214,14 @@ const apiFinds = new CallRate(API_FIND_RATE);
 const proposals = new CallRate(PROPOSE_RATE);
 /** @type {Map<ConnId, number>} each connection's proposals so far */
 const proposalCounts = new Map();
+/**
+ * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
+ * counted before anything is checked or asked, whether then answered yes or no
+ * (docs/specs/agent-export.md behaviour 12).
+ */
+const saves = new CallRate(SAVE_RATE);
+/** @type {Map<ConnId, number>} each connection's saves so far */
+const saveCounts = new Map();
 /**
  * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
  * that connection is not asked again at their first call. Forgotten with the connection.
@@ -702,6 +720,78 @@ const COMMANDS = {
     if (!mine) proposedHere.set(conn, (mine = new Set()));
     mine.add(`${proposal.name} ${proposal.origin}`);
     return { added: proposal.name, operations: added.operations };
+  },
+
+  /**
+   * A file of the agent's content (docs/specs/agent-export.md behaviours 6 to 12; security.md
+   * M75): Vimma's own agent's only, refused before anything else for any other connection
+   * (runAgentCommand). Over the rates, a name or content the checks refuse, or a folder M12
+   * refuses, is refused before anything is asked. Asked every time, under any grant, the
+   * conversation's included, with y and n only (a checkpoint, decision 6), showing the name
+   * Vimma will use, the type, the size, the rows or lines and the folder; `:mcp request` shows
+   * the text whole from the gate's frozen copy, which is what the yes writes. After the yes the
+   * file is written and checked as M13 checks a download (AgentDownloads.writeSave).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-save"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-save"(conn, state, { name, content }, rid) {
+    const named = { name, detail: `"${name}"` };
+    if (!saves.take(conn, Date.now())) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw rateDenied(saves, conn, "vimma_save calls");
+    }
+    const made = saveCounts.get(conn) ?? 0;
+    if (made >= SAVES_PER_CONNECTION) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw new AgentError(
+        "denied",
+        `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
+        "busy",
+      );
+    }
+    saveCounts.set(conn, made + 1);
+    let file;
+    try {
+      file = prepareSave(name, content, {
+        maxChars: McpHost.config?.saveMaxChars ?? SAVE_MAX_CHARS.default,
+      });
+    } catch (e) {
+      if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const folder = await AgentDownloads.saveFolder();
+    if (folder.problem) {
+      const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+      AgentGate.note(conn, SAVE_TOOL, named, "failed");
+      AgentGate.notify(`refused saving "${name}": ${why}`);
+      throw new AgentError("failed", why);
+    }
+    const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
+    const what = saveWhat(file, { name: shownName, dir: folder.shown });
+    await ask(conn, "agent-save", what, state, rid, undefined, true);
+    let written;
+    try {
+      written = await AgentDownloads.writeSave(file, {
+        dir: folder.dir,
+        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
+        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
+      });
+    } catch (e) {
+      if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
+      AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
+      AgentGate.notify(`deleted "${shownName}": ${e.message}`);
+      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    }
+    AgentGate.notify(
+      downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    );
+    return {
+      saved: written.saved,
+      rows: file.rows,
+      lines: file.lines,
+      bytes: file.bytes,
+      dir: folder.shown,
+    };
   },
 
   /**
@@ -2031,6 +2121,8 @@ export function forgetAgentConnection(conn) {
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
+  saves.forget(conn);
+  saveCounts.delete(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -2171,7 +2263,13 @@ export async function runAgentCommand(conn, state, command, args, rid) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
   // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
-  if (!AGENT_COMMANDS.includes(command) || (API_COMMANDS.includes(command) && !ApiHost.enabled)) {
+  // agent-export decision 13: `agent-save` is Vimma's own agent's; an MCP client has no such
+  // command, so a socket connection learns no more than of any unknown one.
+  if (
+    !AGENT_COMMANDS.includes(command) ||
+    (API_COMMANDS.includes(command) && !ApiHost.enabled) ||
+    (command === "agent-save" && !isBuiltinConn(conn))
+  ) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);
