@@ -19,7 +19,7 @@
 import { Budget } from "../core/agent-budget.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
-import { startTask } from "../core/agent-loop.mjs";
+import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
 import {
   expired,
@@ -694,6 +694,8 @@ export const AgentChat = {
           keepResults: config()?.keepResults ?? null,
           // The lists a compact list would point at have left the model's context.
           onLeftOut: () => forgetListedSites(c.conn),
+          // This module's global has no timers for the loop's waits for the provider.
+          sleep: sleepWith(lazy.setTimeout, lazy.clearTimeout),
           onEvent: (e) => {
             c.transcript.task(e);
             changed();

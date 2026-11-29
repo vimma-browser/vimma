@@ -119,6 +119,31 @@ describe("the transcript", () => {
     expect(t.entries[0]).toMatchObject({ outcome: "done" });
   });
 
+  // agent-chat-v2 Behaviour 10: a wait for the provider shows as a step line, replaced by the
+  // next step when the turn is answered; the gate's own rate wait (above) stays a step's outcome.
+  test("a wait for the provider is a step line until the turn is answered", () => {
+    const t = new Transcript();
+    t.task({ type: "waiting", seconds: 20, reason: "rate limit" });
+    expect(t.entries).toEqual([{ kind: "step", text: "waiting 20 s (rate limit)" }]);
+    expect(t.entries.map((e) => entryView(e).lines)).toEqual([["· waiting 20 s (rate limit)"]]);
+    const v = t.version;
+    t.task({ type: "waiting", seconds: 10, reason: "network error" });
+    expect(t.entries).toEqual([{ kind: "step", text: "waiting 10 s (network error)" }]);
+    expect(t.version).toBeGreaterThan(v);
+    t.task({ type: "usage", usage: { input: 1, output: 1, estimated: false } });
+    expect(t.entries).toEqual([]);
+    t.task({ type: "call", call: call("vimma_open") });
+    expect(t.entries).toMatchObject([{ kind: "step", text: "vimma_open", outcome: "…" }]);
+  });
+
+  test("a task that ends during a wait drops the wait's line and keeps its end line", () => {
+    const t = new Transcript();
+    t.task({ type: "reply", text: "Looking." });
+    t.task({ type: "waiting", seconds: 60, reason: "rate limit" });
+    t.end({ outcome: "stopped", after: null });
+    expect(t.entries.map((e) => e.text)).toEqual(["Looking.", "stopped"]);
+  });
+
   test("a message sent during a task is marked, and a reply is the agent's", () => {
     const t = new Transcript();
     t.user("first");

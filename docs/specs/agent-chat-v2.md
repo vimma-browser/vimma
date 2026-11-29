@@ -1,7 +1,9 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 14, a container for each conversation, waits for the two answers under
-Open questions; Deliveries 1 to 13 do not) · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
+Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented; Delivery 14,
+a container for each conversation, waits for the two answers under Open questions, and
+Deliveries 2 to 13 do not) · Area:
+`packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
@@ -131,11 +133,15 @@ Each item names what happens today, with the file that does it.
 
 8. **A rate limit is a wait.** When a provider answers 429, the loop waits and sends the turn
    again: for the seconds or the date in `Retry-After` when the header is present, else 5 s,
-   20 s and 60 s. The third 429 in a row ends the task as an error. A `Retry-After` of more
-   than 120 s ends the task at once with `the provider asks to wait 900 s (rate limit)`.
+   20 s and 60 s. A 429 after the third wait (the fourth in a row) ends the task as an error,
+   because the 60 s wait is there to outlast a provider's per-minute window, and a 429 after it
+   is a limit that waiting here does not clear. A `Retry-After` of more than 120 s ends the task
+   at once with `the provider asks to wait 900 s (rate limit)`.
 9. **A network error is tried three times.** A request that fails before any HTTP status (no
    connection, a reset, a DNS failure) is sent again after 2 s and after 10 s; the third
-   failure in a row ends the task as an error.
+   failure in a row ends the task as an error. A redirect the request refuses
+   (`redirect: "error"`, builtin-agent B11) is such a failure too, because `fetch` reports it
+   without its status; it is tried three times and never followed.
 10. **The wait shows as a step line.** `waiting 20 s (rate limit)` or
     `waiting 10 s (network error)`, replaced by the next step when the turn is answered. `s`
     stops the task during a wait.
@@ -378,7 +384,8 @@ tools".
 3. **V3. Waits do not spend the budget.** A checkpoint's wait is left out of an agent CLI's
    `max_minutes`, and a wait for a rate limit or the network adds no step, token or cost,
    because a budget limits what the agent does, and while it waits it does nothing. The waits
-   are bounded instead by their own counts (three tries, 120 s) and by `s`.
+   are bounded instead by their own counts (three waits for a rate limit, three tries for a
+   network error, 120 s) and by `s`.
 4. **V4. Back-off follows the provider, within a bound.** `Retry-After` is honoured up to
    120 s, because the provider knows its own limit better than a fixed schedule does; a longer
    wait ends the task with the figure, so that the user decides whether to come back later.
@@ -552,9 +559,9 @@ Written first and seen to fail, per delivery item.
 ### Vitest (`packages/vimma-core/test/`)
 
 - `agent-loop`: a 429 with `Retry-After: 20` waits 20 s and sends the same messages again; a
-  429 without the header waits 5, 20, 60 s; the third in a row ends as an error; `Retry-After`
-  above 120 s ends at once with the figure; a network error is tried three times; a wait emits
-  a `waiting` event, adds no step, token or cost, and aborts on stop.
+  429 without the header waits 5, 20, 60 s; a 429 after the third wait ends as an error;
+  `Retry-After` above 120 s ends at once with the figure; a network error is tried three times;
+  a wait emits a `waiting` event, adds no step, token or cost, and aborts on stop.
 - `agent-chat`: the `waiting 20 s (rate limit)` line; the hint under each end line of
   Behaviour 12; `chatKey` for `r`, `Y`, `/`, `gt`, `gx`, and `n`/`N` with and without a find;
   `parseAgentCommand` for `tab` and `release`; the header's `no prices: max_cost off`; the
