@@ -2576,6 +2576,23 @@ the selected entry where there is more (an agent CLI's full tool list, the whole
 of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
 `forget all` do the same from the command line.
 
+**Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
+entry that contains it, ignoring case; `n` and `N` go to the next and previous match, past either
+end, and `Esc` ends the find, after which `n` starts a new conversation again. `Y` copies the
+final reply of the task the selected entry belongs to, as the model wrote it, so the answer can be
+taken without picking its entry out from the steps around it. In the input, `ctrl+p` and `ctrl+n`
+bring back the messages you sent in this conversation, older and newer; `ctrl+n` past the newest
+brings back what you were typing. These are keys of the chat window itself, like its other keys.
+
+**Following a link in a reply.** Select the reply and press `gx`. With one link, the prompt line
+shows its whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`,
+and `y` opens it there, as a tab the conversation's agent can read, and shows it. With several,
+each link gets a label as page hints do; type a label to choose one, or `Esc`. A link opens only in
+the agent workspace, never among your own tabs, because a reply is model output that a page may
+have shaped, and your workspaces hold your logins. Only `http` and `https` addresses open: a
+`javascript:` link, any other scheme, an address with a user name or password in it, and a relative
+link such as `/basket` (a reply has no page it could be relative to) are refused with a notice.
+
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
 checkpoint and your answer. Page text appears only where the agent quotes it.
@@ -2585,7 +2602,7 @@ parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and num
 headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
 the window; one too wide for it scrolls sideways in its own box. Everything else stays the
 characters the model wrote: HTML shows as text, a link shows its text and its address in
-parentheses and is never clickable, and an image shows as its description and address and is never
+parentheses and opens only with `gx` (above), never with a click, and an image shows as its description and address and is never
 loaded, so nothing in a reply can open a page or send a request. `y` copies the reply as the model
 wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.

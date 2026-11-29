@@ -109,6 +109,54 @@ export function giveSelectedTab(win, id, ask, say) {
 }
 
 /**
+ * `gx` in the chat (agent-chat-v2 Behaviour 33, V19), after the user's y to the whole URL: a
+ * reply's link opens as conversation `id`'s tab in the agent workspace, and is shown there. A
+ * link in a reply is model output, so it never opens in the user's own workspaces, where it
+ * would carry their cookies, and only as an http or https address, loaded with a principal of no
+ * authority in the agent's container, as an agent's own `vimma_open` loads one. core's
+ * linkTarget checked the URL before the question; it is checked again here, where it opens.
+ * @param {BrowserWindow} win @param {number} id @param {string} href
+ * @param {(text: string, error?: boolean) => void} say
+ */
+export function openReplyLink(win, id, href, say) {
+  /** @type {URL} */
+  let uri;
+  try {
+    uri = new URL(href);
+  } catch {
+    say("agent: the link is not a valid web address", true);
+    return;
+  }
+  if ((uri.protocol !== "http:" && uri.protocol !== "https:") || uri.username || uri.password) {
+    say("agent: only http and https links open", true);
+    return;
+  }
+  const agent = WorkspaceStore.agent;
+  const ww = WindowWorkspaces.get(win);
+  if (!agent || agent.userContextId === null || agent.userContextId === undefined || !ww?.model) {
+    say("agent: there is no agent workspace (containers off?)", true);
+    return;
+  }
+  // A conversation deleted while the question was open gets no tab.
+  if (!HostServices.agentChat.list().some((c) => c.id === id)) {
+    say("agent: that conversation is gone; nothing was opened");
+    return;
+  }
+  const userContextId = agent.userContextId;
+  const tab = ww.quietly(() =>
+    win.gBrowser.addTab(uri.href, {
+      triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ userContextId }),
+      userContextId,
+      inBackground: true,
+      skipAnimation: true,
+    }),
+  );
+  HostServices.agentChat.give(id, tab, [...uri.href].slice(0, 60).join(""));
+  const refused = ww.showTab(tab);
+  if (refused) say(`agent: opened in "${agent.name}", but not shown: ${refused}`);
+}
+
+/**
  * `:agent [word]` (Behaviour 14) for a window's chat.
  * @param {import("../ui/agent-chat.mjs").AgentChatWindow} chat
  * @param {string | undefined} text

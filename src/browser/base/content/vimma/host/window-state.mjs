@@ -48,7 +48,7 @@ import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.m
 import { HostServices } from "./host-services.mjs";
 import { Find } from "./find.mjs";
 import { ElementFocus } from "./element-focus.mjs";
-import { CHAT_SERVICES, giveSelectedTab } from "./agent-chat-ops.mjs";
+import { CHAT_SERVICES, giveSelectedTab, openReplyLink } from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
   openUserBookmark,
@@ -580,6 +580,10 @@ export function newWindowState(host, win, keymap, env) {
           Cc["@mozilla.org/widget/clipboardhelper;1"]
             .getService(Ci.nsIClipboardHelper)
             .copyString(text),
+        openLink: (id, href) =>
+          openReplyLink(win, id, href, (text, error) =>
+            state.notice.show(text, { error: !!error }),
+          ),
         rearm: () => AgentUi.rearmSlot(win),
         prompt: (o) => state.rename.prompt(o),
         changed: () => {
