@@ -1,8 +1,8 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented; Delivery 14,
-a container for each conversation, waits for the two answers under Open questions, and
-Deliveries 2 to 13 do not) · Area:
+Status: accepted (Delivery 1, the back-off on 429 and network errors, and Delivery 9, prices in
+the `add:` flow and the header, implemented; Delivery 14, a container for each conversation,
+waits for the two answers under Open questions, and the other deliveries do not) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
