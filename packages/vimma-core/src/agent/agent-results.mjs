@@ -12,6 +12,7 @@
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.mjs";
 import { MAX_RETRY_AFTER } from "../control/control.mjs";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.mjs";
+import { saveResultLine } from "./agent-save.mjs";
 
 /**
  * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
@@ -40,6 +41,8 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_console: "agent-console",
   vimma_bookmarklet: "agent-bookmarklet",
   vimma_hover: "agent-hover",
+  // Vimma's own agent's only (docs/specs/agent-export.md decision 13): vimma-ctl has no such tool.
+  vimma_save: "agent-save",
 });
 
 /** Flags left out of the command when false, as mcp/command.rs's `flag_into` does. */
@@ -254,6 +257,25 @@ function success(name, args, result) {
             "background. Read the page with vimma_read_page to see what it did.",
         ),
       ];
+    case "vimma_save": {
+      // agent-export behaviour 11: one line, with the name Vimma used, nothing of the text.
+      const rows = result?.rows;
+      const count = (/** @type {unknown} */ v) => Number.isInteger(v) && Number(v) >= 0;
+      if (!(rows === null || count(rows)) || !count(result?.lines) || !count(result?.bytes)) {
+        throw new Broken("Vimma's result has no counts of the file");
+      }
+      return [
+        item(
+          saveResultLine({
+            name: field(result, "saved"),
+            rows: /** @type {number | null} */ (rows),
+            lines: Number(result.lines),
+            bytes: Number(result.bytes),
+            dir: field(result, "dir"),
+          }),
+        ),
+      ];
+    }
     default:
       throw new Broken(`no agent tool is named ${name}`);
   }

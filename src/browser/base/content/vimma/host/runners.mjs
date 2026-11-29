@@ -743,7 +743,8 @@ export function hostRunners(host, page) {
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget]` (docs/specs/vimma-mcp.md): agents and the agent workspace.
+    // `:mcp [on|off|forget|log|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
       const said = McpHost.run(
@@ -751,6 +752,11 @@ export function hostRunners(host, page) {
         (question, yes) => s.rename.ask(question, yes),
         (t) => s.notice.show(t),
         () => s.mcpLog.open(),
+        (view, waits) =>
+          s.request.open(view, waits, () =>
+            s.notice.show("mcp: that question is no longer waiting"),
+          ),
+        s.private,
       );
       if (said) s.notice.show(said);
     },
