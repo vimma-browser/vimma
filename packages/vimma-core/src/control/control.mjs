@@ -48,8 +48,9 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
  * services of `apis.toml`, searches one's operations or gives one's signature, and
- * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11);
- * the browser runs both only while `vimma.feature.agent_apis` is on.
+ * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
+ * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22); the
+ * browser runs the three only while `vimma.feature.agent_apis` is on.
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",
@@ -70,6 +71,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-hover",
   "agent-api-find",
   "agent-api-call",
+  "agent-api-propose",
 ]);
 /** The longest bookmark title `agent-bookmarklet` takes, in code points (bookmarklets B12). */
 export const MAX_BOOKMARKLET_NAME = 1024;
@@ -646,6 +648,33 @@ function checkAgentApiCallArgs(args, errors) {
   }
 }
 
+/** The longest `spec` or `base` a proposal takes (apis-file.mjs, MAX_ADDRESS_CHARS). */
+const MAX_API_ADDRESS = 2048;
+/** @param {unknown} v @returns {v is string} */
+const isApiAddress = (v) =>
+  typeof v === "string" && v.length <= MAX_API_ADDRESS && /^[\x21-\x7e]+$/.test(v);
+
+/**
+ * `agent-api-propose` (agent-apis behaviour 22, decision 21): exactly a name, a `spec` and a
+ * `base`, and nothing that could set a token, `write`, `only` or any other key of the entry. The
+ * browser checks the two addresses against behaviour 4 (api-propose.mjs) before it asks.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkAgentApiProposeArgs(args, errors) {
+  noExtraFields(args, ["name", "spec", "base"], errors, "args.");
+  if (!isApiService(args.name)) {
+    errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
+  }
+  for (const key of ["spec", "base"]) {
+    if (!isApiAddress(args[key])) {
+      errors.push(
+        `${key} must be an address of 1 to ${MAX_API_ADDRESS} printable ASCII characters ` +
+          "without spaces",
+      );
+    }
+  }
+}
+
 /** @param {Obj} m @param {string[]} errors */
 function checkRequest(m, errors) {
   noExtraFields(m, ["type", "id", "command", "args"], errors);
@@ -669,6 +698,7 @@ function checkRequest(m, errors) {
   else if (command === "agent-hover") checkAgentHoverArgs(args, errors);
   else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
+  else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
   else if (command === "agent-screenshot") {
     // The viewport of one tab, never an area of the page or another tab (mcp-forms F18).
     noExtraFields(args, ["tab", "labels", "full"], errors, "args.");
@@ -740,6 +770,7 @@ function checkRequest(m, errors) {
  *   "agent-api-find": { service?: string, query?: string, operation?: string },
  *   "agent-api-call": { service: string, operation: string, args?: Record<string, unknown>,
  *     body?: Record<string, unknown>, fields?: string[], max_chars?: number },
+ *   "agent-api-propose": { name: string, spec: string, base: string },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
  * @typedef {{ [C in AgentCommand]: { command: C, args: AgentArgs[C] } }[AgentCommand]} AgentRequest
@@ -836,6 +867,11 @@ export function parseAgentRequest(command, given) {
         ...(typeof max_chars === "number" ? { max_chars } : {}),
       },
     };
+  }
+  if (command === "agent-api-propose") {
+    const { name, spec, base } = args;
+    if (!isApiService(name) || !isApiAddress(spec) || !isApiAddress(base)) return null;
+    return { command, args: { name, spec, base } };
   }
   if (command === "agent-open") {
     const { url } = args;
@@ -1359,6 +1395,17 @@ function checkApiCallResult(result, errors) {
   }
 }
 
+/**
+ * `agent-api-propose`'s result (agent-apis behaviour 24): the name added to apis.toml and its
+ * operations, nothing of the description's.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiProposeResult(result, errors) {
+  noExtraFields(result, ["added", "operations"], errors, "result.");
+  checkFields(result, "result", { strings: ["added"] }, errors);
+  if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
+}
+
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
   if (command === "agent-hello") {
@@ -1413,6 +1460,8 @@ function checkAgentResult(result, command, errors) {
     checkApiFindResult(result, errors);
   } else if (command === "agent-api-call") {
     checkApiCallResult(result, errors);
+  } else if (command === "agent-api-propose") {
+    checkApiProposeResult(result, errors);
   }
 }
 

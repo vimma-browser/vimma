@@ -36,7 +36,21 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
-import { ApiAgentError, callWhat, findResult, findWhat, serviceRow } from "../core/api-agent.mjs";
+import {
+  ApiAgentError,
+  callAsk,
+  callWhat,
+  findResult,
+  findWhat,
+  serviceRow,
+} from "../core/api-agent.mjs";
+import {
+  ApiProposeError,
+  PROPOSALS_PER_CONNECTION,
+  PROPOSE_RATE,
+  checkProposal,
+  proposeWhat,
+} from "../core/api-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -174,6 +188,20 @@ const consoleCalls = new CallRate(CONSOLE_RATE);
  */
 const apiCalls = new CallRate(API_RATE, () => McpHost.config?.apiPerMinute ?? API_RATE.max);
 const apiFinds = new CallRate(API_FIND_RATE);
+/**
+ * Each connection's `agent-api-propose`, at most PROPOSE_RATE a minute and
+ * PROPOSALS_PER_CONNECTION in all, counted before anything is checked or asked (agent-apis
+ * behaviour 22): a steered agent cannot wear the user down with questions.
+ */
+const proposals = new CallRate(PROPOSE_RATE);
+/** @type {Map<ConnId, number>} each connection's proposals so far */
+const proposalCounts = new Map();
+/**
+ * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
+ * that connection is not asked again at their first call. Forgotten with the connection.
+ * @type {Map<ConnId, Set<string>>}
+ */
+const proposedHere = new Map();
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -440,7 +468,12 @@ async function loadedPage(win, tab, url, userContextId) {
 const ctlNoticed = new Set();
 
 /** The agent commands of the agent APIs, which exist only while their feature is on. */
-const API_COMMANDS = ["agent-api-find", "agent-api-call"];
+const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
+
+/** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
+const PROPOSE_OFF =
+  'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
+  "name, its description's address and its base, for them to add to apis.toml";
 
 /** @param {string} name  a service with `auth = "token"` and no token for its base */
 const noToken = (name) =>
@@ -524,6 +557,7 @@ const COMMANDS = {
     const service = ApiHost.service(args.service);
     if (!service) throw new AgentError("failed", noApi(args.service));
     const withToken = service.auth === "token";
+    const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
     // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
     // for the primary password or a keyring. The token itself is read after the yes.
     if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
@@ -555,36 +589,35 @@ const COMMANDS = {
     // frozen copy of it (M62): what is asked is what is sent (decision 16).
     let what;
     try {
-      what = callWhat(request, { token: withToken });
+      what = callWhat(request, {
+        token: withToken,
+        ...(service.proposed ? { proposed: service.base } : {}),
+      });
     } catch (e) {
       // A write whose question could not show every field of its body (behaviour 17).
       if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    if (!request.read) {
-      // agent-apis behaviour 17, decision 15: a write asks every time, under any grant (the
-      // built-in agent's conversation grant included, and a token service's cover), with y and
-      // n only; the gate treats it as a checkpoint, so its yes makes no grant. A service with
-      // `write = false` refused it in buildRequest, before anything was asked.
-      await ask(conn, "agent-api-call", what, state, rid, undefined, true);
-    } else if (withToken) {
-      // agent-apis behaviour 16: asked under a grant too, until `a` here covers the service for
-      // this connection; the key is the service's name and its base's origin, so a cover is
-      // never another service's, nor this one's after its base moved to another origin.
-      await ask(
-        conn,
-        "agent-api-call",
-        what,
-        state,
-        rid,
-        undefined,
-        true,
-        `api:${service.name}:${service.origin}`,
-        true,
-      );
-    } else {
-      await ask(conn, "agent-api-call", what, state, rid);
-    }
+    // agent-apis behaviour 17, decision 15: a write asks every time, under any grant (the
+    // built-in agent's conversation grant included, and a token service's cover), with y and n
+    // only; the gate treats it as a checkpoint, so its yes makes no grant. A service with
+    // `write = false` refused it in buildRequest, before anything was asked. Behaviours 16 and
+    // 25: a token service's read, and a proposed entry's on a connection whose proposal did not
+    // write it, ask under a grant too, until `a` there covers the service for this connection;
+    // the key is the service's name and its base's origin, so a cover is never another
+    // service's, nor this one's after its base moved to another origin.
+    const how = callAsk(service, request, { proposedHere: here });
+    await ask(
+      conn,
+      "agent-api-call",
+      what,
+      state,
+      rid,
+      undefined,
+      how.always ?? false,
+      how.covered,
+      how.grants ?? false,
+    );
     // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
     // the one the request was built from, checked again after the token is read (M8).
     const sent = await ApiHost.call(request, {
@@ -605,6 +638,64 @@ const COMMANDS = {
     AgentGate.note(conn, tool, what, "stopped", stopWhy(sent.net));
     throw new AgentError("failed", sent.error);
   },
+  /**
+   * A service the agent found, proposed for apis.toml (docs/specs/agent-apis.md behaviours 22
+   * to 25, decision 21). Refused before anything is asked while `[mcp] api_propose` is "off",
+   * over the rates, and for a name that is malformed or taken or an address that fails behaviour
+   * 4. Asked every time, under any grant, with y and n only (a checkpoint), showing the name,
+   * `base` whole and `spec` whole; nothing is fetched before the yes. After it, ApiHost downloads
+   * the description and appends the five fixed lines only when the description names `base`'s
+   * origin; this connection is then not asked again at the entry's first call.
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-propose"(conn, state, args, rid) {
+    const tool = "vimma_api_propose";
+    const off = () => (McpHost.config?.apiPropose ?? "ask") === "off";
+    if (off()) throw new AgentError("failed", PROPOSE_OFF);
+    const named = { name: args.name, detail: args.name };
+    if (!proposals.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, named, "busy");
+      throw rateDenied(proposals, conn, "vimma_api_propose calls");
+    }
+    const made = proposalCounts.get(conn) ?? 0;
+    if (made >= PROPOSALS_PER_CONNECTION) {
+      AgentGate.note(conn, tool, named, "busy");
+      throw new AgentError(
+        "denied",
+        `this agent has made ${PROPOSALS_PER_CONNECTION} proposals, the most one connection may`,
+        "busy",
+      );
+    }
+    proposalCounts.set(conn, made + 1);
+    let proposal;
+    try {
+      proposal = checkProposal(args, { taken: ApiHost.services.map((s) => s.name) });
+    } catch (e) {
+      if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const what = proposeWhat(proposal);
+    // agent-apis behaviour 23: every time, under any grant, the built-in agent's conversation
+    // grant included; the gate treats it as a checkpoint, so its yes makes no grant.
+    await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+    // The setting may have changed while the question waited.
+    if (off()) {
+      AgentGate.note(conn, tool, what, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
+    const added = await ApiHost.addProposed(proposal);
+    if ("error" in added) {
+      AgentGate.note(conn, tool, what, "stopped", "not written");
+      throw new AgentError("failed", added.error);
+    }
+    AgentGate.note(conn, tool, what, "added");
+    let mine = proposedHere.get(conn);
+    if (!mine) proposedHere.set(conn, (mine = new Set()));
+    mine.add(`${proposal.name} ${proposal.origin}`);
+    return { added: proposal.name, operations: added.operations };
+  },
+
   /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-hello"]} args
@@ -1883,6 +1974,9 @@ export function forgetAgentConnection(conn) {
   consoleCalls.forget(conn);
   apiCalls.forget(conn);
   apiFinds.forget(conn);
+  proposals.forget(conn);
+  proposalCounts.delete(conn);
+  proposedHere.delete(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.

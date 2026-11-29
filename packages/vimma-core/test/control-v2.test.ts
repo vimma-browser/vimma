@@ -93,6 +93,7 @@ describe("protocol 2 constants", () => {
       "agent-hover",
       "agent-api-find",
       "agent-api-call",
+      "agent-api-propose",
     ]);
     expect(AGENT_COMMANDS.some((c) => CONTROL_COMMANDS.includes(c))).toBe(false);
     expect(ERROR_CODES).toContain("role-off");
@@ -679,6 +680,52 @@ describe("agent commands: results and errors", () => {
     ).toEqual(["result has services, operations or a signature, one of them"]);
     expect(errorsOf(ok({}), cmd)).toEqual([
       "result has services, operations or a signature, one of them",
+    ]);
+  });
+
+  // docs/specs/agent-apis.md behaviour 22: exactly a name, a spec and a base, each a string the
+  // browser checks to its fixed shape before anything is asked; nothing else.
+  test("agent-api-propose: a name, a spec and a base, and nothing else", () => {
+    const propose = (args: Record<string, unknown>) => errorsOf(req("agent-api-propose", args));
+    const base = {
+      name: "petstore",
+      spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+      base: "https://petstore3.swagger.io/api/v3",
+    };
+    expect(propose(base)).toEqual([]);
+    expect(propose({ ...base, name: "Pet Store" })).toEqual([
+      "name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter",
+    ]);
+    const address = (k: string) =>
+      `${k} must be an address of 1 to 2048 printable ASCII characters without spaces`;
+    for (const v of ["", 1, "https://a.example/\nx", "https://a.example/ x", "x".repeat(2049)]) {
+      expect(propose({ ...base, spec: v }), String(v)).toEqual([address("spec")]);
+      expect(propose({ ...base, base: v }), String(v)).toEqual([address("base")]);
+    }
+    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base")]);
+    expect(propose({ ...base, auth: "token", write: true, token: "x" })).toEqual([
+      'unknown field "args.auth"',
+      'unknown field "args.write"',
+      'unknown field "args.token"',
+    ]);
+    expect(parseAgentRequest("agent-api-propose", { ...base })).toEqual({
+      command: "agent-api-propose",
+      args: base,
+    });
+    expect(parseAgentRequest("agent-api-propose", { ...base, only: ["x"] })).toBeNull();
+  });
+
+  test("agent-api-propose: the name added and its operations", () => {
+    const cmd = { command: "agent-api-propose" };
+    expect(errorsOf(ok({ added: "petstore", operations: 19 }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ added: "petstore", operations: -1 }), cmd)).toEqual([
+      "result.operations must be a non-negative integer",
+    ]);
+    expect(errorsOf(ok({ added: 1, operations: 1 }), cmd)).toEqual([
+      "result.added must be a string",
+    ]);
+    expect(errorsOf(ok({ added: "p", operations: 1, spec: "x" }), cmd)).toEqual([
+      'unknown field "result.spec"',
     ]);
   });
 
