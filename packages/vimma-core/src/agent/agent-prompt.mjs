@@ -801,14 +801,14 @@ export function stepText(q) {
                               : q.tool === API_PROPOSE
                                 ? `proposed "${clean(w.name)}" for apis.toml`
                                 : q.tool === "vimma_api_find"
-                                ? w.service === undefined
-                                  ? "listed the APIs"
-                                  : `searched the ${clean(w.service)} API`
-                                : q.tool === DOWNLOAD_TOOL
-                                  ? `downloads "${cutTitle(w.name)}"`
-                                  : q.tool === BOOKMARKLET_TOOL
-                                    ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                    : `used ${q.tool}`;
+                                  ? w.service === undefined
+                                    ? "listed the APIs"
+                                    : `searched the ${clean(w.service)} API`
+                                  : q.tool === DOWNLOAD_TOOL
+                                    ? `downloads "${cutTitle(w.name)}"`
+                                    : q.tool === BOOKMARKLET_TOOL
+                                      ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                      : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }

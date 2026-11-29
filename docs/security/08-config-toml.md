@@ -9,9 +9,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   (each step's own keys on its `enter`, never from a private window; the saved passwords step's
   only key is `[passwords] save`, and its primary password offer writes nothing: the password
   is typed into Firefox's own dialog, `changemp.xhtml`, which the page never reads), the built-in agent's
-  setup, `:siteunbind --save` / `:sitebind --delete`, and the bookmarks write-back into
-  config.toml's inline `[bookmarks.<name>]` tables (F7), each run one at a time in the one
-  queue of config.toml, routes.toml and bookmarks.toml edits, so that no two edits race. A
+  setup, `:siteunbind --save` / `:sitebind --delete`, the bookmarks write-back into
+  config.toml's inline `[bookmarks.<name>]` tables (F7), and the user's yes to an agent's
+  proposal of a service, which appends one table to `apis.toml` (F10; the one entry of this list
+  whose values come from an agent), each run one at a time in the one queue of config.toml,
+  routes.toml, bookmarks.toml and apis.toml edits, so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
   to set by hand; one written as dotted `table.key = …` lines is edited on those lines. Every edit goes through
   `ConfigHost`'s atomic writer (`writeFileNow`; `rewriteConfig`; the setup's keys through
@@ -354,3 +356,34 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
+- F10. `apis.toml` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md), behaviours
+  1 to 4 and 22 to 25) lists the services agents may call. It is read as `routes.toml` is (a
+  regular file of up to 256 KiB, strict validation, every error at its line, a file with an
+  error keeping the last good services) and only while `vimma.feature.agent_apis` is on. Vimma
+  writes it **only** after the user's yes to an agent's proposal (12-agents-mcp.md M73), and
+  then appends exactly one table of five lines, `[api.<name>]`, `spec`, `base`, `write = false`
+  and `proposed = true`: the name is 1 to 32 of `a`-`z`, `0`-`9` and `-` and is written as a bare
+  key, and `spec` and `base` are `https` addresses that pass `checkBase` (no local host, no user
+  name, query, fragment, `%`, quote, backslash, space or control) in the form it writes them,
+  serialised by Vimma as TOML strings. No comment, summary, token, `auth`, `only`, `read_ops`,
+  `sites` or other text from the agent or the description reaches the file. The text of the
+  file before is kept byte for byte; the append goes through `ConfigHost`'s one edit queue and
+  atomic writer (`writeFileNow`, F1), which creates a missing file with mode 0600 (in a 0700
+  folder when that is missing too), keeps an existing file's mode and a symlinked file a link,
+  and writes nothing over a file changed while it was edited. The new text is checked on the
+  file as it is inside the queue: nothing is written when the file has an error, already has the
+  name, or would not read back with the entry as exactly the read-only, proposed service and
+  every other entry as it was. This is the one write of F1 whose values an agent chose, and a
+  page may have steered that agent; it stays within F1's intent because the yes answers a
+  question that shows each value whole, the values are validated to a fixed shape and
+  serialised by Vimma, the other two lines are fixed, and the write appends a new table and never
+  changes an existing one. The question is asked only in a normal window, so nothing is written
+  from a private window.
+  [`the entry a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`a file with an error, a taken name or a full file is not written`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`a proposal's entry holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`no apis.toml text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_file_with_an_error_or_changed_meanwhile_is_not_written`](../../tests/browser/browser_vimma_agent_apis_propose.js)

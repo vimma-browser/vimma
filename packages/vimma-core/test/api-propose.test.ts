@@ -207,16 +207,21 @@ describe("the entry (behaviour 24)", () => {
 
   test("a file with an error, a taken name or a full file is not written", () => {
     expect(appendProposal("[api.x\n", p)).toEqual({
-      error: expect.stringMatching(/^apis\.toml has an error at line 1 \(.+\); nothing was written$/),
+      error: expect.stringMatching(
+        /^apis\.toml has an error at line 1 \(.+\); nothing was written$/,
+      ),
     });
-    expect(appendProposal('[api.petstore]\nspec = "a.json"\nbase = "https://a.example"\n', p))
-      .toEqual({ error: "apis.toml has a service named petstore now; nothing was written" });
+    expect(
+      appendProposal('[api.petstore]\nspec = "a.json"\nbase = "https://a.example"\n', p),
+    ).toEqual({ error: "apis.toml has a service named petstore now; nothing was written" });
     const full = Array.from(
       { length: 32 },
       (_, i) => `[api.s${i}]\nspec = "s.json"\nbase = "https://s${i}.example"\n`,
     ).join("\n");
     expect(appendProposal(full, p)).toEqual({
-      error: expect.stringMatching(/^apis\.toml would not read with the entry \(.+\); nothing was written$/),
+      error: expect.stringMatching(
+        /^apis\.toml would not read with the entry \(.+\); nothing was written$/,
+      ),
     });
   });
 

@@ -1033,7 +1033,8 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
       integer(path, v, min, top, " (per minute)");
     } else if (key === "api_propose") {
       if (typeof v !== "string") typeError(path, v, "a string");
-      else if (v !== "ask" && v !== "off") fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
+      else if (v !== "ask" && v !== "off")
+        fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
       if (problem === "type") typeError(path, v, "a string");

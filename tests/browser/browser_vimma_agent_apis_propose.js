@@ -210,9 +210,17 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
     Assert.equal(service?.auth, "none", "without a token");
     // The proposing connection lists it as proposed and calls it under its grant, unasked.
     const list = await c.call("agent-api-find", {});
+    const listed = list.result && "services" in list.result ? list.result.services : [];
     Assert.deepEqual(
-      list.result?.services?.find((/** @type {{ name: string }} */ s) => s.name === "pets"),
-      { name: "pets", host: "example.com", auth: "none", token: false, operations: 1, proposed: true },
+      listed.find((s) => s.name === "pets"),
+      {
+        name: "pets",
+        host: "example.com",
+        auth: "none",
+        token: false,
+        operations: 1,
+        proposed: true,
+      },
     );
     const call = await c.call("agent-api-call", { service: "pets", operation: "listPets" });
     Assert.equal(call.result?.status, 200, "the entry works for its proposer under the grant");
@@ -331,35 +339,38 @@ add_task(async function a_proposed_entry_asks_once_on_a_later_connection_under_a
 add_task(async function a_taken_name_and_a_flood_are_refused_before_asking() {
   await withApis({ apis: EXISTING }, async (paths) => {
     const c = await agentClient();
-    // Crafted values are refused before anything is asked: a newline, a quote that would close
-    // the TOML string, a local address, plain http, a query.
-    const crafted = [
-      { ...PROPOSAL, name: 'pets"]\n[api.x' },
-      { ...PROPOSAL, base: `${BASE}"\nwrite = true\nx = "` },
+    // Crafted values are refused before anything is asked: a quote that would close the TOML
+    // string, a local address, plain http; each counts towards the rate.
+    const counted = [
       { ...PROPOSAL, base: `${BASE}"` },
       { ...PROPOSAL, base: "https://127.0.0.1/api" },
-      { ...PROPOSAL, spec: "https://localhost/openapi.json" },
       { ...PROPOSAL, base: BASE.replace("https:", "http:") },
-      { ...PROPOSAL, spec: `${SPEC}?x=1` },
     ];
-    for (const args of crafted.slice(0, 3)) {
+    for (const args of counted) {
       const r = await c.call("agent-api-propose", args);
       Assert.equal(r.error?.code, "invalid-args", JSON.stringify(args));
     }
     Assert.equal(AgentGate.waiting.length, 0, "no question was asked");
     // The third call used the minute's last slot: the next is busy, before any check.
-    const busy = await c.call("agent-api-propose", crafted[3]);
+    const busy = await c.call("agent-api-propose", PROPOSAL);
     Assert.equal(busy.error?.code, "denied");
     Assert.equal(busy.error?.reason, "busy");
     Assert.stringContains(busy.error?.message ?? "", "vimma_api_propose calls");
     c.close();
-    // On a new connection, each of the rest is refused with the reason, and still nothing asks.
-    for (const args of crafted.slice(3)) {
-      const d = await agentClient();
+    // On a new connection, more crafted values: a newline in the name, a TOML line injected
+    // through base, a local spec, a spec with a query. Each is refused, and nothing asks.
+    const crafted = [
+      { ...PROPOSAL, name: 'pets"]\n[api.x' },
+      { ...PROPOSAL, base: `${BASE}"\nwrite = true\nx = "` },
+      { ...PROPOSAL, spec: "https://localhost/openapi.json" },
+      { ...PROPOSAL, spec: `${SPEC}?x=1` },
+    ];
+    const d = await agentClient();
+    for (const args of crafted) {
       const r = await d.call("agent-api-propose", args);
       Assert.equal(r.error?.code, "invalid-args", JSON.stringify(args));
-      d.close();
     }
+    d.close();
     Assert.equal(AgentGate.waiting.length, 0);
     Assert.equal(await descriptions(), 0);
     Assert.equal(await fileText(paths.apis), EXISTING, "apis.toml is unchanged");

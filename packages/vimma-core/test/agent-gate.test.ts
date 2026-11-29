@@ -1012,7 +1012,7 @@ describe("a proposed entry's call (agent-apis behaviour 25)", () => {
     const first = q.ask(2, CALL, 1000, elsewhere);
     q.answer(waiting(first).id, { kind: "grant", minutes: 10 }, 1000);
     expect(q.ask(2, CALL, 2000, elsewhere).kind).toBe("run");
-    // Once the user confirmed the entry (the marker removed), it is an entry like any other.
+    // With the marker removed by hand, which confirms the entry, it is an entry like any other.
     expect(callAsk({ ...service, proposed: false }, read, { proposedHere: false })).toEqual({});
   });
 

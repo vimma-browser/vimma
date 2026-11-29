@@ -237,7 +237,10 @@ describe("a proposal (agent-apis behaviour 24)", () => {
             sites: [],
             proposed: true,
           });
-          const lines = r.text.slice((text ?? "").length).trim().split("\n");
+          const lines = r.text
+            .slice((text ?? "").length)
+            .trim()
+            .split("\n");
           expect(lines).toHaveLength(5);
         }),
         { weight: 5 },
