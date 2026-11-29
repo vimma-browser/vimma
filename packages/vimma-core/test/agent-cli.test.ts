@@ -370,6 +370,10 @@ describe("claude-code's refused own tool names the line that would allow it (#17
       path: "/home/u/a.txt",
       create: true,
     });
+    expect(claudeRuleFile("Edit", { file_path: "/home/u/a.txt" })).toEqual({
+      path: "/home/u/a.txt",
+      create: false,
+    });
     expect(claudeRuleFile("Read", { file_path: "/a/*" })).toBe(null);
     expect(claudeRuleFile("Bash", { command: "ls" })).toBe(null);
   });
@@ -399,6 +403,7 @@ describe("claude-code's refused own tool names the line that would allow it (#17
       "cat '/etc/passwd'",
       'cat "~/.ssh/id_rsa"',
       "curl file:///etc/passwd",
+      "cat https://../../etc/x",
       "rm *.bak",
       "ls *",
       "echo a:*",

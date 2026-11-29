@@ -841,7 +841,9 @@ export function claudeAllowRule(name, input) {
     if (
       command &&
       !SHELL_SPECIAL.test(command) &&
-      !OUTSIDE_PATH.test(command.replace(URL_WORD, ""))
+      !OUTSIDE_PATH.test(command.replace(URL_WORD, "")) &&
+      // `https://../x` is a relative path to a command that does not read URLs.
+      !command.includes("..")
     ) {
       rule = `Bash(${command})`;
     }
@@ -860,7 +862,7 @@ export function claudeAllowRule(name, input) {
 /**
  * The file a file tool's rule names (#1728), for the browser to check before naming the rule:
  * a path rule covers a folder's whole tree (gitignore syntax, Research), so it is named only
- * for a regular file, or for a file a write would create (`create`). Null for any other tool.
+ * for a regular file, or for a file Write would create (`create`). Null for any other tool.
  * @param {unknown} name @param {unknown} input
  * @returns {{ path: string, create: boolean } | null}
  */
@@ -869,7 +871,8 @@ export function claudeRuleFile(name, input) {
   const rule = claudeAllowRule(name, input);
   if (!rule) return null;
   const [kind] = /** @type {readonly [string, string]} */ (CLAUDE_FILE_RULES.get(name));
-  return { path: rule.slice(kind.length + 2, -1), create: kind === "Edit" };
+  // Only Write makes a file: an edit of a missing one fails whatever the rules say.
+  return { path: rule.slice(kind.length + 2, -1), create: name === "Write" };
 }
 
 /**

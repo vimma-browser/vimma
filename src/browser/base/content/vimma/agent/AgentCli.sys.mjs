@@ -1004,10 +1004,16 @@ export const AgentCli = {
         const handle = (e) => {
           if (stopped && e.type !== "result") return;
           if (e.type === "own-tool-refused" && e.file) {
+            // The refusal shows at once; its rule joins it once the file is known to be one.
             const { file, ...refusal } = e;
-            ruleFileHolds(file).then((holds) => {
-              if (!stopped) o.onEvent({ ...refusal, allow: holds ? refusal.allow : null });
-            });
+            o.onEvent({ ...refusal, allow: null });
+            ruleFileHolds(file)
+              .then((holds) => {
+                if (holds) o.onEvent(refusal);
+              })
+              .catch((err) =>
+                console.error("vimma agent: a refused tool's rule not named", err?.name),
+              );
             return;
           }
           if (e.type === "fail") {

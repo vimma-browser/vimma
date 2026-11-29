@@ -1063,14 +1063,16 @@ addTidyTask(async function test_refused_own_tool_names_the_settings_line() {
   try {
     const d = conversation();
     await run(d.id, `[[own-denied Read ${dir}]] [[own-denied Read ${file}]]`);
-    const [folder, named] = entries(d.id).filter((e) => e.kind === "own");
-    Assert.equal(folder?.outcome, "refused by its settings", "a folder's line names no rule");
-    Assert.equal(
-      named?.outcome,
+    const own = () => entries(d.id).filter((e) => e.kind === "own");
+    const rule =
       `refused by its settings; to allow it, add "Read(/${file})" to permissions.allow ` +
-        "in ~/.claude/settings.json",
+      "in ~/.claude/settings.json";
+    // The rule joins the line once the browser has looked at the file.
+    await TestUtils.waitForCondition(
+      () => own()[1]?.outcome === rule,
       "a file's line names its rule",
     );
+    Assert.equal(own()[0]?.outcome, "refused by its settings", "a folder's line names no rule");
   } finally {
     await IOUtils.remove(dir, { recursive: true });
   }
