@@ -83,8 +83,11 @@ const agentConfig = (over) => ({
 const hostState = () => found(VimmaHost._state(window));
 /** What `:messages` lists: the window's notices, oldest first. */
 const notices = () => hostState().notice.history.map((n) => n.text);
-/** The notices that name a conversation. */
-const chatNotices = () => notices().filter((t) => t.startsWith("built-in · "));
+/**
+ * The notices of this file's conversations: an earlier file's conversation may have ended with
+ * a notice of its own in this window's history.
+ */
+const chatNotices = (title = TITLE) => notices().filter((t) => t.startsWith(`built-in · ${title}`));
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
 const $ = (/** @type {string} */ id) => document.getElementById(id);
@@ -174,6 +177,7 @@ add_setup(async () => {
   const saved = McpHost.agentConfig;
   McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
   registerCleanupFunction(() => McpHost.configureAgent(saved));
+  hostState().notice.history = [];
 });
 
 addTidyTask(async function test_a_task_that_ends_says_so_with_the_window_closed() {
@@ -246,7 +250,7 @@ addTidyTask(async function test_no_notice_while_the_window_shows_the_conversatio
     return !c.running && c.last !== null;
   }, "the task ended");
   Assert.ok(hostState().agentChat.focused, "the chat window still has focus");
-  Assert.deepEqual(chatNotices(), [], "the user saw it end: no notice");
+  Assert.deepEqual(chatNotices(AgentChat.get(id()).title), [], "the user saw it end: no notice");
 });
 
 addTidyTask(async function test_a_desktop_notification_when_the_window_is_not_in_front() {
