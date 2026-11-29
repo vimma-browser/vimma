@@ -2870,7 +2870,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
   A denial comes back as `The user denied this request in Vimma.`, and a question nobody
   answers within `[mcp] ask_timeout` (50 s) as `No answer in Vimma within 50 s; treated as
 denied.` Codex CLI gives up on a tool call
-  after 60 s by default (`tool_timeout_sec`): raise it if
+  after 300 s by default in 0.172.0 and 60 s in older versions (`tool_timeout_sec`): raise it if
   you raise `ask_timeout`.
 - **When it cannot reach Vimma**, the call says what to do: `Vimma is not running…`,
   `MCP is off in Vimma: run :mcp on…`, or `This Vimma is too old for MCP…`. `initialize` and the
@@ -3283,7 +3283,8 @@ never`) unless the server's `default_tools_approval_mode` is `"approve"`. `-c` s
   `--yolo`, searches live even when `"cached"` is set (checked with 0.163.0).
 - For a server not in your configuration, add `-c 'mcp_servers.vimma.command="vimma-ctl"'` and
   `-c 'mcp_servers.vimma.args=["mcp"]'`.
-- Codex gives up on a tool call after 60 s (`tool_timeout_sec`); if you raise `ask_timeout`, add
+- Codex gives up on a tool call after 300 s (`tool_timeout_sec`, in 0.172.0; 60 s in older versions); if you
+  raise `ask_timeout`, add
   `-c mcp_servers.vimma.tool_timeout_sec=320` ([Timeouts in agent tools](#timeouts-in-agent-tools)).
 - `--json` prints one JSON line for each event. A Vimma call is an `item.completed` event whose
   `item.type` is `mcp_tool_call`, with `status` (`completed` or `failed`), `result` and `error`.
@@ -3353,15 +3354,22 @@ A call waits for your answer up to `[mcp] ask_timeout` (50 s by default, 10 to 3
 `vimma-ctl mcp` itself gives up after 390 s (the longest `ask_timeout`, plus time for a page to
 load and for `vimma_keys` to run). The agent tool has its own limit on a call:
 
-| Tool        | Its limit on a tool call                                                                                                                                                                                                               | What to do                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code | `MCP_TOOL_TIMEOUT` (about 28 hours unless set), or a server's `timeout` in `.mcp.json` (milliseconds); a stdio server that sends nothing for 30 minutes is cut off. A call still running after two minutes moves to a background task. | Nothing: Vimma answers first.                                                                                                |
-| Codex CLI   | `tool_timeout_sec`, 60 s by default.                                                                                                                                                                                                   | If you raise `ask_timeout` past about 55 s, set `tool_timeout_sec` under `[mcp_servers.vimma]` above it (for example `320`). |
-| Copilot CLI | `copilot mcp add` takes `--timeout MS`.                                                                                                                                                                                                | If calls end before you can answer, add the server again with `--timeout` above `ask_timeout` (in milliseconds).             |
-| opencode    | 12 hours unless the server's `timeout` in `opencode.json` is set (milliseconds); set, it limits tool calls too. Starting the server and listing its tools have their own 30 s limit (checked with 2.0.32).                             | Nothing, unless you set `timeout`: then set it above `ask_timeout` (for example `320000`).                                   |
+| Tool        | Its limit on a tool call                                                                                                                                                                                                                                                                                                                                | What to do                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `MCP_TOOL_TIMEOUT` (about 28 hours unless set), or a server's `timeout` in `.mcp.json` (milliseconds); a call that gets no answer or progress for 30 minutes is aborted, unless the server's `timeout` or `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` says otherwise (checked with 2.1.332). A call still running after two minutes moves to a background task. | Nothing: Vimma answers first.                                                                                                |
+| Codex CLI   | `tool_timeout_sec`: 300 s by default in 0.172.0, 60 s in older versions.                                                                                                                                                                                                                                                                                | If you raise `ask_timeout` past about 55 s, set `tool_timeout_sec` under `[mcp_servers.vimma]` above it (for example `320`). |
+| Copilot CLI | `copilot mcp add` takes `--timeout MS`.                                                                                                                                                                                                                                                                                                                 | If calls end before you can answer, add the server again with `--timeout` above `ask_timeout` (in milliseconds).             |
+| opencode    | 12 hours unless the server's `timeout` in `opencode.json` is set (milliseconds); set, it limits tool calls too. Starting the server and listing its tools have their own 30 s limit (checked with 2.0.32).                                                                                                                                              | Nothing, unless you set `timeout`: then set it above `ask_timeout` (for example `320000`).                                   |
 
 When the agent tool gives up first, Vimma's question may still be on the line; answering it then
 does nothing the agent sees.
+
+**In Vimma's chat window** a checkpoint waits for your answer with no time limit
+([Vimma's own agent](#vimmas-own-agent)), so Vimma gives an agent CLI it runs a limit of about 23
+days on each call to Vimma (`timeout` for Claude Code and Gemini CLI, which otherwise give up
+after 30 and 10 minutes; `tool_timeout_sec` for Codex), and the `vimma-ctl mcp` it runs waits as
+long. Codex's model can still end its turn while a call waits: with 0.172.0 one ended after about
+9 minutes, and the task ends with it, its checkpoint withdrawn. Send the task again to go on.
 
 #### What Vimma protects, and what it does not
 

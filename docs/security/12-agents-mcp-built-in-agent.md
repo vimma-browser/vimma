@@ -101,13 +101,16 @@ vision; its key stays in login storage.
   questions with a deadline **must** be asked before it (V2), so it cannot hold another agent's
   question until that times out. Its yes runs the step only after the checks when it runs
   (decision 19), however long it waited. The time it waits **must not** count toward an agent
-  CLI's `max_minutes` (V3); `vimma-ctl mcp` run with a ticket waits for it as long.
+  CLI's `max_minutes` (V3); `vimma-ctl mcp` run with a ticket, and the CLI with its call limit
+  set to about 23 days, wait for it as long. A wait outlives neither the task nor the browser,
+  and the CLI's turn may still end on its own, taking the task and its checkpoint with it.
   [`a conversation's checkpoint has no time limit`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`an MCP client's questions keep the timeout, checkpoints included`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation's per-step questions under ctrl+Enter keep the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`questions with a time limit come first, each kind oldest first`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`an untimed checkpoint still counts towards the queue's limits`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`the time a checkpoint waits is left out of max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
+  [`is about 23 days, inside what a Node timer holds`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_a_conversations_checkpoint_waits_past_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
   [`test_stop_withdraws_the_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
   [`test_an_mcp_clients_checkpoint_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
