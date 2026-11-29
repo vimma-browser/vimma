@@ -231,7 +231,9 @@ first, so that what the guide says a model can do is what the bench measured.
     in the window, and the window's keys are its own, so the keymap is unchanged. `y` copies the
     entry with its detail. Issue #1696.)
     `:agent stop`, `:agent new`, `:agent model`, `:agent list`, `:agent clear`, `:agent give`
-    and `:agent forget all` do the same from the command line.
+    and `:agent forget all` do the same from the command line. (Since changed: `gt` and
+    `:agent tab` go to the conversation's tab, and `:agent release` hands a tab back, without a
+    key (agent-chat-v2 Behaviours 17-18, V9). Issue #1702.)
 15. **Instructions during a task.** A message sent while a task runs is added after the current
     step and reaches the model at its next turn; the transcript marks it
     `(added during the task)`. Sent with `Enter`, it keeps the conversation's grant; sent with
@@ -251,7 +253,10 @@ first, so that what the guide says a model can do is what the bench measured.
     owns is given without the question, because giving it takes it away from MCP agents
     rather than letting anything new read it; another conversation's tab is refused. The
     transcript says `you gave tab "Maito · Kauppa"`. The
-    agent never reads the user's own tab where it is.
+    agent never reads the user's own tab where it is. (Since changed: the refusal names the
+    owning conversation, for the user only (agent-chat-v2 Behaviour 19, V10):
+    `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+    Issue #1702.)
 18. **The agent may ask the user.** A reply without a tool call ends the model's turn; the task
     waits for the next message. The agent asks for passwords and payment details to be typed by
     the user, as MCP agents are told to (`tools/vimma-ctl/src/mcp.rs`, `INSTRUCTIONS`).
@@ -334,9 +339,11 @@ first, so that what the guide says a model can do is what the bench measured.
     of the others' tabs. A tab the user moved there without giving it to a conversation (the
     picker's `m`, `:wsmove agent`) belongs to none until given. Ownership is kept in memory;
     after a restart, restored tabs belong to none. MCP agents see and act only on the tabs no
-    conversation owns, refused the others with the same error (B17). (Since changed: a
-    reopened conversation is offered its restored tabs back, and they become its own only after
-    the user's `y`; [agent-chat-v2](agent-chat-v2.md) Behaviour 20.)
+    conversation owns, refused the others with the same error (B17). (Since changed:
+    `:agent release` makes the open conversation's tab owned by none, so MCP agents see it
+    (agent-chat-v2 Behaviour 18). Issue #1702. Since changed: a reopened conversation is
+    offered its restored tabs back, and they become its own only after the user's `y`;
+    agent-chat-v2 Behaviour 20.)
 31. **Its name.** Questions, notices and `:mcp log` name a conversation
     `built-in · Weekly groceries` (the word `built-in`, then the title), and `:mcp log` adds
     the model. An MCP client whose `agent-hello` gives a name starting with `built-in` is

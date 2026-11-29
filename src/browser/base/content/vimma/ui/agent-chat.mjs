@@ -19,6 +19,7 @@
 // (ADR-026).
 
 import { chatKey, needsKey, noModelNotice, noticeTarget, sendNotice } from "../core/agent-chat.mjs";
+import { NO_TAB } from "../core/agent-chat-tabs.mjs";
 import { restoredTabsQuestion } from "../core/agent-owners.mjs";
 import { lastUseText } from "../core/agent-store.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
@@ -155,6 +156,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   answer, or the question closed unanswered; `settleMs`: keys sooner are ignored
  * @property {(text: string, error?: boolean) => void} say  a notice
  * @property {(id: number) => void} give  `P`, `:agent give`: the selected tab to conversation id
+ * @property {(id: number) => void} tab  `gt`, `:agent tab`: to the tab conversation id used last
+ * @property {(id: number) => void} release  `:agent release`: the selected tab back from
+ *   conversation id
  * @property {(text: string) => void} copy  to the clipboard
  * @property {() => void} rearm  focus came into the window: its slot's question arms again
  * @property {(o: { label: string, value?: string, placeholder?: string,
@@ -559,6 +563,18 @@ export class AgentChatWindow {
     this.host.give(this.conversation);
   }
 
+  /** `gt`, `:agent tab` (agent-chat-v2 Behaviour 17); the window stays open. */
+  tab() {
+    if (this.conversation === null) this.host.say(`agent: ${NO_TAB}`);
+    else this.host.tab(this.conversation);
+  }
+
+  /** `:agent release` (agent-chat-v2 Behaviour 18). */
+  release() {
+    if (this.conversation === null) this.host.say(`agent: ${NO_TAB}`);
+    else this.host.release(this.conversation);
+  }
+
   /**
    * A keydown while focus is in the window and no key sequence is under way. Plain keys and
    * the window's own chords are its; other chords (ctrl+b) go on to the keymap.
@@ -662,6 +678,8 @@ export class AgentChatWindow {
         return this.clear();
       case "give":
         return this.give();
+      case "tab":
+        return this.tab();
       case "detail": {
         const c = this.conversation;
         const entry = c === null ? undefined : this.services.chat.transcript(c).entries[at];

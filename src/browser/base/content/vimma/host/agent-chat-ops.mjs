@@ -5,9 +5,11 @@
 // The built-in agent's chat window, run (docs/specs/builtin-agent.md Behaviour 14, 17): `:agent`
 // and its words, and giving the selected tab to a conversation, which moves it to the agent
 // workspace after a y/N, as the workspace picker's `m` does (host/workspace-ops.mjs), so that
-// one rule describes sharing a tab with any agent (B16).
+// one rule describes sharing a tab with any agent (B16); going to the conversation's tab and
+// releasing it (docs/specs/agent-chat-v2.md Behaviours 17-19).
 
 import { parseAgentCommand } from "../core/agent-chat.mjs";
+import { NO_TAB, ownerRefusal } from "../core/agent-chat-tabs.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { moveTabQuestion } from "../core/workspacedefs.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -66,7 +68,8 @@ export function giveSelectedTab(win, id, ask, say) {
     const owner = HostServices.agentChat.ownerOf(tab);
     if (owner === id) say("agent: that tab is this conversation's already");
     // Another conversation's tab stays its own: one model never reaches another's pages (B17).
-    else if (owner !== null) say("agent: that tab is another conversation's");
+    // The user is told whose it is, to release it there (agent-chat-v2 Behaviour 19, V10).
+    else if (owner !== null) say(`agent: ${ownerRefusal(title, ownerTitle(owner))}`);
     else HostServices.agentChat.give(id, tab, title);
     return;
   }
@@ -102,6 +105,40 @@ export function giveSelectedTab(win, id, ask, say) {
   });
 }
 
+/** A conversation's title, "" before its first task. @param {number} id */
+const ownerTitle = (id) => HostServices.agentChat.get(id).title;
+
+/**
+ * `gt`, `:agent tab` (agent-chat-v2 Behaviour 17): the tab conversation `id`'s agent used last,
+ * selected in its window and workspace, so that the alternate workspace (`ctrl+b ^`) returns.
+ * @param {BrowserWindow} win @param {number} id @param {(text: string) => void} say
+ */
+export function showConversationTab(win, id, say) {
+  const tab = HostServices.agentChat.lastTab(id);
+  const at = /** @type {BrowserWindow | null} */ (
+    /** @type {unknown} */ (tab?.ownerDocument?.defaultView ?? null)
+  );
+  const ww = at && WindowWorkspaces.get(at);
+  if (!tab || !ww) {
+    say(`agent: ${NO_TAB}`);
+    return;
+  }
+  const refused = ww.showTab(tab);
+  if (refused) say(`agent: ${refused}`);
+  else if (at !== win) at.focus();
+}
+
+/**
+ * `:agent release` (agent-chat-v2 Behaviour 18): the browser window's selected tab, when
+ * conversation `id` owns it, goes to no one, so that MCP agents can use it.
+ * @param {BrowserWindow} win @param {number} id @param {(text: string) => void} say
+ */
+export function releaseSelectedTab(win, id, say) {
+  const tab = win.gBrowser.selectedTab;
+  const refused = HostServices.agentChat.release(id, tab, tabTitle(tab));
+  if (refused) say(`agent: ${refused}`);
+}
+
 /**
  * `:agent [word]` (Behaviour 14) for a window's chat.
  * @param {import("../ui/agent-chat.mjs").AgentChatWindow} chat
@@ -134,6 +171,16 @@ export function runAgentCommand(chat, text, say) {
         then: () => chat.give(),
         // Giving asks a y/N on the prompt line, which would take focus from where the user went.
         ifMoved: () => say("agent: not given: focus moved while the conversations were read"),
+      });
+      return;
+    case "tab":
+      chat.open({ then: () => chat.tab() });
+      return;
+    case "release":
+      chat.open({
+        then: () => chat.release(),
+        // The selected tab is the one released: not one the user went to while waiting.
+        ifMoved: () => say("agent: not released: focus moved while the conversations were read"),
       });
       return;
     case "forget":

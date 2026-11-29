@@ -273,3 +273,11 @@ addTidyTask(async function test_deleting_the_conversation_removes_the_marks() {
   await AgentChat.delete(c.id);
   Assert.equal(mark(tab), "", "deleting the conversation removes it");
 });
+
+addTidyTask(async function test_a_released_tab_loses_its_mark() {
+  const c = await ranTask([PAGE]);
+  const [tab] = agentTabs();
+  Assert.equal(mark(tab), c.uid, "the conversation's tab carries its id");
+  Assert.equal(AgentChat.release(c.id, tab, "page"), null, "`:agent release` releases it");
+  Assert.equal(mark(tab), "", "the released tab carries no mark, so no restart offers it");
+});
