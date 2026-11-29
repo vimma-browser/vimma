@@ -1253,6 +1253,8 @@ addTidyTask(async function test_slash_finds_and_n_N_move_until_esc() {
   hostState().agentChat.render();
   await until(() => logText().includes("eggs"), "the transcript is drawn");
   EventUtils.synthesizeKey("KEY_Escape");
+  // From the last entry, whatever an earlier test left selected: the next match wraps to the top.
+  EventUtils.synthesizeKey("G", { shiftKey: true });
   EventUtils.synthesizeKey("/");
   await until(() => shown("vimma-rename"), "/ asks for the text on the prompt line");
   EventUtils.sendString("milk");
