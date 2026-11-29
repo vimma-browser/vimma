@@ -1,10 +1,14 @@
 # Spec: lean-page-reading
 
-Status: draft (Delivery 1, the in-page link fix, built) · Area: `src/browser/base/content/vimma/` (`ctl/agent-commands.mjs`: `agent-read`;
-`actors/`: a page outline read from the live document); `packages/vimma-core/src/` (new
-`agent/page-parts.mjs`: sections, find and paging over extracted text; `control/control.mjs`:
-`agent-read`'s arguments; `agent/agent-tools-data.mjs`, regenerated); `tools/vimma-ctl`
-(`src/mcp/`: `vimma_read_page`'s schema, argument checks and result text; `INSTRUCTIONS`);
+Status: accepted (Delivery 1, the in-page link fix, Delivery 2, `page-parts.mjs` and
+`agent-read`'s optional fields, and Delivery 3, the outline actor message and `agent-read`'s
+parts, built) · Area: `src/browser/base/content/vimma/`
+(`ctl/agent-commands.mjs`: `agent-read`; `actors/`: a page outline read from the live document);
+`packages/vimma-core/src/` (new `agent/page-parts.mjs`: sections, find and paging over extracted
+text; `agent/agent-act.mjs`: element lists without `href`; `control/control.mjs`: `agent-read`'s
+arguments; `agent/agent-tools-data.mjs`, regenerated); `tools/vimma-ctl` (`src/mcp/`: the
+schemas of `vimma_read_page`, `vimma_elements`, `vimma_open`, `vimma_activate` and `vimma_fill`,
+argument checks and result text; `INSTRUCTIONS`);
 `docs/guide.md`, `docs/security/12-agents-mcp.md` · Upstream patches: none · ADR: none
 
 Issue: [#1661](https://github.com/vimma-browser/vimma/issues/1661)
@@ -51,12 +55,13 @@ length and loses everything after it.
 
 ## Behaviour
 
-1. As an agent, when I call `vimma_read_page` with only a tab, I get the page's overview: its
-   URL, title and language; its outline, each section with a number, its heading and its length
-   in characters; its forms, each field with its type and caption; the number of links, buttons
-   and fields on the whole page; and the opening of its main text, at most 1,500 characters, in
-   which links keep their text and lose their URLs. The overview ends with a line saying how to
-   ask for more.
+1. As an agent, when I call `vimma_read_page` with only a tab, over `vimma-ctl mcp` or as the
+   built-in agent, I get the page's overview: its URL, title and language; its outline, each
+   section with a number, its heading and its length in characters; its forms, each field of the
+   whole page with its type and caption and no label; the number of links, buttons and fields on
+   the whole page; and the opening of its main text, at most 1,500 characters or `max_chars` if
+   smaller, in which links keep their text and lose their URLs. The overview ends with a line
+   saying how to ask for more.
 2. As an agent, with `section: "<n>"` I get the text of that section of the outline, up to
    `max_chars`, with the number of the next section.
 3. As an agent, with `find: "<words>"` I get the passages of the page's text that hold every
@@ -72,8 +77,14 @@ length and loses everything after it.
    result.
 7. As an agent, every one of these results is inside the untrusted-content delimiters, under the
    same header as today, and within `[mcp] max_read_chars`.
-8. As a Vimma user, nothing changes in what an agent may read: a read asks, or runs under a
-   grant, exactly as today, whatever part it reads.
+8. As a script that sends `agent-read` over the control socket with only a tab, I get the whole
+   text as today.
+9. As an agent, the element lists of `vimma_elements` and `elements: true` give each link without
+   its URL, marked when it leaves the page's site; with `hrefs: true` I get the URLs as today.
+10. As an agent, with `read: true` on `vimma_open`, `vimma_activate` or `vimma_fill` I get the
+    overview of the page the call leaves the tab on, in the same result.
+11. As a Vimma user, nothing changes in what an agent may read: a read asks, or runs under a
+    grant, exactly as today, whatever part it reads.
 
 ## Research
 
@@ -200,7 +211,11 @@ reference pages.
    1,300 tokens on the measured pages instead of 2,500 to 23,000, so that the agent reads the rest
    only when the overview is not enough. Field values are left out because `vimma_elements` shows
    them with labels the agent can act on, and a value typed by the user does not belong in a
-   summary. Whether this is the default for existing clients is open question 1.
+   summary. The fields are those of the whole page, not only the screen, each with its type and
+   caption and no label, because a form below the fold is what an agent most often misses, and
+   labels belong to the elements on screen: the agent scrolls or calls `vimma_elements` with a
+   `query` to get one. Rejected: the screen's fields with labels, because they repeat
+   `vimma_elements`; counts alone, because they do not say which form is there.
 2. **More comes from arguments of `vimma_read_page`, not new tools.** `section`, `find`,
    `offset` with `max_chars`, and `links` are optional arguments of the same tool and of
    `agent-read`, because each tool definition costs every request about 380 tokens (Research),
@@ -208,11 +223,15 @@ reference pages.
    page. Rejected: `vimma_outline` and `vimma_find_text` as tools of their own, because they would
    cost more context than they save on short tasks.
 3. **The outline is read from the live document by Vimma's actor.** A new child-actor message
-   lists the page's `<h1>` to `<h3>` (`<h4>` too when there are fewer than five) and its
+   lists the page's `<h1>` to `<h3>` (`<h4>` too when there are fewer than five sections) and its
    landmarks (`main`, `nav`, `search`, `form` with an accessible name), in document order, at
-   most 50 entries; each section gets a number and the length of its text. Vimma reads them
-   itself because the extractor's output marks no headings (Research), and an upstream change
-   to `DOMExtractor` would add a patch to rebase on every Firefox release. Rejected: guessing
+   most 50 entries; each section gets a number and the length of its text. That depth keeps an
+   article's subsections, and the cap holds a reference page's outline to about 700 tokens: the
+   Rust standard library page has 111 headings to `<h3>`, about 57 characters each (Research,
+   "Outline size"). Vimma reads the headings itself because the extractor's output marks none
+   (Research), and an upstream change to `DOMExtractor` would add a patch to rebase on every
+   Firefox release. Rejected: every heading level, because deep levels crowd out the top ones
+   under the cap; `<h1>` and `<h2>` only, because articles lose their subsections; guessing
    headings from short lines of the extracted text, because a price, a button label or a table
    cell is a short line too.
 4. **Sections, finds and ranges cut the same extracted text.** The text is the one `agent-read`
@@ -242,10 +261,40 @@ reference pages.
    returns today's result, so that a client or a prompt that asks for a format keeps working and
    an agent that wants everything can still have it in one call.
 9. **Protocol 2 gains optional fields.** `agent-read` takes `section`, `find`, `offset` and
-   `links` as optional fields; the protocol version stays 2 because no existing field changes.
+   `links` as optional fields, and `overview: true`, which asks for the overview (decision 10);
+   the protocol version stays 2 because no existing field changes. At most one of `overview`,
+   `section`, `find` and `offset` comes in a request, `links` only with one of the last three,
+   and `format` not with `overview`, because each combination left out has no meaning: the
+   overview writes no URLs and is the read without a format, and the whole text keeps its URLs.
    The validator refuses them on an older browser (`control.mjs:185`); `vimma-ctl` ships with
    the browser, so the two match, and a `vimma-ctl` newer than its browser shows that refusal as
    the tool's error.
+10. **The overview is the default for agents, the whole text for the socket.** `vimma_read_page`
+    over `vimma-ctl mcp` and the built-in agent's read return the overview when no part or format
+    is given; `agent-read` on the control socket returns the whole text when none is given, and
+    the overview when asked for it. Agents are where context is short, and a script that reads the
+    socket has no context to save and keeps today's result. Rejected: the overview as the default
+    everywhere, because scripts written against `agent-read` would break; the whole text as the
+    default everywhere, because few agents ask for a lean form unless their prompt tells them to.
+11. **The opening text is 1,500 characters, smaller with `max_chars`.** The agent knows when it
+    needs less, so `max_chars` lowers the opening as it caps every other part. Rejected: a config
+    key (`[mcp] overview_chars`), because a number few would change is friction for the user to
+    tune; a fixed length, because an agent that needs less could not ask for it.
+12. **Element lists leave out `href` unless asked.** `vimma_elements` and `elements: true` write a
+    link with its label, kind and text, and a `site` field with the link's host when it leaves the
+    page's site; `hrefs: true` writes every `href` as today. `href` is 39 % to 51 % of an element
+    list's characters, and leaving it out saves 42 % to 57 % of the tokens on the measured pages
+    (Research, "What dominates"); an agent acts on a link by its label, and what it needs to decide
+    is mostly whether the link stays on the site. Rejected: keeping `href`, because it is the
+    largest part of the list; writing a same-site `href` as a path, because that saves only 1 % to
+    17 % on the live pages.
+13. **`read: true` returns the overview with an action.** `vimma_open`, `vimma_activate` and
+    `vimma_fill` take `read: true`, like `elements: true`, and add the overview of the page the
+    call leaves the tab on to their result, because an overview after every page change is the
+    common pattern and the flag saves a round trip each time; agents that do not set it keep small
+    results. The read asks, or runs under a grant, as `vimma_read_page` does. Rejected: no flag,
+    because every page change would cost a second call; the outline added to `elements: true`,
+    because it mixes two results and gives the headings without the forms and the opening text.
 
 ## Security and privacy
 
@@ -258,7 +307,9 @@ the closing delimiter. The new actor message returns only headings, landmark nam
 from the agent workspace's content process, checked in the parent as any child's answer. Field
 values are not in the overview, so a value the user typed reaches an agent only through
 `vimma_elements`, as today. `docs/security/12-agents-mcp.md` M7 gets a line that every part of
-a read is capped and wrapped as the whole text is.
+a read is capped and wrapped as the whole text is. `read: true` on an action is a read of the
+same tab under the same question or grant as `vimma_read_page`, and an element list without
+`href` returns less than today, never more.
 
 ## Tests
 
@@ -273,18 +324,24 @@ text gives an empty section`
 - `page-parts: links lose their URLs unless links is true; an in-page link gets the page's URL`
 - `control: agent-read takes section, find, offset and links, and refuses them out of range`
 - `agent-tools-data: vimma_read_page's schema lists section, find, offset and links`
+- `agent-act: an element list leaves out href unless hrefs is true`
+- `agent-act: a link that leaves the page's site names its site`
 
 Rust (`tools/vimma-ctl`):
 
 - `vimma_read_page` arguments: `section`, `find`, `offset`, `links` checked and passed on; the
   overview's closing line outside the delimiters.
+- `vimma_read_page` with only a tab asks `agent-read` for the overview.
+- `hrefs` on `vimma_elements` and `elements: true`, and `read` on `vimma_open`, `vimma_activate`
+  and `vimma_fill`, checked and passed on.
 
 Mochitest (`tests/browser/browser_vimma_mcp_agent.js`):
 
-- `test_agent_read_without_a_part_returns_the_overview`
+- `test_agent_read_overview_holds_the_outline_forms_counts_and_opening`
 - `test_agent_read_section_find_and_range_of_a_hidden_tab`
 - `test_agent_read_writes_in_page_links_with_the_page_url` (red today: `moz-nullprincipal:`)
 - `test_agent_read_with_a_format_returns_the_whole_text`
+- `test_agent_read_over_the_socket_without_a_part_returns_the_whole_text`
 
 e2e: a scenario that opens `fixture:article.html` and a long fixture with headings over
 `vimma-ctl mcp`, reads the overview, a section and a find, and checks each result's size against
@@ -293,7 +350,8 @@ a budget, so that a later change that makes reads larger fails.
 ## Docs and changelog
 
 - `docs/guide.md`, the agents section: a read gives an overview first, and how an agent asks for
-  a section, words or the whole text.
+  a section, words or the whole text; element lists without link URLs, and `hrefs: true`;
+  `read: true` on `vimma_open`, `vimma_activate` and `vimma_fill`.
 - `docs/security/12-agents-mcp.md` M7: the line in Security and privacy.
 - `CHANGELOG.md` (from the commit subjects): "agents read a page's overview first and ask for a
   section, a find or the whole text", and the in-page link fix as its own line.
@@ -307,46 +365,13 @@ a budget, so that a later change that makes reads larger fails.
 3. The outline actor message and `agent-read`'s overview, section, find and range, with the
    mochitests.
 4. `vimma-ctl`: the schema, argument checks, result text and `INSTRUCTIONS`; `npm run
-gen-agent-tools`; the e2e budget scenario; the guide and the security line. The default of
-   Behaviour 1 follows the answer to open question 1.
+gen-agent-tools`; the e2e budget scenario; the guide and the security line. The overview
+   becomes the default of `vimma_read_page` (Design 10).
+5. Element lists without `href`, `hrefs: true` and the `site` field (Design 12), with their
+   tests.
+6. `read: true` on `vimma_open`, `vimma_activate` and `vimma_fill` (Design 13), with their
+   tests.
 
 ## Open questions
 
-1. **Is the overview the default of `vimma_read_page`?** (a) Yes: a read with only a tab returns
-   the overview, and `format` asks for the whole text. Every client gets the saving at once;
-   MCP clients read the tool's description each session, so a model learns the new shape there,
-   but a client prompt written for today's result reads an overview where it expected the page.
-   (b) No: the overview is `part: "overview"`, and a read with only a tab stays the whole text.
-   Nothing changes for existing clients, and few agents ask for the lean form unless their
-   prompt tells them to. (c) The default as (a) for `vimma-ctl mcp` and the built-in agent, and
-   as (b) for the control protocol's `agent-read`, so scripts that use `vimma-ctl` directly keep
-   the whole text. Recommendation: (c), because the agents are where context is short, and a
-   script reading the socket has no context to save.
-2. **Do element lists keep `href`?** (a) Keep it as today. (b) Write a same-site `href` as a path,
-   so `https://en.wikipedia.org/wiki/HTTP` becomes `/wiki/HTTP`: 1 % to 17 % fewer tokens on the
-   measured live pages, up to 28 % on the snapshots. (c) Leave `href` out unless `hrefs: true` is
-   passed: 42 % to 57 % fewer tokens. An agent acts on a link by its label, but some decide by the
-   URL (a product page to open in its own tab, a link that leaves the site). Recommendation: (c) for
-   `vimma_elements` and `elements: true`, with the line's `kind` and a `site` field saying when a
-   link leaves the page's site, because what an agent needs to decide is mostly whether a link stays
-   on the site, and `hrefs: true` gives the rest.
-3. **How long is the overview's opening text?** (a) A fixed 1,500 characters. (b) A config key,
-   `[mcp] overview_chars`. (c) 1,500 by default, smaller with `max_chars`. Recommendation: (c),
-   because the agent knows when it needs less, and a config key the user has to tune is friction
-   for a number few would change.
-4. **Do `vimma_open`, `vimma_activate` and `vimma_fill` return the overview with a flag?** (a) No:
-   the agent calls `vimma_read_page`. (b) A `read: true` argument, like `elements: true`, that
-   adds the overview to the result, saving a round trip after each page change. (c) `elements:
-true` adds the outline (headings only) to the element list. Recommendation: (b), because an
-   overview after every page change is the common pattern, and the flag keeps results small for
-   agents that do not set it.
-5. **Does the overview list fields of the whole page or of the screen?** (a) The whole page,
-   with captions and no labels, since labels belong to the elements on screen. (b) The screen
-   only, with labels, as `vimma_elements` does. (c) Counts only. Recommendation: (a), because a
-   form below the fold is what the agent most often misses, and it then scrolls or calls
-   `vimma_elements` with a `query` to get labels.
-6. **How deep is the outline?** (a) `<h1>` to `<h3>`, and `<h4>` when there are fewer than five
-   sections, at most 50 entries. (b) Every heading level, at most 50 entries. (c) `<h1>` and `<h2>`
-   only. Recommendation: (a): on the Rust standard library page (111 headings to `<h3>`, about 57
-   characters each) the cap of 50 holds the outline to about 700 tokens, and articles keep their
-   subsections.
+None.

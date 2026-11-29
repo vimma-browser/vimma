@@ -231,6 +231,57 @@ describe("agent commands: args", () => {
     ]);
   });
 
+  // docs/specs/lean-page-reading.md Design 9 and 10.
+  test("control: agent-read takes section, find, offset and links, and refuses them out of range", () => {
+    const read = (args: object) => errorsOf(req("agent-read", { tab: "3", ...args }));
+    expect(read({ section: "1" })).toEqual([]);
+    expect(read({ section: "50", links: true, max_chars: 2000 })).toEqual([]);
+    expect(read({ find: "oat drink", format: "text" })).toEqual([]);
+    expect(read({ offset: 0, max_chars: 1500 })).toEqual([]);
+    expect(read({ offset: 500000, links: false })).toEqual([]);
+    expect(read({ overview: true, max_chars: 800 })).toEqual([]);
+    expect(read({ overview: false })).toEqual([]);
+    for (const section of ["0", "51", "01", "1.5", "", 1, null]) {
+      expect(read({ section })).toEqual(["section must be a section number from 1 to 50"]);
+    }
+    for (const find of ["", "   ", "a\nb", "a​b", "x".repeat(201), 3]) {
+      expect(read({ find })).toEqual(["find must be 1 to 200 characters of one line"]);
+    }
+    for (const offset of [-1, 500001, 1.5, "0"]) {
+      expect(read({ offset })).toEqual(["offset must be an integer from 0 to 500000"]);
+    }
+    expect(read({ section: "1", links: "yes" })).toEqual(["links must be a boolean"]);
+    expect(read({ overview: 1 })).toEqual(["overview must be a boolean"]);
+    expect(read({ links: true })).toEqual(["links comes only with section, find or offset"]);
+    expect(read({ section: "1", find: "a" })).toEqual([
+      "only one of overview, section, find and offset",
+    ]);
+    expect(read({ overview: true, offset: 0 })).toEqual([
+      "only one of overview, section, find and offset",
+    ]);
+    expect(read({ overview: true, format: "markdown" })).toEqual([
+      "format does not come with overview",
+    ]);
+  });
+
+  test("agent-read's new fields reach the handler as sent, and only those sent", () => {
+    const parsed = (args: object) => parseAgentRequest("agent-read", { tab: "3", ...args })?.args;
+    expect(parsed({ section: "2", links: true, max_chars: 10 })).toStrictEqual({
+      tab: "3",
+      max_chars: 10,
+      section: "2",
+      links: true,
+    });
+    expect(parsed({ find: "oat", format: "text" })).toStrictEqual({
+      tab: "3",
+      format: "text",
+      find: "oat",
+    });
+    expect(parsed({ offset: 0 })).toStrictEqual({ tab: "3", offset: 0 });
+    expect(parsed({ overview: true })).toStrictEqual({ tab: "3", overview: true });
+    expect(parseAgentRequest("agent-read", { tab: "3", section: "0" })).toBeNull();
+  });
+
   test("agent-open: only http and https, at most 65536 characters, an optional tab", () => {
     expect(errorsOf(req("agent-open", { url: "https://docs.rs/" }))).toEqual([]);
     expect(errorsOf(req("agent-open", { url: "HTTP://A.example/", tab: "4" }))).toEqual([]);
@@ -1337,5 +1388,52 @@ describe("parseAgentRequest", () => {
     expect(parseAgentRequest("agent-close", inherited)).toBeNull();
     const client = Object.create({ name: "c" });
     expect(parseAgentRequest("agent-hello", { client })).toBeNull();
+  });
+});
+
+// docs/specs/lean-page-reading.md Design 1 to 6: a read's part holds numbers and flags only.
+describe("agent-read's part", () => {
+  const read = (part: unknown) => ({
+    url: "https://a.example/",
+    title: "A",
+    text: "<untrusted-web-content>\nx\n</untrusted-web-content>",
+    truncated: false,
+    selection: null,
+    language: null,
+    background: true,
+    part,
+  });
+  const check = (part: unknown) => errorsOf(ok(read(part)), { command: "agent-read" });
+
+  test("each kind of part with its numbers is valid", () => {
+    expect(check({ kind: "overview", sections: 4, length: 900, cut: true })).toEqual([]);
+    expect(
+      check({ kind: "section", n: 2, offset: 10, length: 50, next: null, cut: false }),
+    ).toEqual([]);
+    expect(
+      check({
+        kind: "find",
+        passages: [
+          { section: null, offset: 0 },
+          { section: 3, offset: 9 },
+        ],
+        more: false,
+      }),
+    ).toEqual([]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: 5 })).toEqual([]);
+  });
+
+  test("a part of another kind, with a string for a number or an extra field, is refused", () => {
+    expect(check({ kind: "all" })).not.toEqual([]);
+    expect(check("overview")).not.toEqual([]);
+    expect(
+      check({ kind: "overview", sections: 4, length: 900, cut: true, heading: "x" }),
+    ).not.toEqual([]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: "5" })).not.toEqual([]);
+    expect(
+      check({ kind: "find", passages: [{ section: 1, offset: 0, text: "x" }], more: false }),
+    ).not.toEqual([]);
+    const eleven = Array.from({ length: 11 }, () => ({ section: 1, offset: 0 }));
+    expect(check({ kind: "find", passages: eleven, more: true })).not.toEqual([]);
   });
 });

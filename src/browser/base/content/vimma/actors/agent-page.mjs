@@ -30,6 +30,7 @@ import {
   formOf,
   pageChanges,
   pageMarks,
+  pageOutlineOf,
   payInfoOf,
   sensitiveValueShown,
   sentFieldsOf,
@@ -186,6 +187,18 @@ export class AgentPage {
       return (doc && totalBefore(doc, null)) || null;
     } catch (e) {
       console.error("vimma agent checkpoint: total", e);
+      return null;
+    }
+  }
+
+  outline() {
+    // An agent's read (docs/specs/lean-page-reading.md Design 3): the page's headings,
+    // landmarks, forms and counts. A failure answers null; the parent reads on without them.
+    const doc = this.#actor.document;
+    try {
+      return doc ? pageOutlineOf(doc) : null;
+    } catch (e) {
+      console.error("vimma agent-read: outline", e);
       return null;
     }
   }

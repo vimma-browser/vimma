@@ -597,7 +597,13 @@ not measured.
     reach without the user seeing it. Rejected: a plain string prefix, for that reason; treating
     `/repos/` as "under, but not itself", because the two spellings meaning different things is
     a trap for a hand-written list and the parent path is almost always wanted with its
-    children.
+    children. Two kinds of path entry are errors at their line, like any other value of the
+    file: one that is empty once the trailing `/` is dropped (`/`, `//`), because it keeps every
+    operation and so makes the rest of the list limit nothing, and one the converter would
+    refuse as a path (an empty, `.` or `..` segment, a space, `?`, `#` or a backslash), because
+    it is in no index and keeps nothing. Both read as a limit and are not one, and an error is
+    how `apis.toml` reports every other value that does not do what it says. Rejected: `/` as
+    "every path", because leaving `only` out already says that.
 
 ### A service entry made by an agent
 

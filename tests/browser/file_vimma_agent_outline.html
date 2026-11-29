@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_mcp_agent.js (docs/specs/lean-page-reading.md): an article long
+   - enough for Reader View, with headings to cut sections at, named and unnamed landmarks, a
+   - search form, a form with typed values that an overview must never show, a field outside any
+   - form, and a hidden SVG heading the extracted text leaves out. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Outline fixture</title>
+  </head>
+  <body>
+    <nav aria-label="Site">
+      <a href="file_vimma_agent_page.html">Home</a>
+      <a href="file_vimma_agent_footnotes.html">Footnotes</a>
+    </nav>
+    <form role="search" action="https://search.example/find" method="get" aria-label="Search">
+      <label>Search the site <input type="search" name="q" /></label>
+      <button>Go</button>
+    </form>
+    <main>
+      <article>
+        <h1>Oat drinks</h1>
+        <p>
+          Oat drinks are made from oats and water, and some add oil and salt so that the drink
+          froths in coffee the way milk does. They keep for months unopened and a week once opened,
+          which makes them a pantry staple in many kitchens.
+        </p>
+        <h2>History</h2>
+        <p>
+          The first oat drink was sold in the early nineteen nineties by a company that had studied
+          how enzymes break the starch of oats into sugars. Shops stocked it beside soy drinks, and
+          cafes took it up two decades later when baristas found that it frothed.
+        </p>
+        <h3>Early recipes</h3>
+        <p>
+          Early recipes soaked rolled oats overnight, blended them with water and strained the pulp
+          through a cloth, which left a thin drink that separated in the cup within minutes.
+        </p>
+        <h2>Prices</h2>
+        <p>
+          A litre costs about 2.49 euros in most supermarkets, and the barista editions cost a
+          little more because they add oil, salt and a stabiliser that keeps the froth standing. See
+          <a href="#history">the history</a> for where the drink came from.
+        </p>
+        <h2>Buying</h2>
+        <p>
+          Cartons say whether the oats are gluten free, how much sugar the enzymes made and whether
+          calcium was added; the barista label says the drink is meant for coffee.
+        </p>
+      </article>
+    </main>
+    <form action="/subscribe" method="post">
+      <label>Email <input type="email" name="email" value="typed@example.com" /></label>
+      <label>Password <input type="password" name="pw" value="secret-typed" /></label>
+      <input type="hidden" name="token" value="hidden-token" />
+      <button type="submit">Subscribe</button>
+    </form>
+    <input type="text" placeholder="Coupon code" />
+    <svg role="heading" aria-level="2" style="display: none"><text>Hidden drawing</text></svg>
+  </body>
+</html>

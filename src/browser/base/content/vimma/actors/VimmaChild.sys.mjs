@@ -67,7 +67,8 @@ import { DocumentHover } from "./hover.mjs";
  *   | { name: "Vimma:PdfZoom" | "Vimma:PdfWhere" | "Vimma:ScrollFraction" | "Vimma:FocusLast"
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
  *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
- *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:Painted"
+ *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
+ *       | "Vimma:Painted"
  *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
  *   ChildMessage
  */
@@ -1087,6 +1088,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.cards();
       case "Vimma:AgentTotal":
         return this.#agent.total();
+      case "Vimma:AgentOutline":
+        return this.#agent.outline();
       case "Vimma:AgentSensitiveShown":
         return this.#agent.sensitiveShown();
       case "Vimma:Caret": {

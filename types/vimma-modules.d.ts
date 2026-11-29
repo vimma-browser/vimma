@@ -98,6 +98,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/nativeswap.mjs": typeof import("../src/browser/base/content/vimma/core/nativeswap.mjs");
   "chrome://browser/content/vimma/core/openapi-index.mjs": typeof import("../src/browser/base/content/vimma/core/openapi-index.mjs");
   "chrome://browser/content/vimma/core/page-first.mjs": typeof import("../src/browser/base/content/vimma/core/page-first.mjs");
+  "chrome://browser/content/vimma/core/page-parts.mjs": typeof import("../src/browser/base/content/vimma/core/page-parts.mjs");
   "chrome://browser/content/vimma/core/pageurl.mjs": typeof import("../src/browser/base/content/vimma/core/pageurl.mjs");
   "chrome://browser/content/vimma/core/panes.mjs": typeof import("../src/browser/base/content/vimma/core/panes.mjs");
   "chrome://browser/content/vimma/core/pdf.mjs": typeof import("../src/browser/base/content/vimma/core/pdf.mjs");
