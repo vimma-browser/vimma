@@ -707,9 +707,7 @@ describe("bookmarks.toml merge: bounded time", () => {
       let m: ReturnType<typeof merge> | undefined;
       const g = growth((size) => {
         const input = fullReorder(size);
-        const start = performance.now();
-        m = merge(input);
-        return performance.now() - start;
+        return () => (m = merge(input));
       }, n);
       expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       expect(m?.ok).toBe(true);
