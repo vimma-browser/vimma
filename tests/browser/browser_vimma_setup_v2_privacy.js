@@ -75,12 +75,21 @@ add_task(async function agents_step_selects_off_first_and_writes_enabled_on_ente
   await press(doc, "s");
   await atStep(doc, "agents");
   const text = found(doc.getElementById("v2-text"));
-  Assert.equal(text.querySelectorAll("br").length, 2, "two lines, then :mcp off");
+  Assert.equal(text.querySelectorAll("br").length, 3, "two lines, :mcp off, then the chat");
   Assert.ok(text.textContent.startsWith("Agents reach only the agent workspace."));
   Assert.ok(
     text.textContent.includes("Sending a form, paying and showing you a page always ask you"),
   );
   Assert.ok(text.textContent.includes(":mcp off turns agents off until :mcp on or a restart"));
+  // agent-chat-v2 Behaviour 29: the chat's key in force, as a key, and no outside program.
+  Assert.ok(
+    text.textContent.endsWith(
+      "ctrl+b i opens the chat of Vimma's own agent, which runs a model you pick, " +
+        "with no outside program, whichever you choose here.",
+    ),
+    `the last line names the agent chat: ${text.textContent}`,
+  );
+  Assert.equal([...text.querySelectorAll("kbd")].at(-1)?.textContent, "ctrl+b i", "as a key");
   Assert.equal(current(doc), "Off", "off is selected first");
   Assert.equal(writes(doc), "Writes nothing");
   await press(doc, "j");
