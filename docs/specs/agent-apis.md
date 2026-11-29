@@ -9,7 +9,10 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 `vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref; Deliveries 9
 to 15 move the services to one file each in `apis/`, add trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
-for writes of one operation, and remove the pref last) · Area:
+for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
+place of file edits, rates by kind of call with the service's back-off, a narrower write
+allowance, paced batches and what published descriptions need, built in Deliveries 10 to 14) ·
+Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
@@ -93,6 +96,16 @@ decision 34); under a grant, `a` on a write's question allows up to 10 more writ
 operation (behaviours 39 to 42, decision 37). Behaviours 1 to 3, 17, 22 to 26 and the file's
 name elsewhere in this spec read with those changes.)
 
+(Since changed: no step needs a file edit, with `:api confirm`, `:api set` and a token step that
+sets `auth` (behaviours 43 to 46, decision 38); calls are rated by kind, Vimma keeps the
+service's back-off and stops a loop (behaviours 47 to 49, decisions 39 to 41); the standing
+allowance is answered with `m` and covers only writes shaped like the one that was asked
+(behaviour 50, decisions 42 and 43); a batch is paced and summarised (behaviour 51, decision
+44); headers, keys in a query parameter, basic authentication and `servers` follow what
+published descriptions hold (behaviours 52 to 54, decisions 45 to 47); a widening is always a
+try (behaviour 55, decision 48); and the write question and `:api` say more (behaviour 56,
+decision 49). Behaviours 3, 4, 7, 20, 25, 30 to 34 and 37 to 41 read with those changes.)
+
 ### The file
 
 1. `apis.toml` is read from the folder that holds `config.toml` (as `routes.toml` is,
@@ -131,6 +144,9 @@ name elsewhere in this spec read with those changes.)
    | `proposed`        | `true` on an entry written from an agent's proposal (behaviours 24 and 25)                                                            | `false`         |
    | `write_allowance` | `false` never offers the standing allowance of behaviour 39 for this service                                                          | `true`          |
 
+   (Since changed: `auth` is also `"basic"`, and a service file may hold `token_query` and a
+   `[headers]` table; behaviours 52 and 53.)
+
 4. `base` **must** be `https`, with a host that is not an IP address in a loopback, private,
    link-local, shared or unspecified range and not `localhost` or a name ending in
    `.localhost`, `.local` or `.internal` (decision 4); it **must not** carry a user name,
@@ -139,7 +155,8 @@ name elsewhere in this spec read with those changes.)
    `127.0.0.1`. A name without a dot, and one ending in `.home.arpa`, `.localdomain`, `.lan`,
    `.home`, `.corp`, `.intranet` or `.private`, is a local name too, and the documentation,
    benchmarking and IPv4-in-IPv6 ranges that can carry a local address are local addresses. `[mcp] api_per_minute` in `config.toml` (default 30, an integer from
-   1 to 600) is the most API calls one agent connection makes a minute.
+   1 to 600) is the most API calls one agent connection makes a minute. (Since changed: the
+   default is 120, and the rates differ by the kind of call; behaviour 47.)
 
 ### Tokens
 
@@ -227,7 +244,8 @@ name elsewhere in this spec read with those changes.)
     under a grant shows a notice naming the service and the host.
 20. Calls over `[mcp] api_per_minute`, and more than 30 `vimma_api_find` calls a minute, are
     denied as `busy` before anything is asked (as M32). A call counts whether it was asked, ran
-    under a grant or was denied.
+    under a grant or was denied. (Since changed: the rates of behaviour 47 replace these
+    numbers.)
 21. When a page tool returns a result for a tab whose host is in a service's `sites`, the
     result's header gains one line, once per service and connection (decision 23):
     `An API is set up for this site: "github" (vimma_api_find)`.
@@ -275,7 +293,8 @@ name elsewhere in this spec read with those changes.)
     the connection whose proposal wrote it is not asked again. The marker stays until the user
     deletes the `proposed` line by hand, which confirms the entry; Vimma never removes it.
     `:api token` on a proposed entry says that the entry came from an agent's proposal and asks
-    the user to check the origin it shows.
+    the user to check the origin it shows. (Since changed: `:api confirm <name>` removes the
+    marker as well, behaviour 43.)
 26. `:api` lists every service: name, `base`, auth and whether a token is set, operations,
     file and line, and `proposed` where it is set. `:api refresh <name>` downloads the
     description again. An agent cannot run these: agent keys have no command line (mcp-drive
@@ -352,11 +371,15 @@ name elsewhere in this spec read with those changes.)
     name, a `base` that fails behaviour 4 and a description that does not index are refused
     with the reason, and nothing is asked. Otherwise Vimma asks the question of behaviour 30
     with every operation counted: `t` tries it for every connection until Vimma quits or
-    `:api drop <name>`, `k` writes its file without `proposed`, `n` drops it.
+    `:api drop <name>`, `k` writes its file without `proposed`, `n` drops it. (Since changed:
+    the command takes a `base` as a third argument, behaviour 54; its question shows how the
+    description says to sign in, behaviour 46; and a service tried this way may hold a token,
+    behaviour 45.)
 34. `:api` marks each service `kept`, `tried` (with the agent that tried it, or `:api add`) or
     `tried, ended`, and shows a kept service's `purpose`. `:api drop <name>` ends a try at once
     and is refused on a kept service, which is removed by deleting its file.
-    `vimma_api_find`'s list marks a tried service as tried for this task.
+    `vimma_api_find`'s list marks a tried service as tried for this task. (Since changed: the
+    list says `tried`, and the question's hint names the lifetime; behaviour 55.)
 
 ### A purpose for each service
 
@@ -382,7 +405,8 @@ name elsewhere in this spec read with those changes.)
     leaves every other line as it is, and is offered only for a file with `proposed = true`;
     for any other file the question offers `t` and `n` and says to edit `<name>.toml` to keep
     the change. A proposal for a service in force with another `spec` or `base`, or one that
-    adds nothing, is refused as taken (behaviour 22).
+    adds nothing, is refused as taken (behaviour 22). (Since changed: a widening's question
+    offers `t` and `n` for every file, and `:api keep <name>` writes it; behaviour 55.)
 
 ### Several writes under one question
 
@@ -408,7 +432,9 @@ name elsewhere in this spec read with those changes.)
     refusal); the rest are not sent. The result has one header line an item, in order, saying
     `sent` with the status and the reply inside the delimiters, `failed` with the reason, or
     `not sent`, and the replies together are held to `max_chars`, shared equally. Each request
-    is a `:mcp log` row, with the batch it belongs to.
+    is a `:mcp log` row, with the batch it belongs to. (Since changed: the items count towards
+    the write rate of behaviour 47, and behaviour 51 paces the batch, waits when the service
+    asks for it, reports a timeout as `outcome unknown` and sums up a batch of one operation.)
 
 ### A standing allowance for writes of one operation
 
@@ -423,6 +449,8 @@ name elsewhere in this spec read with those changes.)
 
     A count typed before `a` is ignored: the allowance is always 10. Without a grant the
     question has `y` and `n` only, so a yes without a grant cannot make an allowance.
+    (Since changed: the key is `m`, and behaviour 50 narrows what the allowance is offered for
+    and what it covers.)
 
 40. `a` is offered only when all of these hold: the service is kept (a tried service has no
     writes, behaviour 31), the file does not set `write_allowance = false` (a key of behaviour 3
@@ -452,6 +480,173 @@ name elsewhere in this spec read with those changes.)
     Vimma's chat a transcript line of the same text. While an allowance is in force, the status
     bar's agent segment shows it with the writes it has left, `▲ github issues/add-labels 7
 left`, and `:mcp` lists each allowance in force with its count.
+
+### Commands in place of file edits
+
+43. `:api confirm <name>` confirms a kept service that carries `proposed = true` (decision 38).
+    It shows the service's `base` and `spec` whole, its purpose and its operation count in
+    Vimma's own interface and takes `y` or `n`; `y` removes the `proposed` line from the
+    service's file and leaves every other line as it is. Deleting the line by hand still
+    confirms. On a kept service without the marker the command only records its operations
+    as seen (behaviour 56), and on a tried service it says to keep the service first.
+44. `:api set <name> write on|off` rewrites the `write` line of a kept service's file, or adds
+    it, and nothing else. `write on` is refused on a service that still carries
+    `proposed = true`, with a message that names `:api confirm <name>`, and on a tried service,
+    which reads only (behaviour 31). No other key is set this way: `only`, `read_ops`, `sites`,
+    `max_chars`, `write_allowance` and `[headers]` stay edits of the file, since none of them
+    is needed to finish a task an agent started.
+45. `:api token <name>` on a kept service with `auth = "none"` opens the masked field, which
+    says that storing a token also sets `auth = "token"` in the service's file; the line is
+    written, and the token stored, only when a token is entered. On a service the user is
+    trying after `:api add` the field opens as well, and the token is held in memory only:
+    it ends with the try, and `:api keep <name>` stores it as any token is stored. Such a
+    service still reads only while it is tried. A service tried from an agent's proposal
+    refuses the field as before (behaviour 31), and its message names `:api keep <name>` and
+    then `:api token <name>`, no file.
+46. `:api add` reads the description's `securitySchemes` and shows what it found in its
+    question, as `token in Authorization: Bearer`, `token in header X-Api-Key`,
+    `token in query parameter api_key`, `user name and password` or `no token`; a kept file
+    then holds the matching `auth`, `token_header` or `token_query`. A header or parameter name
+    is taken only when it passes the file's own rules for that key; otherwise the question says
+    `no token` and the user sets it with `:api token` or in the file. When the description
+    names several schemes the first usable one is taken, in the order header, query, basic. An
+    agent's proposal never carries these (behaviour 24), whatever its description says.
+
+    Every one of these commands is the user's, typed on the command line, which agent keys do
+    not have (mcp-drive D9). Each write goes through the same queue and atomic writer as a
+    kept proposal's, rewrites one line, and is refused when the file has an error or changed
+    meanwhile, and from a private window.
+
+### Rates, the service's back-off and loops
+
+47. Calls are rated by their kind (decision 39). Each limit is counted twice, for one agent
+    connection across services and for one service across connections, and a call over either
+    count is denied as `busy` with the wait, before anything is asked:
+
+    | Call                                                                                | Most a minute                                                  |
+    | ----------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+    | `vimma_api_find`                                                                    | 120                                                            |
+    | A read of a kept service without `proposed`, or of one tried after `:api add`       | `[mcp] api_per_minute` (default 120), and 30 in any 10 seconds |
+    | A read of a service an agent proposed: tried, or kept and still `proposed`          | 60, or `api_per_minute` when that is lower                     |
+    | A write: a single one, each item of a batch, each write a standing allowance covers | 30                                                             |
+
+    `api_per_minute` stays an integer from 1 to 600. A write no longer counts towards it.
+
+48. Vimma keeps the back-off a service asks for (decision 40). After a reply with status 429,
+    a reply with status 403 or 503 that carries `Retry-After`, or a reply whose rate headers
+    say that no request is left, every call to that service is refused as `busy`, from any
+    connection, before anything is asked and without a request, until the time the service
+    named has passed. The wait is `Retry-After` or the reset time of the rate headers, 60
+    seconds when a 429 names neither, and never more than 5 minutes; a value that is not a
+    count of seconds or an HTTP date is read as absent. The refusal gives the agent the wait.
+    `:api` shows a paused service with the time it resumes. Which rate headers services send
+    (`RateLimit` fields, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, others) is measured
+    in Delivery 14, and Vimma reads those; the agent's result still carries only the headers
+    of decision 8.
+49. A loop is stopped (decision 41). On one connection and one service, a fourth read that is
+    byte for byte the one sent three times in the last minute, and a call after five replies
+    in a row with a status of 400 or above, are refused as `busy`, and that connection's calls
+    to that service are refused for one minute. The tool error says which rule stopped it and
+    what to do: change the request, wait, or use the service's pages. A reply below 400 ends
+    a run of failures.
+
+### What a standing allowance covers
+
+50. The allowance of behaviours 39 to 42 is answered with `m`, not `a` (decision 43), and the
+    hint says what is fixed and what is free:
+
+    ```text
+    ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues/31/labels  labels ["triage"]   y send it · m this and 10 more issues/add-labels in o/r, any issue_number · n stop
+    ```
+
+    `a` on a write's question never makes an allowance. `m` is offered only when, beyond the
+    conditions of behaviour 40, the operation's id, path and summary hold none of these words:
+    delete, remove, destroy, cancel, revoke, transfer, archive, merge, publish, invite, send.
+    They are matched as whole words, with their endings, after an id or a path is split at
+    every character that is not a letter and at every change of case. A later write is covered
+    only when all of these hold as well as behaviour 41's (decision 42): its body has the same
+    top-level keys as the body that was asked, and its query the same parameter names; every
+    path argument but the last one in the path has the value it had; and its body is no longer
+    than twice the body that was asked, or 2,000 characters when that is more. A write that
+    does not fit is asked as any write is, and the allowance stays for those that do. Covered
+    writes count towards the write rate of behaviour 47, and a `busy` refusal sends nothing
+    and leaves the allowance as it was.
+
+### A batch as it is sent
+
+51. A batch (behaviour 38) is sent one request a second (decision 44). When a request is
+    refused with 429, or with 403 and a `Retry-After`, and the wait is 60 seconds or less,
+    Vimma waits, sends that request once more and goes on; a longer wait, a wait not named, or
+    a second refusal of the same request stops the batch, and behaviour 48 pauses the service.
+    A request that times out is reported as `outcome unknown`, for a single write and for a
+    batch's item, which stops the batch: the result says that the service may have made the
+    change and tells the agent to read the item before it sends the write again. When the
+    operation declares a header parameter named `Idempotency-Key`, Vimma sends one it
+    generates, and sends the same key when the same agent sends the byte-identical request
+    again after an unknown outcome or a status of 500 or above; a request that was answered
+    gets a new key the next time. A batch whose items are one operation with the same body
+    keys is summed up in the question, what is equal once and what differs as a range or a
+    list:
+
+    ```text
+    ▲ claude-code wants to send 20 requests: github → 20× issues/add-labels in o/r · labels ["triage"] · issue_number 31–50   y send all 20 · n stop · :mcp request shows them whole
+    ```
+
+    A range is shown only for whole numbers that follow each other without a gap, and a list
+    only when every value fits; any other batch is shown one numbered line a request, and the
+    `:mcp request` list opens with its question, so that no request waits behind a cut line.
+
+### Descriptions as services publish them
+
+52. A header parameter that an operation requires and that has exactly one allowed value, or a
+    default, is sent with that value (decision 45); the agent still sets no header, and a
+    required header parameter without such a value makes the operation a tool error that
+    names the header and the `[headers]` table. A service file may hold one table,
+    `[headers]`, of at most 8 header names with string values of at most 256 printable ASCII
+    characters, sent with every request of the service. Only the user writes it: no proposal,
+    `:api add` or `:api keep` does. A name the browser sets, the name `token_header` holds,
+    `Authorization`, `Cookie`, and a name that contains `auth`, `token`, `key`, `secret` or
+    `session` are errors at their line that name `token_header`, since a credential belongs
+    in Vimma's store. The values are shown in `:mcp request`.
+53. `token_query = "<parameter>"` sends the token as that query parameter (decision 46). It
+    cannot stand beside `token_header`. An argument of that name from the agent is a tool
+    error. Wherever an address is shown or kept (a question, a notice, `:mcp log`, a result's
+    header line, a redirect's target, an error, the console), the parameter's value reads
+    `[token]`. `auth = "basic"` sends `Authorization: Basic` made from a user name and a
+    password that `:api token <name>` takes in the masked field; the pair, the password and
+    the encoded form are each scrubbed from replies. A service that takes only OAuth works
+    with an access token the user pastes, until that token expires; the 401 after that says to
+    enter a new one.
+54. `:api add <description-address> [<name>] [<base>]`. With a third argument, `base` is that
+    address, held to behaviour 4. Without one, a description whose `servers` hold one usable
+    address gives it as before (behaviour 33); one that holds several, or a template with
+    variables, is refused with the choices listed, and the user runs the command again with
+    the one they mean. An agent's proposal passes the check of behaviour 24 also when its
+    `base` fits a `servers` template: each variable replaced by one of its `enum` values, or,
+    where it has none, by one DNS label, and only when the template fixes the registrable
+    domain of the host; a variable in the place of the whole host or of the registrable
+    domain matches nothing. An operation whose own `servers`, or its path's, name no address
+    under `base` is left out of the index, and `:api` and `vimma_api_find`'s list give the
+    number left out.
+
+### Widening, and what the lists say
+
+55. A widening (behaviour 37) is always a try: its question offers `t` and `n`, for a file
+    with or without `proposed`, and the widened list is in force for the proposing agent as a
+    try is (decision 48). `:api keep <name>` then rewrites the `only` and `purpose` lines of
+    the service's file, whoever wrote the file, because the user typed it. The widened list is
+    held to the 100 operations of behaviour 35. The proposal's hint names the lifetime in
+    place of "for this task": `t try until this agent quits` for an MCP client,
+    `t try in this conversation` in Vimma's chat, and `t try until Vimma quits` for
+    `:api add`, whose try is for every connection (behaviour 33). `vimma_api_find`'s list and
+    `:api` say `tried`.
+56. A write whose body is longer than 500 characters adds a line to its question: the body is
+    not shown whole, and `:mcp request` shows it (decision 49). When a refreshed description
+    adds operations under a service's `only`, they are in force, and `:api` shows
+    `12 new operations since you approved` on that service, with their ids in the service's
+    own view, until `:api confirm <name>`, which records the present operations as seen. The
+    operations seen are kept in the profile beside the cached index, never in the service's
+    file.
 
 ## Research
 
@@ -647,6 +842,8 @@ not measured.
 7. **The token goes in a header.** `Authorization: Bearer` by default, or the header
    `token_header` names, because an address is shown in questions and kept in `:mcp log` and a
    header is not. A service that takes its token only as a query parameter is not supported.
+   (Since changed: `token_query` supports it, with the value redacted wherever an address is
+   shown or kept; decision 46.)
 8. **The agent sets no header and sees few.** Headers are where credentials and routing live,
    so the agent chooses only path and query parameters and the body. Of the reply's headers
    the result gives the status, the content type, `Retry-After` and the `rel="next"` target of
@@ -671,6 +868,7 @@ not measured.
     with Vitest against real descriptions and runs unchanged in the worker. It accepts OpenAPI
     3.0 and 3.1 as JSON, because those are what GitHub and Stripe publish and the tree has no
     YAML parser; a YAML or Swagger 2.0 description is refused with a message that says so.
+    (Since changed: Delivery 14 measures what services publish and decides both; decision 45.)
 11. **Three tools, whatever the number of services.** `vimma_api_find`, `vimma_api_call` and
     `vimma_api_propose` are fixed, and their definitions together **must** stay under 4,500
     characters of JSON in the fixture, because the tool list is sent with every request to the model and service names
@@ -706,7 +904,9 @@ not measured.
     shown (M8).
 17. **A rate of its own.** `[mcp] api_per_minute` counts calls per connection and must stay on
     (an integer from 1 to 600, as M3's rates), because a granted agent in a loop would
-    otherwise spend the user's quota with the service or get the token suspended.
+    otherwise spend the user's quota with the service or get the token suspended. (Since
+    changed: the rates differ by the kind of call and are counted for each service as well;
+    decision 39.)
 18. **Nothing in a private window, and nothing with the feature off.** The services, the
     tokens and the tools belong to the agent workspace, which a private window does not have
     (private-workspace decision 6), so `:api` there lists nothing and writes nothing. While
@@ -861,9 +1061,10 @@ not measured.
     string, and shown only to the user, never in a tool result, so that a steered agent cannot
     plant text that later models read. A widening rewrites only `only` and `purpose`, and
     only in a file that carries `proposed = true`, because Vimma does not rewrite a file the
-    user wrote or confirmed. Rejected: Vimma choosing `only` from the purpose's words, because a
-    word match the user cannot check would decide the agent's reach; a fixed cap on operations
-    with no list, because it cannot say which ones.
+    user wrote or confirmed. (Since changed: a widening is always a try, and the user's own
+    `:api keep` writes it to any file; decision 48.) Rejected: Vimma choosing `only` from the
+    purpose's words, because a word match the user cannot check would decide the agent's
+    reach; a fixed cap on operations with no list, because it cannot say which ones.
 31. **The description is downloaded before the proposal's question.** A proposal's
     description is downloaded and indexed before the question, without a grant only after the
     proposal is asked as any agent command is (M1), because the question can show the count
@@ -905,7 +1106,8 @@ not measured.
     agent that knows how to call one write knows the batch's items. Rejected: a separate
     `vimma_api_batch` tool, because its definition would be sent with every request to the
     model for a step most tasks never take. (Since changed: a standing allowance for writes of
-    one operation is added beside batches, decision 37.)
+    one operation is added beside batches, decision 37; a batch is paced, waits when the
+    service asks, and is summed up when its items are alike, decision 44.)
 35. **A tried service reads only and has no token until it is kept.** A write to a tried service
     is refused before asking, and `:api token` refuses it; to give it writes or a token, the
     user keeps it, sets `write` or `auth = "token"` in its file and runs `:api token`
@@ -920,7 +1122,9 @@ not measured.
     an origin an agent chose, the look-alike risk decision 22 guards against; a separate
     question after keeping that offers writes or the token field, because a question an agent
     can bring about is what a steered agent would use, and decision 22 keeps the token field to
-    the user's own command.
+    the user's own command. (Since changed: a service tried after `:api add` may hold a token
+    in memory, because its address came from the user and not from an agent; and no step
+    after keeping needs a file edit; decision 38.)
 36. **A tried service lasts for the conversation in Vimma's chat and for the connection of an
     MCP client,** both ended by `:mcp revoke` and a restart (behaviour 31). This is so because
     each is the unit the user sees as one piece of work: a follow-up in the same conversation
@@ -978,7 +1182,216 @@ not measured.
       differs, because every useful repetition differs in its body or path, so the allowance would
       never match; `a` meaning a yes for one step only, as Delivery 6 built the write question,
       because the form checkpoint already gives `a` the meaning "allow this here for the grant",
-      and the hint names what it allows.
+      and the hint names what it allows. (Since changed: the key is `m`, decision 43, and a
+      covered write must be shaped like the one that was asked, decision 42.)
+38. **No step needs a file edit.** `:api confirm <name>` removes the `proposed` marker,
+    `:api set <name> write on|off` sets `write`, `:api token <name>` on a kept service with
+    `auth = "none"` sets `auth = "token"` when a token is entered, and `:api add` takes `auth`
+    and the token's place from the description (behaviours 43 to 46). This is so because the
+    path from an agent's proposal to a working service with a token otherwise ends in a text
+    editor three times (the marker, `auth`, `write`), and a user who is sent to a file mid-task
+    either gives up or pastes lines without reading them, which is the outcome decision 21 set
+    out to avoid. Each command is typed by the user and rewrites one line through the writer
+    of decision 21, so decision 22 holds: no agent tool or question leads to any of them, and
+    the token field still opens only where the user went looking for it. `:api confirm` shows
+    `base` whole and asks, because the confirmation is the look at the origin, and a command
+    that only deleted a line would confirm without it. `write on` waits for the confirmation,
+    so that a service whose origin an agent chose reads only until the user has looked at it.
+    Decision 35 is amended for one case: a service tried after `:api add` may hold a token in
+    memory, because that decision's reason is an origin an agent chose, and here the user
+    supplied the address and saw the `base` taken from it; a service tried from an agent's
+    proposal still has none. `:api add` shows the description's `securitySchemes` and writes
+    them to a kept file, because the user named that description and sees the result in the
+    question; they decide where in a request the token goes, never where the request goes,
+    which stays `base`, and a proposal still writes none (decision 21). Rejected: a question
+    after keeping that offers writes or the token field, for decision 35's reason; a general
+    `:api set <name> <key> <value>`, because each key it reaches is one more thing a user
+    talked into a command can widen, and only these three stand between a task and its end.
+39. **Calls are rated by what a limit protects, for each connection and for each service.**
+    The numbers are those of behaviour 47. A limit here protects three things, and the user's
+    attention is not one of them, since questions protect that: a call that asks is bounded
+    by the user's answers, and the mute after three noes (M3) bounds a flood of questions.
+    - _A runaway loop._ Every limit, and the loop breaker of decision 41, bound what an agent
+      that repeats itself can send before something stops it.
+    - _The service's quota, and the user's standing with the service._ A token's calls are
+      spent from the user's account, and a service that sees abuse limits or suspends that
+      account, not the agent. `api_per_minute` is therefore counted for each service across
+      connections as well, because two agents on one service draw on one quota. The default
+      rises from 30 to 120 because a task that reads a list and then each item (30 issues and
+      their comments) met the old limit within its first minute while staying far below what
+      such services allow an authenticated client; the 30 calls in any 10 seconds keep the
+      rise from becoming a burst, the pattern a service's abuse detection looks for. What
+      popular services allow, and where their secondary limits start, is measured in Delivery
+      14, and the default and the burst are set from that before the pref goes; the numbers
+      here are the starting point, not a measured fact.
+    - _The volume of what can leave._ A read of a service an agent proposed goes to an origin
+      the agent chose, and its query string can carry what the agent read elsewhere, so it
+      stays at 60 a minute, the rate of page loads (`[mcp] load_per_minute`), which are the
+      same channel; a confirmed service's `base` was looked at by the user, and one tried
+      after `:api add` was named by them.
+    - _Finds_ are look-ups in a local index that send nothing, so 120 a minute bounds only a
+      loop. _Writes_ are 30 a minute, counted an item for a batch and a write for an
+      allowance, because each one changes something for the user's account and the only
+      writes that run unasked are an allowance's 10.
+      Rejected: one number for every call, as before, because it was either too low for
+      reads of a trusted service or too high for writes and for an origin an agent chose; a
+      rate counted only for a connection, because a second agent doubles what the service
+      sees; a key for each limit, because four numbers that few users would change are four
+      more to explain, and `api_per_minute` already sets the one that depends on the service.
+40. **Vimma keeps the back-off a service asks for.** After a 429, a 403 or 503 with
+    `Retry-After`, or rate headers that show nothing left, calls to that service are refused
+    until the time has passed (behaviour 48), because telling the agent to wait, as behaviour
+    14 does, relies on the model doing so, and a client that keeps calling after being told
+    to stop is what gets a token limited for longer or an account flagged. The pause is for
+    the service across connections, because the quota is. It is capped at 5 minutes, so that
+    a wrong or hostile header cannot put a service out of use for a day; a service that
+    still refuses after the cap is paused again by its next reply. The headers come from the
+    service and are untrusted: they can only pause calls to the service that sent them.
+    Whether services signal their limits this way (GitHub's secondary limits with 403 and
+    `Retry-After`, which headers carry the remaining count) is a requirement to measure in
+    Delivery 14, not a fact this spec asserts. Rejected: the tool error alone, as before, for
+    the reason above; waiting inside the call until the time has passed, because a tool call
+    that hangs for minutes looks like a fault to the agent's host, while a refusal with the
+    wait lets the agent do other work.
+41. **A loop is stopped where it shows.** A read sent four times in a minute without a byte
+    changed, and five failures in a row on one service, pause that connection's calls to the
+    service for a minute (behaviour 49), because both are what a model that has lost its way
+    does (asking again for a reply it already has; retrying a call that cannot succeed), and
+    the rates alone let such a loop run at full speed for as long as the grant lasts. The
+    pause is for the connection, because the loop is one agent's and another agent on the
+    same service did nothing wrong. Three identical reads a minute stay allowed, so that
+    polling for a state every 20 seconds works. Rejected: counting identical writes too,
+    because every write asks or is counted by its allowance; a longer pause, because the aim
+    is to break the rhythm and give the model the error text, not to punish the task.
+42. **An allowance covers only writes shaped like the one that was asked.** A covered write
+    has the same top-level body keys and query parameter names, the same path arguments but
+    the last, and a body of at most twice the length of the one asked or 2,000 characters
+    (behaviour 50). Decision 37 let a covered write differ in every argument and in its whole
+    body, so one `m` on a label for issue 31 of one repository also covered a body with
+    other fields, or the same operation in any repository the token reaches. With the shape
+    fixed, what a page that steers the agent can still choose is the values of the fields the
+    user saw and the last path argument. The last path argument is free because it is what a
+    useful repetition changes (the issue's number); for an operation whose path ends in a
+    collection (`POST /repos/{owner}/{repo}/issues`) the last argument is the repository,
+    not an item, and nothing in a description tells the two apart, so the hint names the
+    arguments that are fixed and the one that is free and the user reads which it is. The
+    length bound stops a short approved body from standing for a long one that carries what
+    the agent read elsewhere. The word list widens the exclusions from `DELETE` and payments
+    to the writes that are least often undone or that reach other people (removing, revoking,
+    transferring, merging, publishing, inviting, sending), because services use `POST`, `PUT`
+    and `PATCH` for all of them; like the payment phrases it is never complete (mcp-consequence
+    K6), a doubt keeps the question, and `write_allowance = false` remains for a service the
+    list does not fit. Rejected: re-asking whenever a value differs, for decision 37's
+    reason; fixing every path argument, because the allowance would then never match the
+    task it exists for; trusting a description's own marking of dangerous operations,
+    because OpenAPI has none.
+43. **The allowance's key is `m`.** `a` on the question of a token service's first read means
+    "until this agent quits" (behaviour 16), and on any other question it grants; a user who
+    has just pressed `a` for reads would, with the same key, allow ten writes they will not
+    see. `m`, for "more of these", answers no other question of the gate, so that no habit
+    formed elsewhere makes an allowance, and the hint beside it says what it allows. This
+    changes decision 37's choice of `a`, whose reason was the form checkpoint's `a`
+    (mcp-consequence K5): that allowance repeats one button on one site with what the page
+    shows, while this one sends requests whose values the user does not see, so the stronger
+    step gets a key of its own. Rejected: `a`, for the reason above; a digit, because digits
+    are counts before `a`; `shift+a`, because `ctrl+b shift+a` ends a grant.
+44. **A batch is sent at the pace a service accepts, and its question says what it holds.**
+    One request a second, a wait of at most 60 seconds when the service asks for one,
+    `outcome unknown` for a timeout, an idempotency key where the operation declares one, and
+    a summary for a batch of one operation (behaviour 51). This is so because 20 writes sent
+    at once are what a service's abuse rules stop, and a batch that dies at its third item
+    leaves the user with a half-done task they had approved whole. Waiting and going on needs
+    no new question, because the yes covered exactly these requests in this order, and a
+    request refused with 429 was not carried out; the wait is bounded so that a tool call
+    does not hang, and a second refusal stops the batch. A timeout is not a failure the agent
+    may retry blindly, because the service may have made the change, so the result says so
+    and tells the agent to read first; the idempotency key makes the retry safe on services
+    that take one, and it is the same only for a retry after an unknown outcome or a server
+    error, so that two writes meant to be alike are both carried out. Whether popular
+    services declare the header in their descriptions is measured in Delivery 14. The
+    summary exists because 20 numbered lines that differ in one number hide that number,
+    while `issue_number 31–50` shows it; it is used only when it leaves nothing out, and any
+    other batch opens the full list beside the question, since a question cut at the window's
+    edge would be a yes to requests not shown, against decision 34's reason. Rejected:
+    sending at the rate limit's pace, because a second between writes costs a 20-item batch
+    only 20 seconds, and whether a service needs a slower pace is measured in Delivery 14;
+    retrying a timed-out
+    write, for the reason above; a summary for every batch, because a mixed batch has no
+    honest short form.
+45. **The converter follows what services publish, measured before the feature is turned
+    on.** Delivery 14 downloads the descriptions of about 20 widely used APIs and records, in
+    Research, each one's format (OpenAPI 3.0, 3.1 or Swagger 2.0; JSON or YAML), its
+    `securitySchemes`, its `servers`, its required header parameters and whether its
+    operations index and its requests are accepted. The fixes follow before the pref is
+    removed, because decision 10's "JSON, 3.0 and 3.1" was set from two descriptions, and a
+    feature that refuses the description a user's service publishes is, for that user, not
+    there. Two are decided by the measurement: YAML is read when a measured service publishes
+    only YAML, through one parser added as a dependency with its licence check, run in the
+    index worker; and a Swagger 2.0 description is lifted to 3.0 by a fixed mapping
+    (`host`, `basePath` and `schemes` to `servers`, `definitions` to `components`, body and
+    form parameters to a request body) when a measured service publishes only that, because
+    the lift is mechanical and the index needs nothing 2.0 cannot express. Which publishers
+    ship YAML or 2.0 is not asserted here. Three are decided now, from the converter as
+    built: it drops every header parameter, so an operation that requires a version header
+    is sent without it, and behaviour 52 sends a required header that has one allowed value
+    or a default, since that is no choice of the agent's; a `[headers]` table covers a header
+    the description leaves open, written only by the user and refused for names that look
+    like credentials, because the file is published and decision 6 keeps secrets out of it;
+    and the cases the measurement must test are form bodies nested in brackets, `+json`
+    content types, bodies made of `allOf` and `anyOf`, and references to another file, of
+    which the converter resolves only references inside the description. Rejected: adding
+    YAML and the 2.0 lift unmeasured, because each is code and a dependency that reads
+    untrusted input; letting the agent set headers the description names, against decision 8.
+46. **A token may go in a query parameter or as basic authentication.** `token_query` names
+    the parameter, and `auth = "basic"` takes a user name and a password (behaviour 53),
+    because services that take a key only in the address, or only basic authentication,
+    cannot be used at all otherwise, and decision 7's reason, that an address is shown and
+    logged, is met by redacting the value wherever Vimma shows or keeps an address. What
+    redaction does not cover is the service's own logs and any proxy on the way, which is the
+    service's choice of design and is said in the guide. Basic authentication is a mode of
+    its own, not a pasted `Basic …` value in `token_header`, because the scrub must know the
+    password to remove it from a reply and the user should not encode by hand. OAuth stays
+    out of scope: a pasted access token works until it expires, which the guide says with
+    the advice to prefer a long-lived token the service lets the user make. Rejected: no
+    query-parameter keys, as before, for the reason above.
+47. **`servers` with several addresses or variables are chosen by the user, and matched for
+    an agent.** `:api add` takes `base` as a third argument and lists the choices when the
+    description gives more than one (behaviour 54), because picking the first of several
+    (production and sandbox, regions) sends a token to an address the user did not choose.
+    An agent's proposal may name a `base` that fits a template, because a templated address
+    is how such services publish theirs and behaviour 24 would otherwise refuse every one of
+    them; the template must fix the registrable domain, so that a variable cannot stand for
+    a host the service does not own. An operation whose own `servers` point elsewhere is
+    left out, with a count, because the converter as built reads only the description's
+    top-level `servers` and would send such an operation to `base`, where it does not exist,
+    and sending it to its own address would break behaviour 13. Rejected: a second `base`
+    for a service, because one address is what the user checks and what the token is bound
+    to (decision 6).
+48. **A widening is always a try, and the user's `:api keep` writes it.** The question offers
+    `t` and `n` whatever the file (behaviour 55), because the earlier rule had two cases, a
+    `k` for files with `proposed` and an instruction to edit the file for the others, and the
+    second sent the user to a text editor mid-task (decision 38). `:api keep` may rewrite
+    `only` and `purpose` in any file because the user typed it, having seen the widened
+    service work, which is a firmer ground than a `k` on an agent's question. The widened
+    list stays within 100 operations, for decision 30's reason. A try's lifetime is said as
+    it is: decision 36 made it the connection or the conversation, so "for this task" in the
+    hint and in the list was wrong, and the hint now names the lifetime. A try from
+    `:api add` stays for every connection until Vimma quits, because the user who typed the
+    address meant the service for their agents and there is no proposing connection to bind
+    it to. Rejected: binding an `:api add` try to the next connection that uses it, because
+    which agent that is depends on timing the user does not see.
+49. **A long body and new operations are said where the user looks.** A write's question says
+    when its body is not shown whole and names `:mcp request`, because values are cut at 40
+    columns (behaviour 17) and a yes to a body of several thousand characters is otherwise
+    given on its first words. `:api` counts the operations a refreshed description added
+    under an approved `only`, because `only` names tags and paths, a description is fetched
+    again each day (decision 9), and a publisher can add operations under a tag that was
+    accepted for what it held then. They are in force at once, since the yes was to the scope
+    and not to a list, reads run under the same questions and every write still asks; the
+    count makes the change visible, and the operations seen are kept in the profile because
+    they are state, not configuration. Rejected: holding new operations back until confirmed,
+    because a service that adds an endpoint a week would have the user confirming for ever
+    and the agent missing operations with no error to explain it.
 
 ### A service entry made by an agent
 
@@ -1089,7 +1502,9 @@ already states the preference; `write = false` and `only` state its limits and a
   The one row where pages give the user more is paying: a page states a total that the
   question can quote, and a request body does not. The instructions therefore send payments to
   the page, and a payment made through an API still cannot happen without a yes to a question
-  that shows the whole request.
+  that shows the whole request. (Since changed: the rate row reads with behaviour 47: 120
+  finds, `api_per_minute` reads with a default of 120, 60 for a service an agent proposed, and
+  30 writes a minute.)
 
 **Decision 23.** The agent chooses, because only it knows the task;
 Vimma makes the API known where it applies and keeps the guarantees equal, so that the choice
@@ -1110,12 +1525,21 @@ design bounds this as follows.
   to a token (behaviour 16).
 - **Writes always ask**, showing the method, the whole address and the body (behaviour 17),
   except the writes a standing allowance covers: at most 10 more of one operation, under a
-  grant, each shown as it happens (behaviours 39 to 42).
+  grant, each shown as it happens (behaviours 39 to 42), each with the body keys, query
+  parameters and path arguments but the last of the write that was asked, and never an
+  operation that reads as deleting, revoking, transferring, publishing or sending (behaviour
+  50).
 - **The token never reaches the agent** (behaviour 8), so a steered agent cannot leak the
   credential itself, only what it reads with it while the grant lasts. The guide advises a
   token that is read-only and limited to what the task needs.
 - **Requests go nowhere but `base`** (behaviours 4 and 13), and never follow a redirect.
-- **Everything is rated and logged** (behaviours 19 and 20).
+- **Everything is rated and logged** (behaviours 19 and 20). The rates bound a loop, the
+  service's quota and what can leave through an origin an agent chose (behaviour 47); Vimma
+  keeps a service's back-off and stops a repeating agent (behaviours 48 and 49).
+- **No command of the user's is within an agent's reach.** `:api confirm`, `:api set`,
+  `:api token` and `:api keep` change a file or hold a token only when the user types them
+  (behaviours 43 to 45 and 55); an agent can ask the user in words to run one, which is why
+  `:api confirm` and the token field show the origin whole.
 - **A proposal lasts only as a marked, read-only entry without a token** (behaviours 24 and
   25), whose first call on each later connection asks until the user confirms it by hand.
 
@@ -1125,6 +1549,36 @@ method runs as a read; an agent host with a shell runs as the user and is out of
 so "the agent never sees the token" is a statement about Vimma's replies, which is the whole of
 the built-in agent's reach; the address check does not see through a proxy, which resolves
 names itself.
+
+What decisions 38 to 49 add to this account:
+
+- **A token in a query parameter is in the address** (behaviour 53). Vimma redacts it wherever
+  it shows or keeps the address, but the service and any proxy on the way log it, and a
+  redirect's target or a reply can echo it; the scrub of behaviour 8 covers the reply. A
+  basic-authentication password is scrubbed in each of its forms.
+- **A token for a service that is only tried** (behaviour 45) exists only for a service the
+  user added by address. It is held in memory, bound to the origin the question showed, and
+  ends with the try. A service tried from an agent's proposal never has one.
+- **`securitySchemes` and `servers` are untrusted text that now reaches configuration**, but
+  only through `:api add`, after a question that shows the result, and only as values held to
+  the file's own rules (a header or parameter name; a `base` that passes behaviour 4). A
+  template lets an agent's proposal name a host the description does not spell out, bounded to
+  the registrable domain the template fixes (behaviour 54).
+- **Headers Vimma sends for the user** (behaviour 52) are fixed values from the description or
+  the user's own `[headers]` table. A description can make Vimma send a header of its choosing
+  to `base` and nowhere else; names the browser sets and the token's header are refused.
+- **A service's rate headers can pause that service** for at most 5 minutes at a time
+  (behaviour 48). They pause nothing else.
+- **A batch that waits and goes on** (behaviour 51) sends only requests the question showed, in
+  order, each after the re-check of behaviour 38; the one request sent twice is one the service
+  refused with a status that says it was not carried out. The idempotency key is a random
+  value that names nothing of the user's.
+- **A summed-up batch** shows every value of every request, or it is not summed up
+  (behaviour 51).
+- **Operations added under an approved `only`** are in force before the user has seen them
+  (behaviour 56). Their reads run under the same questions as the service's others, their
+  writes ask, and `m` is offered for them only under behaviour 50's conditions; `:api` shows the
+  count.
 
 **Privacy.** Downloading a description tells its host that this browser asked for it, without
 cookies. Vimma makes no request for a service until an agent first uses it or the user runs
@@ -1196,6 +1650,46 @@ user has set up, which is why it is a file of its own.
   operation (labels on other issues, comments with its text) within the token's reach; the
   mitigations are the one-operation scope, the cap, the exclusions, the visibility of each
   request and `ctrl+b shift+a` or `:mcp revoke` to end it at once.
+
+**What decisions 38 to 49 change in `docs/security/`,** each with the delivery that builds it
+(this change to the spec changes none of it):
+
+- `08-config-toml.md`, with Delivery 10: F1's list gains `:api confirm` (removes one line),
+  `:api set <name> write` (rewrites one line) and `:api token` on a service with
+  `auth = "none"` (writes `auth = "token"`), each the user's command, one line, through the
+  queue and the atomic writer; `:api add`'s kept file may hold `auth`, `token_header` or
+  `token_query` taken from the description and held to the file's rules. With Delivery 11:
+  `:api keep` rewrites `only` and `purpose` of any service file after a widening, and no
+  answer to an agent's question rewrites a file. With Delivery 14: the `[headers]` table, its
+  refused names, and that Vimma never writes it.
+- `12-agents-mcp.md`, with Delivery 10: the rates that M70 and M72 state, restated with the
+  four limits, each counted for a connection and for a service, and what each protects; a new
+  rule for the back-off (a service's 429, `Retry-After` and rate headers pause that service
+  for every connection, at most 5 minutes, and nothing else) and for the loop breaker; the
+  token rule (M71) gains the token held in memory for a service tried after `:api add`, bound
+  to the origin shown and ended with the try, and that a service tried from a proposal has
+  none; the proposal rule (M73) gains that the marker goes by the user's `:api confirm`, which
+  shows `base` whole, and that `write on` is refused before it. The tests each rule links are
+  those of Tests, "Decisions 38 to 49".
+- `12-agents-mcp.md`, with Delivery 11: a widening never writes a file from an agent's
+  question, and a proposal's `base` may fit a `servers` template only within the registrable
+  domain the template fixes.
+- `12-agents-mcp.md`, with Delivery 12: the batch rule gains the pace, the wait of at most 60
+  seconds with one re-send of a refused request, `outcome unknown`, the idempotency key and
+  when it repeats, the summary's rule that nothing is left out, and the list that opens with
+  the question; the write rule gains the line for a long body.
+- `12-agents-mcp.md`, with Delivery 13: the allowance rule is written with `m`, the shape a
+  covered write must have, the word list, and the hint that names the fixed and the free
+  arguments; the accepted threat narrows to the values of the fields the user saw and the last
+  path argument, and names the case of a path that ends in a collection.
+- `12-agents-mcp.md`, with Delivery 14: `token_query` and its redaction in every place an
+  address appears, with a test per place; `auth = "basic"` and its scrub; the headers Vimma
+  sends from a description or from `[headers]`; operations left out for their `servers`;
+  operations added under an approved `only`; and, when the measurement adds them, the YAML
+  parser and the Swagger 2.0 lift as code that reads untrusted input in the index worker,
+  fuzzed as the converter is.
+- `09-privacy-defaults.md`, with Delivery 14: a key in a query parameter is part of the address
+  the service and proxies see.
 
 Sub-PRs 4 to 7 and 9 to 13 of Delivery are security-sensitive and each gets a review by a fresh session
 before it merges.
@@ -1368,6 +1862,85 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `revoke_and_the_end_of_a_chat_task_end_the_allowance`
   - `a_tried_service_refuses_writes_and_its_token_field`
 
+### Decisions 38 to 49 (Deliveries 10 to 14)
+
+With Delivery 10:
+
+- `api-rate.test.ts`:
+  - `finds, reads and writes each have their own count`
+  - `a read is limited to api_per_minute a minute and 30 in any 10 seconds`
+  - `a read of a service an agent proposed is limited to 60, or less with api_per_minute`
+  - `each limit holds for one connection and for one service across connections`
+  - `a 429, a 403 or 503 with Retry-After, and a spent rate header pause the service`
+  - `a pause is never longer than 5 minutes, and a malformed wait is read as absent`
+  - `the fourth identical read in a minute and a call after five failures are refused`
+  - `a reply below 400 ends a run of failures`
+- `apis-file.test.ts`: `confirm, set write and set auth each rewrite one line and keep the rest`
+- `api-proposal.test.ts`: `auth and the token's place are read from securitySchemes, or none is taken`
+- `browser_vimma_agent_apis_commands.js`:
+  - `api_confirm_shows_base_and_removes_the_marker_on_y`
+  - `api_set_write_rewrites_one_line_and_is_refused_before_confirm`
+  - `api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`
+  - `a_service_tried_after_api_add_holds_a_token_in_memory_until_the_try_ends`
+  - `a_service_tried_from_a_proposal_still_refuses_the_token_field`
+  - `api_add_shows_how_the_description_signs_in_and_keeps_it`
+  - `no_agent_command_runs_confirm_set_or_keep`
+- `browser_vimma_agent_apis_rate.js`:
+  - `two_connections_share_the_rate_of_a_service`
+  - `a_paused_service_sends_nothing_and_says_how_long`
+  - `api_lists_a_paused_service`
+  - `a_looping_agent_is_paused_and_another_agent_is_not`
+
+With Delivery 11:
+
+- `api-proposal.test.ts`: `a base fits a servers template only within its registrable domain`
+- `browser_vimma_agent_apis_purpose.js`:
+  - `a_widening_offers_only_a_try_for_every_file`
+  - `api_keep_writes_a_widening_to_a_hand_written_file`
+  - `the_hint_names_the_lifetime_of_the_try`
+
+With Delivery 12:
+
+- `api-batch.test.ts`:
+  - `a batch of one operation is summed up only when nothing is left out`
+  - `a range is shown only for whole numbers without a gap`
+  - `a retry after an unknown outcome carries the same idempotency key, a new write a new one`
+- `browser_vimma_agent_apis_batch.js`:
+  - `a_batch_is_sent_one_request_a_second`
+  - `a_429_with_a_short_wait_is_waited_out_and_the_request_sent_once_more`
+  - `a_long_wait_or_a_second_refusal_stops_the_batch`
+  - `a_timeout_is_reported_as_outcome_unknown`
+  - `the_request_list_opens_with_a_batch_that_is_not_summed_up`
+- `browser_vimma_agent_apis_write.js`: `a_long_body_says_it_is_not_shown_whole`
+
+With Delivery 13:
+
+- `api-allowance.test.ts`:
+  - `m makes the allowance and a does not`
+  - `m is never offered for an operation that reads as deleting, revoking or sending`
+  - `a covered write has the body keys, query names and path arguments but the last of the one asked`
+  - `a covered write's body is at most twice the one asked, or 2,000 characters`
+  - `the hint names the fixed arguments and the free one`
+- `browser_vimma_agent_apis_allowance.js`:
+  - `a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`
+  - `covered_writes_count_towards_the_write_rate`
+
+With Delivery 14:
+
+- `openapi-index.test.ts`:
+  - `a required header with one value or a default is recorded to be sent`
+  - `an operation whose servers are not under base is left out and counted`
+  - `a nested form body, a +json type, an allOf or anyOf body and an outside reference index as measured`
+- `apis-file.test.ts`:
+  - `token_query and token_header exclude each other`
+  - `a headers table refuses names that look like credentials`
+- `api-request.test.ts`: `an agent's argument named as token_query is refused`
+- `browser_vimma_agent_apis_token.js`:
+  - `a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`
+  - `basic_authentication_is_sent_and_scrubbed_in_each_form`
+- `browser_vimma_agent_apis_folder.js`: `api_shows_operations_added_since_the_user_last_confirmed`
+- `browser_vimma_agent_apis_try.js`: `api_add_lists_several_servers_and_takes_a_base`
+
 ### End to end
 
 - One scenario with a `fixture:` description and server: the built-in agent's scripted
@@ -1394,6 +1967,15 @@ Written first and seen to fail. Names are the acceptance criteria.
   the table of
   Vimma's files gains `~/.config/vimma/apis/`, and its line that Vimma reads only
   `config.toml` there names the folder too.
+- Deliveries 10 to 14, for decisions 38 to 49: the guide's "APIs for agents" gives the whole
+  path from a proposal to a service with a token as commands (`:api keep`, `:api confirm`,
+  `:api token`, `:api set <name> write on`), with no file to edit; the limits and what each
+  protects, the pause after a service's back-off and after a loop, and that questions, not
+  rates, are what protect the user's attention; `m` on a write's question, what it fixes and
+  what it leaves free; what a batch does when the service asks it to wait, and
+  `outcome unknown`; `token_query` and that such a key is in the address the service logs,
+  `auth = "basic"`, `[headers]`, and that a pasted OAuth access token works until it expires;
+  `:api add` with a `base`. `packages/vimma-core/defaults.toml`: `api_per_minute = 120`.
 
 ## Delivery
 
@@ -1483,19 +2065,31 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 10. **Try, keep and `:api add`.** The question's three answers, the tried service in memory,
     `:api keep`, `:api add`, `:api drop` and `:api`'s marks (behaviours 30 to 34), with
     the answers of decisions 35 and 36. Tests: the `agent-gate.test.ts` and `api-proposal.test.ts`
-    cases for names and `base`, and `browser_vimma_agent_apis_try.js`.
+    cases for names and `base`, and `browser_vimma_agent_apis_try.js`. Also, each as a pull
+    request of its own after the first, because each changes another part of the code: the
+    commands of decision 38 (`:api confirm`, `:api set <name> write`, the token step that sets
+    `auth`, the token in memory for a service tried after `:api add`, `securitySchemes` in
+    `:api add`'s question; behaviours 43 to 46), and the rates, the back-off and the loop
+    breaker of decisions 39 to 41 (behaviours 47 to 49), which belong here because the read
+    rate depends on whether a service is tried, proposed or confirmed. The hint names the
+    try's lifetime (behaviour 55). Tests: those under "With Delivery 10".
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
     tool list, the download before the question, the refusal with the description's tags, the
     count in the question, the kept `purpose` and `only`, and widening (behaviours 35 to 37).
     Tests: the remaining `api-proposal.test.ts` cases, the Rust tests and
-    `browser_vimma_agent_apis_purpose.js`.
+    `browser_vimma_agent_apis_purpose.js`. A widening is built as decision 48 has it, a try
+    that `:api keep` writes, and a proposal's `base` may fit a `servers` template (behaviour
+    54, the proposal's half). Tests: those under "With Delivery 11".
 12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
     (within decision 11's budget), the regenerated built-in tool list, the batch's question,
     `:mcp request` for every body, the re-check before each request, the stop at the first
     failure and the per-item result (behaviour 38), and the new rule in
     `docs/security/12-agents-mcp.md`. Tests: `api-batch.test.ts`, the Rust test and
-    `browser_vimma_agent_apis_batch.js`.
+    `browser_vimma_agent_apis_batch.js`. It builds the batch as decision 44 has it (the pace,
+    the wait, `outcome unknown`, the idempotency key, the summary and the list that opens
+    with the question; behaviour 51), and the line for a long body on a write's question
+    (behaviour 56). Tests: those under "With Delivery 12".
 13. **A standing allowance for writes.** `a` on a single write's question under a grant, its
     conditions and exclusions, the count, the checks before each covered write, its ends, the
     log rows, notices, transcript lines, the status bar's count and `:mcp`'s list (behaviours
@@ -1504,7 +2098,9 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     follows Delivery 12, because both change the write question, and it is a pull request of
     its own so that its security review looks at one change of the always-ask rule. Tests:
     `api-allowance.test.ts`, the `agent-gate.test.ts` case and
-    `browser_vimma_agent_apis_allowance.js`.
+    `browser_vimma_agent_apis_allowance.js`. It is built with `m` as its key, the word list
+    and the shape a covered write must have (behaviour 50, decisions 42 and 43). Tests: those
+    under "With Delivery 13".
 14. **End to end and agent runs.** The e2e harness gains a scripted model provider and a way to
     serve a `fixture:` description and its replies at a public `https` origin for the test
     profile alone, as the mochitest server does with a proxy and a test certificate, so that
@@ -1520,6 +2116,16 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     kept, so a batch of writes and a standing allowance are tried there), and api.weather.gov (a proposal
     scoped by purpose with `only`, then widened). The pull request records each run's
     questions and results, and the context each task used against the same task through pages.
+    It also measures what decisions 39, 40, 44 and 45 leave to measurement, and records the
+    results in Research: the format, `securitySchemes`, `servers` and required headers of the
+    descriptions of about 20 widely used APIs, and whether each indexes; the limits and the
+    back-off signals of the services it calls; and whether descriptions declare an idempotency
+    header. The fixes follow as pull requests of this delivery, each before Delivery 15: the
+    headers of behaviour 52, `token_query` and `auth = "basic"` (behaviour 53), `:api add`
+    with several `servers` and the operations left out (behaviour 54), the count of new
+    operations (behaviour 56), the default rates if the measurement moves them, and YAML and
+    the Swagger 2.0 lift when the measurement calls for them, the first with its dependency's
+    licence check. Tests: those under "With Delivery 14".
 15. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because
@@ -1537,6 +2143,7 @@ Each pull request is independently mergeable and tested; everything from 3 on is
   pages and propose it; Vimma making requests to guessed addresses on a site adds traffic the
   user did not start.
 - **YAML and Swagger 2.0** descriptions, **file uploads**, **binary replies** and **streams**.
+  (Since changed: YAML and Swagger 2.0 are decided by Delivery 14's measurement, decision 45.)
 - **Lean page reading** (an outline or a query mode for `vimma_read_page`, smaller defaults, a
   token measurement per tool) is related work with the same aim, less context per step, on the
   page path. It changes existing tools and has its own measurements, so it is a spec of its
