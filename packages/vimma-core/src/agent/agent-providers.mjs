@@ -89,6 +89,9 @@ export function checkEndpoint(endpoint, { localOnly }) {
   return null;
 }
 
+/** The highest `price_in` or `price_out`, per million tokens, in config.toml and setup. */
+export const MAX_PRICE = 1_000_000;
+
 /**
  * Whether `endpoint` is on this machine (a local server such as Ollama, LM Studio, llama.cpp
  * or vLLM), by its host alone.
