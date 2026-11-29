@@ -167,6 +167,18 @@ function onGate(event) {
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
   }
+  // An agent CLI's max_minutes leaves out the time a checkpoint of its waits, one with no
+  // deadline (agent-chat-v2 Behaviour 5, V3): every question asked, answered or withdrawn
+  // passes through here.
+  const now = Date.now();
+  const untimed = AgentGate.waiting.filter((q) => q.deadline === null);
+  for (const c of conversations.values()) {
+    if (c.task)
+      c.budget?.waiting(
+        untimed.some((q) => q.conn === c.conn),
+        now,
+      );
+  }
   changed();
 }
 let gateListening = false;

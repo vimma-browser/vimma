@@ -532,12 +532,14 @@ export function mcpClientName(name) {
 /**
  * @typedef {string | number} ConnId
  * @typedef {{ id: number, conn: ConnId, tool: string, always?: boolean,
- *   covered?: true | string, grants?: true }} AgentRequest  `always`: asks even under a grant,
+ *   covered?: true | string, grants?: true, untimed?: true }} AgentRequest  `always`: asks even
+ *   under a grant,
  *   and its answer never makes one (decision 31 d); `covered`: a form a grant covers all the
  *   same, `true` for a harmless one, or the allowance that covers it
  *   (docs/specs/mcp-consequence.md K1, K5); `grants`: `a` on it makes the connection's grant when
  *   it has none and adds the allowance `covered` names (a token service's read,
- *   docs/specs/agent-apis.md behaviour 16)
+ *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
+ *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
  *   allowed?: Set<string> }} ConnState  `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
@@ -552,8 +554,9 @@ export function mcpClientName(name) {
  *   | { kind: "here", key: string }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
  *   (docs/specs/mcp-consequence.md K5)
- * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number }
- *   | { kind: "deny", reason: "busy" | "muted" }} Admission
+ * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
+ *   | { kind: "deny", reason: "busy" | "muted" }} Admission  `untimed`: the question waits
+ *   without the ask timeout
  */
 
 /**
@@ -653,14 +656,18 @@ export class AgentQueue {
     }
   }
 
-  /** The waiting requests, oldest first. */
+  /**
+   * The waiting requests: those with a time limit first, then those without, each oldest first,
+   * so a checkpoint that may wait for hours never lets a timed question run out unseen behind it
+   * (docs/specs/agent-chat-v2.md V2).
+   */
   get waiting() {
-    return [...this.queue];
+    return [...this.queue.filter((r) => !r.untimed), ...this.queue.filter((r) => r.untimed)];
   }
 
-  /** The request to ask about now: the oldest. */
+  /** The request to ask about now: the first of `waiting`. */
   head() {
-    return this.queue[0] ?? null;
+    return this.waiting[0] ?? null;
   }
 
   /**
@@ -691,6 +698,12 @@ export class AgentQueue {
     }
     const id = this.nextId++;
     const grantable = grants && always && typeof cover === "string";
+    // agent-chat-v2 V1: a checkpoint (a question the conversation's grant does not cover) asked
+    // by a conversation of the chat waits until the user answers. A harmless form (`covered`
+    // true) and a token service's read (`grantable`) run under the grant, so asked without one
+    // they are a step's question under ctrl+Enter, which keeps the timeout; so does every
+    // question of an MCP client, whose tool calls have deadlines of their own.
+    const untimed = isBuiltinConn(conn) && always && cover !== true && !grantable;
     this.queue.push(
       always
         ? {
@@ -700,10 +713,11 @@ export class AgentQueue {
             always,
             ...(cover === undefined ? {} : { covered: cover }),
             ...(grantable ? { grants: /** @type {true} */ (true) } : {}),
+            ...(untimed ? { untimed: /** @type {true} */ (true) } : {}),
           }
         : { id, conn, tool },
     );
-    return { kind: "wait", id };
+    return untimed ? { kind: "wait", id, untimed: true } : { kind: "wait", id };
   }
 
   /** MCP is on again: sessions keep their grants across a reconnect as before. */

@@ -7,8 +7,10 @@
 // covers every tool but those that always ask (docs/specs/mcp-grants.md G1, G2), among them the
 // checkpoints, sending a form and paying, which are one yes or no that leaves the grant as it was
 // (docs/specs/mcp-checkpoints.md C1). Core's AgentQueue holds the rules (the queue and its caps, the mute, the grants); this
-// adds the clock: the ask timeout (50 s, `[mcp] ask_timeout`) and the grants' expiry. One per
-// app, in memory only: nothing here is written to disk (decision 22), and a restart ends it all.
+// adds the clock: the ask timeout (50 s, `[mcp] ask_timeout`) and the grants' expiry. A
+// checkpoint asked by a conversation of the chat has no timer: it waits until it is answered,
+// withdrawn by a stop, or ended by a restart (docs/specs/agent-chat-v2.md V1). One per app, in
+// memory only: nothing here is written to disk (decision 22), and a restart ends it all.
 //
 // The question itself (ui/agent-prompt.mjs, host/agent-ui.mjs: the line, the status bar's
 // `◇ agent 1?`, `ctrl+b shift+a`) watches the gate through `addListener` and answers through
@@ -59,7 +61,8 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "cancelled" }} Outcome
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
- *   asked: number, deadline: number }} Question
+ *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's
+ *   checkpoint, which waits until it is answered (agent-chat-v2 V1)
  * @typedef {{ kind: "asked", question: Question }
  *   | { kind: "answered", question: Question, answer: string,
  *       length: { minutes: number, capped: boolean } | null, released?: number }
@@ -75,7 +78,7 @@ const queue = new AgentQueue();
 /** @type {Map<ConnId, AgentLabel>} */
 const labels = new Map();
 /** Waiting requests: what is asked, and how to answer the agent. */
-/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number }>} */
+/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number | null }>} */
 const pending = new Map();
 /** @type {Set<(event?: GateEvent) => void>} */
 const listeners = new Set();
@@ -311,13 +314,16 @@ export const AgentGate = {
       return Promise.resolve({ allow: false, reason: admission.reason });
     }
     const { id } = admission;
-    const timeout = askTimeoutMs();
+    const timeout = admission.untimed ? null : askTimeoutMs();
     return new Promise((resolve) => {
-      const timer = lazy.setTimeout(() => {
-        const question = questionOf(id);
-        settle(queue.expire(id, Date.now()).resolved);
-        changed(question ? { kind: "timeout", question } : undefined);
-      }, timeout);
+      const timer =
+        timeout === null
+          ? null
+          : lazy.setTimeout(() => {
+              const question = questionOf(id);
+              settle(queue.expire(id, Date.now()).resolved);
+              changed(question ? { kind: "timeout", question } : undefined);
+            }, timeout);
       pending.set(id, {
         id,
         conn,
@@ -325,7 +331,7 @@ export const AgentGate = {
         what,
         label,
         asked: now,
-        deadline: now + timeout,
+        deadline: timeout === null ? null : now + timeout,
         resolve,
         timer,
       });
@@ -508,7 +514,8 @@ export const AgentGate = {
   },
 
   /**
-   * The waiting questions, oldest first: the one to ask now is the first.
+   * The waiting questions, those with a deadline first, each kind oldest first: the one to ask
+   * now is the first (agent-chat-v2 V2).
    * @returns {readonly Readonly<Question>[]}
    */
   get waiting() {

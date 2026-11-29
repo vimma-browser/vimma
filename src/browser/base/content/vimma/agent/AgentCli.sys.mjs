@@ -954,12 +954,16 @@ export const AgentCli = {
           workdir: dir,
           stderr: "pipe",
         });
-        // From the start: a CLI that never reads its input must not hold the task past it.
+        // From the start: a CLI that never reads its input must not hold the task past it. The
+        // budget's minutes leave out a checkpoint's wait (agent-chat-v2 V3), so the timer
+        // looks again when it fires and waits out what is left.
         const minutes = o.provider.maxMinutes ?? 30;
-        limit = lazy.setTimeout(
-          () => overBudget({ limit: "minutes", used: minutes, max: minutes }),
-          minutes * 60_000,
-        );
+        const watchLimit = () => {
+          const left = o.budget.cli ? o.budget.msLeft(Date.now()) : 0;
+          if (left > 0) limit = lazy.setTimeout(watchLimit, left);
+          else overBudget(o.budget.exceeded() ?? { limit: "minutes", used: minutes, max: minutes });
+        };
+        limit = lazy.setTimeout(watchLimit, minutes * 60_000);
         tick = lazy.setInterval(() => o.onEvent({ type: "tick" }), TICK_MS);
         if (stopped) end();
         else {

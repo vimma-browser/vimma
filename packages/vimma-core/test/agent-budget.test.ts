@@ -191,6 +191,32 @@ describe("an agent CLI's budget", () => {
     expect(now.exceeded(before + 29 * MIN)).toBe(null);
   });
 
+  // agent-chat-v2 Behaviour 5, V3: a checkpoint's wait is not the agent's time.
+  test("the time a checkpoint waits is left out of max_minutes", () => {
+    const b = cli();
+    b.waiting(true, 10 * MIN);
+    b.waiting(true, 11 * MIN); // a second checkpoint while one waits changes nothing
+    expect(b.minutes(70 * MIN)).toBe(10);
+    expect(b.exceeded(70 * MIN)).toBe(null);
+    expect(b.msLeft(70 * MIN)).toBe(20 * MIN);
+    b.waiting(false, 100 * MIN);
+    expect(b.minutes(100 * MIN)).toBe(10);
+    expect(b.status(105 * MIN)).toMatchObject({ minutes: 15 });
+    expect(b.msLeft(105 * MIN)).toBe(15 * MIN);
+    expect(b.exceeded(119 * MIN)).toBe(null);
+    expect(b.exceeded(120 * MIN)).toEqual({ limit: "minutes", used: 30, max: 30 });
+    expect(b.msLeft(125 * MIN)).toBe(0);
+    b.waiting(false, 130 * MIN); // no wait to end
+    expect(b.minutes(130 * MIN)).toBe(40);
+  });
+
+  test("a model's task has no minutes to leave out", () => {
+    const b = new Budget();
+    b.waiting(true, 0);
+    expect(b.minutes(MIN)).toBe(null);
+    expect(b.msLeft(MIN)).toBe(Infinity);
+  });
+
   test("no report shows steps and time only", () => {
     const b = cli();
     b.step();

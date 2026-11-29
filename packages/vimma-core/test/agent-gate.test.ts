@@ -135,6 +135,76 @@ describe("queueing (decision 17)", () => {
   });
 });
 
+// docs/specs/agent-chat-v2.md Behaviours 1, 3, 4 (V1, V2): a conversation's checkpoint waits
+// without the ask timeout and never holds up a question that has one.
+describe("questions without a time limit", () => {
+  const CONV = "builtin:1";
+  const SHOW = "vimma_show";
+  /** A queue with MCP connection 1 and conversation `builtin:1`, granted as Enter grants. */
+  function withConversation() {
+    const q = queue();
+    q.connect(CONV);
+    q.grantConnection(CONV);
+    return q;
+  }
+
+  test("a conversation's checkpoint has no time limit", () => {
+    const q = withConversation();
+    expect(waiting(q.ask(CONV, SHOW, 0)).untimed).toBe(true);
+    expect(waiting(q.ask(CONV, "vimma_activate", 0, { always: true })).untimed).toBe(true);
+    // A consequential form whose allowance `a` may make is still a checkpoint (K5).
+    expect(
+      waiting(q.ask(CONV, "vimma_activate", 0, { always: true, covered: "site|post|/|Send" }))
+        .untimed,
+    ).toBe(true);
+  });
+
+  test("an MCP client's questions keep the timeout, checkpoints included", () => {
+    const q = withConversation();
+    expect(waiting(q.ask(1, SHOW, 0)).untimed).toBeUndefined();
+    expect(waiting(q.ask(1, "vimma_activate", 0, { always: true })).untimed).toBeUndefined();
+    expect(waiting(q.ask(1, READ, 0)).untimed).toBeUndefined();
+  });
+
+  test("a conversation's per-step questions under ctrl+Enter keep the timeout", () => {
+    const q = withConversation();
+    q.endGrant(CONV);
+    expect(waiting(q.ask(CONV, OPEN, 0)).untimed).toBeUndefined();
+    // A harmless form runs under the grant (K1): without one it is a step's question.
+    expect(
+      waiting(q.ask(CONV, "vimma_activate", 0, { always: true, covered: true })).untimed,
+    ).toBeUndefined();
+    // A token service's read, whose `a` makes the grant (agent-apis 16), is no checkpoint.
+    expect(
+      waiting(
+        q.ask(CONV, "vimma_api_call", 0, { always: true, covered: "svc|https://a", grants: true }),
+      ).untimed,
+    ).toBeUndefined();
+    // A checkpoint under ctrl+Enter is still a checkpoint.
+    expect(waiting(q.ask(CONV, SHOW, 0)).untimed).toBe(true);
+  });
+
+  test("questions with a time limit come first, each kind oldest first", () => {
+    const q = withConversation();
+    q.connect(2);
+    const show = waiting(q.ask(CONV, SHOW, 0));
+    const read = waiting(q.ask(1, READ, 1));
+    const pay = waiting(q.ask(CONV, "vimma_activate", 2, { always: true }));
+    const open = waiting(q.ask(2, OPEN, 3));
+    expect(q.waiting.map((r) => r.id)).toEqual([read.id, open.id, show.id, pay.id]);
+    expect(q.head()?.id).toBe(read.id);
+    q.expire(read.id, 50_000);
+    q.expire(open.id, 50_000);
+    expect(q.head()?.id).toBe(show.id);
+  });
+
+  test("an untimed checkpoint still counts towards the queue's limits", () => {
+    const q = withConversation();
+    for (let i = 0; i < QUEUE_LIMITS.perConnection; i++) waiting(q.ask(CONV, SHOW, 0));
+    expect(q.ask(CONV, SHOW, 0)).toEqual({ kind: "deny", reason: "busy" });
+  });
+});
+
 describe("answers", () => {
   test("once allows only the request asked", () => {
     const q = queue();

@@ -1,6 +1,7 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 1, the back-off on 429 and network errors, implemented) · Area:
+Status: accepted (Deliveries 1 and 2, the back-off on 429 and network errors and checkpoints that
+wait, implemented) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,

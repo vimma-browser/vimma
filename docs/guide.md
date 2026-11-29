@@ -2555,6 +2555,17 @@ always ask still ask, in a bordered slot above the input that takes only `y` and
 form question that offers `a always here`); nothing you type in the input and nothing the model
 writes answers it. A message sent while a task runs reaches the model at its next turn.
 
+**A checkpoint waits for you.** A checkpoint asked by a conversation has no time limit: you can
+leave a task at the payment step, come back hours later, and answer it then. Its line in the
+transcript reads `waiting for you`, and the question waits in the slot, or on the question line
+(`◇ agent 1?`, `ctrl+b shift+a`) while the window is closed or shows another conversation.
+Stopping the task (`s`, `:agent stop` or `ctrl+b shift+a`) withdraws it, and so does restarting
+Vimma. Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints
+included, and the step questions of a task sent with `ctrl+Enter`. A question that has a time
+limit is shown first, so a waiting checkpoint never makes another agent's question run out
+unseen; the checkpoint comes back once the line is free. For an agent CLI, the time a checkpoint
+waits does not count toward `max_minutes`.
+
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
 picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
@@ -3045,7 +3056,8 @@ refusal, unless the CLI's settings allow that tool.
   allow them only as you would in a terminal.
 
 **Budgets and cost.** `[agent] max_steps` counts the steps that reach the browser and
-`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long. The cost
+`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long, leaving
+out the time a checkpoint waits for your answer. The cost
 runs on your own login or plan. A cost the CLI reports is its own estimate, at list prices even on
 a plan, so it is not a bill: the status bar shows it while the task runs (`≈ $0.41 (claude-code)`),
 and the task's last line keeps it once the task ends (`done · ≈ $0.41 (claude-code estimate)`).
@@ -3830,9 +3842,11 @@ of agent tabs for the tab list.
   picker or panel is open, and you are not in link hints, copy mode or element mode. Otherwise it waits, and the status bar says `◇ agent 1?`; press
   `ctrl+b shift+a` to answer it then. It never takes focus: answer, and you carry on where you
   were. If you click into a text field while it shows, it goes back to waiting.
-- **One at a time**, oldest first. An agent may have 4 waiting, and all agents 16. With no
-  answer within 50 s (`[mcp] ask_timeout`) the request is denied (`agent request timed out
-(denied)`). Three noes in a row from one agent ignore it for a minute.
+- **One at a time**, oldest first, but a checkpoint of Vimma's own agent, which has no time
+  limit ([Vimma's own agent](#vimmas-own-agent)), comes after the questions that have
+  one. An agent may have 4 waiting, and all agents 16. With no answer within 50 s
+  (`[mcp] ask_timeout`) the request is denied (`agent request timed out (denied)`). Three noes in
+  a row from one agent ignore it for a minute.
 - **Not in front?** When Vimma's window is not the one you are using, it is marked urgent (on
   Hyprland, the workspace is highlighted) and a desktop notification says, for example,
   `claude-code asks to use Vimma's agent workspace (read a page)`. It carries no address or
