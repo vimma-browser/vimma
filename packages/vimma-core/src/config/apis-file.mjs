@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * apis.toml, the services an agent may call, beside config.toml (docs/specs/agent-apis.md,
- * behaviours 1 to 4, decisions 2 to 4). It holds only `[api.<name>]` tables. Every value is
- * checked strictly and every error is reported at its line; a file with any error gives no
- * services, so that the host keeps the last good ones in force (behaviour 1).
+ * The services an agent may call, one file each in the folder `apis/` beside config.toml
+ * (docs/specs/agent-apis.md, behaviours 2 to 4 and 27 to 29, decisions 2 to 4 and 27): a service
+ * is `apis/<name>.toml`, its name is the file's name and its keys sit at the top level. Every
+ * value is checked strictly and every error is reported at its line; a file with any error puts
+ * its own service out of force and no other.
  *
  * `base` is the one place requests go and the origin a token is bound to, so it is held to one
  * written form: `https://`, an ASCII host that is not local, an optional port and a plain path,
@@ -21,11 +22,20 @@ import { formatPath, locateKeys, parseToml } from "./toml.mjs";
 /** @import { ConfigError } from "./config.mjs" */
 /** @import { Path } from "./toml.mjs" */
 
-export const APIS_FILE = "apis.toml";
-/** 32 services with long lists are well under 64 KiB; the bound keeps the parse small. */
-export const MAX_APIS_FILE_BYTES = 256 * 1024;
-/** Services one file holds (behaviour 2). */
+/** The folder of service files, beside config.toml (behaviour 27). */
+export const APIS_DIR = "apis";
+/** A service file's suffix: any other file in the folder is not a service (behaviour 27). */
+export const SERVICE_SUFFIX = ".toml";
+/** One service with long lists is well under 16 KiB; the bound keeps the parse small. */
+export const MAX_SERVICE_FILE_BYTES = 64 * 1024;
+/** Service files read from the folder, in name order (behaviour 27). */
 export const MAX_SERVICES = 32;
+/** `purpose`'s longest text (behaviour 28). */
+export const MAX_PURPOSE_CHARS = 120;
+/** The suffix a removed service file gets (decision 50); the folder's reader skips it. */
+export const REMOVED_SUFFIX = ".removed";
+/** The most removed copies of one file kept side by side (`.removed`, `.removed.2`, …). */
+export const MAX_REMOVED_COPIES = 20;
 /** The longest `base` or `spec`. */
 export const MAX_ADDRESS_CHARS = 2048;
 /** Strings in one of `only`, `read_ops` and `sites`. */
@@ -34,6 +44,8 @@ const MAX_LIST_ITEM = 200;
 
 /** A service's name (behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+/** Whether `name` is a service's name (behaviour 2). @param {string} name */
+export const isServiceName = (name) => NAME.test(name);
 /** Operation ids as the converter keeps them (openapi-index.mjs, `ID`). */
 const OPERATION_ID = /^[\w./:-]{1,100}$/;
 /** A header name: an RFC 9110 token. */
@@ -93,12 +105,14 @@ const KEYS = [
   "max_chars",
   "sites",
   "proposed",
+  "purpose",
 ];
 
 /**
  * @typedef {object} ApiService
- * @property {string} name
- * @property {number} line          its table's line, 1-based
+ * @property {string} name          its file's name without `.toml`
+ * @property {string} file          its file, as `apis/<name>.toml`
+ * @property {number} line          1: a file holds one service
  * @property {string} spec          an https address, or a file path as written
  * @property {boolean} specIsUrl
  * @property {string} base          as checkBase writes it: no trailing slash
@@ -111,12 +125,13 @@ const KEYS = [
  * @property {number} maxChars
  * @property {string[]} sites       lower-case host names
  * @property {boolean} proposed
+ * @property {string | null} purpose  what the service was set up for (behaviour 28)
  */
 
 /**
- * @typedef {object} ApisFile
- * @property {ApiService[] | null} services  null when the file has errors
- * @property {ConfigError[]} errors          each with `file: "apis.toml"`, in file order
+ * @typedef {object} ServiceFile
+ * @property {ApiService | null} service  null when the file has errors
+ * @property {ConfigError[]} errors       each with `file: "apis/<file name>"`, in file order
  */
 
 /**
@@ -371,18 +386,20 @@ function onlyPathProblem(entry) {
 }
 
 /**
- * A service's problems, and the service when it has none.
- * @param {string} name @param {Record<string, unknown>} raw
+ * A service's problems, and the service when it has none. Its keys are the file's top level.
+ * @param {Record<string, unknown>} raw
  * @returns {{ problems: { path: Path, message: string }[],
- *   service: Omit<ApiService, "name" | "line"> | null }}
+ *   service: Omit<ApiService, "name" | "file" | "line"> | null }}
  */
-function readService(name, raw) {
+function readService(raw) {
   /** @type {{ path: Path, message: string }[]} */
   const problems = [];
   /** @param {string} key @param {string} message */
-  const bad = (key, message) => problems.push({ path: ["api", name, key], message });
+  const bad = (key, message) => problems.push({ path: [key], message });
   for (const key of Object.keys(raw)) {
-    if (!KEYS.includes(key)) {
+    if (isTable(raw[key])) {
+      bad(key, "a service file holds keys at its top level, and no table");
+    } else if (!KEYS.includes(key)) {
       bad(key, `unknown key; a service has ${KEYS.slice(0, -1).join(", ")} and ${KEYS.at(-1)}`);
     }
   }
@@ -459,15 +476,29 @@ function readService(name, raw) {
     bad("max_chars", `max_chars is an integer from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
   }
 
+  const rawPurpose = own(raw, "purpose");
+  if (
+    rawPurpose !== undefined &&
+    (typeof rawPurpose !== "string" ||
+      rawPurpose.trim() === "" ||
+      [...rawPurpose].length > MAX_PURPOSE_CHARS ||
+      !PRINTABLE.test(rawPurpose))
+  ) {
+    bad(
+      "purpose",
+      `purpose is 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the service is for`,
+    );
+  }
+
   if (rawSpec === undefined) {
     problems.push({
-      path: ["api", name],
+      path: [],
       message: "spec is required: the address or file of the service's OpenAPI description",
     });
   }
   if (rawBase === undefined) {
     problems.push({
-      path: ["api", name],
+      path: [],
       message: "base is required: the https address requests go to",
     });
   }
@@ -489,69 +520,83 @@ function readService(name, raw) {
       maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
       sites: lists.sites ?? [],
       proposed: own(raw, "proposed") === true,
+      purpose: typeof rawPurpose === "string" ? rawPurpose : null,
     },
   };
 }
 
 /**
- * apis.toml's text (behaviours 1 to 4).
- * @param {string} text
- * @returns {ApisFile}
+ * A service file's name for `name` (behaviour 27). @param {string} name
  */
-export function parseApisFile(text) {
-  /** @param {ConfigError[]} errors @returns {ApisFile} */
-  const failed = (errors) => ({ services: null, errors });
-  if (utf8Over(text, MAX_APIS_FILE_BYTES)) {
-    return failed([{ file: APIS_FILE, path: "", message: "larger than 256 KiB; not read" }]);
+export const serviceFileName = (name) => `${name}${SERVICE_SUFFIX}`;
+
+/**
+ * The service a file name stands for: its name without `.toml`, or null for a file that is not
+ * a service file (a description beside it, a removed copy). The name may still be invalid, which
+ * is that file's error (parseServiceFile).
+ * @param {string} fileName
+ */
+export function serviceStem(fileName) {
+  if (!fileName.endsWith(SERVICE_SUFFIX) || fileName.startsWith(".")) return null;
+  const stem = fileName.slice(0, -SERVICE_SUFFIX.length);
+  return stem === "" ? null : stem;
+}
+
+/**
+ * The folder's service files in the order they are read (behaviour 27): the `.toml` files by
+ * name, the first MAX_SERVICES read and the rest each an error.
+ * @param {readonly string[]} fileNames  every name in the folder
+ * @returns {{ read: string[], over: string[] }}
+ */
+export function serviceFiles(fileNames) {
+  const names = fileNames.filter((f) => serviceStem(f) !== null).sort();
+  return { read: names.slice(0, MAX_SERVICES), over: names.slice(MAX_SERVICES) };
+}
+
+/** The error of a service file past the 32nd. @param {string} fileName @returns {ConfigError} */
+export const overError = (fileName) => ({
+  file: `${APIS_DIR}/${fileName}`,
+  path: "",
+  message: `more than ${MAX_SERVICES} service files; this one is not read (files are read in name order)`,
+});
+
+/**
+ * One service file's text (behaviours 27 and 28): the service it holds, or its errors, each at
+ * its line.
+ * @param {string} fileName  `<name>.toml`
+ * @param {string} text
+ * @returns {ServiceFile}
+ */
+export function parseServiceFile(fileName, text) {
+  const file = `${APIS_DIR}/${fileName}`;
+  /** @param {ConfigError[]} errors @returns {ServiceFile} */
+  const failed = (errors) => ({ service: null, errors });
+  const name = serviceStem(fileName) ?? "";
+  if (!NAME.test(name)) {
+    return failed([
+      {
+        file,
+        path: "",
+        message:
+          "a service file is named <name>.toml, where the name is 1 to 32 characters of a-z, 0-9 " +
+          "and -, starting with a letter",
+      },
+    ]);
+  }
+  if (utf8Over(text, MAX_SERVICE_FILE_BYTES)) {
+    return failed([{ file, path: "", message: "larger than 64 KiB; not read" }]);
   }
   const parsed = parseToml(text, { integersAsBigInt: true });
-  if (!parsed.ok) return failed([{ file: APIS_FILE, path: "", ...parsed.error }]);
-  const raw = parsed.value;
-  /** @type {{ path: Path, message: string }[]} */
-  const problems = [];
-  for (const key of Object.keys(raw)) {
-    if (key !== "api" || !isTable(raw[key])) {
-      problems.push({ path: [key], message: "apis.toml holds only [api.<name>] tables" });
-    }
-  }
-  const api = isTable(own(raw, "api")) ? /** @type {Record<string, unknown>} */ (raw.api) : {};
-  /** @type {{ name: string, service: Omit<ApiService, "name" | "line"> }[]} */
-  const found = [];
-  for (const [i, name] of Object.keys(api).entries()) {
-    const entry = api[name];
-    if (i >= MAX_SERVICES) {
-      problems.push({
-        path: ["api", name],
-        message: `more than ${MAX_SERVICES} services; this one is not read`,
-      });
-      continue;
-    }
-    if (!NAME.test(name)) {
-      problems.push({
-        path: ["api", name],
-        message: "a service's name is 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
-      });
-      continue;
-    }
-    if (!isTable(entry)) {
-      problems.push({
-        path: ["api", name],
-        message: `a service is a table: [api.${name}] with spec and base`,
-      });
-      continue;
-    }
-    const r = readService(name, entry);
-    problems.push(...r.problems);
-    if (r.service) found.push({ name, service: r.service });
-  }
-  const lineOf = locateKeys(text);
-  if (problems.length) {
+  if (!parsed.ok) return failed([{ file, path: "", ...parsed.error }]);
+  const r = readService(parsed.value);
+  if (r.problems.length || !r.service) {
+    const lineOf = locateKeys(text);
     return failed(
-      problems
+      r.problems
         .map(({ path, message }) => {
-          const line = lineOf(path);
+          const line = path.length ? lineOf(path) : undefined;
           return {
-            file: APIS_FILE,
+            file,
             ...(line === undefined ? {} : { line }),
             path: formatPath(path),
             message,
@@ -560,12 +605,57 @@ export function parseApisFile(text) {
         .sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity)),
     );
   }
-  return {
-    services: found.map(({ name, service }) => ({
-      name,
-      line: lineOf(["api", name]) ?? 0,
-      ...service,
-    })),
-    errors: [],
-  };
+  return { service: { name, file, line: 1, ...r.service }, errors: [] };
+}
+
+/**
+ * The name a removed copy of `fileName` takes (decision 50): `<file>.removed`, or
+ * `<file>.removed.<n>` with the lowest n from 2 that no file in the folder has, so that no
+ * earlier removed copy is ever written over; null when MAX_REMOVED_COPIES are there already.
+ * @param {string} fileName
+ * @param {readonly string[]} present  every name in the folder
+ * @param {number} [from]  the lowest copy number to take (1 is `.removed`)
+ * @returns {{ name: string, n: number } | null}
+ */
+export function removedName(fileName, present, from = 1) {
+  const taken = new Set(present);
+  for (let n = from; n <= MAX_REMOVED_COPIES; n++) {
+    const name = `${fileName}${REMOVED_SUFFIX}${n === 1 ? "" : `.${n}`}`;
+    if (!taken.has(name)) return { name, n };
+  }
+  return null;
+}
+
+/**
+ * The newest removed copy of `fileName` in the folder (`:api restore`, decision 50): the one with
+ * the highest copy number, or null.
+ * @param {string} fileName
+ * @param {readonly string[]} present
+ * @returns {{ name: string, n: number } | null}
+ */
+export function newestRemoved(fileName, present) {
+  /** @type {{ name: string, n: number } | null} */
+  let best = null;
+  const head = `${fileName}${REMOVED_SUFFIX}`;
+  for (const name of present) {
+    if (!name.startsWith(head)) continue;
+    const rest = name.slice(head.length);
+    const n = rest === "" ? 1 : /^\.([2-9]|1\d|20)$/.test(rest) ? Number(rest.slice(1)) : 0;
+    if (n && (!best || n > best.n)) best = { name, n };
+  }
+  return best;
+}
+
+/**
+ * The stems of the service files that have a removed copy in the folder, for `:api restore`'s
+ * completion.
+ * @param {readonly string[]} present
+ */
+export function removedStems(present) {
+  const stems = new Set();
+  for (const name of present) {
+    const m = /^(.+)\.toml\.removed(?:\.\d+)?$/.exec(name);
+    if (m && !m[1]?.startsWith(".")) stems.add(m[1]);
+  }
+  return [...stems].sort();
 }

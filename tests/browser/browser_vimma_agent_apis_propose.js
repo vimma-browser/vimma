@@ -5,14 +5,15 @@
 // Spec: docs/specs/agent-apis.md, Delivery 7 (proposals), behaviours 22 to 25, decision 21. An
 // agent proposes a service by a name, a spec and a base; Vimma refuses a malformed, taken or
 // local one and a flood before asking, asks every time with y and n only, showing the three
-// values whole, fetches nothing before the yes, and after it appends five fixed lines to
-// apis.toml only when the description names base's origin and the file reads with the entry as
-// proposed. The entry is marked proposed, and its first call on another connection asks under a
+// values whole, fetches nothing before the yes, and after it writes the new file
+// apis/<name>.toml of four fixed lines (Delivery 9) only when the description names base's origin
+// and no file has the name: it never replaces a file. The entry is marked proposed, and its first call on another connection asks under a
 // grant.
 
 "use strict";
 
 /* global Client -- from head_vimma_control.js */
+/* global apiFileTexts, apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -22,6 +23,7 @@ const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
 );
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -47,7 +49,7 @@ const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const PROPOSAL = { name: "pets", spec: SPEC, base: BASE };
-const ENTRY = `[api.pets]\nspec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\nproposed = true\n`;
+const ENTRY = `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\nproposed = true\n`;
 const EXISTING = `# my services\n[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
 
 registerCleanupFunction(async () => {
@@ -63,19 +65,17 @@ registerCleanupFunction(async () => {
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
- * A throwaway config folder, with apis.toml `apis` when it is not null, in force for `task` with
- * the feature on.
+ * A throwaway config folder, with the services of `apis` as files of apis/ when it is not null,
+ * in force for `task` with the feature on. `pets`: the file a proposal of "pets" creates.
  * @param {{ apis: string | null, config?: string, mode?: number }} files
- * @param {(paths: { apis: string }) => Promise<void>} task
+ * @param {(paths: { folder: string, pets: string }) => Promise<void>} task
  */
 async function withApis({ apis, config = "", mode }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-propose");
-  const paths = { apis: PathUtils.join(dir, "apis.toml") };
+  const folder = apisFolder(dir);
+  const paths = { folder, pets: PathUtils.join(folder, "pets.toml") };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
-  if (apis !== null) {
-    await IOUtils.writeUTF8(paths.apis, apis);
-    if (mode !== undefined) await IOUtils.setPermissions(paths.apis, mode);
-  }
+  if (apis !== null) await writeApis(dir, apis, mode === undefined ? {} : { mode });
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
@@ -104,8 +104,22 @@ async function descriptions() {
   return /** @type {{ count: number }} */ (await r.json()).count;
 }
 
-/** apis.toml's text, or null when it does not exist. @param {string} path */
+/** A file's text, or null when it does not exist. @param {string} path */
 const fileText = (path) => IOUtils.readUTF8(path).catch(() => null);
+
+/**
+ * The `.toml` files of the folder and their texts, by name.
+ * @param {{ folder: string }} paths
+ * @returns {Promise<Record<string, string>>}
+ */
+async function folderTexts({ folder }) {
+  /** @type {Record<string, string>} */
+  const texts = {};
+  for (const path of await IOUtils.getChildren(folder).catch(() => [])) {
+    if (path.endsWith(".toml")) texts[PathUtils.filename(path)] = await IOUtils.readUTF8(path);
+  }
+  return texts;
+}
 
 /** An agent connection after its hello, with MCP on. @param {string} [name] */
 async function agentClient(name = "api-agent") {
@@ -160,7 +174,7 @@ add_task(async function a_proposal_asks_and_fetches_nothing_before_the_yes() {
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
-      `▲ api-agent proposes an API for apis.toml: "pets" → requests go to ${BASE} · ` +
+      `▲ api-agent proposes an API for apis/: "pets" → requests go to ${BASE} · ` +
         `description ${SPEC} · reads only, no token, kept until you remove it`,
       "the question shows the name, base whole and spec whole",
     );
@@ -171,7 +185,7 @@ add_task(async function a_proposal_asks_and_fetches_nothing_before_the_yes() {
     Assert.equal(r.error?.code, "denied");
     Assert.equal(r.error?.reason, "user");
     Assert.equal(await descriptions(), 0, "a no fetches nothing");
-    Assert.equal(await fileText(paths.apis), null, "and writes nothing");
+    Assert.equal(await fileText(paths.pets), null, "and writes nothing");
     Assert.equal(ApiHost.service("pets"), null);
     c.close();
   });
@@ -185,7 +199,7 @@ add_task(async function a_base_the_description_does_not_name_writes_nothing() {
     Assert.equal(r.error?.code, "failed");
     Assert.stringContains(r.error?.message ?? "", "does not name https://example.com");
     Assert.equal(await descriptions(), 1, "the description was fetched after the yes");
-    Assert.equal(await fileText(paths.apis), EXISTING, "apis.toml is unchanged");
+    Assert.deepEqual(await folderTexts(paths), apiFileTexts(EXISTING), "apis/ is unchanged");
     // An absolute server with base's origin is enough.
     await fetch(`${SPEC}?servers=${encodeURIComponent(`${BASE}/v2`)}`);
     const ok = await propose(c, PROPOSAL);
@@ -208,9 +222,11 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
-    Assert.equal(await fileText(paths.apis), ENTRY, "exactly the five lines");
-    const mode = (await IOUtils.stat(paths.apis)).permissions & 0o777;
+    Assert.equal(await fileText(paths.pets), ENTRY, "exactly the four lines");
+    const mode = (await IOUtils.stat(paths.pets)).permissions & 0o777;
     Assert.equal(mode.toString(8), "600", "created with mode 0600");
+    const dirMode = (await IOUtils.stat(paths.folder)).permissions & 0o777;
+    Assert.equal(dirMode.toString(8), "700", "in a folder created with mode 0700");
     const service = ApiHost.service("pets");
     Assert.equal(service?.proposed, true, "in force at once, marked proposed");
     Assert.equal(service?.write, false, "read-only");
@@ -241,24 +257,21 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
   });
 });
 
-add_task(async function the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys() {
-  for (const before of [EXISTING, EXISTING.trimEnd()]) {
-    await withApis({ apis: before, mode: 0o640 }, async (paths) => {
-      const c = await agentClient();
-      const r = await propose(c, PROPOSAL);
-      Assert.equal(r.result?.added, "pets");
-      const after = await fileText(paths.apis);
-      Assert.equal(
-        after,
-        `${before}${before.endsWith("\n") ? "\n" : "\n\n"}${ENTRY}`,
-        "the file's text before is kept byte for byte and the five lines appended",
-      );
-      const mode = (await IOUtils.stat(paths.apis)).permissions & 0o777;
-      Assert.equal(mode.toString(8), "640", "an existing file keeps its mode");
-      Assert.equal(ApiHost.service("fixture")?.proposed, false, "the other entry is unchanged");
-      c.close();
-    });
-  }
+add_task(async function the_file_holds_no_text_but_the_three_values_and_the_fixed_keys() {
+  await withApis({ apis: EXISTING, mode: 0o640 }, async (paths) => {
+    const before = await folderTexts(paths);
+    const c = await agentClient();
+    const r = await propose(c, PROPOSAL);
+    Assert.equal(r.result?.added, "pets");
+    Assert.equal(await fileText(paths.pets), ENTRY, "its own file, exactly the four lines");
+    const after = await folderTexts(paths);
+    delete after["pets.toml"];
+    Assert.deepEqual(after, before, "every other file is kept byte for byte");
+    const mode = (await IOUtils.stat(PathUtils.join(paths.folder, "fixture.toml"))).permissions;
+    Assert.equal((mode & 0o777).toString(8), "640", "and keeps its mode");
+    Assert.equal(ApiHost.service("fixture")?.proposed, false, "the other service is unchanged");
+    c.close();
+  });
 });
 
 add_task(async function a_proposal_never_changes_an_existing_entry() {
@@ -272,46 +285,51 @@ add_task(async function a_proposal_never_changes_an_existing_entry() {
     // A name taken while the question waits is not written over.
     const id = c.request("agent-api-propose", PROPOSAL);
     const q = await question();
-    const mine = `${EXISTING}\n[api.pets]\nspec = "mine.json"\nbase = "https://pets.example"\n`;
-    await IOUtils.writeUTF8(paths.apis, mine);
+    const mine = `spec = "mine.json"\nbase = "https://pets.example"\n`;
+    await IOUtils.writeUTF8(paths.pets, mine);
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "failed");
-    Assert.stringContains(r.error?.message ?? "", "has a service named pets now");
-    Assert.equal(await fileText(paths.apis), mine, "the user's entry is kept as it was");
+    Assert.stringContains(r.error?.message ?? "", "apis/pets.toml exists now");
+    Assert.equal(await fileText(paths.pets), mine, "the user's file is kept as it was");
     c.close();
   });
 });
 
-add_task(async function a_file_with_an_error_or_changed_meanwhile_is_not_written() {
-  await withApis({ apis: "[api.broken\n" }, async (paths) => {
+add_task(async function a_broken_file_or_one_made_meanwhile_is_never_replaced() {
+  // A file of that name with an error is still a name taken: refused before anything is asked.
+  await withApis({ apis: "[api.pets]\n[broken\n" }, async (paths) => {
     const c = await agentClient();
-    const r = await propose(c, PROPOSAL);
-    Assert.equal(r.error?.code, "failed");
-    Assert.stringContains(r.error?.message ?? "", "has an error at line 1");
-    Assert.equal(await fileText(paths.apis), "[api.broken\n", "a file with an error is kept");
+    const r = await c.call("agent-api-propose", PROPOSAL);
+    Assert.equal(r.error?.code, "invalid-args");
+    Assert.stringContains(r.error?.message ?? "", "already has a service named pets");
+    Assert.equal(
+      await fileText(paths.pets),
+      apiFileTexts("[api.pets]\n[broken\n")["pets.toml"],
+      "a file with an error is kept",
+    );
     c.close();
   });
   await withApis({ apis: EXISTING }, async (paths) => {
     const c = await agentClient();
-    const edited = `${EXISTING}# saved meanwhile\n`;
+    const made = "# saved meanwhile\n";
     ApiHost._duringProposalWriteForTests = () => {
       ApiHost._duringProposalWriteForTests = null;
-      // Synchronous, as an editor's save between Vimma's read and its rename would be.
+      // Synchronous, as a sync or an editor making the file between Vimma's check and its move.
       const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-      f.initWithPath(paths.apis);
+      f.initWithPath(paths.pets);
       const out = Cc["@mozilla.org/network/file-output-stream;1"].createInstance(
         Ci.nsIFileOutputStream,
       );
-      out.init(f, 0x02 | 0x10, 0o600, 0); // PR_WRONLY | PR_APPEND, as an editor saving
-      out.write("# saved meanwhile\n", 18);
+      out.init(f, 0x02 | 0x08 | 0x20, 0o600, 0); // PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE
+      out.write(made, made.length);
       out.close();
     };
     const r = await propose(c, PROPOSAL);
     Assert.equal(r.error?.code, "failed");
-    Assert.stringContains(r.error?.message ?? "", "apis.toml changed meanwhile");
-    Assert.ok(!(r.error?.message ?? "").includes(paths.apis), "the refusal names no path");
-    Assert.equal(await fileText(paths.apis), edited, "the edit made meanwhile is kept");
+    Assert.stringContains(r.error?.message ?? "", "apis/pets.toml exists now");
+    Assert.ok(!(r.error?.message ?? "").includes(paths.folder), "the refusal names no path");
+    Assert.equal(await fileText(paths.pets), made, "the file made meanwhile is kept");
     Assert.equal(ApiHost.service("pets"), null);
     c.close();
   });
@@ -381,7 +399,7 @@ add_task(async function a_taken_name_and_a_flood_are_refused_before_asking() {
     d.close();
     Assert.equal(AgentGate.waiting.length, 0);
     Assert.equal(await descriptions(), 0);
-    Assert.equal(await fileText(paths.apis), EXISTING, "apis.toml is unchanged");
+    Assert.deepEqual(await folderTexts(paths), apiFileTexts(EXISTING), "apis/ is unchanged");
   });
 });
 
@@ -393,7 +411,7 @@ add_task(async function api_propose_off_refuses_before_asking() {
     Assert.stringContains(r.error?.message ?? "", 'api_propose = "off"');
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     Assert.equal(await descriptions(), 0);
-    Assert.equal(await fileText(paths.apis), null);
+    Assert.equal(await fileText(paths.pets), null);
     c.close();
   });
 });

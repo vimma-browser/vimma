@@ -11,7 +11,7 @@
  *
  * Everything that came from the network, the description's summaries and signatures, a reply's
  * body, its next page's address and a redirect's target, goes back inside the untrusted-content
- * delimiters (M7); what stays outside them is Vimma's own words, apis.toml's values and numbers.
+ * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
@@ -402,7 +402,7 @@ function problemOf(status, retryAfter, service, token) {
   }
   if (status === 401) {
     return (
-      `the service wants a token (401), and apis.toml gives ${service} none (auth = "none"): ` +
+      `the service wants a token (401), and its file gives ${service} none (auth = "none"): ` +
       "tell the user, or use the service's pages"
     );
   }

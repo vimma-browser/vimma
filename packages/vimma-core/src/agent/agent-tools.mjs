@@ -17,7 +17,7 @@ const API_TOOLS = Object.freeze(["vimma_api_find", "vimma_api_call", "vimma_api_
 /**
  * The tools offered to a model. A model without vision gets no `vimma_screenshot`, which it
  * could not use and whose definition costs tokens on every request (B7). The API tools are
- * offered only while apis.toml holds a service (docs/specs/agent-apis.md decision 11), for the
+ * offered only while apis/ holds a service (docs/specs/agent-apis.md decision 11), for the
  * same reason: the built-in agent reads the configuration, where `vimma-ctl mcp` cannot.
  * @param {{ vision: boolean, apis?: boolean }} opts  apis: a service is in force (default false)
  * @returns {AgentToolDef[]}

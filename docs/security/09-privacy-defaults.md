@@ -86,7 +86,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
-- P12. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
+- P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
   first used, again with its `ETag` at most once a day while it is used, and on
   `:api refresh <name>`; **never** when the file is read, and nothing at all while
   `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
@@ -106,13 +106,15 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   stopped there rather than buffered. The download and a file's
   read happen in the parent; the worker that converts the description is handed its bytes and
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
-  is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
+  is the compiled operation index, in `<profile>/vimma/api-index/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's; an index whose service leaves
-  `apis.toml` is deleted at the next read, and the whole folder when the feature turns off.
+  `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
+  folder when the feature turns off. The indexes earlier builds kept in `<profile>/vimma/apis/`
+  (only the files named by a hash) are deleted at the first read.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
   [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`apis_toml_is_read_and_an_error_keeps_the_last_good_services`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`service_files_are_read_and_an_error_puts_only_its_own_out_of_force`](../../tests/browser/browser_vimma_agent_apis.js),
   [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),

@@ -210,6 +210,37 @@ declare const openStep: (url: string) => {
   };
 };
 
+// tests/browser/head_vimma_apis.js
+
+/**
+ * The folder of service files beside config.toml in `dir`.
+ * @param {string} dir
+ */
+declare function apisFolder(dir: string): string;
+/**
+ * `toml`'s `[api.<name>]` tables as the texts of their files, by file name: each table's lines,
+ * up to the next table, without its header.
+ * @param {string} toml
+ * @returns {Record<string, string>}
+ */
+declare function apiFileTexts(toml: string): Record<string, string>;
+/**
+ * Writes `toml`'s tables as the service files of `dir`'s folder apis/, in place of the `.toml`
+ * files there; returns the folder's path.
+ * @param {string} dir  the folder that holds config.toml
+ * @param {string} toml
+ * @param {{ mode?: number }} [options]  each file's permissions
+ */
+declare function writeApis(
+  dir: string,
+  toml: string,
+  {
+    mode,
+  }?: {
+    mode?: number;
+  },
+): Promise<string>;
+
 // tests/browser/head_vimma_aus.js
 
 declare const AUS_HOST = "aus5.mozilla.org";

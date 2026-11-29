@@ -310,7 +310,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   const read = isRead(op, service.readOps);
   if (!read && service.write === false) {
     fail(
-      `${service.name} is set up for reads only (write = false in apis.toml): ${op.id} changes ` +
+      `${service.name} is set up for reads only (write = false in its file): ${op.id} changes ` +
         "something",
     );
   }

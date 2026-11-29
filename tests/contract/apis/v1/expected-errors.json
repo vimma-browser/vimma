@@ -1,97 +1,123 @@
 {
-  "$comment": "Errors each invalid-*.toml must produce, in order: line and path (null = no line).",
-  "invalid-base.toml": [
+  "$comment": "Errors each invalid/*.toml must produce, in order: line and path (null = no line).",
+  "http.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "user.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "query.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "local.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "metadata.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "lookalike.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "disguised.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "traversal.toml": [
+    {
+      "line": 2,
+      "path": "base"
+    }
+  ],
+  "missing.toml": [
+    {
+      "line": null,
+      "path": ""
+    }
+  ],
+  "Bad_Name.toml": [
+    {
+      "line": null,
+      "path": ""
+    }
+  ],
+  "table.toml": [
+    {
+      "line": 1,
+      "path": "api"
+    },
+    {
+      "line": null,
+      "path": ""
+    },
+    {
+      "line": null,
+      "path": ""
+    }
+  ],
+  "values.toml": [
+    {
+      "line": 1,
+      "path": "spec"
+    },
     {
       "line": 3,
-      "path": "api.http.base"
+      "path": "auth"
+    },
+    {
+      "line": 4,
+      "path": "token_header"
+    },
+    {
+      "line": 5,
+      "path": "only"
+    },
+    {
+      "line": 6,
+      "path": "read_ops"
     },
     {
       "line": 7,
-      "path": "api.user.base"
-    },
-    {
-      "line": 11,
-      "path": "api.query.base"
-    },
-    {
-      "line": 15,
-      "path": "api.local.base"
-    },
-    {
-      "line": 19,
-      "path": "api.metadata.base"
-    },
-    {
-      "line": 23,
-      "path": "api.lookalike.base"
-    },
-    {
-      "line": 27,
-      "path": "api.disguised.base"
-    },
-    {
-      "line": 31,
-      "path": "api.traversal.base"
-    },
-    {
-      "line": 33,
-      "path": "api.missing"
-    }
-  ],
-  "invalid-keys.toml": [
-    {
-      "line": 1,
-      "path": "schema"
-    },
-    {
-      "line": 3,
-      "path": "api.Bad_Name"
+      "path": "write"
     },
     {
       "line": 8,
-      "path": "api.values.spec"
+      "path": "max_chars"
+    },
+    {
+      "line": 9,
+      "path": "sites"
     },
     {
       "line": 10,
-      "path": "api.values.auth"
+      "path": "proposed"
     },
     {
       "line": 11,
-      "path": "api.values.token_header"
+      "path": "prefer"
     },
     {
       "line": 12,
-      "path": "api.values.only"
-    },
-    {
-      "line": 13,
-      "path": "api.values.read_ops"
-    },
-    {
-      "line": 14,
-      "path": "api.values.write"
-    },
-    {
-      "line": 15,
-      "path": "api.values.max_chars"
-    },
-    {
-      "line": 16,
-      "path": "api.values.sites"
-    },
-    {
-      "line": 17,
-      "path": "api.values.proposed"
-    },
-    {
-      "line": 18,
-      "path": "api.values.prefer"
-    }
-  ],
-  "invalid-too-many.toml": [
-    {
-      "line": 130,
-      "path": "api.s32"
+      "path": "purpose"
     }
   ]
 }

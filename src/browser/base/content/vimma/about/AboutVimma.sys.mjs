@@ -81,7 +81,7 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
  *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
  * @property {RoutesData} routes
- * @property {ApisData | null} apis  the services of apis.toml (docs/specs/agent-apis.md
+ * @property {ApisData | null} apis  the service files of apis/ (docs/specs/agent-apis.md
  *   behaviour 26); null while vimma.feature.agent_apis is off
  * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
  *   and how to update (docs/specs/m6a-updater.md)
@@ -108,9 +108,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  * `:api`'s list (docs/specs/agent-apis.md behaviour 26): the services in force, the file's
  * errors, and none in a private window, which has no agent workspace (decision 18).
  * @typedef {object} ApisData
- * @property {string} file  apis.toml's path
+ * @property {string} file  the folder apis/'s path
  * @property {boolean} private  the page is in a private window: nothing is listed
- * @property {string[]} errors  formatted, each with its line
  * @property {Awaited<ReturnType<typeof ApiHost.list>>} services
  */
 
@@ -124,7 +123,6 @@ async function apisOf(win) {
   return {
     file: ApiHost.file,
     private: isPrivate,
-    errors: isPrivate ? [] : ApiHost.errors.map((e) => formatConfigError(e, e.file ?? "apis.toml")),
     services: isPrivate ? [] : await ApiHost.list(),
   };
 }

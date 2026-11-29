@@ -35,6 +35,7 @@ export const POPUP_PICKER_ID = "vimma-popup-picker";
 export const DOWNLOAD_PICKER_ID = "vimma-downloads-picker";
 export const SPLIT_PICKER_ID = "vimma-split-picker";
 export const BOOKMARK_PICKER_ID = "vimma-bookmark-picker";
+export const API_LIST_ID = "vimma-api-list";
 const STYLESHEET = "chrome://browser/skin/vimma/picker.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
@@ -52,6 +53,8 @@ const styled = new WeakSet();
  *   picker stays open
  * @property {(key: string, id: string) => void} [download]  a key on a download row, Enter
  *   included; the picker stays open unless the host closes it
+ * @property {(key: string, id: string) => void} [api]  a key on a service file's row of
+ *   `:api list`; the picker stays open unless the host closes it
  */
 
 /**
@@ -208,6 +211,23 @@ export const MESSAGES = {
   rowClass: (/** @type {LogItem} */ item) => (item.outcome ? "vimma-picker-problem" : ""),
 };
 
+/**
+ * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files of apis/, by
+ * name, one line each; a file with an error in the error colour. Its keys follow the downloads
+ * picker: j/k move, `/` searches, letters act.
+ * @type {PickerLook}
+ */
+const APIS = {
+  id: API_LIST_ID,
+  title: "APIs for agents",
+  listLabel: "Service files in apis/, by name",
+  hint: "j/k move · / search · d remove · :api restore <name> brings one back · Esc close",
+  cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
+  empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
+  rowClass: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) =>
+    item.state === "error" ? "vimma-picker-problem" : "",
+};
+
 /** @type {PickerLook} docs/specs/popup-blocked.md: the pop-up blocked bar's options. */
 const POPUPS = {
   id: POPUP_PICKER_ID,
@@ -338,6 +358,7 @@ export class GotoPicker {
     if (effect?.type === "addon") this.host.addon?.(effect.op, effect.id);
     if (effect?.type === "permission") this.host.permission?.(effect.op, effect.id);
     if (effect?.type === "download") this.host.download?.(effect.key, effect.id);
+    if (effect?.type === "api") this.host.api?.(effect.key, effect.id);
   }
 
   /**
@@ -838,6 +859,20 @@ export class DownloadPicker extends AddonPicker {
     const open = this.isOpen;
     super.close(options);
     if (open) this.closed();
+  }
+}
+
+/**
+ * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files, read when it
+ * opens and read again after a key that changes them (`refresh`).
+ */
+export class ApiListPicker extends AddonPicker {
+  /**
+   * @param {BrowserWindow} win  a browser window
+   * @param {ConstructorParameters<typeof AddonPicker>[1]} host
+   */
+  constructor(win, host) {
+    super(win, host, APIS);
   }
 }
 

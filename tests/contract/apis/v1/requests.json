@@ -1,5 +1,5 @@
 {
-  "$comment": "Requests the services of valid.toml make from this description's operations (docs/specs/agent-apis.md, behaviour 13): the exact request the host sends, or the refusal the agent gets.",
+  "$comment": "Requests the services of services/ make from this description's operations (docs/specs/agent-apis.md, behaviour 13): the exact request the host sends, or the refusal the agent gets.",
   "description": {
     "openapi": "3.0.4",
     "info": {
@@ -353,7 +353,7 @@
         "name": "Rex"
       },
       "expect": {
-        "error": "stripe is set up for reads only (write = false in apis.toml): addPet changes something"
+        "error": "stripe is set up for reads only (write = false in its file): addPet changes something"
       }
     },
     {

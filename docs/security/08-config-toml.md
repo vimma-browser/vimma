@@ -10,10 +10,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   only key is `[passwords] save`, and its primary password offer writes nothing: the password
   is typed into Firefox's own dialog, `changemp.xhtml`, which the page never reads), the built-in agent's
   setup, `:siteunbind --save` / `:sitebind --delete`, the bookmarks write-back into
-  config.toml's inline `[bookmarks.<name>]` tables (F7), and the user's yes to an agent's
-  proposal of a service, which appends one table to `apis.toml` (F10; the one entry of this list
-  whose values come from an agent), each run one at a time in the one queue of config.toml,
-  routes.toml, bookmarks.toml and apis.toml edits, so that no two edits race. A
+  config.toml's inline `[bookmarks.<name>]` tables (F7), the user's yes to an agent's proposal
+  of a service, which creates one new file `apis/<name>.toml` (F10; the one entry of this list
+  whose values come from an agent), and the user's `:api remove` (or `d` in `:api list`) and
+  `:api restore`, which move one service's files aside and back within `apis/` (F10), each run
+  one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
+  so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
   to set by hand; one written as dotted `table.key = …` lines is edited on those lines. Every edit goes through
   `ConfigHost`'s atomic writer (`writeFileNow`; `rewriteConfig`; the setup's keys through
@@ -356,34 +358,72 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
-- F10. `apis.toml` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md), behaviours
-  1 to 4 and 22 to 25) lists the services agents may call. It is read as `routes.toml` is (a
-  regular file of up to 256 KiB, strict validation, every error at its line, a file with an
-  error keeping the last good services) and only while `vimma.feature.agent_apis` is on. Vimma
-  writes it **only** after the user's yes to an agent's proposal (12-agents-mcp.md M73), and
-  then appends exactly one table of five lines, `[api.<name>]`, `spec`, `base`, `write = false`
-  and `proposed = true`: the name is 1 to 32 of `a`-`z`, `0`-`9` and `-` and is written as a bare
-  key, and `spec` and `base` are `https` addresses that pass `checkBase` (no local host, no user
-  name, query, fragment, `%`, double quote, backslash, space or control) in the form it writes them,
-  serialised by Vimma as TOML strings. No comment, summary, token, `auth`, `only`, `read_ops`,
-  `sites` or other text from the agent or the description reaches the file. The text of the
-  file before is kept byte for byte; the append goes through `ConfigHost`'s one edit queue and
-  atomic writer (`writeFileNow`, F1), which creates a missing file with mode 0600 (in a 0700
-  folder when that is missing too), keeps an existing file's mode and a symlinked file a link,
-  and writes nothing over a file changed while it was edited. The new text is checked on the
-  file as it is inside the queue: nothing is written when the file has an error, already has the
-  name, or would not read back with the entry as exactly the read-only, proposed service and
-  every other entry as it was. This is the one write of F1 whose values an agent chose, and a
-  page may have steered that agent; it stays within F1's intent because the yes answers a
-  question that shows each value whole, the values are validated to a fixed shape and
-  serialised by Vimma, the other two lines are fixed, and the write appends a new table and never
-  changes an existing one. The question is asked only in a normal window, so nothing is written
-  from a private window.
-  [`the entry a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
-  [`a file with an error, a taken name or a full file is not written`](../../packages/vimma-core/test/api-propose.test.ts),
-  [`a proposal's entry holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
-  [`no apis.toml text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
-  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_file_with_an_error_or_changed_meanwhile_is_not_written`](../../tests/browser/browser_vimma_agent_apis_propose.js)
+- F10. The folder `apis/` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md),
+  behaviours 2 to 4, 22 to 29 and 68 to 73, decisions 27 and 59 to 61) holds the services agents
+  may call, one file `<name>.toml` each. It is read only while `vimma.feature.agent_apis` is
+  on: the first 32 `.toml` files in name order, each as `routes.toml` is (a regular file of up
+  to 64 KiB, strict validation, every error at its line), and a file with an error puts only
+  its own service out of force. `apis.toml` is not read. Any other file of the folder is read
+  only when a service's `spec` names it.
+  - **A proposal's file.** Vimma creates a file there **only** after the user's yes to an
+    agent's proposal (12-agents-mcp.md M73): `apis/<name>.toml` of exactly four lines, `spec`,
+    `base`, `write = false` and `proposed = true`. The name is 1 to 32 of `a`-`z`, `0`-`9` and
+    `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
+    addresses that pass `checkBase` (no local host, no user name, query, fragment, `%`, double
+    quote, backslash, space or control) in the form it writes them, serialised by Vimma as TOML
+    strings. No comment, summary, token, `auth`, `only`, `read_ops`, `sites`, `purpose` or other
+    text from the agent or the description reaches the file. The text is checked to read back
+    as exactly that read-only, proposed service, and written into a 0600 temporary file in the
+    folder that is moved into place only when no file or link has the name, checked inside the
+    edit queue immediately before the move (`IOUtils.move` with `noOverwrite`, which is a check
+    and then `rename()`, not an atomic no-replace), so a file the user or a sync made before
+    that check is never replaced; a local writer that creates the name in the instant between
+    the check and the rename is outside this guarantee, as any local process with write access
+    to the folder is (§11);
+    a name any file of the folder already has, one with an error included, is refused before
+    the question. The folder is created with mode 0700 when it is missing; a folder the user
+    made keeps its mode. This is the one write of F1 whose values an agent chose, and a page may
+    have steered that agent; it stays within F1's intent because the yes answers a question that
+    shows each value whole, the values are validated to a fixed shape and serialised by Vimma,
+    the other two lines are fixed, and the write creates a new file and never changes one. The
+    question is asked only in a normal window, so nothing is written from a private window.
+  - **Removing and restoring.** `:api remove <name>` and `d` in `:api list` are the user's,
+    typed on the command line or pressed in Vimma's own list, neither of which agent keys or
+    pages reach (mcp-drive D9), within what `:control on` grants (full control's `send-keys`
+    presses trusted keys, so it can type the command and its `y`, as it can any command: S13);
+    no agent command removes, restores or renames a file. A removal moves only the files its
+    question named, and the folder holds at most 32 service files when a proposal's file is
+    created, counted again inside the queue. After one `y` to a question that names the files, Vimma renames the
+    service's own file, and `<name>.json` when the service's `spec` names exactly that file in
+    the folder, to `<file>.removed` (or `.removed.<n>`, never over an existing copy); it deletes
+    nothing and moves no other file. A symlink is moved as a link, so the file it points to is
+    never touched. `:api restore <name>` moves the newest copy back, never over a file of that
+    name (checked as above). The service's token is forgotten on removal (12-agents-mcp.md M71);
+    when the login store cannot forget it (a refused primary password), the notice says so as an
+    error and names `:api token <name> --forget`. Every agent's allowance for a service and each
+    connection's record of its proposal end when its name leaves the services in force, however
+    it left (removed, deleted by hand, broken), so a file of that name later asks as a new one.
+    File names from the folder are shown with control, format and bidi characters escaped.
+  - **A file Vimma did not write** is said once in a notice with its `base` when its name first
+    appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
+    in the folder, and only while the file is there, so a file that goes and comes back is said
+    again. A change to a seen file's content is not said: the file is the user's, as
+    `config.toml` is. One notice names at most five files and counts the rest; the files past the
+    32nd are listed up to 32 more, then counted in one row. The folder is trusted as `config.toml` is: a file put there by hand, a sync or
+    a repository is in force at once, which the guide says, with the advice to bring such files
+    only from a repository one controls.
+    [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`a file of that name is never replaced, whatever it holds`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`a proposal's file holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+    [`no service file text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+    [`a removed copy never takes the name of an earlier one, and restore takes the newest`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.js)

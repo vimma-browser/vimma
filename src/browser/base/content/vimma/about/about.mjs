@@ -557,22 +557,9 @@ function renderApis(apis) {
     fill("apis", el("p", { class: "muted" }, "No APIs for agents in a private window."));
     return;
   }
-  const errors = apis.errors.length
-    ? [
-        el(
-          "p",
-          { class: "error" },
-          apis.services.length
-            ? "apis.toml has errors; the services below are the last good ones."
-            : "apis.toml has errors; no service is in force until it reads.",
-        ),
-        el("ul", {}, ...apis.errors.map((e) => el("li", { class: "error" }, e))),
-      ]
-    : [];
   fill(
     "apis",
-    el("p", {}, `File: ${apis.file}`),
-    ...errors,
+    el("p", {}, `Folder: ${apis.file}`),
     apis.services.length
       ? el(
           "table",
@@ -587,7 +574,7 @@ function renderApis(apis) {
               el("th", {}, "Base"),
               el("th", {}, "Auth"),
               el("th", {}, "Operations"),
-              el("th", {}, "Line"),
+              el("th", {}, "File"),
             ),
           ),
           el(
@@ -597,29 +584,29 @@ function renderApis(apis) {
               el(
                 "tr",
                 s.error ? { class: "error" } : {},
-                el("td", {}, s.proposed ? `${s.name} (proposed)` : s.name),
-                el("td", {}, s.base),
+                el("td", {}, s.state === "kept" ? s.name : `${s.name} (${s.state})`),
+                el("td", {}, s.base ?? ""),
                 // Behaviour 26: whether a token is set, never the token.
                 el(
                   "td",
                   {},
                   s.auth === "token"
                     ? `token, ${s.token ? "set" : `not set (:api token ${s.name})`}`
-                    : s.auth,
+                    : (s.auth ?? ""),
                 ),
                 el(
                   "td",
                   {},
                   s.error
                     ? `${s.operations ? `${s.operations}; ` : ""}${s.error}`
-                    : (s.operations ?? `not downloaded yet (:api refresh ${s.name})`),
+                    : (s.operations ?? `not indexed yet (:api refresh ${s.name})`),
                 ),
-                el("td", {}, `apis.toml:${s.line}`),
+                el("td", {}, s.description ? `${s.file}, ${s.description}` : s.file),
               ),
             ),
           ),
         )
-      : el("p", { class: "muted" }, "No [api.<name>] services in apis.toml."),
+      : el("p", { class: "muted" }, "No APIs added: no service file in the folder."),
     el(
       "p",
       { class: "muted" },

@@ -2,18 +2,25 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// `:api` (docs/specs/agent-apis.md behaviours 5 and 26): without a word, the services of
-// apis.toml in about:vimma; `:api refresh <name>` downloads a service's description again;
-// `:api token <name>` opens the masked field that takes the service's token, and `--forget`
-// removes it. Hidden while vimma.feature.agent_apis is off (window-state.mjs). The services and
+// `:api` (docs/specs/agent-apis.md behaviours 5 and 26, decisions 59 and 60): without a word or
+// with `list`, the list of the service files of apis/; `:api refresh <name>` downloads a
+// service's description again; `:api token <name>` opens the masked field that takes the
+// service's token, and `--forget` removes it; `:api remove <name>` moves a service's file aside
+// after a y/N question, and `:api restore <name>` brings it back. Hidden while vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
 import { parseApiCommand } from "../core/api-services.mjs";
+import { apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
+import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { openUrl } from "./tab-ops.mjs";
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
+/**
+ * What `:api` uses of its window: the masked token field, the list, and the y/N question line.
+ * @typedef {{ field?: ApiTokenField, openList?: () => void,
+ *   ask?: (question: string, yes: () => void, no?: () => void) => boolean }} ApiUi
+ */
 
 const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -32,16 +39,104 @@ export function apiCommandOn() {
 }
 
 /**
- * `:api [refresh <name> | token <name> [--forget]]`. Every notice it gives stays OUTCOME_MS: a
- * refusal says what to do, and the default 1.5 s went before a sentence could be read.
+ * The rows of `:api list` (decision 60).
+ * @returns {Promise<import("../core/api-list.mjs").ApiItem[]>}
+ */
+export async function apiListRows() {
+  return apiItems(await ApiHost.list());
+}
+
+/**
+ * The words `:api ` completes to (decision 62): its subcommands, with each service's name after
+ * those that take one, and the removed ones after `restore`.
+ * @returns {string[]}
+ */
+export function apiCompletions() {
+  if (!ApiHost.enabled) return [];
+  const names = ApiHost.rows.flatMap((r) => {
+    const stem = serviceStem(r.fileName);
+    return stem && /^[a-z][a-z0-9-]{0,31}$/.test(stem) ? [stem] : [];
+  });
+  return [
+    "list",
+    ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
+    ...ApiHost.removedNames.map((n) => `restore ${n}`),
+  ];
+}
+
+/**
+ * Asks to remove the service file `fileName` (decision 59), naming the files moved aside, and
+ * removes it on `y`. Shared by `:api remove` and `d` in the list.
+ * @param {string} fileName
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["ask"]} ask
+ * @param {() => void} [after]  runs once the question is answered, either way
+ * @returns {{ text: string, error: boolean, ms: number } | null} a refusal to show now, or null
+ */
+export function askRemove(fileName, say, ask, after = () => {}) {
+  const plan = ApiHost.removal(fileName);
+  const stem = shownName(serviceStem(fileName) ?? fileName);
+  if (!plan) return { text: `${stem}: no such service file in apis/`, error: true, ms: OUTCOME_MS };
+  if (!ask)
+    return { text: `${stem}: no question line in this window`, error: true, ms: OUTCOME_MS };
+  const service = plan.row.service;
+  // Never decrypts: a question must not ask for the primary password first (ApiKeys.peek).
+  // A broken file with a valid name may have a stored token, which the removal forgets too.
+  const tokenAsked = service
+    ? ApiHost.mayHaveToken(service.name)
+    : Promise.resolve(/^[a-z][a-z0-9-]{0,31}$/.test(stem));
+  tokenAsked
+    .catch(() => false)
+    .then((token) => {
+      const asked = ask(
+        removeQuestion(stem, plan.files, !!token),
+        () => {
+          ApiHost.remove(fileName, plan.files).then(
+            (said) => {
+              say(said.text, { error: said.error, ms: OUTCOME_MS });
+              after();
+            },
+            (e) => {
+              console.error("vimma: :api remove failed", e);
+              say(`${stem}: could not be removed`, { error: true, ms: OUTCOME_MS });
+              after();
+            },
+          );
+        },
+        () => {
+          say(`${stem}: kept`, { ms: OUTCOME_MS });
+          after();
+        },
+      );
+      // The question line does not show over a page in DOM fullscreen.
+      if (!asked)
+        say(
+          `${stem}: cannot ask now (another question is open, or full screen); nothing was done`,
+          {
+            error: true,
+            ms: OUTCOME_MS,
+          },
+        );
+    });
+  return null;
+}
+
+/**
+ * `:api [list | refresh <name> | token <name> [--forget] | remove <name> | restore <name>]`.
+ * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
+ * before a sentence could be read.
  * @param {BrowserWindow} win
  * @param {string} text  the command's argument, "" without one
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say  the notice,
  *   for what is known only after the download or the store
- * @param {ApiTokenField} [field]  the window's masked token field
+ * @param {ApiUi | ApiTokenField} [ui]  the window's token field, list and question line (a field
+ *   alone, as tests hand it)
  * @returns {{ text: string, error: boolean, ms: number } | null} the notice to show now, or null
  */
-export function runApi(win, text, say, field) {
+export function runApi(win, text, say, ui = {}) {
+  const { field, openList, ask } = /** @type {ApiUi} */ (
+    ui && "open" in ui ? { field: /** @type {ApiTokenField} */ (ui) } : ui
+  );
   // A key bound to api_command in config.toml reaches here while the command is hidden.
   if (!ApiHost.enabled) return { text: 'not a command: "api"', error: true, ms: OUTCOME_MS };
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
@@ -50,10 +145,33 @@ export function runApi(win, text, say, field) {
   const command = parseApiCommand(text);
   if (command.kind === "refuse") return { text: command.text, error: true, ms: OUTCOME_MS };
   if (command.kind === "list") {
-    openUrl(win, "about:vimma#apis", "tab");
+    if (!openList) return { text: "api: no list in this window", error: true, ms: OUTCOME_MS };
+    openList();
     return null;
   }
   const { name } = command;
+  if (command.kind === "restore") {
+    ApiHost.restore(name).then(
+      (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
+      (e) => {
+        console.error("vimma: :api restore failed", e);
+        say(`${name}: could not be restored`, { error: true, ms: OUTCOME_MS });
+      },
+    );
+    return null;
+  }
+  if (command.kind === "remove") {
+    const fileName = serviceFileName(name);
+    if (!ApiHost.rows.some((r) => r.fileName === fileName)) {
+      const names = ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
+      return {
+        text: `no service ${name} in apis/: ${names.length ? names.join(", ") : "none is added"}`,
+        error: true,
+        ms: OUTCOME_MS,
+      };
+    }
+    return askRemove(fileName, say, ask);
+  }
   if (command.kind === "forget") {
     // Any name, in force or not, so a token whose entry was removed can still go (it would come
     // back with an entry of the same name and origin). Never repeated: a token typed in place
@@ -71,11 +189,11 @@ export function runApi(win, text, say, field) {
     // `:api token <x>`: x may be a token typed in place of the name, so it is not repeated.
     return command.kind === "token"
       ? {
-          text: "api token: no such service in apis.toml (:api lists them)",
+          text: "api token: no such service in apis/ (:api lists them)",
           error: true,
           ms: OUTCOME_MS,
         }
-      : { text: `no service ${name} in apis.toml`, error: true, ms: OUTCOME_MS };
+      : { text: `no service ${name} in apis/ (:api lists them)`, error: true, ms: OUTCOME_MS };
   }
   if (command.kind === "token") {
     const target = ApiHost.tokenTarget(name);
@@ -90,7 +208,7 @@ export function runApi(win, text, say, field) {
       {
         name,
         origin: service.origin,
-        file: ApiHost.file || "apis.toml",
+        file: service.file,
         line: service.line,
         proposed: service.proposed,
         // Words after the name, most likely the token itself: never used or repeated, since the

@@ -16,22 +16,44 @@ import {
   isStale,
 } from "../src/api/api-services.mjs";
 import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
-import { parseApisFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 
 const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
 
-/** The one service of an apis.toml holding `spec`. */
+/** The service of a file `pets.toml` holding `spec`. */
 const serviceWith = (spec: string) => {
-  const r = parseApisFile(
-    `[api.pets]\nspec = ${JSON.stringify(spec)}\nbase = "https://petstore3.swagger.io/api/v3"\n`,
+  const r = parseServiceFile(
+    "pets.toml",
+    `spec = ${JSON.stringify(spec)}\nbase = "https://petstore3.swagger.io/api/v3"\n`,
   );
   expect(r.errors).toEqual([]);
-  return r.services![0]!;
+  return r.service!;
 };
 
 const WHERE = { folder: "/home/u/.config/vimma", home: "/home/u" };
 
 describe("parseApiCommand", () => {
+  // Decisions 59 and 60: `:api` and `:api list` are the list; remove and restore take one name.
+  test("list, remove <name> and restore <name>", () => {
+    expect(parseApiCommand("list")).toEqual({ kind: "list" });
+    expect(parseApiCommand("remove github")).toEqual({ kind: "remove", name: "github" });
+    expect(parseApiCommand(" restore  my-api ")).toEqual({ kind: "restore", name: "my-api" });
+    for (const text of [
+      "list x",
+      "remove",
+      "remove a b",
+      "remove Bad_Name",
+      "restore",
+      "restore ../x",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api /);
+    }
+    const near = parseApiCommand("remvoe github");
+    expect(near.kind === "refuse" && near.text).toContain('did you mean "remove"');
+  });
+
   test("without a word, the list; refresh takes one service name", () => {
     expect(parseApiCommand("")).toEqual({ kind: "list" });
     expect(parseApiCommand("  ")).toEqual({ kind: "list" });
@@ -113,7 +135,7 @@ describe("specLocation", () => {
     });
   });
 
-  test("a file path is absolute, ~/ from home, or relative to apis.toml's folder", () => {
+  test("a file path is absolute, ~/ from home, or relative to the folder apis/", () => {
     expect(specLocation(serviceWith("/srv/api.json"), WHERE)).toEqual({
       kind: "file",
       path: "/srv/api.json",

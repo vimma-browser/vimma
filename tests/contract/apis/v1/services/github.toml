@@ -1,0 +1,7 @@
+# A service an agent may call (docs/specs/agent-apis.md, behaviours 27 and 28).
+spec = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
+base = "https://api.github.com"
+auth = "token"
+only = ["issues", "pulls", "markdown", "/repos/"]
+read_ops = ["markdown/render"]
+sites = ["github.com"]

@@ -233,7 +233,7 @@ export const COMMANDS = Object.freeze([
     "api",
     "optional",
     "api.command",
-    "APIs for agents: the services; refresh <name>; token <name>",
+    "APIs for agents: the list; refresh, token, remove or restore <name>",
   ),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
@@ -623,6 +623,8 @@ const ARGUMENT_KINDS = Object.freeze({
   siteunbind: { names: "siteunbind", kind: "option", fixed: ["--save"] },
   sitebind: { names: "sitebind", kind: "key or option" },
   workspace: { names: "workspace", kind: "workspace" },
+  // docs/specs/agent-apis.md decision 62: its subcommands, with the service names where one goes.
+  api: { names: "api", kind: "API command" },
   wsdelete: { names: "workspace", kind: "workspace" },
   wsmove: { names: "workspace", kind: "workspace" },
 });

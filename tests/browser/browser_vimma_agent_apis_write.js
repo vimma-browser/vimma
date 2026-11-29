@@ -13,6 +13,7 @@
 
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
+/* global apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -22,6 +23,7 @@ const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
 );
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -63,15 +65,16 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
- * A throwaway config folder with apis.toml `apis`, in force for `task` with the feature on.
+ * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
+ * with the feature on.
  * @param {string} apis
- * @param {(paths: { apis: string }) => Promise<void>} task
+ * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
 async function withApis(apis, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-write");
-  const paths = { apis: PathUtils.join(dir, "apis.toml") };
+  const paths = { dir, apis: apisFolder(dir) };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
-  await IOUtils.writeUTF8(paths.apis, apis);
+  await writeApis(dir, apis);
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
@@ -240,7 +243,7 @@ add_task(async function write_false_refuses_before_asking() {
     await grant(c);
     const r = await c.call("agent-api-call", ADD);
     Assert.equal(r.error?.code, "invalid-args");
-    Assert.stringContains(r.error?.message ?? "", "write = false in apis.toml");
+    Assert.stringContains(r.error?.message ?? "", "write = false in its file");
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     Assert.equal(await calls(), 0, "nothing was sent");
     c.close();
@@ -248,7 +251,7 @@ add_task(async function write_false_refuses_before_asking() {
 });
 
 add_task(async function a_changed_entry_after_the_question_sends_nothing() {
-  await withApis(SERVICE_ENTRY, async ({ apis }) => {
+  await withApis(SERVICE_ENTRY, async ({ dir }) => {
     const c = await agentClient();
     for (const changed of [
       // Reads only now: the write must not go out on the yes given before.
@@ -256,11 +259,11 @@ add_task(async function a_changed_entry_after_the_question_sends_nothing() {
       // Any other change to the entry, such as its reply cap.
       `${SERVICE_ENTRY}max_chars = 5000\n`,
     ]) {
-      await IOUtils.writeUTF8(apis, SERVICE_ENTRY);
+      await writeApis(dir, SERVICE_ENTRY);
       await ConfigHost.reload();
       const id = c.request("agent-api-call", ADD);
       const q = await question();
-      await IOUtils.writeUTF8(apis, changed);
+      await writeApis(dir, changed);
       await ConfigHost.reload();
       AgentGate.answer(q.id, { kind: "once" });
       const r = await c.response(id);

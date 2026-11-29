@@ -117,6 +117,16 @@
     grid-template-columns: 9ch minmax(0, 1fr) minmax(0, 28rem);
   }
 
+  /* `:api list` (docs/specs/agent-apis.md decision 60): the state word, the service's name, then
+     its base, token, write, operations and file on one line, cut at the end when narrow. */
+  &#vimma-api-list {
+    width: min(80rem, calc(100vw - 4rem));
+  }
+
+  &#vimma-api-list .vimma-picker-row {
+    grid-template-columns: 9ch minmax(0, 16rem) minmax(0, 1fr);
+  }
+
   /* The split picker (docs/specs/multiple-splits.md decision 12): a swatch in the split's colour
      before its label, which says the same for readers who cannot tell the colours apart. */
   &#vimma-split-picker .vimma-picker-row {

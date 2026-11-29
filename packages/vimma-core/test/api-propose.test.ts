@@ -1,19 +1,19 @@
 // An agent's proposal of a service (docs/specs/agent-apis.md, behaviours 22 to 25, decision 21):
 // three values checked to a fixed shape before anything is asked, the question's values, the
-// check that the description names base's origin, and the five lines appended to apis.toml,
-// which read back as the same read-only, proposed service and change no other entry.
+// check that the description names base's origin, and the new file `apis/<name>.toml` of four
+// lines, which reads back as the same read-only, proposed service and never replaces a file.
 import { describe, expect, test } from "vitest";
 import {
   ApiProposeError,
   PROPOSALS_PER_CONNECTION,
   PROPOSE_RATE,
-  appendProposal,
   checkProposal,
   namesBase,
-  proposalEntry,
+  proposalFile,
+  proposalFileText,
   proposeWhat,
 } from "../src/api/api-propose.mjs";
-import { parseApisFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 
@@ -34,15 +34,6 @@ const refusal = (p: Record<string, unknown>, taken: string[] = []) => {
   }
 };
 
-const EXISTING = [
-  "# my services",
-  "[api.github]",
-  'spec = "https://raw.githubusercontent.com/github/rest-api-description/main/x.json"',
-  'base = "https://api.github.com"',
-  'auth = "token"',
-  "",
-].join("\n");
-
 describe("checkProposal", () => {
   test("takes a name, an https spec and an https base, each in its one written form", () => {
     expect(checkProposal(PET, { taken: [] })).toEqual({
@@ -57,7 +48,7 @@ describe("checkProposal", () => {
       expect(refusal({ ...PET, name })).toMatch(/^name must be 1 to 32 characters/);
     }
     expect(refusal(PET, ["github", "petstore"])).toBe(
-      "apis.toml already has a service named petstore: propose another name, or use that one " +
+      "Vimma already has a service named petstore: propose another name, or use that one " +
         "(vimma_api_find)",
     );
   });
@@ -162,80 +153,55 @@ describe("namesBase (behaviour 24)", () => {
   });
 });
 
-describe("the entry (behaviour 24)", () => {
+describe("the service file (behaviours 24 and 27)", () => {
   const p = checkProposal(PET, { taken: [] });
 
-  test("is five lines: the table, spec, base, write = false and proposed = true", () => {
-    expect(proposalEntry(p)).toBe(
-      [
-        "[api.petstore]",
-        `spec = "${PET.spec}"`,
-        `base = "${PET.base}"`,
-        "write = false",
-        "proposed = true",
-        "",
-      ].join("\n"),
+  test("is four lines: spec, base, write = false and proposed = true", () => {
+    expect(proposalFileText(p)).toBe(
+      [`spec = "${PET.spec}"`, `base = "${PET.base}"`, "write = false", "proposed = true", ""].join(
+        "\n",
+      ),
     );
   });
 
-  test("the entry a proposal writes reads back as the same read-only, proposed service", () => {
-    for (const before of [null, "", EXISTING, EXISTING.trimEnd(), "# only a comment"]) {
-      const r = appendProposal(before, p);
-      if ("error" in r) throw new Error(r.error);
-      // The file's text before is kept byte for byte: the entry is appended.
-      expect(r.text.startsWith(before ?? "")).toBe(true);
-      expect(r.text.endsWith(proposalEntry(p))).toBe(true);
-      const read = parseApisFile(r.text);
-      expect(read.errors).toEqual([]);
-      const added = read.services?.find((s) => s.name === "petstore");
-      expect(added).toEqual({
-        name: "petstore",
-        line: expect.any(Number),
-        spec: PET.spec,
-        specIsUrl: true,
-        base: PET.base,
-        origin: "https://petstore3.swagger.io",
-        auth: "none",
-        tokenHeader: null,
-        only: [],
-        readOps: [],
-        write: false,
-        maxChars: DEFAULT_MAX_CHARS,
-        sites: [],
-        proposed: true,
+  test("the file a proposal writes reads back as the same read-only, proposed service", () => {
+    const r = proposalFile(null, p);
+    if ("error" in r) throw new Error(r.error);
+    const read = parseServiceFile("petstore.toml", r.text);
+    expect(read.errors).toEqual([]);
+    expect(read.service).toEqual({
+      name: "petstore",
+      file: "apis/petstore.toml",
+      line: 1,
+      spec: PET.spec,
+      specIsUrl: true,
+      base: PET.base,
+      origin: "https://petstore3.swagger.io",
+      auth: "none",
+      tokenHeader: null,
+      only: [],
+      readOps: [],
+      write: false,
+      maxChars: DEFAULT_MAX_CHARS,
+      sites: [],
+      proposed: true,
+      purpose: null,
+    });
+  });
+
+  test("a file of that name is never replaced, whatever it holds", () => {
+    // Fixed words: the refusal reaches the agent, and never quotes the user's file.
+    for (const existing of ["", 'secret = "hunter2"\n', "[api.x\n", proposalFileText(p)]) {
+      expect(proposalFile(existing, p)).toEqual({
+        error: "apis/petstore.toml exists now; nothing was written",
       });
-      const others = (text: string | null) =>
-        (parseApisFile(text ?? "").services ?? [])
-          .filter((s) => s.name !== "petstore")
-          .map((s) => ({ ...s, line: 0 }));
-      expect(others(r.text)).toEqual(others(before));
     }
   });
 
-  test("a file with an error, a taken name or a full file is not written", () => {
-    // Fixed words: the refusal reaches the agent, and never quotes the user's file.
-    expect(appendProposal('[api.x\nsecret = "hunter2"\n', p)).toEqual({
-      error: "apis.toml has an error at line 1; nothing was written",
-    });
+  test("a proposal that was not checked is not written", () => {
     expect(
-      appendProposal('[api.petstore]\nspec = "a.json"\nbase = "https://a.example"\n', p),
-    ).toEqual({ error: "apis.toml has a service named petstore now; nothing was written" });
-    const full = Array.from(
-      { length: 32 },
-      (_, i) => `[api.s${i}]\nspec = "s.json"\nbase = "https://s${i}.example"\n`,
-    ).join("\n");
-    expect(appendProposal(full, p)).toEqual({
-      error: "apis.toml would not read with the entry; nothing was written",
-    });
-  });
-
-  test("an entry that would read as something else is not written", () => {
-    // A file whose last line opens a table the entry would land in cannot pass for the new
-    // entry: here the text before ends in an unterminated array, which fails the parse.
-    expect("error" in appendProposal("[api.a]\nonly = [\n", p)).toBe(true);
-    // A proposal that was not checked is refused too: appendProposal checks it again.
-    expect(
-      "error" in appendProposal(null, { ...p, base: 'https://a.example"\nwrite = true\n#' }),
+      "error" in proposalFile(null, { ...p, base: 'https://a.example"\nwrite = true\n#' }),
     ).toBe(true);
+    expect("error" in proposalFile(null, { ...p, name: "../x" })).toBe(true);
   });
 });
