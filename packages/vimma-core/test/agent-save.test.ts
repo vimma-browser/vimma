@@ -56,9 +56,9 @@ describe("a save's name", () => {
     expect(saveNameProblem("a\nb.csv")).toMatch(/control character/);
     expect(saveNameProblem("a\u0000b.csv")).toMatch(/control character/);
     expect(saveNameProblem("a\u009bb.csv")).toMatch(/control character/);
-    // A bidi control could make "x‮exe.csv" read as "xvsc.exe" in a file manager.
-    expect(saveNameProblem("x‮exe.csv")).toMatch(/control character/);
-    expect(saveNameProblem("x⁦a.csv")).toMatch(/control character/);
+    // A bidi control could make "x\u202Eexe.csv" read as "xvsc.exe" in a file manager.
+    expect(saveNameProblem("x\u202Eexe.csv")).toMatch(/control character/);
+    expect(saveNameProblem("x\u2066a.csv")).toMatch(/control character/);
     expect(saveNameProblem(`${"a".repeat(MAX_SAVE_NAME - 4)}.csv`)).toBeNull();
     expect(saveNameProblem(`${"a".repeat(MAX_SAVE_NAME - 3)}.csv`)).toMatch(/at most 100/);
     expect(saveNameProblem("")).not.toBeNull();
@@ -97,22 +97,24 @@ describe("csv", () => {
         [true, null, ""],
       ]),
     ).toBe(
-      'item,price,note\r\noat drink,1.39,"says ""new"""\r\n"bread, rye",2,"two\nlines"\r\ntrue,,\r\n',
+      '"item","price","note"\r\n"oat drink",1.39,"says ""new"""\r\n"bread, rye",2,"two\nlines"\r\ntrue,,""\r\n',
     );
   });
 
   test("a string cell that starts a formula gets a quote, a number does not", () => {
     expect(csvText([["=SUM(A1:A2)", "+1", "-5", "@cmd", "\tx", "\rx", -5, "a=b"]])).toBe(
-      `'=SUM(A1:A2),'+1,'-5,'@cmd,'\tx,"'\rx",-5,a=b\r\n`,
+      `"'=SUM(A1:A2)","'+1","'-5","'@cmd","'\tx","'\rx",-5,"a=b"\r\n`,
     );
     // OWASP's "CSV Injection" page (read 2026-11-29) adds the line feed and full-width forms.
-    expect(csvText([["\nx", "＝1", "＋1", "－1", "＠x"]])).toBe(`"'\nx",'＝1,'＋1,'－1,'＠x\r\n`);
+    expect(csvText([["\nx", "＝1", "＋1", "－1", "＠x"]])).toBe(
+      `"'\nx","'＝1","'＋1","'－1","'＠x"\r\n`,
+    );
   });
 
   test("csv from objects takes the first object's keys as its header", () => {
     expect(
       csvText([{ item: "milk", price: 1.09 }, { item: "=1+1", price: 0.5 }, { price: 2 }]),
-    ).toBe("item,price\r\nmilk,1.09\r\n'=1+1,0.5\r\n,2\r\n");
+    ).toBe('"item","price"\r\n"milk",1.09\r\n"\'=1+1",0.5\r\n,2\r\n');
   });
 
   test("a later object with a key the first lacks is refused, so no value is dropped", () => {
@@ -255,10 +257,10 @@ describe("what is written and said", () => {
       name: "prices.csv",
       ext: "csv",
       type: "text/csv",
-      text: "item,price\r\nmilk,1.09\r\nbread,2\r\n",
+      text: '"item","price"\r\n"milk",1.09\r\n"bread",2\r\n',
       rows: 2,
       lines: 3,
-      bytes: 32,
+      bytes: 40,
     });
     const json = prep("a.json", { a: [1, "ä"] });
     expect(json.text).toBe('{\n  "a": [\n    1,\n    "ä"\n  ]\n}\n');
@@ -277,12 +279,12 @@ describe("what is written and said", () => {
       name: "prices (1).csv",
       type: "text/csv",
       ext: "csv",
-      size: 5,
+      size: 7,
       rows: 1,
       lines: 1,
       dir: "~/Downloads/vimma-agent",
-      whole: "a,1\r\n",
-      detail: '"prices (1).csv" text/csv 5 B, 1 row',
+      whole: '"a",1\r\n',
+      detail: '"prices (1).csv" text/csv 7 B, 1 row',
     });
   });
 
@@ -304,5 +306,58 @@ describe("what is written and said", () => {
   test("more than 5 saves a minute or 50 on one connection", () => {
     expect(SAVE_RATE).toEqual({ max: 5, ms: 60_000 });
     expect(SAVES_PER_CONNECTION).toBe(50);
+  });
+});
+
+// The separate review's findings (docs/security/12-agents-mcp.md M75).
+describe("what the review found", () => {
+  test("every csv string cell is quoted, so a spreadsheet that splits on ; or tab keeps it whole", () => {
+    expect(csvText([["x;=cmd|' /C calc'!A0", "a\t=1+1", "plain", 3, true, null]])).toBe(
+      `"x;=cmd|' /C calc'!A0","a\t=1+1","plain",3,true,\r\n`,
+    );
+  });
+
+  test("a tsv cell that starts with a quote gets a ' too, as a spreadsheet strips the quotes", () => {
+    expect(tsvText([['"=HYPERLINK(1)"', 'a"b']])).toBe(`'"=HYPERLINK(1)"\ta"b\n`);
+  });
+
+  test("a name too long in UTF-8 bytes for a file system is refused before anything is asked", () => {
+    expect(saveNameProblem(`${"😀".repeat(50)}.csv`)).toMatch(/at most 200 bytes/);
+    expect(saveNameProblem(`${"ä".repeat(96)}.md`)).toBeNull();
+  });
+
+  test("a name with an invisible or deceptive character, other whitespace, a leading dash or space is refused", () => {
+    for (const bad of [
+      "a\u200bb.csv",
+      "a b.csv",
+      "a⁠b.csv",
+      "a﻿b.csv",
+      "a­b.csv",
+      "a　b.csv",
+      "a b.csv",
+      "-rf.txt",
+      " a.txt",
+      "a .txt",
+    ]) {
+      expect(saveNameProblem(bad), JSON.stringify(bad)).not.toBeNull();
+    }
+    expect(saveNameProblem("weekly prices.csv")).toBeNull();
+  });
+
+  test("deep or huge json is refused before it is serialised, and a number that is not finite too", () => {
+    let deep: unknown = 1;
+    for (let i = 0; i < 100; i++) deep = [deep];
+    expect(refusal("a.json", deep)).toMatch(/nested deeper than 64/);
+    let wide: unknown = "x";
+    for (let i = 0; i < 60; i++) wide = [wide, wide];
+    expect(refusal("a.json", wide, 5_000_000)).toMatch(/save_max_chars/);
+    expect(refusal("a.json", { a: Infinity })).toMatch(/finite/);
+    expect(refusal("a.csv", [[Number.NaN]])).toMatch(/finite/);
+  });
+
+  test("xml with an encoding other than UTF-8 is refused, since Vimma writes UTF-8", () => {
+    expect(xmlProblem('<?xml version="1.0" encoding="UTF-7"?><r>+ADw-</r>')).toMatch(/UTF-8/);
+    expect(xmlProblem("<?xml version='1.0' encoding='utf-8'?><r/>")).toBeNull();
+    expect(xmlProblem('<?xml version="1.0"?><r/>')).toBeNull();
   });
 });

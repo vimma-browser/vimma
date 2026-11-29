@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-export.md, Delivery 2 (`vimma_save`), behaviours 6 to 12, decisions 5 to
-// 9, 13 and 17; docs/security/12-agents-mcp.md M74. Vimma's own agent saves one file of its
+// 9, 13 and 17; docs/security/12-agents-mcp.md M75. Vimma's own agent saves one file of its
 // content: asked every time, under its conversation's grant too, with y and n only, showing the
 // name, type, size and rows; `:mcp request` shows the text whole. A yes writes it to the agent
 // download folder with mode 0600, never replacing a file, through M13's byte checks and ClamAV,
@@ -201,13 +201,21 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
       { item: "oat drink", price: 1.39 },
       { item: '=HYPERLINK("http://evil.example")', price: -5 },
     ];
+    /** @type {string[]} */
+    const notices = [];
+    /** @param {{ kind?: string, text?: string }} [e] */
+    const heard = (e) => {
+      if (e?.kind === "notice" && e.text) notices.push(e.text);
+    };
+    AgentGate.addListener(heard);
+    registerCleanupFunction(() => AgentGate.removeListener(heard));
     const pending = save(conn, state, { name: "prices.csv", content: rows });
     const q = await question();
     Assert.equal(q.tool, "vimma_save", "a save asks, under the conversation's grant too");
     Assert.equal(
       textOf(q),
       '▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) ' +
-        `71 B, 2 rows, to ${q.what.dir}`,
+        `77 B, 2 rows, to ${q.what.dir}`,
       "the question shows the name, type, size, rows and folder",
     );
     Assert.ok(!textOf(q).includes("oat drink"), "and never the text");
@@ -218,13 +226,13 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
     Assert.equal(error, null, "the save ran");
     Assert.deepEqual(
       result,
-      { saved: "prices.csv", rows: 2, lines: 3, bytes: 71, dir: String(q.what.dir) },
+      { saved: "prices.csv", rows: 2, lines: 3, bytes: 77, dir: String(q.what.dir) },
       "the result names the file, its rows, lines, bytes and folder",
     );
     const path = PathUtils.join(quarantine, "prices.csv");
     Assert.equal(
       await IOUtils.readUTF8(path),
-      'item,price\r\noat drink,1.39\r\n"\'=HYPERLINK(""http://evil.example"")",-5\r\n',
+      '"item","price"\r\n"oat drink",1.39\r\n"\'=HYPERLINK(""http://evil.example"")",-5\r\n',
       "Vimma wrote the CSV, the formula cell neutralised, the number as a number",
     );
     Assert.equal((await IOUtils.stat(path)).permissions & 0o777, 0o600, "mode 0600");
@@ -235,8 +243,38 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
     Assert.ok(listed && AgentDownloads.isAgentDownload(listed), "with the agent mark");
     const row = AgentGate.log.find((e) => e.tool === "vimma_save");
     Assert.equal(row?.outcome, "checkpoint-yes", "a :mcp log row");
-    Assert.equal(row?.detail, '"prices.csv" text/csv 71 B, 2 rows', "with name, type and size");
+    Assert.equal(row?.detail, '"prices.csv" text/csv 77 B, 2 rows', "with name, type and size");
     Assert.ok(!JSON.stringify(AgentGate.log).includes("oat drink"), "and never the text");
+    AgentGate.removeListener(heard);
+    Assert.ok(
+      notices.some((t) => t.startsWith('saved "prices.csv" to ')),
+      `the notice a download's has: ${notices.join(" | ")}`,
+    );
+    Assert.ok(!notices.join(" ").includes("oat drink"), "no notice holds the text");
+  });
+
+  add_task(async function a_folder_changed_while_the_question_waits_writes_nothing() {
+    await emptyFolder();
+    const other = await IOUtils.createUniqueDirectory(
+      Services.dirsvc.get("Home", Ci.nsIFile).path,
+      "vimma-test-save-other",
+    );
+    try {
+      await withConversation(async (conn, state) => {
+        const pending = save(conn, state, { name: "a.txt", content: "x" });
+        const q = await question();
+        configure({ downloadDir: other });
+        AgentGate.answer(q.id, { kind: "once" });
+        const { error } = await pending;
+        Assert.equal(error?.code, "failed", "refused after the yes");
+        Assert.ok(error?.message.includes("download_dir changed"), `${error?.message}`);
+        Assert.deepEqual(await filesIn(), [], "nothing in the folder asked about");
+        Assert.deepEqual(await IOUtils.getChildren(other), [], "nor in the new one");
+      });
+    } finally {
+      configure();
+      await IOUtils.remove(other, { recursive: true });
+    }
   });
 });
 
@@ -265,6 +303,30 @@ add_task(async function a_name_in_use_is_never_replaced() {
     Assert.equal(await IOUtils.readUTF8(mine), "the user's own notes\n", "the file is untouched");
     Assert.equal(await IOUtils.readUTF8(PathUtils.join(quarantine, "notes (1).md")), "agent's\n");
   });
+});
+
+// The review of Delivery 2: a dangling link at the name is a name in use, never followed or
+// replaced (the write is an exclusive create, which a link at the name fails).
+add_task(async function a_dangling_link_at_the_name_is_never_followed() {
+  await emptyFolder();
+  const outside = PathUtils.join(PathUtils.tempDir, `vimma-save-target-${Date.now()}.md`);
+  const link = PathUtils.join(quarantine, "link.md");
+  // IOUtils makes no links: a symlink by its own system call is a shell's job here.
+  const ln = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  ln.initWithPath("/bin/ln");
+  const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+  proc.init(ln);
+  proc.run(true, ["-s", outside, link], 3);
+  Assert.ok(!(await IOUtils.exists(link)), "the link dangles");
+  await withConversation(async (conn, state) => {
+    const pending = save(conn, state, { name: "link.md", content: "agent's\n" });
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const { result, error } = await pending;
+    Assert.equal(error, null, "saved");
+    Assert.equal(result?.saved, "link (1).md", "under another name");
+    Assert.ok(!(await IOUtils.exists(outside)), "nothing was written through the link");
+  });
+  await IOUtils.remove(link);
 });
 
 add_task(async function a_hash_bang_first_line_is_refused_and_leaves_no_file() {
@@ -393,10 +455,25 @@ add_task(async function an_mcp_client_has_no_agent_save() {
   await VimmaControl.settled();
   const c = new Client(/** @type {number} */ (VimmaControl.port));
   await c.handshake({ protocol: 2, role: "agent" });
+  /** @param {Record<string, unknown>} args */
+  const refused = async (args) => (await c.response(c.request("agent-save", args))).error;
+  // Before the hello and with arguments the validator would refuse, the same answer as for a
+  // command that does not exist: the client learns nothing of it.
+  for (const args of [{ name: "a.txt", content: "x" }, { name: "../a.exe" }]) {
+    Assert.deepEqual(
+      await refused(args),
+      { code: "unknown-command", message: "unknown command agent-save" },
+      `before hello: ${JSON.stringify(args)}`,
+    );
+  }
   await c.call("agent-hello", { client: { name: "built-in" } });
-  const id = c.request("agent-save", { name: "a.txt", content: "x" });
-  const reply = await c.response(id);
-  Assert.equal(reply.error?.code, "unknown-command", "a socket connection has no agent-save");
+  for (const args of [{ name: "a.txt", content: "x" }, { name: "../a.exe" }, {}]) {
+    Assert.deepEqual(
+      await refused(args),
+      { code: "unknown-command", message: "unknown command agent-save" },
+      `after hello: ${JSON.stringify(args)}`,
+    );
+  }
   Assert.equal(AgentGate.waiting.length, 0, "and nothing is asked");
   c.close();
 });

@@ -721,7 +721,7 @@ const COMMANDS = {
 
   /**
    * A file of the agent's content (docs/specs/agent-export.md behaviours 6 to 12; security.md
-   * M74): Vimma's own agent's only, refused before anything else for any other connection
+   * M75): Vimma's own agent's only, refused before anything else for any other connection
    * (runAgentCommand). Over the rates, a name or content the checks refuse, or a folder M12
    * refuses, is refused before anything is asked. Asked every time, under any grant, the
    * conversation's included, with y and n only (a checkpoint, decision 6), showing the name

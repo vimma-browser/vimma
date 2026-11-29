@@ -2593,9 +2593,9 @@ waits above the input, `:` opens it (`j`/`k` scroll, `q` closes, and the questio
 with mode 0600, under a new name such as `prices (1).csv` when the name is in use, so it never
 replaces a file; it is listed in the [downloads picker](#downloads) with `◇ agent`, never opened by
 Vimma, and scanned by [ClamAV](#virus-scanning-with-clamav) when you have it. Vimma writes `.csv`
-and `.tsv` files itself from the rows the agent sends, and puts a `'` before a cell that starts
-with `=`, `+`, `-` or `@`, so that a spreadsheet shows it as text instead of running it as a
-formula. An `.xml` file that declares a document type, carries a style sheet or names the XHTML,
+and `.tsv` files itself from the rows the agent sends, quotes every text cell of a `.csv` file,
+and puts a `'` before a cell that starts with `=`, `+`, `-` or `@`, so that a spreadsheet shows it
+as text instead of running it as a formula. An `.xml` file that declares a document type, carries a style sheet or names the XHTML,
 SVG, XSLT or XInclude namespace is refused, because a browser opening it could run it as a page.
 A file holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to 5,000,000),
 an agent saves at most 5 files a minute and 50 in a conversation, and the files stay until you

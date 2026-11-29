@@ -1,5 +1,5 @@
 // `vimma_save` at the agent gate (docs/specs/agent-export.md, behaviours 6, 7, 11 and 12,
-// decisions 6 and 13; docs/security/12-agents-mcp.md M74): the agent command and its
+// decisions 6 and 13; docs/security/12-agents-mcp.md M75): the agent command and its
 // validation, the built-in agent's tool and its result line, the checkpoint question with `y` and
 // `n` only, the notices, `:mcp request`'s view of the text, and `[mcp] save_max_chars`.
 import { describe, expect, test } from "vitest";
@@ -119,7 +119,7 @@ describe("the question", () => {
     expect(ALWAYS_ASK).not.toContain("vimma_save");
     const line = questionLine(save, { grantMinutes: 0 });
     expect(text(line)).toBe(
-      '▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 20 B, ' +
+      '▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 24 B, ' +
         "2 rows, to ~/Downloads/vimma-agent",
     );
     expect(line.hint).toBe("y save it · n stop · :mcp request shows the text");
@@ -156,7 +156,7 @@ describe("the question", () => {
     expect(deniedNotice(save, "user")).toBe(
       'stopped built-in · Weekly groceries\'s save of "prices.csv"',
     );
-    expect(checkpointText(save)).toBe('▲ asked to save "prices.csv" (text/csv, 20 B, 2 rows)');
+    expect(checkpointText(save)).toBe('▲ asked to save "prices.csv" (text/csv, 24 B, 2 rows)');
     expect(stepText(save)).toBe('saved "prices.csv"');
     expect(agentAlertText(save)).toBe("built-in · Weekly groceries asks to save a file");
     for (const s of [checkpointNotice(save), checkpointText(save), agentAlertText(save)]) {
@@ -169,8 +169,8 @@ describe("the question", () => {
     expect(requestView(save)).toEqual({
       title:
         '▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) ' +
-        "20 B, 2 rows, to ~/Downloads/vimma-agent",
-      body: "milk,1.09\r\n'=1+1,2\r\n",
+        "24 B, 2 rows, to ~/Downloads/vimma-agent",
+      body: '"milk",1.09\r\n"\'=1+1",2\r\n',
     });
     expect(
       requestView({ tool: "vimma_open", label: null, what: { url: "https://a.example/" } }),
@@ -203,5 +203,19 @@ describe("[mcp] save_max_chars", () => {
     const kept = reloadConfig(active, cfg("[mcp]", "save_max_chars = 10"));
     expect(kept.kept).toBe(true);
     expect(kept.active.config.mcp.saveMaxChars).toBe(2000);
+  });
+});
+
+describe(":mcp request's view of the text", () => {
+  test("bidi and invisible characters are shown, so the text cannot read otherwise than the file", () => {
+    const p = prepareSave("a.txt", "safe \u202Eexe.txt\u200b \u2066x\u2069\n", {
+      maxChars: 500_000,
+    });
+    const view = requestView({
+      tool: "vimma_save",
+      label: null,
+      what: saveWhat(p, { name: "a.txt", dir: "~/x" }),
+    });
+    expect(view?.body).toBe("safe ⟨U+202E⟩exe.txt⟨U+200B⟩ ⟨U+2066⟩x⟨U+2069⟩\n");
   });
 });

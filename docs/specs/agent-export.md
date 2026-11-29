@@ -129,7 +129,8 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    sections included, so it may refuse a harmless file but never lets one of these through
    (decision 15). A `.yaml` text has no check beyond those above (decision 16).
 
-10. In a `.csv` file Vimma writes the rows itself (RFC 4180 quoting, `\r\n` line ends, UTF-8).
+10. In a `.csv` file Vimma writes the rows itself (RFC 4180 quoting of every string cell,
+    `\r\n` line ends, UTF-8; decision 21).
     A string cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return, a line feed or
     the full-width `＝`, `＋`, `－` or `＠` is written with a `'` before it (decision 19). A number
     is written as the number.
@@ -137,8 +138,8 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     In a `.tsv` file Vimma writes the rows itself too: cells joined by a tab, `\n` line ends,
     UTF-8, and no quoting, which the IANA registration of `text/tab-separated-values` does not
     have. A cell that holds a tab, a line feed or a carriage return is a tool error that names
-    `.csv`, which can quote it. A string cell that starts with `=`, `+`, `-`, `@` or their
-    full-width forms gets the same `'`, because a spreadsheet opens a `.tsv` file as it opens a
+    `.csv`, which can quote it. A string cell that starts with `=`, `+`, `-`, `@`, their
+    full-width forms or `"` gets the same `'`, because a spreadsheet opens a `.tsv` file as it opens a
     `.csv` one.
 
 11. A save is listed in the downloads picker with `◇ agent`, is a `:mcp log` row with its
@@ -440,24 +441,43 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     of its own, `agent-save.mjs`, beside Delivery 1's `agent-export.mjs`, so that the two
     deliveries do not wait on each other.
 
+21. **The review's limits (Delivery 2).** A separate review of Delivery 2 found ways round the
+    first cut, each closed as follows, because each is reachable from text a page can put in
+    the model's output. Every `.csv` string cell is quoted, because Excel in a locale whose list
+    separator is `;` splits an unquoted `x;=cmd` into a second cell that starts a formula; a
+    `.tsv` cell that starts with `"` gets a `'`, because a spreadsheet strips the quotes before
+    it reads the rest. A name is at most 200 bytes in UTF-8, because 100 characters can pass a
+    file system's 255-byte limit; it holds no format, separator or other whitespace character
+    and starts with no dash or space, because those hide the extension or read as a command's
+    option. A `.json` value nests at most 64 levels and its text is measured before it is built,
+    because indenting grows with the square of the depth; a number must be finite. An `.xml`
+    declaration names no encoding but UTF-8, because UTF-7 spells `<!DOCTYPE` past the scan.
+    `:mcp request` spells out format and separator characters, because a bidi override can make
+    the view read otherwise than the file. The final name is written with an exclusive create,
+    not a rename, because a rename replaces what took the name after a check. The command is
+    refused to every socket connection, an agent CLI's ticket included, because a ticket runs as
+    its conversation's `builtin:` connection. Rejected: refusing a name that differs from the
+    one the question showed, because two saves of one name asked together would then fail for
+    no fault of either; the notice and the result name the file written.
+
 ## Security and privacy
 
 A save is a file on the user's disk whose content an agent chose, possibly from a page's or a
 service's text. What is exposed, and what limits it:
 
-| Threat                                                                | Mitigation                                                                                                                                                          |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A prompt-injected agent writes a file that runs.                      | Seven text types by name, the `.xml` check, the M13 checks on the written bytes, mode 0600, never opened by Vimma (behaviours 6, 8 and 9).                          |
-| The agent places a file where another program reads it.               | The folder is fixed and the name is a base name; no path, no leading dot (behaviours 6 and 8).                                                                      |
-| The agent changes a file the user trusts.                             | Never replaced or appended to; a name in use gets a new name (behaviour 8).                                                                                         |
-| A cell runs as a formula when the CSV is opened.                      | Vimma writes the CSV and puts `'` before a string that starts with `=`, `+`, `-`, `@`, tab, carriage return, line feed or their full-width forms (behaviour 10).    |
-| The user approves a file without seeing it.                           | The question shows name, type, size and rows; `:mcp request` shows the text whole; the file written is the text the question was asked about (behaviours 7 and 14). |
-| Files fill the disk.                                                  | The size cap, 5 saves a minute and 50 a connection, a question for each, and 20 pages or 50 MiB for a followed reply (behaviours 9, 12 and 21).                     |
-| A service's token lands in a file.                                    | The file is written from the scrubbed reply, by the function that makes the agent's result (behaviour 16).                                                          |
-| A next-page link sends the token or a request elsewhere.              | A `rel="next"` target is followed only under the service's `base`, with no redirect, and counted against its rates (behaviours 19 and 20).                          |
-| Private data from an API is left on disk.                             | The user is asked for each file, the folder is private (0700) and the files 0600; the guide says that the files stay until the user deletes them.                   |
-| `save_as` is used to pull more of a reply than `max_chars` allows.    | The model receives no value of the reply, whether the answer is yes or no (behaviours 14 and 17).                                                                   |
-| The export of a conversation writes text that was encrypted in store. | It is the user's own key press and file; the guide says that an exported conversation is plain text (decision 1).                                                   |
+| Threat                                                                | Mitigation                                                                                                                                                                            |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A prompt-injected agent writes a file that runs.                      | Seven text types by name, the `.xml` check, the M13 checks on the written bytes, mode 0600, never opened by Vimma (behaviours 6, 8 and 9).                                            |
+| The agent places a file where another program reads it.               | The folder is fixed and the name is a base name; no path, no leading dot (behaviours 6 and 8).                                                                                        |
+| The agent changes a file the user trusts.                             | Never replaced or appended to; a name in use gets a new name (behaviour 8).                                                                                                           |
+| A cell runs as a formula when the CSV is opened.                      | Vimma writes the CSV, quotes every string cell and puts `'` before one that starts with `=`, `+`, `-`, `@`, tab, carriage return, line feed or their full-width forms (behaviour 10). |
+| The user approves a file without seeing it.                           | The question shows name, type, size and rows; `:mcp request` shows the text whole; the file written is the text the question was asked about (behaviours 7 and 14).                   |
+| Files fill the disk.                                                  | The size cap, 5 saves a minute and 50 a connection, a question for each, and 20 pages or 50 MiB for a followed reply (behaviours 9, 12 and 21).                                       |
+| A service's token lands in a file.                                    | The file is written from the scrubbed reply, by the function that makes the agent's result (behaviour 16).                                                                            |
+| A next-page link sends the token or a request elsewhere.              | A `rel="next"` target is followed only under the service's `base`, with no redirect, and counted against its rates (behaviours 19 and 20).                                            |
+| Private data from an API is left on disk.                             | The user is asked for each file, the folder is private (0700) and the files 0600; the guide says that the files stay until the user deletes them.                                     |
+| `save_as` is used to pull more of a reply than `max_chars` allows.    | The model receives no value of the reply, whether the answer is yes or no (behaviours 14 and 17).                                                                                     |
+| The export of a conversation writes text that was encrypted in store. | It is the user's own key press and file; the guide says that an exported conversation is plain text (decision 1).                                                                     |
 
 Accepted: a `.md` or `.txt` file can hold any text, including a command a page asked the model
 to write down for the user to run. The file is never run or opened by Vimma, and the question

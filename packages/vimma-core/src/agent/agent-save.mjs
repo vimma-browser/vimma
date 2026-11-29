@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // `vimma_save` (docs/specs/agent-export.md, behaviours 6 to 12; docs/security/12-agents-mcp.md
-// M74): the pure part of a file Vimma's own agent writes. The name's rules, the text Vimma
+// M75): the pure part of a file Vimma's own agent writes. The name's rules, the text Vimma
 // writes from the agent's content (decision 8: CSV and TSV from rows, JSON from a value, so
 // that Vimma can tell a string from a number and neutralise a formula), the checks of that text
 // before anything is asked (behaviour 9, decision 15), and the words of the question's values
@@ -57,14 +57,19 @@ const KINDS =
   "(.csv and .tsv take an array of rows, .json any JSON value, .yaml, .xml, .md and .txt a string)";
 
 /**
- * A control character: C0 but tab, line feed and carriage return, DEL and C1. In a name every
- * C0 character counts, and so do the bidi controls, which can make a file manager show
- * `x‮exe.csv` as `xvsc.exe`.
+ * A control character: C0 but tab, line feed and carriage return, DEL and C1.
  */
 // eslint-disable-next-line no-control-regex -- the control characters are what it matches
 const TEXT_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
-// eslint-disable-next-line no-control-regex -- the control characters are what it matches
-const NAME_CONTROL = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/;
+/**
+ * What a name must not hold: every control and format character (Cc, Cf: the bidi controls,
+ * which can make a file manager show `x\u202Eexe.csv` as `xvsc.exe`, zero-width characters, the
+ * soft hyphen), line and paragraph separators, and any whitespace but the space, which could push
+ * the extension out of view (the review of Delivery 2).
+ */
+const NAME_HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u3164\uffa0]|[^\S ]/u;
+/** The longest name in UTF-8 bytes: 255 is a file system's limit, less room for ` (9999)`. */
+const MAX_SAVE_NAME_BYTES = 200;
 /** A surrogate without its other half: text that is not valid Unicode. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
@@ -96,9 +101,19 @@ export function saveNameProblem(name) {
   if (typeof name !== "string" || name === "") return "name must be a file name";
   if (/[/\\]/.test(name)) return "name must be a file name, with no path separator";
   if (name.startsWith(".")) return "name must not start with a dot";
-  if (NAME_CONTROL.test(name)) return "name must not hold a control character";
+  // A leading dash reads as an option to a command run on the folder's files (`rm *`).
+  if (name.startsWith("-")) return "name must not start with a dash";
+  if (NAME_HIDDEN.test(name)) {
+    return "name must not hold a control character, an invisible character or whitespace other than a space";
+  }
   if (LONE_SURROGATE.test(name)) return "name must be valid Unicode";
   if (charCount(name) > MAX_SAVE_NAME) return `name must be at most ${MAX_SAVE_NAME} characters`;
+  if (new TextEncoder().encode(name).length > MAX_SAVE_NAME_BYTES) {
+    return `name must be at most ${MAX_SAVE_NAME_BYTES} bytes in UTF-8`;
+  }
+  if (/^ | {2}| \.[^.]*$/.test(name)) {
+    return "name must not start with a space, hold two in a row or end in one before its extension";
+  }
   if (!SAVE_EXTENSIONS.some((e) => name.endsWith(e))) return ALLOWED;
   return null;
 }
@@ -131,7 +146,9 @@ const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v)
  * hold the three whitespace characters, which it refuses.
  */
 const CSV_FORMULA = /^[=+\-@\t\r\n\uff1d\uff0b\uff0d\uff20]/;
-const TSV_FORMULA = /^[=+\-@\uff1d\uff0b\uff0d\uff20]/;
+// A spreadsheet strips a `.tsv` cell's surrounding quotes, as a `.csv` one's, before it reads
+// the rest: `"=1+1"` would run too (the review of Delivery 2).
+const TSV_FORMULA = /^[=+\-@"\uff1d\uff0b\uff0d\uff20]/;
 
 /**
  * Rows as arrays of scalars: objects take the first object's keys as a header row (behaviour
@@ -185,7 +202,10 @@ function cellText(v, formula) {
 }
 
 /**
- * A CSV file from rows (behaviour 10): RFC 4180 quoting, `\r\n` line ends.
+ * A CSV file from rows (behaviour 10): RFC 4180 quoting, `\r\n` line ends. Every string cell is
+ * quoted, not only one with a comma, a quote or a line end, because a spreadsheet set to split
+ * on `;` or a tab (Excel in a locale whose list separator is `;`) would otherwise cut
+ * `x;=cmd` into a second cell that starts a formula; every spreadsheet keeps a quoted cell whole.
  * @param {unknown} rows
  */
 export function csvText(rows) {
@@ -193,7 +213,7 @@ export function csvText(rows) {
   /** @param {unknown} v */
   const cell = (v) => {
     const t = cellText(v, CSV_FORMULA);
-    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    return typeof v === "string" ? `"${t.replace(/"/g, '""')}"` : t;
   };
   return [...(header ? [header] : []), ...body].map((r) => `${r.map(cell).join(",")}\r\n`).join("");
 }
@@ -241,6 +261,13 @@ export function xmlProblem(text) {
     return "an .xml file must not hold a document type declaration (<!DOCTYPE or <!ENTITY)";
   }
   const declared = /^<\?xml\s/.test(lower);
+  // Vimma writes UTF-8: a declaration naming another encoding (UTF-7 above all) makes a parser
+  // read the bytes as text the scan below never saw.
+  const declaration = declared ? lower.slice(0, lower.indexOf("?>") + 1 || undefined) : "";
+  const encoding = /\bencoding\s*=\s*(["'])(utf-?8)\1/.exec(declaration);
+  if (declaration.includes("encoding") && !encoding) {
+    return "an .xml file must declare no encoding but UTF-8, which Vimma writes";
+  }
   for (let at = lower.indexOf("<?"); at !== -1; at = lower.indexOf("<?", at + 2)) {
     if (!(at === 0 && declared)) {
       return "an .xml file must not hold a processing instruction other than the XML declaration at its start";
@@ -256,20 +283,54 @@ export function xmlProblem(text) {
   return null;
 }
 
+/** How deep a `.json` value may nest: far more than a table or a note needs. */
+const MAX_DEPTH = 64;
+
 /**
- * Every string in a JSON value, its keys included.
- * @param {unknown} v @returns {Generator<string>}
+ * Checks a JSON value without recursion, before it is serialised: every string (keys included)
+ * as checkString does, every number finite, at most MAX_DEPTH levels; and returns a lower bound
+ * of the characters `JSON.stringify(value, null, 2)` writes (each string's own, and two spaces
+ * of indent a level for each element), so that a value whose text would pass `maxChars` is
+ * refused before it is built. A deep value grows that text with the square of its depth.
+ * @param {unknown} value @param {number} maxChars
  */
-function* stringsOf(v) {
-  if (typeof v === "string") yield v;
-  else if (Array.isArray(v)) for (const x of v) yield* stringsOf(x);
-  else if (isRecord(v)) {
-    for (const [k, x] of Object.entries(v)) {
-      yield k;
-      yield* stringsOf(x);
+function checkValue(value, maxChars) {
+  /** @type {[unknown, number][]} */
+  const stack = [[value, 0]];
+  let chars = 0;
+  /** @param {number} n */
+  const add = (n) => {
+    chars += n;
+    if (chars > maxChars) throw new SaveError(tooLong(chars, maxChars, "at least "));
+  };
+  while (stack.length) {
+    const [v, depth] = /** @type {[unknown, number]} */ (stack.pop());
+    if (depth > MAX_DEPTH)
+      throw new SaveError(`content must not be nested deeper than ${MAX_DEPTH}`);
+    add(2 * depth);
+    if (typeof v === "string") {
+      checkString(v);
+      add(v.length);
+    } else if (typeof v === "number" && !Number.isFinite(v)) {
+      throw new SaveError("a number must be finite");
+    } else if (Array.isArray(v)) {
+      for (const x of v) stack.push([x, depth + 1]);
+    } else if (isRecord(v)) {
+      for (const [k, x] of Object.entries(v)) {
+        checkString(k);
+        add(k.length);
+        stack.push([x, depth + 1]);
+      }
     }
   }
 }
+
+/**
+ * @param {number} chars @param {number} maxChars @param {string} [atLeast]
+ */
+const tooLong = (chars, maxChars, atLeast = "") =>
+  `the file would hold ${atLeast}${grouped(chars)} characters, more than [mcp] save_max_chars ` +
+  `allows (${grouped(maxChars)})`;
 
 /** @param {string} s */
 function checkString(s) {
@@ -314,13 +375,13 @@ export function prepareSave(name, content, { maxChars }) {
     if (!Array.isArray(content)) {
       throw new SaveError(`content for .${ext} must be an array of rows ${KINDS}`);
     }
-    for (const s of stringsOf(content)) checkString(s);
+    checkValue(content, maxChars);
     text = ext === "csv" ? csvText(content) : tsvText(content);
     rows = content.length;
   } else if (ext === "json") {
     if (content === undefined)
       throw new SaveError(`content for .json must be a JSON value ${KINDS}`);
-    for (const s of stringsOf(content)) checkString(s);
+    checkValue(content, maxChars);
     text = `${JSON.stringify(content, null, 2)}\n`;
   } else {
     if (typeof content !== "string") {
@@ -331,10 +392,7 @@ export function prepareSave(name, content, { maxChars }) {
   checkString(text);
   const chars = charCount(text);
   if (chars > maxChars) {
-    throw new SaveError(
-      `the file would hold ${grouped(chars)} characters, more than [mcp] save_max_chars ` +
-        `allows (${grouped(maxChars)})`,
-    );
+    throw new SaveError(tooLong(chars, maxChars));
   }
   if (ext === "xml") {
     const why = xmlProblem(text);

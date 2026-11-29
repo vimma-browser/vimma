@@ -402,6 +402,18 @@ function saveParts(w) {
 }
 
 /**
+ * Text as `:mcp request` shows it: each format character (the bidi controls, zero-width
+ * characters) and line or paragraph separator as `⟨U+202E⟩`, so that the text cannot read
+ * otherwise in the view than it does in the file (the review of Delivery 2).
+ * @param {string} text
+ */
+const shownWhole = (text) =>
+  text.replace(
+    /[\p{Cf}\u2028\u2029]/gu,
+    (c) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
+  );
+
+/**
  * The waiting question's text as `:mcp request` shows it: a save's file whole
  * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes.
  * Null for any other question, which has no text to show.
@@ -412,7 +424,7 @@ export function requestView(q) {
   const w = q.what ?? {};
   if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;
   const parts = [{ text: `${CHECKPOINT_GLYPH} ${clientName(q.label)}` }, ...saveParts(w)];
-  return { title: parts.map((p) => p.text).join(""), body: w.whole };
+  return { title: parts.map((p) => p.text).join(""), body: shownWhole(w.whole) };
 }
 
 /** A payment's question quotes the page's total cut at this many columns (C7). */

@@ -1031,7 +1031,9 @@ function wrapDialog() {
  */
 async function listSaved(path, bytes, type) {
   const download = await lazy.Downloads.createDownload({
-    source: { url: PathUtils.toFileURI(path) },
+    // An inert source: "go to the download's page" or "copy its link" in any list must not
+    // open or hand on the file's own address (the review of agent-export Delivery 2).
+    source: { url: "about:blank" },
     target: { path },
     succeeded: true,
     totalBytes: bytes,
@@ -1048,7 +1050,7 @@ const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().sl
 
 /**
  * Write a `vimma_save` file after its yes (docs/specs/agent-export.md behaviours 8, 9 and 11;
- * security.md M74): into the quarantine folder asked about, as a hidden `.part` made with an
+ * security.md M75): into the quarantine folder asked about, as a hidden `.part` made with an
  * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
  * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
  * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
@@ -1059,6 +1061,24 @@ const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().sl
  * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
  */
 async function writeSave(file, { dir, ask }) {
+  try {
+    return await writeChecked(file, dir, ask);
+  } catch (e) {
+    if (e instanceof SaveRefused) throw e;
+    // A failure of the disk (full, a name too long for it, permissions): fixed words, since an
+    // IOUtils message carries the folder's path, which the model must not be sent.
+    console.error("vimma: a vimma_save file could not be written", e);
+    throw new SaveRefused("the file could not be written");
+  }
+}
+
+/**
+ * writeSave's steps; any error but a SaveRefused is the disk's.
+ * @param {{ name: string, text: string, bytes: number, type: string }} file @param {string} dir
+ * @param {(more: GateWhat) => Promise<{ allow: boolean }>} ask
+ * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ */
+async function writeChecked(file, dir, ask) {
   /** @param {string} why */
   const refuse = (why) => {
     throw new SaveRefused(why);
@@ -1066,9 +1086,11 @@ async function writeSave(file, { dir, ask }) {
   const problem = await checkFolder();
   if (problem) refuse(`the agent download folder is not usable: ${problem}`);
   if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
+  const bytes = new TextEncoder().encode(file.text);
   const part = PathUtils.join(dir, savePart());
-  // An exclusive create: a file already at that name, or a link put there, is never written to.
-  await IOUtils.write(part, new TextEncoder().encode(file.text), { mode: "create" });
+  // An exclusive create (O_EXCL): a file already at that name, or a link put there, is never
+  // written to.
+  await IOUtils.write(part, bytes, { mode: "create" });
   try {
     await IOUtils.setPermissions(part, 0o600, false);
     if (((await IOUtils.stat(part)).permissions & 0o777) !== 0o600) refuse("its mode is not 0600");
@@ -1093,15 +1115,23 @@ async function writeSave(file, { dir, ask }) {
         scanState = "clean";
       }
     }
+    // The checked bytes under the first free name, again with an exclusive create: a rename
+    // would replace a file, a dangling link or a folder that took the name after a check.
     for (let n = 0; n < 10_000; n++) {
       const name = saveCandidate(file.name, n);
       const target = PathUtils.join(dir, name);
-      // noOverwrite: a file that took the name meanwhile is never replaced.
       if (await IOUtils.exists(target)) continue;
       try {
-        await IOUtils.move(part, target, { noOverwrite: true });
+        await IOUtils.write(target, bytes, { mode: "create" });
       } catch (e) {
-        if (await IOUtils.exists(target)) continue;
+        if (/** @type {{ name?: unknown } | null} */ (e)?.name === "NoModificationAllowedError")
+          continue;
+        throw e;
+      }
+      try {
+        await IOUtils.setPermissions(target, 0o600, false);
+      } catch (e) {
+        await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
         throw e;
       }
       await listSaved(target, file.bytes, file.type).catch((e) =>
