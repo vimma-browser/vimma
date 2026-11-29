@@ -66,14 +66,16 @@ export function toolCommand(name, args) {
   );
   // lean-page-reading Design 10: a read with no part and no format is the overview, which the
   // socket's agent-read returns only when asked (mcp/command.rs, `read_command`).
-  if (command === "agent-read" && !READ_WHOLE_OR_PART.some((k) => Object.hasOwn(args, k))) {
-    out.overview = true;
+  if (command === "agent-read") {
+    // vimma-ctl takes no overview argument: the read is what its part and format say.
+    delete out.overview;
+    if (!READ_WHOLE_OR_PART.some((k) => Object.hasOwn(args, k))) out.overview = true;
   }
   return { command, args: out };
 }
 
 /** The arguments of a read that ask for something other than the overview. */
-const READ_WHOLE_OR_PART = ["section", "find", "offset", "format", "overview"];
+const READ_WHOLE_OR_PART = ["section", "find", "offset", "format"];
 
 /** @param {string} text @returns {ToolContent} */
 const item = (text) => ({ type: "text", text });

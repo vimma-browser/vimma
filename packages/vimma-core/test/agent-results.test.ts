@@ -53,7 +53,12 @@ describe("tool calls as agent commands", () => {
         ...part,
       });
     }
-    // A model's own overview argument is left for the validator to refuse, never doubled.
+    // A model's own overview is not passed on, as vimma-ctl takes none: the read is what its
+    // part and format say.
+    expect(toolCommand("vimma_read_page", { tab: "3", overview: false })?.args).toEqual({
+      tab: "3",
+      overview: true,
+    });
     expect(toolCommand("vimma_read_page", { tab: "3", links: true })?.args).toEqual({
       tab: "3",
       links: true,

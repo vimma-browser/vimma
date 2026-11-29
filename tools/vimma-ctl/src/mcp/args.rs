@@ -620,8 +620,10 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     match arguments.get("section") {
         None => {}
         Some(Value::String(n))
+            // vimma-core's /^[1-9][0-9]?$/: digits only, since u8's parser takes a "+".
             if !n.starts_with('0')
                 && (1..=2).contains(&n.len())
+                && n.bytes().all(|b| b.is_ascii_digit())
                 && n.parse::<u8>().is_ok_and(|n| n <= MAX_READ_SECTION) =>
         {
             parts.push(ReadPart::Section(n.clone()));
@@ -1005,6 +1007,7 @@ mod tests {
             (r#"{"tab":"1","section":"0"}"#, "from 1 to 50"),
             (r#"{"tab":"1","section":"51"}"#, "from 1 to 50"),
             (r#"{"tab":"1","section":"03"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"+5"}"#, "from 1 to 50"),
             (r#"{"tab":"1","find":""}"#, "find must be"),
             (r#"{"tab":"1","find":"  "}"#, "find must be"),
             (&long, "1 to 200"),
