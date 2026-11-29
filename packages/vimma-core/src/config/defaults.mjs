@@ -16,6 +16,7 @@ import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/s
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
 import { LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 
 /** @typedef {"off" | "always" | "auto"} TabLineSetting */
@@ -79,7 +80,8 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  *   grant_minutes?: number, grant_max_minutes?: number, max_read_chars?: number,
  *   notify?: boolean, download_dir?: string, download_max_mb?: number,
  *   clamav_max_age_days?: number, open_per_minute?: number,
- *   load_per_minute?: number, api_per_minute?: number, api_propose?: string }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
+ *   load_per_minute?: number, api_per_minute?: number, api_propose?: string,
+ *   save_max_chars?: number }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
  * @property {{ default?: string, aliases?: Record<string, string> }} [search]  the default
  *   search engine and `@alias` keywords (docs/specs/search-engines.md)
  * @property {Record<string, unknown>} [agent]  the built-in agent (docs/specs/builtin-agent.md),
@@ -612,6 +614,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.
     open_per_minute: OPEN_RATE.max,
     load_per_minute: LOAD_RATE.max,
+    // docs/specs/agent-export.md decision 17: the most characters one vimma_save file holds.
+    save_max_chars: SAVE_MAX_CHARS.default,
   },
 });
 
@@ -1151,6 +1155,11 @@ export function configTables({ brief = false } = {}) {
             "load_per_minute",
             m.load_per_minute,
             "pages an agent may load into its open tabs a minute (1–600)",
+          ),
+          set(
+            "save_max_chars",
+            m.save_max_chars,
+            "the most characters in a file the agent saves (1000–5000000)",
           ),
         ]),
       ],
