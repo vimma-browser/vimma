@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.26](https://github.com/vimma-browser/vimma/compare/v0.1.25...v0.1.26) (2026-11-29)
+## [Unreleased]
+
+## [0.1.26](https://github.com/vimma-browser/vimma/compare/v0.1.25...v0.1.26) · Firefox 161.0 (2026-11-29)
 
 
 ### Added
@@ -59,8 +61,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 * **agent:** the untrusted-content scrub breaks look-alike starts in linear time ([#1639](https://github.com/vimma-browser/vimma/issues/1639)) ([ccac146](https://github.com/vimma-browser/vimma/commit/ccac146e50234709e2e78f9f532c497092090a1f))
 * **agent:** the untrusted-content scrub folds long runs of combining marks in linear time ([#1643](https://github.com/vimma-browser/vimma/issues/1643)) ([2dc4c7c](https://github.com/vimma-browser/vimma/commit/2dc4c7caeb235455696645c47fc9d8549eab9e2f))
-
-## [Unreleased]
 
 ## [0.1.25](https://github.com/vimma-browser/vimma/compare/v0.1.24...v0.1.25) · Firefox 161.0 (2026-11-26)
 
