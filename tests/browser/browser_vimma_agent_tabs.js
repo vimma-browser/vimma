@@ -49,6 +49,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const { HoverOps } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/hover-ops.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -56,6 +59,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const LONG = `${DIR}file_vimma_agent_long.html`;
+const HOVER = `${DIR}file_vimma_hover.html`;
 
 /**
  * @template T
@@ -81,12 +85,12 @@ const activeName = () =>
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
 const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-/** The agent tab at `url`, once it is there. @param {string} url */
-async function tabAt(url) {
+/** The agent tab at `url`, once it shows its title. @param {string} url @param {RegExp} [title] */
+async function tabAt(url, title = /agent fixture/i) {
   const at = () => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === url);
   await until(() => !!at(), `an agent tab at ${url}: ${transcriptText()}`);
   // The transcript names a tab by its label, which is the page's title once it has loaded.
-  await until(() => /agent fixture/i.test(found(at()).label), "the tab shows its title");
+  await until(() => title.test(found(at()).label), "the tab shows its title");
   return found(at());
 }
 const transcriptText = () =>
@@ -370,4 +374,75 @@ addTidyTask(async function test_another_conversations_tab_names_its_owner() {
   hostState().agentChat.release();
   await until(() => notice() === refusal, "releasing names it too");
   Assert.equal(AgentChat.ownerOf(page), first, "still the first conversation's");
+});
+
+addTidyTask(async function test_releasing_a_parent_keeps_the_tabs_opened_from_it() {
+  await openChat();
+  const id = openId();
+  await runTask(script([openStep(PAGE), { reply: "opened" }]));
+  const page = await tabAt(PAGE);
+  // Nothing has asked who owns the child yet: its owner comes from its opener.
+  const child = gBrowser.addTab(LONG, {
+    openerBrowser: page.linkedBrowser,
+    userContextId: agent().userContextId,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(child.linkedBrowser, false, LONG);
+  ww().showTab(page);
+  await until(() => gBrowser.selectedTab === page, "the parent is selected");
+  hostState().agentChat.release();
+  await until(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
+  Assert.equal(AgentChat.ownerOf(page), null, "the parent is owned by none");
+  Assert.equal(AgentChat.ownerOf(child), id, "the tab opened from it stays the conversation's");
+});
+
+addTidyTask(async function test_releasing_ends_the_conversations_hover() {
+  await openChat();
+  const result = await runTask(
+    script([
+      // The list comes once the page is ready.
+      { call: "vimma_open", args: { url: HOVER, elements: true, kinds: ["hover", "button"] } },
+      { call: "vimma_hover", args: { tab: "$tab", label: "$label:General" } },
+      { reply: "hovered" },
+    ]),
+  );
+  const tab = await tabAt(HOVER, /^hover$/);
+  await until(
+    () => HoverOps.held(tab.linkedBrowser),
+    `the conversation's hover holds: ${toolText(result)} / ${transcriptText()}`,
+  );
+  // Selected without a key in the page, which would end the hover itself.
+  ww().showTab(tab);
+  await until(() => gBrowser.selectedTab === tab, "the tab is selected");
+  Assert.ok(HoverOps.held(tab.linkedBrowser), "still held once selected");
+  hostState().agentChat.release();
+  await until(() => !HoverOps.held(tab.linkedBrowser), "the release ended the hover");
+});
+
+addTidyTask(async function test_giving_ends_an_mcp_agents_hover() {
+  const id = AgentChat.create({ provider: PROVIDER }).id;
+  const tab = gBrowser.addTab(HOVER, {
+    userContextId: agent().userContextId,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, HOVER);
+  const c = await mcpClient();
+  try {
+    const list = c.request("agent-elements", { tab: idOf(tab), kinds: ["hover"], full: true });
+    await until(() => AgentGate.waiting.length > 0, "the list asks");
+    AgentGate.answer(found(AgentGate.waiting[0]).id, { kind: "grant", minutes: 15 });
+    const r = await c.response(list);
+    const line = String(r.result.elements)
+      .split("\n")
+      .find((l) => l.includes('"General"') && l.includes('"label"'));
+    const label = found(/"label":"(\w+)"/.exec(found(line)))[1];
+    const hover = await c.response(c.request("agent-hover", { tab: idOf(tab), label }));
+    Assert.ok(hover.ok, `the MCP agent hovers: ${JSON.stringify(hover.error)}`);
+    Assert.ok(HoverOps.held(tab.linkedBrowser), "its hover holds");
+    AgentChat.give(id, tab, "Hover fixture");
+    await until(() => !HoverOps.held(tab.linkedBrowser), "giving the tab ended the hover");
+  } finally {
+    c.close();
+    AgentGate.revoke();
+  }
 });

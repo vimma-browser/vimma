@@ -1774,7 +1774,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   back-forward cache included, since a cached document keeps its locks), on the element leaving
   its place, on the connection's next hover in the tab, its `release: true`, its end, the tab
   leaving the agent workspace (a change of the workspaces, and each call's own check of the
-  tab), closing or moving to another window, your key in the tab and a real mouse move over its
+  tab), the tab leaving the connection's reach (given to a built-in conversation, or released by
+  one, M36), closing or moving to another window, your key in the tab and a real mouse move over its
   page. A release or the connection's end that overtakes a hover still on its way ends it too:
   the hover is not sent, or, if it ran, its frame lets it go, so no lock stays that chrome does
   not know of. A release is neither asked, counted nor logged: it only ends a hover the same
@@ -1787,6 +1788,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`test_agent_hover_events_are_untrusted_and_change_nothing_else`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_is_a_separate_message`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_in_use`](../../tests/browser/browser_vimma_mcp_hover.js),
+  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
   [`test_agent_hover_only_agent_tabs_and_listed_elements`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_release`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_rate`](../../tests/browser/browser_vimma_mcp_hover.js),

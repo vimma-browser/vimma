@@ -71,9 +71,13 @@ vision; its key stays in login storage.
   owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and
   when its opener closes; after a restart no tab is owned. Only the user moves a tab between
   owners: `P` gives a tab no conversation owns, and `:agent release` (agent-chat-v2 Behaviour 18) makes the open conversation's own tab owned by none, never another conversation's, and
-  never while that conversation's task runs. A released tab **must** stay owned by none when its
-  opener is still the conversation's (it does not go back through the opener). The refusal the user sees for another conversation's tab
-  names that conversation; the model's error for it names no one (agent-chat-v2 V10).
+  never until that conversation's task has ended (a stopped task's last step included). A
+  release **must** move exactly that tab: it stays owned by none when its opener is still the
+  conversation's, and the tabs opened from it stay the conversation's. Giving or releasing a tab
+  ends the hover of the connection that no longer sees it (M67). A released tab keeps its page,
+  its history and the agent workspace's logins, which MCP agents then reach. The refusal the
+  user sees for another conversation's tab names that conversation; the model's error for it
+  names no one (agent-chat-v2 V10).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.js),
@@ -81,6 +85,9 @@ vision; its key stays in login storage.
   [`test_release_hands_the_tab_back_to_mcp_agents`](../../tests/browser/browser_vimma_agent_tabs.js),
   [`test_a_released_tab_opened_from_an_owned_one_stays_released`](../../tests/browser/browser_vimma_agent_tabs.js),
   [`test_another_conversations_tab_names_its_owner`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_releasing_a_parent_keeps_the_tabs_opened_from_it`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
   [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)

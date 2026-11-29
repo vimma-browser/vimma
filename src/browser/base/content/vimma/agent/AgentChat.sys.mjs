@@ -1022,7 +1022,8 @@ export const AgentChat = {
     const conn = AgentTabOwners.ownerOf(tab);
     const owner = [...conversations.values()].find((o) => o.conn === conn);
     const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
-    const refused = releaseRefusal({ ...o, running: isRunning(c) });
+    // Until the task has ended, not only been stopped: a step already running finishes (B16).
+    const refused = releaseRefusal({ ...o, running: c.task !== null || c.starting });
     if (refused) return refused;
     if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
     c.transcript.notice(releasedNotice(title));

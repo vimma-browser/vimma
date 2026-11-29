@@ -2083,6 +2083,8 @@ export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
   give(tab, conn) {
     ownTab(tab, conn);
+    // An MCP agent's hover on a tab it no longer sees ends, as on a tab leaving its reach.
+    recheckHovers();
   },
   /** @param {Tab} tab @returns {ConnId | null} */
   ownerOf(tab) {

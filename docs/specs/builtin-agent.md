@@ -249,8 +249,9 @@ first, so that what the guide says a model can do is what the bench measured.
     rather than letting anything new read it; another conversation's tab is refused. The
     transcript says `you gave tab "Maito · Kauppa"`. The
     agent never reads the user's own tab where it is. (Since changed: the refusal names the
-    owning conversation, `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release
-it there first`, for the user only (agent-chat-v2 Behaviour 19, V10). Issue #1702.)
+    owning conversation, for the user only (agent-chat-v2 Behaviour 19, V10):
+    `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+    Issue #1702.)
 18. **The agent may ask the user.** A reply without a tool call ends the model's turn; the task
     waits for the next message. The agent asks for passwords and payment details to be typed by
     the user, as MCP agents are told to (`tools/vimma-ctl/src/mcp.rs`, `INSTRUCTIONS`).

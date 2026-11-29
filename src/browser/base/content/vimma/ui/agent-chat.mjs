@@ -540,11 +540,8 @@ export class AgentChatWindow {
 
   /** `:agent release` (agent-chat-v2 Behaviour 18). */
   release() {
-    if (this.conversation === null) {
-      this.sayNoModel();
-      return;
-    }
-    this.host.release(this.conversation);
+    if (this.conversation === null) this.host.say(`agent: ${NO_TAB}`);
+    else this.host.release(this.conversation);
   }
 
   /**

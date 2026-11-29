@@ -48,10 +48,12 @@ const lastUsed = new Map();
 
 /** @param {Tab} tab @param {ConnId} conn */
 export function own(tab, conn) {
+  const was = owners.get(tab);
   owners.set(tab, conn);
   let set = ownedBy.get(conn);
   if (!set) ownedBy.set(conn, (set = new Set()));
-  set.add(new WeakRef(tab));
+  // Once per tab, so that giving and releasing it again and again does not grow the set.
+  if (was !== conn) set.add(new WeakRef(tab));
 }
 
 /**
@@ -181,6 +183,7 @@ export function findAgentTab(agent, id, conn) {
   if (!found) {
     throw new AgentError("invalid-args", `tab ${id} is not a tab of the agent workspace`);
   }
+  // A command named the tab, asked or not, ran or not: `gt` goes to it.
   if (isBuiltinConn(conn)) used(found.tab, conn);
   return { ...found, index: index + 1 };
 }
@@ -280,7 +283,13 @@ export function used(tab, conn) {
  */
 export function release(tab, conn) {
   if (!isBuiltinConn(conn) || ownerOf(tab) !== conn) return false;
+  // Every tab opened from this one stays the conversation's: its owner is fixed now, before the
+  // opener walk would find the released tab, so a release moves exactly the selected tab,
+  // whether or not a listing had already asked who owns the others.
+  for (const win of normalWindows()) for (const t of win.gBrowser.tabs) if (t !== tab) ownerOf(t);
   owners.set(tab, null);
+  const set = ownedBy.get(conn);
+  for (const ref of set ?? []) if (ref.deref() === tab) set?.delete(ref);
   if (lastUsed.get(conn)?.deref() === tab) lastUsed.delete(conn);
   return true;
 }
@@ -297,7 +306,8 @@ export function lastTabOf(agent, conn) {
     const win = /** @type {Win | null | undefined} */ (
       /** @type {unknown} */ (tab?.ownerDocument?.defaultView)
     );
-    return !!tab && !!win && !win.closed && tab.isConnected && isAgentTab(win, tab, agent, conn);
+    if (!tab || !win || win.closed || !tab.isConnected) return false;
+    return !lazy.PrivateBrowsingUtils.isWindowPrivate(win) && isAgentTab(win, tab, agent, conn);
   };
   const last = lastUsed.get(conn)?.deref();
   if (mine(last)) return /** @type {Tab} */ (last);
