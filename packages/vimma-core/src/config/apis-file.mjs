@@ -14,6 +14,7 @@
  * a look-alike or a disguised address shows as what it is. Pure: the host reads the file.
  */
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.mjs";
+import { pathTemplate } from "../api/openapi-index.mjs";
 import { utf8Over } from "./bookmarks-file.mjs";
 import { formatPath, locateKeys, parseToml } from "./toml.mjs";
 
@@ -345,6 +346,31 @@ function stringList(v, ok) {
 }
 
 /**
+ * Why a path in `only` would silently undo the list, or null (decision 26). `/` alone, after
+ * the trailing `/` is dropped, keeps every operation, so the user's other entries limit nothing;
+ * a path the converter refuses (an empty, `.` or `..` segment, a space, `?`, `#` or a
+ * backslash) is in no index, so it keeps nothing. Both read as a limit and are not one.
+ * @param {string} entry
+ */
+function onlyPathProblem(entry) {
+  if (!entry.startsWith("/")) return null;
+  const path = entry.replace(/\/+$/, "");
+  if (path === "") {
+    return (
+      `only's path ${entry} keeps every operation, so the rest of only does nothing; ` +
+      "leave only out to keep them all"
+    );
+  }
+  if (pathTemplate(path) === null) {
+    return (
+      `only's path ${entry} can match no operation: ` +
+      "a path has no empty, . or .. segment, space, ?, # or backslash"
+    );
+  }
+  return null;
+}
+
+/**
  * A service's problems, and the service when it has none.
  * @param {string} name @param {Record<string, unknown>} raw
  * @returns {{ problems: { path: Path, message: string }[],
@@ -415,6 +441,10 @@ function readService(name, raw) {
     const list = stringList(v, ok);
     if (list) lists[key] = list;
     else bad(key, `${message} (at most ${MAX_LIST})`);
+  }
+  for (const entry of lists.only ?? []) {
+    const message = onlyPathProblem(entry);
+    if (message) bad("only", message);
   }
 
   for (const key of ["write", "proposed"]) {

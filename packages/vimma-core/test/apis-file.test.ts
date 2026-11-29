@@ -220,6 +220,37 @@ describe("parseApisFile", () => {
     ]);
   });
 
+  test("a path in only that keeps every operation or none is an error (decision 26)", () => {
+    const every = /only's path .* keeps every operation, so the rest of only does nothing/;
+    const none = /only's path .* can match no operation: a path has no empty, \. or \.\. segment/;
+    const bad: [string, RegExp][] = [
+      ['only = ["/"]', every],
+      ['only = ["issues", "//"]', every],
+      ['only = ["///"]', every],
+      ['only = ["//repos"]', none],
+      ['only = ["/repos//issues"]', none],
+      ['only = ["/repos/../admin"]', none],
+      ['only = ["/repos/./x"]', none],
+      ['only = ["/repos?page=2"]', none],
+      ['only = ["/repos#x"]', none],
+      ['only = ["/repos issues"]', none],
+      ['only = ["/repos\\\\x"]', none],
+    ];
+    for (const [line, message] of bad) {
+      const errors = parseApisFile(oneEntry(['base = "https://a.example"', line])).errors;
+      expect(errors, line).toHaveLength(1);
+      expect(errors[0]?.line, line).toBe(4);
+      expect(errors[0]?.path, line).toBe("api.s.only");
+      expect(errors[0]?.message, line).toMatch(message);
+    }
+    for (const line of [
+      "only = []",
+      'only = ["/repos", "/repos/", "/repos//", "/repos/{owner}", "issues", "a b"]',
+    ]) {
+      expect(errorsOf(oneEntry(['base = "https://a.example"', line])), line).toEqual([]);
+    }
+  });
+
   test("base must be https, with no user name, query or fragment", () => {
     const refused = [
       "http://api.example.com",
