@@ -102,6 +102,21 @@ const delay = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
  * @typedef {CliEvent | { type: "tick" }} RunEvent
  */
 
+/**
+ * Whether a refused file tool's rule may be named (agent-chat-v2 V30, #1728): a path rule covers
+ * a folder's whole tree, so only a regular file's is, or, for a write (`create`), a file that
+ * does not exist yet. A folder or anything else keeps the plain line.
+ * @param {{ path: string, create: boolean }} file
+ */
+async function ruleFileHolds({ path, create }) {
+  try {
+    return (await IOUtils.stat(path)).type === "regular";
+  } catch (e) {
+    // IOUtils rejects with a DOMException named NotFoundError for a missing file.
+    return create && /** @type {Thrown} */ (e)?.name === "NotFoundError";
+  }
+}
+
 /** A file that passes every check, for a check that fails before the file is read. */
 const SOUND = Object.freeze({
   absolute: true,
@@ -988,6 +1003,13 @@ export const AgentCli = {
         /** @param {CliEvent} e */
         const handle = (e) => {
           if (stopped && e.type !== "result") return;
+          if (e.type === "own-tool-refused" && e.file) {
+            const { file, ...refusal } = e;
+            ruleFileHolds(file).then((holds) => {
+              if (!stopped) o.onEvent({ ...refusal, allow: holds ? refusal.allow : null });
+            });
+            return;
+          }
           if (e.type === "fail") {
             failure ??= e.error;
             end();

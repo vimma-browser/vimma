@@ -416,7 +416,8 @@ against an account.
   path outside the working directory was refused with its exact rule all the same
   (`Bash(ls /etc)`, `Bash(touch /<path>)`, `Bash(ls ~/Downloads)`, and `Bash(ls *)`): `ls /etc`
   ran once `Read(//etc/**)` was added, with or without the Bash rule, and the `touch` only with
-  both its Bash rule and an `Edit` rule for the folder. Read-only commands without such a path
+  both its Bash rule and an `Edit` rule for the folder. A rule naming a folder,
+  `Read(//<folder>)`, let a Read of a file two levels inside it run, as gitignore patterns do. Read-only commands without such a path
   (`echo`, `date +%Y`) ran with no rule. WebFetch, WebSearch, Glob and Grep were not offered to
   the model against the scripted server, so their rules were not run.
 - **Codex** (0.163.0, 0.172.0 installed here) reports no refusal in `exec --json`
@@ -607,21 +608,24 @@ against an account.
     refusal; Gemini CLI's `tool_not_registered` does not tell a tool its policies withheld from
     one that does not exist, so a policy line could name a tool there is none of. Both keep the
     plain line.
-30. **V30. The narrowest rule Vimma can state with certainty, or none.** The rule is the one
-    call's: a `Bash` command exactly, and only when it is one plain command (no operator,
-    redirection, substitution, `$`, parenthesis or line break), because Claude Code matches a
-    compound command part by part and an exact rule might then not match, and only when it
-    names no path outside the run's folder (a word starting with `/` or `~`, or `..`, URLs
-    aside), because such a command also needs a Read or Edit rule for the path, which depends
-    on what the command does with it (Research); a file tool's absolute path as a `//` rule,
-    under `Edit` for Write, MultiEdit and NotebookEdit, and only when the path holds no pattern
-    character or white space; WebFetch's host as `domain:`, and `WebSearch` by name, as
-    Claude Code's documentation gives them. Glob and Grep get none, because outside the run's
-    folder they need a Read rule for the path rather than their name. Any other tool, an MCP tool (Vimma's are the gate's, and C7 keeps every other
-    server out), and a rule over 200 characters get none. A prefix (`Bash(ls *)`) or a bare
-    `Bash` is never suggested, because the line would then invite allowing more than the
-    user saw. The rule is shown as the JSON string the file holds, quotes and backslashes
-    escaped, so it can be pasted as it is.
+30. **V30. The narrowest rule Vimma can state with certainty, or none.** The rule is the one call's.
+    A `Bash` command is named exactly, and only when it is one plain command (no operator,
+    redirection, substitution, `$`, parenthesis, line break, `*` or `\`, the last two being a
+    wildcard and an escape to the rule), because Claude Code matches a compound command part by part
+    and an exact rule might then not match; and only when it names no path outside the run's folder
+    (a word starting with `/` or `~`, also after a quote, a colon or an option, or `..`, http(s)
+    URLs aside), because such a command also needs a Read or Edit rule for the path, which depends
+    on what the command does with it (Research). A file tool's absolute path is named as a `//`
+    rule, under `Edit` for Write, MultiEdit and NotebookEdit, only when the path holds no pattern
+    character, white space, empty, `.` or `..` segment or trailing `/`, and only when the browser
+    finds a regular file there (or, for a write, nothing yet), because a rule naming a folder covers
+    its whole tree (Research). WebFetch's host is named as `domain:`, and `WebSearch` by name, as
+    Claude Code's documentation gives them. Glob and Grep get none, because outside the run's folder
+    they need a Read rule for the path rather than their name. Any other tool, an MCP tool (Vimma's
+    are the gate's, and C7 keeps every other server out), and a rule over 200 characters or with
+    white space other than spaces get none. A prefix (`Bash(ls *)`) or a bare `Bash` is never
+    suggested, because the line would then invite allowing more than the user saw. The rule is shown
+    as the JSON string the file holds, quotes and backslashes escaped, so it can be pasted as it is.
 31. **V31. The user's settings file, and Vimma never writes it.** The line names
     `~/.claude/settings.json`, because each run's working directory is an empty folder of
     Vimma's (builtin-agent-cli C6), so no project's `.claude/settings.json` is read, and

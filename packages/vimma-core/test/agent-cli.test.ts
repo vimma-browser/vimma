@@ -16,6 +16,7 @@ import {
   MAX_MODEL,
   claudeArguments,
   claudeAllowRule,
+  claudeRuleFile,
   codexArguments,
   codexServers,
   cliEnvironment,
@@ -356,6 +357,23 @@ describe("claude-code's refused own tool names the line that would allow it (#17
     }
   });
 
+  test("a file tool's refusal carries its file, for the browser to check it is one", () => {
+    expect(
+      refusal([use("a", "Read", { file_path: "/etc/hosts" }), denied("a", "Read", "mode")]),
+    ).toEqual({
+      type: "own-tool-refused",
+      id: "a",
+      allow: 'add "Read(//etc/hosts)" to permissions.allow in ~/.claude/settings.json',
+      file: { path: "/etc/hosts", create: false },
+    });
+    expect(claudeRuleFile("Write", { file_path: "/home/u/a.txt" })).toEqual({
+      path: "/home/u/a.txt",
+      create: true,
+    });
+    expect(claudeRuleFile("Read", { file_path: "/a/*" })).toBe(null);
+    expect(claudeRuleFile("Bash", { command: "ls" })).toBe(null);
+  });
+
   test("a refusal of a call the stream never showed names no line", () => {
     expect(refusal([denied("zz", "Bash", "mode")])).toEqual({
       type: "own-tool-refused",
@@ -377,6 +395,16 @@ describe("claude-code's refused own tool names the line that would allow it (#17
       "cat ../x",
       "sort -o=/tmp/x y",
       "sort -o/tmp/x y",
+      "tar -xzf/etc/x",
+      "cat '/etc/passwd'",
+      'cat "~/.ssh/id_rsa"',
+      "curl file:///etc/passwd",
+      "rm *.bak",
+      "ls *",
+      "echo a:*",
+      "echo a\\tb",
+      "echo a\tb",
+      "echo a\u2028b",
       "curl https://example.com -o /tmp/x",
       "ls && rm -r x",
       "ls || true",
@@ -410,6 +438,11 @@ describe("claude-code's refused own tool names the line that would allow it (#17
       "Edit(//home/u/n.ipynb)",
     );
     for (const file_path of [
+      "/home/u/",
+      "/etc/../root/x",
+      "/a//b",
+      "/a/./b",
+      "/a/..",
       "a.txt",
       "~/a.txt",
       "/a/*.txt",
@@ -430,7 +463,15 @@ describe("claude-code's refused own tool names the line that would allow it (#17
     expect(claudeAllowRule("WebFetch", { url: "https://user:pw@example.com/" })).toBe(
       "WebFetch(domain:example.com)",
     );
-    for (const url of ["file:///etc/hosts", "not a url", "https://", "https://ex ample.com/"]) {
+    for (const url of [
+      "file:///etc/hosts",
+      "not a url",
+      "https://",
+      "https://ex ample.com/",
+      "https://x.com\\@attacker.com/",
+      "https://good.com./",
+      "https://a..com/",
+    ]) {
       expect(claudeAllowRule("WebFetch", { url })).toBe(null);
     }
     expect(claudeAllowRule("WebSearch", { query: "x" })).toBe("WebSearch");
