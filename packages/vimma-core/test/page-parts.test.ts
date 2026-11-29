@@ -56,6 +56,10 @@ describe("page-parts", () => {
         "![Logo](https://a.example/l.png) and [\\[a\\]\\(https://b.example/\\)](https://c.example/)",
       ),
     ).toBe("Logo and a");
+    // A target may hold white space, as a javascript: or mailto: URL keeps it.
+    expect(pageText("[x](javascript:void 0) and [y](mailto:a@b.example?subject=a b)")).toBe(
+      "x and y",
+    );
     // Brackets of the page's prose that are no link stay as they are.
     expect(pageText("a [note] (see) and ](x) b")).toBe("a [note] (see) and ](x) b");
     expect(pageText(`[${"a".repeat(5)}${"](x)".repeat(3)}`)).toBe(`aaaaa${"](x)".repeat(2)}`);
@@ -75,6 +79,31 @@ describe("page-parts", () => {
           const input = make(size);
           const start = performance.now();
           pageText(input);
+          return performance.now() - start;
+        }, 160_000);
+        expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(60_000),
+  );
+
+  // growth() as above: a find that compared each window with every match of every word, or that
+  // searched a line again for each window, would make these quadratic.
+  test(
+    "find runs in linear time, whatever the page and the words",
+    () => {
+      for (const [make, words] of [
+        [(n: number) => `${"a".repeat(n)}${" ".repeat(1000)}${"b".repeat(n)}`, "a b"],
+        [
+          (n: number) => "a".repeat(n),
+          Array.from({ length: 100 }, (_, i) => "a".repeat(i + 1)).join(" "),
+        ],
+        [(n: number) => "a b\n".repeat(n / 4), "a b c"],
+      ] as const) {
+        const g = growth((size) => {
+          const input = make(size);
+          const start = performance.now();
+          pageFind(input, [], words);
           return performance.now() - start;
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -114,6 +143,16 @@ describe("page-parts", () => {
     expect(capped.entries).toHaveLength(PAGE_PARTS.outline);
     expect(PAGE_PARTS.outline).toBe(50);
     expect(capped.more).toBe(61);
+    // What the browser could only send by mistake is left out: a level that is no h1 to h4, a
+    // heading without text, a landmark of another role.
+    expect(
+      pageOutline([
+        { level: 2.5, text: "Half" },
+        { level: 2, text: " " },
+        { level: 0, text: "Zero" },
+        { landmark: "banner" },
+      ] as never).entries,
+    ).toEqual([]);
   });
 
   test("the overview holds the outline, the forms, the counts and at most 1500 characters of opening text", () => {
@@ -151,6 +190,24 @@ describe("page-parts", () => {
       fields: Array.from({ length: 31 }, (_, i) => ({ type: "text", caption: `Field ${i}` })),
     });
     expect(o.fields_more).toBe(9);
+    expect(o.forms_more).toBe(0);
+    // Forms past the fields' room are counted, not listed: thousands of empty forms stay small.
+    const empty = pageOverview({
+      text: "",
+      outline: [],
+      forms: [...forms, ...Array.from({ length: 10000 }, () => ({ fields: [] }))],
+      counts: {},
+    });
+    expect(empty.forms).toHaveLength(2);
+    expect(empty.forms_more).toBe(10000);
+    const blank = pageOverview({
+      text: "",
+      outline: [],
+      forms: Array.from({ length: 10000 }, () => ({ fields: [] })),
+      counts: {},
+    });
+    expect(blank.forms).toHaveLength(PAGE_PARTS.forms);
+    expect(blank.forms_more).toBe(10000 - PAGE_PARTS.forms);
     expect(JSON.stringify(o)).not.toContain("typed by the user");
     expect(o.counts).toEqual({ links: 1096, buttons: 12, fields: 41 });
     expect(o.opening).toBe(pageText(TEXT));

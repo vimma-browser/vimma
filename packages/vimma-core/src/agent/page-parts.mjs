@@ -15,7 +15,7 @@ import { cutTo, markdownInPageLinks } from "./agent-keys.mjs";
 
 /**
  * The caps of a part: at most `outline` outline entries (Design 3), `opening` characters of the
- * overview's text (Design 11), `fields` fields in the overview's forms (Design 1), `passages`
+ * overview's text (Design 11), `fields` fields in at most `forms` forms (Design 1), `passages`
  * passages of at most `passage` characters a find (Design 5). Headings and captions are cut at
  * `heading` and `caption` code points; `fewSections` is the number of h1-h3 sections under which
  * the outline takes h4 too (Design 3).
@@ -24,6 +24,7 @@ export const PAGE_PARTS = Object.freeze({
   outline: 50,
   opening: 1500,
   fields: 32,
+  forms: 32,
   passages: 10,
   passage: 400,
   heading: 120,
@@ -63,8 +64,13 @@ const flat = (/** @type {string} */ s) => s.normalize("NFC").replace(/\s+/g, " "
 /** @param {unknown} s @param {number} max */
 const clean = (s, max) => cutTo(flat(typeof s === "string" ? s : ""), max);
 
-/** A markdown link's target as Firefox's extractor writes it (agent-keys MARKDOWN_TARGET). */
-const LINK_TARGET = /\]\(([^()\s]*)\)/g;
+/**
+ * A markdown link's target as Firefox's extractor writes it: its parentheses percent-encoded
+ * (escapeMarkdownLink), but white space kept, as a `javascript:` or `mailto:` URL may hold it.
+ * Unlike agent-keys' MARKDOWN_TARGET, which reads targets to scrub them, this one only drops
+ * them, so it may take one of the page's own `](words)` for a target as well.
+ */
+const LINK_TARGET = /\]\(([^()\n]*)\)/g;
 
 /** A bracket or parenthesis escaped once, as the extractor escapes a link's text. */
 const ESCAPED = /\\([[\]()])/g;
@@ -128,16 +134,24 @@ export function pageText(text, { links = false, page = "" } = {}) {
  * The outline (Design 3): h1 to h3, and h4 too when there are fewer than `fewSections` h1-h3
  * headings; the landmarks; in document order, at most `outline` entries, the rest counted in
  * `more`. Headings are numbered from 1; an empty heading is left out, since no line of the text
- * can be its own.
+ * can be its own. The browser gives a `form` landmark only when it has an accessible name, as
+ * ARIA makes it a landmark only then. Past the cap, the last listed section runs on through the
+ * headings left out, so that no text falls outside a section.
  * @param {readonly OutlineInput[]} input
  * @returns {{ entries: (OutlineHeading | OutlineLandmark)[], texts: string[], more: number }}
  *   `texts`, each numbered heading's whole text, uncut, for finding its line
  */
 export function pageOutline(input) {
-  const headings = input.filter(
-    (e) => "level" in e && e.level >= 1 && e.level <= 4 && flat(String(e.text ?? "")) !== "",
-  );
-  const sections = headings.filter((e) => "level" in e && e.level <= 3).length;
+  /** @param {OutlineInput} e @returns {e is { level: number, text: string }} */
+  const isHeading = (e) =>
+    "level" in e &&
+    Number.isInteger(e.level) &&
+    e.level >= 1 &&
+    e.level <= 4 &&
+    typeof e.text === "string" &&
+    flat(e.text) !== "";
+  let sections = 0;
+  for (const e of input) if (isHeading(e) && e.level <= 3) sections++;
   const deepest = sections < PAGE_PARTS.fewSections ? 4 : 3;
   /** @type {(OutlineHeading | OutlineLandmark)[]} */
   const entries = [];
@@ -146,11 +160,11 @@ export function pageOutline(input) {
   let kept = 0;
   for (const e of input) {
     if ("level" in e) {
-      if (!headings.includes(e) || e.level > deepest) continue;
+      if (!isHeading(e) || e.level > deepest) continue;
     } else if (!LANDMARKS.has(e.landmark)) continue;
     kept++;
     if (entries.length >= PAGE_PARTS.outline) continue;
-    if ("level" in e) {
+    if (isHeading(e)) {
       texts.push(flat(e.text));
       entries.push({ n: texts.length, level: e.level, heading: clean(e.text, PAGE_PARTS.heading) });
     } else {
@@ -183,9 +197,16 @@ function sectionSpans(text, headings) {
   const starts = [];
   let next = 0;
   for (const heading of headings) {
-    const i = lines.findIndex((l, j) => j >= next && l.key === heading);
-    starts.push(i < 0 ? null : (lines[i]?.offset ?? null));
-    if (i >= 0) next = i + 1;
+    let found = null;
+    for (let j = next; j < lines.length; j++) {
+      const line = lines[j];
+      if (line?.key === heading) {
+        found = line.offset;
+        next = j + 1;
+        break;
+      }
+    }
+    starts.push(found);
   }
   return starts.map((start, i) => {
     const after = starts.slice(i + 1).find((s) => s !== null);
@@ -261,24 +282,35 @@ export function pageOverview({ text, outline, forms, counts, maxChars }) {
   const spans = sectionSpans(plain, texts);
   let room = PAGE_PARTS.fields;
   let left = 0;
-  const shownForms = forms.map(({ method, action, fields = [] }) => {
-    const kept = fields.slice(0, Math.max(room, 0));
+  let formsLeft = 0;
+  /** @type {{ method: string | null, host: string | null, fields: { type: string, caption: string }[] }[]} */
+  const shownForms = [];
+  for (const { method, action, fields = [] } of forms) {
+    // A form whose fields no longer fit is counted, not listed: a page of thousands of forms
+    // would otherwise list them all, past the overview's size.
+    if (room <= 0 || shownForms.length >= PAGE_PARTS.forms) {
+      formsLeft++;
+      left += fields.length;
+      continue;
+    }
+    const kept = fields.slice(0, room);
     left += fields.length - kept.length;
     room -= kept.length;
     const m = typeof method === "string" ? method.toLowerCase() : "";
-    return {
+    shownForms.push({
       method: ["get", "post", "dialog"].includes(m) ? m : null,
       host: actionHost(action),
       fields: kept.map((f) => ({
         type: clean(f.type, PAGE_PARTS.caption),
         caption: clean(f.caption, PAGE_PARTS.caption),
       })),
-    };
-  });
+    });
+  }
   return {
     outline: entries.map((e) => ("n" in e ? { ...e, length: spans[e.n - 1]?.length ?? 0 } : e)),
     outline_more: more,
     forms: shownForms,
+    forms_more: formsLeft,
     fields_more: left,
     counts: {
       links: count(counts.links),
@@ -321,21 +353,38 @@ export function pageSection(text, outline, n, { maxChars = Infinity, ...how } = 
 const escapeRegExp = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
 /**
+ * The first match of `pattern` (global) in `line` at or after `from`, or null.
+ * @param {RegExp} pattern @param {string} line @param {number} from
+ */
+function matchFrom(pattern, line, from) {
+  pattern.lastIndex = from;
+  const m = pattern.exec(line);
+  return m ? { at: m.index, end: m.index + m[0].length } : null;
+}
+
+/**
  * The passages of the text that hold every word of `words`, ignoring case (Design 5; words split
  * as an element list's `query`): at most `passages` of them, in reading order, each a line of
  * the text, or for a line longer than `passage` characters a window of that length around the
  * words. Each names its section, or null before the first. `more` says that there were others.
+ * The words are NFKC-normalised but the text is not, so that offsets stay those of the text: a
+ * compatibility character of the page (a ligature) matches only itself. Lengths are UTF-16 units,
+ * so words that together exceed the window give no passage of a long line.
+ *
+ * Each word's next match is kept and searched again only once a window has passed it; windows
+ * only move forward, so a line is searched once a word, whatever the page and the words.
  * @param {string} text @param {readonly OutlineInput[]} outline @param {string} words
  * @param {TextOptions} [options]
  */
 export function pageFind(text, outline, words, options = {}) {
-  const wanted = words.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [];
+  const wanted = [...new Set(words.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [])];
   const whole = pageText(text, options);
   const spans = sectionSpans(whole, pageOutline(outline).texts);
   /** @type {{ section: number | null, offset: number, text: string }[]} */
   const passages = [];
   if (!wanted.length) return { passages, more: false };
   const patterns = wanted.map((w) => new RegExp(escapeRegExp(w), "giu"));
+  const width = PAGE_PARTS.passage;
   let more = false;
   let at = 0;
   /** @param {number} from @param {number} to */
@@ -347,28 +396,42 @@ export function pageFind(text, outline, words, options = {}) {
   for (const line of whole.split("\n")) {
     const start = at;
     at += line.length + 1;
-    const hits = patterns.map((p) =>
-      [...line.matchAll(p)].map((m) => ({ at: m.index, end: m.index + m[0].length })),
-    );
-    if (hits.some((h) => !h.length)) continue;
-    if (line.length <= PAGE_PARTS.passage) {
+    if (more) break;
+    if (line.length <= width) {
+      if (!patterns.every((p) => matchFrom(p, line, 0))) continue;
       const lead = line.length - line.trimStart().length;
-      if (add(start + lead, start + line.trimEnd().length)) break;
+      add(start + lead, start + line.trimEnd().length);
       continue;
     }
-    let done = 0;
-    for (const { at: i } of hits[0] ?? []) {
-      if (i < done) continue;
+    const [first, ...others] = patterns;
+    if (!first) continue;
+    /** @type {({ at: number, end: number } | null)[]} */
+    const next = others.map(() => ({ at: -1, end: -1 }));
+    let hit = matchFrom(first, line, 0);
+    while (hit && !more) {
       const from = charBoundary(
         line,
-        Math.max(0, Math.min(i - PAGE_PARTS.passage / 2, line.length - PAGE_PARTS.passage)),
+        Math.max(0, Math.min(hit.at - width / 2, line.length - width)),
       );
-      const to = charBoundary(line, from + PAGE_PARTS.passage);
-      if (!hits.every((h) => h.some(({ at, end }) => at >= from && end <= to))) continue;
-      if (add(start + from, start + to)) break;
-      done = to;
+      const to = charBoundary(line, from + width);
+      let fits = hit.end <= to;
+      for (const [k, p] of others.entries()) {
+        let h = next[k];
+        if (h && h.at < from) next[k] = h = matchFrom(p, line, from);
+        if (!h) {
+          hit = null;
+          break;
+        }
+        if (h.end > to) fits = false;
+      }
+      if (!hit) break;
+      if (fits) {
+        if (add(start + from, start + to)) break;
+        hit = matchFrom(first, line, to);
+      } else {
+        hit = matchFrom(first, line, hit.end > hit.at ? hit.end : hit.at + 1);
+      }
     }
-    if (more) break;
   }
   return { passages, more };
 }
