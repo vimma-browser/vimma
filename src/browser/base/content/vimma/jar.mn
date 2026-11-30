@@ -150,6 +150,7 @@ browser.jar:
         content/browser/vimma/ui/agent-chat.mjs           (ui/agent-chat.mjs)
         content/browser/vimma/ui/agent-chat-view.mjs      (ui/agent-chat-view.mjs)
         content/browser/vimma/ui/agent-chat-markdown.mjs  (ui/agent-chat-markdown.mjs)
+        content/browser/vimma/ui/agent-chat-nav.mjs       (ui/agent-chat-nav.mjs)
         content/browser/vimma/ui/agent-chat-key.mjs       (ui/agent-chat-key.mjs)
         content/browser/vimma/ui/agent-chat-models.mjs    (ui/agent-chat-models.mjs)
         content/browser/vimma/ui/side-panel.mjs           (ui/side-panel.mjs)
