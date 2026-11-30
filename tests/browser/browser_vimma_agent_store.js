@@ -50,6 +50,9 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
 const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
+const { LoginTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/LoginTestUtils.sys.mjs",
+);
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -272,8 +275,12 @@ addTidyTask(async function test_stored_file_is_encrypted_and_holds_no_tool_outpu
 });
 
 addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encrypted() {
-  const encrypt = OSKeyStore.encrypt;
-  OSKeyStore.encrypt = () => Promise.reject(new Error("no keyring"));
+  // Neither key store can encrypt it: the keyring does not answer (OSKeyStore's NS_ERROR_ABORT),
+  // and the saved passwords' key waits for a primary password that a save must not ask for.
+  const encrypt = sinon
+    .stub(OSKeyStore, "encrypt")
+    .rejects(Object.assign(new Error("no keyring"), { result: Cr.NS_ERROR_ABORT }));
+  await LoginTestUtils.primaryPassword.enable();
   try {
     const c = AgentChat.create({ provider: PROVIDER });
     await AgentChat.send(c.id, script([{ reply: "Hello." }]));
@@ -281,8 +288,17 @@ addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encry
     await AgentChat.flush();
     Assert.deepEqual(await storedFiles(), [], "no file at all");
     Assert.equal(AgentChat.get(c.id).title.length > 0, true, "the conversation stays in memory");
+    const said = AgentChat.transcript(c.id)
+      .entries.filter((e) => e.kind === "notice")
+      .map((e) => e.text);
+    Assert.equal(
+      said.filter((t) => t.startsWith("not stored: kept only until Vimma quits")).length,
+      1,
+      `and says so once: ${said.join(" | ")}`,
+    );
   } finally {
-    OSKeyStore.encrypt = encrypt;
+    encrypt.restore();
+    await LoginTestUtils.primaryPassword.disable();
   }
 });
 

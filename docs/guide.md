@@ -2712,6 +2712,15 @@ conversation you reopen knows that an order was already paid. A form sent under 
 grant without a question has no line. Page text, totals, the values of
 fields, element lists and screenshots are never stored. A reopened conversation starts without
 the pages it read before; `C` drops them from a running one.
+When your system keyring does not answer (libsecret is installed but no GNOME Keyring or KWallet
+runs, or an unlock prompt is left open for 30 seconds), a conversation is stored with the key of
+Firefox's saved passwords instead, and a line in it says
+`stored with the key of Firefox's saved passwords: the system keyring did not answer`; the next
+save after the keyring answers stores it with the keyring again. If neither can encrypt it, as
+when a primary password is set and not yet entered this session, the line says
+`not stored: kept only until Vimma quits`: Vimma never asks for the primary password on its own
+to save a conversation, and entering it (`about:logins` asks for it) lets the next save store
+the conversation. Nothing is ever written unencrypted.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
 deletes those unused for that many days. A task that was still running when Vimma quit or
 crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it

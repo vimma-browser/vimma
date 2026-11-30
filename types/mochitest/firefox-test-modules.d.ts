@@ -335,6 +335,9 @@ interface SinonSpy {
 interface SinonStub extends SinonSpy {
   returns(value: unknown): SinonStub;
   resolves(value?: unknown): SinonStub;
+  rejects(error?: unknown): SinonStub;
+  /** For a stubbed property: its value until restored. */
+  value(value: unknown): SinonStub;
   throws(error: Error): SinonStub;
   callsFake(fn: (...args: never[]) => unknown): SinonStub;
   get(getter: () => unknown): SinonStub;

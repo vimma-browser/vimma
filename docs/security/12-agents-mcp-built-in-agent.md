@@ -49,7 +49,14 @@ the task was asked about), and the task's record lines, also Vimma's: one per ch
 user answered, naming its kind, its host and the answer (`pay on shop.example: yes`), and one
 per API write, naming its method, host, path without the query and status; at most 50 a task.
 A save is named by its type, not by the name the model gave it; a path can name a resource (an
-issue number). The files are encrypted with the same OSKeyStore secret as the keys. A reopened
+issue number). The files are encrypted with the same OSKeyStore secret as the keys. OSKeyStore
+uses libsecret whenever the library loads, whether or not a keyring answers, so where it fails or
+does not answer within 30 seconds a file is encrypted with the key of Firefox's saved passwords in
+`key4.db` instead (the secret decoder ring), and the conversation says so in a line; with a
+primary password set and not entered, a save does not ask for it, and the conversation stays in
+memory with a line that says so. Each file marks which key wrote it and is read with that key, so
+a keyring away for a session leaves its files for its return; the next save after the keyring
+answers stores the conversation with it again. A reopened
 conversation's model reads the record lines with the summary, so that it knows what the user
 already allowed or refused. The record lists the questions the user answered, not every step:
 a form sent under a grant without a question, or under an `a` allowance, has no line. They hold no
@@ -59,7 +66,7 @@ page said, an injection included: a reopened or cleared conversation sends it to
 as the agent's own earlier words, so a page that steered one task can steer a later one through
 its reply. The hosts are a partial history of the agent workspace. They are not in Sync, the
 session store or `about:logins`. With a desktop keyring a copied profile does not reveal them;
-without one they are as safe as saved passwords. A deleted file is removed, not overwritten. A
+without one, or while it does not answer, they are as safe as saved passwords. A deleted file is removed, not overwritten. A
 reopened or cleared conversation sends its provider the stored text again, and nothing else from
 before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
 vision; its key stays in login storage. The user can save a conversation or a reply as a
@@ -436,8 +443,13 @@ for the user.
   Vimma's own task summaries and record lines (with its title, provider, model and times), never
   a tool result, page text, an element list, a screenshot, a step line or an API key, and
   **must** be written
-  only encrypted with OSKeyStore, as a 0600 file in a 0700 folder: a record that cannot be
-  encrypted stays in memory and nothing is written; the folder is set to 0700 at every save, and a
+  only encrypted, as a 0600 file in a 0700 folder: with OSKeyStore, or, when OSKeyStore fails or
+  does not answer within 30 seconds, with the saved passwords' key (the secret decoder ring),
+  never asking for a primary password; a record neither can encrypt stays in memory and nothing
+  is written. A conversation not stored with OSKeyStore **must** say so in a line, once until
+  that changes; a file **must** be read with the key that wrote it, and one that cannot be read
+  **must** be left as it is, with OSKeyStore asked once per read when it cannot reach the keyring
+  at all; the folder is set to 0700 at every save, and a
   record over 400,000 bytes keeps its newest entries, so OSKeyStore can decrypt it. A record
   read back **must** be checked
   (version, a UUID id, known entry kinds, a provider of a known kind with an http or https
@@ -445,6 +457,9 @@ for the user.
   is cleared, **must** send the model only those entries, with no grant until a task is sent.
   [`test_stored_file_is_encrypted_and_holds_no_tool_output`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_nothing_written_in_clear_when_it_cannot_be_encrypted`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_without_a_keyring_it_is_stored_with_the_saved_passwords_key`](../../tests/browser/browser_vimma_agent_store_keyring.js),
+  [`test_a_keyring_that_answers_late_is_not_waited_for`](../../tests/browser/browser_vimma_agent_store_keyring.js),
+  [`test_a_keyring_file_waits_for_its_keyring`](../../tests/browser/browser_vimma_agent_store_keyring.js),
   [`test_reopened_conversation_starts_with_a_clean_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_clear_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.js),

@@ -208,6 +208,16 @@ interface nsILoginManager {
   addLoginAsync(login: nsILoginInfo): Promise<nsILoginInfo>;
   modifyLoginAsync(oldLogin: nsILoginInfo, newLogin: nsILoginInfo): Promise<nsILoginInfo>;
   removeLoginAsync(login: nsILoginInfo): Promise<void>;
+  /** False while a primary password is set and not entered this session. */
+  readonly isLoggedIn: boolean;
+}
+
+// engine/security/manager/ssl/nsISecretDecoderRing.idl: the key of the saved passwords (key4.db).
+// The async methods take and give text, as UTF-8 inside; a string that does not decrypt comes
+// back null or empty.
+interface nsISecretDecoderRing {
+  asyncEncryptStrings(plaintexts: string[]): Promise<string[]>;
+  asyncDecryptStrings(encryptedStrings: string[]): Promise<(string | null)[]>;
 }
 
 // XPCOM component classes (engine/js/xpconnect): XPCOMClasses below, by contract ID.
@@ -2418,6 +2428,7 @@ interface XPCOMClasses {
   "@mozilla.org/reputationservice/application-reputation-service;1": nsIJSCID;
   "@mozilla.org/scriptableinputstream;1": nsIJSCID;
   "@mozilla.org/security/hash;1": nsIJSCID;
+  "@mozilla.org/security/sdr;1": nsIJSCID;
   "@mozilla.org/supports-PRBool;1": nsIJSCID;
   "@mozilla.org/supports-string;1": nsIJSCID;
   "@mozilla.org/text-input-processor;1": nsIJSCID;
@@ -2524,6 +2535,7 @@ interface XPCOMInterfaces {
     readonly NO_REFERRER: number;
   };
   nsIRemoteTab: nsIJSIID<nsIRemoteTab>;
+  nsISecretDecoderRing: nsIJSIID<nsISecretDecoderRing>;
   nsIRequest: nsIJSIID<nsIRequest> & {
     readonly LOAD_ANONYMOUS: number;
     readonly INHIBIT_CACHING: number;

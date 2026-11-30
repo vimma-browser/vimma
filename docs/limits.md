@@ -220,6 +220,11 @@ the [user guide](guide.md); planned work is on the
 - Without a desktop keyring, stored conversations and API keys are protected as Firefox's saved
   passwords are: by a primary password if one is set, otherwise readable by anything that can
   read the profile.
+- A conversation saved while the desktop keyring does not answer (libsecret installed but no
+  keyring running, or an unlock prompt left open for 30 seconds) is stored with the saved
+  passwords' key, so it is protected as above until its next save after the keyring answers.
+  With a primary password set and not entered that session, it is kept only until Vimma quits,
+  since a save never asks for the password; a line in the conversation says which applies.
 - The window does not open in a private window.
 - A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
   (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
