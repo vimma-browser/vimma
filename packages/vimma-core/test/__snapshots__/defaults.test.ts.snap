@@ -462,7 +462,7 @@ ask_timeout = 50                # seconds a request waits for your answer, then 
 grant_minutes = 0               # a bare a: 0 grants until the agent quits, else that many minutes
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
-notify = true                   # a desktop notification when an agent asks while Vimma is hidden
+notify = true                   # notify of agents' questions and task ends while Vimma is hidden
 download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
@@ -470,6 +470,7 @@ open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
 api_per_minute = 30             # API calls (apis.toml) an agent may make a minute (1–600)
 api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis.toml
+save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 # [agent]

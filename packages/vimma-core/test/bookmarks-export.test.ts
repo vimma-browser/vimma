@@ -359,9 +359,7 @@ describe("exportBookmarks and the mirror", () => {
           places: places([work]),
           workspaces: [{ name: "work", folder: work.guid as string }],
         };
-        const start = performance.now();
-        r = ok(exportBookmarks(input));
-        return performance.now() - start;
+        return () => (r = ok(exportBookmarks(input)));
       }, 19_999);
       expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       expect(r?.text).toContain('"New Tab (19999)" = "https://e.example/19998"');

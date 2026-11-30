@@ -1,6 +1,6 @@
 // docs/specs/builtin-agent.md B6, B10, Behaviour 15-18, 34: the pure model loop, driven here by
 // a scripted OpenAI-compatible server (a fake `fetch`) and a scripted tool runner. No network.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Budget } from "../src/agent/agent-budget.mjs";
 import {
   checkToolCall,
@@ -9,7 +9,10 @@ import {
   KEEP_RESULTS_LOCAL,
   keepResultsFor,
   LEFT_OUT,
+  NETWORK_WAITS,
   pruneResults,
+  RATE_LIMIT_WAITS,
+  retryAfterSeconds,
   startTask,
 } from "../src/agent/agent-loop.mjs";
 import { toolResult } from "../src/agent/agent-results.mjs";
@@ -331,28 +334,6 @@ describe("the loop", () => {
     });
   });
 
-  test("a provider's refusal is asked once, not retried as a server error is", async () => {
-    let n = 0;
-    const fetch: any = async () => {
-      n++;
-      return { ok: false, status: 429, text: async () => "slow down" };
-    };
-    const res = await start({ fetch, runTool: runner().runTool }).done;
-    expect(n).toBe(1);
-    expect(res).toMatchObject({ outcome: "error", error: "429: slow down" });
-  });
-
-  test("a request that fails without an answer ends the task at once", async () => {
-    let n = 0;
-    const fetch: any = async () => {
-      n++;
-      throw new TypeError("NetworkError when attempting to fetch resource.");
-    };
-    const res = await start({ fetch, runTool: runner().runTool }).done;
-    expect(n).toBe(1);
-    expect(res.outcome).toBe("error");
-  });
-
   test("the runner gets the task's signal, and a result it leaves out is an empty one", async () => {
     const s = server([{ content: "", tool_calls: [call("vimma_tabs", {})] }, { content: "ok" }]);
     const signals: any[] = [];
@@ -401,6 +382,9 @@ describe("the loop", () => {
     const res = await start({ fetch, runTool: runner().runTool }).done;
     expect(res.outcome).toBe("error");
     expect(res.error).toBe("401: bad key");
+    // docs/specs/agent-chat-v2.md Behaviour 12: the status picks the end line's hint.
+    expect(res.status).toBe(401);
+    expect(res.waited).toBeUndefined();
   });
 
   test("a server error ends the model's turn with a note, and the task goes on", async () => {
@@ -621,6 +605,278 @@ describe("the loop", () => {
 // docs/specs/agent-speed.md S6, Behaviour 6: a turn may carry several independent steps, and
 // they still reach the gate one at a time, so a step whose checkpoint waits for the user holds
 // back every later step of the turn until it is answered.
+// docs/specs/agent-chat-v2.md Behaviours 8-11, V3, V4: a rate limit or a dropped connection is
+// waited out and the same turn sent again, within a bound, at no cost to the budget.
+describe("waiting for the provider", () => {
+  const ok = (content = "Done.") => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    text: async () =>
+      JSON.stringify({
+        choices: [{ message: { content }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 10 },
+      }),
+  });
+  const limited = (retryAfter: string | null = null) => ({
+    ok: false,
+    status: 429,
+    headers: { get: (h: string) => (h.toLowerCase() === "retry-after" ? retryAfter : null) },
+    text: async () => "slow down",
+  });
+  const offline = () => {
+    throw new TypeError("NetworkError when attempting to fetch resource.");
+  };
+  /** A fetch that answers with each of `answers` in turn, recording the bodies sent. */
+  function answering(answers: (() => any)[]) {
+    const bodies: any[] = [];
+    const fetch: any = async (_url: string, init: any) => {
+      bodies.push(init.body);
+      const next = answers.shift();
+      if (!next) throw new Error("the script ran out");
+      return next();
+    };
+    return { fetch, bodies };
+  }
+  /** A sleep that records each wait and ends at once. */
+  function sleeper() {
+    const waits: number[] = [];
+    const sleep = async (ms: number) => void waits.push(ms);
+    return { sleep, waits };
+  }
+
+  test("a 429 with Retry-After: 20 waits 20 s and sends the same turn again", async () => {
+    const f = answering([() => limited("20"), () => ok()]);
+    const z = sleeper();
+    const events: any[] = [];
+    const res = await start({
+      fetch: f.fetch,
+      sleep: z.sleep,
+      runTool: runner().runTool,
+      onEvent: (e: any) => events.push(e),
+    }).done;
+    expect(res).toMatchObject({ outcome: "done", reply: "Done." });
+    expect(z.waits).toEqual([20_000]);
+    expect(f.bodies).toHaveLength(2);
+    expect(f.bodies[1]).toBe(f.bodies[0]);
+    expect(events[0]).toEqual({ type: "waiting", seconds: 20, reason: "rate limit" });
+  });
+
+  test("a 429 without Retry-After waits 5, 20 and 60 s", async () => {
+    expect(RATE_LIMIT_WAITS).toEqual([5, 20, 60]);
+    const f = answering([() => limited(), () => limited(), () => limited(), () => ok()]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(res.outcome).toBe("done");
+    expect(z.waits).toEqual([5_000, 20_000, 60_000]);
+  });
+
+  test("a 429 after the 60 s wait ends the task as an error", async () => {
+    const f = answering([() => limited(), () => limited(), () => limited(), () => limited()]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(f.bodies).toHaveLength(4);
+    expect(z.waits).toEqual([5_000, 20_000, 60_000]);
+    expect(res).toMatchObject({ outcome: "error", error: "429: slow down", waited: true });
+  });
+
+  test("Retry-After above 120 s ends the task at once with the figure", async () => {
+    const f = answering([() => limited("900")]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(z.waits).toEqual([]);
+    expect(res).toMatchObject({
+      outcome: "error",
+      error: "the provider asks to wait 900 s (rate limit)",
+      waited: true,
+    });
+  });
+
+  test("Retry-After as a date waits until that time", async () => {
+    const now = Date.parse("2026-11-29T12:00:00Z");
+    const f = answering([() => limited("Sun, 29 Nov 2026 12:00:30 GMT"), () => ok()]);
+    const z = sleeper();
+    const res = await start({
+      fetch: f.fetch,
+      sleep: z.sleep,
+      now: () => now,
+      runTool: runner().runTool,
+    }).done;
+    expect(res.outcome).toBe("done");
+    expect(z.waits).toEqual([30_000]);
+  });
+
+  test("retryAfterSeconds reads seconds or a date, and nothing else", () => {
+    const now = Date.parse("2026-11-29T12:00:00Z");
+    expect(retryAfterSeconds("20", now)).toBe(20);
+    expect(retryAfterSeconds(" 7 ", now)).toBe(7);
+    expect(retryAfterSeconds("0", now)).toBe(0);
+    expect(retryAfterSeconds("Sun, 29 Nov 2026 12:00:09 GMT", now)).toBe(9);
+    expect(retryAfterSeconds("Sun, 29 Nov 2026 11:00:00 GMT", now)).toBe(0);
+    expect(retryAfterSeconds("Sun, 29 Nov 2026 12:00:00 GMT", now + 500)).toBe(0);
+    expect(retryAfterSeconds("Sun, 29 Nov 2026 12:00:01 GMT", now + 500)).toBe(1);
+    expect(retryAfterSeconds("soon", now)).toBe(null);
+    expect(retryAfterSeconds("-5", now)).toBe(null);
+    expect(retryAfterSeconds("", now)).toBe(null);
+    expect(retryAfterSeconds(null, now)).toBe(null);
+  });
+
+  test("an unreadable Retry-After falls back to the schedule", async () => {
+    const f = answering([() => limited("soon"), () => ok()]);
+    const z = sleeper();
+    await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(z.waits).toEqual([5_000]);
+  });
+
+  test("a network error is sent again after 2 s and 10 s, and the third ends the task", async () => {
+    expect(NETWORK_WAITS).toEqual([2, 10]);
+    const f = answering([offline, offline, offline]);
+    const z = sleeper();
+    const events: any[] = [];
+    const res = await start({
+      fetch: f.fetch,
+      sleep: z.sleep,
+      runTool: runner().runTool,
+      onEvent: (e: any) => events.push(e),
+    }).done;
+    expect(f.bodies).toHaveLength(3);
+    expect(z.waits).toEqual([2_000, 10_000]);
+    expect(events).toEqual([
+      { type: "waiting", seconds: 2, reason: "network error" },
+      { type: "waiting", seconds: 10, reason: "network error" },
+    ]);
+    expect(res).toMatchObject({
+      outcome: "error",
+      error: "NetworkError when attempting to fetch resource.",
+      waited: true,
+    });
+  });
+
+  test("a connection reset while the body arrives is a network error too", async () => {
+    const reset = () => ({
+      ok: true,
+      status: 200,
+      text: async () => {
+        throw new TypeError("NetworkError when attempting to fetch resource.");
+      },
+    });
+    const f = answering([reset, () => ok()]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(res.outcome).toBe("done");
+    expect(z.waits).toEqual([2_000]);
+  });
+
+  test("a network error twice, then an answer, goes on with the task", async () => {
+    const f = answering([offline, offline, () => ok()]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(res).toMatchObject({ outcome: "done", reply: "Done." });
+  });
+
+  test("an answer resets the counts: each later wait starts the schedule again", async () => {
+    const turn = () => ({
+      ...ok(""),
+      text: async () =>
+        JSON.stringify({
+          choices: [
+            {
+              message: { content: "", tool_calls: [call("vimma_tabs", {})] },
+              finish_reason: "tool_calls",
+            },
+          ],
+          usage: { prompt_tokens: 100, completion_tokens: 10 },
+        }),
+    });
+    const f = answering([() => limited(), turn, () => limited(), offline, () => ok()]);
+    const z = sleeper();
+    const res = await start({ fetch: f.fetch, sleep: z.sleep, runTool: runner().runTool }).done;
+    expect(res.outcome).toBe("done");
+    expect(z.waits).toEqual([5_000, 5_000, 2_000]);
+  });
+
+  test("a wait adds no step, token or cost, and the model is told nothing of it", async () => {
+    const f = answering([() => limited("1"), offline, () => ok()]);
+    const z = sleeper();
+    const budget = new Budget();
+    const res = await start({
+      fetch: f.fetch,
+      sleep: z.sleep,
+      budget,
+      runTool: runner().runTool,
+    }).done;
+    expect(res.outcome).toBe("done");
+    const status = budget.status();
+    expect(status.steps).toBe(0);
+    expect(status.tokens).toBe(110);
+    expect(f.bodies[2]).toBe(f.bodies[0]);
+    expect(res.messages.filter((m: any) => m.role === "user")).toEqual([
+      { role: "user", text: "Buy milk" },
+    ]);
+  });
+
+  test("stop during a wait ends the task at once as stopped", async () => {
+    const f = answering([() => limited("100"), () => ok()]);
+    let task: any;
+    let signalSeen: AbortSignal | null = null;
+    const sleep = (_ms: number, signal: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        signalSeen = signal;
+        signal.addEventListener("abort", () => resolve());
+        task.stop();
+      });
+    task = start({ fetch: f.fetch, sleep, runTool: runner().runTool });
+    const res = await task.done;
+    expect(signalSeen!.aborted).toBe(true);
+    expect(res.outcome).toBe("stopped");
+    expect(f.bodies).toHaveLength(1);
+  });
+
+  test("the default sleep waits on the clock and ends early on stop", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = answering([() => limited("30"), () => ok()]);
+      const task = start({ fetch: f.fetch, runTool: runner().runTool });
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(f.bodies).toHaveLength(1);
+      task.stop();
+      const res = await task.done;
+      expect(res.outcome).toBe("stopped");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("the default sleep sends the turn again once the wait is over", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = answering([() => limited("30"), () => ok()]);
+      const task = start({ fetch: f.fetch, runTool: runner().runTool });
+      await vi.advanceTimersByTimeAsync(30_000);
+      const res = await task.done;
+      expect(res.outcome).toBe("done");
+      expect(f.bodies).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a refused endpoint is no network error: it ends at once", async () => {
+    const f = answering([() => ok()]);
+    const z = sleeper();
+    const res = await start({
+      provider: { kind: "openai", endpoint: "http://example.com/v1", model: "m" },
+      fetch: f.fetch,
+      sleep: z.sleep,
+      runTool: runner().runTool,
+    }).done;
+    expect(res.outcome).toBe("error");
+    expect(z.waits).toEqual([]);
+    expect(f.bodies).toHaveLength(0);
+  });
+});
+
 describe("several calls in one turn", () => {
   test("a later call starts only once an earlier call's answer is in", async () => {
     const s = server([

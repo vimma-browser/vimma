@@ -10,6 +10,7 @@
  */
 
 import { nfkc } from "../text/strings.mjs";
+import { CLI_IDS } from "./agent-cli.mjs";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
@@ -26,7 +27,8 @@ export const MCP_FORGET_QUESTION =
 
 /**
  * `:mcp [on|off|revoke|forget|log|request]` (`log`: docs/specs/mcp-drive.md D14; `request`:
- * the waiting write through an API, whole, docs/specs/agent-apis.md Delivery 8).
+ * the waiting question's whole text, such as a save's file, docs/specs/agent-export.md
+ * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
  * @param {string | undefined} text
  * @returns {McpCommand}
  */
@@ -174,6 +176,7 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
   "agent-api-propose": "vimma_api_propose",
+  "agent-save": "vimma_save",
 });
 /**
  * Tools that ask every time, under any grant, and whose answer never makes a grant: showing a
@@ -184,8 +187,12 @@ export const AGENT_TOOLS = Object.freeze({
  * (a submission, a dangerous or unscanned download) do the same.
  */
 export const ALWAYS_ASK = Object.freeze(["vimma_show", "vimma_bookmarklet"]);
-/** Questions that may wait: per connection and in all (decision 17). */
-export const QUEUE_LIMITS = Object.freeze({ perConnection: 4, total: 16 });
+/**
+ * Questions that may wait: per connection and in all (decision 17), and of those, how many may
+ * wait without a time limit (agent-chat-v2 V2), so half the places always free up in time for
+ * MCP clients, a page's downloads and full control.
+ */
+export const QUEUE_LIMITS = Object.freeze({ perConnection: 4, total: 16, untimed: 8 });
 /**
  * @typedef {{ max: number, ms: number, key?: string }} RateLimit  at most `max` calls in any
  *   window of `ms`; `key`: the `[mcp]` key that sets `max`, which a refusal names
@@ -513,35 +520,67 @@ export const isBuiltinConn = (conn) =>
   typeof conn === "string" && conn.startsWith(BUILTIN_CONN_PREFIX);
 
 /**
- * What questions, notices and `:mcp log` call a conversation (Behaviour 31).
+ * What questions, notices and `:mcp log` call a conversation (Behaviour 31): `built-in` for a
+ * model provider's, the CLI's id for one an agent CLI runs (builtin-agent-cli decision 1), so
+ * the user answering a checkpoint knows which program asks. Only an id Vimma knows is shown,
+ * and only for a provider of kind `cli`, the only kind that runs one.
  * @param {string} title
+ * @param {{ kind?: string, cli?: string }} [provider]  the conversation's provider
  */
-export const builtinLabel = (title) => `built-in · ${title}`;
+export const builtinLabel = (title, provider) => {
+  const cli = provider?.kind === "cli" ? (provider.cli ?? "") : "";
+  return `${CLI_IDS.includes(cli) ? cli : "built-in"} · ${title}`;
+};
+
+/** Anything but a letter or digit: a separator, or nothing, between and before the words. */
+const NAME_GAP = "[^\\p{L}\\p{N}]*";
 
 /**
- * An MCP client's name as shown: one that starts with "built-in" (in any case, with any
- * separator or none, after spaces, invisible characters or compatibility look-alikes) gets
- * ` (mcp)`, so no other program can pass as the built-in agent (Behaviour 31). Look-alikes of
- * other scripts are not caught; the label is the client's own claim, which grants nothing.
+ * The names an MCP client may not start with: `built-in`, and a CLI's id followed by any
+ * character but a letter, digit, mark, `-` or `_` (a modifier letter such as `ˑ` counts, since
+ * some look like a dot), as a CLI conversation's label is
+ * (`claude-code · Weekly groceries`). The CLIs' own names over MCP (`claude-code`,
+ * `codex-mcp-client`, `gemini-cli-mcp-client`) stay as they are.
+ */
+const RESERVED_NAME = new RegExp(
+  `^${NAME_GAP}(?:built${NAME_GAP}in|(?:${CLI_IDS.map((id) =>
+    id
+      .split("-")
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(NAME_GAP),
+  ).join("|")})(?:[^\\p{L}\\p{N}\\p{M}_-]|\\p{Lm}))`,
+  "iu",
+);
+
+/**
+ * An MCP client's name as shown: one that starts with "built-in" or as a CLI conversation's
+ * label (in any case, after spaces, invisible characters or compatibility look-alikes; see
+ * RESERVED_NAME) gets ` (mcp)`, so no other program can pass as a conversation (Behaviour 31).
+ * Look-alikes of other scripts are not caught; the label is the client's own claim, which
+ * grants nothing.
  * @param {string} name  the client's self-reported name
  */
 export function mcpClientName(name) {
-  // Compatibility forms folded, invisible format characters dropped, any separator allowed.
-  const plain = name.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  return /^[\s\p{P}]*built[\s\p{P}]*in/iu.test(plain) ? `${name} (mcp)` : name;
+  // Compatibility forms folded, invisible characters (format and default-ignorable ones, such as
+  // variation selectors and the Hangul filler) dropped, any separator allowed.
+  const plain = name.normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "");
+  return RESERVED_NAME.test(plain) ? `${name} (mcp)` : name;
 }
 
 /**
  * @typedef {string | number} ConnId
  * @typedef {{ id: number, conn: ConnId, tool: string, always?: boolean,
- *   covered?: true | string, grants?: true }} AgentRequest  `always`: asks even under a grant,
+ *   covered?: true | string, grants?: true, untimed?: true }} AgentRequest  `always`: asks even
+ *   under a grant,
  *   and its answer never makes one (decision 31 d); `covered`: a form a grant covers all the
  *   same, `true` for a harmless one, or the allowance that covers it
  *   (docs/specs/mcp-consequence.md K1, K5); `grants`: `a` on it makes the connection's grant when
  *   it has none and adds the allowance `covered` names (a token service's read,
- *   docs/specs/agent-apis.md behaviour 16)
+ *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
+ *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
- *   allowed?: Set<string> }} ConnState  `grant`: when the connection's grant ends, 0 for none,
+ *   allowed?: Set<string>, task?: true }} ConnState  `task`: a conversation's task runs, so its
+ *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
  *   had it; `allowed`: the allowances `a` made under the grant in force, which end with it
  *   (setGrant)
@@ -554,8 +593,9 @@ export function mcpClientName(name) {
  *   | { kind: "here", key: string }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
  *   (docs/specs/mcp-consequence.md K5)
- * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number }
- *   | { kind: "deny", reason: "busy" | "muted" }} Admission
+ * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
+ *   | { kind: "deny", reason: "busy" | "muted" }} Admission  `untimed`: the question waits
+ *   without the ask timeout
  */
 
 /**
@@ -655,14 +695,18 @@ export class AgentQueue {
     }
   }
 
-  /** The waiting requests, oldest first. */
+  /**
+   * The waiting requests: those with a time limit first, then those without, each oldest first,
+   * so a checkpoint that may wait for hours never lets a timed question run out unseen behind it
+   * (docs/specs/agent-chat-v2.md V2).
+   */
   get waiting() {
-    return [...this.queue];
+    return [...this.queue.filter((r) => !r.untimed), ...this.queue.filter((r) => r.untimed)];
   }
 
-  /** The request to ask about now: the oldest. */
+  /** The request to ask about now: the first of `waiting`. */
   head() {
-    return this.queue[0] ?? null;
+    return this.waiting[0] ?? null;
   }
 
   /**
@@ -693,6 +737,21 @@ export class AgentQueue {
     }
     const id = this.nextId++;
     const grantable = grants && always && typeof cover === "string";
+    // agent-chat-v2 V1: a checkpoint (a question the conversation's grant does not cover) asked
+    // by a conversation of the chat waits until the user answers. A harmless form (`covered`
+    // true) and a token service's read (`grantable`) run under the grant, so asked without one
+    // they are a step's question under ctrl+Enter, which keeps the timeout; so does every
+    // question of an MCP client, whose tool calls have deadlines of their own.
+    // Only while the conversation's task runs: a download it started that asks after the task
+    // ended has no one at work waiting for it. And at most QUEUE_LIMITS.untimed at once; one
+    // more asks with the timeout.
+    const untimed =
+      isBuiltinConn(conn) &&
+      !!c.task &&
+      always &&
+      cover !== true &&
+      !grantable &&
+      this.queue.filter((r) => r.untimed).length < QUEUE_LIMITS.untimed;
     this.queue.push(
       always
         ? {
@@ -702,10 +761,31 @@ export class AgentQueue {
             always,
             ...(cover === undefined ? {} : { covered: cover }),
             ...(grantable ? { grants: /** @type {true} */ (true) } : {}),
+            ...(untimed ? { untimed: /** @type {true} */ (true) } : {}),
           }
         : { id, conn, tool },
     );
-    return { kind: "wait", id };
+    return untimed ? { kind: "wait", id, untimed: true } : { kind: "wait", id };
+  }
+
+  /**
+   * A conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it runs, its
+   * checkpoints wait without a time limit. At its end the ones still waiting (a download's,
+   * asked after the step that started it) get the timeout like any other question.
+   * @param {ConnId} conn @param {boolean} running
+   * @returns {number[]} the requests that now have a time limit, which the caller times
+   */
+  task(conn, running) {
+    const c = this.conns.get(conn);
+    if (!c) return [];
+    if (running) {
+      c.task = true;
+      return [];
+    }
+    delete c.task;
+    const timed = this.queue.filter((r) => r.conn === conn && r.untimed);
+    for (const r of timed) delete r.untimed;
+    return timed.map((r) => r.id);
   }
 
   /** MCP is on again: sessions keep their grants across a reconnect as before. */

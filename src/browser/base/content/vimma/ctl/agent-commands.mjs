@@ -67,6 +67,16 @@ import {
 import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
+  SAVES_PER_CONNECTION,
+  SAVE_MAX_CHARS,
+  SAVE_RATE,
+  SAVE_TOOL,
+  SaveError,
+  prepareSave,
+  saveWhat,
+} from "../core/agent-save.mjs";
+import { downloadSavedNotice } from "../core/agent-downloads.mjs";
+import {
   AGENT_COMMANDS,
   API_HINT_COMMANDS,
   MAX_LINE_LENGTH,
@@ -107,15 +117,21 @@ import {
   findAgentTab,
   forgetOwners,
   isAgentTab,
+  lastTabOf,
+  markedTabs,
   normalWindows,
   // Renamed: fill's handler has a local `own` (a form's own submit), which would shadow it.
   own as ownTab,
   ownerOf,
+  release as releaseTab,
+  setStoredId,
   siteOfTab,
   stillAsAsked,
   tabId,
   tabTitle,
   tabUrl,
+  unmark,
+  used as usedTab,
 } from "./agent-tabs.mjs";
 import {
   cut,
@@ -204,6 +220,14 @@ const apiFinds = new CallRate(API_FIND_RATE);
 const proposals = new CallRate(PROPOSE_RATE);
 /** @type {Map<ConnId, number>} each connection's proposals so far */
 const proposalCounts = new Map();
+/**
+ * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
+ * counted before anything is checked or asked, whether then answered yes or no
+ * (docs/specs/agent-export.md behaviour 12).
+ */
+const saves = new CallRate(SAVE_RATE);
+/** @type {Map<ConnId, number>} each connection's saves so far */
+const saveCounts = new Map();
 /**
  * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
  * that connection is not asked again at their first call. Forgotten with the connection.
@@ -714,12 +738,84 @@ const COMMANDS = {
   },
 
   /**
+   * A file of the agent's content (docs/specs/agent-export.md behaviours 6 to 12; security.md
+   * M75): Vimma's own agent's only, refused before anything else for any other connection
+   * (runAgentCommand). Over the rates, a name or content the checks refuse, or a folder M12
+   * refuses, is refused before anything is asked. Asked every time, under any grant, the
+   * conversation's included, with y and n only (a checkpoint, decision 6), showing the name
+   * Vimma will use, the type, the size, the rows or lines and the folder; `:mcp request` shows
+   * the text whole from the gate's frozen copy, which is what the yes writes. After the yes the
+   * file is written and checked as M13 checks a download (AgentDownloads.writeSave).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-save"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-save"(conn, state, { name, content }, rid) {
+    const named = { name, detail: `"${name}"` };
+    if (!saves.take(conn, Date.now())) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw rateDenied(saves, conn, "vimma_save calls");
+    }
+    const made = saveCounts.get(conn) ?? 0;
+    if (made >= SAVES_PER_CONNECTION) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw new AgentError(
+        "denied",
+        `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
+        "busy",
+      );
+    }
+    saveCounts.set(conn, made + 1);
+    let file;
+    try {
+      file = prepareSave(name, content, {
+        maxChars: McpHost.config?.saveMaxChars ?? SAVE_MAX_CHARS.default,
+      });
+    } catch (e) {
+      if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const folder = await AgentDownloads.saveFolder();
+    if (folder.problem) {
+      const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+      AgentGate.note(conn, SAVE_TOOL, named, "failed");
+      AgentGate.notify(`refused saving "${name}": ${why}`);
+      throw new AgentError("failed", why);
+    }
+    const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
+    const what = saveWhat(file, { name: shownName, dir: folder.shown });
+    await ask(conn, "agent-save", what, state, rid, undefined, true);
+    let written;
+    try {
+      written = await AgentDownloads.writeSave(file, {
+        dir: folder.dir,
+        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
+        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
+      });
+    } catch (e) {
+      if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
+      AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
+      AgentGate.notify(`deleted "${shownName}": ${e.message}`);
+      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    }
+    AgentGate.notify(
+      downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    );
+    return {
+      saved: written.saved,
+      rows: file.rows,
+      lines: file.lines,
+      bytes: file.bytes,
+      dir: folder.shown,
+    };
+  },
+
+  /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-hello"]} args
    */
   "agent-hello"(conn, state, { client, via, ctl, session }) {
     state.agent = {
-      // No MCP client may pass as the built-in agent (docs/specs/builtin-agent.md Behaviour 31).
+      // No MCP client may pass as a conversation (docs/specs/builtin-agent.md Behaviour 31).
       client: mcpClientName(client.name),
       ...(client.version ? { version: client.version } : {}),
       ...(via ? { via } : {}),
@@ -997,7 +1093,10 @@ const COMMANDS = {
       }),
     );
     // Not for a conversation deleted while the open ran: its tab would belong to no one alive.
-    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) AgentTabOwners.give(tab, conn);
+    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) {
+      AgentTabOwners.give(tab, conn);
+      usedTab(tab, conn);
+    }
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
     if (!elements) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.
@@ -2038,6 +2137,8 @@ export function forgetAgentConnection(conn) {
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
   apiHinted.delete(conn);
+  saves.forget(conn);
+  saveCounts.delete(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -2045,8 +2146,9 @@ export function forgetAgentConnection(conn) {
 }
 
 // docs/specs/hover.md decision 9: an agent's hover ends when its tab leaves the agent workspace
-// (the workspace renamed away, deleted, or the agent workspace changed).
-Services.obs.addObserver(() => {
+// (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
+// reach (a tab released, agent-chat-v2 Behaviour 18).
+function recheckHovers() {
   /** @type {AgentWorkspace | null} */
   let agent = null;
   try {
@@ -2061,7 +2163,8 @@ Services.obs.addObserver(() => {
     const tab = win?.gBrowser?.getTabForBrowser(browser);
     return !!agent && !!win && !!tab && !win.closed && isAgentTab(win, tab, agent, conn);
   });
-}, CHANGED_TOPIC);
+}
+Services.obs.addObserver(recheckHovers, CHANGED_TOPIC);
 
 /**
  * A built-in conversation's own hello (docs/specs/builtin-agent.md B4): the connection is
@@ -2079,22 +2182,74 @@ export function builtinHello(conn, state, label) {
 
 /**
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
- * and a deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs,
- * so that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in
- * agent reaches ownership through these three calls only.
+ * releasing it and finding the one its agent used last (agent-chat-v2 Behaviours 17-18), a
+ * deleted conversation's tabs going back to no one, and the tabs a restart left marked with a
+ * conversation's stored id (Behaviour 20, V11). It stays here, not in agent-tabs.mjs, so that
+ * the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in agent
+ * reaches ownership through these calls only.
  */
 export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
   give(tab, conn) {
     ownTab(tab, conn);
+    // An MCP agent's hover on a tab it no longer sees ends, as on a tab leaving its reach.
+    recheckHovers();
   },
   /** @param {Tab} tab @returns {ConnId | null} */
   ownerOf(tab) {
     return ownerOf(tab);
   },
-  /** @param {ConnId} conn */
-  forget(conn) {
-    forgetOwners(conn);
+  /**
+   * @param {ConnId} conn
+   * @param {string} [uid]  a deleted conversation's stored id: its tabs lose their mark
+   */
+  forget(conn, uid) {
+    forgetOwners(conn, uid);
+  },
+  /** The stored id the tabs of conversation `conn` carry. @param {ConnId} conn @param {string} uid */
+  storedId(conn, uid) {
+    setStoredId(conn, uid);
+  },
+  /** The restored tabs owned by none that carry `uid`. @param {string} uid @returns {Tab[]} */
+  marked(uid) {
+    return markedTabs(uid);
+  },
+  /** @param {string} uid */
+  unmark(uid) {
+    unmark(uid);
+  },
+  /**
+   * Conversation `conn`'s tab goes to no one, so MCP connections see it; whether it was its.
+   * @param {Tab} tab @param {ConnId} conn
+   */
+  release(tab, conn) {
+    if (!releaseTab(tab, conn)) return false;
+    // The conversation's hover on that tab ends, as it does when a tab leaves its reach.
+    recheckHovers();
+    return true;
+  },
+  /** The conversation's agent tab it used last, or null. @param {ConnId} conn @returns {Tab | null} */
+  lastTab(conn) {
+    let agent;
+    try {
+      agent = agentWorkspace();
+    } catch {
+      return null;
+    }
+    return lastTabOf(agent, conn);
+  },
+  /**
+   * The conversation's open agent tab with id `id`, or null: closed, moved out of the agent
+   * workspace, or no longer its own.
+   * @param {ConnId} conn @param {string} id
+   * @returns {Tab | null}
+   */
+  find(conn, id) {
+    try {
+      return findAgentTab(agentWorkspace(), id, conn).tab;
+    } catch {
+      return null;
+    }
   },
 };
 
@@ -2153,7 +2308,13 @@ export async function runAgentCommand(conn, state, command, args, rid) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
   // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
-  if (!AGENT_COMMANDS.includes(command) || (API_COMMANDS.includes(command) && !ApiHost.enabled)) {
+  // agent-export decision 13: `agent-save` is Vimma's own agent's; an MCP client has no such
+  // command, so a socket connection learns no more than of any unknown one.
+  if (
+    !AGENT_COMMANDS.includes(command) ||
+    (API_COMMANDS.includes(command) && !ApiHost.enabled) ||
+    (command === "agent-save" && !isBuiltinConn(conn))
+  ) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);

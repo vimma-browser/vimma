@@ -40,6 +40,7 @@ import {
   wrapUntrusted,
 } from "../src/agent/agent.mjs";
 import { logCells, logRow } from "../src/agent/agent-prompt.mjs";
+import { CLI_IDS } from "../src/agent/agent-cli.mjs";
 import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
 import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
@@ -84,6 +85,8 @@ describe("the tools", () => {
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",
+      // Vimma's own agent's only (docs/specs/agent-export.md decision 13).
+      "agent-save": "vimma_save",
     });
   });
 });
@@ -91,7 +94,7 @@ describe("the tools", () => {
 describe("queueing (decision 17)", () => {
   test("two connections sending 5 each: 4 of each wait in order, the 5th of each is busy", () => {
     const q = queue();
-    expect(QUEUE_LIMITS).toEqual({ perConnection: 4, total: 16 });
+    expect(QUEUE_LIMITS).toEqual({ perConnection: 4, total: 16, untimed: 8 });
     const out = [];
     for (let i = 0; i < 5; i++) {
       out.push(q.ask(1, READ, 0));
@@ -132,6 +135,111 @@ describe("queueing (decision 17)", () => {
     expect(q.cancel(a.id)).toBe(true);
     expect(q.cancel(a.id)).toBe(false);
     expect(q.head()?.id).toBe(b.id);
+  });
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 1, 3, 4 (V1, V2): a conversation's checkpoint waits
+// without the ask timeout and never holds up a question that has one.
+describe("questions without a time limit", () => {
+  const CONV = "builtin:1";
+  const SHOW = "vimma_show";
+  /**
+   * A queue with MCP connection 1 and conversation `builtin:1` running a task, granted as Enter
+   * grants.
+   */
+  function withConversation() {
+    const q = queue();
+    q.connect(CONV);
+    q.task(CONV, true);
+    q.grantConnection(CONV);
+    return q;
+  }
+
+  test("a conversation's checkpoint has no time limit", () => {
+    const q = withConversation();
+    expect(waiting(q.ask(CONV, SHOW, 0)).untimed).toBe(true);
+    expect(waiting(q.ask(CONV, "vimma_activate", 0, { always: true })).untimed).toBe(true);
+    // A consequential form whose allowance `a` may make is still a checkpoint (K5).
+    expect(
+      waiting(q.ask(CONV, "vimma_activate", 0, { always: true, covered: "site|post|/|Send" }))
+        .untimed,
+    ).toBe(true);
+  });
+
+  test("an MCP client's questions keep the timeout, checkpoints included", () => {
+    const q = withConversation();
+    expect(waiting(q.ask(1, SHOW, 0)).untimed).toBeUndefined();
+    expect(waiting(q.ask(1, "vimma_activate", 0, { always: true })).untimed).toBeUndefined();
+    expect(waiting(q.ask(1, READ, 0)).untimed).toBeUndefined();
+  });
+
+  test("a conversation's per-step questions under ctrl+Enter keep the timeout", () => {
+    const q = withConversation();
+    q.endGrant(CONV);
+    expect(waiting(q.ask(CONV, OPEN, 0)).untimed).toBeUndefined();
+    // A harmless form runs under the grant (K1): without one it is a step's question.
+    expect(
+      waiting(q.ask(CONV, "vimma_activate", 0, { always: true, covered: true })).untimed,
+    ).toBeUndefined();
+    // A token service's read, whose `a` makes the grant (agent-apis 16), is no checkpoint.
+    expect(
+      waiting(
+        q.ask(CONV, "vimma_api_call", 0, { always: true, covered: "svc|https://a", grants: true }),
+      ).untimed,
+    ).toBeUndefined();
+    // A checkpoint under ctrl+Enter is still a checkpoint.
+    expect(waiting(q.ask(CONV, SHOW, 0)).untimed).toBe(true);
+  });
+
+  test("questions with a time limit come first, each kind oldest first", () => {
+    const q = withConversation();
+    q.connect(2);
+    const show = waiting(q.ask(CONV, SHOW, 0));
+    const read = waiting(q.ask(1, READ, 1));
+    const pay = waiting(q.ask(CONV, "vimma_activate", 2, { always: true }));
+    const open = waiting(q.ask(2, OPEN, 3));
+    expect(q.waiting.map((r) => r.id)).toEqual([read.id, open.id, show.id, pay.id]);
+    expect(q.head()?.id).toBe(read.id);
+    q.expire(read.id, 50_000);
+    q.expire(open.id, 50_000);
+    expect(q.head()?.id).toBe(show.id);
+  });
+
+  test("only while the conversation's task runs: its end gives the rest the timeout", () => {
+    const q = withConversation();
+    const show = waiting(q.ask(CONV, SHOW, 0));
+    const read = waiting(q.ask(1, READ, 1));
+    expect(q.task(CONV, false)).toEqual([show.id]);
+    // Timed now: asked in the order they came.
+    expect(q.waiting.map((r) => r.id)).toEqual([show.id, read.id]);
+    expect(q.waiting[0]?.untimed).toBeUndefined();
+    // A dangerous download after the task ended asks with the timeout.
+    expect(waiting(q.ask(CONV, "vimma_download", 2, { always: true })).untimed).toBeUndefined();
+    expect(q.task(CONV, false)).toEqual([]);
+    expect(q.task("builtin:9", true)).toEqual([]); // not connected: nothing to mark
+    q.task(CONV, true);
+    expect(waiting(q.ask(CONV, SHOW, 3)).untimed).toBe(true);
+  });
+
+  test("at most 8 wait without a time limit in all; more ask with the timeout", () => {
+    const q = withConversation();
+    expect(QUEUE_LIMITS.untimed).toBe(8);
+    const convs = ["builtin:2", "builtin:3"];
+    for (const conv of convs) {
+      q.connect(conv);
+      q.task(conv, true);
+      q.grantConnection(conv);
+    }
+    for (const conv of [CONV, ...convs.slice(0, 1)]) {
+      for (let i = 0; i < 4; i++) expect(waiting(q.ask(conv, SHOW, 0)).untimed).toBe(true);
+    }
+    expect(waiting(q.ask("builtin:3", SHOW, 0)).untimed).toBeUndefined();
+  });
+
+  test("an untimed checkpoint still counts towards the queue's limits", () => {
+    const q = withConversation();
+    for (let i = 0; i < QUEUE_LIMITS.perConnection; i++) waiting(q.ask(CONV, SHOW, 0));
+    expect(q.ask(CONV, SHOW, 0)).toEqual({ kind: "deny", reason: "busy" });
   });
 });
 
@@ -1330,12 +1438,36 @@ describe("names (builtin-agent Behaviour 31)", () => {
     expect(builtinLabel("Weekly groceries")).toBe("built-in · Weekly groceries");
   });
 
+  test("a conversation that runs an agent CLI is named after the CLI", () => {
+    const cli = (id: string) => ({ kind: "cli", cli: id });
+    expect(builtinLabel("Weekly groceries", cli("claude-code"))).toBe(
+      "claude-code · Weekly groceries",
+    );
+    expect(builtinLabel("Weekly groceries", cli("codex"))).toBe("codex · Weekly groceries");
+    expect(builtinLabel("Weekly groceries", cli("gemini"))).toBe("gemini · Weekly groceries");
+    // Only a CLI Vimma knows names it: anything else a config holds stays built-in.
+    for (const id of ["", "built-in", "claude", "toString", "evil · x"]) {
+      expect(builtinLabel("Weekly groceries", cli(id))).toBe("built-in · Weekly groceries");
+    }
+    // A model provider runs no CLI, whatever `cli` it carries.
+    expect(builtinLabel("Weekly groceries", { kind: "openai", cli: "claude-code" })).toBe(
+      "built-in · Weekly groceries",
+    );
+    expect(builtinLabel("Weekly groceries", {})).toBe("built-in · Weekly groceries");
+  });
+
+  test("every CLI id is plain words joined by hyphens, as the reserved names expect", () => {
+    for (const id of CLI_IDS) expect(id).toMatch(/^[a-z]+(-[a-z]+)*$/);
+  });
+
   test("a client named built-in over MCP is shown with (mcp)", () => {
     expect(mcpClientName("built-in")).toBe("built-in (mcp)");
     expect(mcpClientName("Built-In · Weekly groceries")).toBe("Built-In · Weekly groceries (mcp)");
     expect(mcpClientName("  built-in")).toBe("  built-in (mcp)");
     expect(mcpClientName("builtin")).toBe("builtin (mcp)");
     expect(mcpClientName("claude-code")).toBe("claude-code");
+    expect(mcpClientName("codex-mcp-client")).toBe("codex-mcp-client");
+    expect(mcpClientName("gemini-cli-mcp-client")).toBe("gemini-cli-mcp-client");
     // Invisible characters, other separators and compatibility forms do not get past it.
     for (const name of [
       "\u200bbuilt-in",
@@ -1344,6 +1476,38 @@ describe("names (builtin-agent Behaviour 31)", () => {
       "built_in",
       "built\u2011in",
       "ｂｕｉｌｔ-ｉｎ",
+      "\u2800built-in · W",
+      "built\u034fin · W",
+    ]) {
+      expect(mcpClientName(name)).toBe(`${name} (mcp)`);
+    }
+  });
+
+  test("a client named as a CLI conversation over MCP is shown with (mcp)", () => {
+    for (const name of [
+      "claude-code · Weekly groceries",
+      "Claude Code · Weekly groceries",
+      "claude-code Weekly groceries",
+      " codex · Weekly groceries",
+      "gemini · Weekly groceries",
+      "\u200bclaude-code · Weekly groceries",
+      "claude\u2011code \u30fb Weekly groceries",
+      "ｃｌａｕｄｅ-ｃｏｄｅ · Weekly groceries",
+      "claude-code\u2022Weekly groceries",
+      // Blanks and invisible characters that are not format characters.
+      "claude-code\u2800· Weekly",
+      "claude-code\u3164· Weekly",
+      "claude-code\u115f· W",
+      "claude\u034f-code · W",
+      "claude-code\ufe0f · W",
+      // Other dots and separators.
+      "claude-code\u02d1 W",
+      "claude-code\u16eb W",
+      "claude-code\u2e31 W",
+      "claude-code: W",
+      "claude-code. W",
+      "claude-code/W",
+      "claude-code|W",
     ]) {
       expect(mcpClientName(name)).toBe(`${name} (mcp)`);
     }

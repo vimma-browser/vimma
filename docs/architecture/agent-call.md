@@ -248,8 +248,9 @@ The built-in agent ([builtin-agent](../specs/builtin-agent.md),
 checks, gate, log and actors. Sending a task with Enter grants that connection through
 `AgentGate.grantConnection` until the task ends, with no question; submissions that M28 makes ask,
 payment steps, `vimma_show` and the downloads that always ask still ask under it (M37), and an MCP
-client cannot pass as the built-in agent: `mcpClientName` adds ` (mcp)` to any client name that
-starts with `built-in` (M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
+client cannot pass as a conversation: `mcpClientName` adds ` (mcp)` to any client name that
+starts with `built-in`, or as an agent CLI conversation's label does (`claude-code · …`)
+(M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
 [browser_vimma_agent_chat.js](../../tests/browser/browser_vimma_agent_chat.js).
 
 An agent CLI that the built-in agent runs ([builtin-agent-cli](../specs/builtin-agent-cli.md))

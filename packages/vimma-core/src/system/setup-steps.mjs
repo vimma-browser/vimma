@@ -319,13 +319,17 @@ const TABLE = [
           id: "agents",
           title: "Agents",
           question: "Let AI agents ask to use Vimma through vimma-ctl mcp?",
-          // Two lines (behaviour 28), then the kill switch: the page shows each line apart.
+          // Two lines (behaviour 28), then the kill switch, then the built-in agent's chat,
+          // which needs neither vimma-ctl nor this switch (agent-chat-v2 Behaviour 29): the
+          // page shows each line apart.
           text:
             "Agents reach only the agent workspace.\n" +
             "Sending a form, paying and showing you a page always ask you first.\n" +
             "<code>:mcp off</code> turns agents off until <code>:mcp on</code> or a restart, " +
-            "whatever config.toml says and however often it is read again.",
-          actions: [],
+            "whatever config.toml says and however often it is read again.\n" +
+            "{keys:agent_chat} opens the chat of Vimma's own agent, which runs a model you " +
+            "pick, with no outside program, whichever you choose here.",
+          actions: ["agent_chat"],
         },
         { table: "mcp", key: "enabled" },
         [

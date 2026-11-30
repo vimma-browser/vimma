@@ -46,10 +46,12 @@ import {
   zipLocate,
   zipVerdict,
 } from "../core/agent-downloads.mjs";
+import { saveCandidate } from "../core/agent-save.mjs";
 import { DEFAULT_CONFIG } from "../core/defaults.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { endProcess } from "../services/end-process.mjs";
 
 /** @import { Refusal, Danger } from "../core/agent-downloads.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
@@ -733,12 +735,13 @@ async function findClamd() {
  *   could not run
  */
 async function runProgram(program, args) {
-  /** @type {ChildProcess} */
-  let proc;
+  /** @type {ChildProcess | null} */
+  let started = null;
   /** @type {number | undefined} */
   let timer;
   try {
-    proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
+    const proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
+    started = proc;
     const ms = Services.prefs.getIntPref(CLAM_TIMEOUT_PREF, 0) || CLAM_TIMEOUT_MS;
     proc.stdin.close().catch(() => {});
     const run = (async () => {
@@ -755,22 +758,21 @@ async function runProgram(program, args) {
       const { exitCode } = await proc.wait();
       return { exitCode, stdout };
     })();
-    // Past the limit it is killed and not waited for: a child it left may hold the pipes open.
+    // Past the limit it is ended and not waited for: a child it left may hold the pipes open.
+    /** @type {Promise<null>} */
     const late = new Promise((resolve) => {
       timer = lazy.setTimeout(() => resolve(null), ms);
     });
-    const done = await Promise.race([run, late]);
-    if (!done) {
-      run.catch(() => {});
-      proc.kill();
-      return "late";
-    }
-    return done;
+    run.catch(() => {});
+    return (await Promise.race([run, late])) ?? "late";
   } catch (e) {
     console.error("vimma: ClamAV failed", e);
     return null;
   } finally {
     lazy.clearTimeout(timer);
+    // Late or failed, a scanner is ended as its answer is given; one that has exited is left
+    // alone.
+    if (started) endProcess(started);
   }
 }
 
@@ -1021,6 +1023,135 @@ function wrapDialog() {
   registrar.registerFactory(DIALOG_CID, "Vimma: agent downloads", DIALOG_CONTRACT, factory);
 }
 
+/**
+ * The finished downloads list's entry for a file Vimma wrote itself: a download that already
+ * succeeded, as a restored session's are (DownloadCore.sys.mjs, kPlainSerializableDownloadProperties),
+ * so no saver runs and none of the integration hooks above see it. Its path is in the
+ * quarantine, so isAgentDownload marks it and launchDownload refuses to open it.
+ * @param {string} path @param {number} bytes @param {string} type
+ */
+async function listSaved(path, bytes, type) {
+  const download = await lazy.Downloads.createDownload({
+    // An inert source: "go to the download's page" or "copy its link" in any list must not
+    // open or hand on the file's own address (the review of agent-export Delivery 2).
+    source: { url: "about:blank" },
+    target: { path },
+    succeeded: true,
+    totalBytes: bytes,
+    contentType: type,
+  });
+  neutralise(download);
+  await download.refresh();
+  const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
+  await list.add(download);
+}
+
+/** The temporary name a save is written under until its checks pass: hidden, never a save's. */
+const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().slice(1, 9)}.part`;
+
+/**
+ * Write a `vimma_save` file after its yes (docs/specs/agent-export.md behaviours 8, 9 and 11;
+ * security.md M75): into the quarantine folder asked about, as a hidden `.part` made with an
+ * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
+ * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
+ * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
+ * a finished agent download. Throws, with the file deleted, on any refusal.
+ * @param {{ name: string, text: string, bytes: number, type: string }} file  as checked
+ * @param {{ dir: string, ask: (more: GateWhat) => Promise<{ allow: boolean }> }} where
+ *   `dir`: the folder the question named; `ask`: the question again with `more`, under no grant
+ * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ */
+async function writeSave(file, { dir, ask }) {
+  try {
+    return await writeChecked(file, dir, ask);
+  } catch (e) {
+    if (e instanceof SaveRefused) throw e;
+    // A failure of the disk (full, a name too long for it, permissions): fixed words, since an
+    // IOUtils message carries the folder's path, which the model must not be sent.
+    console.error("vimma: a vimma_save file could not be written", e);
+    throw new SaveRefused("the file could not be written");
+  }
+}
+
+/**
+ * writeSave's steps; any error but a SaveRefused is the disk's.
+ * @param {{ name: string, text: string, bytes: number, type: string }} file @param {string} dir
+ * @param {(more: GateWhat) => Promise<{ allow: boolean }>} ask
+ * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ */
+async function writeChecked(file, dir, ask) {
+  /** @param {string} why */
+  const refuse = (why) => {
+    throw new SaveRefused(why);
+  };
+  const problem = await checkFolder();
+  if (problem) refuse(`the agent download folder is not usable: ${problem}`);
+  if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
+  const bytes = new TextEncoder().encode(file.text);
+  const part = PathUtils.join(dir, savePart());
+  // An exclusive create (O_EXCL): a file already at that name, or a link put there, is never
+  // written to.
+  await IOUtils.write(part, bytes, { mode: "create" });
+  try {
+    await IOUtils.setPermissions(part, 0o600, false);
+    if (((await IOUtils.stat(part)).permissions & 0o777) !== 0o600) refuse("its mode is not 0600");
+    const danger = await contentDanger(part);
+    if (danger) refuse(`${danger.text}, not allowed`);
+    /** @type {Tracked["scan"]} */
+    let scanState = "none";
+    const scanned = await scan(part);
+    if (scanned) {
+      const { verdict, stale } = scanned;
+      if (verdict.kind === "infected") refuse(`ClamAV found ${verdict.signature}`);
+      const unscanned =
+        verdict.kind === "partial"
+          ? `not fully scanned (${verdict.reason})`
+          : verdict.kind === "error"
+            ? verdict.why
+            : stale;
+      if (unscanned) {
+        if (!(await ask({ unscanned })).allow) refuse(`${unscanned}; you said no`);
+        scanState = verdict.kind === "partial" || verdict.kind === "error" ? verdict.kind : "stale";
+      } else {
+        scanState = "clean";
+      }
+    }
+    // The checked bytes under the first free name, again with an exclusive create: a rename
+    // would replace a file, a dangling link or a folder that took the name after a check.
+    for (let n = 0; n < 10_000; n++) {
+      const name = saveCandidate(file.name, n);
+      const target = PathUtils.join(dir, name);
+      if (await IOUtils.exists(target)) continue;
+      try {
+        await IOUtils.write(target, bytes, { mode: "create" });
+      } catch (e) {
+        if (/** @type {{ name?: unknown } | null} */ (e)?.name === "NoModificationAllowedError")
+          continue;
+        // Any other error came after the exclusive open made the file, so it is ours: a part
+        // written under the real name is not left behind.
+        await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
+        throw e;
+      }
+      try {
+        await IOUtils.setPermissions(target, 0o600, false);
+      } catch (e) {
+        await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
+        throw e;
+      }
+      await listSaved(target, file.bytes, file.type).catch((e) =>
+        console.error("vimma: a saved file is not in the downloads list", e),
+      );
+      return { saved: name, scan: scanState };
+    }
+    return refuse("every name for it is in use");
+  } finally {
+    await IOUtils.remove(part, { ignoreAbsent: true }).catch(() => {});
+  }
+}
+
+/** A save refused after its yes; the message says why, and the file is gone. */
+class SaveRefused extends Error {}
+
 export const AgentDownloads = {
   /**
    * Test-only: the clamscan candidates in place of CLAM_PATHS; `clamd`, clamdscan's in place
@@ -1076,6 +1207,35 @@ export const AgentDownloads = {
 
   /** The folder agent tabs download into (AgentPages sets it on each tab). */
   overrideDir,
+
+  /**
+   * The folder a `vimma_save` writes to, checked now (M12): its path, how a question shows it,
+   * and why it cannot be used, or null.
+   * @returns {Promise<{ dir: string, shown: string, problem: string | null }>}
+   */
+  async saveFolder() {
+    const problem = await checkFolder();
+    const dir = quarantineDir();
+    return { dir, shown: displayDir(dir, home()), problem };
+  },
+
+  /**
+   * The name a save of `name` would get now in `dir`: the first of `prices.csv`,
+   * `prices (1).csv`, … not in use. The question shows it; the write takes the first free one
+   * again, so a file made meanwhile is still never replaced.
+   * @param {string} dir @param {string} name
+   */
+  async freeSaveName(dir, name) {
+    for (let n = 0; n < 10_000; n++) {
+      const candidate = saveCandidate(name, n);
+      if (!(await IOUtils.exists(PathUtils.join(dir, candidate)))) return candidate;
+    }
+    return name;
+  },
+
+  writeSave,
+
+  SaveRefused,
 
   /** Check (and make) the quarantine folder now: at startup and when `[mcp]` changes. */
   ensureQuarantine() {

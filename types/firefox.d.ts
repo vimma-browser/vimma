@@ -216,6 +216,7 @@ declare const Cc: XPCOMClasses;
 declare const Cr: Record<string, number> & {
   readonly NS_BINDING_ABORTED: number;
   readonly NS_ERROR_FILE_TOO_BIG: number;
+  readonly NS_ERROR_FILE_ALREADY_EXISTS: number;
   readonly NS_ERROR_LOCAL_NETWORK_ACCESS_DENIED: number;
   readonly NS_ERROR_NET_TIMEOUT: number;
   readonly NS_ERROR_REDIRECT_LOOP: number;
@@ -649,6 +650,7 @@ interface LazyModules {
     isTabRestoring(tab: MozTabbrowserTab): boolean;
     getCustomTabValue(tab: MozTabbrowserTab, key: string): string;
     setCustomTabValue(tab: MozTabbrowserTab, key: string, value: string): void;
+    deleteCustomTabValue(tab: MozTabbrowserTab, key: string): void;
     getCustomWindowValue(win: Window, key: string): string;
     setCustomWindowValue(win: Window, key: string, value: string): void;
     getClosedTabDataForWindow(win: Window): SessionClosedTab[];
@@ -1916,6 +1918,7 @@ interface DownloadListView<D extends DownloadListEntry = DownloadListEntry> {
 }
 interface DownloadList<D extends DownloadListEntry = DownloadListEntry> {
   getAll(): Promise<D[]>;
+  add(download: D): Promise<void>;
   remove(download: D): Promise<void>;
   addView(view: DownloadListView<D>): Promise<void>;
   removeView(view: DownloadListView<D>): Promise<void>;
@@ -2207,6 +2210,18 @@ interface DownloadsModule {
   readonly ALL: string;
   getList(type: string): Promise<DownloadList<FirefoxDownload>>;
   createDownload(properties: { source: string; target: string }): Promise<SessionDownload>;
+  // A download that has already succeeded, as a restored session's (kPlainSerializableDownloadProperties):
+  // no saver runs for it (ctl/AgentDownloads.sys.mjs lists a file Vimma wrote this way).
+  createDownload(properties: {
+    source: { url: string };
+    target: { path: string };
+    succeeded: true;
+    totalBytes: number;
+    contentType: string;
+    /** When it was saved, for the lists' times (agent/AgentExport.sys.mjs). */
+    startTime?: Date;
+  }): Promise<FirefoxDownload>;
+  getPreferredDownloadsDirectory(): Promise<string>;
 }
 // engine/browser/components/downloads/DownloadsCommon.sys.mjs: the downloads panel's commands.
 interface DownloadsCommonApi {
@@ -2674,6 +2689,8 @@ interface nsIFile {
   isWritable(): boolean;
   isExecutable(): boolean;
   remove(recursive: boolean): void;
+  /** An O_EXCL create: throws NS_ERROR_FILE_ALREADY_EXISTS for a name in use. */
+  create(type: number, permissions: number): void;
 }
 // engine/xpcom/io/nsIInputStream.idl, nsIAsyncInputStream.idl, nsIOutputStream.idl,
 // nsIAsyncOutputStream.idl, nsIBinaryInputStream.idl, nsIFileInputStream.idl and

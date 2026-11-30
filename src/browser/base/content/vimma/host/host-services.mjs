@@ -31,7 +31,10 @@
  * @property {() => void} stopAll
  * @property {() => { id: number, running: boolean, budget: BudgetStatus | null }[]} list
  * @property {(tab: MozTabbrowserTab) => number | null} ownerOf  the conversation that owns a tab, or null
- * @property {(id: number, tab: MozTabbrowserTab, title: string) => void} give
+ * @property {(id: number, tab: MozTabbrowserTab, title: string, line?: string) => void} give
+ * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} release
+ *   `:agent release`: why not, or null
+ * @property {(id: number) => MozTabbrowserTab | null} lastTab  the tab `gt` goes to, or null
  * @typedef {HostChatService & ChatConversations} AgentChatService
  */
 
@@ -126,6 +129,8 @@ const UNPROVIDED = Object.freeze({
     list: () => [],
     ownerOf: () => null,
     give: notStarted,
+    release: () => NOT_STARTED,
+    lastTab: () => null,
     // true: nothing to restore, so the window never waits for a restore that brings nothing.
     restored: true,
     chosen: null,
@@ -135,6 +140,8 @@ const UNPROVIDED = Object.freeze({
     send: async () => notStarted(),
     stop() {},
     clear: () => NOT_STARTED,
+    exportFile: async () => ({ text: "nothing to export" }),
+    lastTask: () => null,
     delete: async () => {},
     forgetAll: async () => {},
     transcript: notStarted,
@@ -142,6 +149,8 @@ const UNPROVIDED = Object.freeze({
     choose() {},
     needsNotice: () => true,
     confirm() {},
+    tabsToOffer: () => 0,
+    takeTabs() {},
     probe: async () => [],
     modelStates: async () => new Map(),
     prepareLocal: async () => notStarted(),

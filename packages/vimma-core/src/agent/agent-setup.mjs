@@ -11,7 +11,7 @@
 // The caller passes `fetch`, as for the providers.
 
 import { CLIS } from "./agent-cli.mjs";
-import { checkEndpoint } from "./agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.mjs";
 
 /** @typedef {import("./agent-providers.mjs").Fetch} Fetch */
 /** @typedef {{ server: string, endpoint: string, models: string[] }} LocalServer */
@@ -398,4 +398,46 @@ export function placementText(model, { gpu, context }) {
     `${model} runs on the CPU${ctx}: an integrated GPU needs OLLAMA_IGPU_ENABLE=1 in ` +
     "Ollama's environment (guide: The GPU)"
   );
+}
+
+/** A price as typed: digits with at most one dot, so `1e3` or `Infinity` is not one. */
+const PRICE = /^(?:\d+\.?\d*|\.\d+)$/;
+
+/**
+ * The answer to the `add:` flow's price question (docs/specs/agent-chat-v2.md Behaviour 26,
+ * V17): the input and output prices per million tokens, by spaces or one comma (`3 15`,
+ * `3, 15`), or an empty answer, which skips them. Anything else is refused with what is wanted,
+ * so the question is asked again.
+ * @param {string} text
+ * @returns {{ prices: { priceIn: number, priceOut: number } | null } | { error: string }}
+ */
+export function parsePrices(text) {
+  const trimmed = text.trim();
+  if (!trimmed) return { prices: null };
+  const [a = "", b = "", ...rest] = trimmed.split(/\s*,\s*|\s+/);
+  if (rest.length || !PRICE.test(a) || !PRICE.test(b)) {
+    return {
+      error: "prices are two numbers per million tokens, input then output (3 15); Enter skips",
+    };
+  }
+  const priceIn = Number(a);
+  const priceOut = Number(b);
+  if (!(priceIn <= MAX_PRICE && priceOut <= MAX_PRICE)) {
+    return { error: `a price is at most ${MAX_PRICE} per million tokens` };
+  }
+  return { prices: { priceIn, priceOut } };
+}
+
+/**
+ * The header's note for a hosted provider without prices (docs/specs/agent-chat-v2.md
+ * Behaviour 27, V17): `max_cost` needs both prices, so without them a paid model runs with no
+ * limit in money, and the note makes that visible. Null on this machine, for an agent CLI
+ * (which reports its own estimate), with prices, or with no provider.
+ * @param {{ kind: string, endpoint: string, priceIn?: number, priceOut?: number } | null} provider
+ * @returns {string | null}
+ */
+export function noPricesNote(provider) {
+  if (!provider || provider.kind === "cli" || isLocalEndpoint(provider.endpoint)) return null;
+  if (typeof provider.priceIn === "number" && typeof provider.priceOut === "number") return null;
+  return "no prices: max_cost off";
 }

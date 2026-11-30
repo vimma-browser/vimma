@@ -107,6 +107,16 @@ published descriptions hold (behaviours 52 to 54, decisions 45 to 47); a widenin
 try (behaviour 55, decision 48); and the write question and `:api` say more (behaviour 56,
 decision 49). Behaviours 3, 4, 7, 20, 25, 30 to 34 and 37 to 41 read with those changes.)
 
+(Since changed: a service is managed from Vimma, with no editor: `:api set` reaches more keys and
+turns a service off and on (behaviours 57 and 58, decisions 50 and 51); `:api remove` also ends
+a try (behaviour 59, decision 52); the list of services opens a view of one service, and keys
+act on the selected row (behaviours 60 and 61, decision 53); `:mcp log` is filtered by service
+(behaviour 62, decision 54); a token's date and its refusal are shown, and tokens without a
+service are listed (behaviours 63 and 64, decision 55); a failed refresh keeps the last good
+index, and every refresh ends in a notice (behaviour 65, decision 56); a pause is said when it
+starts (behaviour 66, decision 57); and about:vimma counts the services (behaviour 67, decision
+58). Behaviours 14, 26, 34, 44, 48 and 56 read with those changes.)
+
 ### The file
 
 1. `apis.toml` is read from the folder that holds `config.toml` (as `routes.toml` is,
@@ -496,6 +506,8 @@ left`, and `:mcp` lists each allowance in force with its count.
     which reads only (behaviour 31). No other key is set this way: `only`, `read_ops`, `sites`,
     `max_chars`, `write_allowance` and `[headers]` stay edits of the file, since none of them
     is needed to finish a task an agent started.
+    (Since changed: `:api set` also sets `purpose`, `sites`, `max_chars`, one entry of `only`,
+    `write_allowance` and `base`, and turns a service off and on; behaviours 57 and 58.)
 45. `:api token <name>` on a kept service with `auth = "none"` opens the masked field, which
     says that storing a token also sets `auth = "token"` in the service's file; the line is
     written, and the token stored, only when a token is entered. On a service the user is
@@ -648,6 +660,142 @@ left`, and `:mcp` lists each allowance in force with its count.
     own view, until `:api confirm <name>`, which records the present operations as seen. The
     operations seen are kept in the profile beside the cached index, never in the service's
     file.
+
+### Managing services from Vimma
+
+Delivery 9 makes `:api` and `:api list` a picker of the services, in the style of the downloads
+picker, and adds `:api remove` and `:api restore`; that delivery specifies the picker's rows and
+keys and those two commands. The behaviours below add to it, and "the list" in them is that
+picker. Every command and key here is the user's: typed on the command line or pressed in
+Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
+
+57. `:api set <name> <key> <value>` sets more keys of a kept service's file than `write`
+    (behaviour 44, decision 50). Each form rewrites or adds one line, leaves every other line
+    as it is, and ends in a notice that names the service and the new value.
+
+    | Form                             | What it writes                                                              |
+    | -------------------------------- | --------------------------------------------------------------------------- |
+    | `purpose <text>`                 | `purpose`: the rest of the line, held to behaviour 28's rule                |
+    | `sites <host> …`                 | `sites`: the hosts given, in place of the list; with no host, the line goes |
+    | `max_chars <n>`                  | `max_chars`, 1,000 to 500,000                                               |
+    | `only +<entry>`, `only -<entry>` | `only` with one entry (a tag or a path, decision 26) added or removed       |
+    | `write_allowance on`, or `off`   | `write_allowance`                                                           |
+    | `base <address>`                 | `base`, held to behaviour 4, after a question                               |
+
+    The notice of an `only` form gives the operations in force before and after
+    (`github: only +pulls, 87 → 111 operations`). `only -<entry>` on a list of one entry is
+    refused with a message that names the file, because a file without `only` keeps every
+    operation, and a command that reads as narrowing must not widen. `base <address>` asks in
+    Vimma's own interface with `y` and `n`, showing the old and the new address whole
+    (`https://api.github.com → https://api.github.example`); when the origin changes, the
+    question says that the stored token stays bound to the old origin, so the service has no
+    token until `:api token <name>` is run again (behaviour 6). `[headers]` stays an edit of the
+    file, and so do `spec`, `auth`, `token_header`, `token_query` and `read_ops` (decision 50).
+    Every form is refused on a tried service, with a message that names `:api keep <name>`,
+    and under the conditions of behaviour 46's last paragraph: a file with an error, a file
+    that changed meanwhile, a private window.
+
+58. `:api set <name> off` writes `enabled = false` to a kept service's file, and
+    `:api set <name> on` writes `enabled = true` (decision 51). `enabled` is a key of the
+    service file, a boolean, default `true`. While a service is off, its row in the list says
+    `off`; `vimma_api_find` leaves it out of its list; a find or a call that names it is a
+    tool error, before anything is asked and without a request, that says the user turned the
+    service off and to use the service's pages; its description is not downloaded or
+    revalidated; and the hint of behaviour 21 is not given for it. Its token, its cached index
+    and its record of operations seen stay as they are. A question that waits when the
+    service is turned off is denied as `changed` (behaviour 18). `:api token`, `:api confirm`
+    and the other forms of `:api set` work on a service that is off.
+59. `:api remove <name>` on a tried service ends the try at once, as `:api drop <name>` did
+    (behaviour 34), and `:api drop` stays as a second name for the same command (decision 52).
+    A try wrote nothing (behaviour 31), so nothing is moved aside and `:api restore` has
+    nothing to bring back; `:api keep <name>` still keeps the service until Vimma quits
+    (behaviour 32). The notice says which of the two happened (`petstore: try ended`). On a
+    kept service the command does what Delivery 9 specifies.
+60. `Enter` on a service's row opens that service's view in place of the list; `Esc` or `q`
+    returns to the list (decision 53). The view shows, one line each:
+    - the name and its state: `kept`, `tried` or `tried, ended` (behaviour 34), with `proposed`
+      and `off` where they apply;
+    - `base` and `spec`, each whole;
+    - `auth`, and where the token goes (the header's or the query parameter's name);
+    - the token's state: `no token`, `token entered <date>` or `token refused <time>`
+      (behaviour 63), never the token or a part of it;
+    - `purpose`;
+    - `only` with its counts, as a proposal's question shows them (behaviour 36):
+      `87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`;
+    - the operations added since the last `:api confirm`, by id (behaviour 56), and those the
+      last refresh no longer found;
+    - `write` and `write_allowance`;
+    - a pause, with the time it ends and its cause (behaviour 66);
+    - the last call: its time, agent, method and status;
+    - the file's path;
+    - the file's error with its line, for a service whose file has one; the lines above then
+      show what could still be read.
+61. These keys act on the selected row of the list and in the view (decision 53). Each does
+    what its command does, with the same question, refusals and notice; a key that does not
+    apply says why in the notice line, as in the downloads picker. The keys are fixed, as in
+    the other pickers.
+
+    | Key       | What it does                                                               |
+    | --------- | -------------------------------------------------------------------------- |
+    | `t`       | Opens the token field (`:api token <name>`).                               |
+    | `w`       | Turns writes on or off (`:api set <name> write`).                          |
+    | `c`       | Asks `:api confirm <name>`'s question.                                     |
+    | `r`       | Refreshes the description (`:api refresh <name>`).                         |
+    | `l`       | Opens the service's log (`:api log <name>`, behaviour 62).                 |
+    | `o`       | Opens the service's file in a tab, as a read-only view, as `:config` does. |
+    | `y` / `Y` | Copies the service's name / its file's path.                               |
+
+    `d` on a row is Delivery 9's. The file opens with `o`, not `e`, because `o` is the key
+    that opens a row's own page or file in a tab in the add-on picker and the downloads
+    picker; `y` / `Y` and `r` follow the downloads picker too (copy; try again). `c` cancels a
+    download in that picker and confirms a service here: both lead to a question, and no key
+    of one picker is live in another.
+
+62. `:mcp log <text>` lists only the rows whose service, agent or host contains the text,
+    without regard to case (decision 54). `:api log <name>` lists the rows of that service,
+    and `l` on its row does the same. The log keeps the number of rows it kept before
+    (`docs/guide.md`: the last 100 agent requests), so the page steps of a long task can push
+    a service's rows out; a larger number for API rows is left for later (Delivery).
+63. Vimma records the date a token was entered and shows it in the service's view
+    (decision 55). A reply with status 401 to a request that carried the token marks the
+    service `token refused <time>`, on its row and in its view, and shows the notice
+    `github: token refused (401), run :api token github`, which `:messages` keeps as it keeps
+    every notice. The notice is shown when the mark is set, not for each 401 after it. The
+    mark goes with the next reply below 400 to a request that carried the token, and when the
+    token is entered again or forgotten; it is held in memory, so after a restart the next
+    401 sets it again. The agent's tool error is unchanged (behaviour 14). Neither the date,
+    the mark nor the notice holds any part of the token. An expiry date typed with the token
+    is left for later (Delivery).
+64. The list ends with a section "Tokens without a service" when there is such a token
+    (decision 55): a token stored under a name that has no service file and no try, as
+    behaviour 29 leaves one when a file is removed, and a token stored for another origin
+    than its service's `base` now names (behaviour 6). Each row shows the name, the origin
+    the token is bound to and the date it was entered, never the token. `d` on such a row
+    forgets the token, after a `y/N` question, because a forgotten token cannot be restored
+    as a removed file can. Listing **must not** decrypt a token, so that opening the list
+    never asks for the primary password or a keyring. A token stored before this is built has
+    no origin or date that can be read that way, and its row says `origin not known`.
+65. `:api refresh` with no name refreshes every kept service that is on, and
+    `:api refresh <name>` one (decision 56). Each service refreshed ends in a notice:
+    `github: unchanged`, `github: 9 new, 3 gone`, or the failure with its reason
+    (`github: description unreachable (timeout)`). When a refresh fails, the user's or the
+    daily revalidation of decision 9, because the download fails or what came does not index,
+    the last good index stays in force and in the cache, and the service's row says
+    `description unreachable since <time>` until a refresh succeeds. The daily revalidation
+    shows no notice when it fails or finds nothing new. When any refresh adds operations under
+    a service's `only`, the count of behaviour 56 is also a notice
+    (`github: 12 new operations since you approved`).
+66. When behaviour 48 pauses a service, a notice says so with the time it resumes and the
+    cause (`github paused until 14:05 (429)`; `(rate headers)` when the headers say that no
+    request is left), and the service's row says `paused` with that time (decision 57). The
+    loop breaker's pause (behaviour 49), which holds for one connection, is shown in the
+    service's view with the agent and the rule
+    (`claude-code paused until 14:06: the same read four times`) and has no notice.
+67. `about:vimma` gains a section "APIs": the number of services kept, tried and off, the
+    number whose file has an error and the number paused, and that `:api` lists them
+    (decision 58). It names no service. The report that `:bug` copies holds the same counts,
+    and no service's name, purpose, address or file path, and no text of a file's error. In
+    a private window the section says that APIs are not used there (decision 18).
 
 ## Research
 
@@ -1208,6 +1356,8 @@ not measured.
     after keeping that offers writes or the token field, for decision 35's reason; a general
     `:api set <name> <key> <value>`, because each key it reaches is one more thing a user
     talked into a command can widen, and only these three stand between a task and its end.
+    (Since changed: `:api set` reaches the keys a user changes once a service is set up, each
+    with what answers that risk; decision 50.)
 39. **Calls are rated by what a limit protects, for each connection and for each service.**
     The numbers are those of behaviour 47. A limit here protects three things, and the user's
     attention is not one of them, since questions protect that: a call that asks is bounded
@@ -1393,6 +1543,109 @@ not measured.
     they are state, not configuration. Rejected: holding new operations back until confirmed,
     because a service that adds an endpoint a week would have the user confirming for ever
     and the agent missing operations with no error to explain it.
+
+50. **`:api set` reaches the keys a user changes once a service is set up.** `purpose`,
+    `sites`, `max_chars`, one entry of `only`, `write_allowance` and `base` are set by command
+    (behaviour 57), because every step of managing a service is then done from the keyboard
+    inside Vimma, and a user sent to an editor for one line leaves what they were doing, as
+    decision 38 found for the path from a proposal to a token. Decision 38 rejected a general
+    `:api set` because each key it reaches is one more thing a user talked into a command can
+    widen; each key here has its own answer to that. `purpose`, `sites` and `max_chars` widen
+    no reach: they change a text the user reads, where a hint is given and how long a reply
+    may be within the file's own bound. `only +<entry>` and `write_allowance on` end in a
+    notice that says what is now in force, with the operation counts. `base`, the one key
+    that decides where requests and a token go, asks with both addresses whole, and the token
+    does not follow to a new origin (decision 6), so a changed `base` sends nothing of the
+    user's until they enter a token for the origin they were shown. Every form is the user's
+    command and rewrites one line through the writer of decision 21. Rejected: `[headers]` by
+    command, because a table of several lines does not fit a command that rewrites one line,
+    and few services need it; `read_ops` by command, because it takes the question away from
+    an operation that is not a `GET`, which decision 24 leaves to the user's hand in the
+    file; `spec`, `auth`, `token_header` and `token_query` by command, because `:api add` and
+    the token step already set them (behaviours 45 and 46) and a service with another
+    description is another service; `base` without a question, because the notice comes after
+    the write and the address is what a look-alike host would change.
+51. **A service is turned off with a key in its file, and keeps everything else.**
+    `:api set <name> off` writes `enabled = false` (behaviour 58), because a temporary stop
+    (a task that should go through the pages, a quota nearly spent, a doubt about what an
+    agent is doing) otherwise means removing the service or forgetting its token, and then
+    setting both up again. The state is a line of the file and not memory, so that it
+    survives a restart and is read where the rest of the service is described. The agent's
+    list leaves the service out, so that an agent does not plan a task around a service it
+    cannot call, and a call says that the user turned it off, so that an agent that used it
+    earlier stops trying instead of proposing it again. Rejected: `write = false` and
+    forgetting the token as the way to stop a service, because reads without a token still
+    run and the token must be found again; a stop that ends by itself after a time, because
+    the user who stopped a service decides when it runs again.
+52. **One verb removes a service in any state.** `:api remove <name>` ends a try as well as
+    removing a kept service's file (behaviour 59), because a user who wants a service gone
+    should not need to know whether it is tried or kept to pick the command. `:api drop`
+    stays as a second name, so that a command the guide has taught keeps working. Rejected:
+    `:api drop` alone for a try, with `:api remove` refusing a tried service, for that reason.
+53. **A view of one service, and keys that act on the selected row.** `Enter` opens the view
+    and `t`, `w`, `c`, `r`, `l`, `o`, `y` and `Y` act on the row (behaviours 60 and 61),
+    because a row has room for a few marks while the question a user brings to the list (why
+    did this call fail, what can this agent reach) needs the address, the token's state, the
+    scope, a pause and the last call in one place, and because a command for each step means
+    typing the service's name again each time. The letters follow the pickers Vimma already
+    has, so that one habit serves: `o` opens a row's file in a tab, `y` and `Y` copy, `r`
+    tries again, `d` removes. `e` for the file was rejected because no picker uses it and
+    `o` already means this. The file opens as a read-only view, as `:config` does, because
+    Vimma has no editor of its own and a view cannot write configuration. `t` keeps decision
+    22: the token field still opens only on the user's own key in Vimma's interface, which no
+    agent key, page or tool reaches. Rejected: a wider row in place of a view, because an
+    address shown whole does not fit a row, and an address cut short is where a look-alike
+    host hides.
+54. **The log is one list, filtered.** `:mcp log <text>` filters by service, agent or host,
+    and `:api log <name>` and `l` are short forms of it (behaviour 62), because a service's
+    calls are interleaved with the page steps of the same task, and one log with a filter
+    shows both the task as it ran and one service's history. Rejected: a second log for API
+    calls, because it is a second list to keep, bound and explain, and it would lose the
+    order between a page step and the call that followed it. A larger number of kept rows
+    for API calls is left for later, because the number that is needed is not known before
+    the feature is used.
+55. **A token's age and its refusal are shown, and a token without a service is listed.**
+    Vimma records when a token was entered, marks a service whose token a 401 refused, and
+    lists stored tokens that no service uses (behaviours 63 and 64), because a refusal that
+    only the agent sees leaves the user with a task that failed for no visible cause, a token
+    usually expires or is revoked at the service, where its date is what the user compares,
+    and a secret that no service uses and no list shows is one the user cannot know to
+    remove (behaviour 29 keeps a token when its file goes). The origin and the date are
+    stored beside the encrypted value, readable without decrypting it, so that the list
+    never raises the primary password or a keyring prompt, which Delivery 5 already rules out
+    before a question; today the origin is inside the encrypted value
+    (`services/ApiKeys.sys.mjs`). The encrypted copy stays the one that binds the token to
+    its origin (decision 6), and the readable copy is used only to show it. Rejected:
+    forgetting a token when its file is removed, because a file removed and added again (a
+    configuration folder synchronised between machines) would lose a token the user still
+    wants; a notice for every 401, because a task that goes on calling would fill
+    `:messages` with one line.
+56. **A failed refresh keeps the last good index, and every refresh says what it found.**
+    The index in force stays when a description cannot be downloaded or no longer indexes,
+    and the row says since when (behaviour 65), because the address of a description being
+    down for an hour says nothing about the API, and a working service should not stop for
+    it. This differs from a file with an error (decision 27), where the user changed the
+    configuration and an old version would no longer be what the file says; here nothing the
+    user wrote has changed. `:api refresh` ends in a notice because a command without a
+    visible result is run again, and takes no name to refresh all because the user who wants
+    current descriptions rarely means one. Rejected: a notice from each daily revalidation,
+    because an unchanged description every day is noise; only new operations are worth one.
+57. **A pause is said when it starts.** A service's back-off shows a notice with the time it
+    ends and its cause, and the row says `paused` (behaviour 66), because during a pause
+    every call fails as `busy`, and the user otherwise sees a task stall with nothing on
+    screen to explain it. The loop breaker's pause is shown in the service's view and has no
+    notice, because it holds one connection for one minute and the agent is told why;
+    a notice a minute for an agent in a loop would bury the others.
+58. **about:vimma counts the services, and a report names none.** The "APIs" section and the
+    report of `:bug` hold counts only (behaviour 67), because the list of services a person
+    has set up says which services they use, which is why it is kept out of `config.toml`
+    (decision 2), and a report is pasted into public issues. The counts are what a reader of
+    a report needs: whether the feature is in use, and whether a file has an error or a
+    service is paused. The section itself holds no name, so that the report is the page's
+    text, as it is for the other sections, with nothing to strip. A file's error is counted
+    and not quoted, because a parser's message can carry the user's own text. Rejected:
+    names on the page and a redaction for the report, because a rule that removes text is
+    the kind that misses a case.
 
 ### A service entry made by an agent
 
@@ -1580,6 +1833,26 @@ What decisions 38 to 49 add to this account:
   (behaviour 56). Their reads run under the same questions as the service's others, their
   writes ask, and `m` is offered for them only under behaviour 50's conditions; `:api` shows the
   count.
+- **Managing a service from Vimma adds no way in for an agent** (behaviours 57 to 67). Every
+  write to a service file still comes from the user's own command or key: the forms of
+  `:api set`, `off` and `on`, and the row keys are typed on the command line or pressed in
+  Vimma's own list, which agent keys, pages and agent tools do not reach (mcp-drive D9), and
+  no question an agent can bring about offers any of them. What an agent can do is ask the
+  user in words to run one, so the forms that widen say what they did: `base` asks with both
+  addresses whole and the token does not follow to a new origin, `only +<entry>` and
+  `write_allowance on` end in a notice with what is now in force, `write on` still waits for
+  `:api confirm`, and `read_ops` and `[headers]` cannot be set by command at all.
+- **Turning a service off fails closed.** A service that is off is refused before anything is
+  asked or sent, and a question that waited is denied (behaviour 58).
+- **A token's origin and date are readable without the keyring** (behaviour 64). They tell
+  someone who can read the profile which origins the user holds tokens for, which the service
+  files already say; the token stays encrypted, and the binding to its origin is still checked
+  against the encrypted copy.
+- **The new notices, rows and the view show no secret.** They hold a service's name, a status,
+  a time and counts; an address is shown as every other place shows it, with a query token
+  as `[token]` (behaviour 53). The file `o` opens holds no token (behaviour 8).
+- **Diagnostics name no service.** `about:vimma` and the report of `:bug` hold counts only
+  (behaviour 67).
 
 **Privacy.** Downloading a description tells its host that this browser asked for it, without
 cookies. Vimma makes no request for a service until an agent first uses it or the user runs
@@ -1691,6 +1964,23 @@ user has set up, which is why it is a file of its own.
   fuzzed as the converter is.
 - `09-privacy-defaults.md`, with Delivery 14: a key in a query parameter is part of the address
   the service and proxies see.
+
+**What decisions 50 to 58 change in `docs/security/`,** with Delivery 10 (this change to the
+spec changes none of it):
+
+- `08-config-toml.md`: F1's list gains the forms of `:api set` (`purpose`, `sites`,
+  `max_chars`, `only`, `write_allowance`, `base`, `off` and `on`), each the user's command or
+  key, one line, through the queue and the atomic writer; that `base` asks first; and that no
+  command writes `read_ops` or `[headers]`.
+- `12-agents-mcp.md`: a service with `enabled = false` is not in force for any agent command;
+  no agent command, agent key or question reaches `:api set`, the list or its keys; the token
+  rule (M71) gains the origin and the date stored readable beside the encrypted value, that
+  the encrypted origin is the one checked, and that listing never decrypts; the notices for a
+  refused token and a pause hold no token and no address.
+- `22-bug-report.md` and `09-privacy-defaults.md`: the report holds counts of services and
+  nothing that names one.
+
+The pull requests that build decisions 50 to 58 are security-sensitive as well.
 
 Sub-PRs 4 to 7 and 9 to 13 of Delivery are security-sensitive and each gets a review by a fresh session
 before it merges.
@@ -1942,6 +2232,37 @@ With Delivery 14:
 - `browser_vimma_agent_apis_folder.js`: `api_shows_operations_added_since_the_user_last_confirmed`
 - `browser_vimma_agent_apis_try.js`: `api_add_lists_several_servers_and_takes_a_base`
 
+### Managing services from Vimma (decisions 50 to 58, Delivery 10)
+
+- `apis-file.test.ts`:
+  - `enabled is a boolean that defaults to true`
+  - `each form of set rewrites one line and keeps the rest`
+  - `set only removes or adds one entry and refuses to remove the last`
+  - `set base holds the new address to the rules of base`
+- `api-services.test.ts`: `a service that is off is left out of the list and refused by name`
+- `agent.test.ts`: `the log filter matches a row's service, agent or host without case`
+- `browser_vimma_agent_apis_manage.js`:
+  - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
+  - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
+  - `api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`
+  - `api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`
+  - `a_question_that_waits_is_denied_when_its_service_is_turned_off`
+  - `api_remove_ends_a_try_and_drop_is_the_same_command`
+  - `enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`
+  - `the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply`
+  - `o_opens_the_service_file_as_a_read_only_view`
+  - `mcp_log_with_text_and_api_log_list_only_matching_rows`
+  - `a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`
+  - `tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`
+  - `a_failed_refresh_keeps_the_index_and_marks_the_row`
+  - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
+  - `a_paused_service_shows_a_notice_and_its_row_says_paused`
+  - `the_loop_breakers_pause_is_in_the_service_view`
+  - `new_operations_under_only_show_a_notice` (with Delivery 14's count)
+- `browser_vimma_about.js`:
+  - `the_apis_section_counts_services_and_names_none`
+  - `the_report_holds_no_service_name_purpose_or_address`
+
 ### End to end
 
 - One scenario with a `fixture:` description and server: the built-in agent's scripted
@@ -1977,6 +2298,11 @@ With Delivery 14:
   `outcome unknown`; `token_query` and that such a key is in the address the service logs,
   `auth = "basic"`, `[headers]`, and that a pasted OAuth access token works until it expires;
   `:api add` with a `base`. `packages/vimma-core/defaults.toml`: `api_per_minute = 120`.
+- Delivery 10, for decisions 50 to 58: the guide's "APIs for agents" gains the forms of
+  `:api set`, turning a service off and on, the service's view and the row keys as a key
+  table, `:mcp log <text>` and `:api log`, what `token refused` and `paused` on a row mean,
+  the "Tokens without a service" section and `:api refresh` with no name; the command table
+  gains the new forms, and the `about:vimma` section lists "APIs" with what it counts.
 
 ## Delivery
 
@@ -2157,6 +2483,63 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because
     it turns on a new capability.
+
+**Managing services from Vimma** (behaviours 57 to 67, decisions 50 to 58) is built in
+Delivery 10, after Delivery 9's picker, as pull requests of their own: the forms of `:api set`
+with `off` and `on`; `:api remove` for a try; the service's view, the row keys and the log
+filter; the token's date, its refusal and the tokens without a service; and the refresh
+results with the "APIs" section of `about:vimma`. Two parts come with other pull requests: the
+pause's notice, the row's `paused` and the loop breaker's line in the view come with Delivery
+10's pull request for the rates, which makes the pauses, and the notice for new operations
+comes with Delivery 14's count (behaviour 56). Tests: those under "Managing services from
+Vimma".
+
+**Additions to managing services** are built in Delivery 10 as well, after the pull requests
+above and each as a pull request of its own. They are an add-on to Delivery 10 and not a
+delivery between 14 and 15, because each extends a command, the log or the token field that
+Delivery 10 builds, none depends on Delivery 11 to 14, and each is small enough to merge
+alone. Each pull request first writes its behaviour, from 68 on, into "Managing services from
+Vimma", with its tests.
+
+- **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723)) renames a kept service: it moves
+  `apis/<old>.toml` to `apis/<new>.toml`, the token with its origin and the date it was
+  entered, the cached index, the record of operations seen and the proposed marker, in one
+  step, since renaming the file by hand leaves the token under the old name. The new name is
+  held to the rule for a service's name (behaviour 28) and is refused when a file, a try or a
+  stored token already has it, so that nothing is replaced. The file moves first and moves
+  back when the token cannot be moved, so that a failure leaves the service as it was. Every
+  cover and allowance for the old name ends and a question that waits is denied as `changed`
+  (behaviour 18), because they were given for a name the user no longer sees; rows already in
+  the log keep the old name. A tried service is refused with a message that names
+  `:api keep <name>`, and so is every case of behaviour 46's last paragraph. The notice is
+  `github → gh: renamed`.
+- **`:api add` with no address** ([#1724](https://github.com/vimma-browser/vimma/issues/1724)) takes the selected tab's address when
+  that tab shows a JSON document and the address passes the rules for `spec` (Delivery 7),
+  since that tab is where a user who found a description is looking. Vimma downloads the
+  description itself, as for a typed address, and never reads it from the tab, because a page
+  may show a signed-in user another document than the anonymous request gets. The question
+  shows the address whole. In any other tab the command is refused with
+  `:api add needs an address: this tab shows no JSON description`.
+- **500 kept log rows for API calls** ([#1725](https://github.com/vimma-browser/vimma/issues/1725)): API calls are counted apart from
+  the last 100 agent requests the log keeps (behaviour 62), so that the page steps of a long
+  task cannot push a service's rows out before `:api log <name>` is read. The rows stay in
+  memory only, and `:mcp log` lists both kinds together by time. The figure is recorded in
+  `docs/limits.md`.
+- **An expiry date typed with a token** ([#1726](https://github.com/vimma-browser/vimma/issues/1726)): after the token, the masked field
+  asks `expires (YYYY-MM-DD, Enter skips)` on a second line, shown as typed, because a date
+  is no secret. Vimma keeps it with the date the token was entered (behaviour 63): the
+  service's view says `token entered 2026-11-29, expires 2027-02-27`, the row says
+  `token expires in 7 days` from seven days before and `token expired` after, and a notice
+  says each once (`github: token expires in 7 days, run :api token github`). An expired token
+  is still sent, because the date is the user's note and the service decides; a 401 is
+  handled as behaviour 63 has it. A date that is not a calendar date, or is in the past, is
+  refused in the field without closing it.
+
+**Exported API results** are specified in [agent-export](agent-export.md) (`save_as` on
+`vimma_api_call`, its Delivery 3, after Delivery 12 here): the file appears in the downloads
+picker with the agent mark, goes through the rules for downloads from the agent workspace and
+the ClamAV scan, gets a name Vimma chooses and is a `:mcp log` row, so that a file an agent
+caused through an API is treated as one it caused through a page.
 
 ## Out of scope
 

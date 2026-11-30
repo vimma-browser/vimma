@@ -48,7 +48,7 @@ import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
-import { checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,
@@ -58,6 +58,7 @@ import {
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
 import { API_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
 /** @import { CloseLast } from "../workspaces/closelast.mjs" */
@@ -171,7 +172,8 @@ import { API_RATE } from "../agent/agent.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off" }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off",
+ *   saveMaxChars?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -326,6 +328,8 @@ const MCP_KEYS = [
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
   "api_propose",
+  // docs/specs/agent-export.md behaviour 9: the most characters of a vimma_save file.
+  "save_max_chars",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -339,6 +343,9 @@ export const MCP_BOUNDS = Object.freeze({
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
   // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
   apiPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
+  // held whole in memory and shown whole by `:mcp request`, near save_as's 5 MiB.
+  saveMaxChars: Object.freeze({ min: SAVE_MAX_CHARS.min, max: SAVE_MAX_CHARS.max }),
 });
 
 /**
@@ -390,7 +397,6 @@ const SECRET_IN_CONFIG =
 /** An unknown key of `[agent]`, a provider or `[mcp]` named like a credential (#1474). */
 const SECRET_LIKE = /key|token|secret|passw|auth|bearer|credential/i;
 const MAX_PROVIDER_NAME = 32;
-const MAX_PRICE = 1_000_000;
 
 /** The private workspace's name (privatews.mjs): never the agent workspace's. */
 const PRIVATE_WORKSPACE_NAME = "private";
@@ -1048,6 +1054,9 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (key === "save_max_chars") {
+      const { min, max: top } = MCP_BOUNDS.saveMaxChars;
+      integer(path, v, min, top, " (characters)");
     } else if (key === "api_propose") {
       if (typeof v !== "string") typeError(path, v, "a string");
       else if (v !== "ask" && v !== "off")
@@ -1346,6 +1355,7 @@ function resolveMcp(mcp) {
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
+    saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
   };
 }
 
