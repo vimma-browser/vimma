@@ -696,7 +696,12 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
       element requests the URL again, so one missing script can show as two entries. Both stay,
       because each is a request the server received, and folding a preload into a later load of
       the same URL would need a guess about which load used it, a wrong one hiding a real retry;
-      the mark lets an agent tell Firefox's early request from the page's own.
+      the mark lets an agent tell Firefox's early request from the page's own. An element that
+      asks while its preload is still loading takes it, so a marked entry with no later one is
+      still a resource the page used. Not every early request carries a preload type: an image
+      picked from `srcset` or `<picture>` is preloaded as `TYPE_IMAGESET`, the element's own type
+      (`Document::PreLoadImage`), and an HTTP 103 Early Hints preload uses the external type of
+      what it loads, except a fetch preload; neither is marked.
       [#1798](https://github.com/vimma-browser/vimma/issues/1798).)
       `since` (ms since the epoch) returns only newer entries, so an agent can check what a click
       caused; the `time` of a result is the `since` of the next (an entry logged while a read

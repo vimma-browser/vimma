@@ -429,26 +429,29 @@ add_task(async function test_a_preloads_request_says_so() {
   const c = await agentClient();
   const r = await readConsole(c, tab);
   const requests = lines(r.result.requests);
-  // Oldest first.
-  const of = (/** @type {string} */ end) => requests.filter((q) => q.url.endsWith(end)).reverse();
+  // In the order they were logged, oldest first: two entries of the same millisecond keep it.
+  const logged = AgentConsole._requestsForTests(id);
+  const of = (/** @type {string} */ end) => logged.filter((q) => q.url.endsWith(end));
   for (const [end, type] of [
     ["preload_only.js", "script"],
     ["preload_only.png", "image"],
   ]) {
     Assert.deepEqual(
-      of(end).map((q) => [q.status, q.type, q.preload]),
+      requests.filter((q) => q.url.endsWith(end)).map((q) => [q.status, q.type, q.preload]),
       [[404, type, true]],
       `a ${type} only preloaded is one entry, marked`,
     );
   }
   Assert.deepEqual(
-    of("preload_last.json").map((q) => [q.status, q.type, q.preload]),
+    requests
+      .filter((q) => q.url.endsWith("preload_last.json"))
+      .map((q) => [q.status, q.type, q.preload]),
     [[404, "fetch", undefined]],
     "the page's own fetch is not marked",
   );
   // Whether the parser preloads a resource the markup names, and whether its element takes that
   // load or asks again, depends on timing: one request, or a preload then the element's.
-  for (const end of ["markup.js", "markup.png"]) {
+  for (const end of ["markup.css", "markup.js", "markup.png"]) {
     const marks = of(end).map((q) => q.preload ?? false);
     Assert.ok(
       marks.length === 1 || (marks.length === 2 && marks[0] && !marks[1]),
