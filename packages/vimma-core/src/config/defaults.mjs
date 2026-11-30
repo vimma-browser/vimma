@@ -1137,7 +1137,7 @@ export function configTables({ brief = false } = {}) {
           set(
             "notify",
             m.notify,
-            "a desktop notification when an agent asks while Vimma is hidden",
+            "notify of agents' questions and task ends while Vimma is hidden",
           ),
           set("download_dir", m.download_dir, "where agent downloads are saved; never opened"),
           set(

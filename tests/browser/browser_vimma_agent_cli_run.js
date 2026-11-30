@@ -56,6 +56,10 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
+const { AgentStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/AgentStore.sys.mjs",
+);
+const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
@@ -1036,10 +1040,46 @@ addTidyTask(async function test_own_tool_lines_are_marked() {
   Assert.equal(own?.text, 'claude-code ran its own tool: Bash "ls ~/Downloads"');
   Assert.ok(own?.detail?.includes('"command": "ls ~/Downloads"'), "its whole input is its detail");
   Assert.ok(!entries(c.id).some((e) => e.kind === "step"), "it is not a step in the browser");
+  Assert.equal(own?.outcome, undefined, "a step its settings allowed has no outcome");
   Assert.ok(
     entries(c.id).some((e) => e.kind === "agent" && e.text === "fake reply: done"),
     "and the reply is the agent's",
   );
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 42 (#1728): a call no rule allowed names the rule.
+addTidyTask(async function test_refused_own_tool_names_the_settings_line() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  await run(c.id, "[[own-denied Bash rm -f notes.txt]]");
+  const own = entries(c.id).find((e) => e.kind === "own");
+  Assert.equal(own?.text, 'claude-code ran its own tool: Bash "rm -f notes.txt"');
+  Assert.equal(
+    own?.outcome,
+    'refused by its settings; to allow it, add "Bash(rm -f notes.txt)" to permissions.allow ' +
+      "in ~/.claude/settings.json",
+    "the line names the rule and the file it goes in",
+  );
+  // A path rule covers a folder's whole tree, so a folder's refusal names none (V30).
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-1728");
+  const file = PathUtils.join(dir, "notes.txt");
+  await IOUtils.writeUTF8(file, "x");
+  try {
+    const d = conversation();
+    await run(d.id, `[[own-denied Read ${dir}]] [[own-denied Read ${file}]]`);
+    const own = () => entries(d.id).filter((e) => e.kind === "own");
+    const rule =
+      `refused by its settings; to allow it, add "Read(/${file})" to permissions.allow ` +
+      "in ~/.claude/settings.json";
+    // The rule joins the line once the browser has looked at the file.
+    await TestUtils.waitForCondition(
+      () => own()[1]?.outcome === rule,
+      "a file's line names its rule",
+    );
+    Assert.equal(own()[0]?.outcome, "refused by its settings", "a folder's line names no rule");
+  } finally {
+    await IOUtils.remove(dir, { recursive: true });
+  }
 });
 
 addTidyTask(async function test_first_task_notice_says_the_clis_own_tools_are_not_confined() {
@@ -1442,4 +1482,88 @@ addTidyTask(async function test_a_later_task_is_a_new_run_given_the_conversation
   Assert.ok(prompt.includes("first message"), "the stored conversation comes first");
   Assert.ok(prompt.includes("fake reply: done"), "with the reply");
   Assert.ok(prompt.endsWith("second message"), "then the new message");
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 24-25 (V16): the next run's task text carries the last
+// task's page reads, kept in memory only, until C, a change of model or the tab's close.
+const READ_DIRECTIVES = `[[open-loaded ${PAGE}]] [[read]]`;
+const PAGE_TEXT = "Serde is a framework for serializing";
+
+/** The first line on the fake's input in its last run: the task text Vimma wrote. */
+async function lastTaskText() {
+  return (await readReport(fake.report)).lines[0].message.content;
+}
+
+/** A conversation whose first task read the fixture page. */
+async function afterARead() {
+  const c = conversation();
+  const first = await run(c.id, `read it ${READ_DIRECTIVES}`);
+  Assert.equal(first.outcome, "done", `the reading task is done: ${first.error}`);
+  const report = await readReport(fake.report);
+  const call = found(report.calls.find((k) => k.name === "vimma_read_page"));
+  Assert.ok(!call.isError && call.text.includes(PAGE_TEXT), `the page was read: ${call.text}`);
+  return c;
+}
+
+addTidyTask(async function test_a_follow_up_is_given_the_last_tasks_page_reads() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  await run(c.id, "make the table shorter");
+  const text = await lastTaskText();
+  const kept = text.indexOf("Pages read earlier in this conversation");
+  Assert.ok(kept > text.indexOf("fake reply: done"), "the reads come after the conversation");
+  Assert.ok(text.indexOf(PAGE_TEXT, kept) > kept, "and hold the page's text");
+  Assert.ok(text.includes("untrusted web content"), "marked as untrusted web content");
+  Assert.ok(/<<<vimma-read [0-9a-f]{32} tab \d+>>>/.test(text), "between the run's markers");
+  Assert.ok(
+    text.endsWith("The user's new message:\n\nmake the table shorter"),
+    "the new message comes last",
+  );
+  // A follow-up that read nothing still has them: the reads it was given count as its own.
+  await run(c.id, "and in French");
+  Assert.ok((await lastTaskText()).includes(PAGE_TEXT), "the third run has them too");
+  await AgentChat.flush();
+  const uid = AgentChat.get(c.id).uid;
+  const cipher = await IOUtils.readUTF8(PathUtils.join(AgentStore.dir, `${uid}.conv`));
+  const bytes = await OSKeyStore.decrypt(cipher, "test");
+  const plain = new TextDecoder().decode(Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)));
+  Assert.ok(plain.includes("make the table shorter"), "the stored file holds the messages");
+  Assert.ok(!plain.includes(PAGE_TEXT), "but never the page text");
+});
+
+addTidyTask(async function test_clear_drops_the_kept_reads() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  Assert.equal(AgentChat.clear(c.id), null, "C clears");
+  await run(c.id, "make the table shorter");
+  const text = await lastTaskText();
+  Assert.ok(!text.includes(PAGE_TEXT), "the next run is not given the read");
+  Assert.ok(!text.includes("Pages read earlier"), "nor the block that would hold it");
+});
+
+addTidyTask(async function test_a_change_of_model_drops_the_kept_reads() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  Assert.equal(AgentChat.setProvider(c.id, { ...CLI, model: "opus" }), null, "the model changed");
+  Assert.equal(AgentChat.setProvider(c.id, CLI), null, "and changed back");
+  await run(c.id, "make the table shorter");
+  Assert.ok(!(await lastTaskText()).includes(PAGE_TEXT), "the read is not sent again");
+});
+
+addTidyTask(async function test_closing_the_read_tab_drops_its_read() {
+  if (!(await needCtl())) return;
+  const c = await afterARead();
+  for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
+  await run(c.id, "make the table shorter");
+  Assert.ok(!(await lastTaskText()).includes(PAGE_TEXT), "a closed tab's read is not sent");
+});
+
+addTidyTask(async function test_another_conversation_is_not_given_the_reads() {
+  if (!(await needCtl())) return;
+  await afterARead();
+  const other = conversation();
+  await run(other.id, "what did you read?");
+  const text = await lastTaskText();
+  Assert.ok(!text.includes(PAGE_TEXT), "a second conversation's run has none of the first's reads");
+  Assert.ok(!text.includes("Pages read earlier"), "nor the block");
 });
