@@ -40,15 +40,25 @@
 /* The notice (notice.css) sits above the status bar; while the line is open, above the line.
    The same above a question at the window's foot (ui/agent-prompt.mjs), so that a notice never
    covers its key hint, such as `!` on a dangerous download (issue #1790), and above the prompt
-   line (ui/rename-prompt.mjs), whose y/N questions end at its right (issue #1813). Each open line
-   lends its height only while it is open, and the notice clears the tallest, since a question
-   and the command line can be open for a moment together. */
+   line (ui/rename-prompt.mjs), whose y/N questions end at its right (issue #1813), and above
+   `:mcp request` (ui/request-view.mjs) and `:api token` (ui/api-token-field.mjs), whose text and
+   keys reach the right end too (issue #1815). Each open line lends its height only while it is
+   open, and the notice clears the tallest, since a question and the command line can be open
+   for a moment together. */
 :root[vimma-cmdline-open] {
   --vimma-notice-over-cmdline: var(--vimma-cmdline-height, 0px);
 }
 
 :root[vimma-rename-open] {
   --vimma-notice-over-rename: var(--vimma-rename-height, 0px);
+}
+
+:root[vimma-request-view-open] {
+  --vimma-notice-over-request: var(--vimma-request-view-height, 0px);
+}
+
+:root[vimma-api-token-open] {
+  --vimma-notice-over-token: var(--vimma-api-token-height, 0px);
 }
 
 :root[vimma-agent-prompt-open] {
@@ -62,6 +72,8 @@
 :root:is(
     [vimma-cmdline-open],
     [vimma-rename-open],
+    [vimma-request-view-open],
+    [vimma-api-token-open],
     [vimma-agent-prompt-open],
     [vimma-update-prompt-open]
   )
@@ -71,6 +83,8 @@
       max(
         var(--vimma-notice-over-cmdline, 0px),
         var(--vimma-notice-over-rename, 0px),
+        var(--vimma-notice-over-request, 0px),
+        var(--vimma-notice-over-token, 0px),
         var(--vimma-notice-over-agent, 0px),
         var(--vimma-notice-over-update, 0px)
       ) +

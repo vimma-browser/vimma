@@ -18,6 +18,13 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 const LINE_PX = 20;
 /** How often an open view checks that its question still waits. */
 const WAIT_CHECK_MS = 200;
+/**
+ * Set on the chrome root while the view is open, with its height: cmdline.css moves the notice
+ * above it, as above the command line, so that no notice covers the end of the text a yes acts
+ * on or the keys row under it (issue #1815).
+ */
+const OPEN_ATTR = "vimma-request-view-open";
+const HEIGHT_VAR = "--vimma-request-view-height";
 
 export class RequestView {
   /**
@@ -35,6 +42,8 @@ export class RequestView {
     this.body = null;
     /** @type {number | null} the check that its question still waits */
     this.timer = null;
+    /** @type {ResizeObserver | null} */
+    this.resizeObserver = null;
   }
 
   get isOpen() {
@@ -58,6 +67,7 @@ export class RequestView {
     body.textContent = view.body;
     body.scrollTop = 0;
     /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     this.stopWatching();
     this.timer = this.win.setInterval(() => {
       if (this.isOpen && waits()) return;
@@ -79,6 +89,7 @@ export class RequestView {
     this.stopWatching();
     if (!this.isOpen) return;
     /** @type {HTMLElement} */ (this.el).hidden = true;
+    this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     this.changed();
   }
 
@@ -129,6 +140,9 @@ export class RequestView {
   /** Close and remove the element (VimmaHost.uninit). */
   destroy() {
     this.close();
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
     this.el = this.title = this.body = null;
   }
@@ -160,6 +174,16 @@ export class RequestView {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
+    // The panel's height, for the notice above it (as ui/cmdline.mjs).
+    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
+      this.win
+    ).ResizeObserver;
+    this.resizeObserver = new Observer(() => {
+      if (!this.isOpen) return;
+      const height = Math.ceil(panel.getBoundingClientRect().height);
+      doc.documentElement.style.setProperty(HEIGHT_VAR, `${height}px`);
+    });
+    this.resizeObserver.observe(panel);
     this.el = container;
     this.title = title;
     this.body = body;

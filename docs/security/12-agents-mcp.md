@@ -358,13 +358,15 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   left-to-right isolates. A window not in front gets the urgency hint and a notification with no
   URL, no title and no buttons. Once armed, the question's key hint is in view: a notice sits
   above the line while it is open, as above the prompt line's y/N questions (`:mcp on` among
-  them), and a hint too long for the row, in a narrow window or the chat window's slot, goes
+  them) and above `:mcp request`, whose last lines and keys row reach the window's right end,
+  and a hint too long for the row, in a narrow window or the chat window's slot, goes
   under the question and wraps inside the window or the slot's border, so the user is never left
   to guess a key, such as `!`, the only one that allows a dangerous download.
   [`test_the_line_opens_arms_and_ignores_stray_keys`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_a_notice_never_covers_the_question_or_its_hint`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_in_a_narrow_window_the_hint_stays_inside_it`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`a_notice_sits_above_a_y_n_question`](../../tests/browser/browser_vimma_rename.js),
+  [`a_notice_sits_above_the_mcp_request_view`](../../tests/browser/browser_vimma_agent_save.js),
   [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.js),
   [`test_focus_changes_and_early_keys_rearm_the_line`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_other_ui_opened_over_the_line_gets_the_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),

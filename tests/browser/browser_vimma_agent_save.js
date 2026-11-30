@@ -526,6 +526,54 @@ add_task(async function mcp_request_shows_the_text_whole_while_the_question_wait
   });
 });
 
+// Issue #1815: while `:mcp request` is open, a notice sits above it, as above the command line and
+// the question line, never over the end of the text a yes acts on or the keys row under it.
+add_task(async function a_notice_sits_above_the_mcp_request_view() {
+  await emptyFolder();
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  );
+  const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const view = () => /** @type {HTMLElement} */ (document.getElementById("vimma-request-view"));
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  /** @param {string} when */
+  const above = async (when) => {
+    await frames();
+    const panel = /** @type {Element} */ (
+      view().querySelector(".vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    Assert.greater(panel.height, 0, `${when}: the view shows`);
+    Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
+    Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, `${when}: above it`);
+  };
+  try {
+    await withConversation(async (conn, state_) => {
+      const text = `# Weekly groceries\n\n${"- oat drink 1.39\n".repeat(60)}`;
+      const pending = save(conn, state_, { name: "list.md", content: text });
+      const q = await question();
+      await focusContent(tab.linkedBrowser);
+      EventUtils.synthesizeKey(":", { shiftKey: true });
+      EventUtils.sendString("mcp request");
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => view() && !view().hidden, ":mcp request opens");
+      state.notice.show("a notice shown while the view is open", { ms: 60000 });
+      await above("notice during the view");
+      EventUtils.synthesizeKey("q");
+      await until(() => view().hidden, "q closes it");
+      Assert.ok(
+        !document.documentElement.hasAttribute("vimma-request-view-open"),
+        "closed, the view no longer moves the notice",
+      );
+      AgentGate.answer(q.id, { kind: "deny" });
+      await pending;
+    });
+  } finally {
+    state.notice.hide();
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
 add_task(async function an_mcp_client_has_no_agent_save() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();

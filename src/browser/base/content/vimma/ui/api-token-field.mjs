@@ -18,6 +18,12 @@ export const API_TOKEN_ID = "vimma-api-token";
 export const API_TOKEN_INPUT_ID = "vimma-api-token-input";
 const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
+/**
+ * Set on the chrome root while the field is open, with its height: cmdline.css moves the notice
+ * above it, as above the command line, so that no notice covers the end of its lines (#1815).
+ */
+const OPEN_ATTR = "vimma-api-token-open";
+const HEIGHT_VAR = "--vimma-api-token-height";
 // `::-moz-reveal` parses only in user-agent sheets, so this one rule goes in as an agent sheet.
 const NO_REVEAL_SHEET =
   "data:text/css," + encodeURIComponent(`#${API_TOKEN_INPUT_ID}::-moz-reveal { display: none; }`);
@@ -52,6 +58,8 @@ export class ApiTokenField {
     this.lost = null;
     /** @type {Element | null} focused before open */
     this.opener = null;
+    /** @type {ResizeObserver | null} */
+    this.resizeObserver = null;
   }
 
   get isOpen() {
@@ -93,6 +101,7 @@ export class ApiTokenField {
     input.setAttribute("aria-label", label);
     /** @type {HTMLElement} */ (this.el).setAttribute("aria-label", label);
     /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     input.focus();
     this.changed();
     return true;
@@ -111,6 +120,7 @@ export class ApiTokenField {
     const opener = this.opener;
     this.opener = null;
     /** @type {HTMLElement} */ (this.el).hidden = true;
+    this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     if (restoreFocus) {
       if (opener?.isConnected) /** @type {HTMLElement} */ (opener).focus();
       else
@@ -124,6 +134,9 @@ export class ApiTokenField {
   /** Close and remove the element (VimmaHost.uninit). */
   destroy() {
     this.close({ restoreFocus: false });
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
     this.el = this.input = this.info = this.warn = null;
   }
@@ -215,6 +228,16 @@ export class ApiTokenField {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
+    // The panel's height as its lines wrap, for the notice above it (as ui/cmdline.mjs).
+    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
+      this.win
+    ).ResizeObserver;
+    this.resizeObserver = new Observer(() => {
+      if (!this.isOpen) return;
+      const height = Math.ceil(panel.getBoundingClientRect().height);
+      doc.documentElement.style.setProperty(HEIGHT_VAR, `${height}px`);
+    });
+    this.resizeObserver.observe(panel);
     this.el = container;
     this.input = input;
     this.info = info;
