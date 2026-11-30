@@ -737,9 +737,6 @@ addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys
   Assert.ok(!logText().includes("oat drink"), `nor is any left: ${logText()}`);
 });
 
-/** The text of the window's notice line. */
-const noticeText = () => $("vimma-notice")?.textContent ?? "";
-
 // docs/specs/agent-chat-v2.md Behaviours 12-13: a task stopped at its budget says how to go on,
 // and `continue` goes on with the counts where they stood and the limit given once more.
 addTidyTask(async function test_continue_after_a_budget_stop_renews_the_budget() {
