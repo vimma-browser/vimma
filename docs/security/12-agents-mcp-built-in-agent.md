@@ -69,17 +69,17 @@ vision; its key stays in login storage.
 - M36. A conversation **must** see and act only on the agent tabs it owns (opened, given, or
   opened from one it owns) and **must** be refused another tab with the error a tab outside the
   agent workspace gets; an MCP agent **must** see and act only on the agent tabs no conversation
-  owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and
-  when its opener closes; after a restart no tab is owned until the user says so (M76). Only the user moves a tab between
-  owners: `P` gives a tab no conversation owns, and `:agent release` (Behaviour 18 of
-  agent-chat-v2) makes the open conversation's own tab owned by none, never another's, and
-  never until that conversation's task has ended (a stopped task's last step included). A
-  release **must** move exactly that tab: it stays owned by none when its opener is still the
-  conversation's, and the tabs opened from it stay the conversation's. Giving or releasing a tab
-  ends the hover of the connection that no longer sees it (M67). A released tab keeps its page,
-  its history and the agent workspace's logins, which MCP agents then reach. The refusal the
-  user sees for another conversation's tab names that conversation; the model's error for it
-  names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M76).
+  owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and when
+  its opener closes; after a restart no tab is owned until the user says so (M77). Only the user
+  moves a tab between owners: `P` gives a tab no conversation owns, and `:agent release`
+  (Behaviour 18 of agent-chat-v2) makes the open conversation's own tab owned by none, never
+  another's, and never until that conversation's task has ended (a stopped task's last step
+  included). A release **must** move exactly that tab: it stays owned by none when its opener is
+  still the conversation's, and the tabs opened from it stay the conversation's. Giving or
+  releasing a tab ends the hover of the connection that no longer sees it (M67). A released tab
+  keeps its page, its history and the agent workspace's logins, which MCP agents then reach. The
+  refusal the user sees for another conversation's tab names that conversation; the model's error
+  for it names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M77).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.js),
@@ -94,7 +94,7 @@ vision; its key stays in login storage.
   [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
-- M76. After a restart a tab **must not** be owned until the user answers `y` to the reopened
+- M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
   conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
   restored tabs stay owned by none, and so visible to MCP agents, as M36 has it. An owned tab
   carries only its conversation's stored id, a random string, in the session's custom tab value
