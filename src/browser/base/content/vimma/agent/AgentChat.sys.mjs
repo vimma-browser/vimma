@@ -187,7 +187,8 @@ function onGate(event) {
  */
 function noticeEnd(c) {
   if (!conversations.has(c.id)) return;
-  const end = c.transcript.entries.at(-1)?.text ?? "";
+  // The end line itself, not the hint under it (Behaviour 12).
+  const end = [...c.transcript.entries].reverse().find((e) => e.kind === "end")?.text ?? "";
   const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, c.budget?.steps ?? 0);
   AgentUi.chatNotice(c.conn, notices);
 }
