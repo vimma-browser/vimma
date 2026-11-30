@@ -45,6 +45,7 @@ import {
 } from "../core/agent-cli.mjs";
 import { toolResult } from "../core/agent-results.mjs";
 import { AgentTabOwners } from "../ctl/agent-commands.mjs";
+import { endProcess } from "../services/end-process.mjs";
 
 /**
  * @typedef {"AgentDownloads" | "clearInterval" | "clearTimeout" | "FileUtils" | "setInterval"
@@ -81,26 +82,6 @@ const SERVERS_LIST_CHARS = 256 * 1024;
 const TICK_MS = 30_000;
 /** How long a CLI has to exit after its work is done, and its output to drain after that. */
 const EXIT_GRACE_MS = 2000;
-
-/**
- * Ends a process: SIGTERM, then SIGKILL after `ms` (300, Subprocess's own default) if it still
- * runs; 0 sends SIGKILL at once. ChildProcess.kill does the same but drops the worker's answer
- * uncaught (BaseProcess.kill in subprocess_common.sys.mjs), and that answer is a rejection,
- * "Invalid process ID", when the process exited just before: the worker forgets a process once
- * it has exited and its pipes have closed, and this thread hears of the exit only when it
- * handles the worker's answer to its wait, which may still be queued (issue #1758). A process can exit so at any stop: a run's stop closes
- * its connection first (C9), and the CLI may quit on that.
- * @param {ChildProcess} proc @param {number} [ms]
- */
-export function endProcess(proc, ms = 300) {
-  const { worker, id } = /** @type {ChildProcessInternals} */ (/** @type {unknown} */ (proc));
-  /** @param {boolean} force */
-  const signal = (force) => {
-    if (proc.exitCode === null) worker.call("kill", [id, force]).catch(() => {});
-  };
-  signal(ms <= 0);
-  if (ms > 0) lazy.setTimeout(() => signal(true), ms);
-}
 
 /** How often, and how many times, a run waits for Gemini CLI's lock on its registry. */
 const LOCK_WAIT_MS = 100;
