@@ -1036,10 +1036,46 @@ addTidyTask(async function test_own_tool_lines_are_marked() {
   Assert.equal(own?.text, 'claude-code ran its own tool: Bash "ls ~/Downloads"');
   Assert.ok(own?.detail?.includes('"command": "ls ~/Downloads"'), "its whole input is its detail");
   Assert.ok(!entries(c.id).some((e) => e.kind === "step"), "it is not a step in the browser");
+  Assert.equal(own?.outcome, undefined, "a step its settings allowed has no outcome");
   Assert.ok(
     entries(c.id).some((e) => e.kind === "agent" && e.text === "fake reply: done"),
     "and the reply is the agent's",
   );
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 42 (#1728): a call no rule allowed names the rule.
+addTidyTask(async function test_refused_own_tool_names_the_settings_line() {
+  if (!(await needCtl())) return;
+  const c = conversation();
+  await run(c.id, "[[own-denied Bash rm -f notes.txt]]");
+  const own = entries(c.id).find((e) => e.kind === "own");
+  Assert.equal(own?.text, 'claude-code ran its own tool: Bash "rm -f notes.txt"');
+  Assert.equal(
+    own?.outcome,
+    'refused by its settings; to allow it, add "Bash(rm -f notes.txt)" to permissions.allow ' +
+      "in ~/.claude/settings.json",
+    "the line names the rule and the file it goes in",
+  );
+  // A path rule covers a folder's whole tree, so a folder's refusal names none (V30).
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-1728");
+  const file = PathUtils.join(dir, "notes.txt");
+  await IOUtils.writeUTF8(file, "x");
+  try {
+    const d = conversation();
+    await run(d.id, `[[own-denied Read ${dir}]] [[own-denied Read ${file}]]`);
+    const own = () => entries(d.id).filter((e) => e.kind === "own");
+    const rule =
+      `refused by its settings; to allow it, add "Read(/${file})" to permissions.allow ` +
+      "in ~/.claude/settings.json";
+    // The rule joins the line once the browser has looked at the file.
+    await TestUtils.waitForCondition(
+      () => own()[1]?.outcome === rule,
+      "a file's line names its rule",
+    );
+    Assert.equal(own()[0]?.outcome, "refused by its settings", "a folder's line names no rule");
+  } finally {
+    await IOUtils.remove(dir, { recursive: true });
+  }
 });
 
 addTidyTask(async function test_first_task_notice_says_the_clis_own_tools_are_not_confined() {
