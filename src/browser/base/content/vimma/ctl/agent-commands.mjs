@@ -18,6 +18,8 @@
 import {
   ACT_RATE,
   AGENT_TOOLS,
+  API_FIND_RATE,
+  API_RATE,
   BOOKMARKLET_RATE,
   CallRate,
   CONSOLE_RATE,
@@ -35,8 +37,27 @@ import {
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
 import {
+  ApiAgentError,
+  callAsk,
+  callWhat,
+  findResult,
+  findWhat,
+  serviceRow,
+} from "../core/api-agent.mjs";
+import {
+  ApiProposeError,
+  PROPOSALS_PER_CONNECTION,
+  PROPOSE_RATE,
+  checkProposal,
+  proposeWhat,
+} from "../core/api-propose.mjs";
+import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
+import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
+  markdownInPageLinks,
   markdownWithoutUserinfo,
   parseAgentKeys,
   shownKeys,
@@ -44,13 +65,25 @@ import {
 import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
+  SAVES_PER_CONNECTION,
+  SAVE_MAX_CHARS,
+  SAVE_RATE,
+  SAVE_TOOL,
+  SaveError,
+  prepareSave,
+  saveWhat,
+} from "../core/agent-save.mjs";
+import { downloadSavedNotice } from "../core/agent-downloads.mjs";
+import {
   AGENT_COMMANDS,
   MAX_LINE_LENGTH,
   MAX_READ_CHARS,
   parseAgentRequest,
 } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
+import { PAGE_PARTS, readPart } from "../core/page-parts.mjs";
 import { AGENTS_OFF, bookmarkletDecision } from "../core/bookmarks.mjs";
+import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
 import {
@@ -81,15 +114,21 @@ import {
   findAgentTab,
   forgetOwners,
   isAgentTab,
+  lastTabOf,
+  markedTabs,
   normalWindows,
   // Renamed: fill's handler has a local `own` (a form's own submit), which would shadow it.
   own as ownTab,
   ownerOf,
+  release as releaseTab,
+  setStoredId,
   siteOfTab,
   stillAsAsked,
   tabId,
   tabTitle,
   tabUrl,
+  unmark,
+  used as usedTab,
 } from "./agent-tabs.mjs";
 import {
   cut,
@@ -125,6 +164,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 /** How long the extractor may take on a loaded page: a hostile page must not hold a read. */
 const EXTRACT_TIMEOUT_MS = 30000;
+/** How long a read waits for the page's outline (lean-page-reading Design 3) before going on. */
+const OUTLINE_TIMEOUT_MS = 5000;
 /** Room in the 1 MiB reply line for everything but the text (protocol, decision 4). */
 const REPLY_OVERHEAD = 64 * 1024;
 const DEFAULT_MAX_READ = 200000;
@@ -161,6 +202,35 @@ const ACT_CALLS = "vimma_activate, vimma_fill and vimma_hover calls";
 const shotCalls = new CallRate(SCREENSHOT_RATE);
 /** Each connection's `agent-console`: at most CONSOLE_RATE a minute, counted when asked (F26). */
 const consoleCalls = new CallRate(CONSOLE_RATE);
+/**
+ * Each connection's `agent-api-call`, at most `[mcp] api_per_minute` a minute, and its
+ * `agent-api-find`, at most API_FIND_RATE: counted before anything is checked or asked, so a
+ * call counts whether it was asked, ran under a grant or was refused (agent-apis behaviour 20).
+ */
+const apiCalls = new CallRate(API_RATE, () => McpHost.config?.apiPerMinute ?? API_RATE.max);
+const apiFinds = new CallRate(API_FIND_RATE);
+/**
+ * Each connection's `agent-api-propose`, at most PROPOSE_RATE a minute and
+ * PROPOSALS_PER_CONNECTION in all, counted before anything is checked or asked (agent-apis
+ * behaviour 22): a steered agent cannot wear the user down with questions.
+ */
+const proposals = new CallRate(PROPOSE_RATE);
+/** @type {Map<ConnId, number>} each connection's proposals so far */
+const proposalCounts = new Map();
+/**
+ * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
+ * counted before anything is checked or asked, whether then answered yes or no
+ * (docs/specs/agent-export.md behaviour 12).
+ */
+const saves = new CallRate(SAVE_RATE);
+/** @type {Map<ConnId, number>} each connection's saves so far */
+const saveCounts = new Map();
+/**
+ * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
+ * that connection is not asked again at their first call. Forgotten with the connection.
+ * @type {Map<ConnId, Set<string>>}
+ */
+const proposedHere = new Map();
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -220,12 +290,24 @@ function rateDenied(rate, conn, calls) {
  * notifications/cancelled); the connection's `state.cancels` keeps the way to, until answered.
  * With `until`, the question is withdrawn then (a step of a call that must end by then);
  * `always`: asked even under a grant, and never granted (mcp-drive D4); `covered`: a form the
- * grant runs all the same (docs/specs/mcp-consequence.md K1, K5).
+ * grant runs all the same (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and
+ * a `covered` key, `a` makes the grant when there is none and covers that key (a token
+ * service's read, docs/specs/agent-apis.md behaviour 16).
  * @param {ConnId} conn @param {string} command @param {GateWhat} what
  * @param {AgentConn} state @param {number | undefined} rid @param {number} [until]
- * @param {boolean} [always] @param {true | string} [covered]
+ * @param {boolean} [always] @param {true | string} [covered] @param {boolean} [grants]
  */
-async function ask(conn, command, what, state, rid, until, always = false, covered = undefined) {
+async function ask(
+  conn,
+  command,
+  what,
+  state,
+  rid,
+  until,
+  always = false,
+  covered = undefined,
+  grants = false,
+) {
   const tool = /** @type {Record<string, string>} */ (AGENT_TOOLS)[command];
   /** @type {number | null} */
   let timer = null;
@@ -237,6 +319,7 @@ async function ask(conn, command, what, state, rid, until, always = false, cover
     const outcome = await AgentGate.request(conn, /** @type {string} */ (tool), what, {
       always,
       ...(covered === undefined ? {} : { covered }),
+      ...(grants ? { grants } : {}),
       onCancel,
     });
     if (!outcome.allow) throw denied(outcome.reason);
@@ -413,14 +496,314 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
+/** The agent commands of the agent APIs, which exist only while their feature is on. */
+const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
+
+/** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
+const PROPOSE_OFF =
+  'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
+  "name, its description's address and its base, for them to add to apis.toml";
+
+/** @param {string} name  a service with `auth = "token"` and no token for its base */
+const noToken = (name) =>
+  `${name} needs a token (auth = "token") and has none: tell the user to run ` +
+  `:api token ${name} (the user enters it; no agent can)`;
+
+/** @param {string} name  a service name the validator accepted */
+const noApi = (name) =>
+  `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
+
+/** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
+const stopWhy = (kind) =>
+  ({
+    local: "local address",
+    unchecked: "local network check off",
+    "too-large": "over 5 MiB",
+    timeout: "timeout",
+    "no-token": "no token",
+  })[kind] ?? "failed";
+
 const COMMANDS = {
+  /**
+   * The services of apis.toml, a service's operations, or one operation's signature
+   * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
+   * run under the connection's grant; the description is downloaded and indexed after the yes,
+   * so a find the user refused fetches nothing. A call fetches it before its question, since it
+   * needs the index to build the request it asks about (docs/security/12-agents-mcp.md M70).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-find"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-find"(conn, state, args, rid) {
+    const tool = "vimma_api_find";
+    const what = findWhat(args);
+    if (!apiFinds.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, what, "busy");
+      throw rateDenied(apiFinds, conn, "vimma_api_find calls");
+    }
+    if (args.service === undefined) {
+      await ask(conn, "agent-api-find", what, state, rid);
+      const services = await Promise.all(
+        ApiHost.services.map(async (s) =>
+          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.mayHaveToken(s.name)),
+        ),
+      );
+      return { services };
+    }
+    const service = ApiHost.service(args.service);
+    if (!service) throw new AgentError("failed", noApi(args.service));
+    await ask(conn, "agent-api-find", what, state, rid);
+    const indexed = await ApiHost.index(service.name);
+    if ("error" in indexed) {
+      throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    }
+    try {
+      return findResult(service, indexed.index, args);
+    } catch (e) {
+      if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+      throw e;
+    }
+  },
+
+  /**
+   * One call of a service (docs/specs/agent-apis.md behaviours 7, 8, 11 to 20; Deliveries 4 to
+   * 6): the request is built and checked against the operation before anything
+   * is asked, asked with the service, the method and the whole address, and after the yes sent
+   * exactly as asked, only if the service's entry is still the one it was built from. A service
+   * with `auth = "token"` and no token for the origin of its base is refused before anything is
+   * asked; with one, its read asks even under a grant until `a` on that question covers the
+   * service for the rest of the grant (behaviour 16), and ApiHost attaches the token, which this
+   * module never sees. A write asks every time, under any grant, with y and n only (behaviour
+   * 17), and is sent only to a name that does not resolve to a local address (decision 25).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-call"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-call"(conn, state, args, rid) {
+    const tool = "vimma_api_call";
+    if (!apiCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
+      throw rateDenied(apiCalls, conn, "vimma_api_call calls");
+    }
+    const service = ApiHost.service(args.service);
+    if (!service) throw new AgentError("failed", noApi(args.service));
+    const withToken = service.auth === "token";
+    const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
+    // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
+    // for the primary password or a keyring. The token itself is read after the yes.
+    if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
+      throw new AgentError("failed", noToken(service.name));
+    }
+    // Checked before the index is fetched, so a bad cap or field list costs no request.
+    let maxChars;
+    try {
+      parseFields(args.fields);
+      maxChars = replyCap(service.maxChars, args.max_chars);
+    } catch (e) {
+      if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const indexed = await ApiHost.index(service.name);
+    if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
+    let request;
+    try {
+      request = buildRequest(service, indexed.index, args.operation, {
+        args: args.args,
+        body: args.body,
+      });
+    } catch (e) {
+      if (e instanceof ApiRequestError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    // The question is made from the request that will be sent, and the gate keeps its own
+    // frozen copy of it (M62): what is asked is what is sent (decision 16).
+    let what;
+    try {
+      what = callWhat(request, {
+        token: withToken,
+        ...(service.proposed ? { proposed: service.base } : {}),
+      });
+    } catch (e) {
+      // A write whose question could not show every field of its body (behaviour 17).
+      if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    // agent-apis behaviour 17, decision 15: a write asks every time, under any grant (the
+    // built-in agent's conversation grant included, and a token service's cover), with y and n
+    // only; the gate treats it as a checkpoint, so its yes makes no grant. A service with
+    // `write = false` refused it in buildRequest, before anything was asked. Behaviours 16 and
+    // 25: a token service's read, and a proposed entry's on a connection whose proposal did not
+    // write it, ask under a grant too, until `a` there covers the service for this connection;
+    // the key is the service's name and its base's origin, so a cover is never another
+    // service's, nor this one's after its base moved to another origin.
+    const how = callAsk(service, request, { proposedHere: here });
+    await ask(
+      conn,
+      "agent-api-call",
+      what,
+      state,
+      rid,
+      undefined,
+      how.always ?? false,
+      how.covered,
+      how.grants ?? false,
+    );
+    // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
+    // the one the request was built from, checked again after the token is read (M8).
+    const sent = await ApiHost.call(request, {
+      asked: service,
+      userContextId: agentWorkspace().userContextId,
+      fields: args.fields,
+      maxChars,
+      serviceMax: service.maxChars,
+    });
+    if ("error" in sent && sent.net === "changed") {
+      AgentGate.note(conn, tool, what, "changed");
+      throw new AgentError("denied", sent.error, "changed");
+    }
+    if ("result" in sent) {
+      AgentGate.note(conn, tool, what, "replied", String(sent.result.status));
+      return sent.result;
+    }
+    AgentGate.note(conn, tool, what, "stopped", stopWhy(sent.net));
+    throw new AgentError("failed", sent.error);
+  },
+  /**
+   * A service the agent found, proposed for apis.toml (docs/specs/agent-apis.md behaviours 22
+   * to 25, decision 21). Refused before anything is asked while `[mcp] api_propose` is "off",
+   * over the rates, and for a name that is malformed or taken or an address that fails behaviour
+   * 4. Asked every time, under any grant, with y and n only (a checkpoint), showing the name,
+   * `base` whole and `spec` whole; nothing is fetched before the yes. After it, ApiHost downloads
+   * the description and appends the five fixed lines only when the description names `base`'s
+   * origin; this connection is then not asked again at the entry's first call.
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-api-propose"(conn, state, args, rid) {
+    const tool = "vimma_api_propose";
+    const off = () => (McpHost.config?.apiPropose ?? "ask") === "off";
+    if (off()) throw new AgentError("failed", PROPOSE_OFF);
+    const named = { name: args.name, detail: args.name };
+    if (!proposals.take(conn, Date.now())) {
+      AgentGate.note(conn, tool, named, "busy");
+      throw rateDenied(proposals, conn, "vimma_api_propose calls");
+    }
+    const made = proposalCounts.get(conn) ?? 0;
+    if (made >= PROPOSALS_PER_CONNECTION) {
+      AgentGate.note(conn, tool, named, "busy");
+      throw new AgentError(
+        "denied",
+        `this agent has made ${PROPOSALS_PER_CONNECTION} proposals, the most one connection may`,
+        "busy",
+      );
+    }
+    proposalCounts.set(conn, made + 1);
+    let proposal;
+    try {
+      proposal = checkProposal(args, { taken: ApiHost.services.map((s) => s.name) });
+    } catch (e) {
+      if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const what = proposeWhat(proposal);
+    // agent-apis behaviour 23: every time, under any grant, the built-in agent's conversation
+    // grant included; the gate treats it as a checkpoint, so its yes makes no grant.
+    await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+    // The setting may have changed while the question waited.
+    if (off()) {
+      AgentGate.note(conn, tool, what, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
+    const added = await ApiHost.addProposed(proposal);
+    if ("error" in added) {
+      AgentGate.note(conn, tool, what, "stopped", "not written");
+      throw new AgentError("failed", added.error);
+    }
+    AgentGate.note(conn, tool, what, "added");
+    let mine = proposedHere.get(conn);
+    if (!mine) proposedHere.set(conn, (mine = new Set()));
+    mine.add(`${proposal.name} ${proposal.origin}`);
+    return { added: proposal.name, operations: added.operations };
+  },
+
+  /**
+   * A file of the agent's content (docs/specs/agent-export.md behaviours 6 to 12; security.md
+   * M75): Vimma's own agent's only, refused before anything else for any other connection
+   * (runAgentCommand). Over the rates, a name or content the checks refuse, or a folder M12
+   * refuses, is refused before anything is asked. Asked every time, under any grant, the
+   * conversation's included, with y and n only (a checkpoint, decision 6), showing the name
+   * Vimma will use, the type, the size, the rows or lines and the folder; `:mcp request` shows
+   * the text whole from the gate's frozen copy, which is what the yes writes. After the yes the
+   * file is written and checked as M13 checks a download (AgentDownloads.writeSave).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-save"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-save"(conn, state, { name, content }, rid) {
+    const named = { name, detail: `"${name}"` };
+    if (!saves.take(conn, Date.now())) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw rateDenied(saves, conn, "vimma_save calls");
+    }
+    const made = saveCounts.get(conn) ?? 0;
+    if (made >= SAVES_PER_CONNECTION) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw new AgentError(
+        "denied",
+        `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
+        "busy",
+      );
+    }
+    saveCounts.set(conn, made + 1);
+    let file;
+    try {
+      file = prepareSave(name, content, {
+        maxChars: McpHost.config?.saveMaxChars ?? SAVE_MAX_CHARS.default,
+      });
+    } catch (e) {
+      if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const folder = await AgentDownloads.saveFolder();
+    if (folder.problem) {
+      const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+      AgentGate.note(conn, SAVE_TOOL, named, "failed");
+      AgentGate.notify(`refused saving "${name}": ${why}`);
+      throw new AgentError("failed", why);
+    }
+    const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
+    const what = saveWhat(file, { name: shownName, dir: folder.shown });
+    await ask(conn, "agent-save", what, state, rid, undefined, true);
+    let written;
+    try {
+      written = await AgentDownloads.writeSave(file, {
+        dir: folder.dir,
+        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
+        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
+      });
+    } catch (e) {
+      if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
+      AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
+      AgentGate.notify(`deleted "${shownName}": ${e.message}`);
+      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    }
+    AgentGate.notify(
+      downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    );
+    return {
+      saved: written.saved,
+      rows: file.rows,
+      lines: file.lines,
+      bytes: file.bytes,
+      dir: folder.shown,
+    };
+  },
+
   /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-hello"]} args
    */
   "agent-hello"(conn, state, { client, via, ctl, session }) {
     state.agent = {
-      // No MCP client may pass as the built-in agent (docs/specs/builtin-agent.md Behaviour 31).
+      // No MCP client may pass as a conversation (docs/specs/builtin-agent.md Behaviour 31).
       client: mcpClientName(client.name),
       ...(client.version ? { version: client.version } : {}),
       ...(via ? { via } : {}),
@@ -483,17 +866,22 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-read"]} args
    * @param {number | undefined} rid
    */
-  async "agent-read"(conn, state, { tab: id, format = "markdown", max_chars }, rid) {
+  async "agent-read"(conn, state, args, rid) {
+    const { tab: id, format = "markdown", max_chars, overview, section, find, offset } = args;
+    // A part (docs/specs/lean-page-reading.md Design 2, 10): without one the whole text, as
+    // today, so that a script's read keeps its result.
+    const parted =
+      overview === true || section !== undefined || find !== undefined || offset !== undefined;
     const agent = agentWorkspace();
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-read", what, state, rid);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
-    const limit = Math.min(
-      max_chars ?? Infinity,
-      McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ,
-      MAX_READ_CHARS,
-    );
+    const most = Math.min(McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ, MAX_READ_CHARS);
+    const limit = Math.min(max_chars ?? Infinity, most);
+    // A part is cut from the whole text up to the read cap, as a read without max_chars gets it:
+    // a section or range past max_chars characters is still in it (Design 4, 6).
+    const extracted = parted ? most : limit;
     const wg = await loadedPage(win, tab, what.url, agent.userContextId);
     let extractor;
     try {
@@ -506,7 +894,7 @@ const COMMANDS = {
       extractor.getText({
         removeBoilerplate: true,
         useSimpleText: format === "text",
-        sufficientLength: limit,
+        sufficientLength: extracted,
         sourceUrl: what.url,
       }),
     );
@@ -515,9 +903,46 @@ const COMMANDS = {
     if (typeof read !== "string") {
       throw new AgentError("failed", "Vimma could not read text from this page");
     }
-    // The extractor resolves each link against the page's URL, user name and password included.
-    let { text, truncated } = cut(wf(markdownWithoutUserinfo(read)), limit);
-    const picked = await VimmaActors.selection(tab.linkedBrowser, limit);
+    // The extractor resolves each link against the page's URL, user name and password included;
+    // a link to the page itself it leaves on a null principal's URL, given the page's here.
+    let { text, truncated } = cut(
+      wf(markdownWithoutUserinfo(markdownInPageLinks(read, what.url))),
+      extracted,
+    );
+    /** @type {import("../core/page-parts.mjs").ReadPartInfo | undefined} */
+    let part;
+    if (parted) {
+      // The outline, forms and counts from the live page (Design 3); a page that does not
+      // answer gives none, and its overview and finds stand on the text alone.
+      // Asked of the document the text came from; one gone since gives none.
+      const live = await AgentActors.agentOutline(wg, OUTLINE_TIMEOUT_MS);
+      const got = readPart(
+        text,
+        { url: what.url, ...(live ?? { outline: [], forms: [], counts: {} }) },
+        {
+          ...(overview === true ? { overview } : {}),
+          ...(section !== undefined ? { section } : {}),
+          ...(find !== undefined ? { find } : {}),
+          ...(offset !== undefined ? { offset } : {}),
+          links: args.links === true,
+          maxChars: limit,
+        },
+      );
+      if ("error" in got) {
+        // The count names the outline of the page asked about, never one it navigated to.
+        stillAsAsked(agent, id, what.url, conn);
+        throw new AgentError("invalid-args", got.error);
+      }
+      // Every part within the read cap, as the whole text is (Behaviour 7).
+      const capped = cut(wf(got.text), most);
+      text = capped.text;
+      truncated ||= capped.truncated;
+      part = got.part;
+    }
+    const picked = await VimmaActors.selection(
+      tab.linkedBrowser,
+      overview === true ? Math.min(limit, PAGE_PARTS.opening) : limit,
+    );
     /** @type {string | null} */
     let selection = picked === null ? null : wf(picked);
     let language = null;
@@ -541,6 +966,7 @@ const COMMANDS = {
       selection: selection === null ? null : wrapUntrusted(selection),
       language,
       background,
+      ...(part ? { part } : {}),
     });
     // The whole reply line must fit the protocol's 1 MiB (decision 4): cut the longer of the
     // text and the selection until it does.
@@ -655,7 +1081,10 @@ const COMMANDS = {
       }),
     );
     // Not for a conversation deleted while the open ran: its tab would belong to no one alive.
-    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) AgentTabOwners.give(tab, conn);
+    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) {
+      AgentTabOwners.give(tab, conn);
+      usedTab(tab, conn);
+    }
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
     if (!elements) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.
@@ -1690,6 +2119,13 @@ export function forgetAgentConnection(conn) {
   actCalls.forget(conn);
   shotCalls.forget(conn);
   consoleCalls.forget(conn);
+  apiCalls.forget(conn);
+  apiFinds.forget(conn);
+  proposals.forget(conn);
+  proposalCounts.delete(conn);
+  proposedHere.delete(conn);
+  saves.forget(conn);
+  saveCounts.delete(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -1697,8 +2133,9 @@ export function forgetAgentConnection(conn) {
 }
 
 // docs/specs/hover.md decision 9: an agent's hover ends when its tab leaves the agent workspace
-// (the workspace renamed away, deleted, or the agent workspace changed).
-Services.obs.addObserver(() => {
+// (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
+// reach (a tab released, agent-chat-v2 Behaviour 18).
+function recheckHovers() {
   /** @type {AgentWorkspace | null} */
   let agent = null;
   try {
@@ -1713,7 +2150,8 @@ Services.obs.addObserver(() => {
     const tab = win?.gBrowser?.getTabForBrowser(browser);
     return !!agent && !!win && !!tab && !win.closed && isAgentTab(win, tab, agent, conn);
   });
-}, CHANGED_TOPIC);
+}
+Services.obs.addObserver(recheckHovers, CHANGED_TOPIC);
 
 /**
  * A built-in conversation's own hello (docs/specs/builtin-agent.md B4): the connection is
@@ -1731,22 +2169,74 @@ export function builtinHello(conn, state, label) {
 
 /**
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
- * and a deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs,
- * so that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in
- * agent reaches ownership through these three calls only.
+ * releasing it and finding the one its agent used last (agent-chat-v2 Behaviours 17-18), a
+ * deleted conversation's tabs going back to no one, and the tabs a restart left marked with a
+ * conversation's stored id (Behaviour 20, V11). It stays here, not in agent-tabs.mjs, so that
+ * the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in agent
+ * reaches ownership through these calls only.
  */
 export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
   give(tab, conn) {
     ownTab(tab, conn);
+    // An MCP agent's hover on a tab it no longer sees ends, as on a tab leaving its reach.
+    recheckHovers();
   },
   /** @param {Tab} tab @returns {ConnId | null} */
   ownerOf(tab) {
     return ownerOf(tab);
   },
-  /** @param {ConnId} conn */
-  forget(conn) {
-    forgetOwners(conn);
+  /**
+   * @param {ConnId} conn
+   * @param {string} [uid]  a deleted conversation's stored id: its tabs lose their mark
+   */
+  forget(conn, uid) {
+    forgetOwners(conn, uid);
+  },
+  /** The stored id the tabs of conversation `conn` carry. @param {ConnId} conn @param {string} uid */
+  storedId(conn, uid) {
+    setStoredId(conn, uid);
+  },
+  /** The restored tabs owned by none that carry `uid`. @param {string} uid @returns {Tab[]} */
+  marked(uid) {
+    return markedTabs(uid);
+  },
+  /** @param {string} uid */
+  unmark(uid) {
+    unmark(uid);
+  },
+  /**
+   * Conversation `conn`'s tab goes to no one, so MCP connections see it; whether it was its.
+   * @param {Tab} tab @param {ConnId} conn
+   */
+  release(tab, conn) {
+    if (!releaseTab(tab, conn)) return false;
+    // The conversation's hover on that tab ends, as it does when a tab leaves its reach.
+    recheckHovers();
+    return true;
+  },
+  /** The conversation's agent tab it used last, or null. @param {ConnId} conn @returns {Tab | null} */
+  lastTab(conn) {
+    let agent;
+    try {
+      agent = agentWorkspace();
+    } catch {
+      return null;
+    }
+    return lastTabOf(agent, conn);
+  },
+  /**
+   * The conversation's open agent tab with id `id`, or null: closed, moved out of the agent
+   * workspace, or no longer its own.
+   * @param {ConnId} conn @param {string} id
+   * @returns {Tab | null}
+   */
+  find(conn, id) {
+    try {
+      return findAgentTab(agentWorkspace(), id, conn).tab;
+    } catch {
+      return null;
+    }
   },
 };
 
@@ -1804,7 +2294,14 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  if (!AGENT_COMMANDS.includes(command)) {
+  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
+  // agent-export decision 13: `agent-save` is Vimma's own agent's; an MCP client has no such
+  // command, so a socket connection learns no more than of any unknown one.
+  if (
+    !AGENT_COMMANDS.includes(command) ||
+    (API_COMMANDS.includes(command) && !ApiHost.enabled) ||
+    (command === "agent-save" && !isBuiltinConn(conn))
+  ) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);

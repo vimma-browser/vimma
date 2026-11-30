@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_RECORD_BYTES,
   STORE_VERSION,
+  cutOff,
   expired,
   hostsOf,
   lastUseText,
@@ -288,6 +289,33 @@ describe("restoredEntries", () => {
       { kind: "agent", text: "I'll open the shop." },
       { kind: "notice", text: "task done · 4 steps · 12k tokens · hosts: shop.example" },
     ]);
+  });
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 16, V15: a task that was running when Vimma quit, or
+// crashed, is named when its conversation is read back.
+describe("cutOff", () => {
+  test("a record ending on the user's message gains the summary", () => {
+    const entries: StoredEntry[] = [
+      { kind: "user", text: "buy milk" },
+      { kind: "summary", text: "task done · 4 steps · 12k tokens · no pages loaded" },
+      { kind: "user", text: "and bread" },
+    ];
+    expect(cutOff(entries)).toEqual([
+      ...entries,
+      { kind: "summary", text: "task cut off when Vimma quit" },
+    ]);
+  });
+
+  test("a record ending on a reply or a summary, or empty, stays as it is", () => {
+    const done: StoredEntry[] = [
+      { kind: "user", text: "buy milk" },
+      { kind: "agent", text: "bought" },
+    ];
+    expect(cutOff(done)).toBe(done);
+    const summed: StoredEntry[] = [...done, { kind: "summary", text: "task done" }];
+    expect(cutOff(summed)).toBe(summed);
+    expect(cutOff([])).toEqual([]);
   });
 });
 

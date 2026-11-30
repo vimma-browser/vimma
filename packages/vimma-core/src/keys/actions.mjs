@@ -55,6 +55,8 @@ group("Help", [
   ["show_keybinds", "help.show", "Show all bindings (filter with /)"],
   ["help_close", "help.close", "Close the bindings overlay"],
   ["help_filter", "help.filter", "Filter the bindings overlay"],
+  // Issue #1686: no default key; `:messages`, as Vim's.
+  ["messages", "notice.messages", "List the window's last notices with their time (:messages)"],
 ]);
 
 group("Tabs", [
@@ -148,6 +150,12 @@ group("Workspaces", [
     "private_workspace",
     "workspace.private",
     "Private workspace (a private window); again goes back",
+  ],
+  // docs/specs/temporary-containers.md: a tab with cookies of its own, deleted when it closes.
+  [
+    "temporary_tab",
+    "workspace.temporary_tab",
+    "New tab in a new temporary container (deleted when its last tab closes)",
   ],
 ]);
 
@@ -359,6 +367,8 @@ group("Copy mode", [
   ["select_a_block", "selection.a_block", "Select the block at the caret; again: its parent"],
   ["yank_selection", "selection.yank", "Copy selection and leave copy mode"],
   ["yank_lines", "selection.yank_lines", "Copy the selection's whole lines and leave"],
+  // docs/specs/copy-link-url.md decision 1: one action in copy, element and normal mode.
+  ["yank_link", "link.yank", "Copy the URL of the link at the caret, selection or focus"],
 ]);
 
 group("Side panel", [
@@ -441,6 +451,8 @@ group("Agents", [
   ["mcp_command", "mcp.command", "Agents (MCP): :mcp on, off or forget"],
   ["agent_prompt", "mcp.answer", "Answer the waiting agent request (none: revoke grants)"],
   ["control_command", "control.command", "Full control for a while: :control on <minutes>, off"],
+  // docs/specs/agent-apis.md behaviour 26: no default key; `:api`, behind its feature pref.
+  ["api_command", "api.command", "APIs for agents: list the services (:api), :api refresh <name>"],
 ]);
 
 group("Add-ons", [

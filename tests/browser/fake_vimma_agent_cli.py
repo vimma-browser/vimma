@@ -11,6 +11,7 @@
 #   [[elements]] [[activate LABEL]]           tab the last result named; elements, activate: the
 #                                             tab the last open named)
 #   [[own NAME TEXT]]                         a tool_use of its own (NAME "Bash": TEXT a command)
+#   [[own-denied NAME TEXT]]                  the same, then refused as dontAsk refuses it
 #   [[sleep S]]  [[ignore-term]]  [[loop]]    wait; ignore SIGTERM; call vimma_tabs until killed
 #   [[fail CODE TEXT]]                        TEXT on stderr, exit CODE before any result
 #   [[vimma-failed]] [[no-usage]]             init says vimma did not start; result has no usage
@@ -151,18 +152,31 @@ for d in directives:
     elif word == "open":
         call("vimma_open", {"url": rest})
         opened_tab[0] = last_tab[0]
+    elif word == "open-loaded":
+        # elements: true waits for the page to load, so a read after it finds the page there.
+        call("vimma_open", {"url": rest, "elements": True})
+        opened_tab[0] = last_tab[0]
     elif word == "elements":
         call("vimma_elements", {"tab": opened_tab[0] or "0"})
+    elif word == "read":
+        call("vimma_read_page", {"tab": opened_tab[0] or "0"})
     elif word == "activate":
         call("vimma_activate", {"tab": opened_tab[0] or "0", "label": rest})
     elif word == "show":
         call("vimma_show", {"tab": last_tab[0] or "0"})
-    elif word == "own":
+    elif word in ("own", "own-denied"):
         name, _, text = rest.partition(" ")
         n += 1
         field = {"Bash": "command", "Read": "file_path", "WebFetch": "url"}.get(name, "input")
         out({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "id": f"own{n}", "name": name, "input": {field: text}}]}})
+        if word == "own-denied":
+            # Claude Code 2.1.303's event for a call no rule allowed under --permission-mode
+            # dontAsk (packages/vimma-core/test/fixtures/agent-cli/), its message shortened.
+            out({"type": "system", "subtype": "permission_denied", "tool_name": name,
+                 "tool_use_id": f"own{n}", "decision_reason_type": "mode",
+                 "message": f"Permission to use {name} has been denied because Claude Code is "
+                            "running in don't ask mode."})
     elif word == "usage":
         n += 1
         out({"type": "assistant", "message": {"id": f"msg{n}", "content": [

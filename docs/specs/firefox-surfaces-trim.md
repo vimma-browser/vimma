@@ -310,7 +310,32 @@ sets `hidden` where CSS is not enough; a whole-file replacement under `src/` or 
    Vimma. Colours stay as [firefox-surfaces-theme](firefox-surfaces-theme.md) set them.
    `--border-radius-circle` stays, because toggles and radio buttons are told apart by their round
    shape. (Since changed: Firefox's import wizard gets the same corners and font, in Settings and
-   over the setup page, [setup-v2](setup-v2.md) decision 17.)
+   over the setup page, [setup-v2](setup-v2.md) decision 17.) (Since changed: the dialogs
+   Settings opens get the same corners and font, as do the prompts
+   [firefox-surfaces-theme](firefox-surfaces-theme.md) behaviour 4 themes (a page's prompt over a
+   tab, a prompt in a window of its own), because each is a document of its own in a SubDialog
+   frame, out of `#preferences-root`'s reach, and kept Firefox's rounded fields, pill buttons and
+   system font inside a square, monospace frame. The rule names `:root[subdialog]` and
+   `commonDialog.xhtml`'s root, as the colour rules do, and reaches the dialog's own buttons
+   through `::part(dialog-button)`, because they sit in the `<dialog>`'s shadow root, whose
+   `dialog.css` sets them the system's menu font. Tested by `browser_vimma_firefox_dialogs_look.js`.
+   Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: the
+   controls Settings and those dialogs draw in shadow roots that no document sheet reaches take
+   the font too: a visual picker's item (Website appearance's choices), whose label sits inside
+   its `<button>`, and a checkbox without a font of its own (the backup dialog's), where the UA's
+   `forms.css` gives a `<button>` and an `<input>` the system's `-moz-button` and `-moz-field`
+   fonts. `ThemeHost` loads `firefox-settings-controls.css` into those documents only, as an agent
+   sheet, because a document's agent sheets apply inside its shadow trees; its selectors outrank
+   `forms.css` by specificity, so a widget's own font rule still wins. The other privileged pages
+   keep Firefox's font, as before. Tested by `browser_vimma_firefox_settings_controls_look.js`.
+   Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).) (Since changed: an open
+   drop-down list in those documents takes the font too, such as an application's actions in
+   Settings' Files and applications, a `moz-select` whose options have icons. Its list is a
+   `panel-list`, whose own sheet sets `font: menu` on its `:host`, an author rule that only an
+   `!important` declaration in an agent sheet outranks; the rule sets the font family only and is
+   in `firefox-settings-controls.css`, so Add-ons' `panel-list` menus and Vimma's own windows keep
+   their fonts. Tested by `browser_vimma_firefox_settings_controls_look.js`, Add-ons' menus
+   included. Issue [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 9. **Images are replaced, not hidden one by one.** A chrome `override` line per logo or mascot
    points it at Vimma's logo (where the layout needs an image, such as the About Vimma
    navigation button) or an empty SVG (illustrations), because one line covers every page that
@@ -355,6 +380,17 @@ sets `hidden` where CSS is not enough; a whole-file replacement under `src/` or 
    Overview and the sidebar's documents only: registered for every document, it would also
    reach web pages and let them tell Vimma from Firefox. `firefoxview/callout-tab-pickup.svg`
    stays: it shows devices, not a mascot.)
+   (Since changed: Privacy & Security's status card keeps its shield, because it tells at a
+   glance whether Firefox found settings to improve, but in the theme's colours instead of
+   Firefox's purple gradients: `illustrations/shield-alert.svg` and `shield-check.svg` are
+   overridden with Vimma's copies of the same shapes drawn in `context-fill` (the shield) and
+   `context-stroke` (its glyph and inner shading), and `firefox-settings-controls.css` sets them
+   to `--vimma-accent` and the card's surface, `--vimma-bg-dark`, or the system's text and canvas
+   colours under high contrast. Context paint, because the colours then come from the theme as
+   `vimma-glyph.svg`'s do and follow a theme change; a CSS filter can only shift Firefox's hues,
+   never reach an arbitrary accent. Only that card loads these files. Tested by
+   `browser_vimma_firefox_settings_controls_look.js` (the shield's painted colour). Issue
+   [#1617](https://github.com/vimma-browser/vimma/issues/1617).)
 10. **Typed Firefox pages open the start page.** Vimma's start page module redirects a top-level
     load of `about:home`, `about:newtab` or `about:welcome` to the start
     page, so a user who types them sees Vimma's page as every new tab does. The module's tab

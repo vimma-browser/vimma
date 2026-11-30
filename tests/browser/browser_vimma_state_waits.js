@@ -30,6 +30,7 @@ const { ProvidersManager } = ChromeUtils.importESModule(
 const { SetupHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/setup/SetupHost.sys.mjs",
 );
+const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
 const { PdfOps } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/pdf-ops.mjs");
 const { PDF_OUTLINE_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/outline-ops.mjs",
@@ -511,9 +512,19 @@ add_task(async function test_state_reports_the_setup_screen() {
 
 // The downloads picker opens only once its rows are read, and draws them as it opens: `mode:
 // "help"` is the e2e scenarios' wait for its rows, with `downloads: null` for the `↓` segment
-// that opening it clears.
+// that opening it clears, drawn at the bar's next frame.
 add_task(async function test_the_downloads_picker_opens_with_its_rows() {
   const s = /** @type {HostState} */ (VimmaHost._state(window));
+  // A download that failed: `↓ failed` stays until the picker opens, as an end that an earlier
+  // test file left in this window does (#1756), so the clearing is always what is checked.
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  const failed = await Downloads.createDownload({
+    source: "http://127.0.0.1:1/report.txt",
+    target: PathUtils.join(PathUtils.tempDir, `vimma-state-waits-${Date.now()}.txt`),
+  });
+  await list.add(failed);
+  await failed.start().catch(() => {});
+  await until(() => state().downloads === "failed", "the bar draws `↓ failed`");
   const open = s.downloadRows.open;
   /** @type {PromiseWithResolvers<Awaited<ReturnType<typeof open>>>} */
   const rows = Promise.withResolvers();
@@ -542,10 +553,16 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
     await until(() => state().mode === "help", "the picker opens");
     const picker = /** @type {Element} */ (document.getElementById("vimma-downloads-picker"));
     Assert.ok(picker.textContent?.includes("report.txt"), "open in help mode: its row is drawn");
-    Assert.strictEqual(state().downloads, null, "no `↓` segment");
+    Assert.strictEqual(s.downloads.segment(), null, "opening it cleared the segment's end");
+    // `state.downloads` is the segment as drawn, and the bar draws at its next animation frame
+    // (statusbar.mjs, schedule): its frame was asked for when the end cleared, before this one.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    Assert.strictEqual(state().downloads, null, "no `↓` segment drawn");
   } finally {
     s.downloadRows.open = open;
     EventUtils.synthesizeKey("KEY_Escape");
     await until(() => state().mode !== "help", "Esc closes it");
+    await list.remove(failed);
+    await failed.finalize(true);
   }
 });

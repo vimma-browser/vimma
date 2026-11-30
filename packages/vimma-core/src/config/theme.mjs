@@ -317,6 +317,11 @@ export const THEME_TOKENS = Object.freeze([
     description: `bright ${c}`,
   })),
   { name: "--vimma-error", from: "red", description: "errors (config error indicator)" },
+  {
+    name: "--vimma-error-fg",
+    textOn: "--vimma-error",
+    description: "text on --vimma-error (a destructive button)",
+  },
   { name: "--vimma-warning", from: "yellow", description: "warnings" },
   { name: "--vimma-success", from: "green", description: "success" },
   { name: "--vimma-statusbar-bg", from: "dark_background", description: "status bar" },
@@ -414,6 +419,7 @@ const CONTRAST_PAIRS = [
   ["--vimma-fg-bright", "--vimma-selection"],
   ["--vimma-statusbar-fg", "--vimma-statusbar-bg"],
   ["--vimma-hint-fg", "--vimma-hint-bg"],
+  ["--vimma-error-fg", "--vimma-error"],
   ...BADGES.map((b) => [`--vimma-mode-${b}-fg`, `--vimma-mode-${b}`]),
 ];
 

@@ -14,6 +14,7 @@
 import { AGENT_GLYPH } from "./agent.mjs";
 import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
+import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 
@@ -51,7 +52,10 @@ const MAX_COUNT_DIGITS = 4;
  *   url?: unknown, host?: unknown, keys?: unknown, followed?: unknown, label?: unknown,
  *   kind?: unknown, text?: unknown, fields?: unknown, elements?: unknown, count?: unknown,
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
- *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown }} What
+ *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
+ *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
+ *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown,
+ *   whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -77,6 +81,13 @@ const clean = (s) =>
     .replace(UNSAFE, " ")
     .replace(/ {2,}/g, " ")
     .trim();
+
+/**
+ * A write's field name or value as api-agent.mjs escaped it: unsafe characters become spaces,
+ * but runs of spaces stay, so the question shows `"a  b"` as it is sent.
+ * @param {unknown} s
+ */
+const exact = (s) => String(s ?? "").replace(UNSAFE, " ");
 
 /** `[mcp] workspace`'s default. */
 const AGENT_WORKSPACE = "agent";
@@ -175,6 +186,11 @@ export const CHECKPOINT_GLYPH = "▲";
 /** The tool that brings the agent workspace to the front (docs/specs/mcp-drive.md D2). */
 export const SHOW_TOOL = "vimma_show";
 
+/** The tool that calls a service's API (docs/specs/agent-apis.md). */
+const API_CALL = "vimma_api_call";
+/** The tool that proposes a service for apis.toml (docs/specs/agent-apis.md behaviour 22). */
+const API_PROPOSE = "vimma_api_propose";
+
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
 export const BOOKMARKLET_TOOL = "vimma_bookmarklet";
 
@@ -193,10 +209,79 @@ export const noGrant = (q) =>
 
 /**
  * Whether the question is a checkpoint (docs/specs/mcp-checkpoints.md C1): a step that pays
- * (`pay`) or sends a form (`submit`), asked under any grant with `y` and `n` only.
+ * (`pay`) or sends a form (`submit`), a write through a service's API (`write`,
+ * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis.toml (behaviour
+ * 23), or a file the agent saves (docs/specs/agent-export.md behaviour 7), asked under any
+ * grant with `y` and `n` only.
  * @param {Asked} q
  */
-export const isCheckpoint = (q) => !!q.what?.pay || !!q.what?.submit;
+export const isCheckpoint = (q) =>
+  !!q.what?.pay ||
+  !!q.what?.submit ||
+  (q.tool === API_CALL && !!q.what?.write) ||
+  q.tool === API_PROPOSE ||
+  q.tool === SAVE_TOOL;
+
+/**
+ * A proposal as its question shows it (docs/specs/agent-apis.md behaviour 23): the name, `base`
+ * whole with its host in bold, `spec` whole, and what the entry is and how long it lasts. Both
+ * addresses are shown however long, the line wrapping: an address cut short could hide the part
+ * that makes it another service's.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function proposalParts(w) {
+  return [
+    { text: '"' },
+    { text: clean(w.name), isolate: "ltr" },
+    { text: '" → requests go to ' },
+    ...urlParts(exact(w.base), clean(w.host)),
+    { text: " · description " },
+    { text: exact(w.spec), isolate: "ltr" },
+    { text: " · reads only, no token, kept until you remove it" },
+  ];
+}
+
+/**
+ * A write through a service's API as its question shows it (docs/specs/agent-apis.md behaviour
+ * 17): the service, the method in bold, the whole address with its host in bold, then each
+ * top-level field of the body as api-agent.mjs escaped and cut it, every one of them.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function writeParts(w) {
+  const write = /** @type {{ fields?: unknown, more?: unknown }} */ (
+    w.write && typeof w.write === "object" ? w.write : {}
+  );
+  const fields = Array.isArray(write.fields) ? write.fields : [];
+  /** @type {Part[]} */
+  const parts = [
+    { text: clean(w.service), isolate: "auto" },
+    { text: " → " },
+    { text: clean(w.method), strong: true },
+    { text: " " },
+    // The whole address with its scheme, where a read's drops it (displayUrl): behaviour 17
+    // shows the address a write goes to exactly as sent.
+    ...urlParts(clean(w.url), clean(w.host)),
+    { text: "  " },
+  ];
+  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }];
+  // Every field, however long the line: it wraps, and a field left out of sight would be sent
+  // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
+  const left = Number(write.more) || 0;
+  let said = false;
+  for (const f of fields) {
+    parts.push(
+      ...(said ? [{ text: ", " }] : []),
+      { text: exact(f?.name), isolate: /** @type {const} */ ("auto") },
+      { text: " " },
+      { text: exact(f?.value), isolate: /** @type {const} */ ("auto") },
+    );
+    said = true;
+  }
+  if (left) parts.push({ text: `${said ? ", " : ""}+ ${left} more` });
+  return parts;
+}
 
 /**
  * A form submission as the question shows it (docs/specs/mcp-forms.md F15): its method and the
@@ -298,6 +383,51 @@ function sentParts(sent, lead) {
   return parts;
 }
 
+/**
+ * A save's question after `▲` and the agent's name (docs/specs/agent-export.md behaviour 7):
+ * the name Vimma will use, the type, the size, the rows or lines and the folder. Never the
+ * text, which `:mcp request` shows whole.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function saveParts(w) {
+  const ext = clean(w.ext);
+  return [
+    { text: ' wants to save a file: "' },
+    // Whole, never cut: a name is at most 100 characters (behaviour 6).
+    { text: clean(w.name), isolate: "auto" },
+    { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}, to ` },
+    { text: clean(w.dir), isolate: "ltr" },
+  ];
+}
+
+/**
+ * Text as `:mcp request` shows it: each format character (the bidi controls, zero-width
+ * characters) and line or paragraph separator as `⟨U+202E⟩`, so that the text cannot read
+ * otherwise in the view than it does in the file (the review of Delivery 2).
+ * @param {string} text
+ */
+const shownWhole = (text) =>
+  text.replace(
+    // Letters that draw nothing (the Hangul fillers, the braille blank) too.
+    /[\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu,
+    (c) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
+  );
+
+/**
+ * The waiting question's text as `:mcp request` shows it: a save's file whole
+ * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes.
+ * Null for any other question, which has no text to show.
+ * @param {Asked} q
+ * @returns {{ title: string, body: string } | null}
+ */
+export function requestView(q) {
+  const w = q.what ?? {};
+  if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;
+  const parts = [{ text: `${CHECKPOINT_GLYPH} ${clientName(q.label)}` }, ...saveParts(w)];
+  return { title: parts.map((p) => p.text).join(""), body: shownWhole(w.whole) };
+}
+
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;
 
@@ -311,6 +441,50 @@ const TOTAL_COLUMNS = 40;
  */
 function checkpointLine(q, who) {
   const w = q.what ?? {};
+  if (q.tool === SAVE_TOOL) {
+    const parts = [
+      /** @type {Part} */ ({ text: CHECKPOINT_GLYPH, warn: true }),
+      { text: " " },
+      /** @type {Part} */ ({ text: who, isolate: "auto" }),
+      ...saveParts(w),
+    ];
+    // M13: ClamAV could not scan the written file; keeping it is asked, default no.
+    if (w.unscanned) {
+      parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
+      return { parts, hint: "y keep it unscanned · n delete" };
+    }
+    return { parts, hint: "y save it · n stop · :mcp request shows the text" };
+  }
+  if (q.tool === API_PROPOSE) {
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        { text: who, isolate: "auto" },
+        { text: " " },
+        { text: "proposes an API for apis.toml", warn: true },
+        { text: ": " },
+        ...proposalParts(w),
+      ],
+      hint: "y add it · n stop",
+    };
+  }
+  if (q.tool === API_CALL && w.write) {
+    const verb =
+      w.token === true ? "wants to send a request with your token" : "wants to send a request";
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        { text: who, isolate: "auto" },
+        { text: " " },
+        { text: verb, warn: true },
+        { text: ": " },
+        ...writeParts(w),
+      ],
+      hint: "y send it · n stop",
+    };
+  }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
   /** @type {Part[]} */
   const parts = [
@@ -519,6 +693,30 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       parts = [...head, ...tabParts(w), ...fillParts(w, "  ")];
     } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover") {
       parts = [...head, ...tabParts(w), ...elementParts(w)];
+    } else if (q.tool === "vimma_api_call") {
+      // agent-apis behaviour 15: the service, the method and the whole address as sent; with
+      // the user's token (behaviour 16), the line says so in place of the tool's name; an entry
+      // an agent proposed (behaviour 25) is named as such, with its base whole.
+      const proposed =
+        w.proposed === true ? `, an entry an agent proposed (requests go to ${exact(w.base)})` : "";
+      parts = [
+        ...(w.token === true || proposed
+          ? [
+              { text: `${AGENT_GLYPH} ` },
+              { text: who, isolate: /** @type {const} */ ("auto") },
+              {
+                text: ` wants to read ${clean(w.service)}${w.token === true ? " with your token" : ""}${proposed}: `,
+              },
+            ]
+          : [...head, { text: `${clean(w.service)} ` }]),
+        { text: clean(w.method), strong: true },
+        { text: " " },
+        ...urlParts(displayUrl(clean(w.url)), clean(w.host)),
+        // A read that read_ops names may carry a body the agent wrote.
+        ...(clean(w.body) ? [{ text: `  body ${clean(w.body)}` }] : []),
+      ];
+    } else if (q.tool === "vimma_api_find") {
+      parts = [...head, { text: clean(w.detail), isolate: "auto" }];
     } else if (q.tool === "vimma_tabs") {
       parts = [...head, { text: `the list of agent tabs (${Number(w.count) || 0})` }];
     } else if (q.tool === "vimma_keys") {
@@ -580,17 +778,33 @@ export function promptKey(
  * The notice after a grant (decision 20, mcp-grants G3): its scope, how long, whether the cap
  * cut it, what still asks and the key that ends it, and how many waiting calls it let run,
  * which the user never saw asked (mcp-grants behaviour 1; `:mcp log` lists them).
- * @param {Asked} q @param {{ minutes: number, capped: boolean }} length
+ * `a` on a token service's read (agent-apis behaviour 16) also covers that service: with
+ * `length` null the grant was already in force and only the service is added.
+ * @param {Asked} q @param {{ minutes: number, capped: boolean } | null} length
  * @param {number} [released]
  */
-export function grantNotice(q, { minutes, capped }, released = 0) {
-  const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+export function grantNotice(q, length, released = 0) {
   const also = released
     ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
     : "";
+  const w = q.what ?? {};
+  // agent-apis behaviours 16 and 25: `a` on a token service's or a proposed entry's first read
+  // covers that service too.
+  const token =
+    q.tool === "vimma_api_call" && w.token === true
+      ? `read ${clean(w.service)} with your token`
+      : q.tool === "vimma_api_call" && w.proposed === true
+        ? `read ${clean(w.service)}, which an agent proposed,`
+        : "";
+  if (!length) {
+    return `${clientName(q.label)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
+  }
+  const { minutes, capped } = length;
+  const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
   return (
     `${clientName(q.label)} may use the agent workspace ` +
-    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}; ` +
+    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}` +
+    `${token ? ` and ${token}` : ""}; ` +
     `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
   );
 }
@@ -645,11 +859,21 @@ export function stepText(q) {
                           ? `took a screenshot of "${cutTitle(w.title)}"`
                           : q.tool === "vimma_console"
                             ? `read the errors of "${cutTitle(w.title)}"`
-                            : q.tool === DOWNLOAD_TOOL
-                              ? `downloads "${cutTitle(w.name)}"`
-                              : q.tool === BOOKMARKLET_TOOL
-                                ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                : `used ${q.tool}`;
+                            : q.tool === "vimma_api_call"
+                              ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                              : q.tool === API_PROPOSE
+                                ? `proposed "${clean(w.name)}" for apis.toml`
+                                : q.tool === SAVE_TOOL
+                                  ? `saved "${cutTitle(w.name)}"`
+                                  : q.tool === "vimma_api_find"
+                                    ? w.service === undefined
+                                      ? "listed the APIs"
+                                      : `searched the ${clean(w.service)} API`
+                                    : q.tool === DOWNLOAD_TOOL
+                                      ? `downloads "${cutTitle(w.name)}"`
+                                      : q.tool === BOOKMARKLET_TOOL
+                                        ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                        : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -666,21 +890,36 @@ const sentTo = (w) =>
     : "";
 
 /**
+ * What a checkpoint asks to do, without the amount: `pay on shop.example`, `send a form to
+ * shop.example` (the transcript's line, and docs/specs/agent-chat-v2.md Behaviour 6's notice).
+ * @param {{ tool?: string, what: What }} q
+ */
+export function checkpointAction(q) {
+  const w = q.what ?? {};
+  if (q.tool === SAVE_TOOL)
+    return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
+  if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
+  if (w.write) return `send a request to ${clean(w.host)}`;
+  if (w.proposal) return `add "${clean(w.name)}" (${clean(w.host)}) to apis.toml`;
+  const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
+  return `send a form to ${to}`;
+}
+
+/**
  * A checkpoint as the built-in agent's transcript keeps it once asked
  * (docs/specs/builtin-agent.md Behaviour 12): `▲ asked to pay on shop.example · the page says
  * "Total 42,90 €"`, or `▲ asked to send a form to shop.example`.
- * @param {{ what: What }} q
+ * @param {{ tool?: string, what: What }} q
  */
 export function checkpointText(q) {
   const w = q.what ?? {};
-  if (w.pay && typeof w.pay === "object") {
-    const total = truncate(pageClean(w.pay.total), TOTAL_COLUMNS, "end");
-    return `${CHECKPOINT_GLYPH} asked to pay on ${paySite(w.pay)}${
-      total ? ` · the page says "${total}"` : ""
-    }`;
-  }
-  const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
-  return `${CHECKPOINT_GLYPH} asked to send a form to ${to}`;
+  const total =
+    w.pay && typeof w.pay === "object"
+      ? truncate(pageClean(w.pay.total), TOTAL_COLUMNS, "end")
+      : "";
+  return `${CHECKPOINT_GLYPH} asked to ${checkpointAction(q)}${
+    total ? ` · the page says "${total}"` : ""
+  }`;
 }
 
 /**
@@ -711,6 +950,9 @@ export function deniedNotice(q, why) {
   // mcp-checkpoints Behaviour 5: a no stops that step only, and `x` is a plain no there.
   if (w.pay) return `stopped ${who}'s payment on ${paySite(w.pay)}`;
   if (w.submit) return `stopped ${who}'s form to ${clean(w.submit.host)}`;
+  if (q.tool === API_CALL && w.write) return `stopped ${who}'s request to ${clean(w.host)}`;
+  if (q.tool === API_PROPOSE) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
+  if (q.tool === SAVE_TOOL) return `stopped ${who}'s save of "${cutTitle(w.name)}"`;
   const muted = why === "mute" ? "; muted until it reconnects" : "";
   return `denied ${who}'s ${q.tool}${muted}`;
 }
@@ -735,6 +977,11 @@ export function checkpointNotice(q, here = false) {
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
     return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for this grant`;
+  if (q.tool === API_CALL && w.write) {
+    return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
+  }
+  if (q.tool === API_PROPOSE) return `allowed adding "${clean(w.name)}" to apis.toml`;
+  if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
 }
@@ -754,8 +1001,29 @@ const ASKS = Object.freeze({
   vimma_fill: "fill in a form",
   vimma_screenshot: "take a screenshot of a page",
   vimma_console: "read a page's errors and failed requests",
+  vimma_api_find: "look up a service's API",
+  vimma_api_call: "call a service's API",
+  [API_PROPOSE]: "add a service's API to apis.toml",
   [DOWNLOAD_TOOL]: "download a file",
+  [SAVE_TOOL]: "save a file",
 });
+
+/**
+ * What a question asks, as the desktop notification says it after its "who": `asks to pay`,
+ * never a URL, host or title (decision 15; mcp-checkpoints Behaviour 7).
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export function askedText(q) {
+  if (q.tool === FULL_CONTROL) return "asks for full control of Vimma (every workspace)";
+  if (q.what?.pay) return "asks to pay";
+  if (q.what?.submit) return "asks to send a form";
+  if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
+  if (q.tool === API_PROPOSE) return "asks to add a service's API to apis.toml";
+  if (q.tool === SAVE_TOOL) return "asks to save a file";
+  const asks = /** @type {Record<string, string>} */ (ASKS);
+  const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
+  return `asks to use Vimma's agent workspace (${what})`;
+}
 
 /**
  * The desktop notification's text (decision 15): who and what kind of request, never a URL or
@@ -763,14 +1031,7 @@ const ASKS = Object.freeze({
  * @param {Asked} q
  */
 export function agentAlertText(q) {
-  const who = clientName(q.label);
-  if (q.tool === FULL_CONTROL) return `${who} asks for full control of Vimma (every workspace)`;
-  // mcp-checkpoints Behaviour 7: no site, amount or URL, as for every question.
-  if (q.what?.pay) return `${who} asks to pay`;
-  if (q.what?.submit) return `${who} asks to send a form`;
-  const asks = /** @type {Record<string, string>} */ (ASKS);
-  const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
-  return `${who} asks to use Vimma's agent workspace (${what})`;
+  return `${clientName(q.label)} ${askedText(q)}`;
 }
 
 /** What `:mcp log` says of each outcome (mcp-drive D14). */
@@ -788,6 +1049,7 @@ const OUTCOMES = Object.freeze({
   "checkpoint-yes": "allowed (checkpoint)",
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
+  added: "added to apis.toml",
   failed: "failed",
 });
 
@@ -821,7 +1083,12 @@ export function logCells(e) {
   const outcome =
     e.outcome === "stopped"
       ? `stopped (${clean(e.why) || "early"})`
-      : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+      : e.outcome === "replied"
+        ? `replied ${clean(e.why)}`
+        : e.outcome === "changed" && e.tool === "vimma_api_call"
+          ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
+            "denied (apis.toml or the token changed)"
+          : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 

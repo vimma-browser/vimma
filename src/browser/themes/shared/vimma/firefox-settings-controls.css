@@ -1,0 +1,42 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Settings and its dialogs have the theme's font (docs/specs/firefox-surfaces-trim.md, decision
+ * 8), but a few controls draw in shadow roots that firefox-pages.css does not reach, where the
+ * UA's forms.css gives a <button> and an <input> the system's -moz-button and -moz-field fonts:
+ * a visual picker's item (moz-visual-picker-item, Website appearance's choices), whose label sits
+ * inside its <button>, and checkboxes without a font of their own, such as the backup dialog's
+ * (turn-on-scheduled-backups). An agent sheet, which ui/theme-host.mjs loads into Settings and
+ * the dialogs firefox-pages.css squares: a document's agent sheets apply inside its shadow trees.
+ * Its selectors outrank forms.css's by specificity, and a widget's own font rule still wins. Not
+ * a colour, so high contrast keeps it too (decision 7). */
+
+button#picker-item,
+input[type="checkbox"] {
+  font-family: var(--vimma-font, monospace);
+}
+
+/* A moz-select whose options have icons (the applications list's actions) opens a panel-list,
+ * whose own sheet sets `font: menu` on its :host (panel-list.css): an author rule, which an agent
+ * sheet's normal declaration never outranks, so this one is !important. Its items inherit it
+ * (panel-item.css). Only the family, as above; the documents that load this sheet are the only
+ * ones it reaches, so Add-ons' panel-lists and Vimma's own UI keep their fonts. */
+panel-list {
+  font-family: var(--vimma-font, monospace) !important;
+}
+
+/* Privacy & Security's status card shows a shield (security-privacy-card's .status-image), which
+ * jar.mn overrides with Vimma's copy drawn in context-fill and context-stroke: the shield the
+ * theme's accent and its glyph the card's surface, where Firefox painted purple gradients. Under
+ * high contrast, the system's text and canvas colours. */
+img.status-image:is([src$="/shield-alert.svg"], [src$="/shield-check.svg"]) {
+  -moz-context-properties: fill, stroke;
+  fill: var(--vimma-accent);
+  stroke: var(--vimma-bg-dark);
+
+  @media (prefers-contrast) or (forced-colors) {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+}

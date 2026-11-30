@@ -116,7 +116,11 @@ add_task(async function test_give_hands_over_an_agent_tab_but_never_anothers() {
     give(id);
     Assert.deepEqual(said, ["agent: that tab is this conversation's already"], "given twice");
     give(other);
-    Assert.equal(said[1], "agent: that tab is another conversation's", "never another's (B17)");
+    Assert.equal(
+      said[1],
+      'agent: tab "Agent fixture" belongs to built-in · New conversation; release it there first',
+      "never another's (B17), and the user is told whose it is (agent-chat-v2 Behaviour 19)",
+    );
     Assert.equal(AgentChat.ownerOf(tab), id, "it stays the first conversation's");
   } finally {
     ww.switchTo({ id: home });
@@ -328,9 +332,12 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
     say: (/** @type {string} */ text, /** @type {boolean | undefined} */ error) =>
       said.push([text, !!error]),
     give() {},
+    tab() {},
+    release() {},
     copy() {},
     rearm() {},
     prompt() {},
+    openLink() {},
     changed() {},
   };
   const chat = new AgentChatWindow(

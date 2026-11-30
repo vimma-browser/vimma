@@ -48,6 +48,7 @@ new_workspace = ["prefix+shift+n"]
 rename_workspace = ["prefix+shift+w"]
 close_workspace = ["prefix+shift+d"]
 private_workspace = ["prefix+shift+p", "ctrl+shift+p"]
+temporary_tab = ["prefix+t"]
 goto_picker = ["prefix+g", "ctrl+shift+a"]
 live_grep = ["prefix+f g"]
 toggle_sidebar = ["prefix+b"]
@@ -179,6 +180,7 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "]s" = "pane.next_split"
 "[s" = "pane.previous_split"
 "yy" = "page.yank_url"
+"gy" = "link.yank"
 "p" = "page.open_clipboard"
 "P" = "page.open_clipboard_new_tab"
 "gi" = "page.focus_input"
@@ -276,6 +278,7 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "ap" = "selection.a_block"
 "y" = "selection.yank"
 "Y" = "selection.yank_lines"
+"gy" = "link.yank"
 "I" = "urlbar.focus"
 
 [modal.command]
@@ -289,6 +292,7 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 "v" = "element.visual"
 "V" = "element.visual_line"
 "y" = "element.yank"
+"gy" = "link.yank"
 "+" = "element.parent"
 "-" = "element.child"
 "j" = "element.next"
@@ -420,12 +424,14 @@ placement = "swap"    # "swap" takes this window's place (Hyprland, macOS); "win
 
 # toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
 # changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
 # bookmarks_toolbar = "shown"  # "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
 tab = true    # false drops the status bar's tab number and title while the tab line shows them
@@ -433,6 +439,12 @@ tab = true    # false drops the status bar's tab number and title while the tab 
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low
+close_last = "picker"         # closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"
+
+# Firefox's own saved passwords (about:logins); a change made in Settings wins over these.
+[passwords]
+save = true            # false: never offer to save, fill or list a saved login
+fill_on_load = true    # false: a saved login fills only when you pick it in the field's list
 
 # Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update
 # channel and the platform.
@@ -447,12 +459,13 @@ ask_timeout = 50                # seconds a request waits for your answer, then 
 grant_minutes = 0               # a bare a: 0 grants until the agent quits, else that many minutes
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
-notify = true                   # a desktop notification when an agent asks while Vimma is hidden
+notify = true                   # notify of agents' questions and task ends while Vimma is hidden
 download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
+save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 # [agent]

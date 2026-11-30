@@ -12,8 +12,9 @@ const sheets = readdirSync(cssDir)
   .filter((f) => f.endsWith(".css"))
   .map((f) => ({ name: f, text: readFileSync(new URL(f, cssDir), "utf8") }));
 
-/** Text tokens picked for contrast against their own background (hint labels, mode badges). */
-const TEXT_ON = /^--vimma-(hint|mode-[a-z]+)-fg$/;
+/** Text tokens picked for contrast against their own background (hint labels, mode badges, a
+ * destructive button). */
+const TEXT_ON = /^--vimma-(hint|error|mode-[a-z]+)-fg$/;
 
 /** @param css  the declarations, comments dropped */
 const declarations = (css: string) =>

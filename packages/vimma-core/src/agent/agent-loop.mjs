@@ -36,11 +36,19 @@ import { UNTRUSTED_FROM } from "./agent.mjs";
  *   | { type: "refused", call: ToolCall, reason: string }
  *   | { type: "result", call: ToolCall, result: ToolResult }
  *   | { type: "steer", text: string }
- *   | { type: "server-error", error: string }} TaskEvent
- *   What the transcript shows as the task runs.
+ *   | { type: "server-error", error: string }
+ *   | { type: "waiting", seconds: number, reason: "rate limit" | "network error" }} TaskEvent
+ *   What the transcript shows as the task runs. `waiting`: the provider's turn is sent again
+ *   after `seconds` (docs/specs/agent-chat-v2.md Behaviour 10).
+ * @typedef {(ms: number, signal: AbortSignal) => Promise<void>} Sleep
+ *   Resolves after `ms`, or as soon as `signal` aborts.
  * @typedef {{ outcome: "done" | "stopped" | "budget" | "error", messages: ChatMessage[],
- *   reply?: string, exceeded?: Exceeded, error?: string, after?: ToolCall | null }} TaskResult
- *   `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`).
+ *   reply?: string, exceeded?: Exceeded, error?: string, after?: ToolCall | null,
+ *   status?: number, waited?: boolean, by?: string, login?: string }} TaskResult
+ *   `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`);
+ *   `status`: the provider's HTTP status when it refused the request; `waited`: a rate limit or
+ *   network error that outlasted its waits; `by`, `login`: an agent CLI's, agent-cli.mjs's
+ *   CliStop and cliLoginHint
  */
 
 const STOPPED = "Not run: the task was stopped.";
@@ -57,6 +65,60 @@ export const REPEAT_LIMIT = 3;
  * aborts a turn now and then (Ollama's `token repeat limit reached`) and the next turn may work.
  */
 export const SERVER_ERRORS = 3;
+
+/**
+ * The seconds a 429 without a readable `Retry-After` waits before the turn is sent again, one
+ * per 429 in a row (docs/specs/agent-chat-v2.md Behaviour 8). A 429 after the last wait ends the
+ * task: the 60 s wait outlasts a provider's per-minute window, so a fourth 429 is a limit that
+ * waiting here does not clear.
+ */
+export const RATE_LIMIT_WAITS = Object.freeze([5, 20, 60]);
+/**
+ * The seconds a request that failed before any HTTP status waits before it is sent again
+ * (Behaviour 9): three tries in all.
+ */
+export const NETWORK_WAITS = Object.freeze([2, 10]);
+/**
+ * The longest `Retry-After` waited out (V4): a longer one ends the task with the figure, so the
+ * user decides whether to come back later.
+ */
+export const MAX_RETRY_AFTER = 120;
+
+/**
+ * The seconds a `Retry-After` header asks for (RFC 9110 10.2.3: whole seconds, or an HTTP date),
+ * or null when it says neither. A date in the past is 0.
+ * @param {string | null | undefined} header @param {number} now
+ * @returns {number | null}
+ */
+export function retryAfterSeconds(header, now) {
+  const value = (header ?? "").trim();
+  if (!value) return null;
+  if (/^\d+$/.test(value)) return Number(value);
+  // Only a date has letters: "-5" or "1.5" is neither form.
+  if (!/[a-z]/i.test(value)) return null;
+  const at = Date.parse(value);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/**
+ * A Sleep on the given timers: the loop's own uses the global's, and a module whose global has
+ * none (a chrome `.sys.mjs`) passes Timer.sys.mjs's.
+ * @template T
+ * @param {(f: () => void, ms: number) => T} set @param {(timer: T) => void} clear
+ * @returns {Sleep}
+ */
+export const sleepWith = (set, clear) => (ms, signal) =>
+  new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => {
+      clear(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = set(done, ms);
+    signal.addEventListener("abort", done);
+  });
 
 /**
  * How many of the latest tool results a request to a hosted provider carries whole, when
@@ -230,8 +292,11 @@ const notRun = (call, text) => ({
  * that has happened cannot be undone (Behaviour 16).
  * @param {{ provider: Provider, fetch: Fetch, key: string, system: string, tools: ToolDef[],
  *   messages: ChatMessage[], runTool: RunTool, budget: Budget, localOnly?: boolean,
- *   keepResults?: number | null, onEvent?: (e: TaskEvent) => void, onLeftOut?: () => void }} opts
+ *   keepResults?: number | null, onEvent?: (e: TaskEvent) => void, onLeftOut?: () => void,
+ *   sleep?: Sleep, now?: () => number }} opts
  *   `keepResults`: see pruneResults; keepResultsFor the provider when left out.
+ *   `sleep`: how a wait for the provider waits (the global's timers when left out); `now`: the
+ *   clock a `Retry-After` date is read against.
  *   `onLeftOut`: called before a request that leaves out a block of results the conversation's
  *   requests so far had whole, so the runner can stop pointing at them (agent-speed S4).
  * @returns {{ steer(text: string): void, stop(): void, done: Promise<TaskResult> }}
@@ -266,6 +331,32 @@ async function run(opts, signal, pending) {
   const stopped = () => ({ outcome: /** @type {const} */ ("stopped"), messages, after });
 
   let serverErrors = 0;
+  // 429s and network errors in a row, each counted on its own as SERVER_ERRORS is: only an
+  // answered turn resets them, so failures of different kinds in turn still end the task.
+  let rateLimits = 0;
+  let networkErrors = 0;
+  const sleep = opts.sleep ?? sleepWith(setTimeout, clearTimeout);
+  const now = opts.now ?? Date.now;
+  /**
+   * How a provider's error is waited out: the seconds and why, `end` when it ends the task
+   * (null: with the error's own text), or null when it is no wait's (Behaviours 8-9).
+   * @param {ProviderError} e
+   * @returns {{ seconds: number, reason: "rate limit" | "network error" }
+   *   | { end: string | null } | null}
+   */
+  const waitFor = (e) => {
+    if (e.network) {
+      const seconds = NETWORK_WAITS[networkErrors++];
+      return seconds === undefined ? { end: null } : { seconds, reason: "network error" };
+    }
+    if (e.status !== 429) return null;
+    const asked = retryAfterSeconds(e.retryAfter, now());
+    if (asked !== null && asked > MAX_RETRY_AFTER)
+      return { end: `the provider asks to wait ${asked} s (rate limit)` };
+    const scheduled = RATE_LIMIT_WAITS[rateLimits++];
+    if (scheduled === undefined) return { end: null };
+    return { seconds: asked ?? scheduled, reason: "rate limit" };
+  };
   /**
    * The last refused call as `name args`, and how many times in a row it was refused; null when
    * the last call was not refused.
@@ -316,8 +407,23 @@ async function run(opts, signal, pending) {
     } catch (e) {
       if (signal.aborted) return stopped();
       const error = e instanceof Error ? e.message : String(e);
+      const wait = e instanceof ProviderError ? waitFor(e) : null;
+      if (wait && "end" in wait) {
+        return { outcome: "error", messages, error: wait.end ?? error, waited: true };
+      }
+      if (wait) {
+        // The turn sent again is the same request, so the model is told nothing (V4), and the
+        // wait counts against no budget (V3): only an answered turn spends one.
+        emit({ type: "waiting", seconds: wait.seconds, reason: wait.reason });
+        await sleep(wait.seconds * 1000, signal);
+        continue;
+      }
       const server = e instanceof ProviderError && (e.status ?? 0) >= 500;
-      if (!server || ++serverErrors >= SERVER_ERRORS) return { outcome: "error", messages, error };
+      if (!server || ++serverErrors >= SERVER_ERRORS) {
+        // The status picks the end line's hint (agent-chat-v2 B12).
+        const status = e instanceof ProviderError ? e.status : undefined;
+        return { outcome: "error", messages, error, ...(status ? { status } : {}) };
+      }
       emit({ type: "server-error", error });
       // The failed turn produced nothing; the next one is told so. Only the status: the error's
       // body may quote the request, page text included, which must not come back as the user's.
@@ -330,6 +436,8 @@ async function run(opts, signal, pending) {
       continue;
     }
     serverErrors = 0;
+    rateLimits = 0;
+    networkErrors = 0;
     budget.addUsage(reply.usage);
     emit({ type: "usage", usage: reply.usage });
     const { message } = reply;

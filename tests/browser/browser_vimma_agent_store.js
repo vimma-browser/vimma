@@ -296,6 +296,10 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.equal(c.title, before.title, "with its title");
   Assert.deepEqual(c.provider, before.provider, "and its provider and model");
   Assert.ok(!c.granted, "and no grant: a restart ends every connection");
+  Assert.ok(
+    AgentGate.connections.some((l) => l.client === `built-in · ${c.title}`),
+    "named as a model provider's conversation (builtin-agent Behaviour 31)",
+  );
   const entries = AgentChat.transcript(c.id).entries.map((e) => e.text);
   Assert.deepEqual(
     entries,
@@ -312,6 +316,35 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.ok(text.includes("It is about Serde."), "but the reply");
   // The scripted server reads the body as bytes, so only the ASCII around the dots is compared.
   Assert.ok(/\(Vimma: an earlier task: task done \S+ 2 steps/.test(text), "and Vimma's summary");
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 16, V15: a task that was running when Vimma quit is
+// named when its conversation is read back, in the transcript and in the file.
+addTidyTask(async function test_a_task_cut_off_by_a_quit_is_recorded() {
+  const task = script([{ hold: true }, { reply: "never" }]);
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  // A restart in the middle of the task: the file ends on the user's message.
+  AgentChat.reset();
+  for (const release of held.values()) release();
+  held.clear();
+  Assert.ok(!(await decrypted(uid)).plain.includes("cut off"), "nothing was written at quit");
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [task, "task cut off when Vimma quit"],
+    "the reopened conversation says what happened to the task",
+  );
+  await AgentChat.flush();
+  Assert.ok(
+    (await decrypted(uid)).plain.includes("task cut off when Vimma quit"),
+    "and its file now holds the summary",
+  );
+  Assert.equal(AgentChat.lastTask(back.id), task, "r would bring the task back");
 });
 
 addTidyTask(async function test_clear_context() {

@@ -29,9 +29,10 @@ import { runAgentCommand } from "./agent-chat-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { bookmarkContext, openBookmarkByTitle, quickAdd } from "./bookmark-actions.mjs";
 import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
+import { lastTabRule } from "./close-last-ops.mjs";
 import { ControlHost } from "./control-ops.mjs";
 import { HostServices } from "./host-services.mjs";
-import { copyModeRunners } from "./copy-mode.mjs";
+import { copyModeRunners, yankLink } from "./copy-mode.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { openOutline } from "./outline-ops.mjs";
 import { tabById } from "./goto.mjs";
@@ -51,6 +52,7 @@ import {
   zoomPane,
 } from "./pane-ops.mjs";
 import { pdfRunners } from "./pdf-ops.mjs";
+import { isSplitLimitRefusal } from "../split/PaneView.mjs";
 import { openSitePermissions } from "./permission-ops.mjs";
 import {
   MOVE_OUT_REFUSED,
@@ -63,6 +65,7 @@ import {
 } from "./private-ops.mjs";
 import { restartAsking } from "./restart.mjs";
 import { runRoute } from "./route-ops.mjs";
+import { runApi } from "./api-ops.mjs";
 import { runSiteKeys } from "./site-keys-ops.mjs";
 import { sleepCommand } from "./sleep-ops.mjs";
 import {
@@ -82,6 +85,7 @@ import {
   closeWorkspace,
   moveTabToWorkspace,
   newWorkspace,
+  openTemporaryTab,
   renameWorkspace,
   workspaceRef,
 } from "./workspace-ops.mjs";
@@ -301,6 +305,11 @@ export function hostRunners(host, page) {
       s.help.toggle();
     },
     "help.close": (/** @type {WindowState} */ s) => s.help.close(),
+    // `:messages` (issue #1686): the toast gives way to the list it is in.
+    "notice.messages": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      s.messages.open();
+    },
     // Run from a key, they wait for the page (`_runAfterPage`); from anywhere else (the `:` line)
     // there is no chord to fall back to.
     "page.suggestion_next": (/** @type {WindowState} */ s, a) =>
@@ -328,7 +337,8 @@ export function hostRunners(host, page) {
     "tab.goto": (/** @type {WindowState} */ s, /** @type {Action} */ a) => selectTab(s.win, a),
     // Firefox's alt+9: the workspace's last visible tab (docs/specs/firefox-keys.md).
     "tab.goto_last": (/** @type {WindowState} */ s, /** @type {Action} */ a) => selectTab(s.win, a),
-    "tab.close": (/** @type {WindowState} */ s) => closeTab(s.win),
+    // The window's last tab follows `[tabs] close_last` (docs/specs/close-last-tab.md).
+    "tab.close": (/** @type {WindowState} */ s) => closeTab(s.win, lastTabRule(s)),
     // `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-13); the notice says what it did.
     "tab.sleep": (
       /** @type {WindowState} */ s,
@@ -341,7 +351,8 @@ export function hostRunners(host, page) {
       );
     },
     // The focused pane; the last pane closes the tab (`:q`, prefix+x; m4-split-panes).
-    "pane.close": paneRunner(closePane, emit),
+    "pane.close": (/** @type {WindowState} */ s, /** @type {Action} */ a) =>
+      paneRunner((win, action) => closePane(win, action, lastTabRule(s)), emit)(s, a),
     "pane.split_vertical": paneRunner(splitPane, emit),
     "pane.split_horizontal": paneRunner(splitPane, emit),
     "pane.focus_left": paneRunner(focusPane, emit),
@@ -460,6 +471,19 @@ export function hostRunners(host, page) {
             : togglePrivate(s.win);
       if (said) s.notice.show(said);
     },
+    // docs/specs/temporary-containers.md: `:tmp [text]`, a tab in a new temporary container.
+    "workspace.temporary_tab": (
+      /** @type {WindowState} */ s,
+      _a,
+      /** @type {string | undefined} */ text,
+    ) => {
+      s.notice.hide();
+      const said = openTemporaryTab(s.win, text ?? "");
+      // A split's refusal at `[panes] max_splits` stays until the next key, as :vsplit's does.
+      if (said) s.notice.show(said, { error: true, untilKey: isSplitLimitRefusal(said) });
+      // `:tmp vsplit` changed the panes: redraw, as the pane keys do.
+      emit(s);
+    },
     // workspace-routing: `:route` lists the rules (about:vimma); `add [workspace]`, `move`.
     "workspace.route": (
       /** @type {WindowState} */ s,
@@ -531,7 +555,7 @@ export function hostRunners(host, page) {
     // The shown tab is named by its row: a pinned tab has none, and the model's active row is
     // then another tab (pinned tabs are in no workspace), which must not close.
     "panel.close_active_tab": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
-      if (!s.panel.isOpen) return closeTab(s.win);
+      if (!s.panel.isOpen) return closeTab(s.win, lastTabRule(s));
       const shown = s.win.gBrowser.selectedTab;
       const row = s.panel.state?.rows.find((r) => tabById(s.win, r.tabId) === shown);
       s.panel.action({ ...a, shown: row?.tabId ?? null });
@@ -719,7 +743,8 @@ export function hostRunners(host, page) {
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget]` (docs/specs/vimma-mcp.md): agents and the agent workspace.
+    // `:mcp [on|off|forget|log|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
       const said = McpHost.run(
@@ -727,8 +752,25 @@ export function hostRunners(host, page) {
         (question, yes) => s.rename.ask(question, yes),
         (t) => s.notice.show(t),
         () => s.mcpLog.open(),
+        (view, waits) =>
+          s.request.open(view, waits, () =>
+            s.notice.show("mcp: that question is no longer waiting"),
+          ),
+        s.private,
       );
       if (said) s.notice.show(said);
+    },
+    // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
+    // and 26), behind its feature pref.
+    "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+      s.notice.hide();
+      const said = runApi(
+        s.win,
+        t ?? "",
+        (text, options) => s.notice.show(text, options),
+        s.apiToken,
+      );
+      if (said) s.notice.show(said.text, { error: said.error });
     },
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.
@@ -830,6 +872,12 @@ export function contentRunners(host, page) {
     "element.child": (b, a) => page.elementOf(b)?.move("child", a.count),
     "element.next": (b, a) => page.elementOf(b)?.move("next", a.count),
     "element.prev": (b, a) => page.elementOf(b)?.move("prev", a.count),
+    // gy (docs/specs/copy-link-url.md): one action, run on what the mode points at; no count.
+    "link.yank": (b) => {
+      const element = page.elementOf(b);
+      if (element) return element.yankLink();
+      return yankLink(b, page.browserMode, page.setBrowserMode, page.noticeFor);
+    },
     // Explicit insert, even with no text field to focus (pass-through for pages that take keys).
     // The field the user was last in comes first, then the page's first one (insert-focus).
     "mode.insert": (b) => {

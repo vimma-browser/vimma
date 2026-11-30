@@ -6,8 +6,9 @@
 // box and its fields, built once, and each redraw of the header, the transcript, a list or the
 // key field from the window's state. The state stays on the AgentChatWindow (ui/agent-chat.mjs)
 // passed in, which is never imported here, so the two do not form a cycle. Every value is set
-// as text through `el` (security.md C1, M42): no Markdown, HTML, image or link the model wrote
-// becomes anything but characters.
+// as text through `el` (security.md C1, M42); an agent's reply is drawn from core's Markdown
+// tree by ui/agent-chat-markdown.mjs, from fixed elements and text alone, so no HTML, image or
+// link the model wrote becomes markup, a request or a link.
 
 import {
   USER_LABEL,
@@ -17,7 +18,12 @@ import {
   noModelReason,
   whereDataGoes,
 } from "../core/agent-chat.mjs";
+import { emptyTranscript } from "../core/agent-chat-intro.mjs";
+import { parseMarkdown } from "../core/agent-markdown.mjs";
+import { noPricesNote } from "../core/agent-setup.mjs";
 import { keyField } from "./agent-chat-key.mjs";
+import { hintEntry, modeHint } from "./agent-chat-nav.mjs";
+import { blockNodes } from "./agent-chat-markdown.mjs";
 import { buildPanelBox } from "./side-panel.mjs";
 
 /** @import { AgentChatServices, AgentChatWindow } from "./agent-chat.mjs" */
@@ -32,7 +38,8 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const INSERT_HINT = "Enter sends · ctrl+Enter asks every step · shift+Enter new line · Esc";
 const NORMAL_HINT =
-  "i write · j k move · s stop · m model · n new · c list · P give · y copy · q close";
+  "i write · j k move · Enter more · s stop · m model · n new · c list · P give · y copy · " +
+  "q close";
 const LIST_HINT = "j k move · Enter open · d delete · n new · / filter · Esc back";
 const MODELS_HINT = "j k move · Enter use · D default · x delete its key · Esc back";
 const SLOT_HINT = "a question waits: answer it here";
@@ -76,6 +83,9 @@ export function render(chat) {
     refused: c ? null : refused(chat.services),
     cli: c?.cli ?? null,
   });
+  // agent-chat-v2 Behaviour 27: a hosted model without prices has no limit in money.
+  const note = noPricesNote(c?.provider ?? null);
+  if (note) lines[1] = `${lines[1]} · ${note}`;
   chat.head.forEach((h, i) => (h.textContent = lines[i] ?? ""));
   const log = /** @type {HTMLElement} */ (chat.log);
   const input = /** @type {HTMLTextAreaElement} */ (chat.input);
@@ -133,9 +143,20 @@ export function render(chat) {
       const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
       const selected = focusedLog(chat) ? chat.entry : -2;
       log.replaceChildren(
-        ...t.entries.map((entry, i) =>
-          entryNode(doc, entry, i === selected || (selected === -1 && i === t.entries.length - 1)),
-        ),
+        ...(t.entries.length
+          ? t.entries.map((entry, i) =>
+              hintEntry(
+                chat,
+                i,
+                entryNode(
+                  doc,
+                  entry,
+                  i === selected || (selected === -1 && i === t.entries.length - 1),
+                  chat.shown.has(entry),
+                ),
+              ),
+            )
+          : introNodes(doc)),
       );
       if (atEnd || chat.drawnId !== c.id) log.scrollTop = log.scrollHeight;
       chat.drawn = key;
@@ -145,8 +166,33 @@ export function render(chat) {
   /** @type {HTMLElement} */ (chat.hint).textContent = chat.slot.isOpen
     ? SLOT_HINT
     : focusedLog(chat)
-      ? NORMAL_HINT
+      ? (modeHint(chat) ?? NORMAL_HINT)
       : INSERT_HINT;
+}
+
+/**
+ * The empty transcript (agent-chat-v2 Behaviour 28, V21): starter tasks and keys as plain lines,
+ * none of them an entry, a button or a link, so that `j`, `k`, `Enter` and `y` find nothing to
+ * act on and no key sends a task.
+ * @param {Document} doc
+ */
+function introNodes(doc) {
+  const { lead, tasks, keys } = emptyTranscript();
+  return [
+    el(doc, "div", "vimma-agent-chat-empty", lead),
+    ...tasks.map((task) => el(doc, "div", "vimma-agent-chat-empty vimma-agent-chat-starter", task)),
+    ...keys.map(({ key, what }, i) => {
+      const line = el(doc, "div", "vimma-agent-chat-empty vimma-agent-chat-intro-key");
+      if (i === 0) line.classList.add("vimma-agent-chat-intro-keys");
+      // "Esc then s": the keys stand out, the "then" between them reads as the text does.
+      key.split(" then ").forEach((part, j) => {
+        if (j) line.append(" then ");
+        line.append(el(doc, "span", "vimma-agent-chat-key-name", part));
+      });
+      line.append(` ${what}`);
+      return line;
+    }),
+  ];
 }
 
 /** @param {AgentChatWindow} chat */
@@ -155,23 +201,54 @@ function focusedLog(chat) {
 }
 
 /**
- * One transcript entry, as text: a label line, then its lines, indented (B19).
- * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry
- * @param {boolean} selected
+ * Each reply's drawn Markdown, by entry: the transcript is drawn again on every j, k and step,
+ * and a reply is parsed and built once, then copied.
+ * @type {WeakMap<import("../core/agent-chat.mjs").Entry, { doc: Document, text: string,
+ *   node: Node }>}
  */
-export function entryNode(doc, entry, selected) {
+const replies = new WeakMap();
+
+/**
+ * A reply drawn from its Markdown (Behaviour 13).
+ * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry @param {string} text
+ */
+function replyNode(doc, entry, text) {
+  let drawn = replies.get(entry);
+  if (!drawn || drawn.doc !== doc || drawn.text !== text) {
+    const reply = el(doc, "div", "vimma-agent-chat-line vimma-agent-chat-md");
+    reply.append(...blockNodes(doc, parseMarkdown(text)));
+    drawn = { doc, text, node: reply };
+    replies.set(entry, drawn);
+  }
+  return drawn.node.cloneNode(true);
+}
+
+/**
+ * One transcript entry: a label line, then its lines, indented (B19); an agent's reply drawn
+ * from its Markdown (Behaviour 13); its detail below it while `open` (#1696). `data-text`, what
+ * `y` copies, is the entry as written, a reply's Markdown included, with its detail.
+ * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry
+ * @param {boolean} selected @param {boolean} [open]
+ */
+export function entryNode(doc, entry, selected, open = false) {
   const view = entryView(entry);
   const node = el(doc, "div", `vimma-agent-chat-entry vimma-agent-chat-${view.tone}`);
-  node.setAttribute("data-text", view.lines.join("\n"));
+  const text = view.lines.join("\n");
+  node.setAttribute("data-text", view.detail ? `${text}\n${view.detail}` : text);
   if (selected) node.setAttribute("aria-current", "true");
   if (view.label) {
     const label = el(doc, "div", "vimma-agent-chat-label", view.label);
     if (view.label === USER_LABEL) label.classList.add("vimma-agent-chat-you");
     node.append(label);
   }
-  for (const line of view.lines) {
-    node.append(el(doc, "div", view.indent ? "vimma-agent-chat-line" : "", line));
+  if (entry.kind === "agent") {
+    node.append(replyNode(doc, entry, text));
+  } else {
+    for (const line of view.lines) {
+      node.append(el(doc, "div", view.indent ? "vimma-agent-chat-line" : "", line));
+    }
   }
+  if (view.detail && open) node.append(el(doc, "div", "vimma-agent-chat-detail", view.detail));
   return node;
 }
 

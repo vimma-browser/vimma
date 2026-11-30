@@ -129,11 +129,18 @@ function atStep(doc, id) {
 const current = (doc) =>
   found(doc.querySelector("#v2-choices li[aria-current] .name")).textContent ?? "";
 
-/** From the welcome screen to the search engine step, past the content blocker with nothing marked. */
+/**
+ * From the welcome screen to the search engine step: past the content blocker and the password
+ * manager with nothing marked, and past the saved passwords step with `s`.
+ */
 async function toEngines(/** @type {Document} */ doc) {
   await press(doc, "KEY_Enter");
   await atStep(doc, "content_blocker");
   await press(doc, "KEY_Enter");
+  await atStep(doc, "password_manager");
+  await press(doc, "KEY_Enter");
+  await atStep(doc, "saved_passwords");
+  await press(doc, "s");
   await atStep(doc, "search_engine");
 }
 
@@ -315,13 +322,13 @@ add_task(async function offered_is_on_disk_at_once_and_skip_never_offers_again()
   );
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, SETUP_URL, true);
   Assert.ok(SetupHost.offer(window), "offered on a fresh profile");
-  // Before Firefox's own delayed write (500 ms after a change): a crash from here on still
-  // finds the profile marked as offered.
+  // The offer's own save took the pref into its snapshot, leaving nothing for Firefox's delayed
+  // write (500 ms after a change). When the snapshot reaches the disk depends on Firefox's
+  // pref-writing thread (PreferencesImpl::WritePrefFile), not on the offer, so no clock here.
+  Assert.ok(!Services.prefs.dirty, "the offer saved the pref file itself");
   await TestUtils.waitForCondition(
     async () => (await prefsOnDisk()).includes(OFFERED_ON_DISK),
-    "recorded in prefs.js at once",
-    50,
-    8,
+    "recorded in prefs.js",
   );
   const tab = await opened;
   const doc = docOf(tab);

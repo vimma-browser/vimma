@@ -13,6 +13,8 @@ type GateRanEvent = Extract<GateEvent, { kind: "ran" }>;
 /** Each agent command's result, as its handler gives it (ctl/agent-commands.mjs AgentResults). */
 type AgentCommandResults =
   import("../../src/browser/base/content/vimma/ctl/agent-commands.mjs").AgentResults;
+/** What a part of `agent-read` holds (core page-parts.mjs). */
+type ReadPartInfo = import("../../src/browser/base/content/vimma/core/page-parts.mjs").ReadPartInfo;
 /** A tab of `agent-tabs`'s list. */
 type AgentListedTab = AgentCommandResults["agent-tabs"]["tabs"][number];
 

@@ -18,7 +18,8 @@ What works today, each with the section that explains it:
   new tab: in the background, or with an upper-case last key, switching to it); `gh`
   [hovers](#hovering-an-element) what a page shows only under the mouse; `F` [element focus](#copying-a-paragraph-element-focus) to copy a paragraph,
   list item or code block with `y`; `/` find as you type, in frames and PDFs too; `v` copy mode
-  with Vim motions and `y`; insert mode in text fields, `Esc` to leave; `:` a
+  with Vim motions and `y`; `gy` copies the address of the link at the caret, in the selection
+  or that a find landed on; insert mode in text fields, `Esc` to leave; `:` a
   [command line](#the-command-line) with completion and history.
 - **[PDFs with the same keys](#pdf-viewer):** `J`/`K` and `12G` by page, zoom and fit (`+`, `-`,
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter,
@@ -31,9 +32,11 @@ What works today, each with the section that explains it:
   dwindle, `space` cycles tmux's presets); `ctrl+b ?` lists every binding, searchable.
 - **[Workspaces](#workspaces):** each one a container with its own logins and cookies, kept
   with its tabs and split layout across restarts; `ctrl+^` goes back to the last one; a
-  [private workspace](#private-workspace) (`ctrl+b shift+p`); a [side panel](#side-panel)
-  (`ctrl+b b`) that reaches any tab with Vim's counts (`4j`, `12G`) and shows marked tabs
-  together as panes.
+  [private workspace](#private-workspace) (`ctrl+b shift+p`);
+  [temporary containers](#temporary-containers) (`ctrl+b t`, `:tmp`), a tab with cookies of its
+  own beside your signed-in tabs, even in one split, deleted when its last tab closes; a
+  [side panel](#side-panel) (`ctrl+b b`) that reaches any tab with Vim's counts (`4j`, `12G`)
+  and shows marked tabs together as panes.
 - **[Every key is yours](#every-key-is-yours):** any binding, the prefix and the leader remap
   in [config.toml](#configtoml), which applies on save; Firefox's own shortcuts are Vimma
   bindings too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)).
@@ -678,13 +681,13 @@ The welcome screen lists the chapters and their steps, with a tick on each chapt
 earlier run. `enter` starts at the first chapter, a digit `1` to `5` starts at that chapter, and
 `q` or `esc` closes the page without changing anything.
 
-| Chapter               | Steps                                   | What it sets                                               |
-| --------------------- | --------------------------------------- | ---------------------------------------------------------- |
-| 1. Essentials         | Content blocker, Search engine, Colours | installs add-ons; `[search] default`; `[theme] appearance` |
-| 2. Moving in          | Default browser, Bring your data        | the system's default browser; Firefox's import wizard      |
-| 3. The window         | Address bar, Tab line                   | `[ui] toolbar`; `[ui] tabline`                             |
-| 4. Your keys          | Prefix key, Hint letters                | `[keys] prefix`; `[modal] hint_chars`                      |
-| 5. Privacy and agents | Updates, Agents                         | `[updates] check`; `[mcp] enabled`                         |
+| Chapter               | Steps                                                                      | What it sets                                                                   |
+| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1. Essentials         | Content blocker, Password manager, Saved passwords, Search engine, Colours | installs add-ons; `[passwords] save`; `[search] default`; `[theme] appearance` |
+| 2. Moving in          | Default browser, Bring your data                                           | the system's default browser; Firefox's import wizard                          |
+| 3. The window         | Address bar, Tab line                                                      | `[ui] toolbar`; `[ui] tabline`                                                 |
+| 4. Your keys          | Prefix key, Hint letters                                                   | `[keys] prefix`; `[modal] hint_chars`                                          |
+| 5. Privacy and agents | Updates, Agents                                                            | `[updates] check`; `[mcp] enabled`                                             |
 
 The keys of a step are in its footer, with the step's place in its chapter and what this run has
 saved so far:
@@ -714,6 +717,16 @@ What the steps do:
   searches addons.mozilla.org (the request carries only the search terms) and `space` marks.
   `enter` installs the marked add-ons one after another, each with Firefox's own permission
   prompt. Add-ons run in every workspace, the agent workspace too.
+- **Password manager.** The same kind of list for password manager add-ons (Bitwarden, Proton
+  Pass, KeePassXC-Browser), with the same `/` search, `space` and `enter`. KeePassXC-Browser
+  fills only with the KeePassXC application installed and connected; the others work with their
+  own account.
+- **Saved passwords.** Keep saving passwords in Vimma, or turn them off when a password
+  manager keeps them (`[passwords] save = false`). Keeping them with no primary password set
+  opens an offer to set one: `enter` opens Firefox's own primary password dialog over the setup
+  tab, and "Not now" moves on. With a primary password already set, the step says so. Skipping
+  this step, or leaving the setup before it, keeps saving on
+  ([Saved passwords](#saved-passwords)).
 - **Search engine.** The default engine of the address bar, from the installed engines.
 - **Colours.** Your Omarchy theme (offered only where one is found), light, dark, or following
   the system. The setup page takes the colours at once. An `appearance` written here wins over
@@ -750,7 +763,9 @@ What the steps do:
 - **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
   that sending a form, paying and showing a page always ask you; `enter` on "on" is your consent,
   as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
-  whatever the file says ([Agent workspace](#agent-workspace)).
+  whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
+  [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
+  pick with no outside program, whichever you choose here.
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
@@ -818,6 +833,9 @@ the browsers start their import as soon as they are picked. Then choose **Done**
   Settings → Export passwords), then in Vimma open `about:logins`, its `…` menu → Import from a
   File. The file holds every password in plain text: delete it once the import is done, and
   empty the trash.
+- **Imported passwords fill only while saving is on.** With `[passwords] save = false` in
+  `config.toml`, Vimma neither fills nor lists any saved login, imported ones included
+  ([Saved passwords](#saved-passwords)).
 - **Your Firefox profile is not in the wizard**: its Firefox entry looks for profiles in Vimma's
   own folder, not Firefox's. From Firefox, use Sync, or files as below.
 
@@ -1109,6 +1127,7 @@ the block as the page scrolls.
 | Key       | Does                                                                        |
 | --------- | --------------------------------------------------------------------------- |
 | `y`       | copies the block's text and goes back to normal mode                        |
+| `gy`      | copies the address of the link the block is in, or of the links inside it   |
 | `v`       | selects the whole block in [copy mode](#copy-mode), to adjust it before `y` |
 | `V`       | the same, line-wise, so `j` and `k` extend it by lines                      |
 | `+` / `-` | focuses the block around it (the list around a list item) / back down again |
@@ -1119,6 +1138,9 @@ the block as the page scrolls.
 Counts work on `+`, `-`, `j` and `k` (`3j`). Any other binding, a tab switch, a navigation or a
 click leaves element focus.
 
+- **Links.** `gy` copies the address of the link the block is part of, or of every link inside
+  it, one per line, as [copy mode](#copy-mode)'s `gy` does, then goes back to normal mode. A
+  block with no link says `no link here` and stays focused.
 - **Plain text.** `y` copies the block as plain text, as copy mode's `y` copies a selection, and
   says `yanked N chars`. After `v`, `y` gives the same text.
 - **Code blocks** copy exactly as shown: indentation, tabs, blank lines and line breaks are kept,
@@ -1147,7 +1169,8 @@ is on screen), as Vim's starts at the cursor.
 - **Case:** smart case. An all lower-case search ignores case (`word` finds `Word`); one capital
   letter makes it match case (`Word` finds only `Word`). `ctrl+f` uses the same rule.
 - **`Enter`** keeps the match selected and closes the bar; you are back in normal mode. A search
-  that found nothing goes back to where you were, and the status bar says `not found`.
+  that found nothing goes back to where you were, and the status bar says `not found`. When the
+  match is a link's text, that link has the focus, and `gy` copies its address.
 - **`Esc`** cancels: the bar closes, nothing stays selected and the page scrolls back to where
   it was when you pressed `/`.
 - **A click outside the prompt** closes it as `Esc` does, as the pickers close: nothing stays
@@ -1261,6 +1284,15 @@ caret browsing (`F7`), for this page only, driven by Vim keys:
 - **`y`** copies the selection to the clipboard as plain text, says "yanked 12 chars" and goes
   back to normal mode. With nothing selected it says "nothing to yank". **`Y`** copies the whole
   lines the selection (or the caret) is on, then leaves the same way.
+- **`gy`** copies the address of the link the caret is in, or of the links the selection is in
+  or touches, and goes back to normal mode. The address is the full one a click would open
+  (`https://example.org/a`, not the `/a` written in the page), and several links are copied one
+  per line, each once, in page order (`yanked 3 links`). With no link it says `no link here` and
+  stays in copy mode, so you can move the caret onto one. A link that runs a script
+  (`javascript:`) is never copied (`link runs a script: not copied`), nor an address longer than
+  8,192 characters (`link too long to copy`). In the [PDF viewer](#pdf-viewer) it copies the
+  link drawn over the text, as `c` does. In normal mode `gy` copies the focused link (after
+  `/word` `Enter`, or `Tab`), else the one link the selection on screen is in.
 - **`Esc`** drops the selection and goes back to normal mode.
 
 **With the mouse.** Selecting text with the mouse in normal mode (dragging, a double click for a
@@ -1419,6 +1451,14 @@ page another page opened says so: `about:blank from example.com`.
 After `ctrl+b` (or any key that starts a longer sequence) only the pending keys show in the bar;
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then
 whatever your layout types `?` with): the overlay is the one place that lists them.
+
+**Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
+of the window, just above the status bar, and screen readers announce it. A notice stays long
+enough to read: 3 seconds for a few words, longer for a sentence (1.5 s plus 50 ms a
+character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
+what to do stays until your next key. `:messages` lists the window's last 50 notices with their
+time, so one that went by can be read again. `[ui] notice_ms` in `config.toml` makes every
+notice stay longer or shorter: `3000` doubles these times.
 
 ### Hiding the toolbar
 
@@ -1628,14 +1668,16 @@ are on the same surface as Vimma's side panel, with the theme's text, edge and f
 search box, the open panel's button in the launcher and the lists' scrollbars included), and
 an open sidebar recolours with the rest of the window. So do Firefox's other surfaces: the find
 bar, the menu bar (`F10`) and every menu, the dialogs a page opens (`alert`, `confirm`,
-`prompt`), the print settings, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
+`prompt`), the print settings and the space around the print preview's paper, the [PDF viewer](#pdf-viewer)'s toolbar, menus and the space
 around its pages, and Firefox's own pages: Settings and its dialogs (the import wizard and its
-list of browsers included), Add-ons,
+list of browsers, and the certificate manager's lists' scrollbars, included), Add-ons,
 Downloads (`about:downloads`), Troubleshooting (`about:support`), `about:config`,
 `about:profiles`, `about:processes` and Tab Overview (`about:firefoxview`), its cards and its
 navigation included. Their accent (the selected category, checkboxes, main
-buttons) is the normal-mode badge's colour. Settings' default-browser card shows its text and
-button without Firefox's mascot. With your system's high-contrast setting on, these surfaces keep
+buttons) is the normal-mode badge's colour, and text you select in them, a dialog's field
+included, is on the theme's selection colour; a button that deletes, such as Clear data's
+Delete, is the theme's error red. Settings' default-browser card shows its text and
+button without Firefox's mascot, and Privacy & Security's status shield is in the theme's accent. With your system's high-contrast setting on, these surfaces keep
 Firefox's own high-contrast colours. Pages that Firefox loads in a web content process, such as
 `about:logins` and Firefox's error pages, keep Firefox's colours.
 
@@ -1779,7 +1821,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `]s` / `[s`                                                                             | Normal mode: shows the workspace's next / previous split, wrapping; on a tab shown alone, the split shown last ([Several splits](#several-splits)).                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `ctrl+b shift+s`                                                                        | The split picker: the workspace's splits with their colour, pane count and titles; a digit or `Enter` shows one, `/` filters by title ([Several splits](#several-splits)).                                                                                                                                                                                                                                                                                                                                                                                               |
 | `ctrl+b space`                                                                          | Cycles the layout presets, as tmux does; the status bar names the one you get ([Layouts](#layouts)). `:layout tiled` picks one.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `ctrl+b shift+x`, `x`, `ctrl+F4`                                                        | Closes the tab, as Firefox's `ctrl+w` did: on a pinned tab it selects the first unpinned tab instead; closing the last tab opens a new tab and keeps the window ([Firefox behaviour Vimma changes](#firefox-behaviour-vimma-changes)). `x` in normal mode. `ctrl+shift+t` reopens the last closed tab, in every mode.                                                                                                                                                                                                                                                    |
+| `ctrl+b shift+x`, `x`, `ctrl+F4`                                                        | Closes the tab, as Firefox's `ctrl+w` did: on a pinned tab it selects the first unpinned tab instead. Closing a window's last tab opens the workspace picker when other workspaces hold tabs, and quits Vimma when nothing else is open ([Closing the last tab](#closing-the-last-tab)). `x` in normal mode. `ctrl+shift+t` reopens the last closed tab, in every mode.                                                                                                                                                                                                  |
 | `ctrl+b` then anything else                                                             | Never leaks to the page. A binding without a command shows "… not implemented yet" for 1.5 s; an unbound key does nothing. Firefox's `ctrl+b` bookmarks sidebar is off.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Firefox's keys                                                                          | Vimma bindings with Firefox's meaning ([below](#firefoxs-keys-are-vimma-bindings)): `ctrl+shift+w` close window, `ctrl+shift+n` reopen it, `ctrl+q` quit (Firefox asks first), `ctrl+plus` / `ctrl+minus` / `ctrl+0` page zoom, `F11` full screen, `ctrl+s` save, `ctrl+p` print, `ctrl+m` mute the tab, `alt+home` home page, `ctrl+shift+y` downloads, `ctrl+shift+f` add-ons, `ctrl+shift+h` / `ctrl+shift+o` history / bookmarks (the Library), `ctrl+}` Picture-in-Picture, `ctrl+alt+r` Reader View, `ctrl+shift+s` screenshot, `ctrl+shift+delete` clear history. |
 | Developer tools                                                                         | Exactly as in Firefox: `F12` / `ctrl+shift+i` the toolbox, `ctrl+shift+c` Inspector, `ctrl+shift+k` Web Console, `ctrl+shift+z` Debugger (in a text field: redo), `ctrl+shift+e` Network, `shift+F7` Style Editor, `shift+F5` Performance, `shift+F9` Storage, `shift+F12` Accessibility, `ctrl+shift+m` Responsive Design Mode, `ctrl+shift+j` Browser Console, `ctrl+alt+shift+i` Browser Toolbox. Each is an action you can rebind in `[keys]`.                                                                                                                       |
@@ -2141,6 +2183,8 @@ unbind = ["ctrl+k"]
   `gT` are off on that site, since the page has to see the first key of its own shortcuts. The
   keys after it must be free too: GitHub's `g c` works with `"g"` alone, but its `g i` also needs
   `"i"`, since `i` is Vimma's insert key.
+- A listed digit goes to the page instead of starting a count: with `"1"` listed, `1` is the
+  site's, while `2j` still scrolls two lines there.
 - A listed chord is the field's in insert mode too: with `"ctrl+w"` listed, Vimma's
   [text-field keys](#normal-and-insert-mode) leave `ctrl+w` to the site.
 - `esc` and the prefix (`ctrl+b`) cannot be listed, so a site never keeps you from leaving insert
@@ -2278,6 +2322,7 @@ workspace: `:b work` searches your tabs for `work`.
 |                  | `:wsmove work` / `:wsmove 2`     | Move the current tab to another workspace, by name or number.       |
 | `ctrl+b shift+p` | `:private`, `:priv`              | Go to the [private workspace](#private-workspace); again goes back. |
 |                  | `:private close`                 | Close the private workspace and discard its data, after `y/N`.      |
+| `ctrl+b t`       | `:tmp`, `:tmp vsplit`            | A tab in a new [temporary container](#temporary-containers).        |
 
 - The keys open the command line with the command typed for you (`ctrl+b shift+w` with the
   current name to edit).
@@ -2345,6 +2390,38 @@ The [agent workspace](#agent-workspace) is the last normal row, `◇ agent`, wit
 tab count. `m` on it asks
 `Move this tab to "agent"? Agents you allow can read it there. It is reopened with the agent's cookies; … y/N`.
 
+### Closing the last tab
+
+When you close the last tab of a window while other workspaces still hold tabs, the workspace
+picker opens over a new tab, headed `last tab closed`, so you go on where your other work is in
+one key. It lists only the window's workspaces that have tabs (the first one selected), then
+`◆ private` when private tabs are open and this is your only window, then `quit Vimma` (`close this window` when another
+window is open). `Enter` on a workspace switches there and closes the new tab, leaving the closed
+tab's workspace empty; `Enter` on `quit Vimma` quits. `Esc` or `q` keeps the new tab, and never
+quits. When nothing else is open anywhere, closing the last tab quits Vimma, as `:q` on Vim's last
+window does; in a window that is not the last one it closes only that window, which
+`ctrl+shift+n` reopens with its workspaces.
+
+This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b x` and `:q` on a tab
+with one pane, and `x` in the side panel. A quit is Firefox's own quit, so the next start brings
+back every other workspace with its tabs and pane layouts, and the closed tab is in
+`ctrl+shift+t`. Private tabs cannot come back, so a quit that would discard them asks first:
+`quit Vimma? 2 private tabs are discarded y/N`. In the private workspace, closing its last tab
+closes the private workspace and returns you to your normal window.
+
+`[tabs] close_last` in `config.toml` chooses another behaviour:
+
+| Value       | Closing a window's last tab                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| `"picker"`  | The default, as above.                                                                                             |
+| `"new_tab"` | Opens a new tab in the workspace, as Firefox does with `browser.tabs.closeWindowWithLastTab` off.                  |
+| `"ask"`     | Quits, after `quit Vimma? 14 tabs in 3 other workspaces come back at the next start y/N` when other tabs are open. |
+| `"quit"`    | Quits without a question (private tabs are still asked about).                                                     |
+| `"keep"`    | Refuses: the page stays, and the command line says `last tab: not closed`.                                         |
+
+In a window that is not the last one, a value that would quit closes only that window (`"ask"`
+asks `close this window? … y/N` first when the window holds other workspaces' tabs).
+
 ### Agent workspace
 
 Every profile has a workspace named `agent`, for AI agents (Claude Code, Codex CLI,
@@ -2380,6 +2457,14 @@ you, and `a` lets it work without asking until it quits, except where
   an agent tab: the link gets a new tab in that workspace. A password-reset or login link is then
   never in reach of an agent. What you open while in the agent workspace (`ctrl+t`, `:open`, the address
   bar, a bookmark) stays there.
+- **Its pages open no tabs or windows of their own.** Pop-ups are blocked there, and a link you
+  ctrl-click (cmd-click on macOS), shift-click or middle-click in an agent tab opens nothing,
+  because a page can script those clicks while you are using it; the status bar says so, at most
+  once every few seconds per tab. To open a link in a new tab there, use `gF` (follow a link in a
+  new tab) or the link's context menu, which only you reach.
+  A link dragged out of an agent tab onto the tab strip, the new-tab button, the address bar or a
+  page of another workspace opens nothing either, because the page decides which link a drag
+  carries.
 
 | Command          | What it does                                                                                                                                                           |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2389,6 +2474,7 @@ you, and `a` lets it work without asking until it quits, except where
 | `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                             |
 | `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). The workspace stays.                                                                      |
 | `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                         |
+| `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save; `q` closes it and the question comes back.              |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant at once.                                                                                                |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                         |
 
@@ -2421,7 +2507,11 @@ quick start in [Using an agent CLI in the chat window](#using-an-agent-cli-in-th
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
 normal window, with its input focused. It stays open while you switch workspaces, and `q` closes
-it. A private window has no agent. With no model set up, the window says how to add one.
+it. A private window has no agent. With no model set up, the window says how to add one. With
+a model and no message yet, the transcript shows three example tasks and the five keys a first
+task needs: `Enter`, `ctrl+Enter`, and `Esc` then `s`, `P` or `m`. The examples are text to
+write in your own words; no key sends one, since sending a task is your grant. They go with your
+first message.
 
 **Choosing a model.** `Esc`, then `m`, opens the model picker:
 
@@ -2472,22 +2562,101 @@ always ask still ask, in a bordered slot above the input that takes only `y` and
 form question that offers `a always here`); nothing you type in the input and nothing the model
 writes answers it. A message sent while a task runs reaches the model at its next turn.
 
-**In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
-transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
-picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, and `q` closes the window.
-`:agent stop`, `new`, `model`, `list`, `clear`, `give` and `forget all` do the same from the
-command line.
+**A checkpoint waits for you.** A checkpoint asked by a conversation has no time limit: you can
+leave a task at the payment step, come back hours later, and answer it then. Its line in the
+transcript reads `waiting for you`, and the question waits in the slot, or on the question line
+(`◇ agent 1?`, `ctrl+b shift+a`) while the window is closed or shows another conversation.
+Stopping the task (`s`, `:agent stop` or `ctrl+b shift+a`) withdraws it, and so does restarting
+Vimma; a question still waiting when the task ends (a download's) gets the usual 50 s from
+then. Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints
+included, and the step questions of a task sent with `ctrl+Enter`. A question that has a time
+limit is shown first, so a waiting checkpoint never makes another agent's question run out
+unseen; the checkpoint comes back once the line is free. For an agent CLI, the time a checkpoint
+waits does not count toward `max_minutes`.
 
-**What the transcript shows.** Your messages, the agent's replies as plain text under an
-`agent` label, one line for every step it takes with how it ran (`ran under grant`,
-`asked → yes`, `denied`), and each checkpoint and your answer. Page text appears only where the
-agent quotes it. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
+**In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
+transcript, `i` or `a` goes back to the input, `s` stops the running task, `r` puts the last
+task's text back in the input to edit or send again (it sends nothing by itself), `m` opens the
+model picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context,
+`P` gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the
+selected entry, `Enter` shows or hides more of the selected entry where there is more (an agent
+CLI's full tool list, the whole input of a tool of its own), and `q` closes the window.
+`:agent stop`, `new`, `model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from
+the command line.
+
+**Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
+entry that contains it, ignoring case; `n` and `N` go to the next and previous match, past either
+end, and `Esc` ends the find, after which `n` starts a new conversation again. `Y` copies the
+final reply of the task the selected entry belongs to, as the model wrote it, so the answer can be
+taken without picking its entry out from the steps around it. In the input, `ctrl+p` and `ctrl+n`
+bring back the messages you sent in this conversation, older and newer; `ctrl+n` past the newest
+brings back what you were typing. These are keys of the chat window itself, like its other keys.
+
+**Following a link in a reply.** Select the reply and press `gx`. With one link, the prompt line
+shows its whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`,
+and `y` opens it there, as a tab the conversation's agent can read, and shows it. With several,
+each link gets a label as page hints do; type a label to choose one, or `Esc`. A link opens only in
+the agent workspace, never among your own tabs, because a reply is model output that a page may
+have shaped, and your workspaces hold your logins. Only `http` and `https` addresses open: a
+`javascript:` link, any other scheme, an address with a user name or password in it, one longer than
+2,048 characters, and a relative link such as `/basket` (a reply has no page it could be relative
+to) are refused with a notice.
+
+**What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
+for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
+checkpoint and your answer. Page text appears only where the agent quotes it.
+
+**Replies read as formatted text.** Models answer in Markdown, and the window draws the common
+parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and numbered lists,
+headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
+the window; one too wide for it scrolls sideways in its own box. Everything else stays the
+characters the model wrote: HTML shows as text, a link shows its text and its address in
+parentheses and opens only with `gx` (above), never with a click, and an image shows as its
+description and address and is never loaded, so nothing in a reply can open a page or send a
+request. `y` copies the reply as the model
+wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.
+
+**Asking it for a file.** Ask for "the prices as a CSV" or "these notes as Markdown", and the agent
+can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` or
+`.txt`. Each file asks first, every time, also while the task runs under your grant, and only `y`
+saves it:
+
+```text
+▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+```
+
+The question shows the name the file will get, its type, size, rows or lines and the folder;
+`:mcp request` shows its whole text before you answer; in the chat window, where the question
+waits above the input, `:` opens it (`j`/`k` scroll, `q` closes, and the question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
+with mode 0600, under a new name such as `prices (1).csv` when the name is in use, so it never
+replaces a file; it is listed in the [downloads picker](#downloads) with `◇ agent`, never opened by
+Vimma, and scanned by [ClamAV](#virus-scanning-with-clamav) when you have it. Vimma writes `.csv`
+and `.tsv` files itself from the rows the agent sends, quotes every text cell of a `.csv` file,
+and puts a `'` before a cell that starts with `=`, `+`, `-` or `@`, so that a spreadsheet shows it
+as text instead of running it as a formula. An `.xml` file that declares a document type, carries a style sheet or names the XHTML,
+SVG, XSLT or XInclude namespace is refused, because a browser opening it could run it as a page.
+A file holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to 5,000,000),
+an agent saves at most 5 files a minute and 50 in a conversation, and the files stay until you
+delete them. Only Vimma's own agent has this tool: an MCP agent's program writes files with its
+own tools.
 
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
 workspace, where it is reopened with the agent workspace's cookies and without its history, and
 makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+
+**Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
+agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
+alternate workspace) takes you back. A conversation with no tab says
+`this conversation has no tab`.
+
+**Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
+it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
+until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
+never hands a tab to other agents. Giving or releasing another conversation's tab names that
+conversation, such as
+`tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
 
 **Several conversations.** Each conversation has its own tabs in the agent workspace (those it
 opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
@@ -2495,13 +2664,56 @@ conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at on
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
+**Going on after a task ends.** The line under a task's last line says what to do next:
+`send "continue" to go on from here` after a limit, `r brings the task back to the input` after
+you stopped it or the provider stayed busy or out of reach, `Esc m to change the model or its key`
+when the provider refused the key, and `Esc m to change the model` when it does not know the
+model. Sending `continue` as your next message after a limit goes on with the same task and gives
+each limit once more, with the counts going on from where they stood (`114/200 steps`); anywhere
+else, `continue` is an ordinary message to the model.
+
+**Seeing how each task is doing.** The conversation list (`c` or `:agent list`) shows a
+conversation's title, provider, model and when you last used it. A running conversation has a `●`
+before its title, and its row shows its steps against the limit, its cost when its provider has
+prices (or the cost an agent CLI reports), and `asks` while a question of it waits for you:
+`● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`. The rows change as the tasks go
+on, so you can keep the list open and see which conversation needs you.
+
+**Its tabs after a restart.** Vimma restores the agent workspace's tabs, but they belong to no
+conversation until you say so, since the pages may have changed since. The first time you open
+a conversation after a restart, the prompt line asks
+`Give the 2 agent tabs this conversation had? y/N`, so that "carry on with yesterday's order"
+starts on the same tabs. `y` makes them the conversation's again; `n` or `Esc` leaves them to
+no conversation, where MCP agents can use them, and it is not asked again. Until you answer,
+MCP agents can see them, as they see every tab no conversation owns.
+
+**When the provider is busy or out of reach.** A rate limit from the provider (HTTP 429) does
+not end the task: the agent waits and sends the same request again, for as long as the
+provider's `Retry-After` asks, or else 5, 20 and 60 seconds, and the transcript shows a line
+such as `waiting 20 s (rate limit)`. A request that cannot reach the provider at all is tried
+again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no step, token or
+cost, and `s` stops the task during it. The task ends when the provider asks for more than
+120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
+
+**Knowing when a task ends or asks.** You need not keep the window open to see a task through.
+When a task ends or stops at a checkpoint, and the window is not open on that conversation with
+focus, the browser window shows a notice such as `built-in · Weekly groceries: done · 31 steps`,
+`built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
+`built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
+window is not the one you are using, a desktop notification says `Vimma's agent: task done` (or
+`task stopped`, `task failed`, `asks to pay`), without the conversation's title, a site or an
+address, since it can show on a lock screen or a shared screen. `[mcp] notify = false` turns the
+desktop notification off, as it does for MCP agents' questions.
+
 **What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
 summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
 model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
 passwords are). Page text, element lists and screenshots are never stored. A reopened
 conversation starts without the pages it read before; `C` drops them from a running one.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
-deletes those unused for that many days.
+deletes those unused for that many days. A task that was still running when Vimma quit or
+crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it
+back to the input.
 
 **Which model to use.** [Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat)
 covers local servers, hosted APIs, what a model needs and how to measure your own.
@@ -2671,9 +2883,15 @@ copied profile or a password export is of no use without it; without one, it is 
 Firefox's saved passwords are, by a primary password if you set one, and otherwise readable by
 anything that can read your profile. The
 picker then shows `key stored · ends …a1b2`; `x` there deletes it, and changing a key means
-deleting it and entering the new one. A hosted model is paid for: set `price_in` and `price_out`
-on the provider (per million tokens, from your provider's price list), and `[agent] max_cost`
-stops a task at that cost.
+deleting it and entering the new one. A hosted model is paid for: `[agent] max_cost` stops a task
+at that cost once the provider has prices. When you add a hosted model in the picker
+(`add: Anthropic` or `add: OpenAI-compatible endpoint`), it asks, after the model,
+`price in/out per million (Enter skips)`: type the two prices from your provider's price list
+(`3 15`, or `3, 15`) and they are saved as the provider's `price_in` and `price_out`. A model on
+this machine is not asked. Without prices, the header's second line ends with
+`no prices: max_cost off`; add `price_in` and `price_out` to the provider in `config.toml` to
+turn the limit on for the conversations that pick it next. A server on this machine that forwards
+to a paid model (a local proxy) is not asked either: set its prices in `config.toml`.
 
 **Switching.** `Esc`, then `m` (or `:agent model`), opens the picker, and the model you choose
 applies to the current conversation; choosing sends nothing. Each conversation keeps its
@@ -2768,7 +2986,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
   A denial comes back as `The user denied this request in Vimma.`, and a question nobody
   answers within `[mcp] ask_timeout` (50 s) as `No answer in Vimma within 50 s; treated as
 denied.` Codex CLI gives up on a tool call
-  after 60 s by default (`tool_timeout_sec`): raise it if
+  after 300 s by default in 0.172.0 and 60 s in older versions (`tool_timeout_sec`): raise it if
   you raise `ask_timeout`.
 - **When it cannot reach Vimma**, the call says what to do: `Vimma is not running…`,
   `MCP is off in Vimma: run :mcp on…`, or `This Vimma is too old for MCP…`. `initialize` and the
@@ -2912,16 +3130,33 @@ A `config.toml` shared between machines on different versions keeps working on e
 - The CLI runs in a new empty folder of yours (in `$XDG_RUNTIME_DIR`, else
   `~/.cache/vimma-agent-cli`), removed when the task ends, with no shell around it. Each task is
   a new run given the conversation so far; the CLI keeps no session of its own.
+- **Follow-ups need no second read.** The next task also gets the pages the CLI read before,
+  so "make the table shorter" works from the page it already read instead of opening it again.
+  Vimma keeps the newest read of each of the conversation's tabs in memory only, up to 100,000
+  characters in all, and never writes them to disk. `C` (`:agent clear`), choosing another model,
+  closing the tab, deleting the conversation and restarting Vimma drop them.
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
-  from Vimma's own record.
+  from Vimma's own record. Its questions, notices and `:mcp log` rows name the CLI and the
+  conversation (`▲ claude-code · Weekly groceries wants to pay: …`), so you know which program
+  asks; a model provider's conversation says `built-in · Weekly groceries`.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
-  header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`),
-  and each use is a line marked `◆` (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`),
-  with `refused by its settings` when its settings said no. A page that steers the model can make
-  it use them, so allow only what you would allow it in a terminal.
+  header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)
+  and the transcript's `run started` line counts them (`its own tools: 27`); `Enter` on that line
+  in normal mode lists them all. Each use is a line marked `◆` with the tool and one argument,
+  cut to fit (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`), with
+  `refused by its settings` when its settings said no; `Enter` on it shows the tool's whole input.
+  When Claude Code refused a call because no rule of its settings allowed it, the line also says
+  what to add and where, so that allowing it is one edit: `refused by its settings; to allow it,`
+  `add "Bash(rm -f notes.txt)" to permissions.allow in ~/.claude/settings.json` (in
+  `$CLAUDE_CONFIG_DIR/settings.json` if you moved its folder). The rule allows only that call:
+  the exact command, the file, or the site. A shell command that names a file or folder outside
+  the run's folder (`ls ~/Downloads`) needs a rule for that path too, which depends on the
+  command, so its line names none. Vimma never changes the CLI's settings itself. A page that
+  steers the model can make it use its own tools, so allow only what you would allow it in a
+  terminal.
 - A message you send while it works is added to the running task, marked
   `(added during the task)`. A CLI that cannot take one mid-task (Codex) gets it as the next task
   once this one is done, marked `(sent after the running task)`; several such messages go as one
@@ -2929,7 +3164,8 @@ A `config.toml` shared between machines on different versions keeps working on e
   the transcript says so (`the message sent after the running task not sent: the task was
 stopped`): send it again if it still applies. `s` (or `:agent stop`,
   `ctrl+b shift+a`) stops it: its access to the browser ends first, then the CLI gets 3 s to exit
-  before it is killed. A shell command it started may outlive the stop.
+  before it is killed, and the task's last line says `stopped by you`. A shell command it started
+  may outlive the stop.
 
 **The CLI's own tools: web search and others.** Vimma runs the CLI without its terminal, in a
 mode where any tool of its own that was not allowed in advance is refused, since nobody is there
@@ -2954,7 +3190,8 @@ refusal, unless the CLI's settings allow that tool.
   allow them only as you would in a terminal.
 
 **Budgets and cost.** `[agent] max_steps` counts the steps that reach the browser and
-`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long. The cost
+`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long, leaving
+out the time a checkpoint waits for your answer. The cost
 runs on your own login or plan. A cost the CLI reports is its own estimate, at list prices even on
 a plan, so it is not a bill: the status bar shows it while the task runs (`≈ $0.41 (claude-code)`),
 and the task's last line keeps it once the task ends (`done · ≈ $0.41 (claude-code estimate)`).
@@ -3006,7 +3243,13 @@ again` (with your version manager's program and your CLI's name): Vimma 0.1.13 s
     `vimma-ctl` next to Vimma's binary are not checked, since they hold Vimma itself; its own file
     is.
 - `stopped: <cli> exited (<code>): <its last error line>`: the CLI stopped with that error, for
-  example when it is not logged in (see its entry under Supported CLIs).
+  example when it is not logged in (see its entry under Supported CLIs); the line under it then
+  gives the CLI's own way to log in, such as `run claude /login`.
+- `stopped by you`, `stopped: 30 minutes, the limit of max_minutes` or
+  `stopped: 100 steps, the limit of [agent] max_steps`: Vimma ended the CLI, for that reason.
+  Vimma names every stop it makes, so a line such as
+  `stopped: claude-code exited (143): ended by a signal Vimma did not send` means another program
+  (or the system, short of memory) ended the CLI.
 - `stopped: <cli> at <path> exited (<code>): <its last error line>`: the program exited before
   it printed anything, so it most likely did not start as the CLI at all; the line names the
   program that ran. Check that `<path>` is the CLI (`<path> --version`), or pick
@@ -3180,7 +3423,8 @@ never`) unless the server's `default_tools_approval_mode` is `"approve"`. `-c` s
   `--yolo`, searches live even when `"cached"` is set (checked with 0.163.0).
 - For a server not in your configuration, add `-c 'mcp_servers.vimma.command="vimma-ctl"'` and
   `-c 'mcp_servers.vimma.args=["mcp"]'`.
-- Codex gives up on a tool call after 60 s (`tool_timeout_sec`); if you raise `ask_timeout`, add
+- Codex gives up on a tool call after 300 s (`tool_timeout_sec`, in 0.172.0; 60 s in older versions); if you
+  raise `ask_timeout`, add
   `-c mcp_servers.vimma.tool_timeout_sec=320` ([Timeouts in agent tools](#timeouts-in-agent-tools)).
 - `--json` prints one JSON line for each event. A Vimma call is an `item.completed` event whose
   `item.type` is `mcp_tool_call`, with `status` (`completed` or `failed`), `result` and `error`.
@@ -3250,15 +3494,22 @@ A call waits for your answer up to `[mcp] ask_timeout` (50 s by default, 10 to 3
 `vimma-ctl mcp` itself gives up after 390 s (the longest `ask_timeout`, plus time for a page to
 load and for `vimma_keys` to run). The agent tool has its own limit on a call:
 
-| Tool        | Its limit on a tool call                                                                                                                                                                                                               | What to do                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code | `MCP_TOOL_TIMEOUT` (about 28 hours unless set), or a server's `timeout` in `.mcp.json` (milliseconds); a stdio server that sends nothing for 30 minutes is cut off. A call still running after two minutes moves to a background task. | Nothing: Vimma answers first.                                                                                                |
-| Codex CLI   | `tool_timeout_sec`, 60 s by default.                                                                                                                                                                                                   | If you raise `ask_timeout` past about 55 s, set `tool_timeout_sec` under `[mcp_servers.vimma]` above it (for example `320`). |
-| Copilot CLI | `copilot mcp add` takes `--timeout MS`.                                                                                                                                                                                                | If calls end before you can answer, add the server again with `--timeout` above `ask_timeout` (in milliseconds).             |
-| opencode    | 12 hours unless the server's `timeout` in `opencode.json` is set (milliseconds); set, it limits tool calls too. Starting the server and listing its tools have their own 30 s limit (checked with 2.0.32).                             | Nothing, unless you set `timeout`: then set it above `ask_timeout` (for example `320000`).                                   |
+| Tool        | Its limit on a tool call                                                                                                                                                                                                                                                                                                                                | What to do                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `MCP_TOOL_TIMEOUT` (about 28 hours unless set), or a server's `timeout` in `.mcp.json` (milliseconds); a call that gets no answer or progress for 30 minutes is aborted, unless the server's `timeout` or `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` says otherwise (checked with 2.1.332). A call still running after two minutes moves to a background task. | Nothing: Vimma answers first.                                                                                                |
+| Codex CLI   | `tool_timeout_sec`: 300 s by default in 0.172.0, 60 s in older versions.                                                                                                                                                                                                                                                                                | If you raise `ask_timeout` past about 55 s, set `tool_timeout_sec` under `[mcp_servers.vimma]` above it (for example `320`). |
+| Copilot CLI | `copilot mcp add` takes `--timeout MS`.                                                                                                                                                                                                                                                                                                                 | If calls end before you can answer, add the server again with `--timeout` above `ask_timeout` (in milliseconds).             |
+| opencode    | 12 hours unless the server's `timeout` in `opencode.json` is set (milliseconds); set, it limits tool calls too. Starting the server and listing its tools have their own 30 s limit (checked with 2.0.32).                                                                                                                                              | Nothing, unless you set `timeout`: then set it above `ask_timeout` (for example `320000`).                                   |
 
 When the agent tool gives up first, Vimma's question may still be on the line; answering it then
 does nothing the agent sees.
+
+**In Vimma's chat window** a checkpoint waits for your answer with no time limit
+([Vimma's own agent](#vimmas-own-agent)), so Vimma gives an agent CLI it runs a limit of about 23
+days on each call to Vimma (`timeout` for Claude Code and Gemini CLI, which otherwise give up
+after 30 and 10 minutes; `tool_timeout_sec` for Codex), and the `vimma-ctl mcp` it runs waits as
+long. Codex's model can still end its turn while a call waits: with 0.172.0 one ended after about
+9 minutes, and the task ends with it, its checkpoint withdrawn. Send the task again to go on.
 
 #### What Vimma protects, and what it does not
 
@@ -3325,8 +3576,9 @@ with the rest of your computer.
   itself, and answer `y` one at a time otherwise.
 - **The name is the agent's claim.** `claude-code` in the question is what the agent says it is.
   Grants belong to the connection, not the name, and `:mcp` shows the program that started it.
-  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`; an MCP agent that calls
-  itself that is shown with `(mcp)` after its name.
+  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`, and a conversation that runs
+  an agent CLI `claude-code · Weekly groceries`; an MCP agent that calls itself either is shown
+  with `(mcp)` after its name.
 - **Vimma's own agent sends what it reads to its model.** With a hosted model, page text, field
   values, screenshots and your messages go to that provider. A page can still steer the model
   (prompt injection), within the agent workspace and the checkpoints.
@@ -3739,9 +3991,11 @@ of agent tabs for the tab list.
   picker or panel is open, and you are not in link hints, copy mode or element mode. Otherwise it waits, and the status bar says `◇ agent 1?`; press
   `ctrl+b shift+a` to answer it then. It never takes focus: answer, and you carry on where you
   were. If you click into a text field while it shows, it goes back to waiting.
-- **One at a time**, oldest first. An agent may have 4 waiting, and all agents 16. With no
-  answer within 50 s (`[mcp] ask_timeout`) the request is denied (`agent request timed out
-(denied)`). Three noes in a row from one agent ignore it for a minute.
+- **One at a time**, oldest first, but a checkpoint of Vimma's own agent, which has no time
+  limit ([Vimma's own agent](#vimmas-own-agent)), comes after the questions that have
+  one. An agent may have 4 waiting, and all agents 16. With no answer within 50 s
+  (`[mcp] ask_timeout`) the request is denied (`agent request timed out (denied)`). Three noes in
+  a row from one agent ignore it for a minute.
 - **Not in front?** When Vimma's window is not the one you are using, it is marked urgent (on
   Hyprland, the workspace is highlighted) and a desktop notification says, for example,
   `claude-code asks to use Vimma's agent workspace (read a page)`. It carries no address or
@@ -3822,6 +4076,9 @@ grant it had:
   `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
+- **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
+  ([Asking it for a file](#vimmas-own-agent)).
+
 - **It stands out.** A checkpoint starts with `▲` instead of `◇`, and its `▲` and verb are in
   your theme's warning colour, so it is not taken for a routine question.
 - **One key.** `y` runs that one step. `n`, `Esc`, `Enter` or `x` stops it: the agent is told
@@ -3863,14 +4120,19 @@ grant it had:
 #### Full control while agents are on
 
 An agent with a shell can read the control socket's token like any program of yours. So while
-agents are on (`:mcp on`), each new `vimma-ctl` connection with full control (keys in your
-window, every workspace) asks in the same line:
+agents are on (`:mcp on`), and while the built-in agent runs a task with an agent CLI such as
+Claude Code (which has a shell of its own even with `:mcp off`), each new `vimma-ctl` connection
+with full control (keys in your window, every workspace) asks in the same line:
 `◇ vimma-ctl with code 7F3K wants full control (every workspace, not only "agent") — y/N`. `y` lets
 that one connection in, `n`, `Esc`, `Enter` or `x` refuses it (any other key does nothing), and
 nothing is remembered: the next one asks again. The line shows the code `vimma-ctl` printed in your terminal
 (`vimma-ctl with code 7F3K wants full control`): answer `y` only if it is the same, since
 another program could have asked at the same moment. `vimma-ctl` waits for your answer and says so; if refused, it
-prints `full control refused` and exits 4. With agents off, nothing asks.
+prints `full control refused` and exits 4. With agents off and no agent CLI task running,
+nothing asks. Scripts that use full control while a task runs, such as the Omarchy hook's
+`vimma-ctl reload-theme`, ask too. A command an agent CLI left running after its task ended is
+not asked about, so keep full control off, or on for a while with `:control on 15`, while you
+use agent CLIs.
 
 `:control on 15` turns full control (the pref `vimma.control.enabled`) on for 15 minutes after a
 `y/N`, and then off again, even across a restart; `:control off` turns it off now, and `:control`
@@ -4347,6 +4609,46 @@ share `config.toml` while the routes stay private (in `.gitignore`, or a private
 - **Trust.** A `routes.toml` you pull from a repository decides which workspace, and so which
   logins, a site opens with, just as a pulled `config.toml` does: pull it only from a repository
   you control.
+
+### Temporary containers
+
+A temporary container is a tab with cookies and site storage of its own, inside the workspace
+you are in, deleted with everything a site stored in it when its last tab closes. Use one to
+look at a site signed out, or signed in as a second account, beside your normal tabs, in the
+same split if you like.
+
+It is not private browsing. While it is open, its cookies, storage and cache are on disk like any
+container's. Form history, passwords you choose to save, bookmarks you add, downloads and the
+downloads list, and HSTS entries are kept after it closes. The pages you visit in it stay out of
+history and the address bar's suggestions. For nothing on disk, use the
+[private workspace](#private-workspace).
+
+| Keys       | Command                      | What it does                                                                 |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| `ctrl+b t` | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
+|            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
+|            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
+
+- **Each `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
+  `:tmp vsplit` give you two separate sign-ins side by side.
+- **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
+  window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
+  A tab you open yourself (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
+- **Markers.** The tab line and the side panel show `tmp1`, `tmp2` beside each temporary tab, the
+  status bar shows `◇ tmp1` when the current tab is one, and the workspace picker counts
+  `2 temporary`. The numbers tell two temporary containers in one split apart.
+- **Closing its last tab** deletes the container with its cookies, storage and cache at once, and
+  `ctrl+shift+t` cannot bring its tabs back. A temporary container is never restored at the next
+  start, and one left behind by a crash is deleted then.
+- **It stays in its workspace.** `:wsmove`, the picker's `m` and the side panel's move refuse a
+  temporary tab: open it again with `:tmp` in the other workspace.
+- **Not in the agent workspace or the private workspace.** `ctrl+b t` and `:tmp` are refused
+  there: agents work only with the agent workspace's own tabs and never see a temporary one, and
+  the private workspace is discarded when it closes already. Links from other apps never open in
+  a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
+- **Your key.** `ctrl+b t` is `temporary_tab` in `[keys]`; bind it to another key, or to `[]` to
+  free `ctrl+b t`. A `config.toml` that already binds `prefix+t` keeps its binding, with a
+  warning, and `temporary_tab` has no key until you bind one ([A default's key](#configtoml)).
 
 ### Private workspace
 
@@ -4961,7 +5263,8 @@ Bitwarden), and `Tab` completes the name. To put an add-on on a key:
 - **Container add-ons** (Multi-Account Containers, Temporary Containers) overlap with
   [workspaces](#workspaces), which are containers already. They work, but a tab they open in a
   container of their own belongs to no workspace: it joins the workspace you are in as a
-  `foreign` tab, without that workspace's cookies and logins.
+  `foreign` tab, without that workspace's cookies and logins. Vimma has
+  [temporary containers](#temporary-containers) of its own (`ctrl+b t`).
 - **An extension shortcut on a Vimma key**: Vimma sees the key first, so Vimma's binding wins
   and the add-on never gets it. Remap one side: the add-on's in `about:addons` → Manage Extension
   Shortcuts, or Vimma's in `config.toml`.
@@ -5018,8 +5321,8 @@ moment with no key pressed, as in Firefox's other dialogs ([Answering a dialog](
 or the file is named as malware, which can only be removed. A file your organization's scanner
 blocked as malware cannot be removed or deleted from the picker either.
 
-**Agent downloads.** A file the agent workspace downloaded is listed with `◇ agent` so you can
-find it, show it in its folder, copy its path or delete it, but Vimma never opens it, retries
+**Agent downloads.** A file the agent workspace downloaded, or one
+[Vimma's own agent](#vimmas-own-agent) saved, is listed with `◇ agent` so you can find it, show it in its folder, copy its path or delete it, but Vimma never opens it, retries
 it, allows it or opens the page it came from
 ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
 
@@ -5192,50 +5495,51 @@ type reaches the page, and `ctrl+b` sequences still work.
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.
 
-| Command                               | What it does                                                                                                                                   |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `:open text`                          | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search. |
-| `:tabnew`, `:tabnew text`             | Opens a new tab; with text, opens it there (as `:open`).                                                                                       |
-| `:q`, `:quit`                         | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected.                                 |
-| `:map`, `:help`, `:h`                 | Shows every binding (the `ctrl+b ?` overlay).                                                                                                  |
-| `:scroll_down`, `:tab.next`…          | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                           |
-| `:tabrename [name]`                   | Renames the tab; without a name, opens the rename prompt.                                                                                      |
-| `:ls`                                 | Opens [tab search](#tab-search-and-tab-rename).                                                                                                |
-| `:tab N`, `:tabnext N`, `:tab $`      | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                      |
-| `:sleep`, `:sleep all`, `:sleep N`    | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                    |
-| `:tabsearch [text]`, `:ts`, `:b`      | Opens tab search with the text already typed.                                                                                                  |
-| `:grep text`, `:grep`                 | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                      |
-| `:vsplit`/`:vs`, `:split`/`:sp`       | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                      |
-| `:layout [name]`                      | Arranges the panes in the named preset ([Layouts](#layouts)); Tab completes the names. Without one, the next preset.                           |
-| `:wsnext`/`:wn`, `:wsprev`/`:wp`      | Next / previous workspace, as `ctrl+b )` / `ctrl+b (`.                                                                                         |
-| `:workspace name`, `:ws 2`, `:ws #`   | Switches to the workspace with that name, that number in workspace order, or the previous one (`ctrl+^`). `Tab` completes names.               |
-| `:workspace`, `:ws`, `:workspaces`    | Opens the workspace picker.                                                                                                                    |
-| `:wa name`, `:wd [name]`              | `:wsnew`, `:wsdelete` ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).                                                               |
-| `:private`, `:priv`, `:private close` | Goes to the [private workspace](#private-workspace) and back, as `ctrl+b shift+p`; `close` closes it (asks `y/N`).                             |
-| `:sidebar`                            | Opens or closes the side panel, as `ctrl+b b`.                                                                                                 |
-| `:route`, `:route add`, `:route move` | Workspace routing rules: list them, add one for this site, move this tab ([Routing](#routing-which-workspace-a-link-opens-in)).                |
-| `:bookmarks`                          | Opens or closes the [bookmarks panel](#bookmarks), as `ctrl+b shift+b`.                                                                        |
-| `:bookmark [path]`                    | Bookmarks the page under `path` (`work/docs/title`); without one, opens the prompt, as `ctrl+b a`.                                             |
-| `:bookmarkopen [title]`               | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                  |
-| `:bookmarktab [title]`                | The same in a new tab in front.                                                                                                                |
-| `:source`                             | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                          |
-| `:source path`                        | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                |
-| `:config`                             | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                    |
-| `:mcp [on\|off\|revoke\|forget]`      | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).    |
-| `:control [on N\|off]`                | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                             |
-| `:theme [dark\|light\|system]`        | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                  |
-| `:about`, `:vimma`                    | Opens [about:vimma](#aboutvimma) in a new tab.                                                                                                 |
-| `:settings [pane]`, `:prefs`          | Opens Settings, or selects its open tab in this workspace; `home`, `search`, `privacy`, `sync` (`Tab`) go to that pane.                        |
-| `:addons`                             | Opens the [add-on picker](#add-ons), as `ctrl+b e`.                                                                                            |
-| `:downloads`                          | Opens the [downloads picker](#downloads), as `ctrl+b d`.                                                                                       |
-| `:addon name`                         | Opens that add-on's popup; `Tab` completes the name ([Add-ons](#add-ons)).                                                                     |
-| `:site`, `:permissions`               | Opens the [site permissions](#site-permissions) picker for the selected tab.                                                                   |
-| `:popups`                             | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                |
-| `:siteunbind [--save] [key …]`        | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).       |
-| `:sitebind [--delete] key …`          | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).          |
-| `:bug`                                | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                         |
-| `:update`                             | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).          |
-| `:restart`                            | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                 |
+| Command                               | What it does                                                                                                                                                                                                      |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `:open text`                          | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
+| `:tabnew`, `:tabnew text`             | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
+| `:q`, `:quit`                         | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
+| `:map`, `:help`, `:h`                 | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
+| `:messages`, `:mes`                   | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
+| `:scroll_down`, `:tab.next`…          | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
+| `:tabrename [name]`                   | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
+| `:ls`                                 | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
+| `:tab N`, `:tabnext N`, `:tab $`      | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
+| `:sleep`, `:sleep all`, `:sleep N`    | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
+| `:tabsearch [text]`, `:ts`, `:b`      | Opens tab search with the text already typed.                                                                                                                                                                     |
+| `:grep text`, `:grep`                 | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                                                                                         |
+| `:vsplit`/`:vs`, `:split`/`:sp`       | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                                                                                         |
+| `:layout [name]`                      | Arranges the panes in the named preset ([Layouts](#layouts)); Tab completes the names. Without one, the next preset.                                                                                              |
+| `:wsnext`/`:wn`, `:wsprev`/`:wp`      | Next / previous workspace, as `ctrl+b )` / `ctrl+b (`.                                                                                                                                                            |
+| `:workspace name`, `:ws 2`, `:ws #`   | Switches to the workspace with that name, that number in workspace order, or the previous one (`ctrl+^`). `Tab` completes names.                                                                                  |
+| `:workspace`, `:ws`, `:workspaces`    | Opens the workspace picker.                                                                                                                                                                                       |
+| `:wa name`, `:wd [name]`              | `:wsnew`, `:wsdelete` ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).                                                                                                                                  |
+| `:private`, `:priv`, `:private close` | Goes to the [private workspace](#private-workspace) and back, as `ctrl+b shift+p`; `close` closes it (asks `y/N`).                                                                                                |
+| `:sidebar`                            | Opens or closes the side panel, as `ctrl+b b`.                                                                                                                                                                    |
+| `:route`, `:route add`, `:route move` | Workspace routing rules: list them, add one for this site, move this tab ([Routing](#routing-which-workspace-a-link-opens-in)).                                                                                   |
+| `:bookmarks`                          | Opens or closes the [bookmarks panel](#bookmarks), as `ctrl+b shift+b`.                                                                                                                                           |
+| `:bookmark [path]`                    | Bookmarks the page under `path` (`work/docs/title`); without one, opens the prompt, as `ctrl+b a`.                                                                                                                |
+| `:bookmarkopen [title]`               | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
+| `:bookmarktab [title]`                | The same in a new tab in front.                                                                                                                                                                                   |
+| `:source`                             | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
+| `:source path`                        | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
+| `:config`                             | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
+| `:mcp [on\|off\|revoke\|forget]`      | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
+| `:control [on N\|off]`                | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                                                                                                |
+| `:theme [dark\|light\|system]`        | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                                                                                     |
+| `:about`, `:vimma`                    | Opens [about:vimma](#aboutvimma) in a new tab.                                                                                                                                                                    |
+| `:settings [pane]`, `:prefs`          | Opens Settings, or selects its open tab in this workspace; `home`, `search`, `privacy`, `sync` (`Tab`) go to that pane.                                                                                           |
+| `:addons`                             | Opens the [add-on picker](#add-ons), as `ctrl+b e`.                                                                                                                                                               |
+| `:downloads`                          | Opens the [downloads picker](#downloads), as `ctrl+b d`.                                                                                                                                                          |
+| `:addon name`                         | Opens that add-on's popup; `Tab` completes the name ([Add-ons](#add-ons)).                                                                                                                                        |
+| `:site`, `:permissions`               | Opens the [site permissions](#site-permissions) picker for the selected tab.                                                                                                                                      |
+| `:popups`                             | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                                                                                   |
+| `:siteunbind [--save] [key …]`        | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).                                                                          |
+| `:sitebind [--delete] key …`          | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
+| `:bug`                                | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
+| `:update`                             | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
+| `:restart`                            | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
 A command whose action has no implementation says so for a moment, as its keys do.
 
@@ -5325,6 +5629,13 @@ One plain file holds your settings and keys; every key, the prefix and the leade
   the defaults apply and a notice says `config.toml missing; using the defaults`; an editor that
   saves by replacing the file never triggers it.
 - **Old files:** a `schema = …` line is ignored.
+- **A default's key:** a key you bind under `[keys]` is yours even when a default action also
+  has it, so a key a newer Vimma adds as a default never stops your file from loading. Your
+  binding runs, the default action keeps its other keys, and the status bar warns at your line:
+  `"prefix+n" takes next_tab's default key; next_tab keeps ctrl+tab, ctrl+pagedown and gt`. To
+  give that action a key again, or to keep the keys it has without the warning, list its keys
+  under `[keys]` too (`next_tab = ["ctrl+tab", "ctrl+pagedown"]`). One key bound to two of your
+  own actions is still an error.
 - **Newer files:** a setting this version does not know, such as one a newer Vimma added, is
   skipped and named in the status bar (`unknown key "…"; skipped`), and the rest of the file
   applies. So is a binding to an action this version does not have, in `[keys]` or a
@@ -5394,12 +5705,14 @@ font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS
 
 # toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
 # changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
 # bookmarks_toolbar = "shown"  # "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
 tab = true    # false drops the status bar's tab number and title while the tab line shows them
@@ -5421,6 +5734,12 @@ write_back = "all"       # changes saved to bookmarks.toml: "all", "vimma" (Vimm
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low
+close_last = "picker"         # closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"
+
+# Firefox's own saved passwords (about:logins); a change made in Settings wins over these.
+[passwords]
+save = true            # false: never offer to save, fill or list a saved login
+fill_on_load = true    # false: a saved login fills only when you pick it in the field's list
 
 # Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update
 # channel and the platform.
@@ -5433,7 +5752,8 @@ split](#picking-a-tab-during-a-split), [Colours and themes](#colours-and-themes)
 toolbar](#hiding-the-toolbar), [Tab line](#tab-line), [Firefox's Bookmarks
 Toolbar](#firefoxs-bookmarks-toolbar), [Side panel](#side-panel), [Private
 workspace](#private-workspace), [Bookmarks](#bookmarks), [Bookmarks in a
-file](#bookmarks-in-a-file), [Sleeping tabs](#sleeping-tabs), [Updates](#updates).
+file](#bookmarks-in-a-file), [Sleeping tabs](#sleeping-tabs), [Saved passwords](#saved-passwords),
+[Updates](#updates).
 
 ### Workspaces and routing
 
@@ -5475,12 +5795,13 @@ ask_timeout = 50                # seconds a request waits for your answer, then 
 grant_minutes = 0               # a bare a: 0 grants until the agent quits, else that many minutes
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
-notify = true                   # a desktop notification when an agent asks while Vimma is hidden
+notify = true                   # notify of agents' questions and task ends while Vimma is hidden
 download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
+save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 # [agent]
@@ -5778,6 +6099,62 @@ add-ons see Firefox's version number (`runtime.getBrowserInfo()`), under the bro
 About dialog shows Vimma's own version; `vimma --version` and the start page show it with the
 Firefox release it is built on, for example `Vimma X.Y.Z · Firefox N`.
 
+### Saved passwords
+
+Vimma saves and fills passwords as Firefox does: "Save password?" after you log in, and the
+saved login filled into the site's form the next time. Two keys in `config.toml` choose how
+much of that you want, so the choice travels with your dotfiles:
+
+```toml
+[passwords]
+save = true            # false: never offer to save, fill or list a saved login
+fill_on_load = true    # false: a saved login fills only when you pick it in the field's list
+```
+
+- **`save`** is Firefox's `signon.rememberSignons`. With `save = false` Vimma never offers to
+  save a password, and it also stops filling and listing the logins it already has, imported
+  ones included: Firefox's one switch covers all three. Nothing is deleted. The saved logins
+  stay in `about:logins`, where you can export them (`…` menu → Export Passwords) or remove
+  them, and they fill again when you turn `save` back on.
+- **`fill_on_load`** is Firefox's `signon.autofillForms`. With the default, `true`, a saved login
+  is written into its form as soon as the page shows it, before you touch it, and any script on
+  that page, the site's own or one injected into it, can read the password from the field. With
+  `fill_on_load = false` nothing is written until you ask: focusing the username field opens
+  the list of saved logins (in the password field, press `Down`), and the one you pick (`Down`,
+  then `Enter`) fills. Firefox fills on load only on secure pages (`https:`, plus `localhost`
+  and addresses on your local network), and only with a login saved for that exact address.
+
+Both keys apply within two seconds of saving `config.toml` (at once with `:source`), in every
+window and workspace, without a restart. Removing a key brings back Firefox's
+behaviour. A change made in Settings → Passwords and autofill ("Ask to save passwords", "Save and
+autofill usernames and passwords") or in `about:config` wins over `config.toml`, and so does a
+value that Firefox Sync brings from another device (both settings sync with "Settings" ticked),
+an enterprise policy, or an add-on that controls password saving and sets it differently. To
+hand the choice back to the file, reset the pref in `about:config`. Vimma remembers the values in
+force and sets them again as it starts, before any page loads, and a `config.toml` with a
+mistake keeps them as they were.
+
+**What protects the saved passwords.** They are stored in your Vimma profile folder, encrypted
+in `logins.db` with a key kept in `key4.db`. Without a primary password that key opens with no
+password, so any program running as you, or anyone with a copy of the profile folder, can read
+every saved password. On Linux, `about:logins` also shows, copies and exports them without
+asking for a password, because Firefox has no system password prompt there. Set a primary password
+in Settings → Passwords and autofill → Set primary password: Vimma then asks for it,
+once per session, before it uses a saved login, and `about:logins` asks for it before it shows
+one.
+Saved passwords are shared by every workspace ([limits](limits.md#workspaces-by-design)).
+
+**Vimma's saved passwords or a password manager extension.** A password manager extension such
+as Bitwarden, Proton Pass or KeePassXC-Browser (from addons.mozilla.org) keeps its vault locked
+behind its own password, syncs it to other browsers and devices, and does not depend on the
+profile's `key4.db`. In exchange it needs permission to read and change every site you visit,
+since it draws its fill menu inside the page. If you keep your passwords in such a manager, set
+`save = false` so that Vimma stores none of its own and does not offer to save them twice. If
+you keep them in Vimma, set a primary password, and consider `fill_on_load = false`. The
+first-run setup asks both questions in its Essentials chapter (`:setup`, then `1`): its password
+manager step installs one of these add-ons, and its saved passwords step writes `save` and offers
+the primary password dialog ([First-run setup](#first-run-setup)).
+
 ### Safe Browsing
 
 Google Safe Browsing is on by default, as in Firefox: Vimma downloads Google's lists of phishing,
@@ -5808,9 +6185,12 @@ any server about the pages you visit.
 Vimma changes these Firefox defaults for workspaces; each one can be changed back in
 `about:config`:
 
-- **Closing the last tab keeps the window** and opens a new tab in the workspace, so a window
-  never closes with other workspaces' tabs in it (`browser.tabs.closeWindowWithLastTab` =
-  `false`).
+- **Closing the last tab never lets Firefox close the window** (`browser.tabs.closeWindowWithLastTab`
+  = `false`), because Firefox counts only the shown workspace's tabs and its close would leave
+  every other workspace's tabs out of the next session. What Vimma's close keys do at a window's
+  last tab is `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)); a page's own
+  `window.close()`, an agent's close, Firefox's `ctrl+w` given back with `[firefox] enable` and
+  the tab context menu open a new tab in the workspace, as before.
 - **No preloaded new tab page** (`browser.newtab.preload` = `false`): Firefox only uses it for
   tabs without a container, and every Vimma tab is in one.
 - **Restart restores your session**: tabs, workspaces, pane layouts and scroll positions come
@@ -5870,7 +6250,10 @@ Vimma changes these Firefox defaults for workspaces; each one can be changed bac
   tabs, Home also hides the Start Page content group that set up Firefox Home; set
   `vimma.startpage.newtab` to false in `about:config` and it comes back with Firefox Home.
   Settings has square corners and the theme's font, as the status bar and the pickers do, and
-  keeps Firefox Sync, the Vimma support link and the About section.
+  so do the dialogs it opens (Change Primary Password, the exceptions lists, Fonts, Connection
+  Settings and the others), their controls (Website appearance's choices, the checkboxes and
+  an open drop-down list included) and the prompts a page opens. It keeps Firefox Sync, the Vimma support
+  link and the About section.
 - **Firefox's features keep their place under plain names.** Settings, menus and the address bar
   say Address Bar Suggestions, Start Page, Tab Overview, Labs, Translations and Screenshots where
   Firefox says Firefox Suggest, Firefox Home, Firefox View, Firefox Labs, Firefox Translations and

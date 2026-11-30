@@ -91,6 +91,10 @@ describe("protocol 2 constants", () => {
       "agent-console",
       "agent-bookmarklet",
       "agent-hover",
+      "agent-api-find",
+      "agent-api-call",
+      "agent-api-propose",
+      "agent-save",
     ]);
     expect(AGENT_COMMANDS.some((c) => CONTROL_COMMANDS.includes(c))).toBe(false);
     expect(ERROR_CODES).toContain("role-off");
@@ -228,6 +232,57 @@ describe("agent commands: args", () => {
     ]);
   });
 
+  // docs/specs/lean-page-reading.md Design 9 and 10.
+  test("control: agent-read takes section, find, offset and links, and refuses them out of range", () => {
+    const read = (args: object) => errorsOf(req("agent-read", { tab: "3", ...args }));
+    expect(read({ section: "1" })).toEqual([]);
+    expect(read({ section: "50", links: true, max_chars: 2000 })).toEqual([]);
+    expect(read({ find: "oat drink", format: "text" })).toEqual([]);
+    expect(read({ offset: 0, max_chars: 1500 })).toEqual([]);
+    expect(read({ offset: 500000, links: false })).toEqual([]);
+    expect(read({ overview: true, max_chars: 800 })).toEqual([]);
+    expect(read({ overview: false })).toEqual([]);
+    for (const section of ["0", "51", "01", "1.5", "", 1, null]) {
+      expect(read({ section })).toEqual(["section must be a section number from 1 to 50"]);
+    }
+    for (const find of ["", "   ", "a\nb", "a​b", "x".repeat(201), 3]) {
+      expect(read({ find })).toEqual(["find must be 1 to 200 characters of one line"]);
+    }
+    for (const offset of [-1, 500001, 1.5, "0"]) {
+      expect(read({ offset })).toEqual(["offset must be an integer from 0 to 500000"]);
+    }
+    expect(read({ section: "1", links: "yes" })).toEqual(["links must be a boolean"]);
+    expect(read({ overview: 1 })).toEqual(["overview must be a boolean"]);
+    expect(read({ links: true })).toEqual(["links comes only with section, find or offset"]);
+    expect(read({ section: "1", find: "a" })).toEqual([
+      "only one of overview, section, find and offset",
+    ]);
+    expect(read({ overview: true, offset: 0 })).toEqual([
+      "only one of overview, section, find and offset",
+    ]);
+    expect(read({ overview: true, format: "markdown" })).toEqual([
+      "format does not come with overview",
+    ]);
+  });
+
+  test("agent-read's new fields reach the handler as sent, and only those sent", () => {
+    const parsed = (args: object) => parseAgentRequest("agent-read", { tab: "3", ...args })?.args;
+    expect(parsed({ section: "2", links: true, max_chars: 10 })).toStrictEqual({
+      tab: "3",
+      max_chars: 10,
+      section: "2",
+      links: true,
+    });
+    expect(parsed({ find: "oat", format: "text" })).toStrictEqual({
+      tab: "3",
+      format: "text",
+      find: "oat",
+    });
+    expect(parsed({ offset: 0 })).toStrictEqual({ tab: "3", offset: 0 });
+    expect(parsed({ overview: true })).toStrictEqual({ tab: "3", overview: true });
+    expect(parseAgentRequest("agent-read", { tab: "3", section: "0" })).toBeNull();
+  });
+
   test("agent-open: only http and https, at most 65536 characters, an optional tab", () => {
     expect(errorsOf(req("agent-open", { url: "https://docs.rs/" }))).toEqual([]);
     expect(errorsOf(req("agent-open", { url: "HTTP://A.example/", tab: "4" }))).toEqual([]);
@@ -329,6 +384,75 @@ describe("agent commands: args", () => {
     expect(read({ tab: "12", since: "1" })).toEqual([since]);
     expect(read({ tab: "12", since: 2 ** 53 })).toEqual([since]);
     expect(read({ tab: "12", expression: "1+1" })).toEqual(['unknown field "args.expression"']);
+  });
+
+  // docs/specs/agent-apis.md behaviours 9 and 10: nothing lists the services; a service with a
+  // query lists operations, with an operation id gives its signature; never both.
+  test("agent-api-find: nothing, or a service with a query or an operation", () => {
+    const find = (args: Record<string, unknown>) => errorsOf(req("agent-api-find", args));
+    expect(find({})).toEqual([]);
+    expect(find({ service: "github", query: "list issues" })).toEqual([]);
+    expect(find({ service: "github", operation: "issues/list-for-repo" })).toEqual([]);
+    expect(find({ service: "pets", operation: "getPetById" })).toEqual([]);
+    const name =
+      "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+    for (const service of ["", "GitHub", "1x", "a".repeat(33), 3, "a b"]) {
+      expect(find({ service, query: "x" }), String(service)).toEqual([name]);
+    }
+    expect(find({ service: "github" })).toEqual(["a service takes a query or an operation"]);
+    expect(find({ query: "issues" })).toEqual(["a query or an operation needs a service"]);
+    expect(find({ service: "github", query: "a", operation: "b" })).toEqual([
+      "agent-api-find takes a query or an operation, not both",
+    ]);
+    const query = "query must be 1 to 200 characters without control characters";
+    for (const q of ["", "x".repeat(201), "a\nb", 4]) {
+      expect(find({ service: "github", query: q }), String(q)).toEqual([query]);
+    }
+    const op = "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
+    for (const o of ["", "a b", "x".repeat(101), "<x>", null]) {
+      expect(find({ service: "github", operation: o }), String(o)).toEqual([op]);
+    }
+    expect(find({ url: "https://a.example" })).toEqual(['unknown field "args.url"']);
+  });
+
+  // docs/specs/agent-apis.md behaviour 11 and decision 8: a service, an operation, its path and
+  // query arguments, a body, the fields to keep and a cap; never a method, an address or a header.
+  test("agent-api-call: a service and an operation, arguments, a body, fields and a cap", () => {
+    const call = (args: Record<string, unknown>) => errorsOf(req("agent-api-call", args));
+    const base = { service: "pets", operation: "getPetById" };
+    expect(call(base)).toEqual([]);
+    expect(
+      call({
+        ...base,
+        args: { petId: 7, status: ["a", "b"] },
+        body: { name: "Rex" },
+        fields: ["id", "user.login"],
+        max_chars: 5000,
+      }),
+    ).toEqual([]);
+    expect(call({ operation: "x" })).toEqual([
+      "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter",
+    ]);
+    expect(call({ service: "pets" })).toEqual([
+      "operation must be an operation id of 1 to 100 letters, digits and _ . / : -",
+    ]);
+    expect(call({ ...base, args: [1] })).toEqual(["args must be an object of parameters"]);
+    expect(call({ ...base, args: "petId=1" })).toEqual(["args must be an object of parameters"]);
+    expect(call({ ...base, body: [1] })).toEqual(["body must be an object"]);
+    const fields =
+      "fields must be a list of at most 50 dotted paths of 1 to 200 printable characters";
+    for (const f of ["id", [1], [""], Array(51).fill("a"), ["a\u0001"]]) {
+      expect(call({ ...base, fields: f }), JSON.stringify(f)).toEqual([fields]);
+    }
+    const cap = "max_chars must be an integer from 1 to 500000";
+    for (const m of [0, 1.5, 500_001, "9"]) {
+      expect(call({ ...base, max_chars: m }), String(m)).toEqual([cap]);
+    }
+    expect(call({ ...base, method: "DELETE", url: "https://x", headers: {} })).toEqual([
+      'unknown field "args.method"',
+      'unknown field "args.url"',
+      'unknown field "args.headers"',
+    ]);
   });
 
   // docs/specs/mcp-forms.md F8: a click names one tab and one label from vimma_elements.
@@ -568,6 +692,122 @@ describe("agent commands: results and errors", () => {
       "result.stale must be true when present",
     ]);
     expect(errorsOf(ok({ ...result, html: "<p>" }), cmd)).toEqual(['unknown field "result.html"']);
+  });
+
+  // docs/specs/agent-apis.md behaviours 9, 10 and 12, decision 14: the services in plain words
+  // from apis.toml; operations, a signature and a reply inside the untrusted-content delimiters.
+  test("agent-api-find: the services, or operations or a signature inside the delimiters", () => {
+    const cmd = { command: "agent-api-find" };
+    const wrap = (t: string) => `<untrusted-web-content>\n${t}\n</untrusted-web-content>`;
+    const service = {
+      name: "pets",
+      host: "petstore3.swagger.io",
+      auth: "none",
+      token: false,
+      operations: 19,
+      proposed: false,
+    };
+    expect(errorsOf(ok({ services: [service] }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ services: [{ ...service, operations: null }] }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ services: [{ ...service, auth: "cookies" }] }), cmd)).toEqual([
+      'result.services[0].auth must be "none" or "token"',
+    ]);
+    expect(errorsOf(ok({ services: [{ ...service, operations: -1 }] }), cmd)).toEqual([
+      "result.services[0].operations must be a non-negative integer or null",
+    ]);
+    expect(errorsOf(ok({ services: [{ ...service, token: "abc" }] }), cmd)).toEqual([
+      "result.services[0].token must be a boolean",
+    ]);
+    const lines = wrap("getPetById  GET /pet/{petId}  Find a pet by id  read");
+    expect(errorsOf(ok({ service: "pets", operations: lines, count: 1 }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ service: "pets", signature: wrap("getPetById") }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ service: "pets", operations: "getPetById", count: 1 }), cmd)).toEqual([
+      "result.operations must be inside the untrusted-content delimiters",
+    ]);
+    expect(errorsOf(ok({ service: "pets", signature: "x" }), cmd)).toEqual([
+      "result.signature must be inside the untrusted-content delimiters",
+    ]);
+    expect(
+      errorsOf(ok({ service: "pets", operations: lines, count: 1, signature: lines }), cmd),
+    ).toEqual(["result has services, operations or a signature, one of them"]);
+    expect(errorsOf(ok({}), cmd)).toEqual([
+      "result has services, operations or a signature, one of them",
+    ]);
+  });
+
+  // docs/specs/agent-apis.md behaviour 22: exactly a name, a spec and a base, each a string the
+  // browser checks to its fixed shape before anything is asked; nothing else.
+  test("agent-api-propose: a name, a spec and a base, and nothing else", () => {
+    const propose = (args: Record<string, unknown>) => errorsOf(req("agent-api-propose", args));
+    const base = {
+      name: "petstore",
+      spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+      base: "https://petstore3.swagger.io/api/v3",
+    };
+    expect(propose(base)).toEqual([]);
+    expect(propose({ ...base, name: "Pet Store" })).toEqual([
+      "name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter",
+    ]);
+    const address = (k: string) =>
+      `${k} must be an address of 1 to 2048 printable ASCII characters without spaces`;
+    for (const v of ["", 1, "https://a.example/\nx", "https://a.example/ x", "x".repeat(2049)]) {
+      expect(propose({ ...base, spec: v }), String(v)).toEqual([address("spec")]);
+      expect(propose({ ...base, base: v }), String(v)).toEqual([address("base")]);
+    }
+    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base")]);
+    expect(propose({ ...base, auth: "token", write: true, token: "x" })).toEqual([
+      'unknown field "args.auth"',
+      'unknown field "args.write"',
+      'unknown field "args.token"',
+    ]);
+    expect(parseAgentRequest("agent-api-propose", { ...base })).toEqual({
+      command: "agent-api-propose",
+      args: base,
+    });
+    expect(parseAgentRequest("agent-api-propose", { ...base, only: ["x"] })).toBeNull();
+  });
+
+  test("agent-api-propose: the name added and its operations", () => {
+    const cmd = { command: "agent-api-propose" };
+    expect(errorsOf(ok({ added: "petstore", operations: 19 }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ added: "petstore", operations: -1 }), cmd)).toEqual([
+      "result.operations must be a non-negative integer",
+    ]);
+    expect(errorsOf(ok({ added: 1, operations: 1 }), cmd)).toEqual([
+      "result.added must be a string",
+    ]);
+    expect(errorsOf(ok({ added: "p", operations: 1, spec: "x" }), cmd)).toEqual([
+      'unknown field "result.spec"',
+    ]);
+  });
+
+  test("agent-api-call: a header line, the reply inside the delimiters and its status", () => {
+    const cmd = { command: "agent-api-call" };
+    const wrap = (t: string) => `<untrusted-web-content>\n${t}\n</untrusted-web-content>`;
+    const result = {
+      header: "GET https://a.example/v1/pets → 200 application/json, 12 characters",
+      body: wrap('[{"id":1}]'),
+      status: 200,
+    };
+    expect(errorsOf(ok(result), cmd)).toEqual([]);
+    expect(
+      errorsOf(
+        ok({ ...result, next: wrap("https://a.example/v1/pets?page=2"), retryAfter: "30" }),
+        cmd,
+      ),
+    ).toEqual([]);
+    expect(errorsOf(ok({ ...result, status: 429, problem: "wait 30 s" }), cmd)).toEqual([]);
+    expect(errorsOf(ok({ ...result, body: '[{"id":1}]' }), cmd)).toEqual([
+      "result.body must be inside the untrusted-content delimiters",
+    ]);
+    expect(errorsOf(ok({ ...result, next: "https://x" }), cmd)).toEqual([
+      "result.next must be inside the untrusted-content delimiters",
+    ]);
+    expect(errorsOf(ok({ ...result, status: 99 }), cmd)).toEqual([
+      "result.status must be an HTTP status from 100 to 599",
+    ]);
+    expect(errorsOf(ok({ ...result, header: 1 }), cmd)).toEqual(["result.header must be a string"]);
+    expect(errorsOf(ok({ ...result, token: "x" }), cmd)).toEqual(['unknown field "result.token"']);
   });
 
   // docs/specs/mcp-forms.md F22, F24 (security.md M31): both lists inside the untrusted
@@ -1149,5 +1389,52 @@ describe("parseAgentRequest", () => {
     expect(parseAgentRequest("agent-close", inherited)).toBeNull();
     const client = Object.create({ name: "c" });
     expect(parseAgentRequest("agent-hello", { client })).toBeNull();
+  });
+});
+
+// docs/specs/lean-page-reading.md Design 1 to 6: a read's part holds numbers and flags only.
+describe("agent-read's part", () => {
+  const read = (part: unknown) => ({
+    url: "https://a.example/",
+    title: "A",
+    text: "<untrusted-web-content>\nx\n</untrusted-web-content>",
+    truncated: false,
+    selection: null,
+    language: null,
+    background: true,
+    part,
+  });
+  const check = (part: unknown) => errorsOf(ok(read(part)), { command: "agent-read" });
+
+  test("each kind of part with its numbers is valid", () => {
+    expect(check({ kind: "overview", sections: 4, length: 900, cut: true })).toEqual([]);
+    expect(
+      check({ kind: "section", n: 2, offset: 10, length: 50, next: null, cut: false }),
+    ).toEqual([]);
+    expect(
+      check({
+        kind: "find",
+        passages: [
+          { section: null, offset: 0 },
+          { section: 3, offset: 9 },
+        ],
+        more: false,
+      }),
+    ).toEqual([]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: 5 })).toEqual([]);
+  });
+
+  test("a part of another kind, with a string for a number or an extra field, is refused", () => {
+    expect(check({ kind: "all" })).not.toEqual([]);
+    expect(check("overview")).not.toEqual([]);
+    expect(
+      check({ kind: "overview", sections: 4, length: 900, cut: true, heading: "x" }),
+    ).not.toEqual([]);
+    expect(check({ kind: "range", from: 0, to: 5, total: 9, next: "5" })).not.toEqual([]);
+    expect(
+      check({ kind: "find", passages: [{ section: 1, offset: 0, text: "x" }], more: false }),
+    ).not.toEqual([]);
+    const eleven = Array.from({ length: 11 }, () => ({ section: 1, offset: 0 }));
+    expect(check({ kind: "find", passages: eleven, more: true })).not.toEqual([]);
   });
 });

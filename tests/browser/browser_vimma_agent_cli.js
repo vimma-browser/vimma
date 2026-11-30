@@ -207,6 +207,64 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
   VimmaControl.revokeTicket(ticket);
 });
 
+// agent-chat-v2 V1, V3: vimma-ctl keeps a waiting call's connection alive with agent-ping every
+// 30 s; a ping is no step, or a checkpoint that waits an hour would use up max_steps.
+addTidyTask(async function test_a_tickets_keep_alive_is_not_a_step() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  /** @type {string[]} */
+  const counted = [];
+  const { ticket, port } = await VimmaControl.issueTicket({
+    conn: c.conn,
+    // The conversation's own state has said its agent-hello in the browser.
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+    onCommand: (command) => {
+      counted.push(command);
+      return null;
+    },
+  });
+  const client = await connect(port, ticket);
+  // Granted as Enter grants, so the step runs without a question.
+  AgentGate.grantConnection(c.conn);
+  for (let i = 0; i < 3; i++) {
+    const ping = await client.call("agent-ping");
+    Assert.ok(ping.ok, `a ping: ${JSON.stringify(ping.error)}`);
+  }
+  const tabs = await client.call("agent-tabs");
+  Assert.ok(tabs.ok, `the step ran: ${JSON.stringify(tabs.error)}`);
+  Assert.deepEqual(counted, ["agent-tabs"], "only the command that reaches the gate is a step");
+  client.close();
+  VimmaControl.revokeTicket(ticket);
+});
+
+// agent-chat-v2 V3: the CLI's clock stands while every call it has in flight waits on a
+// checkpoint, so the ticket counts its calls in flight and says when one ends.
+addTidyTask(async function test_a_ticket_counts_its_calls_in_flight() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  let ended = 0;
+  const { ticket, port } = await VimmaControl.issueTicket({
+    conn: c.conn,
+    state: { agent: { client: "claude-code" } },
+    label: "claude-code",
+    onCommand: () => null,
+    onCommandEnd: () => ended++,
+  });
+  const client = await connect(port, ticket);
+  Assert.equal(VimmaControl.ticketInFlight(c.conn), 0, "nothing in flight");
+  // No grant: the call asks, and is in flight while its question waits.
+  const id = client.request("agent-tabs");
+  await until(() => AgentGate.waiting.some((q) => q.conn === c.conn), "the call asks");
+  Assert.equal(VimmaControl.ticketInFlight(c.conn), 1, "one call in flight");
+  await client.call("agent-ping");
+  Assert.equal(ended, 0, "a ping is no call");
+  AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
+  await client.response(id);
+  Assert.equal(VimmaControl.ticketInFlight(c.conn), 0, "none once it answered");
+  Assert.equal(ended, 1, "and the ticket said it ended");
+  client.close();
+  VimmaControl.revokeTicket(ticket);
+});
+
 addTidyTask(async function test_ticket_listener_with_mcp_off_takes_only_tickets() {
   Assert.equal(VimmaControl.port, null, "MCP and full control off: no listener");
   const c = AgentChat.create({ provider: PROVIDER });
@@ -410,4 +468,55 @@ addTidyTask(async function test_ticket_never_in_prefs_files_notices_or_log() {
   }
   Assert.deepEqual(files, [], "not in a file of the profile");
   VimmaControl.revokeTicket(ticket);
+});
+
+// docs/specs/vimma-mcp.md decision 29 (since changed): an agent CLI's run has a shell even with
+// MCP off, so while its ticket is live a new full connection asks too, and the discovery file
+// says so (`fullAsks`), so vimma-ctl sends its code and waits for the answer.
+addTidyTask(async function test_full_control_asks_while_an_agent_ticket_is_live() {
+  Services.prefs.setBoolPref(ENABLED_PREF, true);
+  await VimmaControl.settled();
+  /** A full connection's handshake, up to the welcome or its refusal. */
+  const full = (auth = {}) => {
+    const client = new Client(/** @type {number} */ (VimmaControl.port));
+    return { client, reply: client.handshake({ protocol: 2, role: "full" }, auth) };
+  };
+  const fullQuestion = () => AgentGate.waiting.find((q) => q.tool === "full_control");
+  const readDiscovery = async () => JSON.parse(await IOUtils.readUTF8(DISCOVERY));
+
+  Assert.ok(!("fullAsks" in (await readDiscovery())), "no ticket, MCP off: nothing asks");
+  const quiet = full();
+  Assert.equal((await quiet.reply)?.type, "welcome", "so a full connection is welcomed");
+  Assert.equal(AgentGate.waiting.length, 0, "without a question");
+
+  const c = AgentChat.create({ provider: PROVIDER });
+  const { ticket } = await AgentChat.issueTicket(c.id, "claude-code");
+  await VimmaControl.settled();
+  Assert.equal((await readDiscovery()).fullAsks, true, "a live ticket: the file says it asks");
+  const file = await IOUtils.readUTF8(DISCOVERY);
+  Assert.ok(!file.includes(ticket), "and never names the ticket (M53)");
+  Assert.ok(!file.includes(await hmacHex(ticket, "vimma-ticket\0")), "nor its id");
+  Assert.ok(!quiet.client.closed, "a full connection open before the ticket stays open");
+  quiet.client.close();
+
+  const asked = full({ code: "7F3K" });
+  await until(() => !!fullQuestion(), "a new full connection asks while the ticket is live");
+  Assert.deepEqual(found(fullQuestion()).what, { code: "7F3K" }, "with the client's code");
+  AgentGate.answer(found(fullQuestion()).id, { kind: "once" });
+  Assert.equal((await asked.reply)?.type, "welcome", "y lets it in");
+  asked.client.close();
+
+  const refused = full();
+  await until(() => !!fullQuestion(), "the next one asks again");
+  AgentGate.answer(found(fullQuestion()).id, { kind: "deny" });
+  Assert.equal((await refused.reply)?.error?.code, "denied", "n refuses it");
+  refused.client.close();
+
+  VimmaControl.revokeTicket(ticket);
+  await VimmaControl.settled();
+  Assert.ok(!("fullAsks" in (await readDiscovery())), "the ticket gone: the file says so");
+  const after = full();
+  Assert.equal((await after.reply)?.type, "welcome", "and a full connection is welcomed again");
+  Assert.equal(AgentGate.waiting.length, 0, "without a question");
+  after.client.close();
 });

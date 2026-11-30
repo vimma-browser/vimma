@@ -183,7 +183,14 @@ function sha256(text) {
 /**
  * A PlacesBookmark event: the fields read here (PlacesEvent.webidl).
  * @typedef {{ type: string, guid: string, parentGuid?: string, oldParentGuid?: string,
- *   source: number, isTagging?: boolean, itemType?: number }} BookmarkEvent
+ *   source: number, isTagging?: boolean, itemType?: number, title?: string, url?: string,
+ *   index?: number }} BookmarkEvent
+ */
+
+/**
+ * One Places write of the mirror's own, as its event will show it (#1576).
+ * @typedef {{ added?: true, title?: string, url?: string, parentGuid?: string, index?: number }}
+ *   OwnWrite
  */
 
 /**
@@ -352,6 +359,13 @@ export class BookmarksFileImpl {
     this.lastInput = "";
     /** A run is applying: Places events wait for its closing compare (D5). */
     this.applying = false;
+    /**
+     * What the running apply writes, by guid: its own events, told apart from a change that
+     * races it, which still needs its window noted (#1576). A change to an item the apply also
+     * writes is the apply's only when it is what the apply wrote.
+     * @type {Map<string, OwnWrite[]>}
+     */
+    this.applyingWrites = new Map();
     /** @type {number | null} */
     this.burstTimer = null;
     /** @type {number | null} */
@@ -656,6 +670,7 @@ export class BookmarksFileImpl {
     try {
       for (const { guid, title } of renames) {
         try {
+          this.expectWrite(guid, { title });
           await B.update({ guid, title });
           n++;
         } catch (e) {
@@ -664,6 +679,7 @@ export class BookmarksFileImpl {
       }
     } finally {
       this.applying = false;
+      this.applyingWrites.clear();
       this.burst.clear();
     }
     return n;
@@ -872,17 +888,20 @@ export class BookmarksFileImpl {
       who.add(sourceName(e.source));
       this.burst.set(table, who);
     }
-    if (!any || this.applying || this.paused || !this.ready) {
-      if (this.applying || this.paused) this.burst.clear();
+    if (!any || this.paused || !this.ready) {
+      if (this.paused) this.burst.clear();
       return;
     }
+    // A change that lands during an apply waits for its closing compare, which reads Places and
+    // must already know which of it a private window made, or it writes it (#1576).
+    const theirs = this.applying ? mine.filter((e) => !this.ownWrite(e)) : mine;
     // Behaviour 12: what is added or changed from a private window is never written; an addition
     // stays in Places only, a change is put back. The event names no window, so the window it
     // came from is the focused one, or the browser window that opened it (the Library, a
     // bookmark dialog). A later change from a normal window makes the item an ordinary one.
-    if (this.writeBack === "all" && mine.some((e) => e.source === S.DEFAULT)) {
+    if (this.writeBack === "all" && theirs.some((e) => e.source === S.DEFAULT)) {
       const isPrivate = this.privateNow();
-      for (const e of mine) {
+      for (const e of theirs) {
         if (e.source !== S.DEFAULT || e.type === "bookmark-removed") continue;
         if (!isPrivate) {
           // Only a change to the item itself: a sort moves every bookmark of the folder, and a
@@ -903,6 +922,10 @@ export class BookmarksFileImpl {
         else if (!this.privateAdded.has(e.guid)) this.privateChanged.add(e.guid);
       }
     }
+    if (this.applying) {
+      this.burst.clear();
+      return;
+    }
     // Only a burst that will be put back names its items for the loop guard.
     for (const [g, t] of named) this.eventTables.set(g, t);
     if (this.burstTimer !== null) lazy.clearTimeout(this.burstTimer);
@@ -913,6 +936,48 @@ export class BookmarksFileImpl {
       },
       Services.prefs.getIntPref(BURST_PREF, DEFAULT_BURST_MS),
     );
+  }
+
+  /**
+   * Notes a write the running apply is about to make, so that its event is told apart from a
+   * change that races it (#1576). Places keeps 4096 characters of a title and a URL's href.
+   * @param {string} guid
+   * @param {OwnWrite} write
+   */
+  expectWrite(guid, write) {
+    const w = { ...write };
+    if (w.title !== undefined) w.title = w.title.slice(0, 4096);
+    if (w.url !== undefined) w.url = URL.parse(w.url)?.href ?? w.url;
+    const list = this.applyingWrites.get(guid) ?? [];
+    list.push(w);
+    this.applyingWrites.set(guid, list);
+  }
+
+  /**
+   * The event is one of the running apply's own writes (expectWrite); a removal always counts,
+   * as no removal is put back or kept out of the file.
+   * @param {BookmarkEvent} e
+   */
+  ownWrite(e) {
+    if (e.type === "bookmark-removed") return true;
+    return (this.applyingWrites.get(e.guid) ?? []).some((w) => {
+      switch (e.type) {
+        case "bookmark-added":
+          return !!w.added;
+        case "bookmark-title-changed":
+          return w.title !== undefined && e.title === w.title;
+        case "bookmark-url-changed":
+          return w.url !== undefined && e.url === w.url;
+        case "bookmark-moved":
+          return (
+            w.parentGuid !== undefined &&
+            e.parentGuid === w.parentGuid &&
+            (w.index === undefined || e.index === w.index)
+          );
+        default:
+          return false;
+      }
+    });
   }
 
   /**
@@ -1219,7 +1284,10 @@ export class BookmarksFileImpl {
       }
     }
     const touched = new Set(rerun ? p.touched : [...p.touched, ...again.touched]);
-    const putBack = rerun ? p.ops : [...p.ops, ...again.ops];
+    // The closing compare's apply is a put-back of its own: a change that landed during the
+    // first apply counts again for the loop guard (#1595). After a failed first apply it retries
+    // the same put-back, which counts once.
+    const putBack = rerun ? [p.ops] : failed ? [[...p.ops, ...again.ops]] : [p.ops, again.ops];
     if (!rerun) p = { ...again, removed: [...p.removed, ...again.removed], skipped: p.skipped };
     this.paused = null;
     /** @type {Base | null} */
@@ -1442,7 +1510,7 @@ export class BookmarksFileImpl {
    * The put-back loop guard (open question 2, answer b): notes each bookmark a burst's run put
    * back; a table where one was put back three times in ten minutes pauses both ways, with a
    * notice and a line in the status bar, until the file changes.
-   * @param {readonly MirrorOp[]} ops  what the run did
+   * @param {readonly (readonly MirrorOp[])[]} rounds  what each of the run's applies did
    * @param {Base | null} before  the base the run started from
    * @param {Base} after  the base it saved
    * @param {BookmarksFileError[]} warnings
@@ -1450,19 +1518,21 @@ export class BookmarksFileImpl {
    * @param {ReadonlyMap<string, string>} eventTables  the table of each guid the burst named
    * @returns {string | null} what to say
    */
-  guard(ops, before, after, warnings, content, eventTables) {
-    /** @type {{ table: string, id: string }[]} */
+  guard(rounds, before, after, warnings, content, eventTables) {
+    /** @type {{ table: string, id: string, round: number }[]} */
     const items = [];
-    for (const o of ops) {
-      const guid = o.op === "reorder" ? o.parentGuid : o.guid;
-      const at = locateInBase(after, guid) ?? locateInBase(before, guid);
-      const table = at?.table ?? eventTables.get(guid);
-      if (!table) continue;
-      // A line of the file by its path; an item only Places had, by its guid (Sync keeps it).
-      const id = at
-        ? `${o.op === "reorder" ? "order" : at.kind}\0${at.path.join("\0")}`
-        : `guid\0${guid}`;
-      items.push({ table, id });
+    for (const [round, ops] of rounds.entries()) {
+      for (const o of ops) {
+        const guid = o.op === "reorder" ? o.parentGuid : o.guid;
+        const at = locateInBase(after, guid) ?? locateInBase(before, guid);
+        const table = at?.table ?? eventTables.get(guid);
+        if (!table) continue;
+        // A line of the file by its path; an item only Places had, by its guid (Sync keeps it).
+        const id = at
+          ? `${o.op === "reorder" ? "order" : at.kind}\0${at.path.join("\0")}`
+          : `guid\0${guid}`;
+        items.push({ table, id, round });
+      }
     }
     return this.guardItems(items, warnings, content);
   }
@@ -1470,7 +1540,7 @@ export class BookmarksFileImpl {
   /**
    * The loop guard's count of the bookmarks one run put back (open question 2): under
    * `write_back = "all"` those where the file won over Places' change, by guid (Sync keeps it).
-   * @param {readonly { table: string, id: string }[]} items
+   * @param {readonly { table: string, id: string, round?: number }[]} items
    * @param {BookmarksFileError[]} warnings
    * @param {string} content  the bookmarks' hash now: the pause lasts until it changes
    * @returns {string | null} what to say
@@ -1687,6 +1757,7 @@ export class BookmarksFileImpl {
             /** @type {{ guid: string, parentGuid: string, index: number, title?: string }} */
             const info = { guid, parentGuid, index: B.DEFAULT_INDEX };
             if (change.title !== null) info.title = change.title;
+            this.expectWrite(guid, { parentGuid, title: info.title });
             await step(B.update(info));
           };
           restore = async () => {
@@ -1719,6 +1790,7 @@ export class BookmarksFileImpl {
           ];
           baseEdit = (res) => ({ add: [{ table: dst.table, entries: res[0]?.entries ?? [] }] });
           placesOp = async () => {
+            this.expectWrite(guid, { parentGuid: change.parent });
             await step(B.update({ guid, parentGuid: change.parent, index: B.DEFAULT_INDEX }));
           };
         } else return { error: notYet };
@@ -1798,6 +1870,7 @@ export class BookmarksFileImpl {
         if (h) return { error: h };
         placesOp = async () => {
           for (const k of kids) {
+            this.expectWrite(/** @type {string} */ (k.guid), { parentGuid: into });
             await step(
               B.update({
                 guid: /** @type {string} */ (k.guid),
@@ -1827,6 +1900,7 @@ export class BookmarksFileImpl {
         failed = e ?? "failed";
       } finally {
         this.applying = false;
+        this.applyingWrites.clear();
         this.burst.clear();
       }
       if (failed) {
@@ -2081,6 +2155,18 @@ export class BookmarksFileImpl {
     const before = new Map([...this.burst].map(([t, who]) => [t, new Set(who)]));
     this.applying = true;
     try {
+      for (const o of ops) {
+        if (o.op === "insert") this.expectWrite(o.guid, { added: true });
+        else if (o.op === "update") {
+          const { title, url, parentGuid } = o;
+          this.expectWrite(o.guid, { title, url, parentGuid });
+        } else if (o.op === "reorder") {
+          // The plan lists every child, so each lands at its place in the list. A child removed
+          // meanwhile closes the gap: its later siblings then read as a change from the window,
+          // which at worst is put back to where the apply put it.
+          o.guids.forEach((g, index) => this.expectWrite(g, { parentGuid: o.parentGuid, index }));
+        }
+      }
       // Runs of inserts go in as trees, one transaction per parent (insertTree appends in the
       // order given, as the plan expects); removals in one call.
       for (let i = 0; i < ops.length;) {
@@ -2118,6 +2204,7 @@ export class BookmarksFileImpl {
       }
     } finally {
       this.applying = false;
+      this.applyingWrites.clear();
       this.burst = before;
     }
   }

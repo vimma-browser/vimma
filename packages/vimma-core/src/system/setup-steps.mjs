@@ -12,7 +12,7 @@
 
 import { COMMANDS } from "../keys/cmdline.mjs";
 import { getAction } from "../keys/actions.mjs";
-import { displayBinding, formatKey, parseKey } from "../keys/keys.mjs";
+import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
 import { firefoxShortcuts } from "../keys/firefox-keys.mjs";
 import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
@@ -131,6 +131,37 @@ const TABLE = [
           "Add-ons run in every workspace, the agent workspace too.",
         actions: [],
       }),
+      // docs/specs/password-storage.md behaviour 5: after the content blocker, because a
+      // password manager is an add-on installed the same way, and before the saved passwords
+      // question, whose answer depends on whether one was just installed (decision 6).
+      action({
+        id: "password_manager",
+        title: "Password manager",
+        question: "Keep your passwords in a password manager add-on?",
+        text:
+          "<kbd>space</kbd> marks an add-on and <kbd>/</kbd> searches addons.mozilla.org. " +
+          "<kbd>enter</kbd> installs the marked ones, each with Firefox's permission prompt. " +
+          "A password manager can read and change every site you visit, to fill its logins.",
+        actions: [],
+      }),
+      setting(
+        {
+          id: "saved_passwords",
+          title: "Saved passwords",
+          question: "Turn off passwords saved in Vimma?",
+          text:
+            "Vimma offers to save a password when you log in and fills it the next time. If a " +
+            "password manager keeps your passwords, turn this off so that Vimma stores none of " +
+            "its own. Turning it off deletes nothing: the saved logins stay in " +
+            "<code>about:logins</code>.",
+          actions: [],
+        },
+        { table: "passwords", key: "save" },
+        [
+          ["Keep saving passwords in Vimma", true],
+          ["Turn them off", false],
+        ],
+      ),
       setting(
         {
           id: "search_engine",
@@ -288,13 +319,17 @@ const TABLE = [
           id: "agents",
           title: "Agents",
           question: "Let AI agents ask to use Vimma through vimma-ctl mcp?",
-          // Two lines (behaviour 28), then the kill switch: the page shows each line apart.
+          // Two lines (behaviour 28), then the kill switch, then the built-in agent's chat,
+          // which needs neither vimma-ctl nor this switch (agent-chat-v2 Behaviour 29): the
+          // page shows each line apart.
           text:
             "Agents reach only the agent workspace.\n" +
             "Sending a form, paying and showing you a page always ask you first.\n" +
             "<code>:mcp off</code> turns agents off until <code>:mcp on</code> or a restart, " +
-            "whatever config.toml says and however often it is read again.",
-          actions: [],
+            "whatever config.toml says and however often it is read again.\n" +
+            "{keys:agent_chat} opens the chat of Vimma's own agent, which runs a model you " +
+            "pick, with no outside program, whichever you choose here.",
+          actions: ["agent_chat"],
         },
         { table: "mcp", key: "enabled" },
         [
@@ -412,18 +447,21 @@ export function hintRow(layouts, selected, pressed) {
 /** @param {string} key  as keysFor shows it @returns {boolean} whether it works from a page */
 const fromPage = (key) => !key.includes(" [");
 
-/** @param {string} key  as keysFor shows it (`I`, `ctrl+b u`) @returns {string} as a sequence */
-const sequenceOf = (key) =>
-  key
-    .split(" ")
-    .map((chord) => {
-      try {
-        return formatKey(parseKey(chord));
-      } catch {
-        return chord;
-      }
-    })
-    .join(" ");
+/**
+ * @param {string} key  as keysFor shows it (`I`, `ctrl+b u`, `gF`) @returns {string} as a sequence
+ */
+const sequenceOf = (key) => {
+  // parseBinding, not one parseKey per word: keysFor keeps a run of plain characters together
+  // (`gF` is `g shift+f`). Shown keys carry no prefix or leader element: displayBinding spells
+  // them out.
+  try {
+    return parseBinding(key)
+      .map((e) => ("special" in e ? e.special : formatKey(e)))
+      .join(" ");
+  } catch {
+    return key;
+  }
+};
 
 /**
  * The keys of `action` that work from a page (decision 8, behaviour 17): keysFor without the
@@ -574,6 +612,7 @@ export function inForceOf(
     "ui.toolbar": config.ui.toolbar,
     "ui.tabline": config.ui.tabline,
     "updates.check": config.updates.check,
+    "passwords.save": config.passwords.save,
     // What `:mcp` says (behaviour 9): its off for the session, then the file, then the pref.
     "mcp.enabled": mcpState({
       pref: mcp.pref,

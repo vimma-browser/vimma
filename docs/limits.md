@@ -84,6 +84,13 @@ the [user guide](guide.md); planned work is on the
   bookmarks, saved passwords, form history and the downloads list are shared by every workspace:
   the address bar suggests other workspaces' history, and a saved password autofills in all of
   them.
+- A [temporary container](guide.md#temporary-containers) is not private browsing: form history,
+  saved passwords, downloads and HSTS entries are shared with the rest of Vimma, and its cookies
+  and cache stay on disk until its last tab closes or, after a crash, until the next start.
+- On Linux, `about:logins` shows, copies and exports saved passwords without asking for
+  a password unless a primary password is set: Firefox has no system password prompt there
+  (bug 1527745). Without a primary password, the saved logins in the profile folder are readable
+  by any program running as you ([Saved passwords](guide.md#saved-passwords)).
 - Tabs in hidden workspaces keep running and playing audio; Vimma does not unload them.
 - A tab that shares your camera, microphone or screen cannot be hidden, so it stays visible in
   other workspaces while it shares.
@@ -217,6 +224,13 @@ the [user guide](guide.md); planned work is on the
   passwords are: by a primary password if one is set, otherwise readable by anything that can
   read the profile.
 - The window does not open in a private window.
+- A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
+  (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
+  a conversation. The `'` Vimma puts before a CSV or TSV cell that starts like a formula shows
+  as part of the cell in LibreOffice Calc (checked with 26.8.1.1), which reads only a cell that
+  starts with `=` as a formula; Microsoft Excel may read such a file differently after it saves
+  and reopens it. The `.xml` check is a scan of the text, so it refuses some harmless files, such
+  as one that only mentions the XHTML namespace in a comment.
 - The window runs Claude Code, Codex and Gemini CLI (checked with Claude Code 2.1.303, Codex
   0.163.0 and Gemini CLI 0.66.0); opencode is not offered: opencode 2.0.32 cannot be limited to
   Vimma's tools alone.
@@ -248,10 +262,16 @@ the [user guide](guide.md); planned work is on the
   Vimma's gate: Vimma shows each use but does not approve, refuse or confine it.
 - Vimma cannot see where an agent CLI sends the page text it reads, so `local_only` refuses
   every agent CLI.
+- An agent CLI's next task is given at most 100,000 characters of the pages read before, the
+  newest reads first: the rest of an older read is left out, and the CLI reads that page again
+  if it needs it.
 - The cost an agent CLI reports is its own estimate, at list prices even on a plan, and
   `max_cost` does not apply to it.
 - A shell command an agent CLI started may outlive a stop, since Vimma stops the CLI's own
-  process and not the commands it started.
+  process and not the commands it started. A new full-control connection asks only while the
+  task's ticket is live, so such a command can use `vimma-ctl send-keys` without a question
+  once the task has ended, if full control is on: keep `vimma.control.enabled` off, or on for a
+  while with `:control on N`, while you use agent CLIs.
 - An agent CLI runs in a folder in `$XDG_RUNTIME_DIR`, a small in-memory file system, so a CLI
   that writes large files there can fill it. Where Vimma falls back to
   `~/.cache/vimma-agent-cli`, the instruction files in your home folder apply to every run, as they do to the CLI in a terminal.

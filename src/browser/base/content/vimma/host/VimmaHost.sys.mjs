@@ -91,6 +91,8 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { AddonPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
+/** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
+/** @import { RequestView } from "../ui/request-view.mjs" */
 /** @import { SidePanel } from "../ui/side-panel.mjs" */
 /** @import { BookmarksPanel } from "../ui/bookmarks-panel.mjs" */
 /** @import { OutlinePanel } from "../ui/pdf-outline.mjs" */
@@ -226,6 +228,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {GotoPicker} picker  the prefix+g overlay (m2-picker-rename)
  * @property {WorkspacePicker} wsPicker  the prefix+w overlay (m3-workspaces 5)
  * @property {GotoPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md D14)
+ * @property {GotoPicker} messages  `:messages`, the window's last notices (issue #1686)
  * @property {AddonPicker} addonPicker  the prefix+e overlay (docs/specs/addon-manager.md)
  * @property {PermissionPicker} permissionPicker  `:site` (docs/specs/site-permissions.md)
  * @property {PopupPicker} popups  the `:popups` overlay (docs/specs/popup-blocked.md)
@@ -236,6 +239,9 @@ const isRemoteBrowserTarget = (target) =>
  * @property {DownloadRows} downloadRows  the picker's rows while it is open
  * @property {GrepSession} grep  prefix+f g, `:grep`, `]q`/`[q` (docs/specs/live-grep.md)
  * @property {RenamePrompt} rename  the prefix+shift+t prompt (m2-picker-rename)
+ * @property {ApiTokenField} apiToken  `:api token`'s masked field (docs/specs/agent-apis.md)
+ * @property {RequestView} request  `:mcp request`, the waiting question's text whole
+ *   (docs/specs/agent-export.md behaviour 7)
  * @property {AgentPrompt} agentPrompt  the agent question line (docs/specs/vimma-mcp.md)
  * @property {AgentPrompt} updatePrompt  the security update question
  *   (docs/specs/update-notices.md)
@@ -279,9 +285,12 @@ function vimmaSurfaceOpen(s) {
     s.bookmarkPicker.isOpen ||
     s.downloadPicker.isOpen ||
     s.mcpLog.isOpen ||
+    s.messages.isOpen ||
     s.grep.isOpen ||
     s.cmdline.focused ||
     s.rename.isOpen ||
+    s.apiToken.isOpen ||
+    s.request.isOpen ||
     s.panel.isOpen ||
     s.bookmarks.isOpen ||
     s.outline.isActive ||
@@ -763,6 +772,8 @@ export const VimmaHost = {
       chatFocused: () => state.agentChat.focused,
       slotChanged: () => state.agentChat.slotChanged(),
       focusChat: () => state.agentChat.normal(),
+      showRequest: (view, waits) => state.request.open(view, waits),
+      requestOpen: () => state.request.isOpen,
     });
     HostServices.agentChat.addListener(state.onAgentChat);
     // The update message and the security update question (docs/specs/update-notices.md): the
@@ -791,9 +802,12 @@ export const VimmaHost = {
     win.addEventListener("keydown", state.onKeyDownAfter, SYSTEM_GROUP);
     // A page-first binding (firefox-keys decision 6) acts on the keypress, as Firefox's keysets
     // do: before every chrome handler to ask a remote page for its reply, after a
-    // parent-process page or a chrome field (the system group's bubble) for the others.
+    // parent-process page or a chrome field (the system group's bubble) for the others. That
+    // one listens on the root element, which the bubble reaches before the document, where
+    // Tabbrowser's on_keypress runs F7 itself unless the keypress is defaultPrevented
+    // (Tabbrowser.sys.mjs, Firefox 161): on the window, F7 in the address bar asked twice (#1557).
     win.addEventListener("keypress", state.onKeyPress, SYSTEM_GROUP_CAPTURE);
-    win.addEventListener("keypress", state.onKeyPressAfter, SYSTEM_GROUP);
+    win.document.documentElement?.addEventListener("keypress", state.onKeyPressAfter, SYSTEM_GROUP);
     win.addEventListener("TabSelect", state.onTabSelect, true);
     win.addEventListener("TabClose", releaseHoverOnClose, true);
     // Bubbles from the dialog's overlay (SubDialog.sys.mjs, close).
@@ -924,7 +938,11 @@ export const VimmaHost = {
     UpdateUi.unregister(win);
     win.removeEventListener("keydown", state.onKeyDownAfter, SYSTEM_GROUP);
     win.removeEventListener("keypress", state.onKeyPress, SYSTEM_GROUP_CAPTURE);
-    win.removeEventListener("keypress", state.onKeyPressAfter, SYSTEM_GROUP);
+    win.document.documentElement?.removeEventListener(
+      "keypress",
+      state.onKeyPressAfter,
+      SYSTEM_GROUP,
+    );
     win.removeEventListener("TabSelect", state.onTabSelect, true);
     win.removeEventListener("TabClose", releaseHoverOnClose, true);
     win.removeEventListener("focusin", state.onFocusIn, true);
@@ -951,8 +969,11 @@ export const VimmaHost = {
     state.downloadPicker.destroy();
     state.downloadRows.close();
     state.mcpLog.destroy();
+    state.messages.destroy();
     state.grep.destroy();
     state.rename.destroy();
+    state.apiToken.destroy();
+    state.request.destroy();
     state.panel.destroy();
     state.bookmarks.destroy();
     state.outline.destroy();
@@ -1014,6 +1035,7 @@ export const VimmaHost = {
    *   pane?: { index: number, count: number } | null, configErrors?: readonly ConfigError[],
    *   configFile?: string, alerts?: readonly string[],
    *   workspace?: { name: string, index: number, color?: string, private?: boolean } | null,
+   *   temporary?: number | null,
    *   agent?: { waiting: number, minutes: number | null, ran: boolean } | null,
    *   update?: import("../core/updates.mjs").UpdateNotice | null,
    *   element?: import("../core/statusbar.mjs").ElementStatus | null,
@@ -1034,6 +1056,10 @@ export const VimmaHost = {
       pdf: browser ? PdfOps.state(browser) : null,
       pane: paneStatus(win),
       workspace: privateStatus(win) ?? WindowWorkspaces.get(win)?.status() ?? null,
+      // docs/specs/temporary-containers.md decision 16: `◇ tmp1` on a temporary tab.
+      temporary: win.gBrowser?.selectedTab
+        ? (WindowWorkspaces.get(win)?.temporaryNumber(win.gBrowser.selectedTab) ?? null)
+        : null,
       configErrors: settings.configErrors,
       configFile: settings.configFile,
       // Persistent, unlike a notice: containers off or lost at startup (m3-workspaces).
@@ -1185,7 +1211,7 @@ export const VimmaHost = {
    * Shows `text` as the window's notice (ConfigHost's `:config` when it cannot create the file).
    * @param {BrowserWindow} win
    * @param {string} text
-   * @param {{ untilKey?: boolean }} [options]  as Notice.show's
+   * @param {{ untilKey?: boolean, ms?: number }} [options]  as Notice.show's
    * @returns {boolean} whether it is shown
    */
   say(win, text, options) {
@@ -1223,7 +1249,11 @@ export const VimmaHost = {
   promptBusy(win) {
     const state = states.get(win);
     return (
-      !!state && (state.rename.isOpen || state.cmdline.isOpen || this._mode(state) === "insert")
+      !!state &&
+      (state.rename.isOpen ||
+        state.apiToken.isOpen ||
+        state.cmdline.isOpen ||
+        this._mode(state) === "insert")
     );
   },
 
@@ -1471,6 +1501,8 @@ export const VimmaHost = {
   _mode(state) {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
+    if (state.request.isOpen) return "help";
+    if (state.messages.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
     if (state.splitPicker.isOpen || state.bookmarkPicker.isOpen) return "help";
@@ -1478,7 +1510,7 @@ export const VimmaHost = {
     // and the dialog's keys (Esc) are its own, not the line's `command.cancel` (#1304).
     if (state.cmdline.focused) return "command";
     // A prompt over a panel (the bookmarks' add, rename, a y/N) types: keys are its input's.
-    if (state.rename.isOpen) return "insert";
+    if (state.rename.isOpen || state.apiToken.isOpen) return "insert";
     if (state.outline.isActive) return "index";
     if (state.panel.isOpen || state.bookmarks.isOpen) return "panel";
     // Only while the window shows two panes: the flag itself is cleared where the panes go
@@ -1629,7 +1661,10 @@ export const VimmaHost = {
       state.bookmarkPicker,
       state.downloadPicker,
       state.mcpLog,
+      state.messages,
       state.grep,
+      // `:mcp request` reads only: its keys scroll and close it, and never reach the question.
+      state.request,
     ].find((p) => p.isOpen);
     if (picker) {
       consume(e);
@@ -1779,8 +1814,10 @@ export const VimmaHost = {
         // Another binding in hint mode (a ctrl+b sequence) leaves hint mode first.
         if (mode === "hint" && result.action.id !== "hint.cancel") this._cancelHints(state);
         // So does one in ELEMENT mode; its Esc (mode.normal) only leaves, so it neither blurs
-        // the page nor stops it loading (element-focus decision 7).
-        if (mode === "element" && !result.action.id.startsWith("element.")) {
+        // the page nor stops it loading (element-focus decision 7). gy copies the block's links
+        // (copy-link-url decision 15) and leaves only when it copied.
+        const ownKey = result.action.id.startsWith("element.") || result.action.id === "link.yank";
+        if (mode === "element" && !ownKey) {
           state.element.leave();
           if (result.action.id === "mode.normal") return;
         }
@@ -1999,9 +2036,10 @@ export const VimmaHost = {
 
   /**
    * A page-first binding's keypress after a parent-process page (about:preferences) or a chrome
-   * field (the address bar) had it, in the system group's bubble phase as Firefox's keysets:
-   * runs the action unless something called preventDefault (a field's own edit command, such as
-   * redo on ctrl+shift+z).
+   * field (the address bar) had it, in the system group's bubble phase as Firefox's keysets, on
+   * the root element so that it comes before Tabbrowser's handler on the document: runs the
+   * action unless something called preventDefault (a field's own edit command, such as redo on
+   * ctrl+shift+z).
    * @param {WindowState} state
    * @param {KeyboardEvent} e
    */

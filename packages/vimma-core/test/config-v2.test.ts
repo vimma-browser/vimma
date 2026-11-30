@@ -656,12 +656,14 @@ describe("[ui] toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      noticeMs: 1500,
     });
     expect(DEFAULT_CONFIG.ui).toEqual({
       toolbar: "hidden",
       pdf_outline: "shown",
       tabline: "auto",
       tabline_width: 14,
+      notice_ms: 1500,
     });
     expect(formatDefaultsToml()).toMatch(/^\[ui\]\n(#.*\n)*toolbar = "hidden"(?: +#.*)?$/m);
   });
@@ -743,6 +745,7 @@ describe("[ui] bookmarks_toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      noticeMs: 1500,
     });
   });
 
@@ -795,6 +798,9 @@ describe("[mcp]", () => {
       clamavMaxAgeDays: 7,
       openPerMinute: 15,
       loadPerMinute: 60,
+      apiPerMinute: 30,
+      apiPropose: "ask",
+      saveMaxChars: 500000,
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -809,6 +815,7 @@ describe("[mcp]", () => {
       clamav_max_age_days: 7,
       open_per_minute: 15,
       load_per_minute: 60,
+      save_max_chars: 500000,
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(
@@ -841,6 +848,9 @@ describe("[mcp]", () => {
         "clamav_max_age_days = 90",
         "open_per_minute = 600",
         "load_per_minute = 1",
+        "api_per_minute = 5",
+        'api_propose = "off"',
+        "save_max_chars = 5000000",
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -856,6 +866,9 @@ describe("[mcp]", () => {
       clamavMaxAgeDays: 90,
       openPerMinute: 600,
       loadPerMinute: 1,
+      apiPerMinute: 5,
+      apiPropose: "off",
+      saveMaxChars: 5000000,
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);

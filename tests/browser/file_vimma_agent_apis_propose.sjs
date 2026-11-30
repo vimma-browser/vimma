@@ -1,0 +1,56 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Fixture for browser_vimma_agent_apis_propose.js: the description an agent proposes, served
+// from an address without a query, since a proposal's spec may not have one (agent-apis
+// behaviours 4 and 22). Its one operation is file_vimma_agent_apis_service.sjs's listPets, on
+// that file's path under this folder, so the entry a proposal writes can be called. What it says
+// of its servers is set by a request with a query: `servers=<url>` names one, `servers=` none.
+// `count` answers with how many times the description was fetched, `reset` zeroes it and names
+// no server.
+
+const DESCRIPTION = {
+  openapi: "3.0.3",
+  info: { title: "Proposed fixture service", version: "1" },
+  paths: {
+    "/file_vimma_agent_apis_service.sjs": {
+      get: {
+        operationId: "listPets",
+        summary: "List pets",
+        tags: ["pet"],
+        parameters: [{ name: "case", in: "query", schema: { type: "string" } }],
+      },
+    },
+  },
+};
+
+/** @param {nsIHttpResponse} response @param {unknown} value */
+function json(response, value) {
+  response.setHeader("Content-Type", "application/json", false);
+  response.write(JSON.stringify(value));
+}
+
+/** @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
+function handleRequest(request, response) {
+  response.setHeader("Cache-Control", "no-store", false);
+  const query = request.queryString;
+  if (query === "count") {
+    json(response, { count: Number(getState("count") || 0) });
+    return;
+  }
+  if (query === "reset") {
+    setState("count", "0");
+    setState("servers", "");
+    json(response, {});
+    return;
+  }
+  if (query.startsWith("servers=")) {
+    setState("servers", decodeURIComponent(query.slice("servers=".length)));
+    json(response, {});
+    return;
+  }
+  setState("count", String(Number(getState("count") || 0) + 1));
+  const server = getState("servers");
+  json(response, server ? { ...DESCRIPTION, servers: [{ url: server }] } : DESCRIPTION);
+}

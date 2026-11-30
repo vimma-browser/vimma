@@ -15,11 +15,15 @@
 
 /* global PopupNotifications -- the browser window's (browser.js) */
 
+const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const { BrowserWindowTracker } = ChromeUtils.importESModule(
   "resource:///modules/BrowserWindowTracker.sys.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { AgentPages } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/AgentPages.sys.mjs",
 );
 
 const DIR = getRootDirectory(gTestPath).replace(
@@ -389,4 +393,301 @@ add_task(async function test_agent_pages_launch_no_app() {
   );
   Assert.equal(typeof chooser.handleURI, "function", "Firefox's chooser is reached");
   BrowserTestUtils.removeTab(agentTab);
+});
+
+const accel = AppConstants.platform === "macosx" ? { metaKey: true } : { ctrlKey: true };
+
+/**
+ * Resolves once ClickHandlerParent handled the next click in a browser. It tells its listeners
+ * right after contentAreaClick, which opens the tab synchronously: once a listener heard the
+ * click, any tab it opens is in gBrowser.tabs.
+ * @returns {(browser: MozBrowser) => Promise<void>}
+ */
+function clickWatcher() {
+  const { ClickHandlerParent } = ChromeUtils.importESModule(
+    "resource:///actors/ClickHandlerParent.sys.mjs",
+  );
+  /** @type {MozBrowser[]} */
+  const seen = [];
+  const listener = { onContentClick: (/** @type {MozBrowser} */ b) => seen.push(b) };
+  ClickHandlerParent.addContentClickListener(listener);
+  registerCleanupFunction(() => ClickHandlerParent.removeContentClickListener(listener));
+  return async (browser) => {
+    const count = seen.filter((b) => b === browser).length;
+    await TestUtils.waitForCondition(
+      () => seen.filter((b) => b === browser).length > count,
+      "ClickHandlerParent handled the click",
+    );
+  };
+}
+
+/**
+ * A link the page's (or a frame's) script clicks, with the user's activation.
+ * @param {MozBrowser | BrowsingContext} target @param {MouseEventInit} init
+ */
+function scripted(target, init) {
+  return SpecialPowers.spawn(target, [init], (opts) => {
+    const a = content.document.createElement("a");
+    a.href = "https://example.org/browser/?scripted";
+    a.textContent = "link";
+    content.document.body.append(a);
+    content.document.notifyUserGestureActivation();
+    const type = opts.button === 1 ? "auxclick" : "click";
+    a.dispatchEvent(new content.MouseEvent(type, { bubbles: true, cancelable: true, ...opts }));
+  });
+}
+
+// security.md M10, issue #1568: a modified click (ctrl or cmd, shift, middle) on a link in an
+// agent tab opens no tab or window. Firefox's ClickHandlerChild sends it to ClickHandlerParent,
+// which opens it with openLinkIn, outside the pop-up sandbox, so without the guard a page
+// holding the user's activation could open one uncounted tab per gesture. The same click in a
+// main tab still opens a tab.
+add_task(async function test_agent_tabs_open_nothing_on_modified_clicks() {
+  const handled = clickWatcher();
+
+  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const tab = await tabIn(agent.userContextId);
+  const previous = gBrowser.selectedTab;
+  gBrowser.selectedTab = tab;
+  const before = gBrowser.tabs.length;
+  // openWindow notifies domwindowopened synchronously, inside contentAreaClick; the window
+  // tracker would count the window only once it has loaded.
+  let windowsOpened = 0;
+  const onWindow = (/** @type {unknown} */ _subject, /** @type {string} */ topic) => {
+    if (topic === "domwindowopened") windowsOpened++;
+  };
+  Services.ww.registerNotification(onWindow);
+  registerCleanupFunction(() => Services.ww.unregisterNotification(onWindow));
+  for (const init of [accel, { button: 1 }, { shiftKey: true }]) {
+    const done = handled(tab.linkedBrowser);
+    await scripted(tab.linkedBrowser, init);
+    await done;
+    Assert.equal(gBrowser.tabs.length, before, `a scripted ${JSON.stringify(init)} opens no tab`);
+    Assert.equal(windowsOpened, 0, "and no window");
+  }
+  // A cross-origin frame's script: the guard goes by the tab's top browsing context.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+    const frame = content.document.createElement("iframe");
+    frame.src = "https://example.org/browser/";
+    const loaded = new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    content.document.body.append(frame);
+    await loaded;
+  });
+  const frameBC = /** @type {BrowsingContext} */ (contextOf(tab.linkedBrowser).children[0]);
+  const frameDone = handled(tab.linkedBrowser);
+  await scripted(frameBC, accel);
+  await frameDone;
+  Assert.equal(gBrowser.tabs.length, before, "a cross-origin frame's scripted click opens no tab");
+  // The user's own (trusted) ctrl-click and middle click on a link the page shows.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const a = content.document.createElement("a");
+    a.id = "real";
+    a.href = "https://example.org/browser/?trusted";
+    a.textContent = "a link the user clicks";
+    content.document.body.prepend(a);
+  });
+  for (const init of [{ accelKey: true }, { button: 1 }]) {
+    const done = handled(tab.linkedBrowser);
+    await BrowserTestUtils.synthesizeMouseAtCenter("#real", init, tab.linkedBrowser);
+    await done;
+    Assert.equal(gBrowser.tabs.length, before, `a real ${JSON.stringify(init)} opens no tab`);
+  }
+  Assert.equal(
+    tab.linkedBrowser.currentURI.spec,
+    PAGE,
+    "and the agent tab stays on its page (a modified click is dropped, not followed)",
+  );
+  gBrowser.selectedTab = previous;
+  BrowserTestUtils.removeTab(tab);
+
+  // A main tab (the container of the tab the test started in): the same scripted ctrl-click
+  // opens a tab in the background.
+  const mine = await tabIn(previous.userContextId);
+  gBrowser.selectedTab = mine;
+  Assert.notEqual(mine.userContextId, agent.userContextId, "sanity: a main tab");
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, "https://example.org/browser/?scripted");
+  await scripted(mine.linkedBrowser, accel);
+  BrowserTestUtils.removeTab(await opened);
+  BrowserTestUtils.removeTab(mine);
+});
+
+// security.md M10, issue #1591: a dropped modified click says so in the status bar, with the
+// fixed text that names gF (from the keymap) and the context menu. At most one notice per tab
+// every CLICK_NOTICE_MS, so a page that scripts a burst of such clicks shows one; another agent
+// tab has its own; a tab of another workspace, whose click opens a tab, shows none.
+add_task(async function test_a_dropped_modified_click_shows_one_notice_per_tab() {
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const { droppedClickNotice } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/agent-pages.mjs",
+  );
+  const text = droppedClickNotice(VimmaHost.baseKeymap());
+  Assert.ok(text.includes("gF"), "sanity: the default key is named");
+  /** @type {{ win: ChromeWindow, text: string }[]} */
+  const said = [];
+  const say = VimmaHost.say;
+  VimmaHost.say = function (win, t, options) {
+    said.push({ win, text: t });
+    return say.call(this, win, t, options);
+  };
+  registerCleanupFunction(() => (VimmaHost.say = say));
+  const notices = () => said.filter((s) => s.text === text);
+  const handled = clickWatcher();
+
+  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const previous = gBrowser.selectedTab;
+  const tab = await tabIn(agent.userContextId);
+  gBrowser.selectedTab = tab;
+  for (const init of [accel, { button: 1 }, { shiftKey: true }, accel, accel]) {
+    const done = handled(tab.linkedBrowser);
+    await scripted(tab.linkedBrowser, init);
+    await done;
+  }
+  Assert.equal(notices().length, 1, "a burst of five dropped clicks shows one notice");
+  Assert.equal(notices()[0].win, window, "in the tab's window");
+  Assert.equal(
+    document.getElementById("vimma-notice")?.textContent,
+    text,
+    "the status bar shows it",
+  );
+
+  const other = await tabIn(agent.userContextId);
+  gBrowser.selectedTab = other;
+  const done = handled(other.linkedBrowser);
+  await scripted(other.linkedBrowser, accel);
+  await done;
+  Assert.equal(notices().length, 2, "another agent tab shows its own notice");
+
+  // The activation outlasts a quick switch away: a background tab's notice would cover what the
+  // shown tab put in the status bar.
+  const background = await tabIn(agent.userContextId);
+  const behind = handled(background.linkedBrowser);
+  await scripted(background.linkedBrowser, accel);
+  await behind;
+  Assert.equal(notices().length, 2, "a background agent tab shows none");
+  gBrowser.selectedTab = background;
+  const shown = handled(background.linkedBrowser);
+  await scripted(background.linkedBrowser, accel);
+  await shown;
+  Assert.equal(notices().length, 3, "nor does it use up its notice: once shown, it says so");
+  gBrowser.selectedTab = other;
+
+  const mine = await tabIn(previous.userContextId);
+  gBrowser.selectedTab = mine;
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, "https://example.org/browser/?scripted");
+  await scripted(mine.linkedBrowser, accel);
+  BrowserTestUtils.removeTab(await opened);
+  Assert.equal(notices().length, 3, "a tab of another workspace shows none");
+
+  gBrowser.selectedTab = previous;
+  for (const t of [tab, other, background, mine]) BrowserTestUtils.removeTab(t);
+});
+
+/**
+ * A link dragged out of `source`'s page and dropped on `target` in this window's interface, as
+ * the parent sees a drag that started in a content process: the drag session names the page's
+ * window context (nsBaseDragSession::InvokeDragSessionWithRemoteImage), and the data is the
+ * page's. Headless Firefox has no drag service, so there the source goes through AgentPages'
+ * test hook instead; a headed run (`npm run mochitest -- --headed`) takes the real session.
+ * Returns whether the dragover was cancelled, that is whether the target takes the drop.
+ * @param {MozBrowser} source @param {Element} target @param {string} url
+ */
+function dragLink(source, target, url) {
+  const context = /** @type {WindowGlobalParent} */ (source.browsingContext?.currentWindowGlobal);
+  /** @type {nsIDragSession | null} */
+  let session = null;
+  // The production read (AgentPages' dragSource) needs this attribute, headless or not: without
+  // it the guard would fail open while the hook below kept this test green.
+  Assert.ok("dragSession" in window.windowUtils, "sanity: windowUtils has dragSession");
+  try {
+    EventUtils.startDragSession(window, "link");
+    session = window.windowUtils.dragSession;
+  } catch {
+    // No drag service (headless).
+  }
+  info(session ? "the drag's source: a drag session" : "the drag's source: AgentPages' hook");
+  if (session) {
+    session.sourceWindowContext = context;
+    session.sourceTopWindowContext = context;
+    session.triggeringPrincipal = context.documentPrincipal;
+  } else {
+    AgentPages._dragSourceForTests = context.browsingContext;
+  }
+  const data = new DataTransfer();
+  data.mozSetDataAt("text/uri-list", url, 0);
+  data.dropEffect = "link";
+  let accepted = false;
+  try {
+    for (const type of ["dragover", "drop"]) {
+      const event = EventUtils.createDragEventObject(type, target, window, data, {});
+      const notCancelled = EventUtils.sendDragEvent(event, target, window);
+      if (type === "dragover") accepted = !notCancelled;
+    }
+  } finally {
+    session?.endDragSession(true, EventUtils._parseModifiers({}));
+    AgentPages._dragSourceForTests = null;
+  }
+  return accepted;
+}
+
+add_task(async function test_links_dragged_from_agent_tabs_open_no_tab() {
+  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const previous = gBrowser.selectedTab;
+  const tab = await tabIn(agent.userContextId);
+  const mine = await tabIn(previous.userContextId);
+  gBrowser.selectedTab = tab;
+  const strip = gBrowser.tabContainer;
+  const newTabButton = /** @type {Element} */ (
+    [document.getElementById("tabs-newtab-button"), document.getElementById("new-tab-button")]
+      .filter((b) => b && b.getBoundingClientRect().width > 0)
+      .at(0)
+  );
+  Assert.ok(newTabButton, "sanity: a new-tab button is shown");
+  const before = gBrowser.tabs.length;
+  const url = "https://example.org/browser/?dragged";
+  for (const [name, target] of /** @type {const} */ ([
+    ["the tab strip", strip],
+    ["the new-tab button", newTabButton],
+    ["another tab", mine],
+  ])) {
+    Assert.ok(!dragLink(tab.linkedBrowser, target, url), `${name} refuses an agent tab's link`);
+  }
+  // Dropped on another workspace's page, the link reaches that page as data, but Firefox loads
+  // nothing for it: the content process hands the drop back (MozBrowser.dropLinks), refused.
+  dragLink(tab.linkedBrowser, mine.linkedBrowser, url);
+  Assert.ok(
+    !mine.linkedBrowser.dropLinks(
+      [`${url}3`, "", "", `${url}4`, "", ""],
+      Services.scriptSecurityManager.getSystemPrincipal(),
+    ),
+    "another workspace's page loads nothing an agent tab's drag carries",
+  );
+  // Several links dropped on an agent tab's own page (from one of its frames, which Firefox
+  // allows): the tab loads the first, as a link the page follows; no tab opens for the others.
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${url}1`);
+  tab.linkedBrowser.dropLinks(
+    [`${url}1`, "", "", `${url}2`, "", ""],
+    Services.scriptSecurityManager.getSystemPrincipal(),
+  );
+  await loaded;
+
+  // The same drops from a main tab open a tab each; once they have, the agent tab's would have.
+  gBrowser.selectedTab = mine;
+  for (const target of [strip, newTabButton]) {
+    const opened = BrowserTestUtils.waitForNewTab(gBrowser, url);
+    Assert.ok(dragLink(mine.linkedBrowser, target, url), "a main tab's link drops");
+    BrowserTestUtils.removeTab(await opened);
+  }
+  const both = BrowserTestUtils.waitForNewTab(gBrowser, `${url}2`);
+  mine.linkedBrowser.dropLinks(
+    [`${url}1`, "", "", `${url}2`, "", ""],
+    Services.scriptSecurityManager.getSystemPrincipal(),
+  );
+  BrowserTestUtils.removeTab(await both);
+  Assert.equal(gBrowser.tabs.length, before, "no drag from the agent tab opened a tab");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, `${url}1`, "and it loaded only its first link");
+  gBrowser.selectedTab = previous;
+  BrowserTestUtils.removeTab(mine);
+  BrowserTestUtils.removeTab(tab);
 });

@@ -418,9 +418,9 @@ export const VimmaActors = {
   },
 
   /**
-   * Resolves once the page in `browser` has painted since its last resize reached it, or at
-   * once when it has no actor (docs/specs/private-swap-macos.md, #773). Nothing comes back but
-   * the reply itself, and the caller bounds the wait.
+   * Resolves once the page in `browser` has painted at the size it is sent after this question
+   * (VimmaChild, #painted), or at once when it has no actor (docs/specs/private-swap-macos.md,
+   * #773). Nothing comes back but the reply itself, and the caller bounds the wait.
    * @param {MozBrowser} browser
    * @returns {Promise<void>}
    */
@@ -1108,6 +1108,23 @@ export const VimmaActors = {
     }
     if (!clip) return null;
     return chain.length > 1 ? intersect(offset(box, origin), clip) : box;
+  },
+
+  /**
+   * `gy` (docs/specs/copy-link-url.md): the focused frame's link URLs, from copy mode's caret or
+   * selection (`caret`) or from the focused link or the selection on screen (`focus`). The reply
+   * is from a content process and is returned unchecked, for core linkYank; null when the frame
+   * navigated or went away.
+   * @param {MozBrowser} browser
+   * @param {"caret" | "focus"} from
+   * @returns {Promise<unknown>}
+   */
+  async linkUrls(browser, from) {
+    try {
+      return await actorFor(framesFor(browser)[0])?.sendQuery("Vimma:LinkUrls", { from });
+    } catch {
+      return null; // the frame navigated or its process went away
+    }
   },
 
   /**

@@ -12,7 +12,8 @@
 // `:config` create a missing config.toml from the commented template, never touching an existing
 // one; `:route add` appends one `[[routes]]` table to the routes file (routes.toml when it
 // exists, else config.toml; routes-file decision 7), checked to parse first; the built-in agent's setup, `:siteunbind --save` / `:sitebind --delete` and the setup's
-// keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig).
+// keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig);
+// a yes to an agent's proposal appends one `[api.<name>]` table to apis.toml (ApiHost.addProposed).
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
 
@@ -35,6 +36,7 @@ import {
   parseRoutesFile,
   routesInForce,
 } from "../core/routes-file.mjs";
+import { APIS_FILE, MAX_APIS_FILE_BYTES } from "../core/apis-file.mjs";
 import { formatConfigTemplate } from "../core/defaults.mjs";
 import { editSiteUnbindText } from "../core/site-edit.mjs";
 import { updatesCheckAfterRead } from "../core/updates.mjs";
@@ -49,13 +51,17 @@ import {
 import { openUrl } from "../host/tab-ops.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
+import { CloseLastTab } from "../host/close-last-ops.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
+import { Passwords } from "../services/Passwords.sys.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
+import { NoticeConfig } from "../ui/notice.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
@@ -263,6 +269,10 @@ function apply(next, text) {
   for (const win of windows) applyToWindow(win, config);
   ThemeHost.setConfig(config.theme);
   PrivateSwap.configure(config.private.placement);
+  CloseLastTab.configure(config.tabs.closeLast);
+  // A file with errors keeps the saved-password prefs in force even before any good read
+  // (Passwords.sys.mjs): the defaults would turn saving and fill on load back on.
+  Passwords.configure(fallback ? null : config.passwords);
   PanelNumbers.set(config.panel.numbers);
   VimmaActors.setScrollStep(config.scroll.step);
   McpHost.configure(config.mcp);
@@ -277,6 +287,8 @@ function apply(next, text) {
     TabLine.setting = config.ui.tabline;
   }
   TabLineConfig.set({ width: config.ui.tablineWidth, statusTab: config.statusbar.tab });
+  // Issue #1686: the next notice of any window takes it.
+  NoticeConfig.base = config.ui.noticeMs;
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {
@@ -312,7 +324,7 @@ function apply(next, text) {
  * @param {string} path
  * @param {ConfigError[]} list  [] when the file was applied
  * @param {boolean} kept  a config was in force before (else: the defaults are)
- * @param {ConfigError[]} [left]  what an applied file left out
+ * @param {ConfigError[]} [left]  what an applied file left out, or took from a default
  */
 function report(path, list, kept, left = []) {
   errors = list;
@@ -320,7 +332,7 @@ function report(path, list, kept, left = []) {
   errorsPath = path;
   if (warnings.length) {
     const lines = warnings.map((e) => formatConfigError(e, path));
-    console.warn(`vimma: ${path} applied without:\n  ${lines.join("\n  ")}`);
+    console.warn(`vimma: ${path} applied with warnings:\n  ${lines.join("\n  ")}`);
   }
   if (errors.length) {
     // Logged once per change of the file (or :source): the signature holds until then.
@@ -350,6 +362,7 @@ function showErrors() {
       ...bookmarksErrors,
       ...routesFileErrors,
       ...routesWarnings.map(warning),
+      ...ApiHost.errors,
     ],
     configFile: PathUtils.filename(errorsPath || configPath()),
   });
@@ -371,6 +384,8 @@ function use(path, text, left = []) {
     routesFile: routesPresent,
   });
   active = r.active;
+  const wasFallback = fallback;
+  fallback = previous === null ? r.errors.length > 0 : fallback && r.errors.length > 0;
   if (active !== previous) apply(active, text);
   if (!r.errors.length) {
     appliedText = text;
@@ -386,11 +401,10 @@ function use(path, text, left = []) {
     errors: r.errors.length,
     inForce: active.config.updates.check,
     raw: r.errors.length ? rawUpdatesCheck(text) : null,
-    hadConfig: previous !== null && !fallback,
+    hadConfig: previous !== null && !wasFallback,
     previous: updates,
   });
   VimmaUpdates.configure(updates);
-  fallback = previous === null ? r.errors.length > 0 : fallback && r.errors.length > 0;
   report(path, r.errors, previous !== null, [...r.warnings, ...(r.errors.length ? [] : left)]);
   return r.errors.length === 0;
 }
@@ -714,6 +728,8 @@ function poll(force = false) {
   }
   running = check(force)
     .catch((e) => console.error("vimma: config check failed", e))
+    .then(() => checkApis(force))
+    .catch((e) => console.error("vimma: apis.toml check failed", e))
     .finally(() => {
       running = null;
       if (again) {
@@ -722,6 +738,40 @@ function poll(force = false) {
       }
     });
   return running;
+}
+
+/** apis.toml's signature at the last read; "" while the feature is off or before a read. */
+let apisSignature = "";
+
+/**
+ * apis.toml beside config.toml (docs/specs/agent-apis.md behaviour 1), read as routes.toml is
+ * and handed to ApiHost, only while vimma.feature.agent_apis is on (decision 18). Its errors
+ * join the status bar's.
+ * @param {boolean} force  read even when unchanged (`:source`)
+ */
+async function checkApis(force) {
+  if (!ApiHost.enabled) {
+    if (apisSignature === "") return;
+    apisSignature = "";
+    const had = ApiHost.errors.length > 0;
+    ApiHost.fileRead(null);
+    if (had) showErrors();
+    return;
+  }
+  const path = PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE);
+  const got = await readConfig(path, MAX_APIS_FILE_BYTES);
+  if (!force && got.signature === apisSignature) return;
+  apisSignature = got.signature;
+  const shown = JSON.stringify(ApiHost.errors);
+  if ("missing" in got) {
+    ApiHost.fileRead(
+      isLink(path)
+        ? { path, problem: "a link to a missing file; not read" }
+        : { path, missing: true },
+    );
+  } else
+    ApiHost.fileRead("text" in got ? { path, text: got.text } : { path, problem: got.problem });
+  if (JSON.stringify(ApiHost.errors) !== shown) showErrors();
 }
 
 /**
@@ -1084,6 +1134,25 @@ function readOnly(error, lines) {
   const name = PathUtils.filename(configPath());
   return `cannot write ${name} (read-only?); add by hand: ${shown.join(" / ")}`;
 }
+
+/**
+ * apis.toml's one writer (docs/specs/agent-apis.md behaviour 24; docs/security/08-config-toml.md
+ * F1): a proposal's entry, after the user's yes, appended in the one edit queue through
+ * writeFileNow, so that it never races another edit, never writes over a file changed meanwhile,
+ * creates a missing file with mode 0600 and keeps a symlinked file a link. ApiHost decides what
+ * is written (`compute`, which checks the text again); this module only writes it.
+ */
+ApiHost.connectFile({
+  append: (compute) =>
+    edits.run(() =>
+      writeFileNow(
+        PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE),
+        compute,
+        MAX_APIS_FILE_BYTES,
+      ),
+    ),
+  reload: () => ConfigHost.reload(),
+});
 
 export const ConfigHost = {
   /**

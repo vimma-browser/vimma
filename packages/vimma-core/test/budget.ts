@@ -6,6 +6,9 @@
 // passes, and a mutant that makes the code quadratic still fails the test. Tests of a tight speed
 // budget (a bench, not a complexity check) carry the tag `timing` instead and stay out of the run.
 
+import { GCProfiler, setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+
 /** How much longer a budget is while Stryker runs the tests. */
 export const STRYKER_SLOWDOWN = 20;
 
@@ -30,6 +33,29 @@ export function budget(ms: number): number {
 // for the smallest ratio. The smallest ratio leans toward passing, as a spike in a small run
 // lowers its pair's ratio: a quadratic export once gave 8.5 under load, though 17 or more in
 // every other run.
+//
+// A full collection before each run (#1672): a large run leaves tens of MiB of dead objects
+// behind (102 MiB over the four large runs of budget.test.ts), and without a collection a later
+// run starts on them and pays for a mark-compact sized by the whole heap, not by its own work. On
+// Node 22 the export's ratios then climbed pair by pair (7.8, 9.2, 12.0, idle, on Linux) and gave
+// 13.9, 14.4, 12.6 on the macOS runner, though every step of the export visits each item once.
+// With the collection the export's smallest ratio is 3.9 to 6.7 idle and 2.0 to 7.2 on two busy
+// CPUs, on Node 22 and 26; the busy runs read lower because the collector's helper threads slow
+// the small run that follows, which leans toward passing, as the smallest ratio already does. A
+// namer that scans every name taken so far (a quadratic part) still fails at 25.8 to 40.2. The
+// collection runs before `run` builds its input, outside the clock. `gc` comes as Jest's leak
+// detector takes it, from a context made after `--expose-gc` is set, rather than from vitest's
+// `execArgv`: Stryker's vitest runner uses worker threads, which refuse that flag at start.
+//
+// The collector's pauses during a run are left out too (#1692). Scavenges start when the young
+// generation fills, so the small run of a pair can finish before the first one while the large
+// run pays for several, each copying what the run keeps live: page-parts' text of 160,000 links
+// had no collection in its small runs and two or three in its large ones, which read 9.5 to 10.8
+// idle and over 12 on a busy runner, whose busy CPUs also slow the collector's helper threads.
+// Without the pauses the same pairs read 7.4 to 8.3. The pauses are what V8's sizing of its
+// heap costs at that moment, not the code's work; a quadratic part still does its extra work
+// outside them. GCProfiler times each pause on the main thread, synchronously, so `prepare`
+// builds the input before the profiler starts and only the code under test is counted.
 
 /**
  * The most `growth()` may give for code that runs in linear time. It admits n log n as well:
@@ -37,21 +63,58 @@ export function budget(ms: number): number {
  */
 export const LINEAR_GROWTH = 12;
 
+/** `gc()` as `node --expose-gc` defines it: a full garbage collection. */
+export function collector(): () => void {
+  setFlagsFromString("--expose-gc");
+  return runInNewContext("gc") as () => void;
+}
+
+// A string made by `repeat`, `+` or a template is a rope (a V8 cons string), which V8 copies into
+// one flat string the first time the code reads a character of it. Copied inside the clock, the
+// rope of a large run lands in the large-object space (over 128 KiB), on pages mapped afresh for
+// it, as the collection before each run hands the last ones back: agent-markdown's 400,000
+// characters took 98 page faults in every large run and none in the small runs, whose copy fits
+// pages the young generation already holds. Faults cost little on an idle Linux machine, but the
+// macOS runner gave 25.0, 41.0, 25.9 for a heading parse that visits each character once (#1768),
+// and on two CPUs shared with programs that map and free memory another of its inputs read 14.5,
+// 14.7, 14.6, its large runs 9.3 ms against 3.4 ms idle. flat() makes that copy in `prepare`,
+// outside the clock, as a reply read from the network arrives flat; the large runs then take no
+// fault.
+
+/** `text` as one flat string, so that the code under test reads it without copying it first. */
+export function flat(text: string): string {
+  return Buffer.from(text, "utf8").toString("utf8");
+}
+
 /**
- * How many times longer `run(size)` takes than `run(size / 8)`. `run` builds its input outside
- * the clock and returns the milliseconds of the code under test alone. One pair warms the JIT up
- * (without it the first small run is the slow one), then three pairs run back to back; the
- * smallest ratio counts, so one pair that load spared is enough, while a quadratic part is slow
- * in every pair. `ratios` lists them all, for the failure message.
+ * How many times longer the code under test takes for `size` than for `size / 8`. `prepare(n)`
+ * builds the input outside the clock (a string through flat()) and returns the code under test,
+ * which growth() times; each run starts from a collected heap, and the collector's pauses during
+ * the run are left out. One pair warms the JIT up (without it the first small run is the slow
+ * one), then three pairs run back to back; the smallest ratio counts, so one pair that load
+ * spared is enough, while a quadratic part is slow in every pair. `ratios` lists them all, for
+ * the failure message.
  */
-export function growth(run: (size: number) => number, size: number) {
+export function growth(prepare: (size: number) => () => unknown, size: number) {
+  const collect = collector();
+  const timed = (n: number) => {
+    collect();
+    const work = prepare(n);
+    const profiler = new GCProfiler();
+    profiler.start();
+    const start = performance.now();
+    work();
+    const ms = performance.now() - start;
+    const paused = profiler.stop().statistics.reduce((sum, gc) => sum + gc.cost, 0) / 1000;
+    return ms - paused;
+  };
   const small = Math.round(size / 8);
-  run(small);
-  run(size);
+  timed(small);
+  timed(size);
   const ratios: number[] = [];
   for (let pair = 0; pair < 3; pair++) {
-    const before = run(small);
-    ratios.push(run(size) / before);
+    const before = timed(small);
+    ratios.push(timed(size) / before);
   }
   return {
     smallest: Math.min(...ratios),

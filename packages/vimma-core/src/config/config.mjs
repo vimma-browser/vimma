@@ -9,6 +9,7 @@
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
@@ -18,6 +19,7 @@ import {
 } from "./defaults.mjs";
 import { INSERT_SITE_MODES } from "../keys/editable.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
+import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
 import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
 import { MODES, isKeymapTable } from "../keys/modes.mjs";
@@ -46,7 +48,7 @@ import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
-import { checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,
@@ -55,8 +57,11 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
+import { API_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
+/** @import { CloseLast } from "../workspaces/closelast.mjs" */
 /** @import { UserConfig } from "./defaults.mjs" */
 /** @import { Path } from "./toml.mjs" */
 /** @import { ThemeConfig } from "./theme.mjs" */
@@ -119,17 +124,23 @@ import { hasControl } from "../text/strings.mjs";
  * @property {McpConfig} mcp                             `[mcp]`, docs/specs/vimma-mcp.md
  * @property {{ toolbar: ToolbarSetting, toolbarSet: boolean,
  *   bookmarksToolbar: BookmarksToolbarSetting | null, pdfOutline: ToolbarSetting,
- *   tabline: TabLineSetting, tablineWidth: number }} ui
+ *   tabline: TabLineSetting, tablineWidth: number, noticeMs: number }} ui
  *   `[ui]`: toolbar-toggle; `toolbarSet`, the file has a `toolbar` line (bookmarks-toolbar-hidden
  *   decision 8, changed for issue #1399); `bookmarksToolbar` is null when unset
  *   (docs/specs/bookmarks-toolbar-hidden.md decision 3: Firefox's pref decides); `pdfOutline`,
  *   whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
- *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4)
+ *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
+ *   `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
- * @property {{ sleepAfter: number, sleepOnLowMemory: boolean }} tabs  `[tabs]`: `sleepAfter` is
- *   `sleep_after`, minutes a tab stays loaded unseen, 0 never; `sleepOnLowMemory` is
- *   `sleep_on_low_memory`, whether Firefox's low-memory unloader runs (docs/specs/tab-sleep.md)
+ * @property {{ sleepAfter: number, sleepOnLowMemory: boolean, closeLast: CloseLast }} tabs
+ *   `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
+ *   `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
+ *   (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
+ *   does (docs/specs/close-last-tab.md)
+ * @property {{ save: boolean, fillOnLoad: boolean }} passwords  `[passwords]`: `save` is
+ *   Firefox's `signon.rememberSignons`, `fillOnLoad` its `signon.autofillForms`
+ *   (docs/specs/password-storage.md)
  * @property {ResolvedSearch | null} search              `[search]`, null without it;
  *   docs/specs/search-engines.md
  * @property {{ check: boolean }} updates                `[updates]`,
@@ -161,7 +172,8 @@ import { hasControl } from "../text/strings.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off",
+ *   saveMaxChars?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -234,6 +246,7 @@ const TOP_KEYS = [
   "scroll",
   "statusbar",
   "tabs",
+  "passwords",
 ];
 const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
@@ -257,8 +270,10 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
-/** `[tabs]` (docs/specs/tab-sleep.md, decision 11). */
-const TABS_KEYS = ["sleep_after", "sleep_on_low_memory"];
+/** `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md). */
+const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last"];
+/** `[passwords]` (docs/specs/password-storage.md, decision 9). */
+const PASSWORDS_KEYS = ["save", "fill_on_load"];
 const MODAL_KEYS = ["leader", "timeout_ms", "hint_chars", "insert_editing"];
 const FIREFOX_KEYS = ["disable", "enable"];
 const FIREFOX_DISABLE = 'must be "all" or a list of keys like "ctrl+w"';
@@ -281,7 +296,14 @@ const PRIVATE_KEYS = ["placement"];
 export const TOOLBAR_SETTINGS = Object.freeze(
   /** @type {ToolbarSetting[]} */ (["shown", "hidden"]),
 );
-const UI_KEYS = ["toolbar", "bookmarks_toolbar", "pdf_outline", "tabline", "tabline_width"];
+const UI_KEYS = [
+  "toolbar",
+  "bookmarks_toolbar",
+  "pdf_outline",
+  "tabline",
+  "tabline_width",
+  "notice_ms",
+];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
 const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
@@ -302,6 +324,13 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
+  // docs/specs/agent-apis.md behaviour 4: accepted while the agent APIs are behind
+  // vimma.feature.agent_apis, and listed in defaults.toml with the feature's last pull request.
+  "api_per_minute",
+  // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service, likewise.
+  "api_propose",
+  // docs/specs/agent-export.md behaviour 9: the most characters of a vimma_save file.
+  "save_max_chars",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -313,6 +342,11 @@ export const MCP_BOUNDS = Object.freeze({
   // which an agent's own round trips are slower than the limit and it would bound nothing.
   openPerMinute: Object.freeze({ min: 1, max: 600 }),
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
+  apiPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
+  // held whole in memory and shown whole by `:mcp request`, near save_as's 5 MiB.
+  saveMaxChars: Object.freeze({ min: SAVE_MAX_CHARS.min, max: SAVE_MAX_CHARS.max }),
 });
 
 /**
@@ -364,7 +398,6 @@ const SECRET_IN_CONFIG =
 /** An unknown key of `[agent]`, a provider or `[mcp]` named like a credential (#1474). */
 const SECRET_LIKE = /key|token|secret|passw|auth|bearer|credential/i;
 const MAX_PROVIDER_NAME = 32;
-const MAX_PRICE = 1_000_000;
 
 /** The private workspace's name (privatews.mjs): never the agent workspace's. */
 const PRIVATE_WORKSPACE_NAME = "private";
@@ -783,6 +816,15 @@ function validate(raw, warnings = []) {
             `must be an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`,
           );
         }
+      } else if (key === "notice_ms") {
+        // docs/specs/m2-tab-keys.md (Since changed): the base every notice time scales with.
+        if (typeof v !== "bigint") typeError(path, v, "an integer");
+        else if (v < BigInt(NOTICE_BASE_MS.min) || v > BigInt(NOTICE_BASE_MS.max)) {
+          fail(
+            path,
+            `must be an integer between ${NOTICE_BASE_MS.min} and ${NOTICE_BASE_MS.max} (milliseconds)`,
+          );
+        }
       } else if (typeof v !== "string") typeError(path, v, "a string");
       else if (key === "tabline") {
         if (!TABLINE_SETTINGS.includes(/** @type {TabLineSetting} */ (v))) {
@@ -817,6 +859,15 @@ function validate(raw, warnings = []) {
       if (key === "sleep_on_low_memory") {
         // Decision 21: Firefox's low-memory unloader, on by default.
         if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      } else if (key === "close_last") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!CLOSE_LAST_VALUES.includes(/** @type {CloseLast} */ (v))) {
+          fail(
+            path,
+            'must be "picker", "new_tab", "ask", "quit" or "keep"',
+            closest(v, CLOSE_LAST_VALUES),
+          );
+        }
       } else if (key !== "sleep_after") unknownKey(path, key, TABS_KEYS);
       else if (typeof v !== "bigint") typeError(path, v, "an integer");
       else if (v !== 0n && (v < BigInt(SLEEP_AFTER.min) || v > BigInt(SLEEP_AFTER.max))) {
@@ -825,6 +876,14 @@ function validate(raw, warnings = []) {
           `must be 0 (never) or an integer between ${SLEEP_AFTER.min} and ${SLEEP_AFTER.max} (minutes)`,
         );
       }
+    }
+  }
+
+  if (isTable(raw.passwords)) {
+    for (const [key, v] of Object.entries(raw.passwords)) {
+      const path = ["passwords", key];
+      if (!PASSWORDS_KEYS.includes(key)) unknownKey(path, key, PASSWORDS_KEYS);
+      else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
 
@@ -986,10 +1045,23 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
     } else if (key === "clamav_max_age_days") {
       const { min, max: top } = MCP_BOUNDS.clamavMaxAgeDays;
       integer(path, v, min, top, " (days)");
-    } else if (key === "open_per_minute" || key === "load_per_minute") {
+    } else if (key === "open_per_minute" || key === "load_per_minute" || key === "api_per_minute") {
       const { min, max: top } =
-        MCP_BOUNDS[key === "open_per_minute" ? "openPerMinute" : "loadPerMinute"];
+        MCP_BOUNDS[
+          key === "open_per_minute"
+            ? "openPerMinute"
+            : key === "load_per_minute"
+              ? "loadPerMinute"
+              : "apiPerMinute"
+        ];
       integer(path, v, min, top, " (per minute)");
+    } else if (key === "save_max_chars") {
+      const { min, max: top } = MCP_BOUNDS.saveMaxChars;
+      integer(path, v, min, top, " (characters)");
+    } else if (key === "api_propose") {
+      if (typeof v !== "string") typeError(path, v, "a string");
+      else if (v !== "ask" && v !== "off")
+        fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
       if (problem === "type") typeError(path, v, "a string");
@@ -1282,6 +1354,9 @@ function resolveMcp(mcp) {
     clamavMaxAgeDays: mcp?.clamav_max_age_days ?? d.clamav_max_age_days,
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
+    apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
+    apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
+    saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
   };
 }
 
@@ -1389,11 +1464,18 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       pdfOutline: user.ui?.pdf_outline ?? "shown",
       tabline: user.ui?.tabline ?? "auto",
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
+      noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
     statusbar: { tab: user.statusbar?.tab ?? true },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
+      closeLast: user.tabs?.close_last ?? CLOSE_LAST_DEFAULT,
+    },
+    // Firefox's defaults (decisions 6 and 8).
+    passwords: {
+      save: user.passwords?.save ?? true,
+      fillOnLoad: user.passwords?.fill_on_load ?? true,
     },
     search: resolveSearch(user.search),
     updates: { check: user.updates?.check ?? true },
@@ -1408,8 +1490,27 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
  * @property {Keymap | null} keymap
  * @property {ConfigError[]} errors           in file order
  * @property {ConfigError[]} warnings         what was left out of a file that applies, in file
- *   order: a provider whose `cli` this build does not know
+ *   order: a provider whose `cli` this build does not know; and what applies differently from
+ *   the defaults: a default key that a `[keys]` binding of the user's took (#1633)
  */
+
+/**
+ * compileKeymap names actions canonically; a problem says what the user wrote (prev_workspace).
+ * @param {string} at  compileKeymap's path, `keys.previous_workspace[0]`
+ * @param {string} message
+ * @param {UserConfig} user
+ * @returns {Problem}
+ */
+function asWritten(at, message, user) {
+  let path = parsePath(at);
+  for (const written of Object.keys(user.keys ?? {})) {
+    const name = resolveActionName(written)?.name;
+    if (!name || name === written) continue;
+    if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
+    message = message.replace(new RegExp(`\\b${name}\\b`, "g"), written);
+  }
+  return { path, message };
+}
 
 /**
  * @param {string} text  contents of config.toml
@@ -1469,18 +1570,11 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
         },
         { mac },
       );
+      for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
       /* c8 ignore next */
       if (!(e instanceof KeymapError)) throw e;
-      // compileKeymap names actions canonically; say what the user wrote (prev_workspace)
-      let path = parsePath(e.path);
-      let message = e.detail;
-      for (const written of Object.keys(user.keys ?? {})) {
-        const name = resolveActionName(written)?.name;
-        if (!name || name === written) continue;
-        if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
-        message = message.replace(new RegExp(`\\b${name}\\b`, "g"), written);
-      }
+      const { path, message } = asWritten(e.path, e.detail, user);
       problems.push({ path, message, ...(e.suggestion ? { suggestion: e.suggestion } : {}) });
     }
   }
@@ -1507,7 +1601,7 @@ export function parseConfig(text, { mac = false, routesFile = false } = {}) {
  * @returns {{ active: ActiveConfig, errors: ConfigError[], warnings: ConfigError[],
  *   kept: boolean }}
  *   kept: the text was not applied; `active` is the previous config, or the defaults.
- *   warnings: what an applied text left out (parseConfig)
+ *   warnings: what an applied text left out or took from a default (parseConfig)
  */
 export function reloadConfig(active, text, { mac = false, routesFile = false } = {}) {
   const r = parseConfig(text, { mac, routesFile });

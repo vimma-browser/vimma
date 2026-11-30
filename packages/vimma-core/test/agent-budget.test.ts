@@ -1,7 +1,12 @@
 // docs/specs/builtin-agent.md B10, Behaviour 34-35: a task's budget of steps, tokens and cost,
 // which the model cannot raise.
 import { describe, expect, test } from "vitest";
-import { Budget, DEFAULT_LIMITS, budgetLimitText } from "../src/agent/agent-budget.mjs";
+import {
+  Budget,
+  DEFAULT_LIMITS,
+  budgetLimitText,
+  cliClockPaused,
+} from "../src/agent/agent-budget.mjs";
 import type { Limits } from "../src/agent/agent-budget.mjs";
 
 describe("Budget", () => {
@@ -105,6 +110,17 @@ describe("Budget", () => {
     expect(b.exceeded()).toEqual({ limit: "steps", used: 2, max: 2 });
   });
 
+  // docs/specs/agent-chat-v2.md Behaviour 13: the counts go on, and each limit is given once
+  // more, so the header and the status bar read `114/200 steps` after a continue.
+  test("after continue the shown limit is the steps used plus max_steps", () => {
+    const b = new Budget({ maxSteps: 100 });
+    for (let i = 0; i < 100; i++) b.step();
+    expect(b.status()).toMatchObject({ steps: 100, maxSteps: 100 });
+    b.renew();
+    b.step();
+    expect(b.status()).toMatchObject({ steps: 101, maxSteps: 200 });
+  });
+
   test("max_cost stops at the limit itself, counted from the last continue", () => {
     // priceIn 1 per million: 1000 input tokens cost exactly 0.001.
     const b = new Budget({ maxCost: 0.001 }, { priceIn: 1, priceOut: 0 });
@@ -189,6 +205,53 @@ describe("an agent CLI's budget", () => {
     const now = new Budget({}, {}, { cli: "codex", maxMinutes: 30 });
     expect(now.minutes(before + 5 * MIN + 59_000)).toBe(5);
     expect(now.exceeded(before + 29 * MIN)).toBe(null);
+  });
+
+  // agent-chat-v2 Behaviour 5, V3: a checkpoint's wait is not the agent's time.
+  test("the time a checkpoint waits is left out of max_minutes", () => {
+    const b = cli();
+    b.waiting(true, 10 * MIN);
+    b.waiting(true, 11 * MIN); // a second checkpoint while one waits changes nothing
+    expect(b.minutes(70 * MIN)).toBe(10);
+    expect(b.exceeded(70 * MIN)).toBe(null);
+    expect(b.msLeft(70 * MIN)).toBe(20 * MIN);
+    b.waiting(false, 100 * MIN);
+    expect(b.minutes(100 * MIN)).toBe(10);
+    expect(b.status(105 * MIN)).toMatchObject({ minutes: 15 });
+    expect(b.msLeft(105 * MIN)).toBe(15 * MIN);
+    expect(b.exceeded(119 * MIN)).toBe(null);
+    expect(b.exceeded(120 * MIN)).toEqual({ limit: "minutes", used: 30, max: 30 });
+    expect(b.msLeft(125 * MIN)).toBe(0);
+    b.waiting(false, 130 * MIN); // no wait to end
+    expect(b.minutes(130 * MIN)).toBe(40);
+  });
+
+  // agent-chat-v2 V3: the clock stands only while every call the CLI has in flight waits on an
+  // untimed checkpoint; a call beside it, or a download's question, is work going on.
+  test("the clock stands while every call in flight waits on a checkpoint", () => {
+    const show = { conn: "builtin:1", tool: "vimma_show", deadline: null };
+    const pay = { conn: "builtin:1", tool: "vimma_activate", deadline: null };
+    const download = { conn: "builtin:1", tool: "vimma_download", deadline: null };
+    const timed = { conn: "builtin:1", tool: "vimma_open", deadline: 5000 };
+    const other = { conn: "builtin:2", tool: "vimma_show", deadline: null };
+    expect(cliClockPaused([show], "builtin:1", 1)).toBe(true);
+    expect(cliClockPaused([show, pay], "builtin:1", 2)).toBe(true);
+    // A second call came after the question, and runs: work.
+    expect(cliClockPaused([show], "builtin:1", 2)).toBe(false);
+    // Its question has a deadline: a step's, not a checkpoint's.
+    expect(cliClockPaused([show, timed], "builtin:1", 2)).toBe(false);
+    // A download asks beside the calls: it holds none of them.
+    expect(cliClockPaused([download], "builtin:1", 0)).toBe(false);
+    expect(cliClockPaused([download], "builtin:1", 1)).toBe(false);
+    expect(cliClockPaused([other], "builtin:1", 1)).toBe(false);
+    expect(cliClockPaused([], "builtin:1", 0)).toBe(false);
+  });
+
+  test("a model's task has no minutes to leave out", () => {
+    const b = new Budget();
+    b.waiting(true, 0);
+    expect(b.minutes(MIN)).toBe(null);
+    expect(b.msLeft(MIN)).toBe(Infinity);
   });
 
   test("no report shows steps and time only", () => {

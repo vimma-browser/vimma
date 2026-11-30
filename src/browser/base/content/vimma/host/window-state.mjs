@@ -14,6 +14,7 @@
 import { HoverOps } from "./hover-ops.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
 import { PageFirstQueue } from "../core/page-first.mjs";
+import { messageItems } from "../core/notice.mjs";
 import { CommandLine } from "../ui/cmdline.mjs";
 import { HelpOverlay } from "../ui/help-overlay.mjs";
 import { HintOverlay } from "../ui/hint-overlay.mjs";
@@ -23,12 +24,15 @@ import {
   BookmarkPicker,
   DownloadPicker,
   GotoPicker,
+  MESSAGES,
   PermissionPicker,
   PopupPicker,
   SplitPicker,
   WorkspacePicker,
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
+import { ApiTokenField } from "../ui/api-token-field.mjs";
+import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
 import { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
@@ -44,7 +48,13 @@ import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.m
 import { HostServices } from "./host-services.mjs";
 import { Find } from "./find.mjs";
 import { ElementFocus } from "./element-focus.mjs";
-import { CHAT_SERVICES, giveSelectedTab } from "./agent-chat-ops.mjs";
+import {
+  CHAT_SERVICES,
+  giveSelectedTab,
+  openReplyLink,
+  releaseSelectedTab,
+  showConversationTab,
+} from "./agent-chat-ops.mjs";
 import {
   bookmarkContext,
   openUserBookmark,
@@ -56,6 +66,7 @@ import { pickerWorkspaces, selectedTabId, tabById } from "./goto.mjs";
 import { goToTab, reopenClosed, tabSearchList } from "./tab-search.mjs";
 import { GrepSession } from "./grep.mjs";
 import { closeTabById, selectableTabs } from "./tab-ops.mjs";
+import { lastTabRule } from "./close-last-ops.mjs";
 import { sleepRows } from "./sleep-ops.mjs";
 import { firefoxIds } from "./browser-ops.mjs";
 import {
@@ -67,6 +78,7 @@ import {
   splitPickerRows,
 } from "./pane-ops.mjs";
 import { moveTabFromPicker, workspaceNames } from "./workspace-ops.mjs";
+import { apiCommandOn } from "./api-ops.mjs";
 import {
   PRIVATE_WORKSPACE_ID,
   isPrivateBrowsing,
@@ -156,8 +168,11 @@ export function newWindowState(host, win, keymap, env) {
       state.bookmarkPicker.close({ tabChanged: true });
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
+      state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
+      state.apiToken.close({ restoreFocus: false });
+      state.request.close();
       // The outline belongs to its tab's document; the new tab's PDF shows its own.
       if (state.outline.isOpen && state.outline.browser !== win.gBrowser?.selectedBrowser) {
         state.outline.close();
@@ -261,6 +276,8 @@ export function newWindowState(host, win, keymap, env) {
         sitebind: siteBindCompletions(win, host.baseKeymap()),
         bookmarksfile: HostServices.bookmarksFileWords(),
       }),
+      // docs/specs/agent-apis.md: no `:api` while the feature is off.
+      hidden: () => (apiCommandOn() ? [] : ["api.command"]),
     }),
     tabStrip: null,
     toolbar: null,
@@ -338,6 +355,12 @@ export function newWindowState(host, win, keymap, env) {
       },
     }),
     mcpLog: env.mcpLog,
+    // `:messages` (issue #1686): read only, as `:mcp log`.
+    messages: new GotoPicker(
+      win,
+      { items: () => messageItems(state.notice.history), activeId: () => null, select: () => {} },
+      MESSAGES,
+    ),
     addonPicker: new AddonPicker(win, {
       load: addonPickerItems,
       select: (id) => void sayAddon(state, openAddonById(win, id)),
@@ -417,6 +440,8 @@ export function newWindowState(host, win, keymap, env) {
       },
       changed: () => host._emit(state),
     }),
+    apiToken: new ApiTokenField(win, { changed: () => host._emit(state) }),
+    request: new RequestView(win, { changed: () => host._emit(state) }),
     find: new Find(win, () => host._emit(state)),
     // The PDF viewer's page and match count (docs/specs/pdf-mode.md decision 13).
     stopPdf: PdfOps.subscribe((browser) => {
@@ -490,6 +515,8 @@ export function newWindowState(host, win, keymap, env) {
           url: browser?.currentURI?.spec ?? "",
           label: getTabLabel(tab),
           foreign: !!WindowWorkspaces.get(win)?.isForeign(tab),
+          // docs/specs/temporary-containers.md decision 16: `tmp1` in the panel and tab line.
+          temporary: WindowWorkspaces.get(win)?.temporaryNumber(tab) ?? null,
           playing: !!tab.soundPlaying,
           pinned: !!tab.pinned,
           asleep: tabAsleep(tab),
@@ -497,7 +524,8 @@ export function newWindowState(host, win, keymap, env) {
       },
       closeTab: (tabId) => {
         const tab = tabById(win, tabId);
-        if (tab) closeTabById(win, tab);
+        // `x` in the side panel is a user close (docs/specs/close-last-tab.md, decision 11).
+        if (tab) closeTabById(win, tab, lastTabRule(state));
       },
       sleep: (rows) => {
         /** @type {{ tab: MozTabbrowserTab, number: number }[]} */
@@ -545,7 +573,7 @@ export function newWindowState(host, win, keymap, env) {
     agentChat: new AgentChatWindow(
       win,
       {
-        ask: (question, yes) => state.rename.ask(question, yes),
+        ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
         say: (text, error) => state.notice.show(text, { error: !!error }),
         give: (id) =>
           giveSelectedTab(
@@ -554,10 +582,16 @@ export function newWindowState(host, win, keymap, env) {
             (question, yes) => state.rename.ask(question, yes),
             (text) => state.notice.show(text),
           ),
+        tab: (id) => showConversationTab(win, id, (text) => state.notice.show(text)),
+        release: (id) => releaseSelectedTab(win, id, (text) => state.notice.show(text)),
         copy: (text) =>
           Cc["@mozilla.org/widget/clipboardhelper;1"]
             .getService(Ci.nsIClipboardHelper)
             .copyString(text),
+        openLink: (id, href) =>
+          openReplyLink(win, id, href, (text, error) =>
+            state.notice.show(text, { error: !!error }),
+          ),
         rearm: () => AgentUi.rearmSlot(win),
         prompt: (o) => state.rename.prompt(o),
         changed: () => {

@@ -9,6 +9,7 @@
 import { ACTIONS, closest, resolveActionName } from "./actions.mjs";
 import { scoreField } from "../ui/picker.mjs";
 import { LAYOUTS } from "../panes/layouts.mjs";
+import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.mjs";
 
 /** @import { Action } from "./dispatcher.mjs" */
 
@@ -121,6 +122,10 @@ export const COMMANDS = Object.freeze([
   cmd("private", "optional", "workspace.private", "Private workspace; again goes back (close)", {
     aliases: ["priv"],
   }),
+  // docs/specs/temporary-containers.md behaviour 1: with text, that page in it.
+  cmd("tmp", "optional", "workspace.temporary_tab", "New tab in a new temporary container", {
+    aliases: ["temporary"],
+  }),
   // docs/specs/firefox-keys.md decision 5: any command or key of the window, by its id.
   cmd(
     "firefox",
@@ -166,6 +171,10 @@ export const COMMANDS = Object.freeze([
   ),
   cmd("map", "none", "help.show", "Show all bindings"),
   cmd("help", "none", "help.show", "Show all bindings", { aliases: ["h"] }),
+  // Issue #1686: as Vim's `:messages`, the notices that went by.
+  cmd("messages", "none", "notice.messages", "The window's last notices, with their time", {
+    aliases: ["mes"],
+  }),
   // m5-config-load: with a path, that file replaces the config in force (all or nothing).
   cmd("source", "optional", "config.reload", "Reload config (or load the given file)"),
   cmd("setup", "none", "setup.open", "Set up add-ons and the search engine again"),
@@ -218,6 +227,13 @@ export const COMMANDS = Object.freeze([
     "optional",
     "control.command",
     "Full control: on <minutes>, off; without: the status",
+  ),
+  // docs/specs/agent-apis.md behaviour 26: the services in about:vimma, or one refreshed.
+  cmd(
+    "api",
+    "optional",
+    "api.command",
+    "APIs for agents: the services; refresh <name>; token <name>",
   ),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
@@ -590,6 +606,8 @@ const ARGUMENT_KINDS = Object.freeze({
   layout: { names: "layout", kind: "layout", fixed: LAYOUTS },
   sleep: { names: "sleep", kind: "every workspace", fixed: ["all"] },
   private: { names: "private", kind: "private workspace", fixed: ["close"] },
+  // docs/specs/temporary-containers.md behaviour 2: a split with a temporary pane.
+  tmp: { names: "tmp", kind: "temporary pane", fixed: TEMPORARY_SPLIT_WORDS },
   // Only the words the host offers: export, export! and forget while bookmarks.toml is on.
   bookmarks: { names: "bookmarksfile", kind: "bookmarks file" },
   // The two a first-time user reaches for, then back to following the system.
@@ -712,7 +730,9 @@ export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] }
   const word = (m?.[1] ?? "").toLowerCase();
   // Stryker disable next-line OptionalChaining: the pattern matches every string, so `m` is set
   if (m?.[2]) {
-    const command = byWord.get(word)?.name;
+    const entry = byWord.get(word);
+    // A hidden command (an unfinished feature's) completes no argument, as it does not run.
+    const command = entry && !isHidden(word, hidden, "command") ? entry.name : undefined;
     if (command === "tab") {
       const text = rest.slice(/** @type {string} */ (m[1]).length + 1);
       const titles = /** @type {readonly string[]} */ (args.tab ?? []);
@@ -774,13 +794,26 @@ export function createHistory({ limit = 100 } = {}) {
 }
 
 /**
- * Store an executed line: trimmed, once (the newest copy), at most `limit` lines.
+ * Store an executed line: trimmed, once (the newest copy), at most `limit` lines; never an
+ * `:api token` line.
  * @param {History} h
  * @param {string} line
  * @returns {History}
  */
 export function pushHistory(h, line) {
   const l = line.trim();
+  // No `:api token` line is kept (docs/specs/agent-apis.md behaviour 5): a token pasted there,
+  // after the name or in its place, would come back with Up, and one shaped like a name cannot
+  // be told from it. Parsed as the command line parses it, so an abbreviation (`:ap`) or another
+  // case is caught too.
+  const parsed = parseCommandLine(l);
+  if (
+    parsed.kind === "run" &&
+    parsed.command === "api" &&
+    /^token(?:\s|$)/i.test((parsed.text ?? "").trim())
+  ) {
+    return Object.freeze({ ...h, index: null, draft: "" });
+  }
   const entries = l ? [...h.entries.filter((e) => e !== l), l].slice(-h.limit) : h.entries;
   return Object.freeze({ ...h, entries: Object.freeze(entries), index: null, draft: "" });
 }

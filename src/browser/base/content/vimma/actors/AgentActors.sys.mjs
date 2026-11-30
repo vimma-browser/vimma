@@ -9,7 +9,8 @@
 import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { ACTIVATE_CHANGES } from "../core/control.mjs";
-import { actorFor } from "./actor-for.mjs";
+import { parseOutlineReply } from "../core/page-parts.mjs";
+import { NAME, actorFor } from "./actor-for.mjs";
 import {
   markOf,
   newAllowed,
@@ -18,6 +19,7 @@ import {
   noteSubmitting,
   saidSkipped,
   setMark,
+  stillEnding,
   whereOf,
 } from "./submit-marks.mjs";
 
@@ -27,6 +29,19 @@ import {
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
 );
+
+/**
+ * Waits, until `until` (ms since the epoch) at most, for a submission the blocker cancelled in
+ * `target`'s frame to have ended there (issue #1587): until then Firefox refuses another
+ * submission of the same form, so the asked one, sent earlier, would silently do nothing.
+ * @param {HintTarget} target @param {number} until
+ */
+async function afterCancelledSubmissions(target, until) {
+  const id = target.bc.top?.browserId;
+  while (id && stillEnding(id, target.bc) && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 export const AgentActors = {
   /**
@@ -83,6 +98,7 @@ export const AgentActors = {
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
   async agentActivate(target, { submit, href, until }) {
+    if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -511,6 +527,7 @@ export const AgentActors = {
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
   async agentSubmit(target, { submit, until }) {
+    await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -585,6 +602,32 @@ export const AgentActors = {
       return parsePayInfo(raw);
     } catch {
       return null;
+    }
+  },
+
+  /**
+   * The top page's headings, landmarks, forms and counts, for an agent's read (docs/specs/
+   * lean-page-reading.md Design 3), checked like any reply from a content process (security.md
+   * M7); null when the page did not answer within `ms`, failed or answered malformed. Asked of
+   * `wg`, the document the read's text came from, so that no other document answers.
+   * @param {WindowGlobalParent} wg @param {number} ms
+   * @returns {Promise<ReturnType<typeof parseOutlineReply>>}
+   */
+  async agentOutline(wg, ms) {
+    /** @type {number | undefined} */
+    let timer;
+    /** @type {Promise<"late">} */
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, "late");
+    });
+    try {
+      const actor = wg.getActor(NAME);
+      const raw = await Promise.race([actor.sendQuery("Vimma:AgentOutline"), late]);
+      return raw === "late" ? null : parseOutlineReply(raw);
+    } catch {
+      return null; // the page navigated or its process went away
+    } finally {
+      clearTimeout(timer);
     }
   },
 

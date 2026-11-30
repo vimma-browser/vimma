@@ -6,10 +6,14 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
 - F1. A config.toml Vimma creates **must** be mode 0600 in a 0700 folder; Vimma never creates
   routes.toml (F9). Vimma changes an existing file only from `:route add` (an append to the
   routes file: routes.toml when it exists, else config.toml), the setup page's setting steps
-  (each step's own keys on its `enter`, never from a private window), the built-in agent's
-  setup, `:siteunbind --save` / `:sitebind --delete`, and the bookmarks write-back into
-  config.toml's inline `[bookmarks.<name>]` tables (F7), each run one at a time in the one
-  queue of config.toml, routes.toml and bookmarks.toml edits, so that no two edits race. A
+  (each step's own keys on its `enter`, never from a private window; the saved passwords step's
+  only key is `[passwords] save`, and its primary password offer writes nothing: the password
+  is typed into Firefox's own dialog, `changemp.xhtml`, which the page never reads), the built-in agent's
+  setup, `:siteunbind --save` / `:sitebind --delete`, the bookmarks write-back into
+  config.toml's inline `[bookmarks.<name>]` tables (F7), and the user's yes to an agent's
+  proposal of a service, which appends one table to `apis.toml` (F10; the one entry of this list
+  whose values come from an agent), each run one at a time in the one queue of config.toml,
+  routes.toml, bookmarks.toml and apis.toml edits, so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
   to set by hand; one written as dotted `table.key = …` lines is edited on those lines. Every edit goes through
   `ConfigHost`'s atomic writer (`writeFileNow`; `rewriteConfig`; the setup's keys through
@@ -42,6 +46,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.js),
   [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.js),
   [`the host reads only one chord in Vimma's notation`](../../packages/vimma-core/test/setup-steps.test.ts),
+  [`the saved passwords step writes save = true to keep and save = false to turn off`](../../packages/vimma-core/test/setup-steps.test.ts),
+  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
   [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.js)
@@ -192,7 +200,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
-  marks no event touched while it ran. An add-on's write carries no window either and counts as
+  marks no event touched while it ran. A change that lands while Vimma writes to Places (a run's
+  apply, a key's Places step, an export's renames) is told apart from Vimma's own writes by what
+  each write sets, not only by the item it names, so a private window's change to the bookmark
+  Vimma is writing at that moment is still put back. An add-on's write carries no window either and counts as
   the focused window's.
   What an outside change can put into the file is what Places holds in the mirrored folders,
   where the user, Sync or an add-on put it: the merge writes it through the same line writer and
@@ -277,6 +288,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_private_rename_of_the_bookmark_an_apply_renames_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a_private_change_during_a_keyed_move_out_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_library_change_from_a_normal_window_is_written_beside_a_private_one`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
@@ -341,3 +356,34 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
+- F10. `apis.toml` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md), behaviours
+  1 to 4 and 22 to 25) lists the services agents may call. It is read as `routes.toml` is (a
+  regular file of up to 256 KiB, strict validation, every error at its line, a file with an
+  error keeping the last good services) and only while `vimma.feature.agent_apis` is on. Vimma
+  writes it **only** after the user's yes to an agent's proposal (12-agents-mcp.md M73), and
+  then appends exactly one table of five lines, `[api.<name>]`, `spec`, `base`, `write = false`
+  and `proposed = true`: the name is 1 to 32 of `a`-`z`, `0`-`9` and `-` and is written as a bare
+  key, and `spec` and `base` are `https` addresses that pass `checkBase` (no local host, no user
+  name, query, fragment, `%`, double quote, backslash, space or control) in the form it writes them,
+  serialised by Vimma as TOML strings. No comment, summary, token, `auth`, `only`, `read_ops`,
+  `sites` or other text from the agent or the description reaches the file. The text of the
+  file before is kept byte for byte; the append goes through `ConfigHost`'s one edit queue and
+  atomic writer (`writeFileNow`, F1), which creates a missing file with mode 0600 (in a 0700
+  folder when that is missing too), keeps an existing file's mode and a symlinked file a link,
+  and writes nothing over a file changed while it was edited. The new text is checked on the
+  file as it is inside the queue: nothing is written when the file has an error, already has the
+  name, or would not read back with the entry as exactly the read-only, proposed service and
+  every other entry as it was. This is the one write of F1 whose values an agent chose, and a
+  page may have steered that agent; it stays within F1's intent because the yes answers a
+  question that shows each value whole, the values are validated to a fixed shape and
+  serialised by Vimma, the other two lines are fixed, and the write appends a new table and never
+  changes an existing one. The question is asked only in a normal window, so nothing is written
+  from a private window.
+  [`the entry a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`a file with an error, a taken name or a full file is not written`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`a proposal's entry holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`no apis.toml text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_file_with_an_error_or_changed_meanwhile_is_not_written`](../../tests/browser/browser_vimma_agent_apis_propose.js)

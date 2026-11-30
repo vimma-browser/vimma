@@ -28,6 +28,7 @@ browser.jar:
         content/browser/vimma/search/UrlbarRows.sys.mjs   (search/UrlbarRows.sys.mjs)
         content/browser/vimma/updates/VimmaUpdates.sys.mjs (updates/VimmaUpdates.sys.mjs)
         content/browser/vimma/host/tab-ops.mjs            (host/tab-ops.mjs)
+        content/browser/vimma/host/close-last-ops.mjs     (host/close-last-ops.mjs)
         content/browser/vimma/host/firefox-keys.mjs       (host/firefox-keys.mjs)
         content/browser/vimma/host/edit-keys.mjs          (host/edit-keys.mjs)
         content/browser/vimma/host/pane-ops.mjs           (host/pane-ops.mjs)
@@ -68,6 +69,7 @@ browser.jar:
         content/browser/vimma/actors/caret.mjs            (actors/caret.mjs)
         content/browser/vimma/actors/enter-key.mjs        (actors/enter-key.mjs)
         content/browser/vimma/actors/block.mjs            (actors/block.mjs)
+        content/browser/vimma/actors/link-at.mjs          (actors/link-at.mjs)
         content/browser/vimma/actors/text-model.mjs       (actors/text-model.mjs)
         content/browser/vimma/actors/grep-worker.mjs      (actors/grep-worker.mjs)
         content/browser/vimma/actors/grep-matcher.mjs     (actors/grep-matcher.mjs)
@@ -89,10 +91,16 @@ browser.jar:
 % category browser-before-ui-startup chrome://browser/content/vimma/services/AppLauncher.sys.mjs AppLauncher.beforeUIStartup
         content/browser/vimma/services/ViewedDownloads.sys.mjs (services/ViewedDownloads.sys.mjs)
         content/browser/vimma/services/TabSleep.sys.mjs (services/TabSleep.sys.mjs)
+        content/browser/vimma/services/Passwords.sys.mjs (services/Passwords.sys.mjs)
+        content/browser/vimma/services/ApiHost.sys.mjs (services/ApiHost.sys.mjs)
+        content/browser/vimma/services/ApiKeys.sys.mjs (services/ApiKeys.sys.mjs)
+        content/browser/vimma/services/api-index-worker.mjs (services/api-index-worker.mjs)
+        content/browser/vimma/services/api-net.mjs (services/api-net.mjs)
         content/browser/vimma/workspaces/WorkspaceStore.sys.mjs (workspaces/WorkspaceStore.sys.mjs)
         content/browser/vimma/workspaces/WindowWorkspaces.sys.mjs (workspaces/WindowWorkspaces.sys.mjs)
         content/browser/vimma/workspaces/WorkspaceRouter.sys.mjs (workspaces/WorkspaceRouter.sys.mjs)
         content/browser/vimma/host/route-ops.mjs          (host/route-ops.mjs)
+        content/browser/vimma/host/api-ops.mjs            (host/api-ops.mjs)
         content/browser/vimma/host/sleep-ops.mjs          (host/sleep-ops.mjs)
         content/browser/vimma/host/site-keys-ops.mjs      (host/site-keys-ops.mjs)
         content/browser/vimma/host/addon-ops.mjs          (host/addon-ops.mjs)
@@ -123,6 +131,7 @@ browser.jar:
         skin/classic/browser/vimma/firefox-pdf.css        (/browser/themes/shared/vimma/firefox-pdf.css)
         skin/classic/browser/vimma/firefox-empty-states.css (/browser/themes/shared/vimma/firefox-empty-states.css)
         skin/classic/browser/vimma/firefox-sidebar-promo.css (/browser/themes/shared/vimma/firefox-sidebar-promo.css)
+        skin/classic/browser/vimma/firefox-settings-controls.css (/browser/themes/shared/vimma/firefox-settings-controls.css)
         skin/classic/browser/vimma/statusbar.css          (/browser/themes/shared/vimma/statusbar.css)
         skin/classic/browser/vimma/tabline.css            (/browser/themes/shared/vimma/tabline.css)
         content/browser/vimma/ui/notice.mjs               (ui/notice.mjs)
@@ -135,9 +144,13 @@ browser.jar:
         skin/classic/browser/vimma/grep.css               (/browser/themes/shared/vimma/grep.css)
         content/browser/vimma/host/grep.mjs               (host/grep.mjs)
         content/browser/vimma/ui/rename-prompt.mjs        (ui/rename-prompt.mjs)
+        content/browser/vimma/ui/api-token-field.mjs      (ui/api-token-field.mjs)
+        content/browser/vimma/ui/request-view.mjs         (ui/request-view.mjs)
         content/browser/vimma/ui/agent-prompt.mjs         (ui/agent-prompt.mjs)
         content/browser/vimma/ui/agent-chat.mjs           (ui/agent-chat.mjs)
         content/browser/vimma/ui/agent-chat-view.mjs      (ui/agent-chat-view.mjs)
+        content/browser/vimma/ui/agent-chat-markdown.mjs  (ui/agent-chat-markdown.mjs)
+        content/browser/vimma/ui/agent-chat-nav.mjs       (ui/agent-chat-nav.mjs)
         content/browser/vimma/ui/agent-chat-key.mjs       (ui/agent-chat-key.mjs)
         content/browser/vimma/ui/agent-chat-models.mjs    (ui/agent-chat-models.mjs)
         content/browser/vimma/ui/side-panel.mjs           (ui/side-panel.mjs)
@@ -169,11 +182,17 @@ browser.jar:
         skin/classic/browser/vimma/about.css              (/browser/themes/shared/vimma/about.css)
         skin/classic/browser/vimma/vimma-glyph.svg        (/browser/themes/shared/vimma/vimma-glyph.svg)
         skin/classic/browser/vimma/empty.svg              (/browser/themes/shared/vimma/empty.svg)
+        skin/classic/browser/vimma/shield-alert.svg       (/browser/themes/shared/vimma/shield-alert.svg)
+        skin/classic/browser/vimma/shield-check.svg       (/browser/themes/shared/vimma/shield-check.svg)
 # Firefox's logos and Kit mascot (spec firefox-surfaces-trim, decision 9). An override replaces
 # the URL everywhere it loads, content-process pages and high contrast included: Vimma's glyph
 # where a layout needs an icon, a neutral account glyph for Mozilla accounts, else nothing.
 % override chrome://browser/skin/sidebar/firefox.svg chrome://browser/skin/vimma/vimma-glyph.svg
 % override chrome://browser/skin/preferences/mozilla-logo.svg chrome://browser/skin/fxa/avatar-empty.svg
+# Privacy & Security's status shield in two context colours, which firefox-settings-controls.css
+# sets to the theme's accent and the card's surface, in place of Firefox's purple gradients.
+% override chrome://global/skin/illustrations/shield-alert.svg chrome://browser/skin/vimma/shield-alert.svg
+% override chrome://global/skin/illustrations/shield-check.svg chrome://browser/skin/vimma/shield-check.svg
 % override chrome://browser/content/kit-signed-out.svg chrome://browser/skin/vimma/empty.svg
 % override chrome://browser/skin/sidebar/kit-page-history.svg chrome://browser/skin/vimma/empty.svg
 % override chrome://browser/skin/sidebar/kit-tabs-devices.svg chrome://browser/skin/vimma/empty.svg

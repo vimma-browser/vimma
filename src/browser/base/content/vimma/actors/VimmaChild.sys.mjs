@@ -15,6 +15,7 @@ import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
 import { collectTargets, linkText, viewportSize } from "./hint-collect.mjs";
 import { describeAgentElements } from "./agent-fields.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
+import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
 import { BlockFocus } from "./block.mjs";
 import { PdfView } from "./pdf-view.mjs";
 import {
@@ -61,11 +62,13 @@ import { DocumentHover } from "./hover.mjs";
  *   | { name: "Vimma:AgentQuiet", data: Parameters<AgentPage["quiet"]>[0] }
  *   | { name: "Vimma:AgentConsole", data: Parameters<AgentPage["consoleEntries"]>[0] }
  *   | { name: "Vimma:Caret", data: unknown }
+ *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
  *   | { name: "Vimma:Block", data: BlockMessage }
  *   | { name: "Vimma:PdfZoom" | "Vimma:PdfWhere" | "Vimma:ScrollFraction" | "Vimma:FocusLast"
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
  *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
- *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:Painted"
+ *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
+ *       | "Vimma:Painted"
  *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
  *   ChildMessage
  */
@@ -900,10 +903,16 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   /**
-   * Resolves once this page has painted since this message came, and that paint has reached the
-   * screen, or after PAINTED_MAX_MS (a page whose refresh does not run). The parent sent the page its new size
-   * before this message, over the same channel, so the next paint is at the new size. A paint
-   * is on screen when the MozAfterPaint of its transaction fires
+   * Resolves once this page has painted at a new size, and that paint has reached the screen,
+   * or after PAINTED_MAX_MS (a page whose refresh does not run, or that gets no new size). The
+   * parent asks before it sends the size, over the same channel, so the page has its old size
+   * now (native-swap, pagesPainted). Each refresh's frame callback, before that refresh lays out
+   * and paints, looks at the page's size; once it has changed, a paint after that point is at
+   * the new size. A paint before it, while this message waits for the size, is not: the page
+   * paints whenever its refresh runs, also between the question and the size (#1680). Reading
+   * innerWidth applies a size that came while the page could not lay out
+   * (PresShell::FlushDelayedResize), which the refresh's paint would apply anyway. A paint is
+   * on screen when the MozAfterPaint of its transaction fires
    * (nsPresContext::NotifyDidPaintForSubtree, on the compositor's DidComposite); the event goes
    * to the chrome event handler, which the page cannot reach.
    * @returns {Promise<void>}
@@ -913,15 +922,17 @@ export class VimmaChild extends JSWindowActorChild {
     const handler = this.docShell?.chromeEventHandler;
     if (!win || !handler) return Promise.resolve();
     const utils = win.windowUtils;
-    /** @type {number} */
-    let before;
+    /** @type {string} */
+    let size;
     try {
-      before = utils.lastTransactionId;
+      size = `${win.innerWidth}x${win.innerHeight}`;
     } catch {
-      // No docshell or pres context any more (nsDOMWindowUtils::GetLastTransactionId throws
-      // NS_ERROR_UNEXPECTED): the window is going away, and nothing of it will paint.
+      // No docshell or pres context any more: the window is going away, and nothing of it will
+      // paint.
       return Promise.resolve();
     }
+    /** The last transaction before the page had its new size; null until then. */
+    let before = /** @type {number | null} */ (null);
     return new Promise((resolve) => {
       let over = false;
       const done = () => {
@@ -937,23 +948,37 @@ export class VimmaChild extends JSWindowActorChild {
       /** @param {Event} e */
       const onPaint = (e) => {
         const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
-        if (e.isTrusted && id > before) done();
+        if (e.isTrusted && before !== null && id > before) done();
       };
       // A transaction without invalidations fires no MozAfterPaint: each refresh checks whether
       // one was painted since and none waits for the screen any more.
       const check = () => {
         if (over) return;
         try {
-          if (utils.lastTransactionId > before && !utils.isMozAfterPaintPending) done();
-          else win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(check));
+          // Read also while no size came: it throws once the window has no docshell.
+          const last = utils.lastTransactionId;
+          if (before !== null && last > before && !utils.isMozAfterPaintPending) done();
+          else win.requestAnimationFrame(frame);
         } catch {
           // The window was torn down since the last refresh (its tab closed, #1521): no paint
           // of it is coming, so the wait ends here rather than by its timer.
           done();
         }
       };
+      const frame = () => {
+        if (over) return;
+        try {
+          if (before === null && `${win.innerWidth}x${win.innerHeight}` !== size) {
+            before = utils.lastTransactionId;
+          }
+        } catch {
+          done();
+          return;
+        }
+        Services.tm.dispatchToMainThread(check);
+      };
       handler.addEventListener("MozAfterPaint", onPaint);
-      win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(check));
+      win.requestAnimationFrame(frame);
     });
   }
 
@@ -1085,6 +1110,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.cards();
       case "Vimma:AgentTotal":
         return this.#agent.total();
+      case "Vimma:AgentOutline":
+        return this.#agent.outline();
       case "Vimma:AgentSensitiveShown":
         return this.#agent.sensitiveShown();
       case "Vimma:Caret": {
@@ -1095,6 +1122,8 @@ export class VimmaChild extends JSWindowActorChild {
         if (!selCon) return false;
         return this.#caret.run(win, selCon, msg.data);
       }
+      case "Vimma:LinkUrls":
+        return this.#linkUrls(msg.data);
       case "Vimma:Block": {
         // Element focus (docs/specs/element-focus.md): the parent sends to the frame whose
         // block a label chose, and to the frames around it, which only report their scrolls.
@@ -1120,6 +1149,28 @@ export class VimmaChild extends JSWindowActorChild {
       }
     }
     return undefined;
+  }
+
+  /**
+   * `gy` (docs/specs/copy-link-url.md): the URLs of the links at copy mode's caret or selection
+   * (`caret`), or of the focused link, else of the one link around the selection on screen
+   * (`focus`, normal mode).
+   * Only the frame with focus answers, as for copy mode; null for a malformed message, an
+   * unfocused frame, or `caret` while copy mode is off here.
+   * @param {{ from?: unknown } | null | undefined} data
+   */
+  #linkUrls(data) {
+    const from = data && typeof data === "object" ? data.from : undefined;
+    if (from !== "caret" && from !== "focus") return null;
+    const win = this.contentWindow;
+    if (!win || !this.document.hasFocus()) return null;
+    const sel = win.getSelection();
+    if (from === "caret")
+      return this.#caret.on && sel ? linkUrls(linksOfSelection(win, sel)) : null;
+    const link =
+      focusedLink(this.document) ??
+      (sel && selectionOnScreen(sel, win) ? linkAroundSelection(win, sel) : null);
+    return linkUrls(link ? [link] : []);
   }
 
   /**

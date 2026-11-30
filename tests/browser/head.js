@@ -218,3 +218,59 @@ async function unloadTab(tab) {
   await tabbrowser.prepareDiscardBrowser(tab);
   return tabbrowser.discardBrowser(tab, true);
 }
+
+// Diagnostic for #1762: the harness fails a file when vsync is still on 5 s after its cleanups,
+// without saying what asked for frames. Registered from a cleanup so that it runs after every
+// cleanup the test file registered; it prints only when vsync is still on 1 s later.
+registerCleanupFunction(() =>
+  registerCleanupFunction(async () => {
+    // types/firefox.d.ts types only the ChromeUtils members the product uses.
+    const chromeUtils = /** @type {{ vsyncEnabled(): boolean }} */ (
+      /** @type {unknown} */ (ChromeUtils)
+    );
+    const until = Date.now() + 1000;
+    while (chromeUtils.vsyncEnabled() && Date.now() < until) await TestUtils.waitForTick();
+    if (!chromeUtils.vsyncEnabled()) return;
+    const log = (/** @type {string} */ s) => info(`vsync still on after 1 s: ${s}`);
+    /** @param {Animation} a */
+    const describe = (a) => {
+      const el = /** @type {KeyframeEffect | null} */ (a.effect)?.target;
+      const name =
+        "animationName" in a
+          ? a.animationName
+          : "transitionProperty" in a
+            ? a.transitionProperty
+            : "script";
+      return `${name} on ${el?.localName}#${el?.id}.${el?.className} ${a.playState}`;
+    };
+    for (const win of Services.wm.getEnumerator(null)) {
+      const anims = win.document.getAnimations().map(describe);
+      log(`${win.location.href} pendingTick=${win.windowUtils.refreshDriverHasPendingTick}`);
+      log(`  animations: [${anims.join("; ")}]`);
+      // Who asks for frames now: wrap this window's rAF for 250 ms, then restore it.
+      const raf = win.requestAnimationFrame;
+      const callers = new Set();
+      win.requestAnimationFrame = (cb) => {
+        callers.add(new Error().stack?.split("\n")[1]);
+        return raf.call(win, cb);
+      };
+      await new Promise((r) => win.setTimeout(r, 250));
+      win.requestAnimationFrame = raf;
+      log(`  rAF callers: [${[...callers].join("; ")}]`);
+      for (const tab of /** @type {Partial<BrowserWindow>} */ (win).gBrowser?.tabs ?? []) {
+        const b = tab.linkedBrowser;
+        const flags = ["busy", "progress", "pending", "hidden", "selected"];
+        const page = tab.hasAttribute("pending")
+          ? null
+          : await SpecialPowers.spawn(b, [], () => ({
+              animations: content.document.getAnimations().length,
+              pendingTick: content.windowUtils.refreshDriverHasPendingTick,
+            })).catch((e) => String(e));
+        log(
+          `  tab ${b.currentURI?.spec} [${flags.filter((f) => tab.hasAttribute(f))}]` +
+            ` loading=${b.webProgress?.isLoadingDocument} page=${JSON.stringify(page)}`,
+        );
+      }
+    }
+  }),
+);

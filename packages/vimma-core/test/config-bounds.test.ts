@@ -119,6 +119,21 @@ describe("bounded values", () => {
       cfg("[mcp]", "open_per_minute = 601"),
       [[3, "mcp.open_per_minute", "must be an integer between 1 and 600 (per minute)"]],
     ],
+    // docs/specs/agent-apis.md behaviour 4 and decision 17: the API calls' own rate.
+    [cfg("[mcp]", "api_per_minute = 1"), "ok"],
+    [cfg("[mcp]", "api_per_minute = 600"), "ok"],
+    [
+      cfg("[mcp]", "api_per_minute = 0"),
+      [[3, "mcp.api_per_minute", "must be an integer between 1 and 600 (per minute)"]],
+    ],
+    [
+      cfg("[mcp]", "api_per_minute = 601"),
+      [[3, "mcp.api_per_minute", "must be an integer between 1 and 600 (per minute)"]],
+    ],
+    // docs/specs/agent-apis.md behaviour 22: proposals asked, or turned off.
+    [cfg("[mcp]", 'api_propose = "ask"'), "ok"],
+    [cfg("[mcp]", 'api_propose = "off"'), "ok"],
+    [cfg("[mcp]", 'api_propose = "on"'), [[3, "mcp.api_propose", 'must be "ask" or "off"', "off"]]],
     [cfg("[mcp]", "load_per_minute = 1"), "ok"],
     [cfg("[mcp]", "load_per_minute = 600"), "ok"],
     [

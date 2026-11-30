@@ -9,11 +9,12 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Help
 
-| Action                            | Config name     | Bindings                 |
-| --------------------------------- | --------------- | ------------------------ |
-| Show all bindings (filter with /) | `show_keybinds` | `ctrl+b ?`               |
-| Close the bindings overlay        | `help_close`    | `esc [help]`, `q [help]` |
-| Filter the bindings overlay       | `help_filter`   | `/ [help]`               |
+| Action                                                     | Config name     | Bindings                 |
+| ---------------------------------------------------------- | --------------- | ------------------------ |
+| Show all bindings (filter with /)                          | `show_keybinds` | `ctrl+b ?`               |
+| Close the bindings overlay                                 | `help_close`    | `esc [help]`, `q [help]` |
+| Filter the bindings overlay                                | `help_filter`   | `/ [help]`               |
+| List the window's last notices with their time (:messages) | `messages`      | —                        |
 
 ## Tabs
 
@@ -78,19 +79,20 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Workspaces
 
-| Action                                                            | Config name          | Bindings                                        |
-| ----------------------------------------------------------------- | -------------------- | ----------------------------------------------- |
-| Next workspace                                                    | `next_workspace`     | `ctrl+b )`, `]w`                                |
-| Previous workspace                                                | `previous_workspace` | `ctrl+b (`, `[w`                                |
-| Previous workspace you were in; again toggles back (Vim's ctrl+^) | `last_workspace`     | `ctrl+b ^`, `ctrl+b ctrl+6`, `ctrl+^`, `ctrl+6` |
-| Switch to a workspace by name or number                           | `switch_workspace`   | —                                               |
-| Workspace picker                                                  | `workspace_picker`   | `ctrl+b w`                                      |
-| New workspace                                                     | `new_workspace`      | `ctrl+b shift+n`                                |
-| Rename workspace                                                  | `rename_workspace`   | `ctrl+b shift+w`                                |
-| Close workspace                                                   | `close_workspace`    | `ctrl+b shift+d`                                |
-| Move the tab to another workspace (reopens it there)              | `move_to_workspace`  | —                                               |
-| Routing rules: list them; :route add [workspace], :route move     | `route_rules`        | —                                               |
-| Private workspace (a private window); again goes back             | `private_workspace`  | `ctrl+b shift+p`, `ctrl+shift+p`                |
+| Action                                                                  | Config name          | Bindings                                        |
+| ----------------------------------------------------------------------- | -------------------- | ----------------------------------------------- |
+| Next workspace                                                          | `next_workspace`     | `ctrl+b )`, `]w`                                |
+| Previous workspace                                                      | `previous_workspace` | `ctrl+b (`, `[w`                                |
+| Previous workspace you were in; again toggles back (Vim's ctrl+^)       | `last_workspace`     | `ctrl+b ^`, `ctrl+b ctrl+6`, `ctrl+^`, `ctrl+6` |
+| Switch to a workspace by name or number                                 | `switch_workspace`   | —                                               |
+| Workspace picker                                                        | `workspace_picker`   | `ctrl+b w`                                      |
+| New workspace                                                           | `new_workspace`      | `ctrl+b shift+n`                                |
+| Rename workspace                                                        | `rename_workspace`   | `ctrl+b shift+w`                                |
+| Close workspace                                                         | `close_workspace`    | `ctrl+b shift+d`                                |
+| Move the tab to another workspace (reopens it there)                    | `move_to_workspace`  | —                                               |
+| Routing rules: list them; :route add [workspace], :route move           | `route_rules`        | —                                               |
+| Private workspace (a private window); again goes back                   | `private_workspace`  | `ctrl+b shift+p`, `ctrl+shift+p`                |
+| New tab in a new temporary container (deleted when its last tab closes) | `temporary_tab`      | `ctrl+b t`                                      |
 
 ## Navigation
 
@@ -240,41 +242,42 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Copy mode
 
-| Action                                           | Config name           | Bindings      |
-| ------------------------------------------------ | --------------------- | ------------- |
-| Move caret left                                  | `caret_left`          | `h [visual]`  |
-| Move caret down                                  | `caret_down`          | `j [visual]`  |
-| Move caret up                                    | `caret_up`            | `k [visual]`  |
-| Move caret right                                 | `caret_right`         | `l [visual]`  |
-| Move caret a word forward                        | `caret_word_forward`  | `w [visual]`  |
-| Move caret a word back                           | `caret_word_backward` | `b [visual]`  |
-| Move caret to the start of the line              | `caret_line_start`    | `0 [visual]`  |
-| Move caret to the end of the line                | `caret_line_end`      | `$ [visual]`  |
-| Move caret to the top of the page                | `caret_top`           | `gg [visual]` |
-| Move caret to the bottom of the page             | `caret_bottom`        | `G [visual]`  |
-| Move caret to the end of the word                | `caret_word_end`      | `e [visual]`  |
-| Move caret to the previous word's end            | `caret_prev_word_end` | `ge [visual]` |
-| Move caret to the next WORD (by spaces)          | `caret_bigword_next`  | `W [visual]`  |
-| Move caret to the WORD's start                   | `caret_bigword_back`  | `B [visual]`  |
-| Move caret to the end of the WORD                | `caret_bigword_end`   | `E [visual]`  |
-| Move caret to the line's first non-blank         | `caret_first_char`    | `^ [visual]`  |
-| Move caret to the paragraph's start              | `caret_para_back`     | `{ [visual]`  |
-| Move caret to the paragraph's end                | `caret_para_next`     | `} [visual]`  |
-| Find a character forward on the line             | `caret_find_forward`  | `f [visual]`  |
-| Find a character backward on the line            | `caret_find_backward` | `F [visual]`  |
-| Till a character forward on the line             | `caret_till_forward`  | `t [visual]`  |
-| Till a character backward on the line            | `caret_till_backward` | `T [visual]`  |
-| Repeat the last f, F, t or T                     | `caret_find_repeat`   | `; [visual]`  |
-| Repeat the last find, reversed                   | `caret_find_reverse`  | `, [visual]`  |
-| Start or drop a selection at the caret           | `toggle_selection`    | `v [visual]`  |
-| Start or drop a line-wise selection              | `line_selection`      | `V [visual]`  |
-| Swap the selection's ends                        | `swap_selection_ends` | `o [visual]`  |
-| Select the word at the caret                     | `select_inner_word`   | `iw [visual]` |
-| Select the word at the caret and its spaces      | `select_a_word`       | `aw [visual]` |
-| Select the text block at the caret               | `select_inner_block`  | `ip [visual]` |
-| Select the block at the caret; again: its parent | `select_a_block`      | `ap [visual]` |
-| Copy selection and leave copy mode               | `yank_selection`      | `y [visual]`  |
-| Copy the selection's whole lines and leave       | `yank_lines`          | `Y [visual]`  |
+| Action                                                    | Config name           | Bindings                            |
+| --------------------------------------------------------- | --------------------- | ----------------------------------- |
+| Move caret left                                           | `caret_left`          | `h [visual]`                        |
+| Move caret down                                           | `caret_down`          | `j [visual]`                        |
+| Move caret up                                             | `caret_up`            | `k [visual]`                        |
+| Move caret right                                          | `caret_right`         | `l [visual]`                        |
+| Move caret a word forward                                 | `caret_word_forward`  | `w [visual]`                        |
+| Move caret a word back                                    | `caret_word_backward` | `b [visual]`                        |
+| Move caret to the start of the line                       | `caret_line_start`    | `0 [visual]`                        |
+| Move caret to the end of the line                         | `caret_line_end`      | `$ [visual]`                        |
+| Move caret to the top of the page                         | `caret_top`           | `gg [visual]`                       |
+| Move caret to the bottom of the page                      | `caret_bottom`        | `G [visual]`                        |
+| Move caret to the end of the word                         | `caret_word_end`      | `e [visual]`                        |
+| Move caret to the previous word's end                     | `caret_prev_word_end` | `ge [visual]`                       |
+| Move caret to the next WORD (by spaces)                   | `caret_bigword_next`  | `W [visual]`                        |
+| Move caret to the WORD's start                            | `caret_bigword_back`  | `B [visual]`                        |
+| Move caret to the end of the WORD                         | `caret_bigword_end`   | `E [visual]`                        |
+| Move caret to the line's first non-blank                  | `caret_first_char`    | `^ [visual]`                        |
+| Move caret to the paragraph's start                       | `caret_para_back`     | `{ [visual]`                        |
+| Move caret to the paragraph's end                         | `caret_para_next`     | `} [visual]`                        |
+| Find a character forward on the line                      | `caret_find_forward`  | `f [visual]`                        |
+| Find a character backward on the line                     | `caret_find_backward` | `F [visual]`                        |
+| Till a character forward on the line                      | `caret_till_forward`  | `t [visual]`                        |
+| Till a character backward on the line                     | `caret_till_backward` | `T [visual]`                        |
+| Repeat the last f, F, t or T                              | `caret_find_repeat`   | `; [visual]`                        |
+| Repeat the last find, reversed                            | `caret_find_reverse`  | `, [visual]`                        |
+| Start or drop a selection at the caret                    | `toggle_selection`    | `v [visual]`                        |
+| Start or drop a line-wise selection                       | `line_selection`      | `V [visual]`                        |
+| Swap the selection's ends                                 | `swap_selection_ends` | `o [visual]`                        |
+| Select the word at the caret                              | `select_inner_word`   | `iw [visual]`                       |
+| Select the word at the caret and its spaces               | `select_a_word`       | `aw [visual]`                       |
+| Select the text block at the caret                        | `select_inner_block`  | `ip [visual]`                       |
+| Select the block at the caret; again: its parent          | `select_a_block`      | `ap [visual]`                       |
+| Copy selection and leave copy mode                        | `yank_selection`      | `y [visual]`                        |
+| Copy the selection's whole lines and leave                | `yank_lines`          | `Y [visual]`                        |
+| Copy the URL of the link at the caret, selection or focus | `yank_link`           | `gy`, `gy [visual]`, `gy [element]` |
 
 ## Side panel
 
@@ -338,12 +341,13 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Agents
 
-| Action                                                 | Config name       | Bindings         |
-| ------------------------------------------------------ | ----------------- | ---------------- |
-| Built-in agent: open its chat window (:agent)          | `agent_chat`      | `ctrl+b i`       |
-| Agents (MCP): :mcp on, off or forget                   | `mcp_command`     | —                |
-| Answer the waiting agent request (none: revoke grants) | `agent_prompt`    | `ctrl+b shift+a` |
-| Full control for a while: :control on <minutes>, off   | `control_command` | —                |
+| Action                                                         | Config name       | Bindings         |
+| -------------------------------------------------------------- | ----------------- | ---------------- |
+| Built-in agent: open its chat window (:agent)                  | `agent_chat`      | `ctrl+b i`       |
+| Agents (MCP): :mcp on, off or forget                           | `mcp_command`     | —                |
+| Answer the waiting agent request (none: revoke grants)         | `agent_prompt`    | `ctrl+b shift+a` |
+| Full control for a while: :control on <minutes>, off           | `control_command` | —                |
+| APIs for agents: list the services (:api), :api refresh <name> | `api_command`     | —                |
 
 ## Add-ons
 

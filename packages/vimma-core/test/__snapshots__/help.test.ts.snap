@@ -5,6 +5,7 @@ exports[`help table > help text for defaults matches the snapshot 1`] = `
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
@@ -73,6 +74,7 @@ Workspaces
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
   route_rules               (unbound)                                            Routing rules: list them; :route add [workspace], :route move
   private_workspace         ctrl+b shift+p, ctrl+shift+p                         Private workspace (a private window); again goes back
+  temporary_tab             ctrl+b t                                             New tab in a new temporary container (deleted when its last tab closes)
 
 Navigation
   goto_picker               ctrl+b g, ctrl+shift+a, b                            Tab search: every tab, every window, recently closed
@@ -230,6 +232,7 @@ Copy mode
   select_a_block            ap [visual]                                          Select the block at the caret; again: its parent
   yank_selection            y [visual]                                           Copy selection and leave copy mode
   yank_lines                Y [visual]                                           Copy the selection's whole lines and leave
+  yank_link                 gy, gy [visual], gy [element]                        Copy the URL of the link at the caret, selection or focus
 
 Side panel
   panel_down                j [panel]                                            Next row (4j: four rows)
@@ -287,6 +290,7 @@ Agents
   mcp_command               (unbound)                                            Agents (MCP): :mcp on, off or forget
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
+  api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update
@@ -344,6 +348,7 @@ exports[`help table > help text for the macOS defaults matches the snapshot (#38
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
@@ -412,6 +417,7 @@ Workspaces
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
   route_rules               (unbound)                                            Routing rules: list them; :route add [workspace], :route move
   private_workspace         ctrl+b shift+p, ctrl+shift+p                         Private workspace (a private window); again goes back
+  temporary_tab             ctrl+b t                                             New tab in a new temporary container (deleted when its last tab closes)
 
 Navigation
   goto_picker               ctrl+b g, ctrl+shift+a, b                            Tab search: every tab, every window, recently closed
@@ -569,6 +575,7 @@ Copy mode
   select_a_block            ap [visual]                                          Select the block at the caret; again: its parent
   yank_selection            y [visual]                                           Copy selection and leave copy mode
   yank_lines                Y [visual]                                           Copy the selection's whole lines and leave
+  yank_link                 gy, gy [visual], gy [element]                        Copy the URL of the link at the caret, selection or focus
 
 Side panel
   panel_down                j [panel]                                            Next row (4j: four rows)
@@ -626,6 +633,7 @@ Agents
   mcp_command               (unbound)                                            Agents (MCP): :mcp on, off or forget
   agent_prompt              ctrl+b shift+a                                       Answer the waiting agent request (none: revoke grants)
   control_command           (unbound)                                            Full control for a while: :control on <minutes>, off
+  api_command               (unbound)                                            APIs for agents: list the services (:api), :api refresh <name>
 
 Add-ons
   addon_picker              ctrl+b e                                             Add-on picker: popup, options, on/off, remove, update

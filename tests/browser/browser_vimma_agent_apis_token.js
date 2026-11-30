@@ -1,0 +1,541 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/agent-apis.md, Delivery 5 (tokens), behaviours 5 to 9 and 16, decisions 6, 7,
+// 20 and 22. Only the user's `:api token <name>` opens a masked field, which names where the
+// token goes; the token is stored as a login of chrome://vimma-api encrypted with OSKeyStore and
+// bound to the origin of the service's base. ApiHost attaches it to requests under base only, as
+// `Authorization: Bearer` or in `token_header`; it never appears in a result, a question, a
+// notice, `:mcp log` or the console, and a reply that echoes it has it replaced by `[token]`. A
+// token service's read asks even under a grant, once per connection when `a` answers it.
+
+"use strict";
+
+/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global focusContent -- from head.js */
+/* global Client -- from head_vimma_control.js */
+
+const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
+);
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/api-net.mjs",
+);
+const { AGENT_COMMANDS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/index.mjs",
+);
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const NOTICE_ID = "vimma-notice";
+const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
+const SERVICE_BASE = DIR.replace(/\/$/, "");
+/** The description on another origin than base: its download must not carry the token. */
+const SPEC = SERVICE.replace("https://example.com", "https://example.org");
+const TOKEN = "ghp_Vimma0Test1Token2/+=~xyz";
+/** @param {string} name @param {string} [more] */
+const tokenEntry = (name, more = "") =>
+  `[api.${name}]\nspec = "${SPEC}?description"\nbase = "${SERVICE_BASE}"\nauth = "token"\n${more}`;
+
+add_setup(async () => {
+  OSKeyStoreTestUtils.setup();
+  registerCleanupFunction(async () => {
+    for (const p of Services.perms.all) {
+      if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+    }
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+    await VimmaControl.settled();
+    for (const l of await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" })) {
+      await Services.logins.removeLoginAsync(l);
+    }
+    await OSKeyStoreTestUtils.cleanup();
+  });
+});
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
+
+/**
+ * A throwaway config folder with config.toml and apis.toml, in force for `task` with the feature
+ * on; the cache, the stored tokens and the fixture's counters are emptied before and after.
+ * @param {{ apis: string }} files
+ * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
+ */
+async function withApis({ apis }, task) {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-token");
+  const paths = { dir, apis: PathUtils.join(dir, "apis.toml") };
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.writeUTF8(paths.apis, apis);
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  await ApiHost.clearCacheForTests();
+  await fetch(`${SERVICE}?reset`, { cache: "no-store" });
+  try {
+    await ConfigHost.reload();
+    await task(paths);
+  } finally {
+    for (const s of ApiHost.services) await ApiHost.forgetToken(s.name);
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+}
+
+/** The fixture's counters: operation requests, and what the description and elsewhere got. */
+async function served() {
+  const count = await (await fetch(`${SERVICE}?count`, { cache: "no-store" })).json();
+  const seen = await (await fetch(`${SERVICE}?seen`, { cache: "no-store" })).json();
+  return /** @type {{ count: number, description: string, elsewhere: number }} */ ({
+    ...count,
+    ...seen,
+  });
+}
+
+/** An agent connection after its hello, with MCP on. */
+async function agentClient() {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+  await VimmaControl.settled();
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "api-agent" } });
+  return c;
+}
+
+/** The oldest waiting question, once there is one. */
+async function question() {
+  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+}
+
+/**
+ * `agent-api-call` with `args`, its question answered `answer`.
+ * @param {Client} c @param {Record<string, unknown>} args @param {GateAnswer} [answer]
+ */
+async function callAsked(c, args, answer = { kind: "once" }) {
+  const id = c.request("agent-api-call", args);
+  const q = await question();
+  AgentGate.answer(q.id, answer);
+  return { q, r: await c.response(id) };
+}
+
+/** Stores TOKEN for `name` as `:api token` would, bound to its base's origin. */
+async function storeToken(name = "gh") {
+  const s = /** @type {{ origin: string }} */ (ApiHost.service(name));
+  const said = await ApiHost.storeToken(name, TOKEN, s.origin);
+  Assert.ok(!said.error, said.text);
+  return said;
+}
+
+/** Every console message so far, as text. */
+const consoleText = () =>
+  (Services.console.getMessageArray() ?? []).map((m) => m.message).join("\n");
+
+/** Whether `text` holds the token in any spelling a check here could miss. */
+const holdsToken = (/** @type {string} */ text) =>
+  text.includes(TOKEN) ||
+  text.includes(encodeURIComponent(TOKEN)) ||
+  text.includes(TOKEN.replace("/", "\\/"));
+
+/**
+ * `:line` Enter in the selected page, in normal mode.
+ * @param {string} line
+ */
+async function runCommand(line) {
+  const browser = gBrowser.selectedBrowser;
+  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await focusContent(browser);
+  const el = document.getElementById(NOTICE_ID);
+  if (el) el.textContent = "";
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString(line);
+  EventUtils.synthesizeKey("KEY_Enter");
+}
+
+const field = () =>
+  /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-api-token-input"));
+const fieldBox = () =>
+  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
+
+add_task(async function api_token_opens_a_masked_field_that_names_where_the_token_goes() {
+  await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+    await runCommand("api token gh");
+    await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+    let input = /** @type {HTMLInputElement} */ (field());
+    Assert.equal(input.type, "password", "a masked field");
+    Assert.equal(document.activeElement, input, "it has the keys");
+    const info = fieldBox()?.textContent ?? "";
+    Assert.stringContains(info, "token for gh");
+    Assert.stringContains(info, "sent only to https://example.com", "the origin the token goes to");
+    Assert.stringContains(info, `${apis}:1`, "the file and line of the entry");
+    Assert.ok(!info.includes("proposal"), "no warning on an entry the user wrote");
+    // Masked: its value is never drawn and cannot be copied or revealed.
+    EventUtils.sendString(TOKEN);
+    Assert.equal(input.value, TOKEN);
+    const reveal = new Event("MozWillToggleReveal", { cancelable: true });
+    input.dispatchEvent(reveal);
+    Assert.ok(reveal.defaultPrevented, "a reveal is cancelled");
+    const copy = new Event("copy", { cancelable: true });
+    input.dispatchEvent(copy);
+    Assert.ok(copy.defaultPrevented, "a copy is cancelled");
+    // Esc empties it and stores nothing.
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => fieldBox()?.hidden, "Esc closes it");
+    Assert.equal(input.value, "", "emptied");
+    Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+    // Enter stores it, and the notice never shows it.
+    await runCommand("api token gh");
+    await until(() => !fieldBox()?.hidden, "open again");
+    Assert.notEqual(field(), input, "a fresh input each time: no undo brings an old token back");
+    const old = input;
+    input = /** @type {HTMLInputElement} */ (field());
+    Assert.ok(!old.isConnected, "the old input is gone");
+    EventUtils.sendString(`  ${TOKEN}  `);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().includes("token stored"), "the notice says it is stored");
+    Assert.equal(input.value, "", "emptied after Enter");
+    Assert.stringContains(noticeText(), "sent only to https://example.com");
+    Assert.ok(!holdsToken(noticeText()), "the notice never shows the token");
+    Assert.ok(await ApiHost.hasToken("gh"), "stored for the base's origin");
+    const logins = await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" });
+    Assert.equal(logins.length, 1, "one login of chrome://vimma-api");
+    Assert.ok(!holdsToken(logins[0].password), "the login holds only the ciphertext");
+    Assert.ok(!(await IOUtils.readUTF8(apis)).includes(TOKEN), "apis.toml never holds it");
+    const about = await ApiHost.list();
+    Assert.equal(about[0].token, true, ":api lists the token as set");
+    Assert.ok(!holdsToken(JSON.stringify(about)), ":api never shows it");
+    // `--forget` removes it.
+    await runCommand("api token gh --forget");
+    await until(() => noticeText().includes("token removed"), "removed");
+    Assert.ok(!(await ApiHost.hasToken("gh")));
+    Assert.ok(!holdsToken(consoleText()), "no console line holds the token");
+  });
+});
+
+add_task(async function a_token_on_the_command_line_is_refused_and_not_kept() {
+  await withApis(
+    { apis: tokenEntry("gh") + tokenEntry("open").replace('auth = "token"\n', "") },
+    async () => {
+      await runCommand(`api token gh ${TOKEN}`);
+      const error = () =>
+        document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
+      await until(() => noticeText() || error(), "refused");
+      const said = noticeText() || error();
+      Assert.stringContains(said, "the token goes in the masked field it opens");
+      Assert.ok(!holdsToken(said));
+      Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await runCommand("api token open");
+      await until(() => noticeText().includes("takes no token"), "a service without auth = token");
+      Assert.ok(fieldBox()?.hidden ?? true, "no field for it");
+      // A token typed in place of the name is never repeated (a 32-digit hex key fits a name).
+      const nameLike = "abcdef0123456789abcdef0123456789";
+      await runCommand(`api token ${nameLike}`);
+      await until(() => noticeText().includes("no such service"), "refused");
+      Assert.ok(!noticeText().includes(nameLike), "the name is not repeated");
+      await runCommand(`api token ${nameLike} --forget`);
+      await until(() => noticeText().includes("no token was stored"), "nothing to forget");
+      Assert.ok(!noticeText().includes(nameLike), "nor here");
+    },
+  );
+});
+
+add_task(async function a_token_of_a_removed_entry_can_be_forgotten() {
+  await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+    await storeToken();
+    await IOUtils.writeUTF8(apis, tokenEntry("other"));
+    await ConfigHost.reload();
+    await runCommand("api token gh --forget");
+    await until(() => noticeText().includes("token removed"), "removed though gh is gone");
+    const logins = await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" });
+    Assert.equal(logins.length, 0, "no orphaned token left");
+  });
+});
+
+add_task(async function the_token_field_warns_on_a_proposed_entry() {
+  await withApis({ apis: tokenEntry("gh", "proposed = true\n") }, async () => {
+    await runCommand("api token gh");
+    await until(() => !fieldBox()?.hidden, "the token field opens");
+    Assert.stringContains(
+      fieldBox()?.textContent ?? "",
+      "gh came from an agent's proposal: check that https://example.com is the service's own address",
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => fieldBox()?.hidden, "closed");
+  });
+});
+
+add_task(async function no_agent_command_opens_the_token_field() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    // No agent command takes a token or opens the field (decision 22).
+    Assert.ok(
+      AGENT_COMMANDS.every(
+        (/** @type {string} */ c) => !/token|key/i.test(c) || c === "agent-keys",
+      ),
+      "no agent command is about tokens",
+    );
+    const c = await agentClient();
+    const r = await c.call("agent-api-call", { service: "gh", operation: "listPets" });
+    Assert.equal(r.error?.code, "failed", "refused without a token");
+    Assert.stringContains(r.error?.message ?? "", "tell the user to run :api token gh");
+    Assert.equal(AgentGate.waiting.length, 0, "refused before asking");
+    Assert.ok(fieldBox()?.hidden ?? true, "the field did not open");
+    for (const args of [
+      { service: "gh", operation: "listPets", token: TOKEN },
+      { service: "gh", operation: "listPets", args: { token: TOKEN } },
+    ]) {
+      const bad = await c.call("agent-api-call", args);
+      Assert.ok(bad.error, `refused: ${JSON.stringify(Object.keys(args))}`);
+    }
+    Assert.ok(!(await ApiHost.hasToken("gh")), "no agent call stored a token");
+    Assert.equal((await served()).count, 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function the_token_is_sent_only_under_base() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await storeToken();
+    const c = await agentClient();
+    const got = await callAsked(c, {
+      service: "gh",
+      operation: "listPets",
+      args: { case: "headers" },
+    });
+    const echoed = JSON.parse(String(got.r.result?.body).split("\n")[1]);
+    Assert.equal(echoed.authorization, "Bearer [token]", "sent as Authorization: Bearer, scrubbed");
+    Assert.equal(echoed.cookie, "", "still no cookie");
+    // The description, on another origin, got no token.
+    Assert.equal((await served()).description, "", "the description's request carried no token");
+    // A redirect is never followed, so the token never reaches its target.
+    const away = await callAsked(c, {
+      service: "gh",
+      operation: "listPets",
+      args: { case: "away" },
+    });
+    Assert.equal(away.r.result?.status, 302);
+    Assert.stringContains(String(away.r.result?.body), "t=");
+    Assert.ok(!holdsToken(JSON.stringify(away.r)), "the target's echo of the token is scrubbed");
+    Assert.equal((await served()).elsewhere, 0, "nothing reached the redirect's target");
+    c.close();
+  });
+});
+
+add_task(async function token_header_sends_the_token_in_that_header() {
+  await withApis({ apis: tokenEntry("gh", 'token_header = "X-Api-Key"\n') }, async () => {
+    await storeToken();
+    const c = await agentClient();
+    const got = await callAsked(c, {
+      service: "gh",
+      operation: "listPets",
+      args: { case: "echo" },
+    });
+    const echoed = JSON.parse(String(got.r.result?.body).split("\n")[1]);
+    Assert.equal(echoed.apiKey, "[token]", "in X-Api-Key, as given");
+    Assert.equal(echoed.authorization, "", "no Authorization header");
+    c.close();
+  });
+});
+
+add_task(async function a_changed_base_has_no_token() {
+  await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+    await storeToken();
+    Assert.ok(await ApiHost.hasToken("gh"));
+    // The same service name, its base now on another origin.
+    await IOUtils.writeUTF8(
+      apis,
+      tokenEntry("gh").replace(SERVICE_BASE, SERVICE_BASE.replace("example.com", "example.org")),
+    );
+    await ConfigHost.reload();
+    Assert.ok(!(await ApiHost.hasToken("gh")), "no token for the new origin");
+    const c = await agentClient();
+    const r = await c.call("agent-api-call", { service: "gh", operation: "listPets" });
+    Assert.stringContains(r.error?.message ?? "", "tell the user to run :api token gh");
+    Assert.equal(AgentGate.waiting.length, 0, "refused before asking");
+    Assert.equal((await served()).count, 0, "nothing was sent");
+    // A base changed while the question waited sends nothing either.
+    await IOUtils.writeUTF8(apis, tokenEntry("gh"));
+    await ConfigHost.reload();
+    const id = c.request("agent-api-call", { service: "gh", operation: "listPets" });
+    const q = await question();
+    await IOUtils.writeUTF8(
+      apis,
+      tokenEntry("gh").replace(SERVICE_BASE, SERVICE_BASE.replace("example.com", "example.org")),
+    );
+    await ConfigHost.reload();
+    AgentGate.answer(q.id, { kind: "once" });
+    const changed = await c.response(id);
+    Assert.equal(changed.error?.reason, "changed");
+    Assert.equal((await served()).count, 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function a_reply_echoing_the_token_is_scrubbed() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await storeToken();
+    const c = await agentClient();
+    for (const as of ["json", "text"]) {
+      const got = await callAsked(c, {
+        service: "gh",
+        operation: "listPets",
+        args: { case: "echo", as },
+      });
+      const all = JSON.stringify(got.r);
+      Assert.ok(!holdsToken(all), `${as}: no spelling of the token in the result`);
+      Assert.stringContains(String(got.r.result?.body), "[token]", `${as}: marked where it was`);
+      Assert.stringContains(
+        String(got.r.result?.next ?? ""),
+        "[token]",
+        `${as}: the next page too`,
+      );
+    }
+    c.close();
+  });
+});
+
+add_task(async function the_token_is_in_no_result_log_or_console_line() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await storeToken();
+    const c = await agentClient();
+    const got = await callAsked(c, {
+      service: "gh",
+      operation: "listPets",
+      args: { case: "echo" },
+    });
+    Assert.equal(got.q.tool, "vimma_api_call");
+    Assert.equal(got.q.what.token, true, "the question says the token goes with it");
+    const line = document.getElementById("vimma-agent-prompt")?.textContent ?? "";
+    Assert.ok(!holdsToken(JSON.stringify(got.q)), "not in the question");
+    Assert.ok(!holdsToken(line), "not in the question line");
+    Assert.ok(!holdsToken(JSON.stringify(got.r)), "not in the result");
+    Assert.ok(!holdsToken(JSON.stringify(AgentGate.log)), "not in :mcp log");
+    Assert.ok(!holdsToken(noticeText()), "not in a notice");
+    // A refused token and a failed request say so without it.
+    const refused = await callAsked(c, {
+      service: "gh",
+      operation: "listPets",
+      args: { case: "status", code: 401 },
+    });
+    Assert.equal(
+      refused.r.result?.problem,
+      "the token was refused (401): tell the user to run :api token gh",
+    );
+    Assert.ok(!holdsToken(JSON.stringify(refused.r)));
+    Assert.ok(!holdsToken(consoleText()), "no console line holds the token");
+    c.close();
+  });
+});
+
+add_task(async function a_token_service_asks_once_under_a_grant() {
+  await withApis({ apis: tokenEntry("gh") + tokenEntry("gh2") }, async () => {
+    await storeToken("gh");
+    await storeToken("gh2");
+    const c = await agentClient();
+    // A grant made on a find covers finds, not the token service's reads.
+    const findId = c.request("agent-api-find", {});
+    AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+    await c.response(findId);
+    const listed = await c.call("agent-api-find", {});
+    Assert.deepEqual(
+      /** @type {{ services: { name: string, token: boolean }[] }} */ (
+        /** @type {unknown} */ (listed.result)
+      ).services.map((s) => [s.name, s.token]),
+      [
+        ["gh", true],
+        ["gh2", true],
+      ],
+      "the list says a token is set, under the grant",
+    );
+    // y: that read only.
+    const once = await callAsked(c, { service: "gh", operation: "listPets" });
+    Assert.equal(once.r.result?.status, 200);
+    Assert.equal(once.q.tool, "vimma_api_call", "asked under the grant");
+    // a: the service for the rest of the grant.
+    const id = c.request("agent-api-call", { service: "gh", operation: "listPets" });
+    const q = await question();
+    AgentGate.answer(q.id, { kind: "grant", minutes: null });
+    Assert.equal((await c.response(id)).result?.status, 200);
+    await until(
+      () => noticeText().includes("may read gh with your token until its grant ends"),
+      "a notice says what a covers",
+    );
+    const covered = await c.call("agent-api-call", { service: "gh", operation: "listPets" });
+    Assert.equal(covered.result?.status, 200, "the next read of gh runs unasked");
+    // Another token service still asks.
+    const otherId = c.request("agent-api-call", { service: "gh2", operation: "listPets" });
+    const other = await question();
+    Assert.equal(other.what.service, "gh2", "gh2's first read asks");
+    AgentGate.answer(other.id, { kind: "deny" });
+    Assert.equal((await c.response(otherId)).error?.code, "denied");
+    // A new connection asks again.
+    c.close();
+    const d = await agentClient();
+    const findAgain = d.request("agent-api-find", {});
+    AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+    await d.response(findAgain);
+    const again = d.request("agent-api-call", { service: "gh", operation: "listPets" });
+    const asked = await question();
+    Assert.equal(asked.what.service, "gh", "asked again on a new connection");
+    AgentGate.answer(asked.id, { kind: "deny" });
+    await d.response(again);
+    d.close();
+  });
+});
+
+// Delivery 6: a write of a token service asks every time, even once `a` covers the service's
+// reads, and its question says the token goes with it. A token removed while the question waits
+// sends nothing after the yes (behaviour 18).
+add_task(async function a_write_asks_under_the_cover_and_a_token_gone_meanwhile_sends_nothing() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await storeToken("gh");
+    const c = await agentClient();
+    const id = c.request("agent-api-call", { service: "gh", operation: "listPets" });
+    AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+    Assert.equal((await c.response(id)).result?.status, 200);
+    const write = { service: "gh", operation: "addPet", body: { name: "Rex" } };
+    const sent = await callAsked(c, write);
+    Assert.equal(sent.q.what.token, true, "the write's question says the token goes with it");
+    Assert.ok(sent.q.what.write, "asked as a write under the cover");
+    Assert.equal(sent.r.result?.status, 200);
+    const echoed = String(sent.r.result?.body ?? "");
+    Assert.ok(!holdsToken(echoed), "the echo of the write's Authorization is scrubbed");
+    Assert.stringContains(echoed, "Bearer [token]");
+    const before = (await served()).count;
+    const waitId = c.request("agent-api-call", write);
+    const q = await question();
+    await ApiHost.forgetToken("gh");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(waitId);
+    Assert.equal(r.error?.code, "failed");
+    Assert.stringContains(r.error?.message ?? "", "nothing was sent");
+    Assert.equal((await served()).count, before, "nothing was sent");
+    c.close();
+  });
+});

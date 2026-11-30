@@ -7,13 +7,16 @@
 // covers every tool but those that always ask (docs/specs/mcp-grants.md G1, G2), among them the
 // checkpoints, sending a form and paying, which are one yes or no that leaves the grant as it was
 // (docs/specs/mcp-checkpoints.md C1). Core's AgentQueue holds the rules (the queue and its caps, the mute, the grants); this
-// adds the clock: the ask timeout (50 s, `[mcp] ask_timeout`) and the grants' expiry. One per
-// app, in memory only: nothing here is written to disk (decision 22), and a restart ends it all.
+// adds the clock: the ask timeout (50 s, `[mcp] ask_timeout`) and the grants' expiry. A
+// checkpoint asked by a conversation of the chat has no timer: it waits until it is answered,
+// withdrawn by a stop, or ended by a restart (docs/specs/agent-chat-v2.md V1). One per app, in
+// memory only: nothing here is written to disk (decision 22), and a restart ends it all.
 //
 // The question itself (ui/agent-prompt.mjs, host/agent-ui.mjs: the line, the status bar's
 // `◇ agent 1?`, `ctrl+b shift+a`) watches the gate through `addListener` and answers through
-// `answer`. While MCP is on, a new full-control connection asks here too (`askFull`, decision
-// 29 C), as a question of its own that no grant can cover.
+// `answer`. While an agent may be running (MCP on, or an agent CLI's ticket live), a new
+// full-control connection asks here too (`askFull`, decision 29 C), as a question of its own
+// that no grant can cover.
 //
 // Every agent request that is answered, runs under a grant or is denied goes into `:mcp log`
 // (docs/specs/mcp-drive.md D14), the last 100, in memory only like the grants.
@@ -58,7 +61,8 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "cancelled" }} Outcome
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
- *   asked: number, deadline: number }} Question
+ *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's
+ *   checkpoint, which waits until it is answered (agent-chat-v2 V1)
  * @typedef {{ kind: "asked", question: Question }
  *   | { kind: "answered", question: Question, answer: string,
  *       length: { minutes: number, capped: boolean } | null, released?: number }
@@ -74,7 +78,7 @@ const queue = new AgentQueue();
 /** @type {Map<ConnId, AgentLabel>} */
 const labels = new Map();
 /** Waiting requests: what is asked, and how to answer the agent. */
-/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number }>} */
+/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number | null }>} */
 const pending = new Map();
 /** @type {Set<(event?: GateEvent) => void>} */
 const listeners = new Set();
@@ -181,6 +185,18 @@ const questionOf = (id) => {
   return Object.freeze({ id, conn, tool, what, label, asked, deadline });
 };
 
+/**
+ * Question `id` is denied as `timeout` after `ms`.
+ * @param {number} id @param {number} ms
+ */
+function expireAfter(id, ms) {
+  return lazy.setTimeout(() => {
+    const question = questionOf(id);
+    settle(queue.expire(id, Date.now()).resolved);
+    changed(question ? { kind: "timeout", question } : undefined);
+  }, ms);
+}
+
 function askTimeoutMs() {
   const override = Services.prefs.getIntPref(ASK_TIMEOUT_PREF, 0);
   if (override > 0) return override;
@@ -279,15 +295,17 @@ export const AgentGate = {
    * @param {GateWhat} asked  what it touches, for the question: plain data, shown as text. The gate
    *   keeps a frozen copy taken now (M62): the question, the answer's checks and the log use it,
    *   whatever the caller does to its object afterwards
-   * @param {{ always?: boolean, covered?: true | string,
+   * @param {{ always?: boolean, covered?: true | string, grants?: boolean,
    *   onCancel?: (cancel: () => void) => void }} [options]
    *   `always`: ask even under a grant (a dangerous download, decision 31 d); `covered`: a form
    *   the connection's grant runs all the same, `true` for a harmless one or the allowance key
-   *   that `a` makes (docs/specs/mcp-consequence.md K1, K5); `onCancel` is given a way to
+   *   that `a` makes (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and an
+   *   allowance key, `a` makes the grant when there is none and adds the allowance (a token
+   *   service's read, docs/specs/agent-apis.md behaviour 16); `onCancel` is given a way to
    *   withdraw the question unanswered
    * @returns {Promise<Outcome>}
    */
-  request(conn, tool, asked, { always = false, covered, onCancel } = {}) {
+  request(conn, tool, asked, { always = false, covered, grants = false, onCancel } = {}) {
     const label = labels.get(conn);
     if (!label) return Promise.resolve({ allow: false, reason: "busy" });
     const what = frozenCopy(asked);
@@ -295,6 +313,7 @@ export const AgentGate = {
     const admission = queue.ask(conn, tool, now, {
       always,
       ...(covered === undefined ? {} : { covered }),
+      ...(grants ? { grants } : {}),
     });
     if (admission.kind === "run") {
       record(conn, tool, what, "grant");
@@ -307,13 +326,9 @@ export const AgentGate = {
       return Promise.resolve({ allow: false, reason: admission.reason });
     }
     const { id } = admission;
-    const timeout = askTimeoutMs();
+    const timeout = admission.untimed ? null : askTimeoutMs();
     return new Promise((resolve) => {
-      const timer = lazy.setTimeout(() => {
-        const question = questionOf(id);
-        settle(queue.expire(id, Date.now()).resolved);
-        changed(question ? { kind: "timeout", question } : undefined);
-      }, timeout);
+      const timer = timeout === null ? null : expireAfter(id, timeout);
       pending.set(id, {
         id,
         conn,
@@ -321,7 +336,7 @@ export const AgentGate = {
         what,
         label,
         asked: now,
-        deadline: now + timeout,
+        deadline: timeout === null ? null : now + timeout,
         resolve,
         timer,
       });
@@ -369,7 +384,8 @@ export const AgentGate = {
   },
 
   /**
-   * A new full-control connection while MCP is on (decision 29 C): resolves once the user answered
+   * A new full-control connection while MCP is on or an agent CLI's ticket is live (decision
+   * 29 C): resolves once the user answered
    * yes, or with the denial (no, `x`, timeout, a full queue). Nothing is remembered: the next
    * connection asks again.
    * @param {string | null} code  the code the client printed on its terminal, shown in the
@@ -412,6 +428,12 @@ export const AgentGate = {
       if (answer.kind === "grant") return null;
       if (answer.kind === "mute") final = { kind: "deny" };
     }
+    // A proposal's yes writes an entry that outlasts the connection (agent-apis behaviour 24):
+    // only `y` adds it, so `a` or a count, pressed by habit to grant a busy agent, is no answer.
+    if (question?.tool === "vimma_api_propose" && answer.kind === "grant") return null;
+    // A save leaves a file that outlasts the grant (docs/specs/agent-export.md behaviour 7):
+    // only `y` writes it, as only `y` adds a proposal.
+    if (question?.tool === "vimma_save" && answer.kind === "grant") return null;
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
     if (answer.kind === "grant" && (asked.danger || asked.unscanned)) return null;
@@ -442,7 +464,9 @@ export const AgentGate = {
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
     const released = settle(resolved, grant, id, final.kind === "here");
-    const granted = resolved.length && length ? length : null;
+    // Only a grant the answer made has a length to tell: `a` on a token service's read under a
+    // grant in force adds the service and keeps the grant's end (agent-apis behaviour 16).
+    const granted = resolved.length && length && grant ? length : null;
     changed(
       question && resolved.length
         ? { kind: "answered", question, answer: final.kind, length: granted, released }
@@ -463,6 +487,37 @@ export const AgentGate = {
     const made = queue.grantConnection(conn);
     if (made) changed();
     return made;
+  },
+
+  /**
+   * A built-in conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it
+   * runs, its checkpoints wait without a time limit; at its end those still waiting (a
+   * download's) get the ask timeout from now. Only AgentChat calls it, for its own connections.
+   * @param {ConnId} conn @param {boolean} running
+   */
+  task(conn, running) {
+    if (!isBuiltinConn(conn)) return;
+    const timed = queue.task(conn, running);
+    if (!timed.length) return;
+    const now = Date.now();
+    const timeout = askTimeoutMs();
+    for (const id of timed) {
+      const p = pending.get(id);
+      if (!p) continue;
+      p.timer = expireAfter(id, timeout);
+      p.deadline = now + timeout;
+    }
+    changed();
+  },
+
+  /**
+   * Withdraw every question `conn` waits on, unanswered, its connection staying open: a stop of
+   * a conversation (builtin-agent Behaviour 16), whose downloads ask after the step that
+   * started them and so are not among its running calls (agent-chat-v2 Behaviour 2).
+   * @param {ConnId} conn
+   */
+  withdraw(conn) {
+    for (const p of [...pending.values()]) if (p.conn === conn) cancel(p.id);
   },
 
   /**
@@ -498,7 +553,8 @@ export const AgentGate = {
   },
 
   /**
-   * The waiting questions, oldest first: the one to ask now is the first.
+   * The waiting questions, those with a deadline first, each kind oldest first: the one to ask
+   * now is the first (agent-chat-v2 V2).
    * @returns {readonly Readonly<Question>[]}
    */
   get waiting() {

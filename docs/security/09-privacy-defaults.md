@@ -1,7 +1,8 @@
 ## 9. Privacy defaults
 
 Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
-[m0-safebrowsing-key](../specs/m0-safebrowsing-key.md).
+[m0-safebrowsing-key](../specs/m0-safebrowsing-key.md),
+[password-storage](../specs/password-storage.md), [agent-apis](../specs/agent-apis.md).
 
 - P1. Vimma **must** be built without telemetry reporting and upload nothing.
   [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.js)
@@ -45,3 +46,78 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`import_wizard_respects_the_policy`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`closing_the_setup_tab_resolves_the_wizard_and_a_new_one_opens`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`asks for Make default and the import wizard only from the setup host`](../../tools/security/test/chrome-source.test.ts)
+- P10. Saved passwords **must** keep Firefox's defaults (`signon.rememberSignons` and
+  `signon.autofillForms` both `true`) unless `config.toml`'s `[passwords] save` or
+  `fill_on_load` says otherwise. Vimma sets them on the default branch only, at each read of
+  `config.toml`, so it writes no user value for them, removing a key brings back Firefox's
+  default, and a value the user set in Settings or `about:config` wins (as does one Firefox Sync
+  brings, a policy's, or an add-on's that differs). The values applied are remembered in
+  `vimma.passwords.lastSave` and `vimma.passwords.lastFillOnLoad` and set again as the
+  first window opens, before it loads a page, since the default branch is not saved
+  and `config.toml` is read asynchronously; a file with errors, or one that cannot be read, that
+  leaves only the built-in defaults to stand in keeps those values instead of turning saving and
+  fill on load back on. No page can set them: `config.toml` is the user's file (section 8).
+  Turning `save` off deletes no stored login.
+  Accepted risk: with the default `fill_on_load = true`, a script on the page can read a login
+  filled as the page loads (spec decision 8); the guide says so with the key that stops it.
+  [`save_false_sets_remember_signons_on_the_default_branch`](../../tests/browser/browser_vimma_passwords.js),
+  [`fill_on_load_false_leaves_a_saved_login_unfilled_until_it_is_picked`](../../tests/browser/browser_vimma_passwords.js),
+  [`fill_on_load_true_fills_a_saved_login_as_the_page_loads`](../../tests/browser/browser_vimma_passwords.js),
+  [`a_value_set_in_settings_wins_over_config_toml`](../../tests/browser/browser_vimma_passwords.js),
+  [`removing_the_key_restores_firefoxs_default`](../../tests/browser/browser_vimma_passwords.js),
+  [`a_config_change_applies_without_a_restart`](../../tests/browser/browser_vimma_passwords.js),
+  [`save_false_neither_fills_nor_lists_a_saved_login`](../../tests/browser/browser_vimma_passwords.js),
+  [`the_values_in_force_are_remembered_for_the_next_start`](../../tests/browser/browser_vimma_passwords.js),
+  [`configure_null_keeps_the_values_in_force`](../../tests/browser/browser_vimma_passwords.js),
+  [`save and fill_on_load default to true`](../../packages/vimma-core/test/config-passwords.test.ts)
+- P11. Vimma opens Firefox's primary password dialog (`changemp.xhtml`) only from the setup
+  host, after `enter` on the saved passwords step's offer, as a dialog over the setup page's own
+  tab; **never** in a private window, over another page, when a primary password is already
+  set, or when policy forbids creating one (`createMasterPassword`: `DisableMasterPasswordCreation`
+  or `PrimaryPassword: false`), and where Settings asks for the system's login before a first
+  primary password (`LoginHelper.getOSAuthEnabled()`, Windows and macOS) it asks first too
+  (spec [password-storage](../specs/password-storage.md), behaviour 5 and decision 6). The
+  password is typed into Firefox's dialog only; Vimma reads back whether one is set, nothing
+  else. The setup page takes the focus back only after the dialog's own "changed" alert is
+  answered.
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`setting_a_primary_password_waits_for_its_alert_then_moves_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`the_primary_password_offer_is_absent_when_one_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
+- P12. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
+  first used, again with its `ETag` at most once a day while it is used, and on
+  `:api refresh <name>`; **never** when the file is read, and nothing at all while
+  `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
+  The download goes to the `spec` address alone, made as an agent's API request is
+  (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
+  60 s, never carrying a service's token (M71), refused before any request when the address is
+  a local address or name (decision 4), and
+  refused at connect time, before the request is written, when a public name resolves to a
+  local address (M69 lists what this does not cover: a proxy, a locked captive portal, and the
+  local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
+  `vimma_api_call` downloads a description not yet cached before its question, since the
+  request it asks about is built from the index. An agent's proposal of a service downloads
+  its description once, only after the user's yes (12-agents-mcp.md M73), from the `spec` the
+  question showed, to check that it names `base`'s origin; a refused proposal keeps nothing of
+  it. It tells the description's host only that this browser asked for it. At most
+  32 MiB of the unpacked body is read, counted as each piece arrives, so a compression bomb is
+  stopped there rather than buffered. The download and a file's
+  read happen in the parent; the worker that converts the description is handed its bytes and
+  makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
+  is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
+  `spec` address or path and nothing else of the user's; an index whose service leaves
+  `apis.toml` is deleted at the next read, and the whole folder when the feature turns off.
+  Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
+  (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
+  [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`apis_toml_is_read_and_an_error_keeps_the_last_good_services`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_local_spec_address_is_refused_before_any_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_description_on_a_name_of_a_local_address_is_not_downloaded`](../../tests/browser/browser_vimma_agent_apis_local.js),
+  [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)

@@ -508,7 +508,23 @@ declare const current: (doc: Document) => string;
 declare const writes: (doc: Document) => string;
 /** @param {Document} doc */
 declare const notice: (doc: Document) => HTMLElement;
-/** From the welcome screen to the search engine step, past the content blocker with nothing marked. */
+/**
+ * From the welcome screen to the search engine step: past the content blocker and the password
+ * manager with nothing marked, and past the saved passwords step with `s`, which writes nothing.
+ */
 declare function toEngines(/** @type {Document} */ doc: Document): Promise<void>;
+/** From the welcome screen to the saved passwords step, with nothing marked on the way. */
+declare function toSavedPasswords(/** @type {Document} */ doc: Document): Promise<void>;
 /** @param {Document} doc */
 declare const choiceNote: (doc: Document) => string;
+
+// tests/browser/head_vimma_workspace_desync.js
+
+declare const WorkspaceDesync: {
+  PAGE: string;
+  until: (cond: () => unknown, msg: string) => Promise<unknown>;
+  system: () => nsIPrincipal;
+  openWindow: () => Promise<BrowserWindow>;
+  outOfStep: (win: BrowserWindow) => string[];
+  useWindow: (win: BrowserWindow) => Promise<void>;
+};
