@@ -21,6 +21,8 @@ export function tabTarget(action, current, length) {
   const nth = (n) => (n >= 1 && n <= length ? n - 1 : null);
   switch (action.id) {
     case "tab.goto":
+      // Stryker disable next-line ConditionalExpression: nth(undefined) is null as well; the check
+      // states the case rather than leaning on undefined failing the range test.
       return action.arg === undefined ? null : nth(action.arg);
     // Firefox's alt+9 (docs/specs/firefox-keys.md).
     case "tab.goto_last":

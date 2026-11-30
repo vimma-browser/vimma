@@ -122,6 +122,7 @@ function activeIndex(s) {
  */
 function updateWs(w, changes) {
   const next = { ...w, ...changes };
+  // Stryker disable next-line MethodExpression: every caller passes a fresh array or frozen tabs
   return Object.freeze({ ...next, tabs: Object.freeze(next.tabs.slice()) });
 }
 
@@ -154,6 +155,7 @@ function updateState(s, changes) {
     next.workspaces.some((w) => w.id === alternate);
   return Object.freeze({
     ...next,
+    // Stryker disable next-line MethodExpression: every caller passes a fresh array or frozen ones
     workspaces: Object.freeze(next.workspaces.slice()),
     ...(keep ? { alternate } : {}),
   });
@@ -220,6 +222,7 @@ function showTab(w, tabId) {
 export function createWorkspaces(defs) {
   if (!defs.length) throw new WorkspaceError("last-workspace", "need at least one workspace");
   /** @type {Workspaces} */
+  // Stryker disable next-line StringLiteral: the first addWorkspace below sets active
   let s = Object.freeze({ workspaces: Object.freeze([]), active: "", next: 1 });
   defs.forEach((d, i) => {
     s = addWorkspace(s, d, { activate: i === 0 });
@@ -397,6 +400,7 @@ const NONE = new Set();
  * @returns {WorkspaceState | undefined}
  */
 export function alternateWorkspace(s, skip = NONE) {
+  // Stryker disable next-line ConditionalExpression: findWorkspace finds no undefined id either
   if (s.alternate === undefined) return undefined;
   if (skip.has(s.alternate) && !skip.has(s.active)) return undefined;
   return findWorkspace(s, { id: s.alternate });
@@ -454,6 +458,7 @@ export function setAlternate(s, id) {
 function cycle(s, step, skip) {
   const n = s.workspaces.length;
   const from = activeIndex(s);
+  // Stryker disable next-line EqualityOperator: step n lands on the active one, which is the input
   for (let k = 1; k < n; k++) {
     const i = (((from + step * k) % n) + n) % n;
     const w = /** @type {WorkspaceState} */ (s.workspaces[i]);
@@ -575,6 +580,7 @@ export function moveTab(s, tabId, ref, { newTabId = tabId } = {}) {
   if (from === to) return s;
   const target = /** @type {WorkspaceState} */ (s.workspaces[to]);
   if (newTabId !== tabId && target.tabs.includes(newTabId)) return closeTab(s, tabId);
+  // Stryker disable next-line CallExpression: openTab makes the same check; this one fails early
   checkNewTab(s, newTabId, tabId);
   return openTab(closeTab(s, tabId), newTabId, { workspace: { id: target.id }, activate: false });
 }
@@ -628,5 +634,6 @@ export function withPanes(s, fn) {
  * @param {string} pane
  */
 function paneTab(shown, pane) {
+  // Stryker disable next-line OptionalChaining: the focused pane is always among the leaves
   return shown.find((l) => l.pane === pane)?.tab;
 }
