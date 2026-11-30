@@ -747,6 +747,18 @@ describe("the transcript's edges", () => {
     ]);
   });
 
+  test("a form checkpoint's `a` (here) is a yes", () => {
+    const form = {
+      label: "B1",
+      submit: { method: "post", action: "https://a.example/", host: "a.example" },
+    };
+    const t = new Transcript();
+    t.task({ type: "call", call: call("vimma_activate") });
+    t.gate({ kind: "asked", tool: "vimma_activate", what: form });
+    t.gate({ kind: "answered", tool: "vimma_activate", what: form, answer: "here" });
+    expect(t.entries[0]?.outcome).toBe("→ you said yes");
+  });
+
   test("an answer the window does not know is a denial", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_tabs") });

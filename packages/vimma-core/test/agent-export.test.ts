@@ -124,6 +124,27 @@ describe("the conversation's tasks (behaviours 4 and 5)", () => {
   });
 });
 
+describe("record entries (agent-chat-v2 Behaviour 21)", () => {
+  test("a task's record lines follow its summary in the same task", () => {
+    const withRecord: StoredEntry[] = [
+      { kind: "user", text: "Pay" },
+      { kind: "summary", text: done },
+      { kind: "record", text: "pay on shop.example: yes" },
+      { kind: "record", text: "send a form on shop.example: no" },
+      { kind: "user", text: "Thanks" },
+      { kind: "summary", text: done },
+    ];
+    const tasks = exportTasks(withRecord, { running: false });
+    expect(tasks).toHaveLength(2);
+    expect(tasks[0]?.summary).toEqual([
+      done,
+      "pay on shop.example: yes",
+      "send a form on shop.example: no",
+    ]);
+    expect(tasks[1]?.users).toEqual(["Thanks"]);
+  });
+});
+
 describe("the Markdown (behaviour 4)", () => {
   const conv = {
     title: "Weekly groceries",

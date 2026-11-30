@@ -484,30 +484,12 @@ Installed this way, `dnf upgrade` and `zypper up` do not update it until you set
 repository: install the newer `.rpm` the same way, or run the command `:update` shows. To
 remove it, `sudo dnf remove vimma` or `sudo zypper remove vimma`.
 
-#### Flatpak (Flathub)
+#### Flatpak
 
-Vimma is not on Flathub yet: the Flatpak, `dev.vimma.browser`, is built and tested in CI, and
-listing it is issue [#465](https://github.com/vimma-browser/vimma/issues/465). Until it is listed
-on [flathub.org](https://flathub.org), use one of the files above. Once it is listed:
-
-```sh
-flatpak install flathub dev.vimma.browser   # install
-flatpak run dev.vimma.browser               # or start it from your application menu
-flatpak update dev.vimma.browser            # update
-flatpak uninstall dev.vimma.browser         # remove; add --delete-data to remove its profile too
-```
-
-The Flatpak is built from the release's tarball, so it is the same Vimma, but it runs in
-Flatpak's sandbox and keeps its own files apart from any other install of Vimma:
-
-| What                       | Where                                                   |
-| -------------------------- | ------------------------------------------------------- |
-| [config.toml](#configtoml) | `~/.var/app/dev.vimma.browser/config/vimma/config.toml` |
-| profiles                   | `~/.var/app/dev.vimma.browser/config/vimma/vimma/`      |
-| downloads                  | `~/Downloads`, as in the other installs                 |
-
-Vimma reads the Omarchy theme but never installs the Omarchy hook, and routing rules by app do not
-apply; [limits.md](limits.md#platforms-and-packaging) lists what differs.
+Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue
+[#465](https://github.com/vimma-browser/vimma/issues/465)). On Linux, install it from a
+[package repository](#package-repositories), which updates it with the rest of your system, or
+from one of the [release files](#release-files) above.
 
 #### macOS
 
@@ -592,7 +574,6 @@ Start Vimma as you start any other app:
 | `.deb`, `.rpm`, Arch Linux | Vimma in your application menu or launcher, or `vimma` in a terminal |
 | AppImage                   | run the `.AppImage` file                                             |
 | tarball                    | `vimma/vimma` in the folder you unpacked it into                     |
-| Flatpak (once on Flathub)  | Vimma in your application menu, or `flatpak run dev.vimma.browser`   |
 | macOS (`.dmg`, Homebrew)   | Vimma in Applications, or from Spotlight                             |
 
 Vimma runs on a profile of its own, apart from Firefox's: it never reads or changes your Firefox
@@ -613,8 +594,7 @@ Where Vimma keeps its files on Linux:
 
 On macOS, `config.toml` is in the same place, and the profiles and `profiles.ini` are in
 `~/Library/Application Support/Vimma/`, where Firefox keeps them on a Mac; `XDG_CONFIG_HOME`
-does not move them there. The Flatpak keeps both under `~/.var/app/dev.vimma.browser/`
-([Flatpak](#flatpak-flathub)).
+does not move them there.
 
 On a profile's first launch, if `~/.config/vimma/config.toml` does not exist, Vimma creates it
 from the same commented template `:config` writes, so it changes nothing until you uncomment a
@@ -633,7 +613,6 @@ it. How depends on the install:
 | `.deb`, `.rpm`, Arch Linux | Settings → Home and startup → Make default (`:settings home`), or `xdg-settings set default-web-browser vimma-vimma.desktop`                                     |
 | Omarchy (Arch package)     | Settings → Home and startup → Make default (`:settings home`), or `env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser vimma-vimma.desktop` |
 | AppImage, tarball          | Settings → Home and startup → Make default (`:settings home`); it records the file's path, so press it again after a move                                        |
-| Flatpak                    | your desktop's default-apps settings                                                                                                                             |
 | macOS                      | Settings → Home and startup → Make default, or System Settings → Desktop & Dock → Default web browser                                                            |
 
 On the Linux packages, both ways choose the package's own `vimma-vimma.desktop`, so links from
@@ -2613,7 +2592,8 @@ folder without a dialog, under the conversation's title and the date, such as
 (`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`), and the downloads picker (`ctrl+b d`)
 lists it as one of your own downloads. The conversation's file holds the title, the model and
 the dates, then each task: your messages, the agent's final reply as the model wrote it,
-Markdown included, and the task's summary. Step lines are not in it, since they are not kept. A
+Markdown included, and the task's summary with its record lines. Step lines are not in it,
+since they are not kept. A
 task still running is left out. Saving asks nothing and is not an agent request: it is no row
 of `:mcp log`, and the model is not told. The file is plain text, readable by your user alone
 (mode 0600), unlike the stored conversation, which is encrypted; it stays until you delete it.
@@ -2742,8 +2722,15 @@ desktop notification off, as it does for MCP agents' questions.
 **What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
 summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
 model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
-passwords are). Page text, element lists and screenshots are never stored. A reopened
-conversation starts without the pages it read before; `C` drops them from a running one.
+passwords are). Under each summary, the task's record says what you answered at each
+checkpoint, one line each, such as `pay on shop.example: yes`,
+`send a form on example.org: no`, `download from files.example: yes` or
+`save a .csv file: yes`; it is written when you answer, so it survives a crash too, and keeps
+at most 50 lines a task (`and 12 more`). The model reads the record with the summary, so a
+conversation you reopen knows that an order was already paid. A form sent under the task's
+grant without a question has no line. Page text, totals, the values of
+fields, element lists and screenshots are never stored. A reopened conversation starts without
+the pages it read before; `C` drops them from a running one.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
 deletes those unused for that many days, each with its tabs, cookies and logins. A task that was still running when Vimma quit or
 crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it
@@ -4537,8 +4524,7 @@ programs asked (through `/proc`, skipping openers such as `xdg-open` and `gio`) 
 A link carries up to eight program names, nearest first, shells included: `az login` run in a
 herdr pane in Ghostty carries `python3, zsh, herdr, zsh, ghostty`, so a rule can name whichever
 of them stands for the role, and the rule naming the nearest one wins. App rules need `vimma-open`,
-so they work only on Linux, and not in the Flatpak, whose desktop entry runs `vimma` itself
-([limits.md](limits.md#workspaces-by-design), [Flatpak](limits.md#platforms-and-packaging)).
+so they work only on Linux ([limits.md](limits.md#workspaces-by-design)).
 
 Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
 `BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
@@ -5982,9 +5968,8 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   start.
 - **The first time a version is offered**, a message above the status bar says
   `Vimma 0.3.1 is available · :update shows the command` (or `fixes security issues` for a
-  security release) for a few seconds; in the Flatpak it names the command itself:
-  `Vimma 0.3.1 is available · run flatpak update dev.vimma.browser`. It takes no focus and no keys, and is not shown again for
-  that version, even after a restart.
+  security release) for a few seconds. It takes no focus and no keys, and is not shown again
+  for that version, even after a restart.
 - **A security release also asks**, once per session:
   `Vimma 0.3.1 fixes security issues. Show the update command? (y/N)`. `y` shows the update steps,
   as `:update` does; `n`, Esc or any other key dismisses it until the next start. The question
@@ -6036,19 +6021,18 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   and is checked against the SHA-512 the signed file gives for it (`sha512sum -c`) before
   anything is installed or replaced, so a file changed on the release page stops the command.
 
-  | Installed with            | `:update` shows                                                                                                                                                                                                                                                                                                  |
-  | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | The release's `PKGBUILD`  | `mkdir -p ~/.cache/vimma-build && cd ~/.cache/vimma-build && curl -fLO https://github.com/vimma-browser/vimma/releases/latest/download/PKGBUILD && makepkg -si`                                                                                                                                                  |
-  | AUR `vimma-bin`           | `yay -Syu vimma-bin` (or your AUR helper's equivalent); no such package exists yet ([Arch Linux](#arch-linux))                                                                                                                                                                                                   |
-  | `.deb`                    | download `vimma_X.Y.Z_amd64.deb`, check it, then `sudo apt install ./vimma_X.Y.Z_amd64.deb`; one line points at [the repository](#package-repositories)                                                                                                                                                          |
-  | `.rpm`                    | download `vimma-X.Y.Z-1.x86_64.rpm`, check it, then `sudo dnf install` it (Fedora), or download Vimma's package key, check it against the SHA-256 built into Vimma, import it with `sudo rpm --import` and `sudo zypper install` the file (openSUSE); one line points at [the repository](#package-repositories) |
-  | A package repository      | `sudo apt update && sudo apt upgrade`, `sudo dnf upgrade vimma`, `sudo zypper up vimma` or `sudo pacman -Syu` (on Omarchy, `omarchy update`)                                                                                                                                                                     |
-  | Tarball                   | nothing when it updates itself (above); otherwise quit Vimma, download the tarball, check it, then `tar -xJf` it into the install's parent directory                                                                                                                                                             |
-  | AppImage                  | nothing: it replaces its own file (above); if it cannot, download the new AppImage next to yours, check it, and rename it over yours                                                                                                                                                                             |
-  | Flatpak (once on Flathub) | `flatpak update dev.vimma.browser`, or your software centre; Flathub builds a release after it is published, so it can arrive some hours after the notice                                                                                                                                                        |
-  | Homebrew (macOS)          | `brew upgrade --cask vimma`                                                                                                                                                                                                                                                                                      |
-  | `.dmg` (macOS)            | no command: quit Vimma, download the new `.dmg` from the release page and drag Vimma over the copy in Applications; macOS asks again on [the first open](#macos)                                                                                                                                                 |
-  | A build from source       | nothing: source builds never check (pull and rebuild)                                                                                                                                                                                                                                                            |
+  | Installed with           | `:update` shows                                                                                                                                                                                                                                                                                                  |
+  | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | The release's `PKGBUILD` | `mkdir -p ~/.cache/vimma-build && cd ~/.cache/vimma-build && curl -fLO https://github.com/vimma-browser/vimma/releases/latest/download/PKGBUILD && makepkg -si`                                                                                                                                                  |
+  | AUR `vimma-bin`          | `yay -Syu vimma-bin` (or your AUR helper's equivalent); no such package exists yet ([Arch Linux](#arch-linux))                                                                                                                                                                                                   |
+  | `.deb`                   | download `vimma_X.Y.Z_amd64.deb`, check it, then `sudo apt install ./vimma_X.Y.Z_amd64.deb`; one line points at [the repository](#package-repositories)                                                                                                                                                          |
+  | `.rpm`                   | download `vimma-X.Y.Z-1.x86_64.rpm`, check it, then `sudo dnf install` it (Fedora), or download Vimma's package key, check it against the SHA-256 built into Vimma, import it with `sudo rpm --import` and `sudo zypper install` the file (openSUSE); one line points at [the repository](#package-repositories) |
+  | A package repository     | `sudo apt update && sudo apt upgrade`, `sudo dnf upgrade vimma`, `sudo zypper up vimma` or `sudo pacman -Syu` (on Omarchy, `omarchy update`)                                                                                                                                                                     |
+  | Tarball                  | nothing when it updates itself (above); otherwise quit Vimma, download the tarball, check it, then `tar -xJf` it into the install's parent directory                                                                                                                                                             |
+  | AppImage                 | nothing: it replaces its own file (above); if it cannot, download the new AppImage next to yours, check it, and rename it over yours                                                                                                                                                                             |
+  | Homebrew (macOS)         | `brew upgrade --cask vimma`                                                                                                                                                                                                                                                                                      |
+  | `.dmg` (macOS)           | no command: quit Vimma, download the new `.dmg` from the release page and drag Vimma over the copy in Applications; macOS asks again on [the first open](#macos)                                                                                                                                                 |
+  | A build from source      | nothing: source builds never check (pull and rebuild)                                                                                                                                                                                                                                                            |
 
   A `.deb` or `.rpm` installed from [Vimma's repository](#package-repositories) is the same
   file as the release's, so `:update` tells them apart by the repository's own setup file (`/etc/apt/sources.list.d/vimma.sources`
@@ -6356,8 +6340,8 @@ it does not help. Mozilla's tracking-protection lists update either way.
 
 **Does Vimma update itself?** The AppImage and the tarball do: the AppImage replaces its own
 file, and a tarball whose release lists `vimma-X.Y.Z-linux-x86_64.complete.mar` installs the
-update at its next start ([Updates](#updates)). The `.deb`, the `.rpm`, the Arch package, the
-Flatpak (once on Flathub) and macOS only notify: from 0.1.2 on, the status bar tells you when a release is out and
+update at its next start ([Updates](#updates)). The `.deb`, the `.rpm`, the Arch package and
+macOS only notify: from 0.1.2 on, the status bar tells you when a release is out and
 `:update` shows the command for your install ([Installing](#installing)). Vimma 0.1.1 shows no
 notice: update it once by hand. Every update is checked against a file signed with Vimma's own
 key from `updates.vimma.dev`; Vimma never asks Mozilla's update server (`aus5.mozilla.org`) for a
@@ -6433,8 +6417,8 @@ with:
 
 - the version: the Vimma, Firefox and Build ID lines of `about:vimma` (if Vimma no longer
   starts, the line `vimma --version` prints, `Vimma X.Y.Z · Firefox N`);
-- how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, Flatpak,
-  `.dmg` or Homebrew, or built from source);
+- how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, `.dmg` or
+  Homebrew, or built from source);
 - your system: the Linux distribution and desktop or window manager, or the macOS version;
 - what you were doing, and whether it happens again on the same page or with the same keys;
 - the backtrace, or at least the crash's signature: the signal or exception and the top few
@@ -6471,9 +6455,8 @@ coredumpctl debug PID                   # starts gdb on the core
 If your distribution runs a debuginfod server (Arch, Fedora, openSUSE and Ubuntu do, and set
 `DEBUGINFOD_URLS` for you), gdb offers to download symbols for system libraries such as glib or
 Mesa: answer `y`. Keep `-frame-arguments none` and never use `bt full`: without them gdb prints
-the values of arguments and local variables, which can include page text and file paths. A
-Flatpak's crash is read with `flatpak-coredumpctl dev.vimma.browser` instead, since gdb on the
-host cannot find the files inside the Flatpak. If `coredumpctl` is missing or lists nothing, your system handles crashes
+the values of arguments and local variables, which can include page text and file paths. If
+`coredumpctl` is missing or lists nothing, your system handles crashes
 another way: `cat /proc/sys/kernel/core_pattern` names the program that receives them.
 
 **macOS: the crash report.** macOS writes a report for each crash to

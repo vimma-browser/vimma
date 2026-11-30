@@ -115,12 +115,20 @@ export function exportTasks(entries, { running }) {
   /** @type {ExportTask | null} */
   let task = null;
   for (const e of entries) {
+    // A task's record lines follow its summary (agent-chat-v2 Behaviour 22), so they join the
+    // task that summary ended.
+    const ended = tasks.at(-1);
+    if (e.kind === "record" && !task && ended) {
+      ended.summary.push(chatText(e.text));
+      continue;
+    }
     // A record cut to its newest entries may start in the middle of a task.
     task ??= { users: [], reply: null, summary: [] };
     if (e.kind === "user") task.users.push(e.text);
     else if (e.kind === "agent") task.reply = e.text;
+    else if (e.kind === "record") task.summary.push(chatText(e.text));
     else {
-      task.summary = chatText(e.text).split("\n");
+      task.summary = [...chatText(e.text).split("\n"), ...task.summary];
       tasks.push(task);
       task = null;
     }

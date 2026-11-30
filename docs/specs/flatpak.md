@@ -1,12 +1,20 @@
 # Spec: flatpak
 
-Status: accepted (sub-PR 1, and sub-PR 2's install type, guide, limits and metainfo screenshots
-implemented; the rest of sub-PR 2, the Flathub submission, in [#465](https://github.com/vimma-browser/vimma/issues/465)) · Area: `tools/package/flatpak.ts`
+Status: implemented, except the Flathub submission, closed as not planned in
+[#465](https://github.com/vimma-browser/vimma/issues/465) (sub-PR 1, and sub-PR 2's install
+type, guide, limits and metainfo screenshots, are built) · Area: `tools/package/flatpak.ts`
 (new), `tools/package/flatpak-smoke.sh` (new), `.github/workflows/flatpak.yml` (new),
 `docs/runbook/`, `docs/security/` · Upstream patches: none · ADR: none
 
 Issues: [#295](https://github.com/vimma-browser/vimma/issues/295),
 [#465](https://github.com/vimma-browser/vimma/issues/465)
+
+Since changed: the Flathub submission, the last step of sub-PR 2, is not planned, and #465 is
+closed as not planned, so Vimma is not on Flathub. What this spec built stays: the manifest
+generator, `flatpak.yml`'s builds, the `flatpak` install type and the metainfo screenshots.
+Where this spec says the submission follows, or that #465 tracks when to submit, it describes
+the plan as written. The submission steps stay in `docs/runbook/ci-flatpak.md`, "Flatpak", and
+a submission would reopen #465.
 
 Engine paths are relative to `engine/` and were checked against Firefox 158.0. Flatpak facts were
 checked with flatpak 1.18.4 and flatpak-builder 1.4.12 from Fedora 44 (`rpm -q` in the

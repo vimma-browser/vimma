@@ -8,7 +8,9 @@ Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in t
 and the header; Delivery 10, progress in the conversation list; Delivery 11, the empty
 transcript and setup's line; Delivery 12, find, input history, `Y` and links; Delivery 14, a
 container for each conversation; and Delivery 15, the settings line for a refused own tool,
-implemented; the other deliveries not yet built) ·
+implemented; Delivery 6, the record, built for checkpoints answered, with the API-write line
+written by `recordLine` and called once agent APIs' tools land; the other deliveries not yet
+built) ·
 Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`, `agent-budget.mjs`,
 `agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
