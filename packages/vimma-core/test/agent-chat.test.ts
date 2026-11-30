@@ -618,6 +618,22 @@ describe("the transcript's edges", () => {
     ]);
   });
 
+  test("a refusal that names the settings line that would allow it says so on the line (#1728)", () => {
+    const t = new Transcript();
+    t.ownTool("t1", 'claude-code ran its own tool: Bash "rm -f notes.txt"');
+    t.ownToolRefused(
+      "t1",
+      'add "Bash(rm -f notes.txt)" to permissions.allow in ~/.claude/settings.json',
+    );
+    expect(t.entries[0]?.outcome).toBe(
+      'refused by its settings; to allow it, add "Bash(rm -f notes.txt)" to permissions.allow ' +
+        "in ~/.claude/settings.json",
+    );
+    t.ownTool("t2", "ran Read");
+    t.ownToolRefused("t2", null);
+    expect(t.entries[1]?.outcome).toBe("refused by its settings");
+  });
+
   test("an own tool's line has single spaces; a refusal marks the latest of that id only", () => {
     const t = new Transcript();
     t.ownTool("t1", "ran  Bash");
