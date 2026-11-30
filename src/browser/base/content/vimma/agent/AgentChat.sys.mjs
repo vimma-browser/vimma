@@ -171,7 +171,7 @@ function onGate(event) {
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
     if (c && event.kind === "asked" && isCheckpoint(q)) {
-      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q));
+      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q, c.provider));
     }
   }
   for (const c of conversations.values()) syncClock(c);
@@ -186,7 +186,8 @@ function onGate(event) {
 function noticeEnd(c) {
   if (!conversations.has(c.id)) return;
   const end = c.transcript.entries.at(-1)?.text ?? "";
-  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, c.budget?.steps ?? 0);
+  const steps = c.budget?.steps ?? 0;
+  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, steps, c.provider);
   AgentUi.chatNotice(c.conn, notices);
 }
 let gateListening = false;
@@ -1066,8 +1067,9 @@ export const AgentChat = {
     const conn = AgentTabOwners.ownerOf(tab);
     const owner = [...conversations.values()].find((o) => o.conn === conn);
     const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
+    const ownerProvider = owner?.provider;
     // Until the task has ended, not only been stopped: a step already running finishes (B16).
-    const refused = releaseRefusal({ ...o, running: c.task !== null || c.starting });
+    const refused = releaseRefusal({ ...o, ownerProvider, running: c.task !== null || c.starting });
     if (refused) return refused;
     if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
     c.transcript.notice(releasedNotice(title));
