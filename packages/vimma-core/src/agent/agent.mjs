@@ -10,6 +10,7 @@
  */
 
 import { nfkc } from "../text/strings.mjs";
+import { CLI_IDS } from "./agent-cli.mjs";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
@@ -519,22 +520,51 @@ export const isBuiltinConn = (conn) =>
   typeof conn === "string" && conn.startsWith(BUILTIN_CONN_PREFIX);
 
 /**
- * What questions, notices and `:mcp log` call a conversation (Behaviour 31).
+ * What questions, notices and `:mcp log` call a conversation (Behaviour 31): `built-in` for a
+ * model provider's, the CLI's id for one an agent CLI runs (builtin-agent-cli decision 1), so
+ * the user answering a checkpoint knows which program asks. Only an id Vimma knows is shown,
+ * and only for a provider of kind `cli`, the only kind that runs one.
  * @param {string} title
+ * @param {{ kind?: string, cli?: string }} [provider]  the conversation's provider
  */
-export const builtinLabel = (title) => `built-in · ${title}`;
+export const builtinLabel = (title, provider) => {
+  const cli = provider?.kind === "cli" ? (provider.cli ?? "") : "";
+  return `${CLI_IDS.includes(cli) ? cli : "built-in"} · ${title}`;
+};
+
+/** Anything but a letter or digit: a separator, or nothing, between and before the words. */
+const NAME_GAP = "[^\\p{L}\\p{N}]*";
 
 /**
- * An MCP client's name as shown: one that starts with "built-in" (in any case, with any
- * separator or none, after spaces, invisible characters or compatibility look-alikes) gets
- * ` (mcp)`, so no other program can pass as the built-in agent (Behaviour 31). Look-alikes of
- * other scripts are not caught; the label is the client's own claim, which grants nothing.
+ * The names an MCP client may not start with: `built-in`, and a CLI's id followed by any
+ * character but a letter, digit, mark, `-` or `_` (a modifier letter such as `ˑ` counts, since
+ * some look like a dot), as a CLI conversation's label is
+ * (`claude-code · Weekly groceries`). The CLIs' own names over MCP (`claude-code`,
+ * `codex-mcp-client`, `gemini-cli-mcp-client`) stay as they are.
+ */
+const RESERVED_NAME = new RegExp(
+  `^${NAME_GAP}(?:built${NAME_GAP}in|(?:${CLI_IDS.map((id) =>
+    id
+      .split("-")
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(NAME_GAP),
+  ).join("|")})(?:[^\\p{L}\\p{N}\\p{M}_-]|\\p{Lm}))`,
+  "iu",
+);
+
+/**
+ * An MCP client's name as shown: one that starts with "built-in" or as a CLI conversation's
+ * label (in any case, after spaces, invisible characters or compatibility look-alikes; see
+ * RESERVED_NAME) gets ` (mcp)`, so no other program can pass as a conversation (Behaviour 31).
+ * Look-alikes of other scripts are not caught; the label is the client's own claim, which
+ * grants nothing.
  * @param {string} name  the client's self-reported name
  */
 export function mcpClientName(name) {
-  // Compatibility forms folded, invisible format characters dropped, any separator allowed.
-  const plain = name.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  return /^[\s\p{P}]*built[\s\p{P}]*in/iu.test(plain) ? `${name} (mcp)` : name;
+  // Compatibility forms folded, invisible characters (format and default-ignorable ones, such as
+  // variation selectors and the Hangul filler) dropped, any separator allowed.
+  const plain = name.normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "");
+  return RESERVED_NAME.test(plain) ? `${name} (mcp)` : name;
 }
 
 /**

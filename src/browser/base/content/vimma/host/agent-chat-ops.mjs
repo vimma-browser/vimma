@@ -69,8 +69,10 @@ export function giveSelectedTab(win, id, ask, say) {
     if (owner === id) say("agent: that tab is this conversation's already");
     // Another conversation's tab stays its own: one model never reaches another's pages (B17).
     // The user is told whose it is, to release it there (agent-chat-v2 Behaviour 19, V10).
-    else if (owner !== null) say(`agent: ${ownerRefusal(title, ownerTitle(owner))}`);
-    else HostServices.agentChat.give(id, tab, title);
+    else if (owner !== null) {
+      const { title: ownerTitle, provider } = HostServices.agentChat.get(owner);
+      say(`agent: ${ownerRefusal(title, ownerTitle, provider)}`);
+    } else HostServices.agentChat.give(id, tab, title);
     return;
   }
   ask(moveTabQuestion(agent.name, { agent: WorkspaceStore.agentName }), () => {
@@ -104,9 +106,6 @@ export function giveSelectedTab(win, id, ask, say) {
     else if (given) say(`agent: gave "${title}" to the agent; it was reopened in "${agent.name}"`);
   });
 }
-
-/** A conversation's title, "" before its first task. @param {number} id */
-const ownerTitle = (id) => HostServices.agentChat.get(id).title;
 
 /**
  * `gt`, `:agent tab` (agent-chat-v2 Behaviour 17): the tab conversation `id`'s agent used last,

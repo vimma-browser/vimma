@@ -296,6 +296,10 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.equal(c.title, before.title, "with its title");
   Assert.deepEqual(c.provider, before.provider, "and its provider and model");
   Assert.ok(!c.granted, "and no grant: a restart ends every connection");
+  Assert.ok(
+    AgentGate.connections.some((l) => l.client === `built-in · ${c.title}`),
+    "named as a model provider's conversation (builtin-agent Behaviour 31)",
+  );
   const entries = AgentChat.transcript(c.id).entries.map((e) => e.text);
   Assert.deepEqual(
     entries,

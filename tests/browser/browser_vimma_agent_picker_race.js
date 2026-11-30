@@ -155,6 +155,7 @@ function fakeWindow({
     running: false,
     granted: false,
     asking: false,
+    waiting: false,
     budget: null,
     used: id,
   });
