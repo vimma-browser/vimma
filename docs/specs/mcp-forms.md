@@ -481,6 +481,12 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     and address under words that said nothing changed, and the agent took the click for a
     failure; issue [#1791](https://github.com/vimma-browser/vimma/issues/1791). A focus move
     alone stays no change: no tool shows focus, and a second click after one is harmless.)
+    (Since changed: a click that changes the address in place and starts no load within 100 ms
+    waits for its frame to settle before `changed` is read, as any other click that loaded no
+    page does, because a single-page app renders the view of the address it pushed a moment
+    later and the result named only `url`. The F16 allowance closes at those 100 ms, before the
+    settle, and the settle counts from the click, so the 2 s bound holds; issue
+    [#1805](https://github.com/vimma-browser/vimma/issues/1805), security.md M28.)
     Agents
     cannot answer dialogs: no tool does, because a `confirm` is often the page asking "are you
     sure", which is the user's to answer. The dialog waits in the tab until the user shows it.
