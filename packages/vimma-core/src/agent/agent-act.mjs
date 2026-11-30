@@ -826,6 +826,53 @@ export function requestFailure(status, error) {
  *   time: number }} RequestEntry
  */
 
+/**
+ * A tab's failed requests, oldest first, one entry per request (F22), and each entry by the id of
+ * the channel that made it.
+ * @typedef {{ entries: RequestEntry[], channels: Map<number, RequestEntry> }} RequestLog
+ */
+
+/** @returns {RequestLog} */
+export function newRequestLog() {
+  return { entries: [], channels: new Map() };
+}
+
+/**
+ * Logs one stop of a failed request in its tab's log (F22), one entry per channel: a channel
+ * Firefox stops twice adds no second entry, and its entry takes the status or error it lacked.
+ * A cancel that reaches a channel after it stopped runs the channel's abort path, which notifies
+ * http-on-stop-request again (nsHttpChannel::CancelInternal, HttpBaseChannel::DoNotifyListener);
+ * imagelib cancels an image that way when its 404 page does not decode. A request the page makes
+ * again is another channel, and another entry. At most `max` entries are kept, the newest.
+ * @param {RequestLog} log @param {RequestEntry} entry @param {number} channel  the channel's id
+ * @param {number} [max]
+ */
+export function logFailedRequest(log, entry, channel, max = AGENT_CONSOLE.log) {
+  const old = log.channels.get(channel);
+  if (old) {
+    const status = old.status ?? entry.status;
+    const error = old.error ?? entry.error;
+    // The fields in the order of every other entry, as the reply lists them.
+    const merged = {
+      method: old.method,
+      url: old.url,
+      ...(status === undefined ? {} : { status }),
+      ...(error === undefined ? {} : { error }),
+      type: old.type,
+      time: old.time,
+    };
+    log.entries[log.entries.indexOf(old)] = merged;
+    log.channels.set(channel, merged);
+    return;
+  }
+  log.entries.push(entry);
+  log.channels.set(channel, entry);
+  if (log.entries.length <= max) return;
+  for (const gone of log.entries.splice(0, log.entries.length - max)) {
+    for (const [id, e] of log.channels) if (e === gone) log.channels.delete(id);
+  }
+}
+
 /** @param {unknown} n */
 const isCountOf = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
 
