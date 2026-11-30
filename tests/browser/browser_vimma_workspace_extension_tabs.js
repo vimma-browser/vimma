@@ -283,6 +283,12 @@ add_task(async function a_page_never_opens_in_no_container_through_an_extension(
     );
     content.document.body.append(frame);
     await loaded;
+    // The framed page loads in this page's process, and its load can come before this page lays
+    // the iframe out (at its next refresh tick). Until then the framed page has no pres shell, so
+    // a mouse event sent to it fails with NS_ERROR_FAILURE (#1810). A flush here lays it out; the
+    // framed page's own flushes never reach this page, which is cross-origin to it
+    // (Document::FlushPendingNotifications).
+    frame.getBoundingClientRect();
   });
   const frameContext = /** @type {BrowsingContext} */ (
     host.linkedBrowser.browsingContext?.children[0]
