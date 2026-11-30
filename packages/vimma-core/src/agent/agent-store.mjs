@@ -333,7 +333,7 @@ function apiTarget(method, url) {
  * Written by Vimma from the event's kind, hosts and answer only, so that no page text, quoted
  * total, field value, request body or model output reaches the file: a save is named by its
  * type, since its name is the model's.
- * A checkpoint (paying, sending a form, a save, a proposal for apis.toml, an API write answered
+ * A checkpoint (paying, sending a form, a save, a proposal for apis/, an API write answered
  * no) and a download the user answered make one; an API write the user allowed makes its line
  * when its reply comes, with the status.
  * @param {RecordEvent} e
@@ -356,7 +356,7 @@ export function recordLine(e) {
     const target = apiTarget(w.method, w.url);
     return target ? `${target}: no` : `an API write${on(w.host)}: no`;
   }
-  if (e.tool === "vimma_api_propose") return `add an API${on(w.host)} to apis.toml: ${yes}`;
+  if (e.tool === "vimma_api_propose") return `add an API${on(w.host)} to apis/: ${yes}`;
   if (e.tool === SAVE_TOOL) {
     // The type, never the name, which the model wrote and a page can steer (V13).
     const type = SAVE_EXTENSIONS.includes(`.${w.ext}`) ? `.${w.ext} ` : "";

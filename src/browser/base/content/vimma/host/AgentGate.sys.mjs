@@ -533,6 +533,15 @@ export const AgentGate = {
   },
 
   /**
+   * Ends every connection's allowance for a service the user removed (docs/specs/agent-apis.md
+   * decision 59).
+   * @param {string} name
+   */
+  endApiAllowances(name) {
+    if (queue.endApiAllowances(name)) changed();
+  },
+
+  /**
    * A connection's new name (a conversation titled by its first message, Behaviour 19, 31).
    * @param {ConnId} conn @param {string} client
    */

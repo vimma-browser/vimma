@@ -1045,6 +1045,24 @@ describe("a token service's read (agent-apis behaviour 16)", () => {
     expect(q.ask(2, CALL, 4000, gh).kind).toBe("wait");
   });
 
+  // Decision 59: removing a service ends every connection's allowance for it, and no other.
+  test("a removed service's allowance ends on every connection; the grant stays", () => {
+    const q = new AgentQueue();
+    for (const conn of [1, 2]) {
+      q.connect(conn);
+      const first = q.ask(conn, CALL, 0, gh);
+      q.answer(waiting(first).id, { kind: "grant", minutes: 10 }, 0);
+      const another = q.ask(conn, CALL, 0, other);
+      q.answer(waiting(another).id, { kind: "grant", minutes: 10 }, 0);
+    }
+    expect(q.endApiAllowances("gh")).toBe(2);
+    for (const conn of [1, 2]) {
+      expect(q.ask(conn, CALL, 1000, gh).kind).toBe("wait");
+      expect(q.ask(conn, CALL, 1000, other).kind).toBe("run");
+      expect(q.ask(conn, READ, 1000).kind).toBe("run");
+    }
+  });
+
   test("without a grant, a makes the grant and covers the service", () => {
     const q = new AgentQueue();
     q.connect(1);

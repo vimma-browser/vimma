@@ -3,13 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-apis.md, Delivery 3 (the host). With vimma.feature.agent_apis on,
-// apis.toml beside config.toml is read and polled, a file with an error keeps the last good
-// services and shows the error with its line, `:api` lists the services in about:vimma, and
+// the service files of apis/ beside config.toml are read and polled (Delivery 9: one file per
+// service, written here from `[api.<name>]` tables by head_vimma_apis.js), a file with an error
+// shows the error with its line, about:vimma lists the services, and
 // `:api refresh <name>` downloads the description in a worker, converts it and caches the
 // compiled index in the profile, keyed by the spec address and the converter's version. The
 // download is https only, follows no redirect, stops at a byte limit and a time limit, and
 // refuses a local address before any request. With the feature off nothing is read or
-// downloaded and `:api` does not exist; without apis.toml nothing is downloaded.
+// downloaded and `:api` does not exist; without a service file nothing is downloaded.
 //
 // Delivery 8: a page tool on a service's site names its API (behaviour 21).
 //
@@ -24,6 +25,7 @@
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global ChromeWorker -- a chrome window's global */
+/* global apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -34,6 +36,7 @@ const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
 const { runApi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/api-ops.mjs");
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -112,17 +115,18 @@ async function runCommand(line, win = window) {
 }
 
 /**
- * A throwaway config folder with config.toml and, when given, apis.toml, in force for `task`
+ * A throwaway config folder with config.toml and, when given, the services of `apis` as files
+ * of apis/, in force for `task`
  * with the feature `on` or off; the cache and the memory are emptied before and after.
  * @param {{ apis?: string | null, on?: boolean, config?: string }} files  `config`: more of
  *   config.toml
- * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
+ * @param {(paths: { dir: string, apis: string }) => Promise<void>} task  `apis`: the folder
  */
 async function withApis({ apis = null, on = true, config = "" }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis");
-  const paths = { dir, apis: PathUtils.join(dir, "apis.toml") };
+  const paths = { dir, apis: apisFolder(dir) };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
-  if (apis !== null) await IOUtils.writeUTF8(paths.apis, apis);
+  if (apis !== null) await writeApis(dir, apis);
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
@@ -146,29 +150,34 @@ async function withApis({ apis = null, on = true, config = "" }, task) {
   }
 }
 
-// Behaviour 1, decision 9: without apis.toml no service is in force and nothing is downloaded;
-// `:api` lists nothing.
-add_task(async function without_apis_toml_nothing_is_in_force_or_downloaded() {
+// Behaviour 27, decision 9: without a service file no service is in force and nothing is
+// downloaded; `:api` lists nothing.
+add_task(async function without_service_files_nothing_is_in_force_or_downloaded() {
   await withApis({}, async () => {
-    Assert.deepEqual(ApiHost.services, [], "no service without apis.toml");
-    Assert.deepEqual(ApiHost.errors, [], "and no error: the file is optional");
-    Assert.equal((await ApiHost.refresh("pets")).text, "no service pets in apis.toml");
-    const tabs = gBrowser.tabs.length;
-    await runCommand("api");
-    await until(() => gBrowser.tabs.length === tabs + 1, ":api opens about:vimma");
-    const tab = gBrowser.selectedTab;
-    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:vimma#apis").catch(
-      () => {},
+    Assert.deepEqual(ApiHost.services, [], "no service without a service file");
+    Assert.deepEqual(ApiHost.errors, [], "and no error: the folder is optional");
+    Assert.equal(
+      (await ApiHost.refresh("pets")).text,
+      "no service pets in apis/ (:api lists them)",
     );
-    BrowserTestUtils.removeTab(tab);
+    await runCommand("api");
+    const list = () => document.getElementById("vimma-api-list");
+    await until(
+      () => list()?.textContent?.includes("No APIs added"),
+      ":api opens the list, which says none is added",
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
     Assert.equal((await served()).count, 0, "no description was downloaded");
   });
 });
 
 add_task(async function the_feature_off_has_no_command_and_makes_no_request() {
   await withApis({ apis: entry("pets", `${SJS}?ok`), on: false }, async () => {
-    Assert.deepEqual(ApiHost.services, [], "apis.toml is not read while the feature is off");
-    Assert.equal((await ApiHost.refresh("pets")).text, "no service pets in apis.toml");
+    Assert.deepEqual(ApiHost.services, [], "apis/ is not read while the feature is off");
+    Assert.equal(
+      (await ApiHost.refresh("pets")).text,
+      "no service pets in apis/ (:api lists them)",
+    );
     await runCommand("api");
     const error = () =>
       document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
@@ -184,30 +193,30 @@ add_task(async function the_feature_off_has_no_command_and_makes_no_request() {
   });
 });
 
-add_task(async function apis_toml_is_read_and_an_error_keeps_the_last_good_services() {
-  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async ({ apis }) => {
+add_task(async function service_files_are_read_and_an_error_puts_only_its_own_out_of_force() {
+  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async ({ dir, apis }) => {
     Assert.deepEqual(
       ApiHost.services.map((/** @type {{ name: string }} */ s) => s.name),
       ["pets"],
     );
     Assert.equal(ApiHost.services[0].base, BASE);
     Assert.deepEqual(ApiHost.errors, []);
-    await IOUtils.writeUTF8(
-      apis,
+    await writeApis(
+      dir,
       `${entry("pets", `${SJS}?ok`)}\n[api.bad]\nspec = "x.json"\nbase = "http://example.com"\n`,
     );
     await ConfigHost.reload();
     Assert.deepEqual(
       ApiHost.services.map((/** @type {{ name: string }} */ s) => s.name),
       ["pets"],
-      "the last good services stay in force",
+      "the good file's service stays in force",
     );
     Assert.equal(ApiHost.errors.length, 1);
-    Assert.equal(ApiHost.errors[0].file, "apis.toml");
-    Assert.equal(ApiHost.errors[0].line, 7, "the error is at base's line");
+    Assert.equal(ApiHost.errors[0].file, "apis/bad.toml");
+    Assert.equal(ApiHost.errors[0].line, 2, "the error is at base's line");
     const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
-    await until(() => bar.textContent?.includes("apis.toml:7"), "the status bar shows it");
-    await IOUtils.remove(apis);
+    await until(() => bar.textContent?.includes("apis/bad.toml:2"), "the status bar shows it");
+    await IOUtils.remove(apis, { recursive: true });
     await ConfigHost.reload();
     Assert.deepEqual(ApiHost.services, [], "a removed file has no services");
     Assert.deepEqual(ApiHost.errors, []);
@@ -391,44 +400,43 @@ add_task(async function the_index_worker_converts_bytes_and_makes_no_request() {
   });
 });
 
-add_task(async function a_file_spec_beside_apis_toml_is_read_and_converted() {
-  await withApis({ apis: entry("pets", "pets.json") }, async ({ dir }) => {
+add_task(async function a_file_spec_beside_the_service_file_is_read_and_converted() {
+  await withApis({ apis: entry("pets", "pets.json") }, async ({ apis }) => {
     const description = await (await fetch(`${SJS}?ok`, { cache: "no-store" })).text();
-    await IOUtils.writeUTF8(PathUtils.join(dir, "pets.json"), description);
+    await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), description);
     Assert.equal((await ApiHost.refresh("pets")).text, "api pets: 3 operations");
-    await IOUtils.writeUTF8(PathUtils.join(dir, "pets.json"), "openapi: 3.0.3\n");
+    await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), "openapi: 3.0.3\n");
     ApiHost.forgetMemoryForTests();
     const got = await ApiHost.index("pets");
     Assert.ok("error" in got, "a changed file is converted again");
   });
 });
 
-add_task(async function api_lists_services_operations_and_errors_in_about_vimma() {
+add_task(async function about_vimma_lists_services_operations_and_errors() {
   const text = `${entry("pets", `${SJS}?ok`, "proposed = true\n")}\n${entry("later", `${SJS}?yaml`)}`;
   await withApis({ apis: text }, async ({ apis }) => {
     await ApiHost.refresh("pets");
-    const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#apis", true);
-    await runCommand("api");
-    const tab = await opened;
+    const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#apis");
     const doc = () => /** @type {Document} */ (tab.linkedBrowser.contentDocument);
     await until(() => doc().querySelector("#apis tbody tr"), "the services are listed");
     const rows = [...doc().querySelectorAll("#apis tbody tr")].map((r) =>
       [...r.querySelectorAll("td")].map((td) => td.textContent),
     );
+    // By file name: later.toml, then pets.toml.
     Assert.equal(rows.length, 2);
-    Assert.equal(rows[0][0], "pets (proposed)");
-    Assert.equal(rows[0][1], BASE);
-    Assert.equal(rows[0][2], "none");
-    Assert.equal(rows[0][3], "3 operations");
-    Assert.equal(rows[0][4], "apis.toml:1");
-    Assert.equal(rows[1][3], "not downloaded yet (:api refresh later)");
+    Assert.equal(rows[1][0], "pets (proposed)");
+    Assert.equal(rows[1][1], BASE);
+    Assert.equal(rows[1][2], "none");
+    Assert.equal(rows[1][3], "3 operations");
+    Assert.stringContains(rows[1][4] ?? "", "pets.toml");
+    Assert.equal(rows[0][3], "not indexed yet (:api refresh later)");
 
-    await IOUtils.writeUTF8(apis, `${text}\n[api.Bad]\n`);
+    await IOUtils.writeUTF8(PathUtils.join(apis, "Bad.toml"), "x = 1\n");
     await ConfigHost.reload();
     doc().getElementById("refresh")?.click();
-    await until(() => doc().querySelector("#apis li.error"), "the error is shown");
-    Assert.stringContains(doc().querySelector("#apis li.error")?.textContent ?? "", "apis.toml:10");
-    Assert.equal(doc().querySelectorAll("#apis tbody tr").length, 2, "the last good services");
+    await until(() => doc().querySelector("#apis tr.error"), "the broken file is listed");
+    Assert.stringContains(doc().querySelector("#apis tr.error")?.textContent ?? "", "Bad.toml");
+    Assert.equal(doc().querySelectorAll("#apis tbody tr").length, 3, "every file has a row");
     BrowserTestUtils.removeTab(tab);
 
     await runCommand("api refresh nope");
@@ -445,7 +453,13 @@ add_task(async function api_lists_nothing_in_a_private_window() {
         () => noticeText(win).includes("private window"),
         "the private window has no APIs",
       );
-      Assert.equal(win.gBrowser.tabs.length, 1, "nothing opened");
+      Assert.ok(
+        !(
+          /** @type {HTMLDialogElement | null} */ (win.document.getElementById("vimma-api-list"))
+            ?.open
+        ),
+        "no list opened",
+      );
       await runCommand("api refresh pets", win);
       await until(() => noticeText(win).includes("private window"), "nor a refresh");
       Assert.equal((await served()).count, 0);
@@ -459,11 +473,11 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
   const two = `${entry("pets", `${SJS}?ok`)}\n${entry("file", "pets.json")}`;
   await withApis({ apis: two }, async ({ dir, apis }) => {
     const description = await (await fetch(`${SJS}?ok`, { cache: "no-store" })).text();
-    await IOUtils.writeUTF8(PathUtils.join(dir, "pets.json"), description);
+    await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), description);
     await ApiHost.refresh("pets");
     await ApiHost.refresh("file");
     Assert.equal((await IOUtils.getChildren(ApiHost.cacheDir)).length, 2);
-    await IOUtils.writeUTF8(apis, entry("pets", `${SJS}?ok`));
+    await writeApis(dir, entry("pets", `${SJS}?ok`));
     await ConfigHost.reload();
     await until(
       async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 1,
@@ -471,12 +485,12 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
     );
     const [kept] = await IOUtils.getChildren(ApiHost.cacheDir);
     Assert.ok((await IOUtils.readJSON(kept)).key.endsWith(`${SJS}?ok`), "the other one stays");
-    // P12: with apis.toml gone, no index of the services it listed stays.
-    await IOUtils.remove(apis);
+    // P12: with the folder gone, no index of the services it held stays.
+    await IOUtils.remove(apis, { recursive: true });
     await ConfigHost.reload();
     await until(
       async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 0,
-      "a removed apis.toml leaves no cached index",
+      "a removed folder leaves no cached index",
     );
   });
 });
@@ -704,7 +718,7 @@ add_task(async function find_lists_services_and_operations() {
     const none = c.request("agent-api-find", { service: "nope", query: "x" });
     const refused = await c.response(none);
     Assert.equal(refused.error?.code, "failed");
-    Assert.stringContains(refused.error?.message ?? "", "no service nope in apis.toml");
+    Assert.stringContains(refused.error?.message ?? "", "no service nope in Vimma");
     Assert.equal(AgentGate.waiting.length, 0, "an unknown service is refused before asking");
     Assert.equal(await calls(), 0, "a find sends no operation request");
     c.close();
@@ -1045,12 +1059,12 @@ add_task(async function a_grant_covers_reads_and_the_rate_holds() {
 });
 
 add_task(async function a_changed_entry_after_the_question_sends_nothing() {
-  await withApis({ apis: SERVICE_ENTRY }, async ({ apis }) => {
+  await withApis({ apis: SERVICE_ENTRY }, async ({ dir }) => {
     await resetService();
     const c = await agentClient();
     const id = c.request("agent-api-call", { service: "fixture", operation: "listPets" });
     const q = await question();
-    await IOUtils.writeUTF8(apis, `${SERVICE_ENTRY}max_chars = 5000\n`);
+    await writeApis(dir, `${SERVICE_ENTRY}max_chars = 5000\n`);
     await ConfigHost.reload();
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);

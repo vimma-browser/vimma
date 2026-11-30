@@ -87,7 +87,7 @@ What works today, each with the section that explains it:
   grant, a button whose script sends data without a form, and a checkout Vimma does not recognise
   as one ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
 - **[APIs for agents](#apis-for-agents)** (experimental, off unless you turn on
-  `vimma.feature.agent_apis`): list a service in `apis.toml` by its OpenAPI
+  `vimma.feature.agent_apis`): add a service as a file in `~/.config/vimma/apis/` by its OpenAPI
   description, and an agent calls its API instead of working through its pages, with only the
   fields it needs; Vimma holds the token, every change asks, and `:mcp request` shows the whole
   request.
@@ -594,10 +594,11 @@ remapped in [config.toml](#configtoml).
 
 Where Vimma keeps its files on Linux:
 
-| Path                          | What                                                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `~/.config/vimma/config.toml` | Your config (see [config.toml](#configtoml)). Vimma reads only this file there and never scans the folder. |
-| `~/.config/vimma/vimma/`      | Profiles and `profiles.ini`. If `~/.vimma/vimma/` already exists, Firefox's legacy rule uses that instead. |
+| Path                          | What                                                                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `~/.config/vimma/config.toml` | Your config (see [config.toml](#configtoml)). Vimma reads this file there, the files beside it that its sections name, and never scans the folder. |
+| `~/.config/vimma/apis/`       | The [APIs for agents](#apis-for-agents), one `<name>.toml` each, read only while `vimma.feature.agent_apis` is on.                                 |
+| `~/.config/vimma/vimma/`      | Profiles and `profiles.ini`. If `~/.vimma/vimma/` already exists, Firefox's legacy rule uses that instead.                                         |
 
 On macOS, `config.toml` is in the same place, and the profiles and `profiles.ini` are in
 `~/Library/Application Support/Vimma/`, where Firefox keeps them on a Mac; `XDG_CONFIG_HOME`
@@ -3993,30 +3994,34 @@ agent sends `vimma_bookmarklet` with the tab and the title, and the question nam
 An agent can call a service's HTTP API instead of working through its pages. A list of 30 issues
 read through an API with only the fields a task needs is a few thousand characters, where the
 pages that show them are tens of thousands, and one call takes the place of an open, a read and
-a click per page. You list the services in `apis.toml`, beside `config.toml`, by the address of
-the OpenAPI description each one publishes and the one address its requests may go to. Vimma
+a click per page. Each service is one file, `<name>.toml`, in the folder `apis/` beside
+`config.toml` (`~/.config/vimma/apis/github.toml`): the name is the file's name, and the file
+holds the address of the OpenAPI description the service publishes and the one address its
+requests may go to. Vimma
 reads the description when an agent first uses it, gives the agent three tools to find an
 operation, call it and propose a service, and holds any token itself, so the agent never sees it.
 
 This feature is experimental and off by default while its file format settles: set
 `vimma.feature.agent_apis` to `true` in `about:config` to try it. While it is off, Vimma does not
-read `apis.toml`, `:api` does not exist, and agents' API tools are refused.
+read the folder, `:api` does not exist, and agents' API tools are refused.
 
 ```toml
-[api.github]
+# ~/.config/vimma/apis/github.toml
 spec = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
 base = "https://api.github.com"
 auth = "token"
 only = ["issues", "pulls", "/repos"]
 sites = ["github.com"]
+```
 
-[api.petstore]
+```toml
+# ~/.config/vimma/apis/petstore.toml
 spec = "https://petstore3.swagger.io/api/v3/openapi.json"
 base = "https://petstore3.swagger.io/api/v3"
 ```
 
-- **`spec`** is an `https://` address or a file beside `apis.toml` (or an absolute or `~/`
-  path) holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
+- **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
+  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
   with a message that says so.
 - **`base`** is where every request goes: `https`, with a host that is not a local address or
   name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
@@ -4032,15 +4037,27 @@ base = "https://petstore3.swagger.io/api/v3"
 - **`sites`** lists the hosts of the service's own pages: an agent working on one of them is
   told once that the API is set up.
 
-At most 32 services. A file with an error keeps the services of the last good one in force, and
-the status bar shows the error with its line, as for `routes.toml`.
+- **`purpose`** says in a line what the service is for (up to 120 characters).
+
+A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
+are read, in name order. A file with an error puts only its own service out of force: the status
+bar shows the error with the file and its line, or `apis: 2 files with errors · :api` for more
+than one, and `:api` lists each. Vimma never edits or replaces a service file; when it creates
+one, the file is readable by you alone, and so is the folder it creates.
+
+**Moving a service to another machine** is copying its file into that machine's folder; enter its
+token there again, since tokens stay in the profile. A file that appears in the folder without
+Vimma writing it, copied in or brought by a sync, is said once:
+`new API file github.toml → https://api.github.com`. Bring service files only from a
+repository you control, as for `routes.toml`: a service file decides where an agent's requests
+go.
 
 **Getting a token.** Make one in the service's own settings, as narrow as the task: read-only,
 and limited to the repositories or projects the agent works on. A token's reads are within an
 agent's reach for as long as you let it read, and what it reads can leave in the address of a
 page it opens later, as page text can. Then run `:api token github`: a masked field opens at
 the foot of the window, names the service, the origin the token is sent to (`https://api.github.com`)
-and the line of its entry, and takes the token: type the command on its own and the token in
+and the service's file, and takes the token: type the command on its own and the token in
 the field, since the command line shows what you type (a token typed after the name is not
 used). `Enter` stores it, encrypted, as Vimma's own
 agent stores its keys; `Esc` cancels. The token is sent only to that origin: change `base` to
@@ -4049,13 +4066,15 @@ another origin and the service has no token until you enter one again. No agent,
 result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
 `:api token github --forget` removes it.
 
-| Command                      | What it does                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| `:api`                       | Lists the services in [about:vimma](#aboutvimma): base, auth, token, operations, line, `proposed`. |
-| `:api refresh <name>`        | Downloads the service's description again and converts it.                                         |
-| `:api token <name>`          | Opens the masked field for the service's token.                                                    |
-| `:api token <name> --forget` | Removes the service's token.                                                                       |
-| `:mcp request`               | Shows the waiting write through an API whole: its address and every field of its body.             |
+| Command                      | What it does                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `:api`, `:api list`          | Lists the APIs added, one line each file: state, base, token, write, operations, file.          |
+| `:api remove <name>`         | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same. |
+| `:api restore <name>`        | Brings back a removed service's file (its token must be entered again).                         |
+| `:api refresh <name>`        | Downloads the service's description again and converts it.                                      |
+| `:api token <name>`          | Opens the masked field for the service's token.                                                 |
+| `:api token <name> --forget` | Removes the service's token.                                                                    |
+| `:mcp request`               | Shows the waiting write through an API whole: its address and every field of its body.          |
 
 **What asks.**
 
@@ -4071,20 +4090,32 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   run `:mcp request` (in the chat window of Vimma's own agent, `:` alone) to see the whole body,
   indented, every value uncut; `j`/`k` scroll it and
   `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
-  `apis.toml` or the token changes while the question waits, nothing is sent.
+  the service's file or the token changes while the question waits, nothing is sent.
 - An agent makes at most `[mcp] api_per_minute` calls a minute (30) and 30 finds.
 
 **Proposals.** An agent that finds a service's description can propose it:
-`▲ claude-code proposes an API for apis.toml: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until you remove it`.
+`▲ claude-code proposes an API for apis/: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until you remove it`.
 It asks every time, with `y` and `n` only, and Vimma fetches nothing before your `y`. After it,
-Vimma downloads the description and adds the entry only when the description names that
-`base` as its server. The entry is five lines: the name, `spec`, `base`, `write = false` and
-`proposed = true`, appended to `apis.toml` and never replacing an existing entry.
+Vimma downloads the description and adds the service only when the description names that
+`base` as its server. It creates `apis/petstore.toml` with four lines, `spec`, `base`,
+`write = false` and `proposed = true`, and never replaces a file of that name.
 
 - **`proposed = true`** marks an entry an agent proposed. While it is there, the entry is
   listed as proposed, its first call on each later connection asks even under a grant, and
   `:api token` on it warns you to check that its origin is the service's own. Check `base`, and
   confirm the entry by deleting the `proposed` line; Vimma never removes it.
+
+**The list and removing a service.** `:api` (or `:api list`) opens the list of the APIs added,
+one line for each file of the folder, by name: whether it is kept, proposed or has an error
+(with the error and its line), its base, whether a token is set, whether writes are on, its
+operation count once its description is downloaded, and the file. `j` and `k` move, `/`
+searches, and `Esc` or `q` closes. `d` removes the selected service: it asks once, naming the
+files, then moves `github.toml` (and `github.json` when that is its description) aside to
+`github.toml.removed`, forgets its token, and ends any agent's allowance for it.
+`:api remove github` does the same from the command line, and `:api restore github` brings the
+file back; enter its token again then. Vimma moves only that service's files, never another
+file of the folder.
+
 - **`[mcp] api_propose = "off"`** in `config.toml` refuses every proposal before anything is
   asked.
 
@@ -5672,53 +5703,53 @@ type reaches the page, and `ctrl+b` sequences still work.
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.
 
-| Command                               | What it does                                                                                                                                                                                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `:open text`                          | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
-| `:tabnew`, `:tabnew text`             | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
-| `:q`, `:quit`                         | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
-| `:map`, `:help`, `:h`                 | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
-| `:messages`, `:mes`                   | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
-| `:scroll_down`, `:tab.next`…          | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
-| `:tabrename [name]`                   | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
-| `:ls`                                 | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
-| `:tab N`, `:tabnext N`, `:tab $`      | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
-| `:sleep`, `:sleep all`, `:sleep N`    | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
-| `:tabsearch [text]`, `:ts`, `:b`      | Opens tab search with the text already typed.                                                                                                                                                                     |
-| `:grep text`, `:grep`                 | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                                                                                         |
-| `:vsplit`/`:vs`, `:split`/`:sp`       | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                                                                                         |
-| `:layout [name]`                      | Arranges the panes in the named preset ([Layouts](#layouts)); Tab completes the names. Without one, the next preset.                                                                                              |
-| `:wsnext`/`:wn`, `:wsprev`/`:wp`      | Next / previous workspace, as `ctrl+b )` / `ctrl+b (`.                                                                                                                                                            |
-| `:workspace name`, `:ws 2`, `:ws #`   | Switches to the workspace with that name, that number in workspace order, or the previous one (`ctrl+^`). `Tab` completes names.                                                                                  |
-| `:workspace`, `:ws`, `:workspaces`    | Opens the workspace picker.                                                                                                                                                                                       |
-| `:wa name`, `:wd [name]`              | `:wsnew`, `:wsdelete` ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).                                                                                                                                  |
-| `:private`, `:priv`, `:private close` | Goes to the [private workspace](#private-workspace) and back, as `ctrl+b shift+p`; `close` closes it (asks `y/N`).                                                                                                |
-| `:sidebar`                            | Opens or closes the side panel, as `ctrl+b b`.                                                                                                                                                                    |
-| `:route`, `:route add`, `:route move` | Workspace routing rules: list them, add one for this site, move this tab ([Routing](#routing-which-workspace-a-link-opens-in)).                                                                                   |
-| `:bookmarks`                          | Opens or closes the [bookmarks panel](#bookmarks), as `ctrl+b shift+b`.                                                                                                                                           |
-| `:bookmark [path]`                    | Bookmarks the page under `path` (`work/docs/title`); without one, opens the prompt, as `ctrl+b a`.                                                                                                                |
-| `:bookmarkopen [title]`               | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
-| `:bookmarktab [title]`                | The same in a new tab in front.                                                                                                                                                                                   |
-| `:source`                             | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
-| `:source path`                        | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
-| `:config`                             | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
-| `:mcp [on\|off\|revoke\|forget]`      | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
-| `:mcp log`, `:mcp request`            | The agents' last 100 calls; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                                              |
-| `:api [refresh\|token] [name]`        | The [APIs for agents](#apis-for-agents) in `apis.toml`: list them, download a description again, or enter a service's token.                                                                                      |
-| `:control [on N\|off]`                | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                                                                                                |
-| `:theme [dark\|light\|system]`        | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                                                                                     |
-| `:about`, `:vimma`                    | Opens [about:vimma](#aboutvimma) in a new tab.                                                                                                                                                                    |
-| `:settings [pane]`, `:prefs`          | Opens Settings, or selects its open tab in this workspace; `home`, `search`, `privacy`, `sync` (`Tab`) go to that pane.                                                                                           |
-| `:addons`                             | Opens the [add-on picker](#add-ons), as `ctrl+b e`.                                                                                                                                                               |
-| `:downloads`                          | Opens the [downloads picker](#downloads), as `ctrl+b d`.                                                                                                                                                          |
-| `:addon name`                         | Opens that add-on's popup; `Tab` completes the name ([Add-ons](#add-ons)).                                                                                                                                        |
-| `:site`, `:permissions`               | Opens the [site permissions](#site-permissions) picker for the selected tab.                                                                                                                                      |
-| `:popups`                             | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                                                                                   |
-| `:siteunbind [--save] [key …]`        | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).                                                                          |
-| `:sitebind [--delete] key …`          | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
-| `:bug`                                | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
-| `:update`                             | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
-| `:restart`                            | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
+| Command                                               | What it does                                                                                                                                                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `:open text`                                          | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
+| `:tabnew`, `:tabnew text`                             | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
+| `:q`, `:quit`                                         | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
+| `:map`, `:help`, `:h`                                 | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
+| `:messages`, `:mes`                                   | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
+| `:scroll_down`, `:tab.next`…                          | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
+| `:tabrename [name]`                                   | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
+| `:ls`                                                 | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
+| `:tab N`, `:tabnext N`, `:tab $`                      | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
+| `:sleep`, `:sleep all`, `:sleep N`                    | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
+| `:tabsearch [text]`, `:ts`, `:b`                      | Opens tab search with the text already typed.                                                                                                                                                                     |
+| `:grep text`, `:grep`                                 | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                                                                                         |
+| `:vsplit`/`:vs`, `:split`/`:sp`                       | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                                                                                         |
+| `:layout [name]`                                      | Arranges the panes in the named preset ([Layouts](#layouts)); Tab completes the names. Without one, the next preset.                                                                                              |
+| `:wsnext`/`:wn`, `:wsprev`/`:wp`                      | Next / previous workspace, as `ctrl+b )` / `ctrl+b (`.                                                                                                                                                            |
+| `:workspace name`, `:ws 2`, `:ws #`                   | Switches to the workspace with that name, that number in workspace order, or the previous one (`ctrl+^`). `Tab` completes names.                                                                                  |
+| `:workspace`, `:ws`, `:workspaces`                    | Opens the workspace picker.                                                                                                                                                                                       |
+| `:wa name`, `:wd [name]`                              | `:wsnew`, `:wsdelete` ([Workspaces as Vim buffers](#workspaces-as-vim-buffers)).                                                                                                                                  |
+| `:private`, `:priv`, `:private close`                 | Goes to the [private workspace](#private-workspace) and back, as `ctrl+b shift+p`; `close` closes it (asks `y/N`).                                                                                                |
+| `:sidebar`                                            | Opens or closes the side panel, as `ctrl+b b`.                                                                                                                                                                    |
+| `:route`, `:route add`, `:route move`                 | Workspace routing rules: list them, add one for this site, move this tab ([Routing](#routing-which-workspace-a-link-opens-in)).                                                                                   |
+| `:bookmarks`                                          | Opens or closes the [bookmarks panel](#bookmarks), as `ctrl+b shift+b`.                                                                                                                                           |
+| `:bookmark [path]`                                    | Bookmarks the page under `path` (`work/docs/title`); without one, opens the prompt, as `ctrl+b a`.                                                                                                                |
+| `:bookmarkopen [title]`                               | Opens the bookmark with that title in this tab; a partial or shared title, or none, opens a picker ([Bookmarks](#bookmarks)).                                                                                     |
+| `:bookmarktab [title]`                                | The same in a new tab in front.                                                                                                                                                                                   |
+| `:source`                                             | Reads `config.toml` now instead of within 2 seconds (see [config.toml](#configtoml)).                                                                                                                             |
+| `:source path`                                        | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
+| `:config`                                             | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
+| `:mcp [on\|off\|revoke\|forget]`                      | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
+| `:mcp log`, `:mcp request`                            | The agents' last 100 calls; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                                              |
+| `:api [list\|refresh\|token\|remove\|restore] [name]` | The [APIs for agents](#apis-for-agents) in `apis/`: list them, download a description again, enter a service's token, remove a service or restore it.                                                             |
+| `:control [on N\|off]`                                | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                                                                                                |
+| `:theme [dark\|light\|system]`                        | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                                                                                     |
+| `:about`, `:vimma`                                    | Opens [about:vimma](#aboutvimma) in a new tab.                                                                                                                                                                    |
+| `:settings [pane]`, `:prefs`                          | Opens Settings, or selects its open tab in this workspace; `home`, `search`, `privacy`, `sync` (`Tab`) go to that pane.                                                                                           |
+| `:addons`                                             | Opens the [add-on picker](#add-ons), as `ctrl+b e`.                                                                                                                                                               |
+| `:downloads`                                          | Opens the [downloads picker](#downloads), as `ctrl+b d`.                                                                                                                                                          |
+| `:addon name`                                         | Opens that add-on's popup; `Tab` completes the name ([Add-ons](#add-ons)).                                                                                                                                        |
+| `:site`, `:permissions`                               | Opens the [site permissions](#site-permissions) picker for the selected tab.                                                                                                                                      |
+| `:popups`                                             | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                                                                                   |
+| `:siteunbind [--save] [key …]`                        | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).                                                                          |
+| `:sitebind [--delete] key …`                          | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
+| `:bug`                                                | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
+| `:update`                                             | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
+| `:restart`                                            | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
 A command whose action has no implementation says so for a moment, as its keys do.
 
@@ -5980,8 +6011,8 @@ download_max_mb = 200           # agent downloads larger than this are refused, 
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
-api_per_minute = 30             # API calls (apis.toml) an agent may make a minute (1–600)
-api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis.toml
+api_per_minute = 30             # API calls (apis/) an agent may make a minute (1–600)
+api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis/
 save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.

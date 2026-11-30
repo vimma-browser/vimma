@@ -1162,12 +1162,12 @@ export function configTables({ brief = false } = {}) {
           set(
             "api_per_minute",
             m.api_per_minute,
-            "API calls (apis.toml) an agent may make a minute (1–600)",
+            "API calls (apis/) an agent may make a minute (1–600)",
           ),
           set(
             "api_propose",
             m.api_propose,
-            '"off" refuses an agent\'s proposal of an API for apis.toml',
+            '"off" refuses an agent\'s proposal of an API for apis/',
           ),
           set(
             "save_max_chars",

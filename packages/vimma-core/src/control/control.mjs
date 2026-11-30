@@ -48,9 +48,9 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * requests (F22). `agent-bookmarklet` runs one of the user's bookmarklets, named by its title,
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
- * services of `apis.toml`, searches one's operations or gives one's signature, and
+ * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
- * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22); the
+ * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22); the
  * browser runs the three only while `vimma.feature.agent_apis` is on. `agent-save` writes one
  * file of the agent's content to the agent download folder after a question
  * (docs/specs/agent-export.md behaviour 6); the browser runs it for Vimma's own agent only.
@@ -625,7 +625,7 @@ function checkAgentFillArgs(args, errors) {
   }
 }
 
-/** A service's name in apis.toml (agent-apis behaviour 2). */
+/** A service's name in apis/ (agent-apis behaviour 2). */
 const API_SERVICE = /^[a-z][a-z0-9-]{0,31}$/;
 /** An operation id as the converter keeps one (openapi-index.mjs, ID and MAX_ID). */
 const API_OPERATION = /^[\w./:-]{1,100}$/;
@@ -637,7 +637,7 @@ const MAX_API_FIELD_CHARS = 200;
 /** The largest `max_chars` (api-reply.mjs, MAX_MAX_CHARS). */
 const MAX_API_CHARS = 500_000;
 const SERVICE_TEXT =
-  "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+  "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
 const OPERATION_TEXT =
   "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
 
@@ -665,7 +665,7 @@ const isApiFields = (v) =>
 
 /**
  * `agent-api-find` (agent-apis behaviours 9 and 10): nothing (the services), or a service with
- * a query or an operation id; never an address, since services come from apis.toml alone.
+ * a query or an operation id; never an address, since services come from apis/ alone.
  * @param {Obj} args @param {string[]} errors
  */
 function checkAgentApiFindArgs(args, errors) {
@@ -1401,7 +1401,7 @@ function checkKeysResult(result, errors) {
 
 /**
  * `agent-api-find`'s result (agent-apis behaviours 9 and 10, decision 14): the services, in
- * apis.toml's own words, never a token; or a service's operation lines, or one operation's
+ * the service files' own words, never a token; or a service's operation lines, or one operation's
  * signature, inside the untrusted-content delimiters, since a description is someone else's text.
  * @param {Obj} result @param {string[]} errors
  */
@@ -1482,7 +1482,7 @@ function checkApiCallResult(result, errors) {
 }
 
 /**
- * `agent-api-propose`'s result (agent-apis behaviour 24): the name added to apis.toml and its
+ * `agent-api-propose`'s result (agent-apis behaviour 24): the name added to apis/ and its
  * operations, nothing of the description's.
  * @param {Obj} result @param {string[]} errors
  */
@@ -1507,7 +1507,7 @@ export const API_HINT_COMMANDS = Object.freeze([
   "agent-screenshot",
   "agent-console",
 ]);
-/** The most services one hint names: apis.toml's limit (apis-file.mjs, MAX_SERVICES). */
+/** The most services one hint names: the service files' limit (apis-file.mjs, MAX_SERVICES). */
 const MAX_API_HINT = 32;
 
 /**
@@ -1583,7 +1583,7 @@ function checkReadPart(part, errors) {
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
   if ("api" in result) {
-    // Only service names of apis.toml, Vimma's own words: never a page's text.
+    // Only service names, Vimma's own words: never a page's text.
     const api = result.api;
     if (!API_HINT_COMMANDS.includes(command ?? "")) {
       errors.push("result.api is only for a result that shows a page");
@@ -1593,7 +1593,7 @@ function checkAgentResult(result, command, errors) {
       api.length > MAX_API_HINT ||
       !api.every(isApiService)
     ) {
-      errors.push(`result.api must be a list of 1 to ${MAX_API_HINT} service names of apis.toml`);
+      errors.push(`result.api must be a list of 1 to ${MAX_API_HINT} service names`);
     }
     const rest = { ...result };
     delete rest.api;

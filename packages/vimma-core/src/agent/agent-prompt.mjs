@@ -188,7 +188,7 @@ export const SHOW_TOOL = "vimma_show";
 
 /** The tool that calls a service's API (docs/specs/agent-apis.md). */
 const API_CALL = "vimma_api_call";
-/** The tool that proposes a service for apis.toml (docs/specs/agent-apis.md behaviour 22). */
+/** The tool that proposes a service for apis/ (docs/specs/agent-apis.md behaviour 22). */
 const API_PROPOSE = "vimma_api_propose";
 
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
@@ -210,7 +210,7 @@ export const noGrant = (q) =>
 /**
  * Whether the question is a checkpoint (docs/specs/mcp-checkpoints.md C1): a step that pays
  * (`pay`) or sends a form (`submit`), a write through a service's API (`write`,
- * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis.toml (behaviour
+ * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis/ (behaviour
  * 23), or a file the agent saves (docs/specs/agent-export.md behaviour 7), asked under any
  * grant with `y` and `n` only.
  * @param {Asked} q
@@ -482,7 +482,7 @@ function checkpointLine(q, who, slot) {
         { text: " " },
         { text: who, isolate: "auto" },
         { text: " " },
-        { text: "proposes an API for apis.toml", warn: true },
+        { text: "proposes an API for apis/", warn: true },
         { text: ": " },
         ...proposalParts(w),
       ],
@@ -885,7 +885,7 @@ export function stepText(q) {
                             : q.tool === "vimma_api_call"
                               ? `called the ${clean(w.service)} API at ${clean(w.host)}`
                               : q.tool === API_PROPOSE
-                                ? `proposed "${clean(w.name)}" for apis.toml`
+                                ? `proposed "${clean(w.name)}" for apis/`
                                 : q.tool === SAVE_TOOL
                                   ? `saved "${cutTitle(w.name)}"`
                                   : q.tool === "vimma_api_find"
@@ -923,7 +923,7 @@ export function checkpointAction(q) {
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
   if (w.write) return `send a request to ${clean(w.host)}`;
-  if (w.proposal) return `add "${clean(w.name)}" (${clean(w.host)}) to apis.toml`;
+  if (w.proposal) return `add "${clean(w.name)}" (${clean(w.host)}) to apis/`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `send a form to ${to}`;
 }
@@ -1003,7 +1003,7 @@ export function checkpointNotice(q, here = false) {
   if (q.tool === API_CALL && w.write) {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }
-  if (q.tool === API_PROPOSE) return `allowed adding "${clean(w.name)}" to apis.toml`;
+  if (q.tool === API_PROPOSE) return `allowed adding "${clean(w.name)}" to apis/`;
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
@@ -1026,7 +1026,7 @@ const ASKS = Object.freeze({
   vimma_console: "read a page's errors and failed requests",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
-  [API_PROPOSE]: "add a service's API to apis.toml",
+  [API_PROPOSE]: "add a service's API to apis/",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
 });
@@ -1041,7 +1041,7 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
-  if (q.tool === API_PROPOSE) return "asks to add a service's API to apis.toml";
+  if (q.tool === API_PROPOSE) return "asks to add a service's API to apis/";
   if (q.tool === SAVE_TOOL) return "asks to save a file";
   const asks = /** @type {Record<string, string>} */ (ASKS);
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
@@ -1073,7 +1073,7 @@ const OUTCOMES = Object.freeze({
   "checkpoint-yes": "allowed (checkpoint)",
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
-  added: "added to apis.toml",
+  added: "added to apis/",
   failed: "failed",
 });
 
@@ -1111,7 +1111,7 @@ export function logCells(e) {
         ? `replied ${clean(e.why)}`
         : e.outcome === "changed" && e.tool === "vimma_api_call"
           ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
-            "denied (apis.toml or the token changed)"
+            "denied (its file or the token changed)"
           : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }

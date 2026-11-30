@@ -370,7 +370,7 @@ describe("buildRequest", () => {
   test("write = false refuses every write, before anything is asked", () => {
     const off = { write: false };
     expect(refusal(() => build("search", undefined, undefined, off))).toBe(
-      "test is set up for reads only (write = false in apis.toml): search changes something",
+      "test is set up for reads only (write = false in its file): search changes something",
     );
     expect(build("search", undefined, undefined, { ...off, readOps: ["search"] }).read).toBe(true);
     expect(list().read).toBe(true);

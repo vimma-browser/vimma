@@ -391,7 +391,7 @@ export const LOG_SIZE = 100;
  *   payment or form checkpoint (docs/specs/mcp-checkpoints.md Behaviour 6), `a` there among
  *   them (mcp-consequence K5), or the status an API call's reply came with (`replied`, `why`:
  *   the status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to
- *   apis.toml (`added`, behaviour 24)
+ *   apis/ (`added`, behaviour 24)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
  *   outcome: LogOutcome, why?: string }} LogEntry  `detail`: the keys or URL, as the question
  *   showed them
@@ -943,6 +943,28 @@ export class AgentQueue {
     if (!c || !c.grant) return false;
     setGrant(c, 0);
     return true;
+  }
+
+  /**
+   * Ends every connection's allowance for the service `name` (`api:<name>:<origin>`, made by `a`
+   * on its first read's question), when the user removes it (docs/specs/agent-apis.md decision
+   * 59), so that a service added again under that name asks again. Grants stay.
+   * @param {string} name
+   * @returns {number} how many connections had one
+   */
+  endApiAllowances(name) {
+    let n = 0;
+    for (const c of this.conns.values()) {
+      let had = false;
+      for (const key of [...(c.allowed ?? [])]) {
+        if (key === `api:${name}` || key.startsWith(`api:${name}:`)) {
+          c.allowed?.delete(key);
+          had = true;
+        }
+      }
+      if (had) n++;
+    }
+    return n;
   }
 
   /**
