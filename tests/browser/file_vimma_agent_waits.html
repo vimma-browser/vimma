@@ -11,7 +11,7 @@
    - a form whose destination answers after 3 s, and a submit button whose click handler changes
    - the address with history.pushState before the form is sent, and one whose page holds its
    - submission back, pushes its address, keeps a request open and sends the form again a moment
-   - later (#1805). -->
+   - later, and a button that pushes its address and keeps a request open for 4 s (#1805). -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -29,6 +29,7 @@
       <button id="fetch" type="button">Fetch</button>
       <button id="nothing" type="button">Nothing</button>
       <button id="late" type="button">Submit late</button>
+      <button id="held" type="button">Route held</button>
       <input id="name" aria-label="Name" />
       <a id="slow" href="file_vimma_agent_slow.sjs?page">Slow page</a>
     </p>
@@ -84,6 +85,12 @@
       document.getElementById("pushed").addEventListener("click", () => {
         stamp();
         history.pushState(null, "", "?pushed-in-place");
+      });
+      // A router's view whose data never comes in time: the wait ends at its cap.
+      document.getElementById("held").addEventListener("click", () => {
+        stamp();
+        history.pushState(null, "", "?held-in-place");
+        fetch("file_vimma_agent_slow.sjs?wait=4000");
       });
       // A router's view of the order: a new address at once, its data from a slow request, and
       // the form sent again by script while that request is still open.

@@ -650,8 +650,9 @@ export const AgentAct = {
           }
           // No load came: the allowance closes now, and the step's frame settles as after any
           // click that changed its page in place (#1805), since a single-page app renders the
-          // view of the address it pushed a moment later. The settle counts from the step, so
-          // this adds nothing to its bound (core AGENT_WAITS.busy).
+          // view of the address it pushed a moment later. The frame's settle counts from the
+          // step, so its bound holds (core AGENT_WAITS.busy); the parent's own guard on that
+          // answer adds at most this tick and ANSWER_MS.
           if (!withdrawn) {
             withdrawn = true;
             AgentActors.agentWithdraw(browser);

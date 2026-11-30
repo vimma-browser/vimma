@@ -1224,7 +1224,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   of a load the same step makes, so the wait gives that load 100 ms to start. When none has, the
   allowance is withdrawn then and the wait goes on until the step's frame has settled, as after
   any step that started no load, since a single-page app renders the view of the address it
-  pushed a moment later (#1805); that settle counts from the step, so its 2 s bound holds, and a
+  pushed a moment later (#1805). The frame's settle counts from the step, so its 2 s bound holds
+  (the parent's own guard on that answer adds at most the 100 ms and half a second), and a
   submission the page makes during it is cancelled and named in the result. A step that has
   started no load a second after it ran
   has its allowance withdrawn then, while the wait goes on, so a page that keeps itself busy
@@ -1280,7 +1281,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_a_page_kept_busy_does_not_keep_the_allowance_open`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_an_allowed_submission_to_a_slow_server_goes_through`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_a_submission_after_a_pushstate_is_not_cut_short`](../../tests/browser/browser_vimma_mcp_waits.js),
-  [`test_a_settle_after_a_pushstate_does_not_keep_the_allowance_open`](../../tests/browser/browser_vimma_mcp_waits.js),
+  [`test_a_settle_after_a_pushstate_names_a_later_submission`](../../tests/browser/browser_vimma_mcp_waits.js),
+  [`test_a_settle_after_a_pushstate_waits_for_requests_up_to_its_cap`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_users_own_submit_in_an_agent_tab_goes_through`](../../tests/browser/browser_vimma_mcp_submit.js),
   [`test_a_submit_sent_elsewhere_than_asked_is_stopped`](../../tests/browser/browser_vimma_mcp_submit.js),
   [`test_a_submit_listener_moving_the_destination_is_stopped`](../../tests/browser/browser_vimma_mcp_submit.js),
