@@ -51,7 +51,7 @@ const WEB_SCHEMES = new Set(["http:", "https:", "file:"]);
 function parse(url) {
   try {
     return new URL(url);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: the caller's !url takes undefined as null */ catch {
     return null;
   }
 }

@@ -208,6 +208,20 @@ interface nsILoginManager {
   addLoginAsync(login: nsILoginInfo): Promise<nsILoginInfo>;
   modifyLoginAsync(oldLogin: nsILoginInfo, newLogin: nsILoginInfo): Promise<nsILoginInfo>;
   removeLoginAsync(login: nsILoginInfo): Promise<void>;
+  /** False while a primary password is set and not entered this session. */
+  readonly isLoggedIn: boolean;
+  /** Settled once login storage has started; isLoggedIn reads false before. */
+  readonly initializationPromise: Promise<void>;
+}
+
+// engine/security/manager/ssl/nsISecretDecoderRing.idl: the key of the saved passwords (key4.db).
+// The async methods take and give text, as UTF-8 inside; a string that does not decrypt comes
+// back null or empty.
+interface nsISecretDecoderRing {
+  asyncEncryptStrings(plaintexts: string[]): Promise<string[]>;
+  asyncDecryptStrings(encryptedStrings: string[]): Promise<(string | null)[]>;
+  /** Unlocks the key with the primary password; false for a wrong one (the browser tests). */
+  login(password: string): boolean;
 }
 
 // XPCOM component classes (engine/js/xpconnect): XPCOMClasses below, by contract ID.
@@ -733,6 +747,10 @@ interface LazyModules {
   // the newest from history.
   DownloadHistory: {
     getList(options: { type: string; maxHistoryResults?: number }): Promise<DownloadList>;
+    /** A Places visit for the download's source URL, with its file's address. */
+    addDownloadToHistory(download: FirefoxDownload): Promise<void>;
+    /** Its state, end time and size, once stopped, on that visit's page. */
+    updateMetaData(download: FirefoxDownload): Promise<void>;
   };
   // engine/toolkit/components/downloads/DownloadIntegration.sys.mjs, as
   // `Integration.downloads.getCombined` takes it.
@@ -964,6 +982,8 @@ interface nsILoadInfo {
   readonly redirectChainIncludingInternalRedirects: readonly unknown[];
   /** nsContentPolicyType: one of nsIContentPolicy's TYPE_ constants. */
   readonly externalContentPolicyType: number;
+  /** nsContentPolicyType: TYPE_ or TYPE_INTERNAL_, such as TYPE_INTERNAL_SCRIPT_PRELOAD. */
+  readonly internalContentPolicyType: number;
   /** Webidl `jsval`: an OriginAttributesDictionary; chrome may set it before the request opens. */
   originAttributes: { readonly userContextId?: number; readonly privateBrowsingId?: number };
   /**
@@ -1131,6 +1151,10 @@ interface Tabbrowser {
 interface AsyncTabSwitcher {
   /** The tab whose layers it waits for, null while it waits for none. */
   readonly loadingTab: MozTabbrowserTab | null;
+  /** The tab last selected, which it shows once its page has painted. */
+  readonly requestedTab: MozTabbrowserTab;
+  /** The tab it shows now; focus moves into a page when it becomes the visible tab. */
+  readonly visibleTab: MozTabbrowserTab | null;
   /** True while it runs its postActions, which a change of state must not reenter. */
   readonly _processing: boolean;
   readonly tabState: Map<MozTabbrowserTab, number>;
@@ -1624,6 +1648,8 @@ interface FirefoxDownload extends SessionDownload {
   handleInternally: boolean;
   /** DownloadsCommon opens the downloads panel on its start only while this is true. */
   openDownloadsListOnStart: boolean;
+  /** When it ended, in ms: DownloadsCommon's view sets it as a download stops; history keeps it. */
+  endTime?: number;
   finalize(removePartialData?: boolean): Promise<void>;
   whenSucceeded(): Promise<void>;
 }
@@ -1649,6 +1675,7 @@ interface nsIHelperAppLauncher {
 // The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
+  | "DownloadHistory"
   | "DownloadPaths"
   | "Downloads"
   | "FileUtils"
@@ -2418,6 +2445,7 @@ interface XPCOMClasses {
   "@mozilla.org/reputationservice/application-reputation-service;1": nsIJSCID;
   "@mozilla.org/scriptableinputstream;1": nsIJSCID;
   "@mozilla.org/security/hash;1": nsIJSCID;
+  "@mozilla.org/security/sdr;1": nsIJSCID;
   "@mozilla.org/supports-PRBool;1": nsIJSCID;
   "@mozilla.org/supports-string;1": nsIJSCID;
   "@mozilla.org/text-input-processor;1": nsIJSCID;
@@ -2524,6 +2552,7 @@ interface XPCOMInterfaces {
     readonly NO_REFERRER: number;
   };
   nsIRemoteTab: nsIJSIID<nsIRemoteTab>;
+  nsISecretDecoderRing: nsIJSIID<nsISecretDecoderRing>;
   nsIRequest: nsIJSIID<nsIRequest> & {
     readonly LOAD_ANONYMOUS: number;
     readonly INHIBIT_CACHING: number;

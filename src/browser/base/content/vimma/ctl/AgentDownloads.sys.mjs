@@ -60,6 +60,7 @@ import { endProcess } from "../services/end-process.mjs";
 // pins every mention of the process module in this file.
 const lazy = /** @type {AgentDownloadsLazy} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
+  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
@@ -126,7 +127,9 @@ const services = Services;
 /** @param {number | null | undefined} userContextId */
 function isAgentContainer(userContextId) {
   const agent = WorkspaceStore.agent?.userContextId;
-  return typeof agent === "number" && agent > 0 && userContextId === agent;
+  if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
+  // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
+  return WorkspaceStore.isConversationContainer(userContextId);
 }
 
 const home = () => services.dirsvc.get("Home", Ci.nsIFile).path;
@@ -224,14 +227,20 @@ function isExecutable(/** @type {string} */ name) {
 const inOurFolders = (path) =>
   !!path && [quarantineDir(), refusedDir()].includes(PathUtils.parent(path) ?? "");
 
+/** The source of a `vimma_save` file (listSaved): one no page can start a download from. */
+const SAVE_SOURCE = "urn:uuid:";
+
 /**
  * Whether a download is an agent download (security.md M11): its container,
- * its tab's container, or being written to the quarantine (or refusal) folder.
- * @param {{ source: { userContextId?: number, browsingContextId?: number },
+ * its tab's container, a `vimma_save` file by its source, or being written to the quarantine
+ * (or refusal) folder. A history entry keeps no container, and the folder can change, so a
+ * save is also known by its source, which a history entry keeps.
+ * @param {{ source: { url?: string, userContextId?: number, browsingContextId?: number },
  *   target: { path?: string, partFilePath?: string | null } }} download  the members of a
  *   FirefoxDownload it reads; a history entry's path may be unset
  */
 function isAgentDownload(download) {
+  if (download?.source?.url?.startsWith(SAVE_SOURCE)) return true;
   if (isAgentContainer(download?.source?.userContextId)) return true;
   try {
     // No id is 0, as the webidl's unsigned long long reads undefined: no context.
@@ -419,8 +428,8 @@ async function admit(download) {
   if (capped || (await partSize(download)) > capBytes())
     return refuse({ kind: "cap", mb: capMb() });
   if (!outcome.allow) {
-    // The gate's own notice says no, timeout or mute; busy and muted are said here.
-    if (outcome.reason === "busy" || outcome.reason === "muted") {
+    // The gate's own notice says no, timeout or mute; busy and the mutes are said here.
+    if (outcome.reason === "busy" || outcome.reason === "muted" || outcome.reason === "ignored") {
       notice(`refused download "${name}": agent requests ${outcome.reason}`);
     }
     discard(download);
@@ -1024,26 +1033,51 @@ function wrapDialog() {
 }
 
 /**
+ * Adds a download Vimma listed already finished to Places history, so that it outlives the
+ * session as a page's download does: a restart keeps no finished download in the session's list
+ * (DownloadIntegration.sys.mjs, shouldPersistDownload), and the downloads picker and the Library
+ * then list history (docs/specs/downloads.md, decision 3). A page's download is added by its saver
+ * (DownloadCore.sys.mjs, addToHistory) and given its end by DownloadsCommon's view
+ * (updateMetaData); one listed finished has neither. History keys an entry by its source URL, so
+ * each such download needs a source of its own that Places stores (BaseHistory::CanStore, not
+ * `about:`). A failure leaves it listed for this session, as the file is written all the same.
+ * @param {FirefoxDownload} download  listed in the public list, finished
+ */
+export async function keepInHistory(download) {
+  try {
+    download.endTime = Date.now();
+    await lazy.DownloadHistory.addDownloadToHistory(download);
+    await lazy.DownloadHistory.updateMetaData(download);
+  } catch (e) {
+    console.error("vimma: a saved file is listed for this session only", e);
+  }
+}
+
+/**
  * The finished downloads list's entry for a file Vimma wrote itself: a download that already
  * succeeded, as a restored session's are (DownloadCore.sys.mjs, kPlainSerializableDownloadProperties),
  * so no saver runs and none of the integration hooks above see it. Its path is in the
- * quarantine, so isAgentDownload marks it and launchDownload refuses to open it.
+ * quarantine and its source a urn:uuid, so isAgentDownload marks it and launchDownload refuses to
+ * open it, in history after a restart too, whose entry keeps both.
  * @param {string} path @param {number} bytes @param {string} type
  */
 async function listSaved(path, bytes, type) {
   const download = await lazy.Downloads.createDownload({
     // An inert source: "go to the download's page" or "copy its link" in any list must not
-    // open or hand on the file's own address (the review of agent-export Delivery 2).
-    source: { url: "about:blank" },
+    // open or hand on the file's own address (the review of agent-export Delivery 2). A urn:uuid
+    // names the save and locates nothing (RFC 9562), and is its own key in history.
+    source: { url: `${SAVE_SOURCE}${Services.uuid.generateUUID().toString().slice(1, -1)}` },
     target: { path },
     succeeded: true,
     totalBytes: bytes,
     contentType: type,
+    startTime: new Date(),
   });
   neutralise(download);
   await download.refresh();
   const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
   await list.add(download);
+  await keepInHistory(download);
 }
 
 /** The temporary name a save is written under until its checks pass: hidden, never a save's. */

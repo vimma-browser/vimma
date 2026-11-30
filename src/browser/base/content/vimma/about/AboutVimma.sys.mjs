@@ -139,7 +139,10 @@ function mcpOf() {
   if (ucid !== null) {
     for (const w of Services.wm.getEnumerator("navigator:browser")) {
       if (lazy.PrivateBrowsingUtils.isWindowPrivate(w)) continue;
-      tabs += [...(w.gBrowser?.tabs ?? [])].filter((t) => t.userContextId === ucid).length;
+      // Its conversations' containers count as its own (docs/specs/agent-chat-v2.md V22).
+      tabs += [...(w.gBrowser?.tabs ?? [])].filter(
+        (t) => WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === agent?.id,
+      ).length;
     }
   }
   return {
@@ -233,9 +236,7 @@ function routesOf(win, tabId) {
     host = uri.scheme;
   }
   const hit = WorkspaceRouter.matchTab(tab);
-  const inWs = WorkspaceStore.definitions.workspaces.find(
-    (d) => d.userContextId === tab.userContextId,
-  );
+  const inWs = WorkspaceStore.workspaceOfContainer(tab.userContextId);
   return {
     rules,
     file,

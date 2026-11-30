@@ -393,7 +393,10 @@ function sentParts(sent, lead) {
 function saveParts(w) {
   const ext = clean(w.ext);
   return [
-    { text: ' wants to save a file: "' },
+    { text: " " },
+    // The verb in the warning colour, as every checkpoint's (mcp-checkpoints C3; issue #1789).
+    { text: "wants to save a file", warn: true },
+    { text: ': "' },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
     { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}, to ` },
@@ -450,9 +453,10 @@ const TOTAL_COLUMNS = 40;
  * in bold and the total the page states; a form its place, title and destination, then what it
  * sends. A payment that also sends a form says so after the payment.
  * @param {Asked} q @param {string} who
+ * @param {boolean} slot  in the chat window's prompt slot, where `:` opens `:mcp request`'s view
  * @returns {{ parts: Part[], hint: string }}
  */
-function checkpointLine(q, who) {
+function checkpointLine(q, who, slot) {
   const w = q.what ?? {};
   if (q.tool === SAVE_TOOL) {
     const parts = [
@@ -466,7 +470,10 @@ function checkpointLine(q, who) {
       parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
       return { parts, hint: "y keep it unscanned · n delete" };
     }
-    return { parts, hint: "y save it · n stop · :mcp request shows the text" };
+    // The slot takes every key while its window has focus, so `:` there opens the text itself
+    // (host/agent-ui.mjs) and `:mcp request` cannot be typed (issue #1788).
+    const show = slot ? ": shows the text" : ":mcp request shows the text";
+    return { parts, hint: `y save it · n stop · ${show}` };
   }
   if (q.tool === API_PROPOSE) {
     return {
@@ -619,11 +626,13 @@ export const fillFits = (what) => fillLine(what, "", false).fits;
  * The question line: its text in parts (the host of an open in bold), the hint shown once the
  * line is armed, and the accessible name (the whole question).
  * @param {Asked} q
- * @param {{ grantMinutes: number, agentWorkspace?: string }} config  `agentWorkspace`: the agent
- *   workspace's name, which full control's question says it reaches beyond (mcp-drive D23)
+ * @param {{ grantMinutes: number, agentWorkspace?: string, slot?: boolean }} config
+ *   `agentWorkspace`: the agent workspace's name, which full control's question says it reaches
+ *   beyond (mcp-drive D23); `slot`: the question shows in the chat window's prompt slot
+ *   (docs/specs/builtin-agent.md Behaviour 27), whose keys differ from the line's for `:`
  * @returns {{ parts: Part[], hint: string, label: string }}
  */
-export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE }) {
+export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE, slot = false }) {
   const who = clientName(q.label);
   /** @type {Part[]} */
   let parts;
@@ -656,7 +665,7 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       hint = "y allow · n deny";
     }
   } else if (isCheckpoint(q)) {
-    ({ parts, hint } = checkpointLine(q, who));
+    ({ parts, hint } = checkpointLine(q, who, slot));
   } else {
     /** @type {Part[]} */
     const head = [
@@ -1056,6 +1065,7 @@ const OUTCOMES = Object.freeze({
   timeout: "no answer (denied)",
   busy: "denied (busy)",
   muted: "denied (muted)",
+  ignored: "denied (muted until it reconnects)",
   cancelled: "cancelled",
   "in-use": "denied (the user was using the tab)",
   changed: "denied (the tab changed)",

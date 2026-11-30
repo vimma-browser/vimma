@@ -191,6 +191,8 @@ export function endSplit(s, number) {
 export function removeSplitTab(s, tabId) {
   const owner = splitOfTab(s, tabId);
   if (!owner) return s;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: closing one of two panes
+  // leaves one, and updateSplit ends a split of one pane as well.
   if (leaves(owner).length <= 2) return endSplit(s, owner.number);
   const pane = /** @type {string} */ (paneOfTab(owner, tabId));
   return updateSplit(s, owner.number, closePane(owner, pane));
@@ -310,6 +312,7 @@ export function newSplit(s, tabIds, { max = MAX_SPLITS_DEFAULT, focus } = {}) {
   if (limit === 1) rest = EMPTY;
   if (rest.splits.length >= limit) return { splits: s, refusal: maxRefusal(limit) };
   const number = freeNumber(rest);
+  // Stryker disable next-line ConditionalExpression: createRow takes focus undefined as no focus
   const tree = numbered(createRow(tabIds, focus === undefined ? {} : { focus }), number);
   return { splits: make([...rest.splits, tree], number, number), refusal: null };
 }
@@ -328,6 +331,7 @@ export function stepSplit(s, by) {
   /** @type {number} */
   let number;
   if (s.shown === null) {
+    // Stryker disable next-line EqualityOperator: by is 1 or -1, never 0
     const first = /** @type {NumberedSplit} */ (s.splits[by > 0 ? 0 : n - 1]);
     number = s.last ?? first.number;
   } else {

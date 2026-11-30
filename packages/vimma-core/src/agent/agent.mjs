@@ -15,9 +15,12 @@ import { CLI_IDS } from "./agent-cli.mjs";
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
 
-/** `:mcp forget` (decision 8): the container's cookies and site data go; the workspace stays. */
+/**
+ * `:mcp forget` (decision 8): the agent workspace's cookies and site data go, every conversation's
+ * container's too (agent-chat-v2 Behaviour 40); the workspace and the containers stay.
+ */
 export const MCP_FORGET_QUESTION =
-  "Delete the agent workspace's cookies and site data (its logins)? y/N";
+  "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N";
 
 /**
  * @typedef {{ kind: "status" } | { kind: "on" } | { kind: "off" } | { kind: "forget" }
@@ -379,8 +382,8 @@ export class LoadRate extends CallRate {
 export const LOG_SIZE = 100;
 
 /**
- * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "cancelled" | "in-use"
- *   | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
+ * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled"
+ *   | "in-use" | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
  *   | "checkpoint-here" | "replied" | "added"} LogOutcome
  *   allowed once, run under a grant, why it was denied, that it stopped while it ran (`why`:
  *   changed, in-use, timeout, denied), a follow it made (`detail`: the URL loaded), that it
@@ -587,15 +590,16 @@ export function mcpClientName(name) {
  * @typedef {{ conn: ConnId, until: number }} AgentGrant  one per connection, for every tool but
  *   ALWAYS_ASK (mcp-grants G1, G5)
  * @typedef {{ id: number, allow: true } | { id: number, allow: false,
- *   reason: "user" | "timeout" | "muted" }} Resolution
+ *   reason: "user" | "timeout" | "ignored" }} Resolution
  * @typedef {{ kind: "once" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number }
  *   | { kind: "here", key: string }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
  *   (docs/specs/mcp-consequence.md K5)
  * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
- *   | { kind: "deny", reason: "busy" | "muted" }} Admission  `untimed`: the question waits
- *   without the ask timeout
+ *   | { kind: "deny", reason: "busy" | "muted" | "ignored" }} Admission  `untimed`: the question
+ *   waits without the ask timeout; `muted`: three noes in a row, for a minute; `ignored`: `x`,
+ *   until the connection closes (issue #1786)
  */
 
 /**
@@ -725,7 +729,11 @@ export class AgentQueue {
     const always = asked || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
-    if (c.mutedUntil > now) return { kind: "deny", reason: "muted" };
+    // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
+    // out the minute ends only the other one (issue #1786).
+    if (c.mutedUntil > now) {
+      return { kind: "deny", reason: c.mutedUntil === Infinity ? "ignored" : "muted" };
+    }
     if (c.grant && c.grant <= now) setGrant(c, 0);
     const cover = ALWAYS_ASK.includes(tool) ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
@@ -878,7 +886,7 @@ export class AgentQueue {
           ...rest.map((r) => ({
             id: r.id,
             allow: /** @type {false} */ (false),
-            reason: /** @type {"muted"} */ ("muted"),
+            reason: /** @type {"ignored"} */ ("ignored"),
           })),
         ],
       };

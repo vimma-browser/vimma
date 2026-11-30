@@ -8,7 +8,7 @@
 
 import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
-import { ACTIVATE_CHANGES } from "../core/control.mjs";
+import { FRAME_CHANGES } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
 import { NAME, actorFor } from "./actor-for.mjs";
 import {
@@ -425,8 +425,9 @@ export const AgentActors = {
 
   /**
    * Which parts of the page changed in place since the agent's last click on `target` (#510),
-   * in core's fixed words (ACTIVATE_CHANGES), checked like any reply from a content process;
-   * null when the frame has another document, did not watch that click, or answered wrongly.
+   * in core's fixed words (FRAME_CHANGES), checked like any reply from a content process; null
+   * when the frame has another document, did not watch that click, or answered wrongly. The
+   * title and the address are the parent's to compare (#1791): a frame naming them is malformed.
    * @param {HintTarget} target
    * @returns {Promise<string[] | null>}
    */
@@ -439,8 +440,8 @@ export const AgentActors = {
         id: target.id,
       });
       if (!Array.isArray(reply) || new Set(reply).size !== reply.length) return null;
-      if (!reply.every((w) => ACTIVATE_CHANGES.includes(w))) return null;
-      return ACTIVATE_CHANGES.filter((w) => reply.includes(w));
+      if (!reply.every((w) => FRAME_CHANGES.includes(w))) return null;
+      return FRAME_CHANGES.filter((w) => reply.includes(w));
     } catch {
       return null;
     }

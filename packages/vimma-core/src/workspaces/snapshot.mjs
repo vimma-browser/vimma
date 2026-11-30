@@ -171,6 +171,7 @@ export function migrateSnapshot(raw, migrations = SNAPSHOT_MIGRATIONS) {
     if (!Number.isInteger(schema)) return fail("schema", "missing or not an integer");
     if (schema === SCHEMA_VERSION) return doc;
     const step = migrations[schema];
+    // Stryker disable next-line EqualityOperator: SCHEMA_VERSION itself has returned already
     if (schema > SCHEMA_VERSION || !step) {
       return fail("schema", `schema ${schema} is not supported`, "unsupported-schema");
     }
@@ -197,7 +198,7 @@ export function canWrite(existing) {
   if (typeof existing === "string") {
     try {
       doc = JSON.parse(existing);
-    } catch {
+    } /* Stryker disable next-line BlockStatement: unparsed text is no object, so may be written */ catch {
       return true;
     }
   }
@@ -233,7 +234,9 @@ function readNode(node, path, parent, ctx) {
   if (
     !Array.isArray(ratios) ||
     ratios.length !== children.length ||
+    // Stryker disable next-line LogicalOperator: Number.isFinite refuses a non-number by itself
     !ratios.every((r) => typeof r === "number" && Number.isFinite(r) && r > 0) ||
+    // Stryker disable next-line EqualityOperator: a sum near 1 is off by a multiple of 2^-53, never 1e-6
     Math.abs(ratios.reduce((a, b) => a + b, 0) - 1) > 1e-6
   ) {
     fail(`${path}.ratios`, "one positive ratio per child, summing to 1");
@@ -321,6 +324,7 @@ function readSplits(raw, path, tabs) {
     if (out.some((x) => x.number === n)) return;
     let panes;
     try {
+      // Stryker disable next-line StringLiteral: the path is only in errors the catch drops
       panes = readPanes(entry, `${path}[${i}]`, tabs);
     } catch (e) {
       if (e instanceof SnapshotError) return;
@@ -415,6 +419,7 @@ export function readSnapshot(input, { migrations } = {}) {
       panes &&
       /** @type {{ hidden?: unknown }} */ (w.panes).hidden === true && // readPanes read it: an object
       panes.root.type === "split" &&
+      // Stryker disable next-line ConditionalExpression: tabs holds strings only, so includes() refuses
       typeof w.alone === "string" &&
       w.tabs.includes(w.alone) &&
       !hasTab(panes, w.alone)
@@ -428,6 +433,7 @@ export function readSnapshot(input, { migrations } = {}) {
     /** @type {Partial<Splits>} */
     let own = {};
     if (w.splits !== undefined) {
+      // Stryker disable next-line StringLiteral: readSplits drops a bad entry, so its path never shows
       const splits = readSplits(w.splits, `${at}.splits`, new Set(w.tabs));
       const of = (/** @type {unknown} */ tab) => splits.find((x) => hasTab(x, String(tab)));
       const shown = of(activeTab)?.number ?? null;

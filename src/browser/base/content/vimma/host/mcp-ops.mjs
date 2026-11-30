@@ -194,7 +194,7 @@ export const McpHost = {
     const agent = WorkspaceStore.agent;
     if (!agent) return { missing: true };
     if (WorkspaceStore.agentIsOurs()) return { adopted: null };
-    return { adopted: { name: agent.name, tabs: countTabs(agent) } };
+    return { adopted: { name: agent.name, tabs: countTabs(agent.id) } };
   },
 
   /** The agent workspace's name, as questions and notices show it. */
@@ -280,7 +280,7 @@ export const McpHost = {
         }
         if (!agent) return "mcp: there is no agent workspace (containers off?)";
         // A workspace of yours that took the name: agents would read what is already in it.
-        const adopted = WorkspaceStore.agentIsOurs() ? null : { tabs: countTabs(agent) };
+        const adopted = WorkspaceStore.agentIsOurs() ? null : { tabs: countTabs(agent.id) };
         const asked = offs;
         ask(mcpOnQuestion(agent.name, adopted), () => {
           if (WorkspaceStore.agent?.id !== agent.id) {
@@ -338,17 +338,19 @@ function forget(ask, say) {
 }
 
 /**
- * The agent workspace's open tabs, in every browser window.
- * @param {{ userContextId: number | null }} agent
+ * The agent workspace's open tabs, in every browser window, its conversations' included
+ * (docs/specs/agent-chat-v2.md V22).
+ * @param {string} id  the agent workspace's
  */
-function countTabs({ userContextId }) {
-  if (userContextId === null) return 0;
+function countTabs(id) {
   let n = 0;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
     const tabs = /** @type {{ userContextId: number, closing?: boolean }[]} */ (
       w.gBrowser?.tabs ?? []
     );
-    n += tabs.filter((t) => t.userContextId === userContextId && !t.closing).length;
+    n += tabs.filter(
+      (t) => !t.closing && WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === id,
+    ).length;
   }
   return n;
 }

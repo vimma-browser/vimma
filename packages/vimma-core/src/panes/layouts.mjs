@@ -54,6 +54,8 @@ const WIDE = Object.freeze({ x: 0, y: 0, width: 16, height: 9 });
  * @returns {name is LayoutName}
  */
 export function isLayoutName(name) {
+  // Stryker disable next-line ConditionalExpression: LAYOUTS holds strings only, so includes()
+  // already refuses anything else; the typeof check narrows the type for the checker.
   return typeof name === "string" && /** @type {readonly string[]} */ (LAYOUTS).includes(name);
 }
 
@@ -115,8 +117,19 @@ function spiral(list, rect) {
   if (!rest.length) return /** @type {Leaf} */ (first);
   const wide = rect.width >= rect.height;
   const other = wide
-    ? { ...rect, x: rect.x + rect.width / 2, width: rect.width / 2 }
-    : { ...rect, y: rect.y + rect.height / 2, height: rect.height / 2 };
+    ? {
+        ...rect,
+        // Stryker disable next-line ArithmeticOperator: spiral reads only width and height; x
+        // keeps the rectangle true to the screen for a reader of the code.
+        x: rect.x + rect.width / 2,
+        width: rect.width / 2,
+      }
+    : {
+        ...rect,
+        // Stryker disable next-line ArithmeticOperator: as x above, y is never read.
+        y: rect.y + rect.height / 2,
+        height: rect.height / 2,
+      };
   return makeSplit(
     wide ? "x" : "y",
     [/** @type {Leaf} */ (first), spiral(rest, other)],
@@ -205,6 +218,8 @@ function ordered(s, name) {
 function roomy(node) {
   return (
     node.type === "leaf" ||
+    // Stryker disable next-line MethodExpression: the builders give a split equal shares, or main
+    // and 1 - main (both bounded by checkMain), so every and some agree on every tree built here.
     (node.ratios.every((r) => r >= MIN_RATIO - EPS) && node.children.every(roomy))
   );
 }
@@ -220,6 +235,8 @@ function roomy(node) {
 export function layoutRefusal(s, name, { area = WIDE, mainSize = MAIN_SIZE_DEFAULT } = {}) {
   checkName(name);
   const list = ordered(s, name);
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: one pane builds a leaf and
+  // two panes split main/1 - main or in halves, both roomy, so the length check only saves work.
   if (list.length < 2 || roomy(build(name, list, checkMain(mainSize), area))) return null;
   return { code: "no-space", message: `no space for ${list.length} panes in ${name}` };
 }
@@ -259,6 +276,8 @@ export function arrange(s, name, { area = WIDE, mainSize = MAIN_SIZE_DEFAULT } =
  * @param {TogetherOptions} options
  * @returns {LayoutName}
  */
+// Stryker disable next-line StringLiteral: any mode other than "manual" gives dwindle, so the
+// default's text is never compared.
 function togetherName({ preset, mode = "dwindle" }) {
   if (isLayoutName(preset)) return preset;
   return mode === "manual" ? "even-horizontal" : "dwindle";

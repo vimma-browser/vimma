@@ -380,6 +380,42 @@ addTidyTask(async function test_a_submission_after_a_pushstate_is_not_cut_short(
   Assert.equal(r.result.url, `${PAGE}?pushed`, "the destination");
 });
 
+// #1805: after an address changed in place with no load, the wait goes on until the page has
+// settled: a submission the page makes meanwhile, never the asked one, is cancelled and named, as
+// the call is still on. (The page's own navigation cancels its open request, so this page goes
+// quiet; the next test holds one.)
+addTidyTask(async function test_a_settle_after_a_pushstate_names_a_later_submission() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const sent = requestStatus(`${PAGE}?routed`);
+  const r = await submitClick(c, tab, by["Order routed"]);
+  Assert.ok(r.ok, `the click ran: ${JSON.stringify(r.error)}`);
+  Assert.equal(await sent, Cr.NS_BINDING_ABORTED, "the page's resubmission was cancelled");
+  Assert.equal(r.result.navigated, false, "no page loaded");
+  Assert.equal(r.result.blocked, "example.com", "the call was still waiting, and names it");
+  Assert.ok(r.result.url.endsWith("?routed-in-place"), "the address the page pushed");
+});
+
+// #1805: the settle after an address changed in place waits for the request the click opened,
+// and is bounded as any settle is: a request held 4 s ends the call at the 2 s cap.
+addTidyTask(async function test_a_settle_after_a_pushstate_waits_for_requests_up_to_its_cap() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const { r, at } = await call(c, "agent-activate", { tab: idOf(tab), label: by["Route held"] });
+  Assert.ok(r.ok, "the click ran");
+  Assert.deepEqual(r.result.changed, ["url"], "the address changed in place");
+  const ms = at - (await pageAt(tab));
+  info(`vimma_activate, a pushState with a request held 4 s: ${ms} ms after the click`);
+  // The request kept the page unsettled past the 1.3 s a quiet page gets (AGENT_WAITS.still).
+  Assert.greater(ms, 1500, `the call waited for the request the click opened (${ms})`);
+  // At most the 2 s a busy page gets (AGENT_WAITS.busy), with room for a slow runner's IPC.
+  Assert.less(ms, 2600, `and the call ended within its cap, not when the request answered (${ms})`);
+});
+
 // A wait wakes on the tab's own progress (a load starting, committing or stopping), not only on
 // its TICK_MS timer: it listens to its window's tab browser. Firefox renamed Node.ownerGlobal to
 // documentGlobal, and a read of the old name found no window, so the wait never listened.

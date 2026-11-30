@@ -58,7 +58,8 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
 
 /**
  * @typedef {{ allow: true, grant?: { until: number } }
- *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "cancelled" }} Outcome
+ *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" }}
+ *   Outcome
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's

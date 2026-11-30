@@ -770,7 +770,7 @@ add_task(async function ctl_state_marks_temporary_tabs() {
 add_task(async function agent_tabs_list_no_temporary_tab() {
   const home = await workspaceTab();
   const tab = await tmp(SITE, SITE);
-  const listed = agentTabs(agentWorkspace(), 1).map((/** @type {{ tab: unknown }} */ r) => r.tab);
+  const listed = agentTabs(agentWorkspace(1), 1).map((/** @type {{ tab: unknown }} */ r) => r.tab);
   Assert.ok(!listed.includes(tab), "agents never see a temporary tab");
   BrowserTestUtils.removeTab(tab);
   BrowserTestUtils.removeTab(home);

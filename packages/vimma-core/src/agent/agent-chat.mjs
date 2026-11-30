@@ -253,8 +253,15 @@ export class Transcript {
   gate(e) {
     const step = this.step;
     if (!step) return;
+    // A step run under the grant after a checkpoint of the same call (a link `vimma_keys`
+    // followed after its payment question, mcp-drive D14) leaves the answered checkpoint's line:
+    // it is the one that says what the user allowed.
+    if (e.kind === "ran" && step.kind === "checkpoint") return;
     const asked = { tool: e.tool, label: null, what: e.what ?? {} };
-    if (isCheckpoint(asked)) {
+    // A form the grant covers (mcp-consequence K1, K5) has a checkpoint's shape but runs with
+    // no question: its line is a step's, run under the grant, so that neither the transcript
+    // nor the task's summary says the user refused it (#1783).
+    if (e.kind !== "ran" && isCheckpoint(asked)) {
       step.kind = "checkpoint";
       step.text = checkpointText(asked);
       step.outcome =

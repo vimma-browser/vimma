@@ -1,0 +1,15 @@
+{
+  "description": "An x mute lasts until the agent reconnects, so it names no wait",
+  "kind": "response",
+  "message": {
+    "type": "response",
+    "id": 3,
+    "ok": false,
+    "error": {
+      "code": "denied",
+      "message": "the user muted this agent connection in Vimma until it reconnects",
+      "reason": "ignored",
+      "retryAfter": 60000
+    }
+  }
+}

@@ -257,7 +257,10 @@ first, so that what the guide says a model can do is what the bench measured.
     agent never reads the user's own tab where it is. (Since changed: the refusal names the
     owning conversation, for the user only (agent-chat-v2 Behaviour 19, V10):
     `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
-    Issue #1702.)
+    Issue #1702.) (Since changed: a given tab is reopened by its address in the conversation's
+    own container, signed out, a tab of the agent workspace owned by none included, and the
+    transcript says `you gave tab "Maito · Kauppa" (reopened signed out)`; agent-chat-v2
+    Behaviour 38. Issue #1727.)
 18. **The agent may ask the user.** A reply without a tool call ends the model's turn; the task
     waits for the next message. The agent asks for passwords and payment details to be typed by
     the user, as MCP agents are told to (`tools/vimma-ctl/src/mcp.rs`, `INSTRUCTIONS`).
@@ -351,7 +354,9 @@ first, so that what the guide says a model can do is what the bench measured.
     `:agent release` makes the open conversation's tab owned by none, so MCP agents see it
     (agent-chat-v2 Behaviour 18). Issue #1702. Since changed: a reopened conversation is
     offered its restored tabs back, and they become its own only after the user's `y`;
-    agent-chat-v2 Behaviour 20.)
+    agent-chat-v2 Behaviour 20. Since changed: a conversation's tabs are in a container of its
+    own inside the agent workspace, which MCP agents and other conversations never reach;
+    agent-chat-v2 Behaviours 36-41. Issue #1727.)
 31. **Its name.** Questions, notices and `:mcp log` name a conversation
     `built-in · Weekly groceries` (the word `built-in`, then the title), and `:mcp log` adds
     the model. An MCP client whose `agent-hello` gives a name starting with `built-in` is
@@ -652,7 +657,27 @@ agent to a part of the profile, or publishes which steps always ask.
     the desktop keyring through libsecret, so that a copied profile alone does not reveal
     them. Where libsecret is missing, `OSKeyStore` keeps its key in `key4.db` (Research), and
     the files are then as safe as saved passwords: protected by the primary password, readable
-    by anyone who reads the profile without one; the guide says so plainly. The summary is
+    by anyone who reads the profile without one; the guide says so plainly. (Since changed:
+    `OSKeyStore` picks libsecret whenever the library loads, whether or not a keyring answers
+    (`security/manager/ssl/OSKeyStore.cpp`), so on a desktop with libsecret and no running
+    keyring every save failed and the conversations were lost at quit without a word, issue
+    #1784. A save that `OSKeyStore` fails, or does not answer within 30 seconds, is now
+    encrypted with the key of Firefox's saved passwords in `key4.db` (the secret decoder ring),
+    because the guide promised that protection without a keyring, and a conversation lost
+    without a word costs the user more than one protected as saved passwords are. The
+    conversation says so in a line of Vimma's, once, and says when it could not be stored at
+    all. Each file marks which key wrote it and is read with that key, so a keyring away for a
+    session leaves its files for its return, the fallback makes no second key that would leave
+    older files unreadable, and the next save after the keyring answers stores the conversation
+    with it again. The fallback never asks for a primary password, because a save runs when a task
+    ends, at a time the model chooses, and no agent may make Vimma ask for one (security.md
+    §12, M71): with one set and not entered, the conversation stays in memory and its line says
+    why. Opening the window, the user's own act, reads the files the fallback wrote and so may
+    ask for it once, as it may ask to unlock the keyring. While the keyring does not answer, a
+    conversation it stored before is rewritten with the weaker key at its next save, because the
+    newer conversation is kept rather than lost; its line says so. Rejected:
+    memory only with a notice, because a desktop without a keyring daemon would never keep a
+    conversation although the guide said it would.) The summary is
     Vimma's, not the model's, because a summary the model wrote would be page text by another
     route and cost a request. Rejected: memory only, because the instructions would be retyped
     every session; storing the full transcript, because it holds every page read; the
@@ -845,7 +870,9 @@ that many times the per-connection limits (with 3: 30 loads a minute). Each sees
 tabs (Behaviour 30). Cookies are shared: every conversation works in the one agent workspace
 container, so a login one conversation makes is a login the others' pages are sent; ownership
 separates the tabs the models read and act on, not the site data. The guide says so, and
-`:mcp forget` clears that data for all of them.
+`:mcp forget` clears that data for all of them. (Since changed: each conversation has a
+container of its own, so a login one makes is not sent to another's pages, nor to an MCP
+agent's; [agent-chat-v2](agent-chat-v2.md) Behaviours 36-41. Issue #1727.)
 
 ### What an external provider receives
 

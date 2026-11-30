@@ -32,15 +32,19 @@ Vimma sees only the address.
 
 **API keys.** A key is a login of the origin `chrome://vimma-agent` whose password is the key,
 with the endpoint origin it was entered for, encrypted with OSKeyStore. Such a login is listed in `about:logins`, exported with the other
-passwords and synced when the user syncs passwords; those copies hold only the ciphertext. With
-a desktop keyring (GNOME Keyring, KWallet through libsecret) OSKeyStore's secret lives outside
-the profile, so a copied profile does not reveal the key; without one it lives in `key4.db`,
-protected by the primary password like saved passwords, and readable by anyone who reads the
-profile when no primary password is set. Other processes running as the user are out of scope
+passwords and synced when the user syncs passwords; those copies hold only the ciphertext.
+OSKeyStore uses libsecret whenever the library loads. With a desktop keyring answering (GNOME
+Keyring, KWallet) its secret lives outside the profile, so a copied profile does not reveal the
+key; on a system without libsecret it lives in `key4.db`, protected by the primary password like
+saved passwords, and readable by anyone who reads the profile when no primary password is set.
+Where libsecret loads but no keyring runs, a key can be neither stored nor read, and setup says
+the key could not be stored; it never falls back to another key (stored conversations do,
+below). Behind an unlock prompt, a key's store or read waits for it, without the conversations'
+30-second limit. Other processes running as the user are out of scope
 (§11). The tokens of the services of `apis/` ([agent-apis](../specs/agent-apis.md)) are kept the
 same way, as logins of the origin `chrome://vimma-api`, each holding the token and the origin of
-the service's `base` it was entered for, and are protected by the same secret, with and without
-a desktop keyring (12-agents-mcp.md M71).
+the service's `base` it was entered for, and are protected by the same secret in each of these
+cases (12-agents-mcp.md M71).
 
 **Stored conversations.** Each conversation is one file in `<profile>/vimma/agent/`, named by a
 random UUID, holding the user's messages, each task's final reply, the conversation's title, provider
@@ -49,7 +53,15 @@ the task was asked about), and the task's record lines, also Vimma's: one per ch
 user answered, naming its kind, its host and the answer (`pay on shop.example: yes`), and one
 per API write, naming its method, host, path without the query and status; at most 50 a task.
 A save is named by its type, not by the name the model gave it; a path can name a resource (an
-issue number). The files are encrypted with the same OSKeyStore secret as the keys. A reopened
+issue number). The files are encrypted with the same OSKeyStore secret as the keys. OSKeyStore
+uses libsecret whenever the library loads, whether or not a keyring answers, so where it fails or
+does not answer within 30 seconds a file is encrypted with the key of Firefox's saved passwords in
+`key4.db` instead (the secret decoder ring), and the conversation says so in a line; with a
+primary password set and not entered, the fallback does not ask for it, and the conversation
+stays in memory with a line that says so. Opening the window reads such files, and asks once for
+a primary password not yet entered when there are any. Each file marks which key wrote it and is
+read with that key, so a keyring away for a session leaves its files for its return; the next save
+after the keyring answers stores the conversation with it again. A reopened
 conversation's model reads the record lines with the summary, so that it knows what the user
 already allowed or refused. The record lists the questions the user answered, not every step:
 a form sent under a grant without a question, or under an `a` allowance, has no line. They hold no
@@ -59,10 +71,10 @@ page said, an injection included: a reopened or cleared conversation sends it to
 as the agent's own earlier words, so a page that steered one task can steer a later one through
 its reply. The hosts are a partial history of the agent workspace. They are not in Sync, the
 session store or `about:logins`. With a desktop keyring a copied profile does not reveal them;
-without one they are as safe as saved passwords. A deleted file is removed, not overwritten. A
-reopened or cleared conversation sends its provider the stored text again, and nothing else from
-before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
-vision; its key stays in login storage. The user can save a conversation or a reply as a
+without one, or while it does not answer, they are as safe as saved passwords. A deleted file is
+removed, not overwritten. A reopened or cleared conversation sends its provider the stored text
+again, and nothing else from before. Setup writes the provider it set up to `config.toml` by
+name, kind, endpoint, model and vision; its key stays in login storage. The user can save a conversation or a reply as a
 Markdown file in Firefox's download folder (`e`, `E`, `:agent export`; M78): that copy holds
 what the store holds, in plain text, readable by the user alone, and stays until the user
 deletes it.
@@ -86,8 +98,9 @@ deletes it.
   another's, and never until that conversation's task has ended (a stopped task's last step
   included). A release **must** move exactly that tab: it stays owned by none when its opener is
   still the conversation's, and the tabs opened from it stay the conversation's. Giving or
-  releasing a tab ends the hover of the connection that no longer sees it (M67). A released tab
-  keeps its page, its history and the agent workspace's logins, which MCP agents then reach. The
+  releasing a tab ends the hover of the connection that no longer sees it (M67). A given tab is
+  reopened by its address in the conversation's own container, and a released one in the agent
+  workspace's own container, each without its history or the logins it had (M80). The
   refusal the user sees for another conversation's tab names that conversation; the model's error
   for it names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M77).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
@@ -106,7 +119,9 @@ deletes it.
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
   conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
-  restored tabs stay owned by none, and so visible to MCP agents, as M36 has it. An owned tab
+  restored tabs stay owned by none, and, being in the conversation's container, reach no agent
+  at all until then (M80). A tab marked before conversations had containers, in the agent
+  workspace's own container, is not offered and stays the MCP agents', as M36 has it. An owned tab
   carries only its conversation's stored id, a random string, in the session's custom tab value
   `vimma-agent-conversation` (V11); no page data and nothing about tabs **must** go into the
   conversation's file. The offer **must** be answered once per restart, at an open of the
@@ -436,8 +451,19 @@ for the user.
   Vimma's own task summaries and record lines (with its title, provider, model and times), never
   a tool result, page text, an element list, a screenshot, a step line or an API key, and
   **must** be written
-  only encrypted with OSKeyStore, as a 0600 file in a 0700 folder: a record that cannot be
-  encrypted stays in memory and nothing is written; the folder is set to 0700 at every save, and a
+  only encrypted, as a 0600 file in a 0700 folder: with OSKeyStore, or, when OSKeyStore fails or
+  does not answer within 30 seconds, with the saved passwords' key (the secret decoder ring), a
+  fallback that **must not** ask for a primary password; a record neither can encrypt stays in
+  memory and nothing is written. That fallback may rewrite a file the keyring wrote, so while the
+  keyring does not answer that conversation is protected only as saved passwords are. Where
+  libsecret is missing, OSKeyStore itself keeps its key in `key4.db` and may ask for a primary
+  password not yet entered, as it did before the fallback existed. A conversation not stored with
+  OSKeyStore **must** say so in a line, once until that changes, again when it is read back after
+  a restart, and once more when it is stored with the keyring again; a file **must** be read
+  with the key that wrote it, and one that cannot be read **must** be left as it is, with
+  OSKeyStore asked once per read when it cannot reach the keyring at all and the saved
+  passwords' files decrypted in one call (so opening the window asks for a primary password not
+  yet entered at most once, when such files exist); the folder is set to 0700 at every save, and a
   record over 400,000 bytes keeps its newest entries, so OSKeyStore can decrypt it. A record
   read back **must** be checked
   (version, a UUID id, known entry kinds, a provider of a known kind with an http or https
@@ -445,6 +471,9 @@ for the user.
   is cleared, **must** send the model only those entries, with no grant until a task is sent.
   [`test_stored_file_is_encrypted_and_holds_no_tool_output`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_nothing_written_in_clear_when_it_cannot_be_encrypted`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_without_a_keyring_it_is_stored_with_the_saved_passwords_key`](../../tests/browser/browser_vimma_agent_store_keyring.js),
+  [`test_a_keyring_that_answers_late_is_not_waited_for`](../../tests/browser/browser_vimma_agent_store_keyring.js),
+  [`test_a_keyring_file_waits_for_its_keyring`](../../tests/browser/browser_vimma_agent_store_keyring.js),
   [`test_reopened_conversation_starts_with_a_clean_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_clear_context`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.js),
@@ -497,16 +526,73 @@ for the user.
   cannot pose as a message of the user's. The file **must** be a new one in Firefox's download folder,
   created 0600 before any text is written and never replacing a file, a link included; a write
   that fails **must** remove the file it created. It **must** ask nothing and add no `:mcp log`
-  row, and the file **must** be listed as the user's own download, without the agent mark. A
+  row, and the file **must** be listed as the user's own download, without the agent mark, in
+  history too, so a restart keeps it in the list. That history entry (the file's address, its
+  name as the title, which holds the conversation's title) stays until history is cleared or `d`
+  removes it, as a page's download does: deleting the conversation does not remove it. A
   reply is written as the model's Markdown: a viewer that loads remote images may fetch an
   image address a reply holds when the user opens the file, as it would for any Markdown file.
   [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.js),
+  [`test_an_export_stays_listed_after_a_restart`](../../tests/browser/browser_vimma_agent_export.js),
   [`test_commands_and_nothing_to_export`](../../tests/browser/browser_vimma_agent_export.js),
   [`a running task is left out; one left unfinished by a crash is kept`](../../packages/vimma-core/test/agent-export.test.ts),
   [`control and bidi characters are removed; line breaks and tabs stay`](../../packages/vimma-core/test/agent-export.test.ts),
   [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts),
   [`a reply's line that reads as a heading of the file or a summary is escaped`](../../packages/vimma-core/test/agent-export.test.ts),
   [`test_a_failed_write_says_so_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_export.js)
+- M80. Each conversation of the built-in agent **must** have a container of its own inside the
+  agent workspace ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviours 36-41, V22-V28), made
+  with its first tab, a link it is given or its first API call, and named
+  `vimma agent <stored id>` after the conversation's random id. A conversation's commands
+  **must** see and act only on the tabs it owns in its own container, and an MCP connection only
+  on the tabs of the agent workspace's own container that no conversation owns (M2, M36), so a
+  tab of a conversation's container that no one owns (after a restart, until the user's `y`,
+  M77) is no agent's. No cookie **must** be copied into a conversation's container, and a tab
+  that changes hands **must** be reopened by its address in the container it moves to (`P` the
+  conversation's, `:agent release` the agent workspace's own), so no login goes with it. Every
+  check that keeps agent pages apart (M6's background opens, M10's permissions and sandbox,
+  M11's downloads, M24's outside opens, pop-ups, the console, and M69's requests, which a
+  conversation makes in its own container) **must** count a conversation's container as the
+  agent workspace's. Deleting a conversation (`d`, `:agent forget all`, `[agent] keep_days`)
+  **must** remove its file, then close its container's tabs and delete the container through
+  `ContextualIdentityService.remove`, which deletes its cookies, storage and cache. At startup
+  a container named for a conversation that has no file, as after a crash between the two
+  deletions, **must** be deleted, unless the conversation is in memory; the files are judged by
+  their names alone, so a keyring that cannot be read never makes a stored conversation's
+  logins look orphaned. `:mcp forget` **must** delete the site data of every conversation's
+  container with the agent workspace's, and keep the containers. Vimma **must** delete only a
+  container that still has the name it gave and that no workspace owns, never container 0.
+  Emptying the agent workspace (`ctrl+b shift+d`) closes its conversations' tabs and keeps
+  their containers. The containers are ordinary public containers, as temporary ones are:
+  Firefox's Settings and its container menus list them, so the user can open a page of their
+  own in one, which no agent reaches (owned by none) but whose login is then the
+  conversation's; the guide says not to. Settings lists them, an extension with the `contextualIdentities` permission can see, rename or remove
+  them (a removed one's tabs then belong to no workspace, a renamed one is no conversation's),
+  and one could give a container a stored conversation's name; such an extension already runs
+  with the user's rights.
+  [`test_two_conversations_have_their_own_containers_and_cookies`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_mcp_agents_see_no_conversations_tab_even_after_a_restart`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_p_reopens_the_tab_signed_out_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_released_tab_is_reopened_in_the_shared_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_clear_keeps_the_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_mcp_forget_clears_every_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_conversations_pages_are_the_agent_workspaces`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_link_from_a_reply_opens_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_container_without_its_conversation_is_deleted_at_startup`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_keep_days_deletes_the_container_with_the_conversation`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_two_first_opens_asked_at_once_share_the_new_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_emptying_the_agent_workspace_closes_its_conversations_tabs`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_forget_all_deletes_every_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_p_from_a_user_workspace_reopens_signed_out_in_the_conversation`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_another_conversation_does_not_reach_a_restored_tab`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_window_of_only_the_conversations_tabs_keeps_a_new_tab`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_conversations_container_asks_for_nothing_and_opens_no_popup`](../../tests/browser/browser_vimma_mcp_agent_pages.js),
+  [`a_conversations_tab_stays_loaded_while_an_agent_is_connected`](../../tests/browser/browser_vimma_agent_tab_sleep.js),
+  [`a_conversations_call_carries_its_own_container`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a conversation's container is named by its id`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a tab in a conversation's container is listed for that conversation only`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a container whose conversation is no longer stored is deleted at startup`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M49. Setup **must** write to `config.toml` only the provider's name, kind, endpoint, model,
   vision and prices, never its key, and only when the file parses before and after the edit, with
   every other key unchanged.
@@ -773,6 +859,7 @@ own process, not a process group.
   [`mcp__vimma tool calls in the stream are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`text is passed as written, and the window renders it as text`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`each gate event of the conversation is a step, asked or run under the grant`](../../packages/vimma-core/test/agent-chat.test.ts),
+  [`a form that ran under the grant is a step run under the grant, not a checkpoint`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`an own-tool line is marked, muted, and says when the cli's settings refused it`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`mcp tool calls of vimma's server are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_codexs_own_commands_and_files_are_its_own_lines`](../../tests/browser/browser_vimma_agent_cli_codex.js),

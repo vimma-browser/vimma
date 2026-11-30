@@ -129,7 +129,7 @@ describe(":mcp on|off (decision 26; setup-v2 decision 16: :mcp off wins over the
 
   test(":mcp forget asks before the agent's cookies and site data go", () => {
     expect(MCP_FORGET_QUESTION).toBe(
-      "Delete the agent workspace's cookies and site data (its logins)? y/N",
+      "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N",
     );
   });
 
