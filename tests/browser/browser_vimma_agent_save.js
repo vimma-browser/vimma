@@ -531,7 +531,7 @@ add_task(async function mcp_request_shows_the_text_whole_while_the_question_wait
 add_task(async function a_notice_sits_above_the_mcp_request_view() {
   await emptyFolder();
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
-  const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+  const host = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
     VimmaHost._state(window)
   );
   const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
@@ -548,16 +548,16 @@ add_task(async function a_notice_sits_above_the_mcp_request_view() {
     Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, `${when}: above it`);
   };
   try {
-    await withConversation(async (conn, state_) => {
+    await withConversation(async (conn, state) => {
       const text = `# Weekly groceries\n\n${"- oat drink 1.39\n".repeat(60)}`;
-      const pending = save(conn, state_, { name: "list.md", content: text });
+      const pending = save(conn, state, { name: "list.md", content: text });
       const q = await question();
       await focusContent(tab.linkedBrowser);
       EventUtils.synthesizeKey(":", { shiftKey: true });
       EventUtils.sendString("mcp request");
       EventUtils.synthesizeKey("KEY_Enter");
       await until(() => view() && !view().hidden, ":mcp request opens");
-      state.notice.show("a notice shown while the view is open", { ms: 60000 });
+      host.notice.show("a notice shown while the view is open", { ms: 60000 });
       await above("notice during the view");
       EventUtils.synthesizeKey("q");
       await until(() => view().hidden, "q closes it");
@@ -569,7 +569,7 @@ add_task(async function a_notice_sits_above_the_mcp_request_view() {
       await pending;
     });
   } finally {
-    state.notice.hide();
+    host.notice.hide();
     BrowserTestUtils.removeTab(tab);
   }
 });

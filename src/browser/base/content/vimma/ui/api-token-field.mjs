@@ -20,7 +20,7 @@ const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /**
  * Set on the chrome root while the field is open, with its height: cmdline.css moves the notice
- * above it, as above the command line, so that no notice covers the end of its lines (#1815).
+ * above it, as above the command line, so that no notice covers the end of its lines (issue #1815).
  */
 const OPEN_ATTR = "vimma-api-token-open";
 const HEIGHT_VAR = "--vimma-api-token-height";

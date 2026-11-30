@@ -279,7 +279,7 @@ add_task(async function a_notice_sits_above_the_token_field() {
         "with the field closed, the notice is back just above the status bar",
       );
     } finally {
-      if (!fieldBox()?.hidden) EventUtils.synthesizeKey("KEY_Escape");
+      if (fieldBox() && !fieldBox()?.hidden) EventUtils.synthesizeKey("KEY_Escape");
       state.notice.hide();
     }
   });
