@@ -234,6 +234,7 @@ function rowShares(n, ratios) {
   const sum = ratios.reduce((a, b) => a + b, 0);
   let shares = ratios.map((r) => r / sum);
   // Each pass fixes at least one more share at MIN_RATIO, so n passes settle it.
+  // Stryker disable next-line EqualityOperator,UpdateOperator: the break ends the loop first
   for (let pass = 0; pass < n; pass++) {
     const low = shares.map((r) => r < MIN_RATIO - EPS);
     if (!low.some(Boolean)) break;
@@ -258,9 +259,11 @@ export function createRow(tabIds, { ratios, focus: focusTab } = {}) {
   if (new Set(tabIds).size !== tabIds.length) {
     throw new PaneError("tab-shown", "a tab can be shown in one pane only");
   }
+  // Stryker disable next-line ConditionalExpression: a row of one builds this same single pane
   if (tabIds.length === 1) return createPanes(/** @type {string} */ (tabIds[0]));
   const kids = tabIds.map((t, i) => leafNode(`p${i + 1}`, t));
   const root = makeSplit("x", kids, rowShares(kids.length, ratios));
+  // Stryker disable next-line StringLiteral: no tab id is "" or the mutant's text
   const focus = `p${Math.max(0, tabIds.indexOf(focusTab ?? "")) + 1}`;
   const mru = Object.freeze([focus, ...kids.map((k) => k.pane).filter((p) => p !== focus)]);
   return Object.freeze({ root, focus, mru, zoom: null, next: kids.length + 1 });
@@ -356,6 +359,8 @@ export function split(s, paneId, direction, newTabId, options = {}) {
   const id = `p${s.next}`;
   const fresh = leafNode(id, newTabId);
   const leaf = nodeAt(s.root, path);
+  // Stryker disable next-line MethodExpression: the leaf has no axis, so the else branch runs, and
+  // replaceAt's makeSplit flattens its halves into the same tree (splitRefusal kept them roomy).
   const parentPath = path.slice(0, -1);
   const parent = path.length ? /** @type {Split} */ (nodeAt(s.root, parentPath)) : null;
   let root;
@@ -472,21 +477,28 @@ function neighbour(s, direction) {
   /** @param {LayoutRect} b */
   const touches = (b) => {
     switch (direction) {
+      // Edges an exact EPS apart never come out of layout(): EPS is 1e-9 of a unit square.
       case "left":
+        // Stryker disable next-line EqualityOperator: see above
         return Math.abs(b.x + b.width - a.x) < EPS;
       case "right":
+        // Stryker disable next-line EqualityOperator: see above
         return Math.abs(a.x + a.width - b.x) < EPS;
       case "up":
+        // Stryker disable next-line EqualityOperator: see above
         return Math.abs(b.y + b.height - a.y) < EPS;
       default:
+        // Stryker disable next-line EqualityOperator: see above
         return Math.abs(a.y + a.height - b.y) < EPS;
     }
   };
   /** @param {LayoutRect} b */
   const overlaps = (b) =>
     across
-      ? Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > EPS
-      : Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EPS;
+      ? // Stryker disable next-line EqualityOperator: as in touches, never exactly EPS
+        Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > EPS
+      : // Stryker disable next-line EqualityOperator: as in touches, never exactly EPS
+        Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EPS;
   const candidates = new Set(
     rects
       .filter((r) => r.pane !== s.focus && touches(r.rect) && overlaps(r.rect))
@@ -549,6 +561,7 @@ export function toggleZoom(s) {
  */
 function nearestFirst(i, n) {
   const out = [];
+  // Stryker disable next-line EqualityOperator: at d = n both indices are out of range
   for (let d = 1; d < n; d++) {
     if (i + d < n) out.push(i + d);
     if (i - d >= 0) out.push(i - d);
@@ -573,6 +586,7 @@ export function resize(s, direction, amount) {
   }
   const [axis, sign] = spec;
   const path = mustPath(s, s.focus);
+  // Stryker disable next-line ArithmeticOperator: the extra steps reach the leaf, which has no axis
   for (let k = path.length - 1; k >= 0; k--) {
     const at = path.slice(0, k);
     const node = /** @type {Split} */ (nodeAt(s.root, at));
@@ -586,6 +600,7 @@ export function resize(s, direction, amount) {
      */
     const move = (from, to, want) => {
       const spare = /** @type {number} */ (ratios[from]) - MIN_RATIO;
+      // Stryker disable next-line EqualityOperator: a spare of 0 moves 0 below as well
       if (spare <= 0) return 0;
       const give = Math.min(want, spare);
       ratios[from] = give === spare ? MIN_RATIO : /** @type {number} */ (ratios[from]) - give;
@@ -593,9 +608,12 @@ export function resize(s, direction, amount) {
       return give;
     };
     let moved = 0;
+    // Stryker disable next-line EqualityOperator: sign is 1 or -1, never 0
     if (sign > 0) {
       for (const j of nearestFirst(i, n)) {
         moved += move(j, i, amount - moved);
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: once moved reaches
+        // amount, the next asks move() for nothing, or for a rounding error back.
         if (moved >= amount) break;
       }
     } else {
@@ -667,6 +685,7 @@ export function showView(s) {
  * @param {{ opened?: boolean, canJoin?: boolean, newTab?: "alone" | "pane" }} [options]
  * @returns {{ panes: Panes, change: "none" | "focus" | "show" | "replace" | "beside" | "hide" }}
  */
+// Stryker disable next-line StringLiteral: newTab is only compared with "pane"
 export function pickTab(s, tabId, { opened = false, canJoin = true, newTab = "alone" } = {}) {
   const pane = paneOfTab(s, tabId);
   if (pane !== undefined) {

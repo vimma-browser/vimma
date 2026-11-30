@@ -235,4 +235,15 @@ describe("lastTabRows (behaviour 3)", () => {
     const rows = lastTabRows(items, { closedWorkspaceId: "main", quitRow: "close this window" });
     expect(rows.at(-1)?.display).toBe("close this window");
   });
+
+  test("a private row that was current is listed as not current", () => {
+    const priv = privateItem({ tabCount: 1, index: 5, active: true });
+    const rows = lastTabRows(items, { closedWorkspaceId: "main", quitRow: "q", privateRow: priv });
+    expect(rows.find((r) => r.workspaceId === priv.workspaceId)?.active).toBe(false);
+  });
+
+  test("the quit row is a workspace row, so the picker renders and picks it as one", () => {
+    const rows = lastTabRows(items, { closedWorkspaceId: "main", quitRow: "quit Vimma" });
+    expect(rows.at(-1)).toMatchObject({ kind: "workspace", workspaceId: CLOSE_LAST_QUIT_ID });
+  });
 });
