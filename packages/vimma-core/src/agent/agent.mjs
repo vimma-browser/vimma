@@ -378,8 +378,20 @@ export class LoadRate extends CallRate {
   }
 }
 
-/** How many calls `:mcp log` keeps (mcp-drive D14). */
+/** How many calls `:mcp log` keeps (mcp-drive D14), besides the API rows below. */
 export const LOG_SIZE = 100;
+/**
+ * How many rows of the API tools `:mcp log` keeps beside LOG_SIZE others
+ * (docs/specs/agent-apis.md behaviour 74): a long task's page steps would push a service's
+ * calls out of 100 before `:api log` is read. Memory only, as the rest of the log.
+ */
+export const API_LOG_SIZE = 500;
+/** The tools whose rows API_LOG_SIZE counts (agent-apis decision 11). @type {Set<string>} */
+const API_LOG_TOOLS = new Set([
+  AGENT_TOOLS["agent-api-find"],
+  AGENT_TOOLS["agent-api-call"],
+  AGENT_TOOLS["agent-api-propose"],
+]);
 
 /**
  * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled"
@@ -470,9 +482,10 @@ export function frozenCopy(value) {
 }
 
 /**
- * The last LOG_SIZE agent calls, asked or under a grant (mcp-drive D14, security.md M23). In
- * memory only, like grants (vimma-mcp decision 22): it would hold the agent workspace's
- * browsing, which nothing writes to disk.
+ * The last LOG_SIZE agent calls, asked or under a grant, and beside them the last API_LOG_SIZE
+ * calls of the API tools (mcp-drive D14, security.md M23, agent-apis behaviour 74), in one list
+ * in the order they came. In memory only, like grants (vimma-mcp decision 22): it would hold
+ * the agent workspace's browsing, which nothing writes to disk.
  */
 export class AgentLog {
   constructor() {
@@ -483,9 +496,14 @@ export class AgentLog {
   /** @param {LogEntry} entry */
   add(entry) {
     // Its own frozen row: neither the caller's object nor a reader's can change it (M62).
-    this.rows.push(frozenCopy(entry));
-    // A count of 0 or less removes nothing.
-    this.rows.splice(0, this.rows.length - LOG_SIZE);
+    const row = frozenCopy(entry);
+    this.rows.push(row);
+    // Only a row of the same kind makes room, so the oldest of that kind goes.
+    const api = API_LOG_TOOLS.has(row.tool);
+    const sameKind = (/** @type {Readonly<LogEntry>} */ r) => API_LOG_TOOLS.has(r.tool) === api;
+    if (this.rows.filter(sameKind).length > (api ? API_LOG_SIZE : LOG_SIZE)) {
+      this.rows.splice(this.rows.findIndex(sameKind), 1);
+    }
   }
 
   /**

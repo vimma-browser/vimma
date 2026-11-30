@@ -760,6 +760,7 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     and `l` on its row does the same. The log keeps the number of rows it kept before
     (`docs/guide.md`: the last 100 agent requests), so the page steps of a long task can push
     a service's rows out; a larger number for API rows is left for later (Delivery).
+    (Since changed: behaviour 74 keeps 500 rows of the API tools beside the 100.)
 63. Vimma records the date a token was entered and shows it in the service's view
     (decision 55). A reply with status 401 to a request that carried the token marks the
     service `token refused <time>`, on its row and in its view, and shows the notice
@@ -800,6 +801,12 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     (decision 58). It names no service. The report that `:bug` copies holds the same counts,
     and no service's name, purpose, address or file path, and no text of a file's error. In
     a private window the section says that APIs are not used there (decision 18).
+68. `:mcp log` keeps the last 500 rows of `vimma_api_find`, `vimma_api_call` and
+    `vimma_api_propose` beside the last 100 rows of every other tool, in the same list,
+    newest first in the order the calls came (Delivery, "Additions to managing services").
+    A new row of one kind makes room by dropping the oldest row of that kind, never one of
+    the other, so a hundred page steps after a service's calls leave those calls in the log.
+    Both counts are held in memory only and cleared by `:mcp off`, as the rest of the log.
 
 ### The list, removing and restoring (Delivery 9)
 
@@ -1663,7 +1670,10 @@ not measured.
     calls, because it is a second list to keep, bound and explain, and it would lose the
     order between a page step and the call that followed it. A larger number of kept rows
     for API calls is left for later, because the number that is needed is not known before
-    the feature is used.
+    the feature is used. (Since changed: behaviour 74 keeps 500 rows of the API tools beside
+    the 100 others, still one list, because in use a long task's page steps pushed a
+    service's rows out of 100 before `:api log` was read, and 600 one-line rows stay small in
+    memory.)
 55. **A token's age and its refusal are shown, and a token without a service is listed.**
     Vimma records when a token was entered, marks a service whose token a 401 refused, and
     lists stored tokens that no service uses (behaviours 63 and 64), because a refusal that
@@ -2356,6 +2366,9 @@ With Delivery 14:
   - `set base holds the new address to the rules of base`
 - `api-services.test.ts`: `a service that is off is left out of the list and refused by name`
 - `agent.test.ts`: `the log filter matches a row's service, agent or host without case`
+- `agent-gate.test.ts`:
+  `keeps the last 500 API rows beside the last 100 others, both in one list by time`
+  (behaviour 74)
 - `browser_vimma_agent_apis_manage.js`:
   - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
   - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
@@ -2656,7 +2669,7 @@ Vimma", with its tests.
   may show a signed-in user another document than the anonymous request gets. The question
   shows the address whole. In any other tab the command is refused with
   `:api add needs an address: this tab shows no JSON description`.
-- **500 kept log rows for API calls** ([#1725](https://github.com/vimma-browser/vimma/issues/1725)): API calls are counted apart from
+- **500 kept log rows for API calls** ([#1725](https://github.com/vimma-browser/vimma/issues/1725), behaviour 74): API calls are counted apart from
   the last 100 agent requests the log keeps (behaviour 62), so that the page steps of a long
   task cannot push a service's rows out before `:api log <name>` is read. The rows stay in
   memory only, and `:mcp log` lists both kinds together by time. The figure is recorded in
