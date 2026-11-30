@@ -1294,6 +1294,9 @@ describe(":mcp log (mcp-drive D14)", () => {
     expect(rows.filter((r) => r.tool.startsWith("vimma_api_"))).toHaveLength(500);
     expect(rows.at(-1)?.at).toBe(at + 52_000);
     expect(API_LOG_SIZE).toBe(500);
+    // The order is the order the rows came, not their times: a row's time is when it began.
+    log.add(api(0));
+    expect(log.entries()[0]).toMatchObject({ at, tool: "vimma_api_call" });
     log.clear();
     expect(log.entries()).toEqual([]);
   });

@@ -81,7 +81,8 @@ changed) are already asked separately, whatever is granted.
    shows `◇ agent 14m` (the time left on the grant that ends first) and `◇ agent ·` for 2 s after
    each call; each call under the grant shows a notice naming what it did and the minutes left
    (`claude-code clicked button "Add to basket" in "Milk · Shop" (grant, 9m left)`); and
-   `:mcp log` keeps the last 100 calls with their outcome.
+   `:mcp log` keeps the last 100 calls with their outcome. (Since changed: agent-apis
+   behaviour 74 keeps the last 500 rows of the API tools beside these 100.)
 7. **One key ends it.** `ctrl+b shift+a` with no question waiting ends every grant at once and
    says `mcp: ended 1 agent grant`, without the `Revoke N agent grants? y/N` question it asks
    today. With nothing to end, it says `no agent requests waiting and no grants`, as today.

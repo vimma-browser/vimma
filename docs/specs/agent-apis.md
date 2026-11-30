@@ -8,7 +8,8 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 `agent-api-propose`, the append to `apis.toml` and the proposed marker's question, behind
 `vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
 moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
-`:api restore` (behaviours 68 to 73, decisions 59 to 62); Deliveries 10 to 15 add trying a service before keeping it,
+`:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
+the API tools beside the 100 others (behaviour 74); Deliveries 10 to 15 add trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
 place of file edits, rates by kind of call with the service's back-off, a narrower write
@@ -801,12 +802,6 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     (decision 58). It names no service. The report that `:bug` copies holds the same counts,
     and no service's name, purpose, address or file path, and no text of a file's error. In
     a private window the section says that APIs are not used there (decision 18).
-68. `:mcp log` keeps the last 500 rows of `vimma_api_find`, `vimma_api_call` and
-    `vimma_api_propose` beside the last 100 rows of every other tool, in the same list,
-    newest first in the order the calls came (Delivery, "Additions to managing services").
-    A new row of one kind makes room by dropping the oldest row of that kind, never one of
-    the other, so a hundred page steps after a service's calls leave those calls in the log.
-    Both counts are held in memory only and cleared by `:mcp off`, as the rest of the log.
 
 ### The list, removing and restoring (Delivery 9)
 
@@ -863,6 +858,18 @@ again after a restore y/N` (decision 59). The files are the service's own file a
 73. `:api ` completes its subcommands on the command line, with each service file's name
     after `refresh`, `token` and `remove`, and each removed copy's name after `restore`
     (decision 62).
+
+### Additions to managing services (Delivery 10)
+
+These add to "Managing services from Vimma" and to the list above, one pull request each
+(Delivery, "Additions to managing services").
+
+74. `:mcp log` keeps the last 500 rows of `vimma_api_find`, `vimma_api_call` and
+    `vimma_api_propose` beside the last 100 rows of every other tool, in the same list,
+    newest first in the order the calls came. A new row of one kind makes room by dropping the
+    oldest row of that kind, never one of the other, so a hundred page steps after a
+    service's calls leave those calls in the log. Both kinds of row are held in memory only
+    and cleared by `:mcp off`, as the rest of the log.
 
 ## Research
 
@@ -1671,9 +1678,9 @@ not measured.
     order between a page step and the call that followed it. A larger number of kept rows
     for API calls is left for later, because the number that is needed is not known before
     the feature is used. (Since changed: behaviour 74 keeps 500 rows of the API tools beside
-    the 100 others, still one list, because in use a long task's page steps pushed a
-    service's rows out of 100 before `:api log` was read, and 600 one-line rows stay small in
-    memory.)
+    the 100 others, still one list, because with one count of 100 a long task's page steps
+    can push a service's rows out before they are read, and 500 more rows, each address at
+    most 8,192 characters, stay small in memory.)
 55. **A token's age and its refusal are shown, and a token without a service is listed.**
     Vimma records when a token was entered, marks a service whose token a 401 refused, and
     lists stored tokens that no service uses (behaviours 63 and 64), because a refusal that
@@ -2647,8 +2654,8 @@ Vimma".
 above and each as a pull request of its own. They are an add-on to Delivery 10 and not a
 delivery between 14 and 15, because each extends a command, the log or the token field that
 Delivery 10 builds, none depends on Delivery 11 to 14, and each is small enough to merge
-alone. Each pull request first writes its behaviour, from 68 on, into "Managing services from
-Vimma", with its tests.
+alone. Each pull request first writes its behaviour, from 74 on, into "Additions to managing
+services" under Behaviour, with its tests.
 
 - **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723)) renames a kept service: it moves
   `apis/<old>.toml` to `apis/<new>.toml`, the token with its origin and the date it was
