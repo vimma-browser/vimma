@@ -312,17 +312,9 @@ the [user guide](guide.md); planned work is on the
   `XDG_CURRENT_DESKTOP` are cleared for it, `omarchy default browser` does not list Vimma, and a
   link from another app may not raise Vimma's window, since Omarchy's launcher looks for a window
   named after the command it ran (issue #855).
-- The Flatpak (`dev.vimma.browser`) is not on Flathub yet (issue #465). Once it is:
-  - Links from other apps are not routed by app: its desktop entry runs `vimma` without
-    `vimma-open`, whose look-up of the app that asked ends at Flatpak's own processes inside the
-    sandbox. `domain` and `url` routing rules still apply.
-  - The Omarchy hook is not installed (the sandbox cannot reach `~/.config/omarchy/hooks`), so
-    a new theme reaches Vimma within 2 seconds, when it next reads the theme (read-only), not
-    as soon as `omarchy-theme-set` finishes.
-  - Its profile and `config.toml` are under `~/.var/app/dev.vimma.browser/`, apart from any
-    other install's `~/.config/vimma`.
-  - It shows the update notice with `flatpak update dev.vimma.browser` even when a software
-    centre updates it on its own, and Flathub builds a release some hours after it is out.
+- Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
+  builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
+  and publishes nothing.
 - Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
   published releases only: a pre-release is never in them. A `.deb` or `.rpm` installed from the
   release file instead is not updated by `apt upgrade`, `dnf upgrade` or `zypper up` until the
