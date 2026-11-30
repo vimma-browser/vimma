@@ -138,6 +138,7 @@ interface IOUtilsNamespace {
 interface nsIDOMWindowUtils {
   advanceTimeAndRefresh(milliseconds: number): void;
   restoreNormalRefresh(): void;
+  readonly refreshDriverHasPendingTick: boolean;
 }
 
 // XPCOM (types/firefox.d.ts types the interfaces and classes the product uses): the tests name
