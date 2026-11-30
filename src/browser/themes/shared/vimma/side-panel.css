@@ -635,6 +635,13 @@
     & .vimma-agent-prompt-text {
       flex: 1 1 12rem;
     }
+
+    /* On its own row, a hint wider than the slot wraps between its words instead of running
+       past the border (issue #1788): the line's `flex: none` (cmdline.css) keeps it whole. */
+    & .vimma-agent-prompt-hint {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
   }
 
   /* Setup's masked key field (Behaviour 3): its label, then the password field. */

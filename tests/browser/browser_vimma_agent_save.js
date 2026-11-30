@@ -510,6 +510,41 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     Assert.ok(slot()?.textContent?.includes('wants to save a file: "list.md"'), "the question");
     // Past the arming delay, so a key would answer it if the slot took it as an answer.
     await new Promise((r) => setTimeout(r, 1200));
+    const panel = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-cmdline-panel"));
+    const hint = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-agent-prompt-hint"));
+    Assert.ok(!hint.hidden, "armed: the hint shows");
+    const words = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-agent-prompt-text"));
+    // Issue #1788: every line of the question and its hint inside the slot's border, at the
+    // window's width and in a window narrow enough that the hint must wrap.
+    const chat = /** @type {HTMLElement} */ (document.getElementById("vimma-agent-chat"));
+    for (const width of ["", "240px"]) {
+      chat.style.width = width;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const box = panel.getBoundingClientRect();
+      const left = box.left + panel.clientLeft;
+      const inner = { left, right: left + panel.clientWidth };
+      for (const part of [words, hint, ...words.children]) {
+        for (const r of part.getClientRects()) {
+          Assert.lessOrEqual(
+            r.right,
+            inner.right + 0.5,
+            `${width || "default"}: "${part.textContent?.slice(0, 24)}" ends inside the border`,
+          );
+          Assert.greaterOrEqual(r.left, inner.left - 0.5, "and starts inside it");
+        }
+      }
+    }
+    chat.style.width = "";
+    // Issue #1788: the slot takes every key, so the hint names `:`, not `:mcp request`.
+    Assert.equal(hint.textContent, "y save it · n stop · : shows the text", "the slot's hint");
+    // Issue #1789: the verb in the warning colour, as the glyph and every other checkpoint's.
+    const partOf = (/** @type {string} */ s) =>
+      [...words.children].find((c) => c.textContent === s) ?? words;
+    const colour = (/** @type {Element} */ e) => window.getComputedStyle(e).color;
+    const verb = partOf("wants to save a file");
+    Assert.notEqual(verb, words, "the verb is a part of its own");
+    Assert.equal(colour(verb), colour(partOf("▲")), "the warning colour");
+    Assert.notEqual(colour(verb), colour(words), "not the question's");
     EventUtils.synthesizeKey(":", { shiftKey: true });
     const view = () => document.getElementById("vimma-request-view");
     await until(() => view() && !view()?.hidden, "`:` opens the text");

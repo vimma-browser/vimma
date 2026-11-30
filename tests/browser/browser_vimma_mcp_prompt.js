@@ -359,3 +359,62 @@ add_task(async function test_timeouts_deny_and_questions_come_one_at_a_time() {
   Services.prefs.clearUserPref(ASK_TIMEOUT);
   await setSwitches({});
 });
+
+// Issue #1790: a notice (such as the one for a call that ran under a grant) sits above the
+// question line, as above the command line, never over its key hint: on a dangerous download
+// the hint names `!`, the only key that allows the file.
+add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
+  await setSwitches({ mcp: true });
+  Services.prefs.setIntPref(ARMING, 100);
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const notice = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  ).notice;
+  const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const bar = () =>
+    /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")).getBoundingClientRect();
+  const c = await agentClient();
+  await calmPage();
+  // The notice first, then the question, as a granted call then a call that asks.
+  notice.show('example-agent filled 3 fields in "Contact us" (grant)', { ms: 60000 });
+  const id = c.request("agent-tabs");
+  await armed();
+  let lineHeight = 0;
+  /** @param {string} when */
+  const clear = async (when) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const open = /** @type {HTMLElement} */ (line());
+    const panel = /** @type {Element} */ (
+      open.querySelector(".vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    const hint = /** @type {Element} */ (
+      open.querySelector(".vimma-agent-prompt-hint")
+    ).getBoundingClientRect();
+    const box = toast().getBoundingClientRect();
+    lineHeight = panel.height;
+    Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
+    Assert.lessOrEqual(box.bottom, panel.top, `${when}: above the question line`);
+    Assert.ok(
+      box.bottom <= hint.top || box.right <= hint.left || box.left >= hint.right,
+      `${when}: clear of the hint`,
+    );
+  };
+  await clear("notice before the question");
+  // And a notice that comes while the question shows.
+  notice.show("example-agent opened 127.0.0.1 (grant)", { ms: 60000 });
+  await clear("notice during the question");
+  EventUtils.synthesizeKey("y");
+  Assert.ok((await c.response(id)).ok, "y allows");
+  await until(() => !lineOpen(), "the line closes");
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.less(
+    bar().top - toast().getBoundingClientRect().bottom,
+    lineHeight,
+    "with the line closed, the notice is back just above the status bar",
+  );
+  notice.hide();
+  c.close();
+  await setSwitches({});
+});

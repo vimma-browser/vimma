@@ -37,9 +37,21 @@
   display: none !important;
 }
 
-/* The notice (notice.css) sits above the status bar; while the line is open, above the line. */
+/* The notice (notice.css) sits above the status bar; while the line is open, above the line.
+   The same above a question at the window's foot (ui/agent-prompt.mjs), so that a notice never
+   covers its key hint, such as `!` on a dangerous download (issue #1790). */
 :root[vimma-cmdline-open] #vimma-notice {
   bottom: calc(var(--vimma-statusbar-height, 0px) + var(--vimma-cmdline-height, 0px) + 0.5rem);
+}
+
+:root[vimma-agent-prompt-open] #vimma-notice {
+  bottom: calc(var(--vimma-statusbar-height, 0px) + var(--vimma-agent-prompt-height, 0px) + 0.5rem);
+}
+
+:root[vimma-update-prompt-open] #vimma-notice {
+  bottom: calc(
+    var(--vimma-statusbar-height, 0px) + var(--vimma-update-prompt-height, 0px) + 0.5rem
+  );
 }
 
 .vimma-cmdline-panel {

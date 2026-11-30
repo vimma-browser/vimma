@@ -2623,7 +2623,8 @@ saves it:
 
 The question shows the name the file will get, its type, size, rows or lines and the folder;
 `:mcp request` shows its whole text before you answer; in the chat window, where the question
-waits above the input, `:` opens it (`j`/`k` scroll, `q` closes, and the question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
+waits above the input and its hint says `: shows the text`, `:` opens it (`j`/`k` scroll, `q`
+closes, and the question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
 with mode 0600, under a new name such as `prices (1).csv` when the name is in use, so it never
 replaces a file; it is listed in the [downloads picker](#downloads) with `◇ agent`, never opened by
 Vimma, and scanned by [ClamAV](#virus-scanning-with-clamav) when you have it. Vimma writes `.csv`
@@ -3982,7 +3983,8 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready), so a key meant for something else cannot answer it. The second starts
+  when it is ready, and a notice that shows meanwhile moves above the line so that it never
+  covers the hint), so a key meant for something else cannot answer it. The second starts
   again whenever the window comes to the front or goes to the back, and with every key you
   press before it is over. A prompt, picker or the command line you open over the line gets
   your keys; the question waits and comes back when it closes. Link hints, copy mode and

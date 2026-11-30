@@ -174,6 +174,7 @@ function open(win, q, slot = false) {
   const line = questionLine(q, {
     grantMinutes: grantMinutes(),
     agentWorkspace: McpHost.workspaceName,
+    slot,
   });
   const shown = prompt.show(line, armMs());
   if (!shown) return false;

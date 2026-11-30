@@ -41,6 +41,23 @@ export class AgentPrompt {
     this.armed = false;
     /** @type {number | null} */
     this.armTimer = null;
+    /**
+     * At the window's foot (not in a chat window's slot): open, it moves the notice above itself
+     * (cmdline.css), as the command line does, so that no notice covers its key hint.
+     */
+    this.atFoot = false;
+    /** @type {ResizeObserver | null} */
+    this.resizeObserver = null;
+  }
+
+  /** The chrome root's attribute while the line is open at the foot (cmdline.css). */
+  get openAttr() {
+    return `${this.id}-open`;
+  }
+
+  /** The chrome root's property with the open line's height, for the notice (cmdline.css). */
+  get heightVar() {
+    return `--${this.id}-height`;
   }
 
   get isOpen() {
@@ -91,6 +108,7 @@ export class AgentPrompt {
     /** @type {HTMLElement} */ (this.hint).textContent = line.hint;
     this.setCount("");
     el.hidden = false;
+    if (this.atFoot) doc.documentElement.setAttribute(this.openAttr, "true");
     this.rearm(armMs);
     return true;
   }
@@ -123,11 +141,15 @@ export class AgentPrompt {
   hide() {
     this.disarm();
     if (this.el) this.el.hidden = true;
+    if (this.atFoot) this.win.document.documentElement.removeAttribute(this.openAttr);
   }
 
   /** Close and remove the element (VimmaHost.uninit). */
   destroy() {
     this.hide();
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.win.document.documentElement.style.removeProperty(this.heightVar);
     this.el?.remove();
     this.el = this.text = this.count = this.hint = null;
   }
@@ -174,6 +196,19 @@ export class AgentPrompt {
     else if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
+    this.atFoot = !parent;
+    if (this.atFoot) {
+      // The panel's height as it wraps, for the notice above it (as ui/cmdline.mjs does).
+      const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
+        this.win
+      ).ResizeObserver;
+      this.resizeObserver = new Observer(() => {
+        if (!this.isOpen) return;
+        const height = Math.ceil(panel.getBoundingClientRect().height);
+        doc.documentElement.style.setProperty(this.heightVar, `${height}px`);
+      });
+      this.resizeObserver.observe(panel);
+    }
     this.el = container;
     this.text = text;
     this.count = count;
