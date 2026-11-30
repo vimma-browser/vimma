@@ -358,8 +358,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   URL, no title and no buttons. Once armed, the question's key hint is in view: a notice sits
   above the line while it is open, as above the prompt line's y/N questions (`:mcp on` among
   them), and a hint too long for the row, in a narrow window or the chat window's slot, goes
-  under the question and wraps inside it, so the user is never left to guess a key, such as `!`,
-  the only one that allows a dangerous download.
+  under the question and wraps inside the window or the slot's border, so the user is never left
+  to guess a key, such as `!`, the only one that allows a dangerous download.
   [`test_the_line_opens_arms_and_ignores_stray_keys`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_a_notice_never_covers_the_question_or_its_hint`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_in_a_narrow_window_the_hint_stays_inside_it`](../../tests/browser/browser_vimma_mcp_prompt.js),

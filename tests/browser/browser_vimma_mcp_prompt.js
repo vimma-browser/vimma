@@ -473,6 +473,13 @@ add_task(async function test_in_a_narrow_window_the_hint_stays_inside_it() {
           Assert.greaterOrEqual(r.left, inner.left - 0.5, "and starts inside it");
         }
       }
+      if (!width) {
+        // In a wide window the hint stays right after a short question, as before.
+        const q = words.getBoundingClientRect();
+        const h = hint.getBoundingClientRect();
+        Assert.equal(h.top, q.top, "default: the hint on the question's row");
+        Assert.less(h.left - q.right, 40, "default: right after the question");
+      }
     }
     Assert.equal(hint.textContent, "y once · a until it quits · n deny · x mute", "the whole hint");
   } finally {
