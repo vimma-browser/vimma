@@ -17,6 +17,7 @@
 // model only those. Until the feature is finished its pref keeps it off.
 
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
+import { isContinue, lastTaskText } from "../core/agent-end.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
@@ -25,6 +26,7 @@ import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
 import {
+  cutOff,
   expired,
   hostsOf,
   modelMessages,
@@ -194,7 +196,8 @@ function onGate(event) {
  */
 function noticeEnd(c) {
   if (!conversations.has(c.id)) return;
-  const end = c.transcript.entries.at(-1)?.text ?? "";
+  // The end line itself, not the hint under it (Behaviour 12).
+  const end = [...c.transcript.entries].reverse().find((e) => e.kind === "end")?.text ?? "";
   const steps = c.budget?.steps ?? 0;
   const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, steps, c.provider);
   AgentUi.chatNotice(c.conn, notices);
@@ -725,16 +728,21 @@ export const AgentChat = {
     applyGrant();
     const limits = config() ?? AGENT_DEFAULTS;
     const isCli = c.provider.kind === "cli";
-    const budget = new Budget(
-      { maxSteps: limits.maxSteps, maxTokens: limits.maxTokens, maxCost: limits.maxCost },
-      c.provider,
-      isCli
-        ? {
-            cli: c.provider.cli ?? "",
-            maxMinutes: c.provider.maxMinutes ?? DEFAULT_MAX_MINUTES,
-          }
-        : undefined,
-    );
+    // `continue` right after a budget stop goes on with the same budget again (agent-chat-v2 V7).
+    const renewed = isContinue(text, c.last, c.provider.kind) ? c.budget : null;
+    renewed?.renew();
+    const budget =
+      renewed ??
+      new Budget(
+        { maxSteps: limits.maxSteps, maxTokens: limits.maxTokens, maxCost: limits.maxCost },
+        c.provider,
+        isCli
+          ? {
+              cli: c.provider.cli ?? "",
+              maxMinutes: c.provider.maxMinutes ?? DEFAULT_MAX_MINUTES,
+            }
+          : undefined,
+      );
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -765,6 +773,8 @@ export const AgentChat = {
     // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
     // no question can be asked before the task's first await.
     AgentGate.task(c.conn, true);
+    // The header shows the new budget at once, a renewed one's limit included (agent-chat-v2 B13).
+    changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
     const ended = () => {
@@ -800,6 +810,14 @@ export const AgentChat = {
       },
     );
     return { started: true };
+  },
+
+  /**
+   * The text of the conversation's last task, for `r` (agent-chat-v2 Behaviour 14).
+   * @param {number} id
+   */
+  lastTask(id) {
+    return lastTaskText(conversation(id).stored);
   },
 
   /**
@@ -886,14 +904,17 @@ export const AgentChat = {
         const known = new Set([...conversations.values()].map((c) => c.uid));
         for (const r of await AgentStore.loadAll()) {
           if (known.has(r.id)) continue;
+          const stored = cutOff(r.entries);
           const c = make({
             provider: /** @type {AgentProviderConfig} */ (r.provider),
             title: r.title,
             uid: r.id,
             created: r.created,
             used: r.used,
-            stored: r.entries,
+            stored,
           });
+          // A task that was running at quit is named in the file too (agent-chat-v2 V15).
+          if (stored !== r.entries) persist(c);
           tabsToOffer.set(c.id, []);
         }
       } catch (e) {

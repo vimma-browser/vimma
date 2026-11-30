@@ -737,6 +737,78 @@ addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys
   Assert.ok(!logText().includes("oat drink"), `nor is any left: ${logText()}`);
 });
 
+// docs/specs/agent-chat-v2.md Behaviours 12-13: a task stopped at its budget says how to go on,
+// and `continue` goes on with the counts where they stood and the limit given once more.
+addTidyTask(async function test_continue_after_a_budget_stop_renews_the_budget() {
+  McpHost.configureAgent(agentConfig({ maxSteps: 2, default: "scripted", providers: [PROVIDER] }));
+  try {
+    await budgetThenContinue();
+  } finally {
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
+async function budgetThenContinue() {
+  await openChat();
+  const tabs = { call: "vimma_tabs", args: {} };
+  send(script([tabs, tabs, { ...tabs, hold: true }, { reply: "All done." }]));
+  const first = await finished();
+  Assert.equal(first.outcome, "budget", "the task stopped at max_steps");
+  await until(
+    () => logText().includes('send "continue" to go on from here'),
+    `the end line's hint says how to go on: ${logText()}`,
+  );
+  Assert.ok(
+    logText().includes("stopped: 2 steps, the limit of [agent] max_steps"),
+    "the end line names the limit",
+  );
+  send("continue");
+  await until(() => held.size === 1, "the task went on to its third turn");
+  await until(
+    () => header()[1].includes("2/4 steps"),
+    `the counts go on, with the limit given again: ${header()[1]}`,
+  );
+  for (const release of held.values()) release();
+  held.clear();
+  await until(() => logText().includes("All done."), "the continued task replied");
+  const second = await AgentChat.done(openId());
+  Assert.equal(second.outcome, "done", "and ended within the renewed budget");
+  Assert.equal(AgentChat.get(openId()).budget?.steps, 3, "after a third step in all");
+}
+
+// docs/specs/agent-chat-v2.md Behaviour 14: `r` puts the last task back in the input, unsent,
+// and refuses while a task runs or over text the user typed.
+addTidyTask(async function test_r_brings_the_last_task_back_to_the_input() {
+  await openChat();
+  const task = script([{ hold: true }, { reply: "never" }]);
+  send(task);
+  await until(() => held.size === 1, "the model is thinking");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("r");
+  await until(
+    () => noticeText() === "agent: a task is running; s stops it",
+    `r is refused while the task runs: ${noticeText()}`,
+  );
+  Assert.equal(input().value, "", "and leaves the input empty");
+  EventUtils.synthesizeKey("s");
+  await finished();
+  await until(
+    () => logText().includes("r brings the task back to the input"),
+    "the stopped task's hint names r",
+  );
+  EventUtils.synthesizeKey("r");
+  Assert.equal(input().value, task, "r put the task's text in the input");
+  Assert.equal(document.activeElement, input(), "and focused it");
+  Assert.equal(AgentChat.get(openId()).running, false, "without sending it");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("r");
+  await until(
+    () => noticeText() === "agent: the input is not empty",
+    `r replaces nothing typed: ${noticeText()}`,
+  );
+  Assert.equal(input().value, task, "the input is as it was");
+});
+
 addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conversations() {
   await openChat();
   const id = openId();

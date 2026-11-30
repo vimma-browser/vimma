@@ -43,8 +43,12 @@ import { UNTRUSTED_FROM } from "./agent.mjs";
  * @typedef {(ms: number, signal: AbortSignal) => Promise<void>} Sleep
  *   Resolves after `ms`, or as soon as `signal` aborts.
  * @typedef {{ outcome: "done" | "stopped" | "budget" | "error", messages: ChatMessage[],
- *   reply?: string, exceeded?: Exceeded, error?: string, after?: ToolCall | null }} TaskResult
- *   `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`).
+ *   reply?: string, exceeded?: Exceeded, error?: string, after?: ToolCall | null,
+ *   status?: number, waited?: boolean, by?: string, login?: string }} TaskResult
+ *   `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`);
+ *   `status`: the provider's HTTP status when it refused the request; `waited`: a rate limit or
+ *   network error that outlasted its waits; `by`, `login`: an agent CLI's, agent-cli.mjs's
+ *   CliStop and cliLoginHint
  */
 
 const STOPPED = "Not run: the task was stopped.";
@@ -404,7 +408,9 @@ async function run(opts, signal, pending) {
       if (signal.aborted) return stopped();
       const error = e instanceof Error ? e.message : String(e);
       const wait = e instanceof ProviderError ? waitFor(e) : null;
-      if (wait && "end" in wait) return { outcome: "error", messages, error: wait.end ?? error };
+      if (wait && "end" in wait) {
+        return { outcome: "error", messages, error: wait.end ?? error, waited: true };
+      }
       if (wait) {
         // The turn sent again is the same request, so the model is told nothing (V4), and the
         // wait counts against no budget (V3): only an answered turn spends one.
@@ -413,7 +419,11 @@ async function run(opts, signal, pending) {
         continue;
       }
       const server = e instanceof ProviderError && (e.status ?? 0) >= 500;
-      if (!server || ++serverErrors >= SERVER_ERRORS) return { outcome: "error", messages, error };
+      if (!server || ++serverErrors >= SERVER_ERRORS) {
+        // The status picks the end line's hint (agent-chat-v2 B12).
+        const status = e instanceof ProviderError ? e.status : undefined;
+        return { outcome: "error", messages, error, ...(status ? { status } : {}) };
+      }
       emit({ type: "server-error", error });
       // The failed turn produced nothing; the next one is told so. Only the status: the error's
       // body may quote the request, page text included, which must not come back as the user's.

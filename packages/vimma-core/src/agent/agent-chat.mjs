@@ -13,6 +13,7 @@
 import { closest } from "../keys/actions.mjs";
 import { AGENT_GLYPH } from "./agent.mjs";
 import { budgetLimitText } from "./agent-budget.mjs";
+import { endHint } from "./agent-end.mjs";
 import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
 import { checkpointText, isCheckpoint, stepText } from "./agent-prompt.mjs";
 import { LOCAL_SERVERS } from "./agent-setup.mjs";
@@ -22,19 +23,20 @@ import { formatConfigError } from "../config/config.mjs";
  * @typedef {import("./agent-loop.mjs").TaskEvent} TaskEvent
  * @typedef {import("./agent-budget.mjs").Exceeded} Exceeded
  * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
- * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own",
- *   text: string, outcome?: string, warn?: boolean, id?: string, detail?: string }} Entry
+ * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own"
+ *   | "hint", text: string, outcome?: string, warn?: boolean, id?: string, detail?: string }} Entry
  *   `outcome`: a step's or a checkpoint's, as it changes; `warn`: an end the user should read;
  *   `detail`: more than the line says (a run's tool list, an own tool's whole input), shown
  *   with Enter in normal mode (#1696);
  *   `own`: a step an agent CLI took with a tool of its own, never in the browser, `id` its
- *   call's id in the CLI's stream
+ *   call's id in the CLI's stream; `hint`: how to go on, under an end line (agent-chat-v2 B12)
  * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered", tool: string,
  *   what: Record<string, unknown>, answer?: string }} ConvGateEvent
  *   one of AgentGate's events about this conversation's connection
  * @typedef {{ outcome: string, after?: ToolCall | null, exceeded?: Exceeded, error?: string,
- *   cost?: { usd: number, cli: string } }} TaskEnd  `cost`: what an agent CLI reported as its
- *   own estimate of the task's cost
+ *   cost?: { usd: number, cli: string }, by?: string, status?: number, waited?: boolean,
+ *   login?: string }} TaskEnd  `cost`: what an agent CLI reported as its own estimate of the
+ *   task's cost; `by: "you"`: an agent CLI's run the user stopped; the rest, agent-end.mjs's
  * @typedef {{ steps: number, maxSteps: number, tokens: number, estimated: boolean,
  *   cost: number | null, cli?: string, tokensReported?: boolean, reportedCost?: number | null,
  *   minutes?: number }} BudgetStatus
@@ -322,9 +324,10 @@ export class Transcript {
       const last = result.after
         ? [...this.entries].reverse().find((e) => e.kind === "step" || e.kind === "checkpoint")
         : null;
+      const stopped = result.by === "you" ? "stopped by you" : "stopped";
       this.push({
         kind: "end",
-        text: `${last ? `stopped after "${last.text}"` : "stopped"}${cost}`,
+        text: `${last ? `stopped after "${last.text}"` : stopped}${cost}`,
       });
     } else if (result.outcome === "budget" && result.exceeded) {
       this.push({ kind: "end", text: budgetLimitText(result.exceeded) + cost, warn: true });
@@ -336,6 +339,8 @@ export class Transcript {
         warn: true,
       });
     }
+    const hint = endHint(result);
+    if (hint) this.push({ kind: "hint", text: hint });
   }
 }
 
@@ -695,6 +700,8 @@ const NORMAL = Object.freeze({
   // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
   // its own, so no key of the keymap changes.
   enter: "detail",
+  // agent-chat-v2 Behaviour 14: the last task back in the input, not sent (V6).
+  r: "recall",
 });
 
 /** While a find is active (agent-chat-v2 Behaviour 30, V18): `n` is "new" again after it. */

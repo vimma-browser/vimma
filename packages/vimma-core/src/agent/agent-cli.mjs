@@ -12,6 +12,7 @@
 
 import { hasControl } from "../text/strings.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
+import { budgetLimitText } from "./agent-budget.mjs";
 
 /**
  * @typedef {{ push(chunk: string): CliEvent[], end(): CliEvent[] }} CliStream  a CLI's stdout
@@ -1059,7 +1060,59 @@ export function exitText(cli, code, stderr, error = "", ran = "") {
     .map((l) => plain(l).trim())
     .filter(Boolean);
   const head = `${cli.id}${ran ? ` at ${plain(ran)}` : ""} exited (${code ?? "?"})`;
+  if (bySignal(code)) {
+    // Every stop Vimma makes has its own end line (cliEndText), so this one came from elsewhere.
+    const not = `${head}: ended by a signal Vimma did not send`;
+    return cut(lines.length ? `${not}; ${lines[0]}` : not);
+  }
   return cut(lines.length ? `${head}: ${lines[0]}` : head);
+}
+
+/**
+ * An exit by SIGHUP, SIGINT, SIGKILL or SIGTERM: Firefox's process module gives minus the
+ * signal's number, and a CLI that catches the signal (Node does) exits with 128 plus it.
+ * @param {number | null} code
+ */
+const bySignal = (code) => code !== null && (code < 0 || [129, 130, 137, 143].includes(code));
+
+/**
+ * @typedef {{ by: "you" } | { by: "budget", exceeded: import("./agent-budget.mjs").Exceeded }
+ *   | { by: "lingered" }} CliStop
+ *   Why Vimma ended a CLI's process, noted before the signal (agent-chat-v2 V8): the user's
+ *   stop, a limit, or a CLI that kept running after its output ended
+ */
+
+/**
+ * The end line of a run Vimma ended (agent-chat-v2 Behaviour 15): the reason, never the exit
+ * code its signal left.
+ * @param {CliInfo} cli @param {CliStop} stop
+ */
+export function cliEndText(cli, stop) {
+  if (stop.by === "you") return "stopped by you";
+  if (stop.by === "budget") return budgetLimitText(stop.exceeded);
+  return `stopped: ${cli.id} did not exit after its output ended`;
+}
+
+/**
+ * What each CLI prints when it is not logged in, and its own way to log in (agent-chat-v2
+ * Behaviour 12). Gemini CLI has no login command: its first interactive run asks.
+ * @type {Readonly<Record<string, { said: RegExp, hint: string }>>}
+ */
+const LOGINS = Object.freeze({
+  "claude-code": { said: /please run \/login|not logged in/i, hint: "run claude /login" },
+  codex: { said: /not logged in|codex login/i, hint: "run codex login" },
+  gemini: { said: /auth method|not logged in/i, hint: "run gemini and pick how to sign in" },
+});
+
+/**
+ * The CLI's login command for a run that ended with `text`, when it says the CLI is not
+ * logged in; else null.
+ * @param {CliInfo} cli @param {string} text
+ * @returns {string | null}
+ */
+export function cliLoginHint(cli, text) {
+  const login = Object.hasOwn(LOGINS, cli.id) ? LOGINS[cli.id] : null;
+  return login?.said.test(text) ? login.hint : null;
 }
 
 /**

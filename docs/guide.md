@@ -2575,12 +2575,14 @@ unseen; the checkpoint comes back once the line is free. For an agent CLI, the t
 waits does not count toward `max_minutes`.
 
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
-transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
-picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the selected
-entry, `Enter` shows or hides more of the selected entry where there is more (an agent CLI's full
-tool list, the whole input of a tool of its own), and `q` closes the window. `:agent stop`, `new`,
-`model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from the command line.
+transcript, `i` or `a` goes back to the input, `s` stops the running task, `r` puts the last
+task's text back in the input to edit or send again (it sends nothing by itself), `m` opens the
+model picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context,
+`P` gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the
+selected entry, `Enter` shows or hides more of the selected entry where there is more (an agent
+CLI's full tool list, the whole input of a tool of its own), and `q` closes the window.
+`:agent stop`, `new`, `model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from
+the command line.
 
 **Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
 entry that contains it, ignoring case; `n` and `N` go to the next and previous match, past either
@@ -2662,6 +2664,14 @@ conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at on
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
+**Going on after a task ends.** The line under a task's last line says what to do next:
+`send "continue" to go on from here` after a limit, `r brings the task back to the input` after
+you stopped it or the provider stayed busy or out of reach, `Esc m to change the model or its key`
+when the provider refused the key, and `Esc m to change the model` when it does not know the
+model. Sending `continue` as your next message after a limit goes on with the same task and gives
+each limit once more, with the counts going on from where they stood (`114/200 steps`); anywhere
+else, `continue` is an ordinary message to the model.
+
 **Seeing how each task is doing.** The conversation list (`c` or `:agent list`) shows a
 conversation's title, provider, model and when you last used it. A running conversation has a `●`
 before its title, and its row shows its steps against the limit, its cost when its provider has
@@ -2701,7 +2711,9 @@ model, encrypted with your system keyring when you have one (otherwise as Firefo
 passwords are). Page text, element lists and screenshots are never stored. A reopened
 conversation starts without the pages it read before; `C` drops them from a running one.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
-deletes those unused for that many days.
+deletes those unused for that many days. A task that was still running when Vimma quit or
+crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it
+back to the input.
 
 **Which model to use.** [Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat)
 covers local servers, hosted APIs, what a model needs and how to measure your own.
@@ -3152,7 +3164,8 @@ A `config.toml` shared between machines on different versions keeps working on e
   the transcript says so (`the message sent after the running task not sent: the task was
 stopped`): send it again if it still applies. `s` (or `:agent stop`,
   `ctrl+b shift+a`) stops it: its access to the browser ends first, then the CLI gets 3 s to exit
-  before it is killed. A shell command it started may outlive the stop.
+  before it is killed, and the task's last line says `stopped by you`. A shell command it started
+  may outlive the stop.
 
 **The CLI's own tools: web search and others.** Vimma runs the CLI without its terminal, in a
 mode where any tool of its own that was not allowed in advance is refused, since nobody is there
@@ -3230,7 +3243,13 @@ again` (with your version manager's program and your CLI's name): Vimma 0.1.13 s
     `vimma-ctl` next to Vimma's binary are not checked, since they hold Vimma itself; its own file
     is.
 - `stopped: <cli> exited (<code>): <its last error line>`: the CLI stopped with that error, for
-  example when it is not logged in (see its entry under Supported CLIs).
+  example when it is not logged in (see its entry under Supported CLIs); the line under it then
+  gives the CLI's own way to log in, such as `run claude /login`.
+- `stopped by you`, `stopped: 30 minutes, the limit of max_minutes` or
+  `stopped: 100 steps, the limit of [agent] max_steps`: Vimma ended the CLI, for that reason.
+  Vimma names every stop it makes, so a line such as
+  `stopped: claude-code exited (143): ended by a signal Vimma did not send` means another program
+  (or the system, short of memory) ended the CLI.
 - `stopped: <cli> at <path> exited (<code>): <its last error line>`: the program exited before
   it printed anything, so it most likely did not start as the CLI at all; the line names the
   program that ran. Check that `<path>` is the CLI (`<path> --version`), or pick
