@@ -152,8 +152,14 @@ for d in directives:
     elif word == "open":
         call("vimma_open", {"url": rest})
         opened_tab[0] = last_tab[0]
+    elif word == "open-loaded":
+        # elements: true waits for the page to load, so a read after it finds the page there.
+        call("vimma_open", {"url": rest, "elements": True})
+        opened_tab[0] = last_tab[0]
     elif word == "elements":
         call("vimma_elements", {"tab": opened_tab[0] or "0"})
+    elif word == "read":
+        call("vimma_read_page", {"tab": opened_tab[0] or "0"})
     elif word == "activate":
         call("vimma_activate", {"tab": opened_tab[0] or "0", "label": rest})
     elif word == "show":

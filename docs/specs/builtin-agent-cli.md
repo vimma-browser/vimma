@@ -190,6 +190,9 @@ select:…`), cut at 60 characters. `Enter` on the line shows the whole input as
     the program then most likely never started as the CLI, and its path is the first thing to
     check.
 
+    (Since changed: the task's text also carries the last task's page reads, which Vimma keeps
+    in memory for the conversation's next run: agent-chat-v2 Behaviours 24-25, V16.)
+
 ### Budgets and cost
 
 14. **Steps are counted by the gate.** `[agent] max_steps` counts the conversation's calls that
