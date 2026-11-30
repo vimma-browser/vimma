@@ -69,8 +69,8 @@ its reply. The hosts are a partial history of the agent workspace. They are not 
 session store or `about:logins`. With a desktop keyring a copied profile does not reveal them;
 without one, or while it does not answer, they are as safe as saved passwords. A deleted file is
 removed, not overwritten. A reopened or cleared conversation sends its provider the stored text
-again, and nothing else from before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
-vision; its key stays in login storage. The user can save a conversation or a reply as a
+again, and nothing else from before. Setup writes the provider it set up to `config.toml` by
+name, kind, endpoint, model and vision; its key stays in login storage. The user can save a conversation or a reply as a
 Markdown file in Firefox's download folder (`e`, `E`, `:agent export`; M78): that copy holds
 what the store holds, in plain text, readable by the user alone, and stays until the user
 deletes it.

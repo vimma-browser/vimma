@@ -662,9 +662,9 @@ agent to a part of the profile, or publishes which steps always ask.
     without a word costs the user more than one protected as saved passwords are. The
     conversation says so in a line of Vimma's, once, and says when it could not be stored at
     all. Each file marks which key wrote it and is read with that key, so a keyring away for a
-    session leaves its files for its return, no second key is made that would leave older files
-    unreadable, and the next save after the keyring answers stores the conversation with it
-    again. The fallback never asks for a primary password, because a save runs when a task
+    session leaves its files for its return, the fallback makes no second key that would leave
+    older files unreadable, and the next save after the keyring answers stores the conversation
+    with it again. The fallback never asks for a primary password, because a save runs when a task
     ends, at a time the model chooses, and no agent may make Vimma ask for one (security.md
     §12, M71): with one set and not entered, the conversation stays in memory and its line says
     why. Opening the window, the user's own act, reads the files the fallback wrote and so may

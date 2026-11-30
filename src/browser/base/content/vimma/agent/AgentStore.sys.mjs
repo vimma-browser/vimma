@@ -322,6 +322,7 @@ export const AgentStore = {
   async remove(id) {
     await (writing.get(id) ?? Promise.resolve()).catch(() => {});
     await IOUtils.remove(fileOf(id), { ignoreAbsent: true });
+    keys.delete(id);
     for (const f of await files()) {
       if (f.id === id) await IOUtils.remove(f.path, { ignoreAbsent: true });
     }
@@ -331,6 +332,7 @@ export const AgentStore = {
   async removeAll() {
     await Promise.allSettled([...writing.values()]);
     for (const f of await files()) await IOUtils.remove(f.path, { ignoreAbsent: true });
+    keys.clear();
   },
 
   /**
