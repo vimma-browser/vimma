@@ -684,28 +684,44 @@ const NORMAL = Object.freeze({
   P: "give",
   "shift+p": "give",
   y: "yank",
+  // agent-chat-v2 Behaviours 30, 32: find, and the task's final reply.
+  "/": "find",
+  Y: "yank-reply",
+  "shift+y": "yank-reply",
   q: "close",
   // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
   // its own, so no key of the keymap changes.
   enter: "detail",
 });
 
+/** While a find is active (agent-chat-v2 Behaviour 30, V18): `n` is "new" again after it. */
+const FINDING = Object.freeze({
+  n: "find-next",
+  N: "find-previous",
+  "shift+n": "find-previous",
+  esc: "find-end",
+});
+
 /**
  * What a key does in the window's normal mode; `g` waits for a second key: `gg` goes to the
- * top, `gt` to the conversation's tab (agent-chat-v2 Behaviour 17).
+ * top, `gt` to the conversation's tab (agent-chat-v2 Behaviour 17), `gx` follows a reply's link
+ * (Behaviour 33).
  * @param {string} pending  `g` after a first g, else ""
  * @param {string} key  core formatKey
+ * @param {{ finding?: boolean }} [opts]  `finding`: a find is active
  * @returns {{ kind: "do", what: string } | { kind: "pending", pending: string } | { kind: "none" }}
  */
-export function chatKey(pending, key) {
+export function chatKey(pending, key, { finding = false } = {}) {
   if (pending === "g") {
     if (key === "g") return { kind: "do", what: "top" };
-    return key === "t" ? { kind: "do", what: "tab" } : { kind: "none" };
+    if (key === "t") return { kind: "do", what: "tab" };
+    return key === "x" ? { kind: "do", what: "link" } : { kind: "none" };
   }
   if (key === "g") return { kind: "pending", pending: "g" };
+  const table = finding && Object.hasOwn(FINDING, key) ? FINDING : NORMAL;
   // Own keys only: "toString" is no key of the window.
-  const what = Object.hasOwn(NORMAL, key)
-    ? /** @type {Record<string, string>} */ (NORMAL)[key]
+  const what = Object.hasOwn(table, key)
+    ? /** @type {Record<string, string>} */ (table)[key]
     : undefined;
   return what ? { kind: "do", what } : { kind: "none" };
 }
