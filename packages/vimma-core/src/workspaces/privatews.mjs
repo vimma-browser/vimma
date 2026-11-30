@@ -60,6 +60,8 @@ export function privateNeighbours(workspaces, skip = new Set()) {
   const order = usable.map((w) => w.id);
   const name = (/** @type {string | null} */ id) => usable.find((w) => w.id === id)?.name ?? null;
   return Object.freeze([
+    // Stryker disable next-line StringLiteral: cycleFromPrivate treats every dir but "next" as
+    // previous.
     name(cycleFromPrivate(order, "previous")),
     name(cycleFromPrivate(order, "next")),
   ]);

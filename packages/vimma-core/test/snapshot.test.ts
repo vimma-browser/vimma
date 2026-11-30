@@ -11,7 +11,7 @@ import {
   SnapshotError,
 } from "../src/workspaces/snapshot.mjs";
 import { activeWorkspace, splitsOf } from "../src/workspaces/workspaces.mjs";
-import { createRow } from "../src/panes/panes.mjs";
+import { createRow, MIN_RATIO } from "../src/panes/panes.mjs";
 
 /** A written snapshot's first workspace; throws when it has none, so no assertion reads past it. */
 function firstOf(snapshot: ReturnType<typeof toSnapshot>) {
@@ -606,11 +606,26 @@ describe("validation: what each refusal says", () => {
       "workspaces[0].panes.root.ratios: one positive ratio per child, summing to 1",
     ],
     [
+      "ratios written as text",
+      (r) => (r.workspaces[0].panes.root.ratios = ["0.5", "0.5"]),
+      "workspaces[0].panes.root.ratios: one positive ratio per child, summing to 1",
+    ],
+    [
       "a nested same-axis split whose smallest pane is exactly MIN_RATIO when flattened",
       (r) => {
         const inner = r.workspaces[0].panes.root.children[1];
         inner.axis = "x";
         inner.ratios = [0.2, 0.8]; // 0.2 × 0.5 = MIN_RATIO: flattening keeps every pane
+      },
+      "workspaces[0].panes.root.children[1].axis: same axis as the parent split",
+    ],
+    [
+      "a nested same-axis split whose smallest pane is MIN_RATIO within rounding when flattened",
+      (r) => {
+        const inner = r.workspaces[0].panes.root.children[1];
+        inner.axis = "x";
+        const r0 = 2 * (MIN_RATIO - 1e-9); // × 0.5 is MIN_RATIO less the tolerance, exactly
+        inner.ratios = [r0, 1 - r0];
       },
       "workspaces[0].panes.root.children[1].axis: same axis as the parent split",
     ],
@@ -661,6 +676,8 @@ describe("validation: what each refusal says", () => {
       migrateSnapshot(v2, { 2: (raw: any) => ({ ...raw, schema: 3 }) }),
     );
     expect(e.code).toBe("unsupported-schema");
+    const broken = snapshotError(() => migrateSnapshot(v2, { 2: () => null }));
+    expect(broken.code).toBe("unsupported-schema");
   });
 });
 

@@ -217,9 +217,11 @@ the [user guide](guide.md); planned work is on the
 - Conversations share the agent workspace's cookies and logins with each other and with MCP
   agents; only their tabs are apart.
 - A stored reply may quote page text, since the agent writes its replies from what it read.
-- Without a desktop keyring, stored conversations and API keys are protected as Firefox's saved
-  passwords are: by a primary password if one is set, otherwise readable by anything that can
-  read the profile.
+- On a Linux system without libsecret, the key that encrypts stored conversations and API keys
+  is kept in the profile, so they are protected as Firefox's saved passwords are: by a primary
+  password if one is set, otherwise readable by anything that can read the profile.
+- While a checkpoint waits in the chat window's slot, the window's keys answer only it: to stop
+  the task without answering, run `:agent stop` from outside the window, such as from the page.
 - The window does not open in a private window.
 - A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
   (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
