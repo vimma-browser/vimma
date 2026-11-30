@@ -76,6 +76,26 @@ const TICK_MS = 30_000;
 /** How long a CLI has to exit after its work is done, and its output to drain after that. */
 const EXIT_GRACE_MS = 2000;
 
+/**
+ * Ends a process: SIGTERM, then SIGKILL after `ms` (300, Subprocess's own default) if it still
+ * runs; 0 sends SIGKILL at once. ChildProcess.kill does the same but drops the worker's answer
+ * uncaught (BaseProcess.kill in subprocess_common.sys.mjs), and that answer is a rejection,
+ * "Invalid process ID", when the process exited just before: the worker forgets a process once
+ * it has exited and its pipes have closed, and this thread hears of the exit only when it
+ * handles the worker's answer to its wait, which may still be queued (issue #1758). A process can exit so at any stop: a run's stop closes
+ * its connection first (C9), and the CLI may quit on that.
+ * @param {ChildProcess} proc @param {number} [ms]
+ */
+export function endProcess(proc, ms = 300) {
+  const { worker, id } = /** @type {ChildProcessInternals} */ (/** @type {unknown} */ (proc));
+  /** @param {boolean} force */
+  const signal = (force) => {
+    if (proc.exitCode === null) worker.call("kill", [id, force]).catch(() => {});
+  };
+  signal(ms <= 0);
+  if (ms > 0) lazy.setTimeout(() => signal(true), ms);
+}
+
 /** How often, and how many times, a run waits for Gemini CLI's lock on its registry. */
 const LOCK_WAIT_MS = 100;
 const LOCK_TRIES = 50;
@@ -300,11 +320,6 @@ async function askLoginShell() {
     });
     proc.stdin.close().catch(() => {});
     tail(proc.stderr).catch(() => {});
-    let exited = false;
-    proc.wait().then(
-      () => (exited = true),
-      () => (exited = true),
-    );
     const out = /** @type {SubprocessInputPipe} */ (proc.stdout);
     const read = (async () => {
       let text = "";
@@ -324,9 +339,7 @@ async function askLoginShell() {
     // holds the pipe open would keep the read waiting.
     out.close().catch(() => {});
     if (got !== LATE) return /** @type {string[] | null} */ (got);
-    // Only a shell still running is signalled: Subprocess rejects, uncaught, a kill of one
-    // that has exited and been reaped.
-    if (!exited) proc.kill().catch(() => {});
+    endProcess(proc);
     return null;
   } catch {
     return null;
@@ -559,7 +572,7 @@ async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {
     });
     const done = await Promise.race([Promise.all([out, err, proc.wait()]), late]);
     if (!done) {
-      proc.kill();
+      endProcess(proc);
       return { stdout: "", stderr: "", exitCode: null, late: true };
     }
     const [stdout, stderr, { exitCode }] = /** @type {[string, string, { exitCode: number }]} */ (
@@ -844,7 +857,7 @@ export const AgentCli = {
     const end = () => {
       if (ticket) lazy.VimmaControl.revokeTicket(ticket);
       closeInput();
-      proc?.kill(KILL_GRACE_MS);
+      if (proc) endProcess(proc, KILL_GRACE_MS);
     };
     /** @param {import("../core/agent-budget.mjs").Exceeded} e */
     const overBudget = (e) => {
@@ -1038,13 +1051,13 @@ export const AgentCli = {
         const exited = proc.wait();
         // The run is over when its output ends, the CLI exits, or its result left nothing
         // queued. Subprocess sees an exit only when a pipe the CLI held closes, so a child of
-        // the CLI that kept one open would hide it; after a grace, kill() reaps an exited CLI
+        // the CLI that kept one open would hide it; after a grace, endProcess reaps an exited CLI
         // (waitpid) and ends a live one, and the run, and its ticket, end with it.
         await Promise.race([reading, exited, finished]);
         const quit = await Promise.race([exited, delay(EXIT_GRACE_MS).then(() => null)]);
         if (!quit) {
           if (ticket) lazy.VimmaControl.revokeTicket(ticket);
-          proc.kill(KILL_GRACE_MS);
+          endProcess(proc, KILL_GRACE_MS);
         }
         const { exitCode } = await exited;
         if (ticket) lazy.VimmaControl.revokeTicket(ticket);
@@ -1084,7 +1097,7 @@ export const AgentCli = {
       }
     })().catch((e) => {
       if (ticket) lazy.VimmaControl.revokeTicket(ticket);
-      proc?.kill(KILL_GRACE_MS);
+      if (proc) endProcess(proc, KILL_GRACE_MS);
       // A stop while the task was being written closes the input under the write.
       if (stopped) return { outcome: /** @type {const} */ ("stopped"), messages: [] };
       return {
