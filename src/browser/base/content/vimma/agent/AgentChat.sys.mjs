@@ -1040,11 +1040,12 @@ export const AgentChat = {
    * conversation's from now on, and the transcript says so.
    * @param {number} id @param {MozTabbrowserTab} tab  the tab in the agent workspace
    * @param {string} title  as the transcript names it
+   * @param {string} [line]  the transcript's line, for a tab the user opened (agent-chat-v2 B33)
    */
-  give(id, tab, title) {
+  give(id, tab, title, line = `you gave tab "${title}"`) {
     const c = conversation(id);
     AgentTabOwners.give(tab, c.conn);
-    c.transcript.notice(`you gave tab "${title}"`);
+    c.transcript.notice(line);
     changed();
   },
 

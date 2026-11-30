@@ -24,6 +24,7 @@ import { restoredTabsQuestion } from "../core/agent-owners.mjs";
 import { lastUseText } from "../core/agent-store.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { AgentPrompt } from "./agent-prompt.mjs";
+import { historyKey, linkHintsKey, navAction, resetNav } from "./agent-chat-nav.mjs";
 import { giveFocusBack, rememberFocus } from "./side-panel.mjs";
 import {
   CHAT_SLOT_ID,
@@ -160,6 +161,8 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {(id: number) => void} release  `:agent release`: the selected tab back from
  *   conversation id
  * @property {(text: string) => void} copy  to the clipboard
+ * @property {(id: number, href: string) => void} openLink  `gx`, after the user's y: an http or
+ *   https address as conversation id's tab in the agent workspace (agent-chat-v2 V19)
  * @property {() => void} rearm  focus came into the window: its slot's question arms again
  * @property {(o: { label: string, value?: string, placeholder?: string,
  *   submit: (text: string) => void }) => void} prompt  a line of text on the prompt line (a
@@ -258,6 +261,16 @@ export class AgentChatWindow {
     this.shown = new WeakSet();
     /** `g` waiting for a second `g`. */
     this.pending = "";
+    /** The active find's text (agent-chat-v2 Behaviour 30); "": none. */
+    this.find = "";
+    /** @type {import("../core/agent-chat-nav.mjs").HistoryState | null} ctrl+p's place */
+    this.history = null;
+    /**
+     * @type {{ entry: number, ref: import("../core/agent-chat.mjs").Entry, text: string,
+     *   labels: string[], urls: string[], typed: string } | null} the labels `gx` shows over an
+     *   entry's links (Behaviour 33), with the entry and its text when they were made
+     */
+    this.linkHints = null;
     /** The transcript version last drawn, and whose. */
     this.drawn = -1;
     /** @type {number | null} */
@@ -380,6 +393,7 @@ export class AgentChatWindow {
    */
   show(id) {
     if (id === this.conversation) return;
+    resetNav(this);
     const input = this.input;
     if (input && this.conversation !== null) {
       if (input.value) this.drafts.set(this.conversation, input.value);
@@ -451,6 +465,7 @@ export class AgentChatWindow {
     this.clearKey();
     this.listed++;
     if (!this.opened) return;
+    resetNav(this);
     this.opened = false;
     this.services.chat.removeListener(this.onChange);
     const box = /** @type {HTMLElement} */ (this.box);
@@ -624,12 +639,21 @@ export class AgentChatWindow {
         this.normal();
         return true;
       }
+      if ((key === "ctrl+p" || key === "ctrl+n") && !this.slot.isOpen) {
+        consume();
+        historyKey(this, key === "ctrl+p" ? "previous" : "next");
+        return true;
+      }
       return false;
     }
     if (chord.alt || chord.meta) return false;
     if (chord.ctrl && key !== "ctrl+d" && key !== "ctrl+u") return false;
     consume();
-    const r = chatKey(this.pending, key);
+    if (this.linkHints) {
+      linkHintsKey(this, key);
+      return true;
+    }
+    const r = chatKey(this.pending, key, { finding: !!this.find });
     this.pending = r.kind === "pending" ? r.pending : "";
     if (r.kind === "do") this.normalAction(r.what);
     return true;
@@ -702,6 +726,7 @@ export class AgentChatWindow {
       case "close":
         return this.close();
       default:
+        navAction(this, what, at);
         return undefined;
     }
   }
@@ -728,6 +753,7 @@ export class AgentChatWindow {
     const go = () => {
       // Emptied at once, so a second Enter while the send settles sends nothing twice.
       input.value = "";
+      this.history = null;
       // A refusal can come a second later (a local server is asked first): a user who left the
       // transcript meanwhile (a list, the key field) is not pulled into the picker (#1005).
       const sentAt = this.listed;
