@@ -827,8 +827,8 @@ export function requestFailure(status, error) {
  */
 
 /**
- * A tab's failed requests, oldest first, one entry per request (F22), and each entry by the id of
- * the channel that made it.
+ * A tab's failed requests, oldest first, one entry per request, and each entry by the id of the
+ * channel that made it.
  * @typedef {{ entries: RequestEntry[], channels: Map<number, RequestEntry> }} RequestLog
  */
 
@@ -838,8 +838,9 @@ export function newRequestLog() {
 }
 
 /**
- * Logs one stop of a failed request in its tab's log (F22), one entry per channel: a channel
- * Firefox stops twice adds no second entry, and its entry takes the status or error it lacked.
+ * Logs one stop of a failed request in its tab's log, one entry per channel: a channel Firefox
+ * stops twice adds no second entry, and its entry takes the status or error it lacked; it keeps its
+ * first time, so a read with `since` does not list it again.
  * A cancel that reaches a channel after it stopped runs the channel's abort path, which notifies
  * http-on-stop-request again (nsHttpChannel::CancelInternal, HttpBaseChannel::DoNotifyListener);
  * imagelib cancels an image that way when its 404 page does not decode. A request the page makes
@@ -852,7 +853,7 @@ export function logFailedRequest(log, entry, channel, max = AGENT_CONSOLE.log) {
   if (old) {
     const status = old.status ?? entry.status;
     const error = old.error ?? entry.error;
-    // The fields in the order of every other entry, as the reply lists them.
+    // The key order of an entry logged by one stop, so the log reads alike whichever stop filled it.
     const merged = {
       method: old.method,
       url: old.url,
