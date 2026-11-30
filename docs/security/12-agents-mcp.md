@@ -355,8 +355,13 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   Text an agent or a page chooses (the client name, which is the agent's own claim and proves
   nothing, and titles) is drawn as a bidi isolate (`<bdi>`), URLs as
   left-to-right isolates. A window not in front gets the urgency hint and a notification with no
-  URL, no title and no buttons.
+  URL, no title and no buttons. Once armed, the question's key hint is in view: a notice sits
+  above the line while it is open, and in the chat window's slot the hint wraps inside its border,
+  so the user is never left to guess a key, such as `!`, the only one that allows a dangerous
+  download.
   [`test_the_line_opens_arms_and_ignores_stray_keys`](../../tests/browser/browser_vimma_mcp_prompt.js),
+  [`test_a_notice_never_covers_the_question_or_its_hint`](../../tests/browser/browser_vimma_mcp_prompt.js),
+  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.js),
   [`test_focus_changes_and_early_keys_rearm_the_line`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_other_ui_opened_over_the_line_gets_the_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_hint_and_copy_mode_keep_their_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),

@@ -123,7 +123,23 @@ describe("the question", () => {
         "2 rows, to ~/Downloads/vimma-agent",
     );
     expect(line.hint).toBe("y save it · n stop · :mcp request shows the text");
-    expect(line.parts[0]).toMatchObject({ text: "▲", warn: true });
+    // Issue #1789: the glyph and the verb in the warning colour, as every other checkpoint.
+    expect(line.parts.filter((p) => p.warn).map((p) => p.text)).toEqual([
+      "▲",
+      "wants to save a file",
+    ]);
+  });
+
+  test("in the chat window's slot, where `:` opens the text, the hint names that key", () => {
+    // Issue #1788: the slot takes every key while its window has focus, so `:mcp request`
+    // cannot be typed there; the shorter hint also fits the narrow slot.
+    const slot = questionLine(save, { grantMinutes: 0, slot: true });
+    expect(slot.hint).toBe("y save it · n stop · : shows the text");
+    expect(text(slot)).toBe(text(questionLine(save, { grantMinutes: 0 })));
+    const unscanned = { ...save, what: { ...save.what, unscanned: "ClamAV failed" } };
+    expect(questionLine(unscanned, { grantMinutes: 0, slot: true }).hint).toBe(
+      "y keep it unscanned · n delete",
+    );
   });
 
   test("a save's question takes only y and n", () => {

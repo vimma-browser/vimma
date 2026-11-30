@@ -2649,8 +2649,9 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 ```
 
 - The question shows the name the file will get, its type, size, rows or lines and the folder.
-  `:mcp request` shows its whole text before you answer; in the window's slot, `:` does (`j` and
-  `k` scroll, `q` closes, and the question comes back).
+  `:mcp request` shows its whole text before you answer; in the window's slot, where the hint
+  says `: shows the text`, `:` does (`j` and `k` scroll, `q` closes, and the question comes
+  back).
 - The file goes to the [agent download folder](#downloads-from-the-agent-workspace) with mode
   0600, under a new name such as `prices (1).csv` when the name is in use, so it never replaces
   a file. The [downloads picker](#downloads) lists it with `◇ agent`; Vimma never opens it, and
@@ -2743,6 +2744,19 @@ Linux system without libsecret it lives in the profile, protected as saved passw
   lines. A reopened conversation starts without the pages it read before; `C` drops them from
   the open one between tasks. A reply may still quote a page, since the agent writes it from
   what it read.
+- **When the keyring does not answer.** On a system with libsecret but no GNOME Keyring or
+  KWallet running, or with an unlock prompt left open for 30 seconds, a conversation is stored
+  with the key of Firefox's saved passwords instead, protected as saved passwords are, and a line
+  in it says `stored with the key of Firefox's saved passwords: the system keyring did not answer`;
+  the next save after the keyring answers stores it with the keyring again
+  (`stored with the system keyring again`). If neither can encrypt it, as when a primary password
+  is set and not yet entered this session, the line says `not stored: kept only until Vimma quits`.
+  A save never asks for the primary password, since it runs when a task ends; once you have
+  entered it this session (Firefox asks for it when it fills or shows a saved password), the next
+  save stores the conversation. Opening the window reads conversations stored that way, so it
+  asks once for a primary password not yet entered when there are any. Nothing is ever written
+  unencrypted. API keys have no such fallback: while no keyring runs, a hosted model's key can
+  be neither stored nor used.
 - **A task cut off.** A task that was still running when Vimma quit or crashed shows
   `task cut off when Vimma quit` when its conversation is opened again; `r` brings it back to
   the input.
@@ -4012,7 +4026,8 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready), so a key meant for something else cannot answer it. The second starts
+  when it is ready; while the line is open, a notice shows above it, never over the hint), so a
+  key meant for something else cannot answer it. The second starts
   again whenever the window comes to the front or goes to the back, and with every key you
   press before it is over. A prompt, picker or the command line you open over the line gets
   your keys; the question waits and comes back when it closes. Link hints, copy mode and
