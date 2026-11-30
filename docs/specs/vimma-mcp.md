@@ -846,8 +846,8 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     number from 1 to 50 as a string; `find`, 1 to 200 characters of one line; `offset`, an
     integer from 0 to 500,000; and `links`, a boolean, only with one of the other three; at most
     one of `section`, `find` and `offset` comes in a call;
-    [lean-page-reading](lean-page-reading.md) Design 9.) An unknown tool, a missing `name`, or `arguments` that is not
-    an object is `-32602`. The browser checks everything again; this only fails early.
+    [lean-page-reading](lean-page-reading.md) Design 9.) An unknown tool, a missing `name`, or
+    `arguments` that is not an object is `-32602`. The browser checks everything again; this only fails early.
 39. **Failures are tool errors that say what to do.**
 
     | Failure                                     | Text (start)                                                                                               |

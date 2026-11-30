@@ -82,10 +82,11 @@ What works today, each with the section that explains it:
   through MCP, where they can read pages (an overview first, then the part they need), open,
   scroll and search them, follow their links, list and click their buttons, fill their fields
   (never a password or card number), take a screenshot, read a page's errors and show you a page.
-  An agent asks you first, one answer lets it work through its task until it quits, and paying or sending a form with text or personal details still asks,
-  showing what is sent or the total the page states, except for a form button you allow for the
-  grant, a button whose script sends data without a form, and a checkout Vimma does not recognise
-  as one ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
+  An agent asks you first, one answer lets it work through its task until it quits, and paying or
+  sending a form with text or personal details still asks, showing what is sent or the total the
+  page states, except for a form button you allow for the grant, a button whose script sends data
+  without a form, and a checkout Vimma does not recognise as one
+  ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
 - **[APIs for agents](#apis-for-agents)** (experimental, off unless you turn on
   `vimma.feature.agent_apis`): add a service as a file in `~/.config/vimma/apis/` by its OpenAPI
   description, and an agent calls its API instead of working through its pages, with only the
@@ -3687,9 +3688,8 @@ text with link addresses.
 - **The built-in agent** reads the same way, and the questions and grants are the same whatever
   part is read: a section is no less a read of the page than the whole text.
 - **Sections follow the page's headings,** matched in order in the text that Reader View keeps.
-  A heading it leaves out, or one whose words come back later in the text (a page title repeated
-  in a figure, as on some Wikipedia articles), can leave sections empty, listed with length 0;
-  `find` and `offset` still reach their text.
+  A heading it leaves out (a page title it moves into its own title, a sidebar heading) is listed
+  with length 0; `find` and `offset` still reach the text around it.
 
 #### Moving around a page
 
