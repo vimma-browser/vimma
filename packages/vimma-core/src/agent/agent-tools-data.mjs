@@ -512,7 +512,7 @@ export const AGENT_TOOL_LIST = [
     name: "vimma_api_propose",
     title: "Vimma: propose an API",
     description:
-      "Ask the user to add an API you found to Vimma: a name, the https address of its OpenAPI 3 description in JSON, and the https base its requests go to. Vimma asks the user every time; the entry is read-only, without a token.",
+      "Ask the user to add an API you found to Vimma: a name, the https address of its OpenAPI 3 description in JSON, and the https base its requests go to. Vimma asks the user every time, who may try it for you alone or keep it; it is read-only, without a token.",
     inputSchema: {
       type: "object",
       properties: {

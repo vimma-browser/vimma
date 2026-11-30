@@ -58,6 +58,8 @@ export class RenamePrompt {
     this.answerAfter = 0;
     /** @type {Record<string, () => void> | null} a `choose` question's answers, by key */
     this.choices = null;
+    /** A `choose` question matches keys as typed (`T` is not `t`), not lower-cased. */
+    this.exact = false;
     /** @type {((text: string) => void) | null} a `prompt`'s Enter, while one is open */
     this.submit = null;
     /** @type {((before: string) => string[]) | null} a `prompt`'s Tab candidates */
@@ -107,10 +109,17 @@ export class RenamePrompt {
    * Esc answers nothing.
    * @param {string} question
    * @param {Record<string, () => void>} choices
+   * @param {{ settleMs?: number, exact?: boolean }} [options]  keys within `settleMs` of it
+   *   showing are ignored; `exact`: a key answers only as typed (`T` is not `t`; `Escape` and
+   *   `Enter` by name)
+   * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
    */
-  choose(question, choices) {
-    if (!this.show(`${question} `, "", question, "alertdialog")) return;
+  choose(question, choices, { settleMs = 0, exact = false } = {}) {
+    if (!this.show(`${question} `, "", question, "alertdialog")) return false;
     this.choices = choices;
+    this.exact = exact;
+    this.answerAfter = settleMs ? Date.now() + settleMs : 0;
+    return true;
   }
 
   /**
@@ -214,13 +223,15 @@ export class RenamePrompt {
     const choices = this.choices;
     if (choices) {
       if (["Shift", "CapsLock"].includes(e.key)) return;
-      if (e.repeat) {
+      // A key held from before, or typed within the settle time of a question that came after a
+      // wait (`:api add`'s download), is not an answer.
+      if (e.repeat || (this.answerAfter && Date.now() < this.answerAfter)) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
       this.close();
-      const key = e.key === "Enter" ? "Enter" : e.key.toLowerCase();
+      const key = e.key === "Enter" || this.exact ? e.key : e.key.toLowerCase();
       if (Object.hasOwn(choices, key)) choices[key]?.();
     } else if (yes) {
       // Modifier keys alone (shift for `Y`) are not an answer.

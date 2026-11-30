@@ -847,8 +847,12 @@ export const AgentChat = {
           fetch: parentFetch,
           key,
           system: AGENT_INSTRUCTIONS,
-          // docs/specs/agent-apis.md decision 11: the API tools only while a service is in force.
-          tools: agentTools({ vision: c.provider.vision, apis: ApiHost.services.length > 0 }),
+          // docs/specs/agent-apis.md decision 11: the API tools only while a service is in force,
+          // a service this conversation tries included (behaviour 31).
+          tools: agentTools({
+            vision: c.provider.vision,
+            apis: ApiHost.servicesFor(c.conn).length > 0,
+          }),
           messages: [...c.messages, { role: "user", text }],
           runTool: (name, args, opts) => runTool(c, name, args, opts),
           budget,

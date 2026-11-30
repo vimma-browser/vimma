@@ -17,7 +17,8 @@ import {
   parseMcpCommand,
   planMcpSwitch,
 } from "../core/agent.mjs";
-import { requestView } from "../core/agent-prompt.mjs";
+import { requestView, triesEnded } from "../core/agent-prompt.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
@@ -235,8 +236,11 @@ export const McpHost = {
       }
       case "revoke": {
         const n = lazy.AgentGate.revoke();
-        return n
-          ? `mcp: ended ${n} agent grant${n === 1 ? "" : "s"}`
+        // agent-apis decision 36: every agent's tried API ends with its grants; a try the user
+        // made with `:api add` stays.
+        const tries = ApiHost.endAgentTries();
+        return n || tries
+          ? `mcp: ended ${n} agent grant${n === 1 ? "" : "s"}${triesEnded(tries)}`
           : "mcp: no agent grants to end";
       }
       case "forget":

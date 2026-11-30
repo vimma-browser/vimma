@@ -220,7 +220,7 @@ export const MESSAGES = {
 const APIS = {
   id: API_LIST_ID,
   title: "APIs for agents",
-  listLabel: "Service files in apis/, by name",
+  listLabel: "Service files in apis/ and tried services, by name",
   hint: "j/k move · / search · d remove · :api restore <name> brings one back · Esc close",
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",

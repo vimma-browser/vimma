@@ -31,7 +31,8 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 /** A service's name (apis-file.mjs, NAME). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
-  ":api takes nothing or list (the list), refresh <name>, token <name> [--forget], remove <name> or restore <name>";
+  ":api takes nothing or list (the list), add <description address> [<name>], keep <name>, " +
+  "drop <name>, refresh <name>, token <name> [--forget], remove <name> or restore <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -41,10 +42,14 @@ export const MAX_TOKEN_CHARS = 4096;
  * (a token typed there) are dropped, never repeated, and marked `extra`, so that the field still
  * opens and says they were not used: a refusal alone left the user with no token stored.
  * @param {string | undefined} text
- * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60.
+ * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60; `add <address> [<name>]`,
+ * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
+ * proposal's `spec` is.
  * @returns {{ kind: "list" } | { kind: "refresh", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
+ *   | { kind: "keep", name: string } | { kind: "drop", name: string }
+ *   | { kind: "add", spec: string, name: string | null }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -56,7 +61,24 @@ export function parseApiCommand(text) {
       ? { kind: "list" }
       : { kind: "refuse", text: ":api list takes nothing" };
   }
-  if (verb === "refresh" || verb === "remove" || verb === "restore") {
+  if (verb === "add") {
+    const extra = rest.slice(1);
+    const named = rest[0];
+    if (name === undefined || extra.length || (named !== undefined && !NAME.test(named))) {
+      return {
+        kind: "refuse",
+        text: ":api add takes the address of an OpenAPI description, and a name of a-z, 0-9 and - after it if you like",
+      };
+    }
+    return { kind: "add", spec: name, name: named ?? null };
+  }
+  if (
+    verb === "refresh" ||
+    verb === "remove" ||
+    verb === "restore" ||
+    verb === "keep" ||
+    verb === "drop"
+  ) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
@@ -73,7 +95,16 @@ export function parseApiCommand(text) {
     }
     return { kind: "token", name, extra: true };
   }
-  const near = closest(verb, ["list", "refresh", "token", "remove", "restore"]);
+  const near = closest(verb, [
+    "list",
+    "add",
+    "keep",
+    "drop",
+    "refresh",
+    "token",
+    "remove",
+    "restore",
+  ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
 

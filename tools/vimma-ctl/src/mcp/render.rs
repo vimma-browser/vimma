@@ -109,13 +109,29 @@ fn count(v: &Value, key: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("Vimma's result has no count {key}"))
 }
 
-/// `vimma_api_propose`'s result (agent-apis behaviour 24): the name added and its operations.
+/// `vimma_api_propose`'s result (agent-apis behaviours 24 and 31): the name added, or tried in
+/// memory for this connection alone, and its operations.
 fn api_propose_text(result: &Value) -> Result<String, String> {
     // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
+    let tried = result.get("tried").is_some();
+    let name_key = if tried { "tried" } else { "added" };
     if let Value::Object(map) = result {
-        if map.keys().any(|k| k != "added" && k != "operations") {
+        if map.keys().any(|k| k != name_key && k != "operations") {
             return Err("Vimma's result has more than the name added".into());
         }
+    }
+    if tried {
+        let name = field(result, "tried")?;
+        if !is_service_name(name) {
+            return Err("Vimma's result tries a name that is not a service name".into());
+        }
+        let n = count(result, "operations")?;
+        return Ok(format!(
+            "The user is trying \"{name}\" in Vimma for you, with {n} operation{}, until you \
+             disconnect: it is read-only and has no token, and no other agent sees it. Find its \
+             operations with vimma_api_find.",
+            if n == 1 { "" } else { "s" }
+        ));
     }
     let added = field(result, "added")?;
     if !is_service_name(added) {
@@ -186,8 +202,16 @@ fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>,
             } else {
                 ""
             };
+            // agent-apis behaviour 55: a tried service says so; the key is there only for one.
+            let tried = match s.get("tried") {
+                None => "",
+                Some(Value::Bool(true)) => {
+                    "; tried, not kept: it reads only until the user keeps it"
+                }
+                Some(_) => return Err("Vimma's result has a bad tried marker".into()),
+            };
             lines.push(format!(
-                "- {name}: {}, {auth}, {operations}{proposed}",
+                "- {name}: {}, {auth}, {operations}{proposed}{tried}",
                 field(s, "host")?
             ));
         }
@@ -2705,7 +2729,9 @@ mod tests {
               {"name":"gitlab","host":"gitlab.com","auth":"token","token":false,
                "operations":null,"proposed":false},
               {"name":"petstore","host":"petstore3.swagger.io","auth":"none","token":false,
-               "operations":1,"proposed":true}]}"#,
+               "operations":1,"proposed":true},
+              {"name":"pets","host":"pets.example","auth":"none","token":false,
+               "operations":2,"proposed":false,"tried":true}]}"#,
         )
         .unwrap();
         let t = texts(&tool_result(&call, Ok(&result)));
@@ -2718,7 +2744,9 @@ mod tests {
                  - gitlab: gitlab.com, needs a token: the user runs :api token gitlab in Vimma, \
                  operations not yet indexed\n\
                  - petstore: petstore3.swagger.io, no token, 1 operation; proposed by an agent \
-                 and not yet confirmed by the user, so its first call asks the user"
+                 and not yet confirmed by the user, so its first call asks the user\n\
+                 - pets: pets.example, no token, 2 operations; tried, not kept: it reads only \
+                 until the user keeps it"
             ]
         );
         let none = texts(&tool_result(
@@ -2737,6 +2765,7 @@ mod tests {
             r#"{"services":[{"name":"x","host":"h","auth":"token","token":"ghp_abc","operations":null,"proposed":false}]}"#,
             r#"{"services":[{"name":"x","host":"h","auth":"cookies","token":false,"operations":null,"proposed":false}]}"#,
             r#"{"services":"github"}"#,
+            r#"{"services":[{"name":"x","host":"h","auth":"none","token":false,"operations":null,"proposed":false,"tried":false}]}"#,
         ] {
             let r = tool_result(&call, Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
@@ -2900,6 +2929,37 @@ mod tests {
         );
         let r = tool_result(&call, Ok(&parse(r#"{"added":"petstore"}"#).unwrap()));
         assert!(tool_error_text(&r).contains("protocol"), "{r}");
+    }
+
+    // agent-apis behaviours 30 and 31 (Delivery 10): `t` tries the service for this connection
+    // alone, in memory; the result says so, and that it reads only until the user keeps it.
+    #[test]
+    fn api_propose_says_a_tried_service_lasts_until_this_agent_quits() {
+        let call = legacy_call(ToolCall::ApiPropose {
+            name: "petstore".into(),
+            spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
+            base: "https://petstore3.swagger.io/api/v3".into(),
+        });
+        let t = texts(&tool_result(
+            &call,
+            Ok(&parse(r#"{"tried":"petstore","operations":1}"#).unwrap()),
+        ));
+        assert_eq!(
+            t,
+            [
+                "The user is trying \"petstore\" in Vimma for you, with 1 operation, until you \
+                 disconnect: it is read-only and has no token, and no other agent sees it. Find \
+                 its operations with vimma_api_find."
+            ]
+        );
+        for bad in [
+            r#"{"tried":"petstore","added":"petstore","operations":1}"#,
+            r#"{"tried":"Pet Store","operations":1}"#,
+            r#"{"tried":"petstore"}"#,
+        ] {
+            let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
     }
 
     // agent-apis behaviour 21, decision 23: a page tool's result on a site whose API is set up

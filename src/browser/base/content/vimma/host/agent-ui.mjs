@@ -25,11 +25,13 @@ import {
   RAN_MS,
   ranNotice,
   requestView,
+  triesEnded,
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -328,8 +330,9 @@ function onGate(event) {
       event.answer === "once" &&
       isCheckpoint(event.question)
     ) {
-      // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made.
-      w.notice(checkpointNotice(event.question));
+      // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made; for a
+      // proposal, whether it is tried or kept (agent-apis behaviour 30).
+      w.notice(checkpointNotice(event.question, false, event.choice));
     } else if (event.kind === "answered" && event.answer === "here") {
       // mcp-consequence Behaviour 4: that button on that site, for the rest of the grant.
       w.notice(checkpointNotice(event.question, true));
@@ -468,6 +471,8 @@ export const AgentUi = {
       dangerous: !!fieldsOf(q.what).danger,
       // mcp-consequence K5: a form checkpoint under a grant may offer `a`; a payment never.
       here: isCheckpoint(q) && !!fieldsOf(q.what).here && !fieldsOf(q.what).pay,
+      // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`).
+      propose: q.tool === "vimma_api_propose",
     });
     if (result.kind === "count") {
       current.count = result.count;
@@ -523,9 +528,11 @@ export const AgentUi = {
     // The built-in agent's running tasks stop too (docs/specs/builtin-agent.md Behaviour 16).
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
+    // agent-apis decision 36: every agent's tried API ends with its grants.
+    const tries = ApiHost.endAgentTries();
     w.notice(
-      ended
-        ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}`
+      ended || tries
+        ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}${triesEnded(tries)}`
         : "no agent requests waiting and no grants",
     );
   },

@@ -271,7 +271,13 @@ function apiFindItems(args, result) {
       const proposed = flag(s, "proposed")
         ? "; proposed by an agent and not yet confirmed by the user, so its first call asks the user"
         : "";
-      lines.push(`- ${name}: ${field(s, "host")}, ${auth}, ${operations}${proposed}`);
+      // agent-apis behaviour 55: a tried service says so; the key is there only for one.
+      const triedMark = /** @type {Part} */ (s)?.tried;
+      if (triedMark !== undefined && triedMark !== true) {
+        throw new Broken("Vimma's result has a bad tried marker");
+      }
+      const tried = triedMark ? "; tried, not kept: it reads only until the user keeps it" : "";
+      lines.push(`- ${name}: ${field(s, "host")}, ${auth}, ${operations}${proposed}${tried}`);
     }
     return [item(lines.join("\n"))];
   }
@@ -427,8 +433,25 @@ function success(name, args, result) {
       return apiFindItems(args, result);
     case "vimma_api_propose": {
       // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
-      if (Object.keys(result ?? {}).some((k) => k !== "added" && k !== "operations")) {
+      const tried = result?.tried !== undefined;
+      const key = tried ? "tried" : "added";
+      if (Object.keys(result ?? {}).some((k) => k !== key && k !== "operations")) {
         throw new Broken("Vimma's result has more than the name added");
+      }
+      if (tried) {
+        // agent-apis behaviours 31 and 36: Vimma's own agent tries a service for its conversation.
+        const name = field(result, "tried");
+        if (!isServiceName(name)) {
+          throw new Broken("Vimma's result tries a name that is not a service name");
+        }
+        const n = count(result, "operations");
+        return [
+          item(
+            `The user is trying "${name}" in Vimma for you, with ${n} operation${n === 1 ? "" : "s"}, ` +
+              "in this conversation: it is read-only and has no token, and no other agent sees " +
+              "it. Find its operations with vimma_api_find.",
+          ),
+        ];
       }
       const added = field(result, "added");
       if (!isServiceName(added)) {

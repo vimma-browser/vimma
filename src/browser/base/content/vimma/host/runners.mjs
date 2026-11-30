@@ -760,14 +760,17 @@ export function hostRunners(host, page) {
       );
       if (said) s.notice.show(said);
     },
-    // `:api [list | refresh <name> | token <name> [--forget] | remove <name> | restore <name>]`
-    // (docs/specs/agent-apis.md behaviours 5 and 26, decisions 59 and 60), behind its feature pref.
+    // `:api [list | add <address> [<name>] | keep <name> | drop <name> | refresh <name> |
+    // token <name> [--forget] | remove <name> | restore <name>]` (docs/specs/agent-apis.md
+    // behaviours 5, 26 and 32 to 34, decisions 59 and 60), behind its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
       const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {
         field: s.apiToken,
         openList: () => s.apiList.open(),
         ask: (question, yes, no) => s.rename.ask(question, yes, no),
+        choose: (question, choices, options) => s.rename.choose(question, choices, options),
+        clear: () => s.notice.hide(),
       });
       if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
     },

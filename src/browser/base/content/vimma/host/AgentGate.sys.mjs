@@ -57,16 +57,17 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  */
 
 /**
- * @typedef {{ allow: true, grant?: { until: number } }
+ * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep" }
  *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" }}
- *   Outcome
+ *   Outcome  `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour 30)
  * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
  * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's
  *   checkpoint, which waits until it is answered (agent-chat-v2 V1)
  * @typedef {{ kind: "asked", question: Question }
  *   | { kind: "answered", question: Question, answer: string,
- *       length: { minutes: number, capped: boolean } | null, released?: number }
+ *       length: { minutes: number, capped: boolean } | null, released?: number,
+ *       choice?: "try" | "keep" }
  *   | { kind: "timeout", question: Question }
  *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       until: number }
@@ -213,9 +214,10 @@ function askTimeoutMs() {
  *   them (mcp-grants behaviour 1)
  * @param {boolean} [here]  the answer was `a` on a form checkpoint, whose allowance released the
  *   others, which ran under the grant unseen (docs/specs/mcp-consequence.md K5)
+ * @param {"try" | "keep"} [choice]  `t` or `k` on the answered proposal (agent-apis behaviour 30)
  * @returns {number} how many waiting calls the grant released
  */
-function settle(resolved, grant, answered, here = false) {
+function settle(resolved, grant, answered, here = false, choice = undefined) {
   let released = 0;
   for (const r of resolved) {
     const p = pending.get(r.id);
@@ -246,7 +248,11 @@ function settle(resolved, grant, answered, here = false) {
     if (r.allow) ranAt = Date.now();
     p.resolve(
       r.allow
-        ? { allow: true, ...(grant ? { grant: { until: grant.until } } : {}) }
+        ? {
+            allow: true,
+            ...(grant ? { grant: { until: grant.until } } : {}),
+            ...(choice && r.id === answered ? { choice } : {}),
+          }
         : /** @type {Outcome} */ ({ allow: false, reason: r.reason }),
     );
   }
@@ -411,13 +417,22 @@ export const AgentGate = {
    * (`x`), or `grant` for `minutes` (capped at `[mcp] grant_max_minutes`).
    * @param {number} id
    * @param {Answer | { kind: "grant", minutes: number | null } | { kind: "here" }} answer
+   *   `choice` on `once`: `t` or `k`, which only a proposal's question takes (agent-apis
+   *   behaviour 30)
    * @returns {{ minutes: number, capped: boolean } | null} the grant's length, for a grant
    */
   answer(id, answer) {
     const question = questionOf(id);
     let length = null;
+    const choice = answer.kind === "once" ? answer.choice : undefined;
+    // A proposal is tried or kept, each with its own key (agent-apis behaviour 30, decision 28):
+    // a yes without `t` or `k` (`y`, `a`, a count) is no answer, so a key pressed by habit picks
+    // no lifetime; and `t` or `k` answers nothing else.
+    const proposal = question?.tool === "vimma_api_propose";
+    if (proposal && answer.kind === "once" && choice !== "try" && choice !== "keep") return null;
+    if (choice !== undefined && !proposal) return null;
     /** @type {Answer} */
-    let final = /** @type {Answer} */ (answer);
+    let final = choice ? { kind: "once" } : /** @type {Answer} */ (answer);
     // Full control, a page's download, a show (mcp-drive D4) and a bookmarklet (bookmarklets
     // B14) are one yes or no: no grant covers them, and `x` is a plain no.
     if (
@@ -429,11 +444,11 @@ export const AgentGate = {
       if (answer.kind === "grant") return null;
       if (answer.kind === "mute") final = { kind: "deny" };
     }
-    // A proposal's yes writes an entry that outlasts the connection (agent-apis behaviour 24):
-    // only `y` adds it, so `a` or a count, pressed by habit to grant a busy agent, is no answer.
-    if (question?.tool === "vimma_api_propose" && answer.kind === "grant") return null;
+    // A proposal's `k` writes an entry that outlasts the connection (agent-apis behaviour 24):
+    // `a` or a count, pressed by habit to grant a busy agent, is no answer.
+    if (proposal && (answer.kind === "grant" || answer.kind === "here")) return null;
     // A save leaves a file that outlasts the grant (docs/specs/agent-export.md behaviour 7):
-    // only `y` writes it, as only `y` adds a proposal.
+    // only `y` writes it.
     if (question?.tool === "vimma_save" && answer.kind === "grant") return null;
     // A dangerous download is allowed for that one file only (decision 31 d): no grant.
     const asked = fieldsOf(question?.what);
@@ -464,13 +479,20 @@ export const AgentGate = {
       final = { kind: "grant", minutes: length.minutes };
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
-    const released = settle(resolved, grant, id, final.kind === "here");
+    const released = settle(resolved, grant, id, final.kind === "here", choice);
     // Only a grant the answer made has a length to tell: `a` on a token service's read under a
     // grant in force adds the service and keeps the grant's end (agent-apis behaviour 16).
     const granted = resolved.length && length && grant ? length : null;
     changed(
       question && resolved.length
-        ? { kind: "answered", question, answer: final.kind, length: granted, released }
+        ? {
+            kind: "answered",
+            question,
+            answer: final.kind,
+            length: granted,
+            released,
+            ...(choice ? { choice } : {}),
+          }
         : undefined,
     );
     return granted;

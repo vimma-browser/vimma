@@ -100,19 +100,89 @@ export function checkProposal({ name, spec, base }, { taken }) {
 }
 
 /**
- * What the proposal's question, its notices and its `:mcp log` row show (behaviour 23): the
- * name, `base` whole and `spec` whole, never cut, and `base`'s host, shown in bold.
- * @param {Proposal} p
+ * `:api add`'s description address (behaviour 33): held to a proposal's `spec` rules
+ * (Delivery 7), so that what the user typed is downloaded only from a public https address, and
+ * the file a keep writes holds it as typed.
+ * @param {unknown} spec
+ * @returns {{ spec: string, specOrigin: string }}
+ * @throws {ApiProposeError}
  */
-export function proposeWhat(p) {
+export function checkAddSpec(spec) {
+  const s = address("spec", spec);
+  if (s.base === s.origin) {
+    throw new ApiProposeError("the address must be the description's own, with a path");
+  }
+  return { spec: s.base, specOrigin: s.origin };
+}
+
+/**
+ * What the proposal's question, its notices and its `:mcp log` row show (behaviours 23, 30 and
+ * 55): the name, `base` whole and `spec` whole, never cut, `base`'s host, shown in bold, and how
+ * long a try lasts, which the hint names: the conversation of Vimma's own agent, or an MCP
+ * client's connection.
+ * @param {Proposal} p
+ * @param {{ lifetime?: "conversation" | "connection" }} [options]
+ */
+export function proposeWhat(p, { lifetime = "connection" } = {}) {
   return {
     proposal: true,
     name: p.name,
     spec: p.spec,
     base: p.base,
     host: new URL(p.base).host,
+    lifetime,
     detail: `${p.name} → ${p.base} · description ${p.spec}`,
   };
+}
+
+/**
+ * `:api add`'s `base` (behaviour 33, decision 29): the first absolute `https` address of the
+ * description's `servers` that passes behaviour 4, in checkBase's form; or, when the description
+ * names only a relative one or none, that path, or none, on the origin of the description's
+ * address. Servers that are all absolute and all fail are refused, never replaced by the
+ * description's origin, since the description then says its API is elsewhere.
+ * @param {Pick<ApiIndex, "servers">} index  its servers as openapi-index.mjs kept them: absolute
+ *   http(s) addresses and paths that start with `/`
+ * @param {string} spec  the description's address, as checkProposal accepted it
+ * @returns {{ base: string } | { error: string }}
+ */
+export function addBase(index, spec) {
+  const absolute = index.servers.filter((s) => /^https?:\/\//i.test(s));
+  for (const s of absolute) {
+    const r = checkBase(s);
+    if (r.ok) return { base: r.base };
+  }
+  if (absolute.length) {
+    return {
+      error:
+        "no server of the description passes the rules for base (https, not a local address): " +
+        absolute.slice(0, 3).join(", "),
+    };
+  }
+  const relative = index.servers.find((s) => s.startsWith("/")) ?? "";
+  const r = checkBase(`${new URL(spec).origin}${relative}`);
+  return r.ok ? { base: r.base } : { error: r.message };
+}
+
+/** The labels of a host a name is never taken from (behaviour 33). */
+const NOT_A_NAME = new Set(["api", "www"]);
+
+/**
+ * `:api add`'s name when the user gives none (behaviour 33): the first label of `base`'s host
+ * that is not `api` or `www`, or null when that label is no service name (the user then names
+ * it).
+ * @param {string} base
+ * @returns {string | null}
+ */
+export function derivedName(base) {
+  let host;
+  try {
+    host = new URL(base).hostname;
+  } catch {
+    return null;
+  }
+  const label = host.split(".").find((l) => !NOT_A_NAME.has(l));
+  return label !== undefined && NAME.test(label) ? label : null;
 }
 
 /**
@@ -135,30 +205,34 @@ export function namesBase(index, p) {
 
 /**
  * The service file a proposal writes (behaviour 24, decision 27): `spec`, `base`, `write = false`
- * and `proposed = true`, and nothing else.
+ * and `proposed = true`, and nothing else. `:api keep` of a service the user added with
+ * `:api add` writes it without `proposed` (behaviour 33), since its address came from the user.
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * @param {{ proposed?: boolean }} [options]
  */
-export function proposalFileText(p) {
+export function proposalFileText(p, { proposed = true } = {}) {
   return [
     `spec = ${tomlLiteral(p.spec)}`,
     `base = ${tomlLiteral(p.base)}`,
     "write = false",
-    "proposed = true",
+    ...(proposed ? ["proposed = true"] : []),
     "",
   ].join("\n");
 }
 
 /**
- * The text of the new file `apis/<name>.toml` for a proposal (behaviours 24 and 27), or why
- * nothing is written: a file of that name exists (`existing` is not null; Vimma never replaces a
- * file), or the text would not read back as exactly the service proposed, read-only and marked.
- * The proposal is checked again here, so that no caller can hand in values checkProposal did not
+ * The text of the new file `apis/<name>.toml` for a proposal (behaviours 24 and 27) or a kept
+ * try (behaviour 32), or why nothing is written: a file of that name exists (`existing` is not
+ * null; Vimma never replaces a file), or the text would not read back as exactly the service
+ * proposed, read-only and marked (unmarked for a service the user added, `proposed: false`).
+ * The values are checked again here, so that no caller can hand in values checkProposal did not
  * accept. The refusal reaches the agent, so it is in fixed words.
  * @param {string | null} existing  the file's text when one is there, else null
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * @param {{ proposed?: boolean }} [options]
  * @returns {{ text: string } | { error: string }}
  */
-export function proposalFile(existing, p) {
+export function proposalFile(existing, p, { proposed = true } = {}) {
   const nothing = "; nothing was written";
   try {
     const again = checkProposal(p, { taken: [] });
@@ -170,7 +244,7 @@ export function proposalFile(existing, p) {
   if (existing !== null) {
     return { error: `${APIS_DIR}/${fileName} exists now${nothing}` };
   }
-  const text = proposalFileText(p);
+  const text = proposalFileText(p, { proposed });
   const read = parseServiceFile(fileName, text);
   const expected = {
     name: p.name,
@@ -187,7 +261,7 @@ export function proposalFile(existing, p) {
     write: false,
     maxChars: DEFAULT_MAX_CHARS,
     sites: [],
-    proposed: true,
+    proposed,
     purpose: null,
   };
   if (JSON.stringify(read.service) !== JSON.stringify(expected)) {

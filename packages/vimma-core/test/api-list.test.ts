@@ -2,7 +2,13 @@
 // service file, by name, with its state, file, base, auth and token state, write and operations,
 // and a file with an error listed with that error; `d` on a row is the one key that acts.
 import { describe, expect, test } from "vitest";
-import { API_LIST_KEYS, apiItems, removeQuestion, shownName } from "../src/api/api-list.mjs";
+import {
+  API_LIST_KEYS,
+  addQuestion,
+  apiItems,
+  removeQuestion,
+  shownName,
+} from "../src/api/api-list.mjs";
 import { pickerKey, openPicker } from "../src/ui/picker.mjs";
 
 const KEPT = {
@@ -44,6 +50,70 @@ const BROKEN = {
   token: false,
   operations: null,
 };
+
+// Behaviour 34 (Delivery 10): a tried service has no file; its row says who tried it, that it
+// reads only, and how to keep it, and an ended try says it ended.
+describe("a tried service's row", () => {
+  const TRIED = {
+    ...PROPOSED,
+    fileName: "",
+    name: "pets",
+    file: "",
+    description: null,
+    state: "tried" as const,
+    by: "claude-code",
+    base: "https://pets.example/v1",
+    operations: "19 operations",
+  };
+
+  test("tried rows say who tried them, that they read only, and how to keep them", () => {
+    const [kept, ended, tried] = apiItems([
+      TRIED,
+      KEPT,
+      { ...TRIED, name: "older", state: "tried, ended" as const, by: ":api add" },
+    ]);
+    expect(kept?.state).toBe("kept");
+    expect(tried).toMatchObject({
+      apiId: "tried:pets",
+      display: "pets",
+      state: "tried",
+      detail:
+        "https://pets.example/v1 · by claude-code · reads only, no token · 19 operations · " +
+        ":api keep pets keeps it, :api drop pets ends it",
+    });
+    expect(ended).toMatchObject({
+      apiId: "tried:older",
+      state: "tried, ended",
+      detail:
+        "https://pets.example/v1 · by :api add · reads only, no token · 19 operations · " +
+        ":api keep older keeps it until Vimma quits",
+    });
+  });
+});
+
+// Behaviour 33, decisions 29 and 48: `:api add` asks the question of a proposal, with every
+// operation counted and the lifetime of its try in the hint.
+describe(":api add's question", () => {
+  test("shows the name, base and the description whole, the count and the three answers", () => {
+    expect(
+      addQuestion(
+        {
+          name: "petstore",
+          spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+          base: "https://petstore3.swagger.io/api/v3",
+        },
+        19,
+      ),
+    ).toBe(
+      'add API "petstore": requests go to https://petstore3.swagger.io/api/v3 · description ' +
+        "https://petstore3.swagger.io/api/v3/openapi.json · 19 operations · reads only, no " +
+        "token? t try until Vimma quits · k keep · n no",
+    );
+    expect(
+      addQuestion({ name: "a", spec: "https://a.example/x.json", base: "https://a.example" }, 1),
+    ).toContain(" · 1 operation · ");
+  });
+});
 
 describe("apiItems", () => {
   test("one row a file, sorted by name, each saying its state, base, token, write and operations", () => {

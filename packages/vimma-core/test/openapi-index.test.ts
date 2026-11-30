@@ -548,13 +548,17 @@ describe("hostile descriptions", () => {
     expect(index.operations[0]?.id).toBe("get-p0");
   });
 
-  test("servers keeps only absolute http and https addresses", () => {
+  // agent-apis behaviour 33: `:api add` takes a relative server's path on the description's
+  // origin, so a path that starts with one `/` is kept too.
+  test("servers keeps absolute http and https addresses and paths", () => {
     const index = buildIndex(
       doc(
         { "/a": { get: {} } },
         {
           servers: [
             { url: "/api/v3" },
+            { url: "//other.example/api" },
+            { url: "api/v3" },
             { url: "https://api.example/v1" },
             { url: "javascript:alert(1)" },
             { url: "http://plain.example" },
@@ -565,7 +569,7 @@ describe("hostile descriptions", () => {
         },
       ),
     );
-    expect(index.servers).toEqual(["https://api.example/v1", "http://plain.example"]);
+    expect(index.servers).toEqual(["/api/v3", "https://api.example/v1", "http://plain.example"]);
   });
 });
 
