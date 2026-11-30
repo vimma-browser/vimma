@@ -244,6 +244,53 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
   });
 });
 
+// Issue #1815: while the field is open, a notice sits above it, as above the command line, never
+// over the end of the line that names where the token goes.
+add_task(async function a_notice_sits_above_the_token_field() {
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  );
+  const toast = () => /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
+  const bar = () =>
+    /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")).getBoundingClientRect();
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let fieldHeight = 0;
+  /** @param {string} when */
+  const above = async (when) => {
+    await frames();
+    const panel = /** @type {Element} */ (
+      /** @type {HTMLElement} */ (fieldBox()).querySelector(".vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    fieldHeight = panel.height;
+    Assert.greater(panel.height, 0, `${when}: the field shows`);
+    Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
+    Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, `${when}: above it`);
+  };
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    try {
+      await runCommand("api token gh");
+      await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+      state.notice.show("a notice shown while the field is open", { ms: 60000 });
+      await above("notice during the field");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => fieldBox()?.hidden, "Esc closes it");
+      await frames();
+      Assert.ok(toast().matches(":popover-open"), "a notice still shows");
+      Assert.less(
+        bar().top - toast().getBoundingClientRect().bottom,
+        fieldHeight,
+        "with the field closed, the notice is back just above the status bar",
+      );
+    } finally {
+      if (fieldBox() && !fieldBox()?.hidden) EventUtils.synthesizeKey("KEY_Escape");
+      state.notice.hide();
+    }
+  });
+});
+
 /** Whether the notice is still up `ms` after now: what a user needs to read a sentence. */
 async function noticeStaysUp(ms = 2500) {
   await new Promise((resolve) => setTimeout(resolve, ms));

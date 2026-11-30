@@ -176,7 +176,9 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 5. `:api token <name>` opens a masked field in Vimma's own interface, never the prompt line and
    never a page. It names the service, the origin of its `base` and the file and line of its
    entry, and takes the token. `:api token <name> --forget` removes it. No agent tool, page or
-   control-socket command opens the field or supplies its value (decision 22).
+   control-socket command opens the field or supplies its value (decision 22). (Since changed:
+   while the field is open, a notice sits above it, as above the command line, because one at
+   the window's foot covered the end of the line that names where the token goes; issue #1815.)
 6. A token is stored for the origin of `base`. When `base` later names another origin, the
    service has no token until one is entered again.
 7. A service with `auth = "token"` and no token refuses every call with a tool error that says
