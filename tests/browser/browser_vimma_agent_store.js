@@ -62,7 +62,6 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
-const CLICK = `${DIR}file_vimma_agent_click.html`;
 /** Words of the page's text: the model reads them, the store must never hold them. */
 const PAGE_TEXT = "framework for serializing";
 const CONFIG_PATH_PREF = "vimma.config.path";
@@ -353,21 +352,36 @@ addTidyTask(async function test_a_task_cut_off_by_a_quit_is_recorded() {
 // conversation is reopened and sent to the model with it; never the page's text or a field's
 // value.
 
-/** The click page's words and its search field's value: the record must never hold them. */
-const CLICK_TEXT = ["Add to list", "Click agent fixture", "cats", "fixture"];
+/**
+ * A form checkpoint as the agent commands ask it, with the page's words in it: its title, the
+ * button's text, the field's value in the address. The record must hold none of them.
+ */
+const FORM = {
+  label: "B7",
+  kind: "button",
+  text: "Search the catalogue",
+  title: "Click agent fixture",
+  submit: {
+    method: "get",
+    action: "https://example.com/search?q=cats&from=fixture",
+    host: "example.com",
+    fields: 2,
+  },
+};
+const FORM_TEXT = ["Search the catalogue", "Click agent fixture", "cats", "fixture", "B7"];
 
 /**
- * A conversation sent with Enter whose task sends the click page's search form, a checkpoint,
- * then waits on the model; resolves with the conversation and its waiting question.
+ * A conversation sent with Enter whose task waits on the model while it sends a form, a
+ * checkpoint asked on the conversation's connection as the agent commands ask it (the page and
+ * the click are browser_vimma_agent_checkpoint_wait.js's); resolves with the conversation and
+ * its waiting question.
  */
 async function formAsked() {
   const c = AgentChat.create({ provider: PROVIDER });
-  const task = script([
-    { call: "vimma_open", args: { url: CLICK, elements: true } },
-    { call: "vimma_activate", args: { tab: "$tab", label: "$label:Search" } },
-    { hold: true, reply: "Sent the search." },
-  ]);
+  const task = script([{ hold: true, reply: "Sent the search." }]);
   await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
   const q = found(
     await TestUtils.waitForCondition(
       () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_activate"),
@@ -380,7 +394,6 @@ async function formAsked() {
 addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when_reopened() {
   const { c, q, task } = await formAsked();
   AgentGate.answer(q.id, { kind: "once" });
-  await until(() => held.size === 1, "the model's next turn, after the yes");
   for (const release of held.values()) release();
   held.clear();
   const result = await AgentChat.done(c.id);
@@ -395,12 +408,12 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
     [
       "user: …",
       "agent: Sent the search.",
-      "summary: task done · 2 steps · 330 tokens · hosts: example.com",
+      "summary: task done · 0 steps · 110 tokens · no pages loaded",
       "record: send a form on example.com: yes",
     ],
     "the record line follows the task's summary",
   );
-  for (const words of CLICK_TEXT) {
+  for (const words of FORM_TEXT) {
     Assert.ok(!plain.includes(words), `the file holds none of the page's text: ${words}`);
   }
   AgentChat.reset();
@@ -411,7 +424,7 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
     [
       task,
       "Sent the search.",
-      "task done · 2 steps · 330 tokens · hosts: example.com",
+      "task done · 0 steps · 110 tokens · no pages loaded",
       "send a form on example.com: yes",
     ],
     "the reopened conversation shows the line under the summary",
@@ -429,7 +442,6 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
 addTidyTask(async function test_a_record_is_written_when_answered_and_kept_after_a_quit() {
   const { c, q, task } = await formAsked();
   AgentGate.answer(q.id, { kind: "deny" });
-  await until(() => held.size === 1, "the model's next turn, after the no");
   await AgentChat.flush();
   const { uid } = AgentChat.get(c.id);
   Assert.ok(
