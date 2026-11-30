@@ -482,7 +482,10 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
       counts as one being typed in, so a key meant for something else cannot answer.
       (Since changed: while the line is open, a notice sits above it, as above the command line,
       because one shown at the window's foot covered the hint once the line was armed, and a
-      dangerous download's hint names `!`, the only key that allows the file; issue #1790.)
+      dangerous download's hint names `!`, the only key that allows the file; issue #1790. In a
+      window too narrow for the question and its hint on one row, the hint goes under the
+      question and wraps between its words, because kept whole it ran past the window's edge;
+      issue #1813.)
     - While the line shows, plain keys are its own (consumed, whatever they are); chords with
       `ctrl`, `alt` or meta go on to the bindings. The rest of a key sequence, and keys while a
       prompt, picker, panel or the command line is open over the line, go to them; the line waits

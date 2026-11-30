@@ -440,3 +440,47 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
   c.close();
   await setSwitches({});
 });
+
+// Issue #1813: in a narrow window the question line's hint goes under the question and wraps
+// between its words, inside the window, as in the chat window's slot (#1788): kept whole on the
+// question's row, it ran past the window's edge and hid keys such as `a` and `x`.
+add_task(async function test_in_a_narrow_window_the_hint_stays_inside_it() {
+  await setSwitches({ mcp: true });
+  Services.prefs.setIntPref(ARMING, 100);
+  const c = await agentClient();
+  await calmPage();
+  const id = c.request("agent-tabs");
+  await armed();
+  const open = /** @type {HTMLElement} */ (line());
+  const panel = /** @type {HTMLElement} */ (open.querySelector(".vimma-cmdline-panel"));
+  const hint = /** @type {HTMLElement} */ (open.querySelector(".vimma-agent-prompt-hint"));
+  const words = /** @type {HTMLElement} */ (open.querySelector(".vimma-agent-prompt-text"));
+  try {
+    // The line spans the window, so its width stands for the window's.
+    for (const width of ["", "360px", "240px"]) {
+      open.style.width = width;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const box = panel.getBoundingClientRect();
+      const left = box.left + panel.clientLeft;
+      const inner = { left, right: left + panel.clientWidth };
+      for (const part of [words, hint]) {
+        for (const r of part.getClientRects()) {
+          Assert.lessOrEqual(
+            r.right,
+            inner.right + 0.5,
+            `${width || "default"}: "${part.textContent?.slice(0, 24)}" ends inside the window`,
+          );
+          Assert.greaterOrEqual(r.left, inner.left - 0.5, "and starts inside it");
+        }
+      }
+    }
+    Assert.equal(hint.textContent, "y once · a until it quits · n deny · x mute", "the whole hint");
+  } finally {
+    open.style.width = "";
+  }
+  EventUtils.synthesizeKey("y");
+  Assert.ok((await c.response(id)).ok, "y allows");
+  await until(() => !lineOpen(), "the line closes");
+  c.close();
+  await setSwitches({});
+});
