@@ -259,6 +259,9 @@ the [user guide](guide.md); planned work is on the
   Vimma's gate: Vimma shows each use but does not approve, refuse or confine it.
 - Vimma cannot see where an agent CLI sends the page text it reads, so `local_only` refuses
   every agent CLI.
+- An agent CLI's next task is given at most 100,000 characters of the pages read before, the
+  newest reads first: the rest of an older read is left out, and the CLI reads that page again
+  if it needs it.
 - The cost an agent CLI reports is its own estimate, at list prices even on a plan, and
   `max_cost` does not apply to it.
 - A shell command an agent CLI started may outlive a stop, since Vimma stops the CLI's own
