@@ -140,6 +140,7 @@ const UNPROVIDED = Object.freeze({
     send: async () => notStarted(),
     stop() {},
     clear: () => NOT_STARTED,
+    exportFile: async () => ({ text: "nothing to export" }),
     lastTask: () => null,
     delete: async () => {},
     forgetAll: async () => {},

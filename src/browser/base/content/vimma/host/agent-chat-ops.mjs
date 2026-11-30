@@ -237,6 +237,12 @@ export function runAgentCommand(chat, text, say) {
     case "forget":
       chat.forgetAll();
       return;
+    case "export":
+      chat.exportFile();
+      return;
+    case "export-reply":
+      chat.exportFile({ reply: true });
+      return;
     default:
       say(command.text, true);
   }

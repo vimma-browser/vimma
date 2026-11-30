@@ -216,6 +216,7 @@ declare const Cc: XPCOMClasses;
 declare const Cr: Record<string, number> & {
   readonly NS_BINDING_ABORTED: number;
   readonly NS_ERROR_FILE_TOO_BIG: number;
+  readonly NS_ERROR_FILE_ALREADY_EXISTS: number;
   readonly NS_ERROR_LOCAL_NETWORK_ACCESS_DENIED: number;
   readonly NS_ERROR_NET_TIMEOUT: number;
   readonly NS_ERROR_REDIRECT_LOOP: number;
@@ -2217,7 +2218,10 @@ interface DownloadsModule {
     succeeded: true;
     totalBytes: number;
     contentType: string;
+    /** When it was saved, for the lists' times (agent/AgentExport.sys.mjs). */
+    startTime?: Date;
   }): Promise<FirefoxDownload>;
+  getPreferredDownloadsDirectory(): Promise<string>;
 }
 // engine/browser/components/downloads/DownloadsCommon.sys.mjs: the downloads panel's commands.
 interface DownloadsCommonApi {
@@ -2685,6 +2689,8 @@ interface nsIFile {
   isWritable(): boolean;
   isExecutable(): boolean;
   remove(recursive: boolean): void;
+  /** An O_EXCL create: throws NS_ERROR_FILE_ALREADY_EXISTS for a name in use. */
+  create(type: number, permissions: number): void;
 }
 // engine/xpcom/io/nsIInputStream.idl, nsIAsyncInputStream.idl, nsIOutputStream.idl,
 // nsIAsyncOutputStream.idl, nsIBinaryInputStream.idl, nsIFileInputStream.idl and

@@ -91,7 +91,8 @@ What works today, each with the section that explains it:
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
   you already have, on its own login. It
   works in the agent workspace through the same tools and checkpoints, several conversations
-  can run at once, and conversations are kept, encrypted, without page text.
+  can run at once, and conversations are kept, encrypted, without page text; `E` saves one as a
+  Markdown file.
 
 ## Every key is yours
 
@@ -2579,9 +2580,9 @@ transcript, `i` or `a` goes back to the input, `s` stops the running task, `r` p
 task's text back in the input to edit or send again (it sends nothing by itself), `m` opens the
 model picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context,
 `P` gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the
-selected entry, `Enter` shows or hides more of the selected entry where there is more (an agent
+selected entry, `e` and `E` save a reply or the conversation to a file (below), `Enter` shows or hides more of the selected entry where there is more (an agent
 CLI's full tool list, the whole input of a tool of its own), and `q` closes the window.
-`:agent stop`, `new`, `model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from
+`:agent stop`, `new`, `model`, `list`, `clear`, `give`, `tab`, `forget all`, `export` and `export reply` do the same from
 the command line.
 
 **Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
@@ -2601,6 +2602,20 @@ have shaped, and your workspaces hold your logins. Only `http` and `https` addre
 `javascript:` link, any other scheme, an address with a user name or password in it, one longer than
 2,048 characters, and a relative link such as `/basket` (a reply has no page it could be relative
 to) are refused with a notice.
+
+**Saving a conversation to a file.** `E` (or `:agent export`) saves the open conversation as a
+Markdown file, and `e` (or `:agent export reply`) the final reply of the task the selected entry
+belongs to (the last task's when you have selected none). The file goes to Firefox's download
+folder without a dialog, under the conversation's title and the date, such as
+`weekly-groceries-2026-11-29.md` or `weekly-groceries-reply-2026-11-29.md`; a name in use gets
+` (1)`, ` (2)` and so on, so no file is replaced. A notice says where it went
+(`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`), and the downloads picker (`ctrl+b d`)
+lists it as one of your own downloads. The conversation's file holds the title, the model and
+the dates, then each task: your messages, the agent's final reply as the model wrote it,
+Markdown included, and the task's summary. Step lines are not in it, since they are not kept. A
+task still running is left out. Saving asks nothing and is not an agent request: it is no row
+of `:mcp log`, and the model is not told. The file is plain text, readable by your user alone
+(mode 0600), unlike the stored conversation, which is encrypted; it stays until you delete it.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each

@@ -925,7 +925,7 @@ describe(":agent's words: edges", () => {
       kind: "refuse",
       text:
         ':agent takes "stop", "new", "model", "list", "clear", "give", "tab", "release", ' +
-        '"forget all" or nothing',
+        '"forget all", "export", "export reply" or nothing',
     });
   });
 });
