@@ -41,6 +41,11 @@ const { HostServices } = ChromeUtils.importESModule(
 const { openReplyLink } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/agent-chat-ops.mjs",
 );
+const { closeWorkspace } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/workspace-ops.mjs",
+);
+const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
@@ -449,5 +454,233 @@ addTidyTask(async function test_keep_days_deletes_the_container_with_the_convers
     Assert.deepEqual(cookiesIn(ucid), [], "with its cookies");
   } finally {
     McpHost.configureAgent(saved);
+  }
+});
+
+// Two first opens of one conversation asked at once, as an agent CLI sends them: each yes opens
+// its tab, both in the container the first made, and the second is not refused as changed.
+addTidyTask(async function test_two_first_opens_asked_at_once_share_the_new_container() {
+  const conn = "builtin:containers-two-opens";
+  /** @type {Parameters<typeof builtinHello>[1]} */
+  const state = {};
+  builtinHello(conn, state, { client: "built-in · containers test" });
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  AgentTabOwners.storedId(conn, uid);
+  try {
+    const opens = [`${SHOP}?first`, `${SHOP}?second`].map((url) =>
+      runAgentCommand(conn, state, "agent-open", { url }).then(
+        (r) => ({ tab: /** @type {{ tab: string }} */ (r).tab, refused: null }),
+        (/** @type {{ message?: string }} */ e) => ({ tab: null, refused: e.message ?? "" }),
+      ),
+    );
+    await until(() => AgentGate.waiting.length > 0, "the first open asks");
+    for (let answered = 0; answered < 2;) {
+      await until(() => AgentGate.waiting.length > 0, "an open waits for its answer");
+      for (const q of AgentGate.waiting) {
+        AgentGate.answer(q.id, { kind: "once" });
+        answered++;
+      }
+    }
+    const got = await Promise.all(opens);
+    Assert.deepEqual(
+      got.map((r) => r.refused),
+      [null, null],
+      `both opens made their tab: ${JSON.stringify(got)}`,
+    );
+    const own = WorkspaceStore.conversationContainer(uid);
+    Assert.ok(own !== null && own !== agent().userContextId, "the conversation has a container");
+    const tabs = got.map((r) => found(live().find((t) => idOf(t) === r.tab)));
+    Assert.deepEqual(
+      tabs.map((t) => t.userContextId),
+      [own, own],
+      "and both tabs are in it (Behaviour 36)",
+    );
+    Assert.equal(
+      ContextualIdentityService.getPublicIdentities().filter(
+        (i) => WorkspaceStore.conversationOf(i.userContextId) === uid,
+      ).length,
+      1,
+      "one container, not two",
+    );
+  } finally {
+    AgentGate.disconnect(conn);
+    forgetAgentConnection(conn);
+    await WorkspaceStore.deleteConversationContainer(uid);
+  }
+});
+
+// ctrl+b shift+d on the agent workspace empties it: its conversations' tabs close too, counted
+// in the question, and their containers stay with their logins (V22).
+addTidyTask(async function test_emptying_the_agent_workspace_closes_its_conversations_tabs() {
+  const c = await ranTask([`${SHOP}?set=kept`]);
+  const tab = await tabAt(`${SHOP}?set=kept`);
+  const own = tab.userContextId;
+  const shared = await sharedTab(`${SHOP}?shared`);
+  /** @type {string[]} */
+  const asked = [];
+  /** @type {string[]} */
+  const said = [];
+  const answer = { yes: () => {} };
+  const refused = closeWorkspace(
+    window,
+    WorkspaceStore.agentName ?? undefined,
+    (question, onYes) => {
+      asked.push(question);
+      answer.yes = onYes;
+    },
+    (text) => said.push(text),
+  );
+  Assert.equal(refused, null, "it asks rather than refusing");
+  Assert.ok(
+    /^Close the 2 tabs of "/.test(asked[0] ?? ""),
+    `the question counts the conversation's tab: ${asked}`,
+  );
+  answer.yes();
+  await until(
+    () => [tab, shared].every((t) => !t.isConnected || t.closing),
+    "both tabs closed, the conversation's included",
+  );
+  Assert.deepEqual(said, [], "nothing refused");
+  Assert.equal(WorkspaceStore.conversationContainer(c.uid), own, "its container stays");
+  Assert.deepEqual(cookiesIn(own), ["kept"], "with its login");
+});
+
+// :agent forget all: every conversation goes, and every conversation's container with its tabs
+// and cookies (Behaviour 40).
+addTidyTask(async function test_forget_all_deletes_every_conversations_container() {
+  const one = await ranTask([`${SHOP}?set=one`]);
+  const first = await tabAt(`${SHOP}?set=one`);
+  const two = await ranTask([`${SHOP}?set=two`]);
+  const second = await tabAt(`${SHOP}?set=two`);
+  const ucids = [first.userContextId, second.userContextId];
+  Assert.notEqual(ucids[0], ucids[1], "a container each");
+  chat().open({ focus: true });
+  await until(() => chat().isOpen, "the window opened");
+  const done = chat().forgetAll();
+  const prompt = () => document.getElementById("vimma-rename")?.textContent ?? "";
+  await until(
+    () => /Delete all 2 agent conversations\? y\/N/.test(prompt()),
+    `:agent forget all asks: ${prompt()}`,
+  );
+  await TestUtils.waitForTick();
+  EventUtils.synthesizeKey("y");
+  await done;
+  await until(() => AgentChat.list().length === 0, "every conversation went");
+  await until(
+    () => ucids.every((u) => !ContextualIdentityService.getPublicIdentityFromId(u)),
+    "and every conversation's container",
+  );
+  Assert.ok(
+    [first, second].every((t) => !t.isConnected || t.closing),
+    "with their tabs",
+  );
+  Assert.deepEqual(ucids.map(cookiesIn), [[], []], "and their cookies");
+  Assert.equal(WorkspaceStore.conversationContainer(one.uid), null, "nothing named by one's id");
+  Assert.equal(WorkspaceStore.conversationContainer(two.uid), null, "nor by two's");
+});
+
+// P on a tab of the user's own workspace: after the y/N it is reopened by its address in the
+// conversation's container, so the user's login stays behind and the conversation's applies.
+addTidyTask(async function test_p_from_a_user_workspace_reopens_signed_out_in_the_conversation() {
+  const c = await ranTask([`${SHOP}?set=conv`]);
+  const own = (await tabAt(`${SHOP}?set=conv`)).userContextId;
+  const main = found(WorkspaceStore.definitions.workspaces.find((d) => d.name === "main"));
+  const mine = /** @type {number} */ (main.userContextId ?? 0);
+  const signIn = gBrowser.addTab(`${SHOP}?set=user`, {
+    userContextId: mine,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(signIn.linkedBrowser);
+  const tab = gBrowser.addTab(`${SHOP}?check`, {
+    userContextId: mine,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
+  Assert.equal(await sentCookie(tab), "sent: basket=user", "the user is signed in there");
+  gBrowser.selectedTab = tab;
+  await until(() => gBrowser.selectedTab === tab, "the user's tab is selected");
+  chat().open({ conversation: c.id, focus: false });
+  await until(() => chat().isOpen, "the window opened");
+  chat().give();
+  const prompt = () => document.getElementById("vimma-rename")?.textContent ?? "";
+  await until(() => /Move this tab to "/.test(prompt()), `P asks first: ${prompt()}`);
+  await TestUtils.waitForTick();
+  EventUtils.synthesizeKey("y");
+  await until(
+    () => transcriptText(c.id).includes('you gave tab "Cookie shop" (reopened signed out)'),
+    `the transcript says it was reopened signed out: ${transcriptText(c.id)}`,
+  );
+  Assert.ok(!tab.isConnected || tab.closing, "the user's tab is gone");
+  const copy = () =>
+    live().find(
+      (t) => t.linkedBrowser.currentURI.spec === `${SHOP}?check` && AgentChat.ownerOf(t) === c.id,
+    );
+  await until(() => !!copy(), "the conversation's copy is at the same address");
+  const fresh = found(copy());
+  Assert.equal(fresh.userContextId, own, "the copy is in the conversation's container");
+  await until(async () => (await sentCookie(fresh)).startsWith("sent:"), "the copy loaded");
+  Assert.equal(
+    await sentCookie(fresh),
+    "sent: basket=conv",
+    "with the conversation's login, not the user's (Behaviour 38)",
+  );
+  Assert.deepEqual(cookiesIn(mine), ["user"], "the user's login stays in their workspace");
+});
+
+// After a restart a conversation's tab is owned by none until its y: no other conversation
+// reaches it, by listing or by its id (Behaviour 41).
+addTidyTask(async function test_another_conversation_does_not_reach_a_restored_tab() {
+  await ranTask([`${SHOP}?set=one`]);
+  const tab = await tabAt(`${SHOP}?set=one`);
+  const two = await ranTask([`${SHOP}?show`]);
+  chat().close();
+  AgentChat.reset();
+  await AgentChat.restore();
+  const back = found(AgentChat.list().find((x) => x.uid === two.uid));
+  Assert.equal(AgentChat.ownerOf(tab), null, "after a restart no conversation owns it");
+  const sent = await AgentChat.send(
+    back.id,
+    script([
+      { call: "vimma_tabs", args: {} },
+      { call: "vimma_open", args: { url: `${SHOP}?taken`, tab: idOf(tab) } },
+      { call: "vimma_read_page", args: { tab: idOf(tab) } },
+      { reply: "done" },
+    ]),
+  );
+  Assert.deepEqual(sent, { started: true }, "the other conversation runs a task");
+  const result = await AgentChat.done(back.id);
+  const tools = result.messages.filter((m) => m.role === "tool").map((m) => JSON.stringify(m));
+  Assert.equal(tools.length, 3, "each call has its result");
+  Assert.ok(!tools[0].includes(idOf(tab)), `its listing leaves the tab out: ${tools[0]}`);
+  Assert.ok(!tools[2].includes("basket=one"), `its read gets nothing of the page: ${tools[2]}`);
+  Assert.equal(tab.linkedBrowser.currentURI.spec, `${SHOP}?set=one`, "nor loads into it");
+  Assert.equal(AgentChat.ownerOf(tab), null, "and the tab stays no one's");
+});
+
+// Deleting a conversation whose tabs fill a window of their own: the window stays, with a new
+// tab of the user's, rather than closing with them.
+addTidyTask(async function test_a_window_of_only_the_conversations_tabs_keeps_a_new_tab() {
+  const c = await ranTask([`${SHOP}?set=alone`]);
+  const tab = await tabAt(`${SHOP}?set=alone`);
+  const ucid = tab.userContextId;
+  const win = await BrowserTestUtils.openNewBrowserWindow();
+  try {
+    const blank = found(win.gBrowser.tabs[0]);
+    Assert.ok(win.gBrowser.adoptTab(tab, { selectTab: true }), "the tab moved to the window");
+    BrowserTestUtils.removeTab(blank);
+    await until(() => win.gBrowser.tabs.length === 1, "the window has the one tab");
+    Assert.equal(win.gBrowser.tabs[0].userContextId, ucid, "the conversation's");
+    await AgentChat.delete(c.id);
+    Assert.ok(!win.closed, "the window stays open");
+    const left = win.gBrowser.tabs.filter((t) => !t.closing);
+    Assert.equal(left.length, 1, "with one tab");
+    Assert.notEqual(found(left[0]).userContextId, ucid, "not in the deleted container");
+    Assert.ok(
+      !WorkspaceStore.isAgentContainer(found(left[0]).userContextId),
+      "a tab of the user's",
+    );
+    Assert.ok(!ContextualIdentityService.getPublicIdentityFromId(ucid), "the container went");
+  } finally {
+    if (!win.closed) await BrowserTestUtils.closeWindow(win);
   }
 });
