@@ -524,7 +524,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   user drags out of an agent tab into a window without browser tabs, such as the Library's
   Downloads view, which starts an ordinary download outside the quarantine: only the user can
   make that drag, and M10's guard watches only browser windows. Another workspace's downloads are
-  untouched.
+  untouched. Not covered: after a restart, a page's agent download is known only by its folder,
+  since Firefox's history keeps no container; once `[mcp] download_dir` names another folder, an
+  older one listed from history loses the mark and the picker's refusals (a `vimma_save` file
+  keeps them by its source, M75).
   [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`test_no_saves_nothing`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`test_http_is_refused`](../../tests/browser/browser_vimma_mcp_downloads.js),
@@ -2149,9 +2152,12 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   never replaced, followed or appended to; a file that took the name shown while the question
   waited makes it the next free one, which the notice and the result name. It is listed as a
   finished agent download, which Vimma never opens (M12), and kept in Firefox's download history
-  as a page's download is, so it is still listed after a restart: its source there is a
-  `urn:uuid:` of its own, which opens nothing and is not the file's address, and its mark follows
-  the history entry's path in the quarantine folder (M11). A refusal leaves no file, and a failure
+  as a page's download is, so it is still listed after a restart. Its source there is a
+  `urn:uuid:` of its own, not the file's address: no page can start a download from one, Vimma
+  has no handler for it (loading it from the Library's History at most asks about a system
+  handler, with only the random id), and it marks the file as an agent download whatever the
+  folder is later. With Firefox Sync on, that address and the file's name, the history entry's
+  title, reach the user's other devices' history, as a page's download does. A refusal leaves no file, and a failure
   of the disk is told in fixed words, without the folder's path. Its `:mcp log` row holds the
   name, type, size and rows, never the text, and so do its notices, the transcript's step and the
   desktop notification. The tool's result is one line with the name used. Not covered: a `.md`,

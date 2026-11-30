@@ -225,14 +225,20 @@ function isExecutable(/** @type {string} */ name) {
 const inOurFolders = (path) =>
   !!path && [quarantineDir(), refusedDir()].includes(PathUtils.parent(path) ?? "");
 
+/** The source of a `vimma_save` file (listSaved): one no page can start a download from. */
+const SAVE_SOURCE = "urn:uuid:";
+
 /**
  * Whether a download is an agent download (security.md M11): its container,
- * its tab's container, or being written to the quarantine (or refusal) folder.
- * @param {{ source: { userContextId?: number, browsingContextId?: number },
+ * its tab's container, a `vimma_save` file by its source, or being written to the quarantine
+ * (or refusal) folder. A history entry keeps no container, and the folder can change, so a
+ * save is also known by its source, which a history entry keeps.
+ * @param {{ source: { url?: string, userContextId?: number, browsingContextId?: number },
  *   target: { path?: string, partFilePath?: string | null } }} download  the members of a
  *   FirefoxDownload it reads; a history entry's path may be unset
  */
 function isAgentDownload(download) {
+  if (download?.source?.url?.startsWith(SAVE_SOURCE)) return true;
   if (isAgentContainer(download?.source?.userContextId)) return true;
   try {
     // No id is 0, as the webidl's unsigned long long reads undefined: no context.
@@ -1049,8 +1055,8 @@ export async function keepInHistory(download) {
  * The finished downloads list's entry for a file Vimma wrote itself: a download that already
  * succeeded, as a restored session's are (DownloadCore.sys.mjs, kPlainSerializableDownloadProperties),
  * so no saver runs and none of the integration hooks above see it. Its path is in the
- * quarantine, so isAgentDownload marks it and launchDownload refuses to open it, in history after
- * a restart too, whose entry keeps the path.
+ * quarantine and its source a urn:uuid, so isAgentDownload marks it and launchDownload refuses to
+ * open it, in history after a restart too, whose entry keeps both.
  * @param {string} path @param {number} bytes @param {string} type
  */
 async function listSaved(path, bytes, type) {
@@ -1058,7 +1064,7 @@ async function listSaved(path, bytes, type) {
     // An inert source: "go to the download's page" or "copy its link" in any list must not
     // open or hand on the file's own address (the review of agent-export Delivery 2). A urn:uuid
     // names the save and locates nothing (RFC 9562), and is its own key in history.
-    source: { url: `urn:uuid:${Services.uuid.generateUUID().toString().slice(1, -1)}` },
+    source: { url: `${SAVE_SOURCE}${Services.uuid.generateUUID().toString().slice(1, -1)}` },
     target: { path },
     succeeded: true,
     totalBytes: bytes,

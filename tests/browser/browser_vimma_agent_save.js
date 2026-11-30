@@ -307,9 +307,50 @@ add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart(
     kept = (await history.getAll()).find((d) => d.target.path === path);
     return !!kept;
   }, "the save is in the list that a restart leaves");
-  Assert.ok(kept?.succeeded, "as a finished download");
-  Assert.ok(kept && AgentDownloads.isAgentDownload(kept), "with the agent mark");
-  Assert.ok(!kept?.source.url.startsWith("file:"), "its source is not the file's own address");
+  if (!kept) throw new Error("unreachable: the wait found it");
+  Assert.ok(kept.succeeded, "as a finished download");
+  Assert.ok(AgentDownloads.isAgentDownload(kept), "with the agent mark");
+  Assert.ok(
+    /^urn:uuid:[0-9a-f-]{36}$/.test(kept.source.url),
+    `its source is an inert urn:uuid, not the file's address: ${kept.source.url}`,
+  );
+  // What a real restart reads back: the page's annotations, not this session's cache.
+  const page = await PlacesUtils.history.fetch(kept.source.url, { includeAnnotations: true });
+  Assert.equal(
+    page?.annotations.get("downloads/destinationFileURI"),
+    PathUtils.toFileURI(path),
+    "history keeps the file's path",
+  );
+  Assert.equal(
+    JSON.parse(page?.annotations.get("downloads/metaData") ?? "{}").state,
+    1,
+    "and its finished state",
+  );
+  // Firefox's Library and panel open a history entry through a Download made for it
+  // (DownloadsCommon.openDownload, from the entry's own fields), which the agent downloads'
+  // launchDownload refuses.
+  const rebuilt = await Downloads.createDownload({
+    source: kept.source.url,
+    target: path,
+    succeeded: true,
+  });
+  await Assert.rejects(
+    /** @type {{ launch(): Promise<void> }} */ (/** @type {unknown} */ (rebuilt)).launch(),
+    /never opened/,
+    "it is never opened",
+  );
+  // The mark must not depend on the folder alone: [mcp] download_dir may change later.
+  const other = await IOUtils.createUniqueDirectory(
+    Services.dirsvc.get("Home", Ci.nsIFile).path,
+    "vimma-test-save-moved",
+  );
+  try {
+    configure({ downloadDir: other });
+    Assert.ok(AgentDownloads.isAgentDownload(kept), "with the mark after the folder changed too");
+  } finally {
+    configure();
+    await IOUtils.remove(other, { recursive: true, ignoreAbsent: true });
+  }
   await PlacesUtils.history.clear();
 });
 

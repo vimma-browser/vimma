@@ -278,7 +278,9 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
   picker's history list (downloads decision 3) do not intend
   ([#1793](https://github.com/vimma-browser/vimma/issues/1793)). History keys an entry by its
   source URL and stores no `about:` address (`docshell/base/BaseHistory.cpp`, `CanStore`), so a
-  save's source is a `urn:uuid:` of its own, which locates nothing, in place of `about:blank`.)
+  save's source is a `urn:uuid:` of its own, which locates nothing, in place of `about:blank`;
+  `isAgentDownload` knows a save by that source too, because a history entry keeps no container
+  and `download_dir` may name another folder later.)
 
 ### Spreadsheets and CSV
 

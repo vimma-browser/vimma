@@ -42,7 +42,8 @@
  * @typedef {object} Services
  * @property {AgentChatService} agentChat  agent/AgentChat.sys.mjs's `AgentChat`, served as the
  *   members the host and the chat window use only
- * @property {(download: { source: { userContextId?: number, browsingContextId?: number },
+ * @property {(download: {
+ *   source: { url?: string, userContextId?: number, browsingContextId?: number },
  *   target: { path?: string, partFilePath?: string | null } }) => boolean} isAgentDownload
  *   ctl/AgentDownloads.sys.mjs's test (docs/security/12-agents-mcp.md M11): the downloads picker
  *   opens, retries, unblocks and follows none

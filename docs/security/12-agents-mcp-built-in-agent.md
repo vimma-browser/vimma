@@ -498,7 +498,9 @@ for the user.
   created 0600 before any text is written and never replacing a file, a link included; a write
   that fails **must** remove the file it created. It **must** ask nothing and add no `:mcp log`
   row, and the file **must** be listed as the user's own download, without the agent mark, in
-  history too, so a restart keeps it in the list. A
+  history too, so a restart keeps it in the list. That history entry (the file's address, its
+  name as the title, which holds the conversation's title) stays until history is cleared or `d`
+  removes it, as a page's download does: deleting the conversation does not remove it. A
   reply is written as the model's Markdown: a viewer that loads remote images may fetch an
   image address a reply holds when the user opens the file, as it would for any Markdown file.
   [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.js),
