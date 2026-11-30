@@ -526,11 +526,14 @@ export class WindowWorkspacesImpl {
    * Returns why not, or null.
    * @param {Tab} tab  the selected tab, or one outside any split
    * @param {WorkspaceRef} ref
-   * @param {{ onMoved?: (fresh: Tab) => void }} [opts]  told the reopened tab, before the old
-   *   one closes (a tab given to the built-in agent, docs/specs/builtin-agent.md Behaviour 17)
+   * @param {{ onMoved?: (fresh: Tab) => void, container?: number }} [opts]  `onMoved` is told
+   *   the reopened tab, before the old one closes (a tab given to the built-in agent,
+   *   docs/specs/builtin-agent.md Behaviour 17); `container` reopens it in that container of
+   *   the target rather than the target's own: a conversation's, or the agent workspace's own
+   *   for a released tab (docs/specs/agent-chat-v2.md V25), within the agent workspace too
    * @returns {string | null}
    */
-  moveTab(tab, ref, { onMoved } = {}) {
+  moveTab(tab, ref, { onMoved, container } = {}) {
     const model = this.#model;
     if (!model) return "no workspaces in this window";
     // Temporary containers, decision 4: reopening it in the target's container would carry a
@@ -541,10 +544,19 @@ export class WindowWorkspacesImpl {
     const id = this.#idOf(tab);
     const from = workspaceOfTab(model, id);
     if (!from) return "this tab is in no workspace";
-    if (from.id === target.id && !this.#foreign.has(id)) return `already in "${target.name}"`;
+    // Only a container of the target's: its own, or one of the agent workspace's conversations'.
+    if (
+      container !== undefined &&
+      WorkspaceStore.workspaceOfContainer(container)?.id !== target.id
+    ) {
+      return `that container is not "${target.name}"'s`;
+    }
+    const userContextId = container ?? Number(target.container);
+    const within = from.id === target.id && !this.#foreign.has(id);
+    if (within && tab.userContextId === userContextId) return `already in "${target.name}"`;
+    if (within && container === undefined) return `already in "${target.name}"`;
     const gBrowser = this.#gBrowser;
     // Every refusal before anything changes: a refused move leaves the split as it was.
-    const userContextId = Number(target.container);
     const principal = this.#principalFor(tab, userContextId);
     if (!principal) return "this tab's page cannot be reopened";
     const view = PaneViews.get(this.#win);
@@ -552,7 +564,7 @@ export class WindowWorkspacesImpl {
     // not adopted is undone.
     view?.release(tab);
     if (tab.splitview) tab.splitview.unsplitTabs();
-    if (from.id === model.active && from.tabs.length === 1) {
+    if (!within && from.id === model.active && from.tabs.length === 1) {
       this.#openHome(from.id, Number(from.container));
     }
     const label = getTabLabel(tab);
@@ -578,6 +590,8 @@ export class WindowWorkspacesImpl {
     if (tab.muted && !fresh.muted) {
       fresh.toggleMuteAudio(tab.muteReason);
     }
+    // Within the workspace the user is looking at, the copy takes the tab's place on screen.
+    if (within && tab.selected) gBrowser.selectedTab = fresh;
     gBrowser.removeTab(tab, { animate: false });
     return null;
   }
@@ -973,15 +987,18 @@ export class WindowWorkspacesImpl {
   /**
    * The workspace a tab of container `userContextId` belongs to: the one owning the container,
    * else, for a temporary container, the one it was opened in (docs/specs/temporary-containers.md,
-   * decision 3), so that its tabs are that workspace's own and not foreign. Undefined for any
-   * other container.
+   * decision 3), so that its tabs are that workspace's own and not foreign; for a conversation's
+   * container, the agent workspace (docs/specs/agent-chat-v2.md V22). Undefined for any other
+   * container.
    * @param {number} userContextId
    * @param {Workspaces | null} [model]
    */
   #home(userContextId, model = this.#model) {
     const owner = this.#owner(userContextId, model);
     if (owner) return owner;
-    const id = WorkspaceStore.temporaryWorkspace(userContextId);
+    const id =
+      WorkspaceStore.temporaryWorkspace(userContextId) ??
+      WorkspaceStore.conversationWorkspace(userContextId);
     return id === undefined ? undefined : model?.workspaces.find((w) => w.id === id);
   }
 
@@ -1265,7 +1282,7 @@ export class WindowWorkspacesImpl {
     const model = /** @type {Workspaces} */ (this.#model);
     if (
       moving &&
-      this.#owner(tab.userContextId)?.id === moving.to &&
+      this.#home(tab.userContextId)?.id === moving.to &&
       workspaceOfTab(model, moving.from)?.id !== moving.to
     ) {
       // moveTab's copy: core's moveTab swaps the old id for the new one in the target. (A
@@ -1382,7 +1399,12 @@ export class WindowWorkspacesImpl {
           // tabs stay, in the old container, foreign; new tabs open in the new one.
           model = setWorkspaceContainer(model, { id: d.id }, container);
           for (const id of w.tabs) {
-            if (String(this.#tab(id)?.userContextId) !== container) this.#foreign.add(id);
+            const ucid = this.#tab(id)?.userContextId;
+            // A conversation's container is the agent workspace's too (agent-chat-v2 V22).
+            const conversation = d.id === agentId && WorkspaceStore.isConversationContainer(ucid);
+            if (String(ucid) !== container && !conversation) {
+              this.#foreign.add(id);
+            }
           }
           lost.push(d.name);
         }

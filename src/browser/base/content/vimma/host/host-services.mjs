@@ -34,6 +34,10 @@
  * @property {(id: number, tab: MozTabbrowserTab, title: string, line?: string) => void} give
  * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} release
  *   `:agent release`: why not, or null
+ * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} releaseRefusal
+ *   why `:agent release` would be refused, or null; nothing changes
+ * @property {(id: number) => number} container  the conversation's own container, made if it
+ *   has none yet, where a tab given to it is reopened (docs/specs/agent-chat-v2.md V22, V25)
  * @property {(id: number) => MozTabbrowserTab | null} lastTab  the tab `gt` goes to, or null
  * @typedef {HostChatService & ChatConversations} AgentChatService
  */
@@ -131,6 +135,8 @@ const UNPROVIDED = Object.freeze({
     ownerOf: () => null,
     give: notStarted,
     release: () => NOT_STARTED,
+    releaseRefusal: () => NOT_STARTED,
+    container: notStarted,
     lastTab: () => null,
     // true: nothing to restore, so the window never waits for a restore that brings nothing.
     restored: true,

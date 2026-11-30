@@ -310,6 +310,16 @@ export const AgentStore = {
   },
 
   /**
+   * The ids of the stored conversations, from the files' names alone, readable or not: what
+   * the startup cleanup of their containers keeps (docs/specs/agent-chat-v2.md V26). Needs no
+   * keyring, so a locked one never makes a conversation's logins look orphaned.
+   * @returns {Promise<string[]>}
+   */
+  async ids() {
+    return (await files()).filter((f) => !f.temp).map((f) => f.id);
+  },
+
+  /**
    * The key conversation `id`'s file was last written or read with this session, if any.
    * @param {string} id
    * @returns {StoredWith | undefined}

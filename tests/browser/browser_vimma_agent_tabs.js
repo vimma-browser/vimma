@@ -82,8 +82,9 @@ const agent = () => /** @type {ContainedWorkspace} */ (found(WorkspaceStore.agen
 const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
 const activeName = () =>
   ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
 /** The agent tab at `url`, once it shows its title. @param {string} url @param {RegExp} [title] */
 async function tabAt(url, title = /agent fixture/i) {
@@ -322,13 +323,17 @@ addTidyTask(async function test_release_hands_the_tab_back_to_mcp_agents() {
       () => transcriptText().includes('you released tab "Agent fixture"'),
       `the transcript says so: ${transcriptText()}`,
     );
-    Assert.equal(AgentChat.ownerOf(page), null, "no conversation owns it (Behaviour 18)");
-    Assert.ok((await mcpTabs(c)).includes(idOf(page)), "an MCP agent sees it now");
+    // Reopened in the agent workspace's own container (Behaviour 39).
+    const released = gBrowser.selectedTab;
+    Assert.notEqual(released, page, "the tab was reopened");
+    Assert.equal(released.userContextId, agent().userContextId, "in the shared container");
+    Assert.equal(AgentChat.ownerOf(released), null, "no conversation owns it (Behaviour 18)");
+    Assert.ok((await mcpTabs(c)).includes(idOf(released)), "an MCP agent sees it now");
     const result = await runTask(
-      script([{ call: "vimma_read_page", args: { tab: idOf(page) } }, { reply: "tried" }]),
+      script([{ call: "vimma_read_page", args: { tab: idOf(released) } }, { reply: "tried" }]),
     );
     Assert.ok(
-      toolText(result).includes(`tab ${idOf(page)} is not a tab of the agent workspace`),
+      toolText(result).includes(`tab ${idOf(released)} is not a tab of the agent workspace`),
       `the conversation's model no longer reaches it: ${toolText(result)}`,
     );
     await normalMode();
@@ -351,7 +356,7 @@ addTidyTask(async function test_a_released_tab_opened_from_an_owned_one_stays_re
   // A tab the page opened (its openerTab is the conversation's tab) is the conversation's too.
   const child = gBrowser.addTab(LONG, {
     openerBrowser: page.linkedBrowser,
-    userContextId: agent().userContextId,
+    userContextId: page.userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(child.linkedBrowser, false, LONG);
@@ -360,7 +365,9 @@ addTidyTask(async function test_a_released_tab_opened_from_an_owned_one_stays_re
   await until(() => gBrowser.selectedTab === child, "the child tab is selected");
   hostState().agentChat.release();
   await until(() => transcriptText().includes('you released tab "Long agent fixture"'), "released");
-  Assert.equal(AgentChat.ownerOf(child), null, "its opener does not take it back");
+  const released = gBrowser.selectedTab;
+  Assert.notEqual(released, child, "reopened in the shared container (Behaviour 39)");
+  Assert.equal(AgentChat.ownerOf(released), null, "its opener does not take it back");
   Assert.equal(AgentChat.ownerOf(page), id, "the opener stays the conversation's");
 });
 
@@ -397,7 +404,7 @@ addTidyTask(async function test_releasing_a_parent_keeps_the_tabs_opened_from_it
   // Nothing has asked who owns the child yet: its owner comes from its opener.
   const child = gBrowser.addTab(LONG, {
     openerBrowser: page.linkedBrowser,
-    userContextId: agent().userContextId,
+    userContextId: page.userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(child.linkedBrowser, false, LONG);
@@ -405,7 +412,9 @@ addTidyTask(async function test_releasing_a_parent_keeps_the_tabs_opened_from_it
   await until(() => gBrowser.selectedTab === page, "the parent is selected");
   hostState().agentChat.release();
   await until(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
-  Assert.equal(AgentChat.ownerOf(page), null, "the parent is owned by none");
+  const released = gBrowser.selectedTab;
+  Assert.notEqual(released, page, "reopened in the shared container (Behaviour 39)");
+  Assert.equal(AgentChat.ownerOf(released), null, "the parent is owned by none");
   Assert.equal(AgentChat.ownerOf(child), id, "the tab opened from it stays the conversation's");
 });
 
@@ -484,7 +493,9 @@ addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
   );
   Assert.equal(AgentChat.ownerOf(page), id, "still the conversation's");
   await AgentChat.done(id);
+  ww().showTab(page);
+  await until(() => gBrowser.selectedTab === page, "the conversation's tab is selected again");
   hostState().agentChat.release();
   await until(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
-  Assert.equal(AgentChat.ownerOf(page), null, "owned by none once the task has ended");
+  Assert.equal(AgentChat.ownerOf(gBrowser.selectedTab), null, "owned by none once it ended");
 });

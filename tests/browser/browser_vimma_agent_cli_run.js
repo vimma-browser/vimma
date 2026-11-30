@@ -119,8 +119,9 @@ const agentConfig = (over) => ({
   ...over,
 });
 
+// A conversation's tabs are in its own container of the agent workspace (agent-chat-v2 V22).
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === WorkspaceStore.agent?.userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId));
 
 /** This test's own folder in the repository, through `surfer import`'s symlink. */
 function repoFile(/** @type {string[]} */ ...parts) {

@@ -15,9 +15,12 @@ import { CLI_IDS } from "./agent-cli.mjs";
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
 
-/** `:mcp forget` (decision 8): the container's cookies and site data go; the workspace stays. */
+/**
+ * `:mcp forget` (decision 8): the agent workspace's cookies and site data go, every conversation's
+ * container's too (agent-chat-v2 Behaviour 40); the workspace and the containers stay.
+ */
 export const MCP_FORGET_QUESTION =
-  "Delete the agent workspace's cookies and site data (its logins)? y/N";
+  "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N";
 
 /**
  * @typedef {{ kind: "status" } | { kind: "on" } | { kind: "off" } | { kind: "forget" }

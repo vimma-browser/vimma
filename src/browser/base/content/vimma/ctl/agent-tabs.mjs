@@ -3,15 +3,17 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // What an agent can reach (docs/specs/vimma-mcp.md, decision 7): the tabs of the agent workspace
-// **and** of its container, in a normal window (private windows have no workspaces and are never
-// enumerated), and of those only the ones its connection may see (docs/specs/builtin-agent.md
-// B17). Also the check after the user's yes that the tab and URL are still the ones asked about
+// **and** of its connection's container, in a normal window (private windows have no workspaces
+// and are never enumerated), and of those only the ones its connection may see
+// (docs/specs/builtin-agent.md B17). A conversation of the built-in agent has a container of its
+// own inside the agent workspace; MCP connections share the workspace's own (agent-chat-v2
+// Behaviours 36-41, V22-V23). Also the check after the user's yes that the tab and URL are still the ones asked about
 // (decision 19). Nothing here asks the user: agent-commands.mjs asks through AgentGate first and
 // calls these before and after. It is its one importer (RESTRICTED in tools/layering/layers.ts).
 
 import { isBuiltinConn } from "../core/agent.mjs";
 import { agentTabTitle } from "../core/agent-keys.mjs";
-import { TAB_CONVERSATION_KEY } from "../core/agent-owners.mjs";
+import { TAB_CONVERSATION_KEY, agentTabVisible } from "../core/agent-owners.mjs";
 import { workspaceOfTab } from "../core/workspaces.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -29,8 +31,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /**
  * @typedef {BrowserWindow} Win
  * @typedef {MozTabbrowserTab} Tab
- * @typedef {{ id: string, name: string, userContextId: number }} AgentWorkspace
+ * @typedef {{ id: string, name: string, userContextId: number }} AgentWorkspace  the agent
+ *   workspace as one connection sees it: `userContextId` is that connection's container, the
+ *   workspace's own for an MCP connection, the conversation's for a built-in one (NO_CONTAINER
+ *   before its first tab)
  */
+
+/** A conversation's container before its first tab: no tab has it, so it sees none. */
+const NO_CONTAINER = -1;
 
 /**
  * Which built-in conversation owns which agent tab (docs/specs/builtin-agent.md B17, Behaviour
@@ -50,9 +58,6 @@ const ownedBy = new Map();
 const lastUsed = new Map();
 /** @type {Map<ConnId, string>} each conversation's stored id, which its tabs carry (V11) */
 const storedIds = new Map();
-
-/** A connection id that is no conversation's: what an MCP connection sees, the tabs no one owns. */
-const MCP_VIEW = "";
 
 /** The stored id `tab` carries, or "". @param {Tab} tab */
 function markOf(tab) {
@@ -94,22 +99,23 @@ export function setStoredId(conn, uid) {
 }
 
 /**
- * The tabs a restart left with stored id `uid` (V11): in the agent workspace of a normal window,
- * owned by no conversation, the ones MCP agents see. A tab moved out was reopened without it.
- * Working out ownership may claim a tab through its opener (ownerOf), which then is not offered:
- * after a restart no tab has an opener, so that is a tab opened from an owned one since.
+ * The tabs a restart left with stored id `uid` (V11): in the conversation's container of the
+ * agent workspace (agent-chat-v2 Behaviour 41), in a normal window, owned by no conversation,
+ * which no agent reaches until the user's y. A tab moved out was reopened without it. Working
+ * out ownership may claim a tab through its opener (ownerOf), which then is not offered: after a
+ * restart no tab has an opener, so that is a tab opened from an owned one since.
  * @param {string} uid
  * @returns {Tab[]}
  */
 export function markedTabs(uid) {
   const agent = WorkspaceStore.agent;
-  if (!uid || !agent || agent.userContextId === null || agent.userContextId === undefined) {
-    return [];
-  }
-  const ws = /** @type {AgentWorkspace} */ (/** @type {unknown} */ (agent));
+  const container = uid ? WorkspaceStore.conversationContainer(uid) : null;
+  if (!agent || container === null) return [];
+  const ws = { id: agent.id, name: agent.name, userContextId: container };
   return normalWindows().flatMap((win) =>
     win.gBrowser.tabs.filter(
-      (/** @type {Tab} */ t) => markOf(t) === uid && isAgentTab(win, t, ws, MCP_VIEW),
+      (/** @type {Tab} */ t) =>
+        markOf(t) === uid && inAgentWorkspace(win, t, ws) && ownerOf(t) === null,
     ),
   );
 }
@@ -150,19 +156,72 @@ export function ownerOf(tab) {
 }
 
 /**
- * Whether connection `conn` may see `tab`: a conversation only its own tabs, an MCP connection
- * only those no conversation owns (B17).
- * @param {Tab} tab @param {ConnId} conn
+ * Whether connection `conn`, whose container is `container`, may see `tab`: a conversation only
+ * its own tabs in its own container, an MCP connection only those of the shared container no
+ * conversation owns (B17; core agentTabVisible).
+ * @param {Tab} tab @param {ConnId} conn @param {number} container
  */
-const visibleTo = (tab, conn) => ownerOf(tab) === (isBuiltinConn(conn) ? conn : null);
+const visibleTo = (tab, conn, container) =>
+  agentTabVisible(
+    { container: tab.userContextId, owner: ownerOf(tab) },
+    { conn: isBuiltinConn(conn) ? conn : null, container },
+  );
 
-/** The agent workspace, or a refusal when there is none (containers off). */
-export function agentWorkspace() {
+/**
+ * The container connection `conn`'s tabs are in (agent-chat-v2 V22, V23): the agent
+ * workspace's own for an MCP connection; for a conversation, its own, which `create` makes with
+ * its first tab, and NO_CONTAINER until then. A conversation whose stored id is unknown has
+ * none and makes none.
+ * @param {ConnId} conn @param {number} shared  the agent workspace's container
+ * @param {boolean} [create]
+ * @returns {number}
+ */
+function containerOf(conn, shared, create = false) {
+  if (!isBuiltinConn(conn)) return shared;
+  const uid = storedIds.get(conn);
+  if (!uid) {
+    if (create) throw new AgentError("failed", "this conversation has no container");
+    return NO_CONTAINER;
+  }
+  const known = WorkspaceStore.conversationContainer(uid);
+  if (known !== null) return known;
+  if (!create) return NO_CONTAINER;
+  try {
+    return WorkspaceStore.createConversationContainer(uid);
+  } catch (e) {
+    console.error("vimma agent: a conversation's container could not be made", e);
+    throw new AgentError("failed", "this conversation's container could not be made");
+  }
+}
+
+/**
+ * The agent workspace as connection `conn` sees it, or a refusal when there is none
+ * (containers off). With `create`, a conversation's container is made if it has none yet: only
+ * for a step that opens a tab or sends a request in it.
+ * @param {ConnId} conn @param {{ create?: boolean }} [opts]
+ * @returns {AgentWorkspace}
+ */
+export function agentWorkspace(conn, { create = false } = {}) {
   const w = WorkspaceStore.agent;
   if (!w || w.userContextId === null || w.userContextId === undefined) {
     throw new AgentError("failed", "there is no agent workspace in Vimma (containers off?)");
   }
-  return /** @type {AgentWorkspace} */ (/** @type {unknown} */ (w));
+  return { id: w.id, name: w.name, userContextId: containerOf(conn, w.userContextId, create) };
+}
+
+/**
+ * Whether the agent workspace is still the one `asked` was taken from, as connection `conn`
+ * sees it: the same workspace and the same container for `conn` (decision 19). A conversation
+ * asked before it had a container may find the one another of its steps made meanwhile, as when
+ * an agent CLI sends its first two opens at once: that container is its own by its name.
+ * @param {AgentWorkspace} asked @param {ConnId} conn
+ */
+export function sameAgentWorkspace(asked, conn) {
+  const now = WorkspaceStore.agent;
+  if (!now || now.id !== asked.id || now.userContextId === null) return false;
+  const container = containerOf(conn, now.userContextId);
+  if (container === asked.userContextId) return true;
+  return isBuiltinConn(conn) && asked.userContextId === NO_CONTAINER;
 }
 
 /** Normal browser windows: never a private one (decision 7). */
@@ -183,12 +242,20 @@ export function normalWindows() {
  * @param {Win} win @param {Tab} tab @param {AgentWorkspace} agent @param {ConnId} conn
  */
 export function isAgentTab(win, tab, agent, conn) {
+  return inAgentWorkspace(win, tab, agent) && visibleTo(tab, conn, agent.userContextId);
+}
+
+/**
+ * Whether `tab` is in container `agent.userContextId` and its window's model has it in the agent
+ * workspace, not adopted there as a foreign tab (decision 7), whoever owns it.
+ * @param {Win} win @param {Tab} tab @param {AgentWorkspace} agent
+ */
+function inAgentWorkspace(win, tab, agent) {
   if (tab.closing || tab.pinned || tab.userContextId !== agent.userContextId) return false;
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
   if (!ww || !model || ww.isForeign(tab)) return false;
-  if (workspaceOfTab(model, ww.idOf(tab))?.id !== agent.id) return false;
-  return visibleTo(tab, conn);
+  return workspaceOfTab(model, ww.idOf(tab))?.id === agent.id;
 }
 
 /**
@@ -311,10 +378,7 @@ export function siteOfTab(tab) {
  * @param {AgentWorkspace} asked @param {string} id @param {string} url @param {ConnId} conn
  */
 export function stillAsAsked(asked, id, url, conn) {
-  const agent = WorkspaceStore.agent;
-  if (!agent || agent.id !== asked.id || agent.userContextId !== asked.userContextId) {
-    throw denied("changed");
-  }
+  if (!sameAgentWorkspace(asked, conn)) throw denied("changed");
   let found;
   try {
     found = findAgentTab(asked, id, conn);

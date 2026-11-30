@@ -12,6 +12,13 @@ import { builtinLabel } from "./agent.mjs";
 
 export const NO_TAB = "this conversation has no tab";
 
+/**
+ * The transcript's line for a tab given with `P` or `:agent give` (Behaviour 38): it was
+ * reopened by its address in the conversation's own container, so it has none of the logins it
+ * had. @param {string} title
+ */
+export const givenReopenedNotice = (title) => `you gave tab "${title}" (reopened signed out)`;
+
 /** The transcript's line for a released tab. @param {string} title */
 export const releasedNotice = (title) => `you released tab "${title}"`;
 

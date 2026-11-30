@@ -14,7 +14,8 @@
 // (ui/agent-chat.mjs) draws. Each conversation is also kept across restarts (B15, Behaviour
 // 19-23): its messages, the agent's replies and Vimma's own task summaries, never page text or
 // tool output, encrypted in its own file (AgentStore.sys.mjs). A reopened or cleared one sends the
-// model only those. Until the feature is finished its pref keeps it off.
+// model only those. Its tabs are in a container of its own inside the agent workspace, made with
+// its first tab and deleted with it (agent-chat-v2 Behaviours 36-41, WorkspaceStore). Until the feature is finished its pref keeps it off.
 
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { isContinue, lastTaskText } from "../core/agent-end.mjs";
@@ -428,6 +429,19 @@ function summarize(c, outcome) {
   c.record = [];
   c.used = Date.now();
   persist(c);
+}
+
+/**
+ * Deletes conversation `uid`'s container with its tabs and site data (agent-chat-v2 Behaviour
+ * 40). A failure is logged: the next start's cleanup deletes what is left.
+ * @param {string} uid
+ */
+async function deleteContainer(uid) {
+  try {
+    await AgentTabOwners.deleteContainer(uid);
+  } catch (e) {
+    console.error("vimma agent: a conversation's container could not be deleted", e);
+  }
 }
 
 /** `keep_days` in force when it last ran, so a changed value runs it again. */
@@ -949,19 +963,23 @@ export const AgentChat = {
   },
 
   /**
-   * `d` (Behaviour 19): the conversation goes, with its file, its connection, its grant and its
-   * claim on its tabs.
+   * `d` (Behaviour 19): the conversation goes, with its file, its connection, its grant, its
+   * claim on its tabs, and its container with those tabs, its cookies and its site data
+   * (agent-chat-v2 Behaviour 40).
    * @param {number} id
-   * @returns {Promise<void>} settled once its file is removed
+   * @returns {Promise<void>} settled once its file and its container are removed
    */
-  delete(id) {
+  async delete(id) {
     const c = conversations.get(id);
-    if (!c) return Promise.resolve();
+    if (!c) return;
     drop(c);
     changed();
-    return AgentStore.remove(c.uid).catch((e) =>
+    // The file first, then the container (agent-chat-v2 V26): a crash between the two leaves a
+    // container without its conversation, which the next start deletes.
+    await AgentStore.remove(c.uid).catch((e) =>
       console.error("vimma agent: a conversation's file could not be removed", e?.name),
     );
+    await deleteContainer(c.uid);
   },
 
   /**
@@ -972,6 +990,27 @@ export const AgentChat = {
     for (const c of [...conversations.values()]) drop(c);
     changed();
     await AgentStore.removeAll();
+    // Every conversation's container goes too (agent-chat-v2 Behaviour 40), those of files it
+    // could not read included: none of them has a stored conversation now.
+    await AgentChat.cleanContainers();
+  },
+
+  /**
+   * The conversations' containers whose conversation is neither stored nor in memory are
+   * deleted, with their tabs and site data (agent-chat-v2 V26): at startup, and after
+   * `:agent forget all`. A file the keyring cannot read still keeps its container.
+   * @returns {Promise<void>}
+   */
+  async cleanContainers() {
+    try {
+      const stored = await AgentStore.ids();
+      // Read when the plan is made, after the workspaces are: a conversation that opened its
+      // first tab meanwhile keeps its container.
+      const keep = () => [...conversations.values()].map((c) => c.uid);
+      await AgentTabOwners.cleanContainers({ stored, keep });
+    } catch (e) {
+      console.error("vimma agent: the conversations' containers could not be checked", e);
+    }
   },
 
   /**
@@ -1043,10 +1082,16 @@ export const AgentChat = {
       console.error("vimma agent: keep_days could not run", e);
       return;
     }
+    const running = new Set();
     for (const c of [...conversations.values()]) {
-      if (removed.has(c.uid) && !isRunning(c)) drop(c);
+      if (!removed.has(c.uid)) continue;
+      if (isRunning(c)) running.add(c.uid);
+      else drop(c);
     }
     if (removed.size) changed();
+    // Their containers go with them (agent-chat-v2 V26), read back or not; a running task keeps
+    // its own until it ends and its conversation is written again.
+    for (const uid of removed) if (!running.has(uid)) await deleteContainer(uid);
   },
 
   /** Settled once every save under way is written or has failed. */
@@ -1251,17 +1296,37 @@ export const AgentChat = {
    */
   release(id, tab, title) {
     const c = conversation(id);
-    const conn = AgentTabOwners.ownerOf(tab);
-    const owner = [...conversations.values()].find((o) => o.conn === conn);
-    const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
-    const ownerProvider = owner?.provider;
-    // Until the task has ended, not only been stopped: a step already running finishes (B16).
-    const refused = releaseRefusal({ ...o, ownerProvider, running: c.task !== null || c.starting });
+    const refused = AgentChat.releaseRefusal(id, tab, title);
     if (refused) return refused;
     if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
     c.transcript.notice(releasedNotice(title));
     changed();
     return null;
+  },
+
+  /**
+   * Why `:agent release` of `tab` would be refused for conversation `id`, or null (Behaviour
+   * 18); nothing changes, so that the host can reopen the tab first (Behaviour 39).
+   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title
+   */
+  releaseRefusal(id, tab, title) {
+    const c = conversation(id);
+    const conn = AgentTabOwners.ownerOf(tab);
+    const owner = [...conversations.values()].find((o) => o.conn === conn);
+    const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
+    const ownerProvider = owner?.provider;
+    // Until the task has ended, not only been stopped: a step already running finishes (B16).
+    return releaseRefusal({ ...o, ownerProvider, running: c.task !== null || c.starting });
+  },
+
+  /**
+   * Conversation `id`'s own container (agent-chat-v2 V22), made now if it has none: where `P`
+   * reopens a tab and `gx` opens a link (Behaviours 36, 38).
+   * @param {number} id
+   * @returns {number}
+   */
+  container(id) {
+    return AgentTabOwners.container(conversation(id).conn);
   },
 
   /** The tab conversation `id`'s agent used last (Behaviour 17), or null. @param {number} id */
@@ -1333,3 +1398,5 @@ export const AgentChat = {
 
 Services.obs.addObserver(onConfig, AGENT_CONFIG_TOPIC);
 if (McpHost.agentConfig) onConfig();
+// Once a start: containers a crash or a quit left without their conversation (V26).
+AgentChat.cleanContainers();

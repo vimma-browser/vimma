@@ -786,6 +786,55 @@ add_task(async function the_request_carries_the_agent_container_and_no_cookie() 
   });
 });
 
+// docs/specs/agent-chat-v2.md V27: a conversation's call carries its own container, so that its
+// connections are partitioned with its pages; still anonymous, with no cookie.
+add_task(async function a_conversations_call_carries_its_own_container() {
+  const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
+    ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const conn = "builtin:api-container-test";
+    const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+    /** @type {Parameters<typeof builtinHello>[1]} */
+    const state = {};
+    builtinHello(conn, state, { client: "built-in · API test" });
+    AgentTabOwners.storedId(conn, uid);
+    AgentGate.grantConnection(conn);
+    /** @type {nsIHttpChannel[]} */
+    const seen = [];
+    /** @type {nsIObserver} */
+    const observer = {
+      observe(subject) {
+        const ch = /** @type {nsIHttpChannel} */ (subject.QueryInterface(Ci.nsIHttpChannel));
+        if (ch.URI.spec.includes("case=headers")) seen.push(ch);
+      },
+    };
+    Services.obs.addObserver(observer, "http-on-modify-request");
+    try {
+      const got = /** @type {{ body: string }} */ (
+        await runAgentCommand(conn, state, "agent-api-call", {
+          service: "fixture",
+          operation: "listPets",
+          args: { case: "headers" },
+        })
+      );
+      Assert.equal(JSON.parse(got.body.split("\n")[1]).cookie, "", "no cookie");
+      const own = WorkspaceStore.conversationContainer(uid);
+      Assert.ok(own !== null && own !== agentWs().userContextId, "the call made its container");
+      Assert.equal(seen.length, 1, "one request");
+      Assert.equal(
+        /** @type {nsIHttpChannel} */ (seen[0]).loadInfo.originAttributes.userContextId,
+        own,
+        "in the conversation's container, not the agent workspace's",
+      );
+    } finally {
+      Services.obs.removeObserver(observer, "http-on-modify-request");
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+      await WorkspaceStore.deleteConversationContainer(uid);
+    }
+  });
+});
+
 add_task(async function a_call_redirect_is_not_followed() {
   await withApis({ apis: SERVICE_ENTRY }, async () => {
     const c = await agentClient();

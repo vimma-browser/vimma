@@ -135,3 +135,29 @@ add_task(async function an_agent_connecting_during_a_check_keeps_its_tabs_loaded
   Assert.ok(!slept.includes(tab) && tab.linkedPanel, "the agent's tab stays loaded");
   AgentGate.disconnect("tab-sleep-test");
 });
+
+// docs/specs/agent-chat-v2.md V22: a conversation's container is the agent workspace's too, so
+// its tabs stay loaded while its conversation is connected, under the ids its agent knows.
+add_task(async function a_conversations_tab_stays_loaded_while_an_agent_is_connected() {
+  for (const t of opened.splice(0)) if (!t.closing && t.parentNode) BrowserTestUtils.removeTab(t);
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  const own = WorkspaceStore.createConversationContainer(uid);
+  try {
+    const tab = gBrowser.addTab(PAGE, {
+      userContextId: own,
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    });
+    opened.push(tab);
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+    await until(() => tab.hidden, "the conversation's tab is hidden in the agent workspace");
+    const id = idOf(tab);
+    AgentGate.connect("builtin:tab-sleep-test", { client: "built-in · test" });
+    Assert.equal(AgentGate.connections.length, 1, "the conversation is connected");
+    const slept = await check();
+    Assert.ok(!slept.includes(tab) && tab.linkedPanel, "the conversation's tab stays loaded");
+    Assert.equal(idOf(tab), id, "under the id its agent knows");
+    AgentGate.disconnect("builtin:tab-sleep-test");
+  } finally {
+    await WorkspaceStore.deleteConversationContainer(uid);
+  }
+});
