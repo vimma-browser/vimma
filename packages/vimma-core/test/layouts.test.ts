@@ -764,4 +764,24 @@ describe("layout edges", () => {
     const s = arrange(createRow(tabs(2)), "even-horizontal");
     expect(repaneRefusal(s, tabs(11))?.message).toBe("no space for 11 panes in even-horizontal");
   });
+
+  test("an unknown layout and a bad main size throw with their codes", () => {
+    const e = thrown(() => arrange(createRow(tabs(2)), "grid" as any));
+    expect([e.code, e.message]).toEqual(["bad-direction", 'unknown layout "grid"']);
+    const m = thrown(() => layoutRefusal(createRow(tabs(2)), "main-vertical", { mainSize: 2 }));
+    expect([m.code, m.message]).toEqual(["bad-amount", "main size must be between 0.1 and 0.9"]);
+  });
+
+  test("a main size given as text is refused, even one that reads as a number", () => {
+    const e = thrown(() =>
+      arrange(createRow(tabs(3)), "main-vertical", { mainSize: "0.5" as any }),
+    );
+    expect(e.code).toBe("bad-amount");
+  });
+
+  test("the main size's bounds allow the same rounding as the pane tree", () => {
+    const s = createRow(tabs(2));
+    expect(layoutRefusal(s, "main-vertical", { mainSize: MIN_RATIO - 1e-9 })).toBeNull();
+    expect(layoutRefusal(s, "main-vertical", { mainSize: 1 - MIN_RATIO + 1e-9 })).toBeNull();
+  });
 });
