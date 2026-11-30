@@ -836,6 +836,20 @@ describe("hyprswap: edges", () => {
   const signature = "efb50993780079460b0cbed1363e2166a2de1d9f_1790951252_538312960";
   const nonce = `vimma-${"ab".repeat(16)}`;
 
+  test("a runtime dir of / keeps its slash: trimming stops at the root", () => {
+    expect(hyprSockets({ signature, runtimeDir: "/" })?.request).toBe(
+      `//hypr/${signature}/.socket.sock`,
+    );
+  });
+
+  test("a move whose workspace id is empty still names the workspace", () => {
+    expect(parseEvent(`movewindowv2>>${A.slice(2)},,web`, new Set())).toEqual({
+      type: "move",
+      address: A,
+      workspace: "web",
+    });
+  });
+
   test("a runtime dir that is not a string, or holds a . part, names no socket", () => {
     expect(hyprSockets({ signature, runtimeDir: undefined })).toBeNull();
     expect(hyprSockets({ signature, runtimeDir: "/run/./user" })).toBeNull();

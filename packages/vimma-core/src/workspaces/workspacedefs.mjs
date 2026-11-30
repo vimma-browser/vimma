@@ -197,7 +197,7 @@ export function canWriteDefinitions(existing) {
   if (typeof existing === "string") {
     try {
       doc = JSON.parse(existing);
-    } catch {
+    } /* Stryker disable next-line BlockStatement: unparsed text is no object, which may be overwritten too */ catch {
       return true;
     }
   }
@@ -215,15 +215,21 @@ const AGENT_RENAME = "its name is [mcp] workspace in config.toml";
  */
 const isAgent = (w, agent) => !!agent && w.name === agent;
 
+// In reconcileDefinitions, the only caller, a definition at the same index with the same name
+// is the same workspace, so its container and bookmarks folder match too: those checks guard a
+// future caller, and no input reconcile accepts tells them apart.
 /** @param {WorkspaceDefinition} a @param {WorkspaceDefinition} b */
 const sameDef = (a, b) =>
   a.id === b.id &&
+  // Stryker disable next-line ConditionalExpression: see above
   a.name === b.name &&
+  // Stryker disable next-line ConditionalExpression: see above
   a.userContextId === b.userContextId &&
   a.color === b.color &&
   a.icon === b.icon &&
   a.home === b.home &&
   a.source === b.source &&
+  // Stryker disable next-line ConditionalExpression: see above
   a.bookmarksFolder === b.bookmarksFolder;
 
 /**
@@ -260,6 +266,7 @@ export function reconcileDefinitions(defs, config, mintId, { agent = null } = {}
   });
   for (const w of defs.workspaces) {
     if (!configNames.has(w.name)) {
+      // Stryker disable next-line ConditionalExpression,StringLiteral: a copy with source "runtime" equals the workspace itself
       workspaces.push(w.source === "runtime" ? w : { ...w, source: "runtime" });
     }
   }
@@ -319,6 +326,7 @@ export function planContainers(defs, identities) {
   /** @type {{ adopt: string[], update: string[], create: string[] }} */
   const plan = { adopt: [], update: [], create: [] };
   for (const w of defs.workspaces) {
+    // Stryker disable next-line ConditionalExpression: identities carry numeric ids, so get(null) is undefined too
     const identity = w.userContextId === null ? undefined : byId.get(w.userContextId);
     if (!identity || identity.name !== w.name) {
       plan.create.push(w.id);
@@ -349,6 +357,7 @@ function mustIndex(defs, id) {
  */
 export function withContainer(defs, id, userContextId) {
   const i = mustIndex(defs, id);
+  // Stryker disable next-line OptionalChaining: mustIndex returned an index that exists
   if (defs.workspaces[i]?.userContextId === userContextId) return defs;
   const workspaces = defs.workspaces.map((w, k) => (k === i ? { ...w, userContextId } : w));
   return { ...defs, workspaces };
@@ -396,6 +405,7 @@ export function setLastActive(defs, id) {
  *   that are the agent workspace too, under a name not yet read from config.toml
  * @returns {WorkspaceDefinition | null}
  */
+// Stryker disable next-line ArrayDeclaration: no workspace id is the text a mutant would add
 export function userWorkspace(defs, wanted, { agent = null, exclude = [] } = {}) {
   const usable = (/** @type {WorkspaceDefinition} */ w) =>
     w.userContextId !== null && !isAgent(w, agent) && !exclude.includes(w.id);
