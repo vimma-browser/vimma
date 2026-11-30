@@ -432,7 +432,9 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
     Assert.greater(panel.height, 0, "the update question shows");
     Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, "the notice is above it");
   } finally {
-    update.hide();
+    // Removed, not only hidden: this window had no update line before, and later tests expect
+    // none between the page and the status bar (browser_vimma_statusbar.js).
+    update.destroy();
     notice.hide();
   }
   c.close();
