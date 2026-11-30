@@ -316,7 +316,7 @@ jobs:
               || { echo "::error::$base/$mar: listed in $SUMS but not found"; exit 1; }
           fi
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.OFFER == 'release'
 
       # The identity users verify (IDENTITY_REGEXP in tools/package/package.ts), so the
@@ -550,7 +550,7 @@ jobs:
             done
           done
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Each SHA256SUMS is release.yml's, as prepare checks the tag's, and each downloaded file
       # is the one line it lists for that name.
@@ -678,7 +678,7 @@ jobs:
           name: repos-unsigned
           path: tree
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Exactly the metadata for the releases GitHub lists now, read as apt, libsolv and
       # libarchive read it: each package under the SHA-256 of its release's SHA256SUMS and the
@@ -834,7 +834,7 @@ jobs:
           name: repos-signed
           path: repos
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: needs.repo-sign.result == 'success'
 
       # As repo-sign's last check, by this job, before anything is pushed (spec
@@ -1365,7 +1365,7 @@ jobs:
               || { echo "::error::$base/$f: not found"; exit 1; }
           done
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # nightly.yml's identity alone: the release manifest accepts only release.yml's, so neither
       # channel's sums can stand in for the other's.
