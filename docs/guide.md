@@ -3977,7 +3977,8 @@ on it.
 - `ctrl+b shift+a` with nothing waiting, or `:mcp revoke`: ends every grant now, without a
   second question. The agents stay connected, and their next requests ask. `ctrl+b shift+a`
   also stops the running tasks of [Vimma's own agent](#vimmas-own-agent).
-- `x` on a question: denies everything that agent asked and ignores it until it reconnects.
+- `x` on a question: denies everything that agent asked and ignores it until it reconnects. Its
+  calls are refused with a reply that says you muted it until it reconnects.
 - `:mcp off`: disconnects every MCP agent and ends their grants; `vimma-ctl mcp` then answers
   each call with `MCP is off in Vimma`. [Vimma's own agent](#vimmas-own-agent) keeps working:
   `s` or `:agent stop` stops a conversation's task, `ctrl+b shift+a` with no question waiting

@@ -1,0 +1,14 @@
+{
+  "description": "The user answered x: the agent is muted until it reconnects (issue #1786)",
+  "kind": "response",
+  "message": {
+    "type": "response",
+    "id": 3,
+    "ok": false,
+    "error": {
+      "code": "denied",
+      "message": "the user muted this agent connection in Vimma until it reconnects",
+      "reason": "ignored"
+    }
+  }
+}

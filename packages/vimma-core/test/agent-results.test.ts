@@ -564,6 +564,7 @@ describe("the same words as vimma-ctl", () => {
     "Vimma's rate limit for this agent: ",
     ". No question is waiting for the user. The next call is allowed in ",
     "Vimma has muted this agent after repeated denials (for a minute, or until it reconnects). Stop, and ask the user what they want.",
+    "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
     "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
   ])("vimma-ctl's mcp module says %j", (sentence) => {
