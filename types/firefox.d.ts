@@ -982,6 +982,8 @@ interface nsILoadInfo {
   readonly redirectChainIncludingInternalRedirects: readonly unknown[];
   /** nsContentPolicyType: one of nsIContentPolicy's TYPE_ constants. */
   readonly externalContentPolicyType: number;
+  /** nsContentPolicyType: TYPE_ or TYPE_INTERNAL_, such as TYPE_INTERNAL_SCRIPT_PRELOAD. */
+  readonly internalContentPolicyType: number;
   /** Webidl `jsval`: an OriginAttributesDictionary; chrome may set it before the request opens. */
   originAttributes: { readonly userContextId?: number; readonly privateBrowsingId?: number };
   /**

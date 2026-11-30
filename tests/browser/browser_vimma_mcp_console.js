@@ -49,6 +49,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 const PAGE = `${DIR}file_vimma_agent_console.html`;
 const SJS = `${DIR}file_vimma_agent_console.sjs`;
 const KINDS = `${DIR}file_vimma_agent_console_kinds.html`;
+const PRELOAD = `${DIR}file_vimma_agent_console_preload.html`;
 const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 
@@ -390,9 +391,9 @@ add_task(async function test_each_failed_request_is_listed_once() {
     ["missing.xml", "xmlhttprequest"],
   ]) {
     Assert.deepEqual(
-      count(end).map((q) => [q.status, q.type]),
-      [[404, type]],
-      `one entry for the failed ${type}`,
+      count(end).map((q) => [q.status, q.type, q.preload]),
+      [[404, type, undefined]],
+      `one entry for the failed ${type}, not a preload`,
     );
   }
   for (const [end, type] of [
@@ -407,6 +408,54 @@ add_task(async function test_each_failed_request_is_listed_once() {
         [404, type],
       ],
       `a ${type} the page requests twice is listed twice`,
+    );
+  }
+  c.close();
+  BrowserTestUtils.removeTab(tab);
+  await mcp(false);
+});
+
+// Issue #1798: a preload's request (`<link rel=preload>`, or the HTML parser's speculative load of
+// a resource the markup names) says `preload: true`, so that an agent can tell it from the page's
+// own request of the same URL, which follows when the preload failed.
+add_task(async function test_a_preloads_request_says_so() {
+  await mcp(true);
+  const tab = await openAgentTab(PRELOAD);
+  const id = tab.linkedBrowser.browserId;
+  await until(
+    () => AgentConsole._requestsForTests(id).some((q) => q.url.endsWith("preload_last.json")),
+    "the page's last request is logged",
+  );
+  const c = await agentClient();
+  const r = await readConsole(c, tab);
+  const requests = lines(r.result.requests);
+  // In the order they were logged, oldest first: two entries of the same millisecond keep it.
+  const logged = AgentConsole._requestsForTests(id);
+  const of = (/** @type {string} */ end) => logged.filter((q) => q.url.endsWith(end));
+  for (const [end, type] of [
+    ["preload_only.js", "script"],
+    ["preload_only.png", "image"],
+  ]) {
+    Assert.deepEqual(
+      requests.filter((q) => q.url.endsWith(end)).map((q) => [q.status, q.type, q.preload]),
+      [[404, type, true]],
+      `a ${type} only preloaded is one entry, marked`,
+    );
+  }
+  Assert.deepEqual(
+    requests
+      .filter((q) => q.url.endsWith("preload_last.json"))
+      .map((q) => [q.status, q.type, q.preload]),
+    [[404, "fetch", undefined]],
+    "the page's own fetch is not marked",
+  );
+  // Whether the parser preloads a resource the markup names, and whether its element takes that
+  // load or asks again, depends on timing: one request, or a preload then the element's.
+  for (const end of ["markup.css", "markup.js", "markup.png"]) {
+    const marks = of(end).map((q) => q.preload ?? false);
+    Assert.ok(
+      marks.length === 1 || (marks.length === 2 && marks[0] && !marks[1]),
+      `${end}: one entry, or a preload then the element's request (${JSON.stringify(marks)})`,
     );
   }
   c.close();

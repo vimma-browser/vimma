@@ -1121,6 +1121,19 @@ describe("console reads (F22-F24)", () => {
       expect([...log.channels.keys()]).toEqual([4, 0]);
     });
 
+    test("a preload's entry keeps its mark through a second stop (#1798)", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/p.png", { preload: true }), 5);
+      logFailedRequest(log, at("/p.png", { error: "NS_IMAGELIB_ERROR_FAILURE", time: 2 }), 5);
+      expect(JSON.stringify(log.entries)).toBe(
+        '[{"method":"GET","url":"/p.png","status":404,"error":"NS_IMAGELIB_ERROR_FAILURE",' +
+          '"type":"image","preload":true,"time":1}]',
+      );
+      // The element's own request of the same URL is another channel, without the mark.
+      logFailedRequest(log, at("/p.png", { time: 3 }), 6);
+      expect(log.entries.map((e) => e.preload)).toEqual([true, undefined]);
+    });
+
     test("the default size is AGENT_CONSOLE.log", () => {
       const log = newRequestLog();
       for (let i = 0; i < AGENT_CONSOLE.log + 5; i++) logFailedRequest(log, at(`/${i}`), i);
@@ -1313,6 +1326,30 @@ describe("console reads: bounded work and URLs without credentials (F24, M30)", 
     expect(JSON.parse(r.errors).file).toBe("https://example.com/app.js");
     expect(JSON.parse(r.requests).url).toBe("https://example.com/api");
     expect(r.errors + r.requests).not.toContain("secret");
+  });
+
+  test("a preload's request line says preload: true, and only a preload's (#1798)", () => {
+    const req = (time: number, more: object = {}) => ({
+      method: "GET",
+      url: `https://example.com/${time}.js`,
+      status: 404,
+      type: "script",
+      time,
+      ...more,
+    });
+    const r = consoleLists(
+      [],
+      [req(1, { preload: true }), req(2), req(3, { preload: false }), req(4, { preload: "yes" })],
+      0,
+      AGENT_CONSOLE.bytes,
+    );
+    expect(r.requests.split("\n")).toEqual([
+      '{"method":"GET","url":"https://example.com/4.js","status":404,"type":"script","time":4}',
+      '{"method":"GET","url":"https://example.com/3.js","status":404,"type":"script","time":3}',
+      '{"method":"GET","url":"https://example.com/2.js","status":404,"type":"script","time":2}',
+      '{"method":"GET","url":"https://example.com/1.js","status":404,"type":"script",' +
+        '"preload":true,"time":1}',
+    ]);
   });
 
   // Issue #1198: the cut to AGENT_CONSOLE.url came before the user name and password were
