@@ -880,6 +880,8 @@ fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String,
             Value::String(w) if w == "elements" => "other listed elements changed or went away",
             Value::String(w) if w == "text" => "the page's text changed",
             Value::String(w) if w == "dialog" => "a dialog appeared on the page",
+            Value::String(w) if w == "title" => "the page's title changed",
+            Value::String(w) if w == "url" => "the page's address changed",
             _ => return Err("Vimma's result has an unknown change".into()),
         };
         if said.contains(&what) {
@@ -1049,6 +1051,9 @@ pub fn failure_text(failure: &Failure) -> String {
                 .to_string(),
             "muted" => "Vimma has muted this agent after repeated denials (for a minute, or until \
                         it reconnects). Stop, and ask the user what they want."
+                .to_string(),
+            "ignored" => "The user muted this agent in Vimma until it reconnects. Stop, and ask \
+                          the user what they want."
                 .to_string(),
             "changed" => "The tab changed after the user was asked (it navigated, closed or \
                           moved), so nothing was done. List the tabs again with vimma_tabs."
@@ -1807,6 +1812,15 @@ mod tests {
             ),
             "{body}"
         );
+        // #1791: a new title or address set in place is a change too.
+        let body = said(r#"["title","url"]"#);
+        assert!(
+            body.contains(
+                "after the click: the page's title changed; the page's address changed. Call \
+                 vimma_elements"
+            ),
+            "{body}"
+        );
         let body = said("[]");
         assert!(
             body.contains(
@@ -1990,7 +2004,17 @@ mod tests {
                 "No answer in Vimma within 50 s; treated as denied. Ask the user before trying again.",
             ),
             (denied("busy", 0), "Too many"),
-            (denied("muted", 0), "muted"),
+            (
+                denied("muted", 0),
+                "Vimma has muted this agent after repeated denials (for a minute, or until it \
+                 reconnects). Stop, and ask the user what they want.",
+            ),
+            // Issue #1786: `x` mutes until the agent reconnects, not for a minute.
+            (
+                denied("ignored", 0),
+                "The user muted this agent in Vimma until it reconnects. Stop, and ask the user \
+                 what they want.",
+            ),
             (denied("changed", 1), "changed"),
             (denied("in-use", 0), "The user is using this tab in Vimma"),
             (Failure::McpOff, "MCP is off in Vimma: run :mcp on"),

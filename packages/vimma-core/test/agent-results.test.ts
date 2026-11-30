@@ -195,6 +195,22 @@ describe("results as the model reads them", () => {
     ]);
   });
 
+  // #1791: a click whose only effect is a new title or address changed the page all the same.
+  test("vimma_activate counts a new title or address as a change in place", () => {
+    const r = toolResult(
+      "vimma_activate",
+      { tab: "9", label: "sd" },
+      { ...page, loading: false, navigated: false, changed: ["title", "url"] },
+    );
+    expect(texts(r)).toEqual([
+      HEADER,
+      "Clicked sd in tab 9 of Vimma's agent workspace, in the background.\n" +
+        "No new page loaded, but the page changed in place after the click: the page's title " +
+        "changed; the page's address changed. Call vimma_elements to see whether the click did " +
+        "what you meant before clicking it again.",
+    ]);
+  });
+
   // docs/specs/hover.md decision 9: what the hover did, that it holds, and how to go on.
   test("vimma_hover says it holds, what changed, and how to reach what it revealed", () => {
     const r = toolResult(
@@ -548,6 +564,7 @@ describe("the same words as vimma-ctl", () => {
     "Vimma's rate limit for this agent: ",
     ". No question is waiting for the user. The next call is allowed in ",
     "Vimma has muted this agent after repeated denials (for a minute, or until it reconnects). Stop, and ask the user what they want.",
+    "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
     "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
   ])("vimma-ctl's mcp module says %j", (sentence) => {

@@ -714,6 +714,9 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_store_keyring.js"]
+support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
+
 ["browser_vimma_agent_tabs_restart.js"]
 support-files = [
   "file_vimma_agent_page.html",

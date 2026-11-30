@@ -4,8 +4,10 @@
    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
 <!-- Fixture for browser_vimma_mcp_activate_changes.js: buttons that change the page in place
    - without loading one, as a shop's do. One counts itself and updates the basket total, one disables
-   - another button, one opens a dialog of the page, one updates the total a moment later, and
-   - one changes only a style sheet, which shows no text. Everything fits the test window. -->
+   - another button, one opens a dialog of the page, one updates the total a moment later, one
+   - changes only a style sheet, which shows no text, one only the title (#1791), one only the
+   - address's fragment and one only the address by history.pushState. Everything fits the test
+   - window. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -24,6 +26,9 @@
       <button id="deliver" type="button">Delivery</button>
       <button id="later" type="button">Later</button>
       <button id="nothing" type="button">Nothing</button>
+      <button id="rename" type="button">Rename</button>
+      <button id="hash" type="button">Hash</button>
+      <button id="push" type="button">Push</button>
     </p>
     <p id="total">Total 0 items</p>
     <dialog id="options">
@@ -49,6 +54,15 @@
         const style = document.createElement("style");
         style.textContent = "#total { letter-spacing: 0; }";
         document.body.append(style);
+      });
+      document.getElementById("rename").addEventListener("click", () => {
+        document.title = "Basket renamed";
+      });
+      document.getElementById("hash").addEventListener("click", () => {
+        location.hash = "#done";
+      });
+      document.getElementById("push").addEventListener("click", () => {
+        history.pushState(null, "", "?step=2");
       });
       document.getElementById("later").addEventListener("click", () => {
         setTimeout(() => {

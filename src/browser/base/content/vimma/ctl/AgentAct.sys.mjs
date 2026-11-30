@@ -41,6 +41,7 @@ import {
 } from "../core/agent-act.mjs";
 import { isPayStep, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
+import { ACTIVATE_CHANGES } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
 import { cutTo, shown } from "../core/agent-keys.mjs";
 import { wrapUntrusted } from "../core/agent.mjs";
@@ -252,6 +253,9 @@ function hostOf(principal) {
 
 /** @param {MozBrowser} browser  its top document and URL now */
 const pageOf = (browser) => ({ doc: docOf(browser), url: String(browser.currentURI?.spec ?? "") });
+
+/** @param {MozBrowser} browser  its top document's title now, as the tab and the result show it */
+const titleOf = (browser) => String(browser.contentTitle ?? "");
 
 /**
  * Watches for a tab-modal dialog the page of `browser` opens (F11): the first one's type and
@@ -521,7 +525,7 @@ export const AgentAct = {
    *   stopped?: "in-use", changed?: string[] }>}
    */
   async activateNow(browser, target, { submit, href, inUse, hover = false, still = () => true }) {
-    const before = pageOf(browser);
+    const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
     const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time" };
@@ -711,9 +715,11 @@ export const AgentAct = {
    * After a click that started no load (#510): which parts of the page changed in place, asked
    * of the clicked element's frame once it has settled (`waitForPage`), which waited past a
    * hidden tab's one-second timer clamp for a page that had not changed yet, so the result
-   * never says "nothing changed" of a page that updated itself a moment late. Null when a page
-   * or a dialog of the browser came instead, or the frame cannot say.
-   * @param {MozTabBrowser} browser @param {{ doc: number, url: string }} before
+   * never says "nothing changed" of a page that updated itself a moment late. The top
+   * document's title and address are compared here (#1791): the result shows both, so a click
+   * that changed only one of them must not read as one that did nothing. Null when a page or a
+   * dialog of the browser came instead, or the frame cannot say.
+   * @param {MozTabBrowser} browser @param {{ doc: number, url: string, title: string }} before
    * @param {{ dialog: { type: string, text: string } | null }} dialogs
    * @param {HintTarget} target
    * @returns {Promise<string[] | null>}
@@ -722,7 +728,16 @@ export const AgentAct = {
     // A URL the page's script changed (history.pushState) loads nothing: its changes count.
     const moved = docOf(browser) !== before.doc;
     if (dialogs.dialog || moved || browser.webProgress?.isLoadingDocument) return null;
-    return bounded(AgentActors.agentChanges(target), null, 1000);
+    const inFrame = await bounded(AgentActors.agentChanges(target), null, 1000);
+    if (!inFrame) return null;
+    // Read after the frame's answer: a title the page set before it reached the parent first,
+    // over the same channel (WindowGlobalParent's documentTitle).
+    const now = pageOf(browser);
+    const here = [
+      ...(titleOf(browser) !== before.title ? ["title"] : []),
+      ...(now.url !== before.url ? ["url"] : []),
+    ];
+    return ACTIVATE_CHANGES.filter((w) => inFrame.includes(w) || here.includes(w));
   },
 
   /**
