@@ -1835,6 +1835,10 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
     };
     const title = requestView(odd)?.title ?? "";
     expect(title.includes("\u202e") || title.includes("\u0007")).toBe(false);
+    // The body is shown as a save's text is (agent-export behaviour 7): a format character,
+    // such as a bidi override that would make a value read otherwise, as its code point.
+    const bidi = { ...whole, what: { ...whole.what, whole: '{\n  "to": "evil\u202eelpmaxe"\n}' } };
+    expect(requestView(bidi)?.body).toBe('{\n  "to": "evil⟨U+202E⟩elpmaxe"\n}');
   });
 
   test("with the token, without a body, and the notices", () => {
