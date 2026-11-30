@@ -9,8 +9,8 @@ and the header; Delivery 10, progress in the conversation list; Delivery 11, the
 transcript and setup's line; Delivery 12, find, input history, `Y` and links; Delivery 14, a
 container for each conversation; and Delivery 15, the settings line for a refused own tool,
 implemented; Delivery 6, the record, built for checkpoints answered, with the API-write line
-written by `recordLine` and called once agent APIs' tools land; the other deliveries not yet
-built) ·
+written by `recordLine` and called once agent APIs' tools land; Delivery 13, the shared-host
+notice, dropped unbuilt with #1710) ·
 Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`, `agent-budget.mjs`,
 `agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
@@ -303,7 +303,8 @@ Each item names what happens today, with the file that does it.
     host that another running conversation's task or a connected MCP agent has loaded, the
     browser window shows a notice once per pair and host:
     `built-in · Weekly groceries and claude-code both use shop.example (one login and basket)`.
-    The model is told nothing.
+    The model is told nothing. Not built: Delivery 14 landed first, and with a container for
+    each conversation the notice has no shared login to announce (Behaviour 41).
 
 ### A container for each conversation
 
@@ -573,7 +574,9 @@ against an account.
     container and the user is the only one who can tell whether the two tasks conflict. The
     models are not told, so that neither learns of the other's pages. A container per
     conversation prevents the sharing; it is Delivery 14 (V22 to V28) and comes last, because
-    it changes where logins live and what `P` moves.
+    it changes where logins live and what `P` moves. Delivery 14 was built first, so the notice
+    was dropped unbuilt, because no two conversations, and no conversation and MCP agent, share
+    cookies once each conversation has its own container.
 21. **V21. Starter tasks are text, not buttons.** The empty transcript shows examples and keys
     and sends nothing, because sending a task is the grant and must be the user's own text and
     key press.
@@ -690,7 +693,8 @@ against an account.
   change. It is untrusted web content and is marked so in the task text.
 - **V5** adds a desktop notification with no title, host or address.
 - **V19** is specified so that a model-written link gains no reach beyond the agent workspace.
-- **V20**'s notice names another conversation or MCP agent to the user, never to a model.
+- **V20**'s notice would have named another conversation or MCP agent to the user, never to a
+  model; it was dropped with Delivery 13.
 - **V22 to V28** change what an agent command may reach: a conversation's tools reach its own
   container's tabs, and an MCP agent's the shared container's. The delivery updates the rules
   of `docs/security/12-agents-mcp.md` and `12-agents-mcp-built-in-agent.md` that name the
@@ -714,8 +718,7 @@ Written first and seen to fail, per delivery item.
 - `agent-chat`: the `waiting 20 s (rate limit)` line; the hint under each end line of
   Behaviour 12; `chatKey` for `r`, `Y`, `/`, `gt`, `gx`, and `n`/`N` with and without a find;
   `parseAgentCommand` for `tab` and `release`; the header's `no prices: max_cost off`; the
-  empty transcript's lines; the notice texts of Behaviours 6, 7
-  and 35.
+  empty transcript's lines; the notice texts of Behaviours 6 and 7.
 - `agent-list`: the list row of Behaviour 34, running with and without a cost, asking, an
   agent CLI's reported cost, and not running.
 - `agent-budget`: after `renew()` each limit is given once more from the counts used.
@@ -816,7 +819,9 @@ other, and after #1696.
 12. Find, input history and `Y` (Behaviours 30-32; V18); then links (Behaviour 33; V19) once
     #1696 has merged. [#1709](https://github.com/vimma-browser/vimma/issues/1709)
 13. The shared-host notice (Behaviour 35; V20).
-    [#1710](https://github.com/vimma-browser/vimma/issues/1710)
+    [#1710](https://github.com/vimma-browser/vimma/issues/1710) Dropped, not built: Delivery 14
+    gives each conversation its own container, so no two conversations, and no conversation and
+    MCP agent, share cookies, and a notice that they share a login has nothing to announce.
 
 14. A container for each conversation (Behaviours 36-41; V22-V28). It comes last, after items
     5, 7 and 13, whose `:agent release`, restored tabs and notice it changes. Changes which tabs an agent reaches: security review. It
