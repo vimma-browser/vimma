@@ -31,7 +31,7 @@
  * @property {() => void} stopAll
  * @property {() => { id: number, running: boolean, budget: BudgetStatus | null }[]} list
  * @property {(tab: MozTabbrowserTab) => number | null} ownerOf  the conversation that owns a tab, or null
- * @property {(id: number, tab: MozTabbrowserTab, title: string) => void} give
+ * @property {(id: number, tab: MozTabbrowserTab, title: string, line?: string) => void} give
  * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} release
  *   `:agent release`: why not, or null
  * @property {(id: number) => MozTabbrowserTab | null} lastTab  the tab `gt` goes to, or null
