@@ -123,12 +123,16 @@ async function openChat() {
 /** Focus back in the window's input, as `ctrl+b i` brings it after `gt` selected a page. */
 async function focusInput() {
   const chat = hostState().agentChat;
-  // A tab just selected (gt) takes focus into its page once its switch ends; asked before, the
-  // input would lose focus to it again, so wait for the switch to land first.
-  await until(
-    () => document.activeElement === input() || document.activeElement === gBrowser.selectedBrowser,
-    "focus has settled after the tab switch",
-  );
+  // A tab just selected (gt) takes focus into its page only when the async tab switcher shows
+  // it, once its page has painted: AsyncTabSwitcher.updateDisplay then blurs the window's focus
+  // (_adjustFocusBeforeTabSwitch) and focuses the page (_adjustFocusAfterTabSwitch). On a slow
+  // runner that comes well after selectedTab changed, so the input focused before then loses
+  // focus to the page; and a switch overtaken before it shows its tab (gt, then ctrl+b ^) moves
+  // focus nowhere. Wait for the switch to show the tab asked for, not for focus to land (#1779).
+  await until(() => {
+    const switcher = gBrowser._switcher;
+    return !switcher || switcher.visibleTab === switcher.requestedTab;
+  }, "the tab switch has shown its tab");
   if (document.activeElement !== input()) {
     if (chat.isOpen) chat.insert();
     else chat.open();

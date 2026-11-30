@@ -1149,6 +1149,10 @@ interface Tabbrowser {
 interface AsyncTabSwitcher {
   /** The tab whose layers it waits for, null while it waits for none. */
   readonly loadingTab: MozTabbrowserTab | null;
+  /** The tab last selected, which it shows once its page has painted. */
+  readonly requestedTab: MozTabbrowserTab;
+  /** The tab it shows now; focus moves into a page when it becomes the visible tab. */
+  readonly visibleTab: MozTabbrowserTab | null;
   /** True while it runs its postActions, which a change of state must not reenter. */
   readonly _processing: boolean;
   readonly tabState: Map<MozTabbrowserTab, number>;
