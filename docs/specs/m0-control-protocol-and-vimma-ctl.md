@@ -421,7 +421,11 @@ Spec: [vimma-mcp](vimma-mcp.md) (decisions 2-4), ADR-019. Fixtures:
   `cancelled`; no other error has a `reason`. (Since changed: a `busy` denial for a used-up
   per-connection rate also carries `retryAfter`, the milliseconds until the next call is
   allowed, when the connection's vimma-ctl is at least as new as Vimma, and its message names
-  the limit; see [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md) M20 and M32.)
+  the limit; see [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md) M20 and M32.
+  Since changed too: a connection the user muted with `x` is denied with the reason `ignored`,
+  apart from the minute's `muted`, again only to a vimma-ctl at least as new as Vimma; issue
+  [#1786](https://github.com/vimma-browser/vimma/issues/1786). Fixtures:
+  `response-denied-ignored.valid.json`, `.invalid.json`.)
 - **Agent commands** (role `agent` only; `agent-hello` must come first, and only once):
 
   | Command        | `args`                                                     | `result`                                                                         |

@@ -359,3 +359,135 @@ add_task(async function test_timeouts_deny_and_questions_come_one_at_a_time() {
   Services.prefs.clearUserPref(ASK_TIMEOUT);
   await setSwitches({});
 });
+
+// Issue #1790: a notice (such as the one for a call that ran under a grant) sits above the
+// question line, as above the command line, never over its key hint: on a dangerous download
+// the hint names `!`, the only key that allows the file.
+add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
+  await setSwitches({ mcp: true });
+  Services.prefs.setIntPref(ARMING, 100);
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const notice = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  ).notice;
+  const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const bar = () =>
+    /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")).getBoundingClientRect();
+  const c = await agentClient();
+  await calmPage();
+  // The notice first, then the question, as a granted call then a call that asks.
+  notice.show('example-agent filled 3 fields in "Contact us" (grant)', { ms: 60000 });
+  const id = c.request("agent-tabs");
+  await armed();
+  let lineHeight = 0;
+  /** @param {string} when */
+  const clear = async (when) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const open = /** @type {HTMLElement} */ (line());
+    const panel = /** @type {Element} */ (
+      open.querySelector(".vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    const hint = /** @type {Element} */ (
+      open.querySelector(".vimma-agent-prompt-hint")
+    ).getBoundingClientRect();
+    const box = toast().getBoundingClientRect();
+    lineHeight = panel.height;
+    Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
+    Assert.lessOrEqual(box.bottom, panel.top, `${when}: above the question line`);
+    Assert.ok(
+      box.bottom <= hint.top || box.right <= hint.left || box.left >= hint.right,
+      `${when}: clear of the hint`,
+    );
+  };
+  await clear("notice before the question");
+  // And a notice that comes while the question shows.
+  notice.show("example-agent opened 127.0.0.1 (grant)", { ms: 60000 });
+  await clear("notice during the question");
+  EventUtils.synthesizeKey("y");
+  Assert.ok((await c.response(id)).ok, "y allows");
+  await until(() => !lineOpen(), "the line closes");
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.ok(toast().matches(":popover-open"), "a notice still shows");
+  Assert.less(
+    bar().top - toast().getBoundingClientRect().bottom,
+    lineHeight,
+    "with the line closed, the notice is back just above the status bar",
+  );
+  // The update question is the same line with its own id (docs/specs/update-notices.md).
+  const update = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  ).updatePrompt;
+  update.show(
+    { parts: [{ text: "Vimma 9.9 fixes security issues" }], hint: "y · n", label: "u" },
+    0,
+  );
+  notice.show("a notice over the update question", { ms: 60000 });
+  try {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const panel = /** @type {Element} */ (
+      document.querySelector("#vimma-update-prompt .vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    Assert.greater(panel.height, 0, "the update question shows");
+    Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, "the notice is above it");
+  } finally {
+    // Removed, not only hidden: this window had no update line before, and later tests expect
+    // none between the page and the status bar (browser_vimma_statusbar.js).
+    update.destroy();
+    notice.hide();
+  }
+  c.close();
+  await setSwitches({});
+});
+
+// Issue #1813: in a narrow window the question line's hint goes under the question and wraps
+// between its words, inside the window, as in the chat window's slot (#1788): kept whole on the
+// question's row, it ran past the window's edge and hid keys such as `a` and `x`.
+add_task(async function test_in_a_narrow_window_the_hint_stays_inside_it() {
+  await setSwitches({ mcp: true });
+  Services.prefs.setIntPref(ARMING, 100);
+  const c = await agentClient();
+  await calmPage();
+  const id = c.request("agent-tabs");
+  await armed();
+  const open = /** @type {HTMLElement} */ (line());
+  const panel = /** @type {HTMLElement} */ (open.querySelector(".vimma-cmdline-panel"));
+  const hint = /** @type {HTMLElement} */ (open.querySelector(".vimma-agent-prompt-hint"));
+  const words = /** @type {HTMLElement} */ (open.querySelector(".vimma-agent-prompt-text"));
+  try {
+    // The line spans the window, so its width stands for the window's.
+    for (const width of ["", "360px", "240px"]) {
+      open.style.width = width;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const box = panel.getBoundingClientRect();
+      const left = box.left + panel.clientLeft;
+      const inner = { left, right: left + panel.clientWidth };
+      for (const part of [words, hint]) {
+        for (const r of part.getClientRects()) {
+          Assert.lessOrEqual(
+            r.right,
+            inner.right + 0.5,
+            `${width || "default"}: "${part.textContent?.slice(0, 24)}" ends inside the window`,
+          );
+          Assert.greaterOrEqual(r.left, inner.left - 0.5, "and starts inside it");
+        }
+      }
+      if (!width) {
+        // In a wide window the hint stays right after a short question, as before.
+        const q = words.getBoundingClientRect();
+        const h = hint.getBoundingClientRect();
+        Assert.equal(h.top, q.top, "default: the hint on the question's row");
+        Assert.less(h.left - q.right, 40, "default: right after the question");
+      }
+    }
+    Assert.equal(hint.textContent, "y once · a until it quits · n deny · x mute", "the whole hint");
+  } finally {
+    open.style.width = "";
+  }
+  EventUtils.synthesizeKey("y");
+  Assert.ok((await c.response(id)).ok, "y allows");
+  await until(() => !lineOpen(), "the line closes");
+  c.close();
+  await setSwitches({});
+});

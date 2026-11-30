@@ -10,14 +10,17 @@
 //   nsIConsoleService and ConsoleAPIStorage by its document's inner window id, and the parent
 //   reads its own nsIConsoleService by the same ids, for what Firefox logs in the parent.
 // - Failed requests (HTTP status 400 and above, or a channel error) of the agent workspace's tabs
-//   are logged by an http-on-stop-request observer, the last AGENT_CONSOLE.log per tab, in memory
-//   while MCP is on; a tab's log goes when the tab closes, and every log goes when MCP turns off.
+//   are logged by an http-on-stop-request observer, one entry per channel (logFailedRequest), the
+//   last AGENT_CONSOLE.log per tab, in memory while MCP is on; a tab's log goes when the tab
+//   closes, and every log goes when MCP turns off.
 // agent-commands.mjs asked first and checks the tab again afterwards.
 
 import {
   AGENT_CONSOLE,
   agentUrl,
   consoleLists,
+  logFailedRequest,
+  newRequestLog,
   newestEntries,
   parseConsoleEntry,
   requestFailure,
@@ -29,12 +32,12 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-/** @import { ConsoleEntry, RequestEntry } from "../core/agent-act.mjs" */
+/** @import { ConsoleEntry, RequestLog } from "../core/agent-act.mjs" */
 
 /** How long the frames may take to answer: a hung page must not hold the read. */
 const FRAME_TIMEOUT_MS = 5000;
 
-/** Each agent tab's failed requests, by its browser id, oldest first. @type {Map<number, RequestEntry[]>} */
+/** Each agent tab's failed requests, by its browser id. @type {Map<number, RequestLog>} */
 const logs = new Map();
 
 let initialised = false;
@@ -88,6 +91,17 @@ const TYPES = (() => {
   return names;
 })();
 
+/**
+ * nsIContentPolicy's internal preload types (nsContentUtils::IsPreloadType): a load Firefox starts
+ * ahead of the element or import that needs it, from `<link rel=preload>` or the HTML parser's
+ * speculative preload. By name, as TYPES; a name this Firefox lacks is skipped.
+ */
+const PRELOADS = new Set(
+  ["SCRIPT", "MODULE", "IMAGE", "STYLESHEET", "FONT", "JSON", "TEXT", "FETCH"]
+    .map((word) => Ci.nsIContentPolicy[`TYPE_INTERNAL_${word}_PRELOAD`])
+    .filter((value) => typeof value === "number"),
+);
+
 /** @param {unknown} subject  an nsIHttpChannel, stopped */
 function onStopRequest(subject) {
   if (!McpHost.state.enabled) return;
@@ -131,15 +145,17 @@ function onStopRequest(subject) {
     url: agentUrl(String(uri.spec), AGENT_CONSOLE.url),
     ...failed,
     type: TYPES.get(loadInfo.externalContentPolicyType) ?? "other",
+    // The parent's copy of the load info keeps the child's internal type
+    // (ipc/glue/BackgroundUtils.cpp, LoadInfoToLoadInfoArgs).
+    ...(PRELOADS.has(loadInfo.internalContentPolicyType) ? { preload: true } : {}),
     time: Date.now(),
   };
   let log = logs.get(browserId);
   if (!log) {
-    log = [];
+    log = newRequestLog();
     logs.set(browserId, log);
   }
-  log.push(entry);
-  if (log.length > AGENT_CONSOLE.log) log.splice(0, log.length - AGENT_CONSOLE.log);
+  logFailedRequest(log, entry, channel.channelId);
 }
 
 /** Drops the log of every tab that is gone or no longer in the agent workspace's container. */
@@ -252,7 +268,7 @@ export const AgentConsole = {
     const time = Date.now();
     const { errors, omitted } = await pageErrors(browser, since);
     prune();
-    const requests = logs.get(browser.browserId) ?? [];
+    const requests = logs.get(browser.browserId)?.entries ?? [];
     const lists = consoleLists(errors, requests, since, AGENT_CONSOLE.bytes);
     return {
       time,
@@ -264,7 +280,7 @@ export const AgentConsole = {
 
   /** Test-only: the failed requests logged for a tab. @param {number} browserId */
   _requestsForTests(browserId) {
-    return [...(logs.get(browserId) ?? [])];
+    return [...(logs.get(browserId)?.entries ?? [])];
   },
 
   /** Test-only: the tabs that have a log. */

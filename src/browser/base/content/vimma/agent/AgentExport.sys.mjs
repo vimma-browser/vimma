@@ -11,10 +11,12 @@
 // which is how DownloadStore.sys.mjs lists a finished download it reads back (it calls
 // `refresh()`, then `DownloadList.add`), so no copy saver fetches the text again. The source is
 // the file itself, with no container or browsing context, so AgentDownloads.isAgentDownload
-// says no: it is the user's download, without the agent mark (decision 1). Only the user's key
+// says no: it is the user's download, without the agent mark (decision 1). That address is also
+// its key in Places history, which keeps it listed after a restart (keepInHistory). Only the user's key
 // or command reaches this; no agent command does (docs/security/12-agents-mcp-built-in-agent.md
 // M78).
 
+import { keepInHistory } from "../ctl/AgentDownloads.sys.mjs";
 import { displayDir } from "../core/agent-downloads.mjs";
 import { exportPlan, savedNotice, uniqueNames } from "../core/agent-export.mjs";
 
@@ -85,6 +87,7 @@ export async function exportConversation(source, task) {
     await download.refresh();
     const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
     await list.add(download);
+    await keepInHistory(download);
     return { text: savedNotice(PathUtils.filename(path), displayDir(dir, home())) };
   } catch (e) {
     console.error("vimma agent: the export failed", e);

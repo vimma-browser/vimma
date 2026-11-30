@@ -652,7 +652,27 @@ agent to a part of the profile, or publishes which steps always ask.
     the desktop keyring through libsecret, so that a copied profile alone does not reveal
     them. Where libsecret is missing, `OSKeyStore` keeps its key in `key4.db` (Research), and
     the files are then as safe as saved passwords: protected by the primary password, readable
-    by anyone who reads the profile without one; the guide says so plainly. The summary is
+    by anyone who reads the profile without one; the guide says so plainly. (Since changed:
+    `OSKeyStore` picks libsecret whenever the library loads, whether or not a keyring answers
+    (`security/manager/ssl/OSKeyStore.cpp`), so on a desktop with libsecret and no running
+    keyring every save failed and the conversations were lost at quit without a word, issue
+    #1784. A save that `OSKeyStore` fails, or does not answer within 30 seconds, is now
+    encrypted with the key of Firefox's saved passwords in `key4.db` (the secret decoder ring),
+    because the guide promised that protection without a keyring, and a conversation lost
+    without a word costs the user more than one protected as saved passwords are. The
+    conversation says so in a line of Vimma's, once, and says when it could not be stored at
+    all. Each file marks which key wrote it and is read with that key, so a keyring away for a
+    session leaves its files for its return, the fallback makes no second key that would leave
+    older files unreadable, and the next save after the keyring answers stores the conversation
+    with it again. The fallback never asks for a primary password, because a save runs when a task
+    ends, at a time the model chooses, and no agent may make Vimma ask for one (security.md
+    §12, M71): with one set and not entered, the conversation stays in memory and its line says
+    why. Opening the window, the user's own act, reads the files the fallback wrote and so may
+    ask for it once, as it may ask to unlock the keyring. While the keyring does not answer, a
+    conversation it stored before is rewritten with the weaker key at its next save, because the
+    newer conversation is kept rather than lost; its line says so. Rejected:
+    memory only with a notice, because a desktop without a keyring daemon would never keep a
+    conversation although the guide said it would.) The summary is
     Vimma's, not the model's, because a summary the model wrote would be page text by another
     route and cost a request. Rejected: memory only, because the instructions would be retyped
     every session; storing the full transcript, because it holds every page read; the

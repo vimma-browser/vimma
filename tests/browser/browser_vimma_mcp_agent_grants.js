@@ -141,13 +141,32 @@ add_task(async function test_denials_timeouts_queue_and_mute() {
   Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "busy"], "a 5th waiting: busy");
   await until(() => AgentGate.waiting.length === 4, "4 wait");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "mute" });
+  const reasons = [];
   for (const i of ids.slice(0, 4)) {
     const res = await d.response(i);
     Assert.equal(res.error?.code, "denied", `request ${i}: x denies it and every queued one`);
+    reasons.push(res.error?.reason);
   }
+  // Issue #1786: the agent is told the user muted it until it reconnects, not for a minute.
+  Assert.deepEqual(reasons, ["user", "ignored", "ignored", "ignored"], "the queued ones: ignored");
   r = await d.call("agent-tabs");
-  Assert.equal(r.error?.reason, "muted", "x mutes the connection");
+  Assert.equal(r.error?.reason, "ignored", "x mutes the connection until it reconnects");
+  Assert.equal(AgentGate.log[0].outcome, "ignored", "which :mcp log tells from the minute's mute");
   d.close();
+  await until(() => AgentGate.waiting.length === 0, "nothing left waiting");
+
+  // A vimma-ctl older than Vimma does not know `ignored`, and its strict parser would reject the
+  // reply: it is told `muted`, as before (ship-vimma-ctl decision 6).
+  const old = new Client(/** @type {number} */ (VimmaControl.port));
+  await old.handshake({ protocol: 2, role: "agent" });
+  await old.call("agent-hello", { client: { name: "old-agent" }, via: "example" });
+  id = old.request("agent-read", { tab: idOf(tab) });
+  await answer({ kind: "mute" });
+  r = await old.response(id);
+  Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "user"], "x denies the old one");
+  r = await old.call("agent-tabs");
+  Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "muted"], "then says muted");
+  old.close();
   await until(() => AgentGate.waiting.length === 0, "nothing left waiting");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});

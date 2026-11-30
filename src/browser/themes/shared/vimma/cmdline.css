@@ -37,9 +37,45 @@
   display: none !important;
 }
 
-/* The notice (notice.css) sits above the status bar; while the line is open, above the line. */
-:root[vimma-cmdline-open] #vimma-notice {
-  bottom: calc(var(--vimma-statusbar-height, 0px) + var(--vimma-cmdline-height, 0px) + 0.5rem);
+/* The notice (notice.css) sits above the status bar; while the line is open, above the line.
+   The same above a question at the window's foot (ui/agent-prompt.mjs), so that a notice never
+   covers its key hint, such as `!` on a dangerous download (issue #1790), and above the prompt
+   line (ui/rename-prompt.mjs), whose y/N questions end at its right (issue #1813). Each open line
+   lends its height only while it is open, and the notice clears the tallest, since a question
+   and the command line can be open for a moment together. */
+:root[vimma-cmdline-open] {
+  --vimma-notice-over-cmdline: var(--vimma-cmdline-height, 0px);
+}
+
+:root[vimma-rename-open] {
+  --vimma-notice-over-rename: var(--vimma-rename-height, 0px);
+}
+
+:root[vimma-agent-prompt-open] {
+  --vimma-notice-over-agent: var(--vimma-agent-prompt-height, 0px);
+}
+
+:root[vimma-update-prompt-open] {
+  --vimma-notice-over-update: var(--vimma-update-prompt-height, 0px);
+}
+
+:root:is(
+    [vimma-cmdline-open],
+    [vimma-rename-open],
+    [vimma-agent-prompt-open],
+    [vimma-update-prompt-open]
+  )
+  #vimma-notice {
+  bottom: calc(
+    var(--vimma-statusbar-height, 0px) +
+      max(
+        var(--vimma-notice-over-cmdline, 0px),
+        var(--vimma-notice-over-rename, 0px),
+        var(--vimma-notice-over-agent, 0px),
+        var(--vimma-notice-over-update, 0px)
+      ) +
+      0.5rem
+  );
 }
 
 .vimma-cmdline-panel {
@@ -102,14 +138,25 @@
 }
 
 /* The agent question wraps, so a long one (`vimma_keys`' keys, docs/specs/mcp-drive.md D14) is
-   shown whole: a word too long for the line breaks anywhere instead of running off it. */
+   shown whole: a word too long for the line breaks anywhere instead of running off it. Its key
+   hint follows it on the row while both fit beside at least 12rem of question; in a window too
+   narrow for that, the hint goes under the question and wraps between its words, so that no key
+   runs past the window's edge (issue #1813, as in the chat window's slot, #1788). */
+.vimma-agent-prompt-row {
+  flex-wrap: wrap;
+}
+
 .vimma-agent-prompt-text {
+  flex: 1 1 12rem;
+  /* Grown no wider than its text, so a short question keeps its hint right after it. */
+  max-width: max-content;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .vimma-agent-prompt-hint {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* `:api token`'s masked field (ui/api-token-field.mjs, docs/specs/agent-apis.md behaviour 5):

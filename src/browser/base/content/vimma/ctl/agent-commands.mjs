@@ -331,7 +331,12 @@ async function ask(
       ...(grants ? { grants } : {}),
       onCancel,
     });
-    if (!outcome.allow) throw denied(outcome.reason);
+    if (!outcome.allow) {
+      // A vimma-ctl older than Vimma rejects a reason it does not know (issue #1786): it is told
+      // `muted`, as before `ignored` was told apart.
+      const older = outcome.reason === "ignored" && !currentCtl.has(conn) && !isBuiltinConn(conn);
+      throw denied(older ? "muted" : outcome.reason);
+    }
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);

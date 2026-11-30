@@ -94,10 +94,11 @@ What works today, each with the section that explains it:
 - **[Vimma's own agent](#vimmas-own-agent)**: `ctrl+b i` opens a chat window where you write a
   task and watch every step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
-  you already have, on its own login. It
-  works in the agent workspace through the same tools and checkpoints, several conversations
-  can run at once, and conversations are kept, encrypted, without page text; `E` saves one as a
-  Markdown file.
+  you already have, on its own login. It works in the agent workspace through the same tools
+  and checkpoints; a checkpoint waits for your answer however long you take, and a notice says
+  when a task ends or asks. Several conversations run at once, each on its own tabs. They are
+  kept, encrypted, without page text, with a record of every checkpoint you answered; `E` saves
+  one as a Markdown file, and the agent saves a CSV or other text file only after asking.
 
 ## Every key is yours
 
@@ -1438,9 +1439,10 @@ no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, t
 whatever your layout types `?` with): the overlay is the one place that lists them.
 
 **Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
-of the window, just above the status bar, and screen readers announce it. A notice stays long
-enough to read: 3 seconds for a few words, longer for a sentence (1.5 s plus 50 ms a
-character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
+of the window, just above the status bar (above the command line or a question while one is
+open, so it never covers what you type or the keys a question names), and screen readers
+announce it. A notice stays long enough to read: 3 seconds for a few words, longer for a
+sentence (1.5 s plus 50 ms a character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
 what to do stays until your next key. `:messages` lists the window's last 50 notices with their
 time, so one that went by can be read again. `[ui] notice_ms` in `config.toml` makes every
 notice stay longer or shorter: `3000` doubles these times.
@@ -2460,7 +2462,7 @@ you, and `a` lets it work without asking until it quits, except where
 | `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). The workspace stays.                                                                                                                               |
 | `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                                                                  |
 | `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
-| `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant at once.                                                                                                                                                         |
+| `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
 
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
@@ -2481,249 +2483,295 @@ you, and `a` lets it work without asking until it quits, except where
 
 #### Vimma's own agent
 
-Vimma has an agent of its own: a chat window where you write a task in as many lines as it needs,
-watch every step it takes, add instructions or stop it, all from the keyboard. It needs no
-separate program and no `:mcp on`. It uses the same tools and the same questions as an MCP agent,
-so it works only in the agent workspace and stops at the same checkpoints, whatever model drives
-it.
-
-**Already using Claude Code?** The window can run it on its own login, with no API key: see the
-quick start in [Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
+Vimma has an agent of its own: a chat window where you write a task, watch every step it takes,
+add instructions or stop it, all from the keyboard. It needs no separate program and no
+`:mcp on`. It uses the same tools and the same questions as an MCP agent, so whatever model
+drives it, it works only in the agent workspace and stops at the same checkpoints. It runs a
+model on your own computer, a hosted one by API key, or an agent CLI you already use
+(Claude Code, Codex or Gemini CLI) on that CLI's own login, with no API key: see the quick start in
+[Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
-normal window, with its input focused. It stays open while you switch workspaces, and `q` closes
-it. A private window has no agent. With no model set up, the window says how to add one. With
-a model and no message yet, the transcript shows three example tasks and the five keys a first
-task needs: `Enter`, `ctrl+Enter`, and `Esc` then `s`, `P` or `m`. The examples are text to
-write in your own words; no key sends one, since sending a task is your grant. They go with your
-first message.
+normal window, with its input focused. It stays open while you switch workspaces, and `q`
+closes it; a private window has no agent. With no model set up, the window says how to add one.
+With a model and no message yet, it shows three example tasks and the keys a first task needs.
+The examples are text to write in your own words: no key sends one, since sending a task is your
+grant. `ctrl+b i` can be remapped in [config.toml](#configtoml) like every binding; the keys
+inside the window are its own and fixed, as a picker's are, so that its question slot can rely
+on them.
 
-**Choosing a model.** `Esc`, then `m`, opens the model picker:
+**Choosing a model.** `Esc`, then `m` (or `:agent model`), opens the model picker, and the model
+you choose applies to the open conversation; choosing sends none of your text or pages. It lists:
 
 - the providers listed under `[agent]` in `config.toml`;
-- `add: Anthropic (Messages API)` and `add: OpenAI-compatible endpoint`: Vimma asks for the
-  endpoint (an `https://` address) and the model on the prompt line, then for the API key in a
-  masked field in the window. The key goes into Firefox's login storage, encrypted, and is never
-  shown again; `x` in the picker deletes it;
-- the models of local servers: only while the picker is open, Vimma asks `127.0.0.1` on the
-  ports of Ollama (11434), LM Studio (1234) and the llama.cpp server (8080) which models they
-  have. An Ollama model with less than 32,768 tokens of context gets a copy with that context,
-  which shares its weights, since a ten-item task needs about 19,000. Once you pick an Ollama
-  model, Vimma loads it (with no prompt, so no text reaches it) and says where it runs and with
-  what context, such as `qwen3:14b-ctx32768 runs on the GPU, with 32,768 tokens of context`;
-- `add: agent CLI (Claude Code, Codex, Gemini CLI)`, and once one is set up, its models: Vimma runs the agent CLI
-  you have, on its own login
+- the models of local servers, found only while the picker is open: Vimma asks `127.0.0.1` on
+  the ports of Ollama (11434), LM Studio (1234) and the llama.cpp server (8080) which models
+  they have. An Ollama model with less than 32,768 tokens of context gets a copy with that
+  context, which shares its weights, and once you pick it Vimma loads it (with no prompt) and
+  says where it runs, such as `qwen3:14b-ctx32768 runs on the GPU, with 32,768 tokens of context`;
+- `add: Anthropic (Messages API)` and `add: OpenAI-compatible endpoint`, which ask on the prompt
+  line for the endpoint (an `https://` address), the model and its prices, then for the API key
+  in a masked field in the window ([Hosted APIs by key](#choosing-a-model-for-the-agent-chat));
+- `add: agent CLI (Claude Code, Codex, Gemini CLI)`, and once one is set up, its models
   ([Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window)).
 
-A model you pick that `config.toml` does not list is added there (without its key), and the
-first one becomes `[agent] default`, which new conversations use. Choosing a model sends none
-of your text or pages. Each conversation keeps its own model, so one can run locally and another
-on a hosted model. `[agent] local_only = true` refuses every model that is not on this machine.
+A model you pick that `config.toml` does not list is added there, never with its key, and the
+first one becomes `[agent] default`, which new conversations use. Each conversation keeps its
+own provider and model, across restarts too, so one can run locally and another on a hosted
+model. `[agent] local_only = true` refuses every model that is not on this machine.
+[Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat) covers local
+servers, hosted APIs, what a model needs and how to measure your own.
 
 **Where your data goes.** The window's first line names the model and where the data goes:
 `stays on this machine` for a local server's model you picked, or `page text sent to
 api.anthropic.com`. Before the first task to a model off this machine, the window says what is
 sent (page text the agent reads, field values it sees, screenshots and your messages) and sends
-nothing until you press `y`. The provider's own terms apply to what it receives. A local
-address you typed yourself says `local endpoint 127.0.0.1:8000`: that server's own settings
-decide whether it sends anything on.
+nothing until you press `y`. The provider's own terms apply to what it receives. A local address
+you typed yourself says `local endpoint 127.0.0.1:8000`: that server's own settings decide
+whether it sends anything on.
 
-**Sending a task.** In the input:
+##### Sending a task
 
-| Key           | What it does                                                                              |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| `Enter`       | Sends, and lets this conversation act in the agent workspace without asking at each step. |
-| `ctrl+Enter`  | Sends, and asks you before every step.                                                    |
-| `shift+Enter` | Starts a new line.                                                                        |
-| `Esc`         | Normal mode in the window.                                                                |
+| Key                 | What it does                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `Enter`             | Sends, and lets this conversation act in the agent workspace without asking at each step.                       |
+| `ctrl+Enter`        | Sends, and asks you before every step.                                                                          |
+| `shift+Enter`       | Starts a new line.                                                                                              |
+| `ctrl+p` / `ctrl+n` | Brings back the messages you sent in this conversation, older and newer; past the newest, what you were typing. |
+| `Esc`               | Normal mode in the window.                                                                                      |
 
-Sending with `Enter` is your grant: the window asks no separate question. The grant covers that one
-task and ends with it, whether it finishes, you stop it (`s`, `:agent stop` or `ctrl+b shift+a`), or
-it reaches its budget or an error; `:mcp revoke`, deleting the conversation and restarting Vimma end
-it too. The next task you send with `Enter` grants again, so `◇ agent granted` shows only while an
-agent works with your permission. Paying, sending a form with text or personal details
-([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page and the downloads that
-always ask still ask, in a bordered slot above the input that takes only `y` and `n` (and `a` on a
-form question that offers `a always here`); nothing you type in the input and nothing the model
-writes answers it. A message sent while a task runs reaches the model at its next turn.
+Sending with `Enter` is your grant: the window asks no separate question. The grant covers that
+one task and ends with it, whether it finishes, you stop it, or it reaches its budget or an
+error; `:mcp revoke`, deleting the conversation and restarting Vimma end it too (after
+`:mcp revoke`, the task's later steps ask). The next task you send with `Enter` grants again,
+so `◇ agent granted` shows only while an agent works with your permission. A message sent while
+a task runs reaches the model at its next turn. While a task runs, the status bar shows its steps and tokens,
+`◇ built-in 14/100 · 212k tok`, even with the window closed.
 
-**A checkpoint waits for you.** A checkpoint asked by a conversation has no time limit: you can
-leave a task at the payment step, come back hours later, and answer it then. Its line in the
-transcript reads `waiting for you`, and the question waits in the slot, or on the question line
-(`◇ agent 1?`, `ctrl+b shift+a`) while the window is closed or shows another conversation.
-Stopping the task (`s`, `:agent stop` or `ctrl+b shift+a`) withdraws it, and so does restarting
-Vimma; a question still waiting when the task ends (a download's) gets the usual 50 s from
-then. Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints
-included, and the step questions of a task sent with `ctrl+Enter`. A question that has a time
-limit is shown first, so a waiting checkpoint never makes another agent's question run out
-unseen; the checkpoint comes back once the line is free. For an agent CLI, the time a checkpoint
-waits does not count toward `max_minutes`.
+##### Questions and checkpoints in the window
 
-**In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
-transcript, `i` or `a` goes back to the input, `s` stops the running task, `r` puts the last
-task's text back in the input to edit or send again (it sends nothing by itself), `m` opens the
-model picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context,
-`P` gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the
-selected entry, `e` and `E` save a reply or the conversation to a file (below), `Enter` shows or hides more of the selected entry where there is more (an agent
-CLI's full tool list, the whole input of a tool of its own), and `q` closes the window.
-`:agent stop`, `new`, `model`, `list`, `clear`, `give`, `tab`, `forget all`, `export` and `export reply` do the same from
-the command line.
+Under the task's grant, steps run without asking. Paying, sending a form with text or personal
+details ([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a
+file and the downloads that always ask still ask. While the window is open on the conversation,
+the question shows in a bordered slot above the input; otherwise it waits on the question line
+(`◇ agent 1?`), where `ctrl+b shift+a` opens it.
 
-**Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
-entry that contains it, ignoring case; `n` and `N` go to the next and previous match, past either
-end, and `Esc` ends the find, after which `n` starts a new conversation again. `Y` copies the
-final reply of the task the selected entry belongs to, as the model wrote it, so the answer can be
-taken without picking its entry out from the steps around it. In the input, `ctrl+p` and `ctrl+n`
-bring back the messages you sent in this conversation, older and newer; `ctrl+n` past the newest
-brings back what you were typing. These are keys of the chat window itself, like its other keys.
+- **Only the question's keys.** While the slot shows a question and focus is in the window, it
+  takes every key you type: the answers its hint shows, as on the question line (`y`, `n`, and
+  `a` on a form question that offers `a always here`), and `:` on a file question, to read the
+  file's text. The input is read-only and the window's other keys, `s` included, do nothing, so
+  nothing you type and nothing the model writes answers it. `ctrl+b` keys still work.
+- **A checkpoint waits for you.** A conversation's checkpoint has no time limit: you can leave a
+  task at the payment step, come back hours later, and answer it then. Its transcript line
+  reads `waiting for you`. A question with a time limit, such as an MCP agent's, is shown first
+  on the question line, so a waiting checkpoint never makes another agent's question run out
+  unseen. For an agent CLI, the time a checkpoint waits does not count toward `max_minutes`.
+  Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints included,
+  and the step questions of a task sent with `ctrl+Enter`.
+- **`n` refuses that step, not the task.** The agent is told no, and may go on another way or
+  finish.
+- **Stopping the task withdraws the question.** `:agent stop` stops the conversation open in the
+  window: run it from outside the window, such as from the page, since the slot holds the
+  window's keys. The question goes, its line reads `withdrawn`, and the task stops. Restarting
+  Vimma withdraws it too. A question still waiting when the task ends (a download's) gets the
+  usual 50 s from then. `ctrl+b shift+a` never withdraws a question: with one waiting, it takes
+  you to it, and only with none does it stop every running task and end every grant.
 
-**Following a link in a reply.** Select the reply and press `gx`. With one link, the prompt line
-shows its whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`,
-and `y` opens it there, as a tab the conversation's agent can read, and shows it. With several,
-each link gets a label as page hints do; type a label to choose one, or `Esc`. A link opens only in
-the agent workspace, never among your own tabs, because a reply is model output that a page may
-have shaped, and your workspaces hold your logins. Only `http` and `https` addresses open: a
-`javascript:` link, any other scheme, an address with a user name or password in it, one longer than
-2,048 characters, and a relative link such as `/basket` (a reply has no page it could be relative
-to) are refused with a notice.
+##### The window's keys
 
-**Saving a conversation to a file.** `E` (or `:agent export`) saves the open conversation as a
-Markdown file, and `e` (or `:agent export reply`) the final reply of the task the selected entry
-belongs to (the last task's when you have selected none). The file goes to Firefox's download
-folder without a dialog, under the conversation's title and the date, such as
-`weekly-groceries-2026-11-29.md` or `weekly-groceries-reply-2026-11-29.md`; a name in use gets
-` (1)`, ` (2)` and so on, so no file is replaced. A notice says where it went
-(`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`), and the downloads picker (`ctrl+b d`)
-lists it as one of your own downloads. The conversation's file holds the title, the model and
-the dates, then each task: your messages, the agent's final reply as the model wrote it,
-Markdown included, and the task's summary with its record lines. Step lines are not in it,
-since they are not kept. A
-task still running is left out. Saving asks nothing and is not an agent request: it is no row
-of `:mcp log`, and the model is not told. The file is plain text, readable by your user alone
-(mode 0600), unlike the stored conversation, which is encrypted; it stays until you delete it.
+In normal mode (after `Esc`), and with the `:agent` word that does the same from the command
+line:
 
-**What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
-for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
-checkpoint and your answer. Page text appears only where the agent quotes it.
+| Key                                  | `:agent`       | What it does                                                                                 |
+| ------------------------------------ | -------------- | -------------------------------------------------------------------------------------------- |
+| `j` `k`, `ctrl+d` `ctrl+u`, `gg` `G` |                | Move through the transcript, selecting an entry.                                             |
+| `i` or `a`                           |                | Back to the input.                                                                           |
+| `s`                                  | `stop`         | Stops the running task.                                                                      |
+| `r`                                  |                | Puts the last task's text back in the input, to edit or send again; it sends nothing itself. |
+| `m`                                  | `model`        | Opens the model picker.                                                                      |
+| `n`                                  | `new`          | Starts a new conversation.                                                                   |
+| `c`                                  | `list`         | Lists the conversations.                                                                     |
+| `C`                                  | `clear`        | Clears the context between tasks: the model no longer gets the pages read before.            |
+| `P`                                  | `give`         | Gives the selected tab to the agent, after a question.                                       |
+| `gt`                                 | `tab`          | Goes to the tab the conversation's agent used last.                                          |
+|                                      | `release`      | Makes the selected tab no conversation's, so MCP agents can use it.                          |
+| `y`                                  |                | Copies the selected entry, a reply as the model wrote it, Markdown included.                 |
+| `Y`                                  |                | Copies the final reply of the task the selected entry belongs to.                            |
+| `e`                                  | `export reply` | Saves that reply as a Markdown file.                                                         |
+| `E`                                  | `export`       | Saves the conversation as a Markdown file.                                                   |
+| `gx`                                 |                | Follows a link in the selected reply, in the agent workspace.                                |
+| `/`, then `n` `N`                    |                | Selects the next entry that contains the text, ignoring case; `Esc` ends the find.           |
+| `Enter`                              |                | Shows or hides more of the selected entry: an agent CLI's tool list, a tool's whole input.   |
+| `q`                                  |                | Closes the window.                                                                           |
+|                                      | `forget all`   | Deletes every conversation, after a `y/N`.                                                   |
 
-**Replies read as formatted text.** Models answer in Markdown, and the window draws the common
-parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and numbered lists,
-headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
-the window; one too wide for it scrolls sideways in its own box. Everything else stays the
-characters the model wrote: HTML shows as text, a link shows its text and its address in
-parentheses and opens only with `gx` (above), never with a click, and an image shows as its
-description and address and is never loaded, so nothing in a reply can open a page or send a
-request. `y` copies the reply as the model
-wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
-and tokens), even with the window closed.
+In the conversation list, `j` and `k` move, `Enter` opens one, `n` starts a new one, `d`
+deletes one after a `y/N`, `/` filters by title, and `q` or `Esc` goes back.
 
-**Asking it for a file.** Ask for "the prices as a CSV" or "these notes as Markdown", and the agent
-can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` or
-`.txt`. Each file asks first, every time, also while the task runs under your grant, and only `y`
-saves it:
+##### Reading the transcript
+
+The transcript shows your messages, the agent's replies under an `agent` label, one line for
+every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
+checkpoint with your answer. A form the task's grant covers, such as a basket's add button, is
+not asked, so it shows as an ordinary step,
+`clicked button "Add to basket" in "Oat drink" and sent the form to POST shop.example — ran under grant`,
+and the task's summary does not count it as a checkpoint. Page text appears only where the agent
+quotes it.
+
+- **Replies read as formatted text.** The window draws the common parts of Markdown: paragraphs,
+  **bold**, _italic_, `code`, code blocks, lists, headings (as bold lines), quotes and tables. A
+  table is an aligned grid that wraps its cells to fit the window, and one too wide scrolls
+  sideways in its own box. Everything else stays the characters the model wrote: HTML shows as
+  text, a link shows its text and its address in parentheses, and an image shows as its
+  description and address and is never loaded, so nothing in a reply opens a page or sends a
+  request by itself.
+- **Following a link.** Select the reply and press `gx`. With one link, the prompt line shows its
+  whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`, and
+  `y` opens it there as a tab the agent can read, and shows it. With several, each link gets a
+  label as page hints do; type a label, or `Esc`. A link opens only in the agent workspace,
+  never among your own tabs, because a reply is model output that a page may have shaped, and
+  your workspaces hold your logins. Only `http` and `https` addresses open: a `javascript:` link,
+  any other scheme, an address with a user name or password, one longer than 2,048 characters
+  and a relative link such as `/basket` are refused with a notice.
+
+##### Saving to a file
+
+**Your own copy.** `E` (or `:agent export`) saves the open conversation as a Markdown file, and
+`e` (or `:agent export reply`) the final reply of the task the selected entry belongs to (the last
+task's when none is selected). The file goes to Firefox's download folder without a dialog,
+named after the conversation's title and the date, such as `weekly-groceries-2026-11-29.md` or
+`weekly-groceries-reply-2026-11-29.md`; a name in use gets ` (1)`, ` (2)` and so on, so no file is
+replaced. A notice says where it went (`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`),
+and the [downloads picker](#downloads) lists it as one of your own downloads. The conversation's
+file holds the title, the model and the dates, then each task: your messages, the final reply as
+the model wrote it, and the task's summary with its record lines (below). Step lines are not
+kept, so they are not in it, and a task still running is left out. Saving asks nothing and is
+not an agent request: it is no row of `:mcp log`, and the model is not told. The file is plain
+text, readable by your user alone (mode 0600), unlike the stored conversation, which is
+encrypted.
+
+**A file the agent makes.** Ask for "the prices as a CSV" or "these notes as Markdown", and the
+agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`,
+`.md` or `.txt`. Each file asks first, every time, also under your grant, and only `y` saves it:
 
 ```text
 ▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
 ```
 
-The question shows the name the file will get, its type, size, rows or lines and the folder;
-`:mcp request` shows its whole text before you answer; in the chat window, where the question
-waits above the input, `:` opens it (`j`/`k` scroll, `q` closes, and the question comes back). The file goes to the [agent download folder](#downloads-from-the-agent-workspace)
-with mode 0600, under a new name such as `prices (1).csv` when the name is in use, so it never
-replaces a file; it is listed in the [downloads picker](#downloads) with `◇ agent`, never opened by
-Vimma, and scanned by [ClamAV](#virus-scanning-with-clamav) when you have it. Vimma writes `.csv`
-and `.tsv` files itself from the rows the agent sends, quotes every text cell of a `.csv` file,
-and puts a `'` before a cell that starts with `=`, `+`, `-` or `@`, so that a spreadsheet shows it
-as text instead of running it as a formula. An `.xml` file that declares a document type, carries a style sheet or names the XHTML,
-SVG, XSLT or XInclude namespace is refused, because a browser opening it could run it as a page.
-A file holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to 5,000,000),
-an agent saves at most 5 files a minute and 50 in a conversation, and the files stay until you
-delete them. Only Vimma's own agent has this tool: an MCP agent's program writes files with its
-own tools.
+- The question shows the name the file will get, its type, size, rows or lines and the folder.
+  `:mcp request` shows its whole text before you answer; in the window's slot, where the hint
+  says `: shows the text`, `:` does (`j` and `k` scroll, `q` closes, and the question comes
+  back).
+- The file goes to the [agent download folder](#downloads-from-the-agent-workspace) with mode
+  0600, under a new name such as `prices (1).csv` when the name is in use, so it never replaces
+  a file. The [downloads picker](#downloads) lists it with `◇ agent`; Vimma never opens it, and
+  [ClamAV](#virus-scanning-with-clamav) scans it when you have it.
+- Vimma writes `.csv` and `.tsv` files itself from the rows the agent sends, quotes every text
+  cell of a `.csv` file, and puts a `'` before a cell that starts with `=`, `+`, `-` or `@`, so
+  that a spreadsheet shows it as text instead of running it as a formula. An `.xml` file that
+  declares a document type, carries a style sheet or names the XHTML, SVG, XSLT or XInclude
+  namespace is refused, because a browser opening it could run it as a page.
+- A file holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to
+  5,000,000), an agent saves at most 5 files a minute and 50 in a conversation, and the files
+  stay until you delete them. Only Vimma's own agent has this tool: an MCP agent's program writes
+  files with its own tools.
 
-**Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
-workspace, where it is reopened with the agent workspace's cookies and without its history, and
-makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+##### The agent's tabs
 
-**Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
-agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
-alternate workspace) takes you back. A conversation with no tab says
-`this conversation has no tab`.
+Each conversation has its own tabs in the agent workspace (those it opened, those you gave it,
+and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
 
-**Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
-it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
-transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
-until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
-never hands a tab to other agents. Giving or releasing another conversation's tab names that
-conversation, such as
-`tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+- **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
+  workspace, where it is reopened with the agent workspace's cookies and without its history,
+  and makes it the conversation's. The agent never reads a tab where it is in your own
+  workspaces.
+- **Seeing what it works on.** `gt` (or `:agent tab`) selects the tab the conversation's agent
+  used last, in the agent workspace, and leaves the window open; `ctrl+^` takes you back. A
+  conversation with no tab says `this conversation has no tab`.
+- **Handing a tab back.** `:agent release` makes the selected tab, when the open conversation
+  owns it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+  transcript says `you released tab "…"`. It waits until the conversation's task has ended, and
+  has no key, so that a mistyped key never hands a tab to other agents. Giving or releasing
+  another conversation's tab names that conversation:
+  `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+- **After a restart.** Vimma restores the agent workspace's tabs, but they belong to no
+  conversation until you say so, since the pages may have changed. The first time you open a
+  conversation after a restart, the prompt line asks
+  `Give the 2 agent tabs this conversation had? y/N`, so that "carry on with yesterday's order"
+  starts on the same tabs. `y` makes them the conversation's again; `n` or `Esc` leaves them to
+  no conversation, and it is not asked again. Until you answer, MCP agents can see them, as they see every tab no conversation owns.
 
-**Several conversations.** Each conversation has its own tabs in the agent workspace (those it
-opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
-conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at once. A task stops
-at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
+##### Several tasks, limits and going on
+
+Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task stops at
+`max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
-**Going on after a task ends.** The line under a task's last line says what to do next:
-`send "continue" to go on from here` after a limit, `r brings the task back to the input` after
-you stopped it or the provider stayed busy or out of reach, `Esc m to change the model or its key`
-when the provider refused the key, and `Esc m to change the model` when it does not know the
-model. Sending `continue` as your next message after a limit goes on with the same task and gives
-each limit once more, with the counts going on from where they stood (`114/200 steps`); anywhere
-else, `continue` is an ordinary message to the model.
+- **Seeing how each is doing.** The conversation list (`c`) shows each conversation's title,
+  provider, model and when you last used it. A running one has a `●` before its title, and its
+  row shows its steps against the limit, its cost when known (or the cost an agent CLI reports),
+  and `asks` while a question of it waits:
+  `● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`. The rows change as the tasks
+  go on, so you can keep the list open and see which conversation needs you.
+- **What to do next.** The line under a task's last line says it:
+  `send "continue" to go on from here` after a limit, `r brings the task back to the input`
+  after you stopped it or the provider stayed busy or out of reach, `Esc m to change the model or its key` when the provider
+  refused the key, and `Esc m to change the model` when it does not know the model. `continue`
+  as your next message after a limit goes on with the same task and gives each limit once more,
+  with the counts going on from where they stood (`114/200 steps`); anywhere else it is an
+  ordinary message.
+- **A busy or unreachable provider.** A rate limit (HTTP 429) does not end the task: the agent
+  waits and sends the same request again, for as long as the provider's `Retry-After` asks, or
+  else 5, 20 and 60 seconds (`waiting 20 s (rate limit)`). A provider it cannot reach is tried
+  again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no step, token
+  or cost, and `s` stops the task during it. The task ends when the provider asks for more than
+  120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
+- **Knowing when a task ends or asks.** When a task ends or stops at a checkpoint and the window
+  is not open on that conversation with focus, the browser window shows a notice such as
+  `built-in · Weekly groceries: done · 31 steps`,
+  `built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
+  `built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
+  window is not the one you are using, a desktop notification says `Vimma's agent: task done`
+  (or `task stopped`, `task failed`, `asks to pay`), with no title, site or address, since it
+  can show on a lock screen or a shared screen. `[mcp] notify = false` turns the desktop
+  notification off, as it does for MCP agents' questions.
 
-**Seeing how each task is doing.** The conversation list (`c` or `:agent list`) shows a
-conversation's title, provider, model and when you last used it. A running conversation has a `●`
-before its title, and its row shows its steps against the limit, its cost when its provider has
-prices (or the cost an agent CLI reports), and `asks` while a question of it waits for you:
-`● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`. The rows change as the tasks go
-on, so you can keep the list open and see which conversation needs you.
+##### What is kept
 
-**Its tabs after a restart.** Vimma restores the agent workspace's tabs, but they belong to no
-conversation until you say so, since the pages may have changed since. The first time you open
-a conversation after a restart, the prompt line asks
-`Give the 2 agent tabs this conversation had? y/N`, so that "carry on with yesterday's order"
-starts on the same tabs. `y` makes them the conversation's again; `n` or `Esc` leaves them to
-no conversation, where MCP agents can use them, and it is not asked again. Until you answer,
-MCP agents can see them, as they see every tab no conversation owns.
+Conversations survive a restart: your messages, the agent's replies, a short summary of each
+task (its outcome, steps, tokens and the sites it loaded), the provider and the model. They are
+encrypted with the key Firefox keeps for saved payment cards, which lives in your desktop keyring
+through libsecret (on macOS, in the Keychain), so a copied profile does not reveal them; on a
+Linux system without libsecret it lives in the profile, protected as saved passwords are.
 
-**When the provider is busy or out of reach.** A rate limit from the provider (HTTP 429) does
-not end the task: the agent waits and sends the same request again, for as long as the
-provider's `Retry-After` asks, or else 5, 20 and 60 seconds, and the transcript shows a line
-such as `waiting 20 s (rate limit)`. A request that cannot reach the provider at all is tried
-again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no step, token or
-cost, and `s` stops the task during it. The task ends when the provider asks for more than
-120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
-
-**Knowing when a task ends or asks.** You need not keep the window open to see a task through.
-When a task ends or stops at a checkpoint, and the window is not open on that conversation with
-focus, the browser window shows a notice such as `built-in · Weekly groceries: done · 31 steps`,
-`built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
-`built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
-window is not the one you are using, a desktop notification says `Vimma's agent: task done` (or
-`task stopped`, `task failed`, `asks to pay`), without the conversation's title, a site or an
-address, since it can show on a lock screen or a shared screen. `[mcp] notify = false` turns the
-desktop notification off, as it does for MCP agents' questions.
-
-**What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
-summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
-model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
-passwords are). Under each summary, the task's record says what you answered at each
-checkpoint, one line each, such as `pay on shop.example: yes`,
-`send a form on example.org: no`, `download from files.example: yes` or
-`save a .csv file: yes`; it is written when you answer, so it survives a crash too, and keeps
-at most 50 lines a task (`and 12 more`). The model reads the record with the summary, so a
-conversation you reopen knows that an order was already paid. A form sent under the task's
-grant without a question has no line. Page text, totals, the values of
-fields, element lists and screenshots are never stored. A reopened conversation starts without
-the pages it read before; `C` drops them from a running one.
-`d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
-deletes those unused for that many days. A task that was still running when Vimma quit or
-crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it
-back to the input.
-
-**Which model to use.** [Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat)
-covers local servers, hosted APIs, what a model needs and how to measure your own.
+- **The task's record.** Under each summary, one line for each checkpoint you answered, such as
+  `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
+  or `save a .csv file: yes`. It is written when you answer, so it survives a crash too, and
+  keeps at most 50 lines a task (`and 12 more`). The model reads it with the summary, so a
+  conversation you reopen knows that an order was already paid. A form sent under the task's
+  grant without a question has no line.
+- **Never stored:** page text, totals, the values of fields, element lists, screenshots and step
+  lines. A reopened conversation starts without the pages it read before; `C` drops them from
+  the open one between tasks. A reply may still quote a page, since the agent writes it from
+  what it read.
+- **When the keyring does not answer.** On a system with libsecret but no GNOME Keyring or
+  KWallet running, or with an unlock prompt left open for 30 seconds, a conversation is stored
+  with the key of Firefox's saved passwords instead, protected as saved passwords are, and a line
+  in it says `stored with the key of Firefox's saved passwords: the system keyring did not answer`;
+  the next save after the keyring answers stores it with the keyring again
+  (`stored with the system keyring again`). If neither can encrypt it, as when a primary password
+  is set and not yet entered this session, the line says `not stored: kept only until Vimma quits`.
+  A save never asks for the primary password, since it runs when a task ends; once you have
+  entered it this session (Firefox asks for it when it fills or shows a saved password), the next
+  save stores the conversation. Opening the window reads conversations stored that way, so it
+  asks once for a primary password not yet entered when there are any. Nothing is ever written
+  unencrypted. API keys have no such fallback: while no keyring runs, a hosted model's key can
+  be neither stored nor used.
+- **A task cut off.** A task that was still running when Vimma quit or crashed shows
+  `task cut off when Vimma quit` when its conversation is opened again; `r` brings it back to
+  the input.
+- **Deleting.** `d` in the conversation list deletes one, `:agent forget all` deletes them all,
+  and `[agent] keep_days` deletes those unused for that many days.
 
 #### Choosing a model for the agent chat
 
@@ -2881,31 +2929,31 @@ endpoint = "https://api.openai.com/v1"
 model = "gpt-4.1"
 ```
 
-A listed provider without a key shows `no key · Enter adds one` in the picker, and its first
-task asks for the key before anything is sent. You paste it into a masked field in the window,
-which has no reveal button and gives up nothing to copy. The key is kept in Firefox's login
-storage for that provider and its endpoint's address, so a provider whose endpoint changes in
-`config.toml` is not sent it. With a system keyring it is encrypted with your keyring, and a
-copied profile or a password export is of no use without it; without one, it is protected as
-Firefox's saved passwords are, by a primary password if you set one, and otherwise readable by
-anything that can read your profile. The
-picker then shows `key stored · ends …a1b2`; `x` there deletes it, and changing a key means
-deleting it and entering the new one. A hosted model is paid for: `[agent] max_cost` stops a task
-at that cost once the provider has prices. When you add a hosted model in the picker
-(`add: Anthropic` or `add: OpenAI-compatible endpoint`), it asks, after the model,
-`price in/out per million (Enter skips)`: type the two prices from your provider's price list
-(`3 15`, or `3, 15`) and they are saved as the provider's `price_in` and `price_out`. A model on
-this machine is not asked. Without prices, the header's second line ends with
-`no prices: max_cost off`; add `price_in` and `price_out` to the provider in `config.toml` to
-turn the limit on for the conversations that pick it next. A server on this machine that forwards
-to a paid model (a local proxy) is not asked either: set its prices in `config.toml`.
+- **The key.** A listed provider without a key shows `no key · Enter adds one` in the picker,
+  and its first task asks for the key before anything is sent. You paste it into a masked field
+  in the window, which has no reveal button and gives up nothing to copy. The key is kept in
+  Firefox's login storage for that provider and its endpoint's address, so a provider whose
+  endpoint changes in `config.toml` is not sent it. It is encrypted there with the key Firefox
+  keeps for saved payment cards, which lives in your desktop keyring through libsecret (on
+  macOS, in the Keychain), so a copied profile or a password export is of no use without it. On
+  a Linux system without libsecret that key lives in the profile instead: the API key is then
+  protected as Firefox's saved passwords are, by a primary password if you set one, and is
+  otherwise readable by anything that can read your profile. The picker then shows
+  `key stored · ends …a1b2`; `x` there deletes it, and changing a key means deleting it and
+  entering the new one.
+- **Prices.** A hosted model is paid for: `[agent] max_cost` stops a task at that cost once the
+  provider has prices. When you add a hosted model in the picker, it asks, after the model,
+  `price in/out per million (Enter skips)`: type the two prices from your provider's price list
+  (`3 15`, or `3, 15`) and they are saved as the provider's `price_in` and `price_out`. A model
+  on this machine is not asked, nor is a server on this machine that forwards to a paid model (a
+  local proxy): set its prices in `config.toml`. Without prices, the header's second line ends
+  with `no prices: max_cost off`; adding `price_in` and `price_out` to the provider turns the
+  limit on for the conversations that pick it next.
 
-**Switching.** `Esc`, then `m` (or `:agent model`), opens the picker, and the model you choose
-applies to the current conversation; choosing sends nothing. Each conversation keeps its
-provider and model, across restarts too, so one can run on a local model and another on a hosted
-one. New conversations start with `[agent] default`. A model you pick that `config.toml` does
-not list is added there, and becomes the default only when none was set; to change the default,
-edit `[agent] default`.
+**Switching.** The picker (`Esc`, then `m`) changes the open conversation's model and sends
+nothing. New conversations start with `[agent] default`. A model you pick that `config.toml`
+does not list is added there, and becomes the default only when none was set; to change the
+default, edit `[agent] default`.
 
 **Claude Code, Codex and Gemini CLI** run as programs on your computer rather than as models Vimma calls,
 so they are not set up by endpoint: see
@@ -3169,8 +3217,7 @@ A `config.toml` shared between machines on different versions keeps working on e
   once this one is done, marked `(sent after the running task)`; several such messages go as one
   task. When the running task is stopped, fails or meets a limit instead, they are not sent, and
   the transcript says so (`the message sent after the running task not sent: the task was
-stopped`): send it again if it still applies. `s` (or `:agent stop`,
-  `ctrl+b shift+a`) stops it: its access to the browser ends first, then the CLI gets 3 s to exit
+stopped`): send it again if it still applies. `s` (or `:agent stop`) stops it: its access to the browser ends first, then the CLI gets 3 s to exit
   before it is killed, and the task's last line says `stopped by you`. A shell command it started
   may outlive the stop.
 
@@ -3709,15 +3756,15 @@ clickable element. The question names the tab and the element,
 `◇ claude-code wants vimma_activate: 2 "List · Example" example.com/list  sg button "Add to list"`,
 and on `y` the element is clicked in the background: the tab is not selected and nothing in it is
 focused. The agent gets the page after the click, whether a new page loaded, and any dialog the
-page opened. When no page loaded, it is told which parts of the page changed in place (the
-clicked element, other listed elements, the page's text, a dialog drawn by the page), or that
-nothing did, so that a button that updates a basket in place is not pressed twice. The answer
-comes as soon as the page has settled: a quarter of a second after its last change and once the
-requests the click started have answered, a little over a second when nothing changed, at most
-2 seconds. A click that loads a page answers once that page's content is in, without waiting
+page opened. When no page loaded, it is told which parts of the page changed in place (the clicked
+element, other listed elements, the page's text, a dialog drawn by the page, the tab's title, the
+page's address), or that nothing did, so that a button that updates a basket in place is not pressed
+twice. The answer comes as soon as the page has settled: a quarter of a second after its last change
+and once the requests the click started have answered, a little over a second when nothing changed,
+at most 2 seconds. A click that loads a page answers once that page's content is in, without waiting
 for its images; the result says it is still loading. It gets no page text this way: it calls
-`vimma_elements` to see what changed. Only the frame of the clicked element is compared, so a
-button inside an embedded frame that updates the page around it reads as no change.
+`vimma_elements` to see what changed. Only the frame of the clicked element is compared, so a button
+inside an embedded frame that updates the page around it reads as no change.
 
 - **A plain click, no user activation.** The page gets a plain click, never a mouse press from
   the system, and unlike your own `f` hints it does not count as your gesture. It therefore
@@ -3858,7 +3905,12 @@ agent gets, newest first:
 - what the page itself reported with `console.error` and `console.warn` (never `console.log` or
   `console.info`, which are mostly noise);
 - the tab's recent failed requests: an HTTP status of 400 or above, or a network error such as
-  an unknown host, with the method, address and type of each.
+  an unknown host, with the method, address and type of each. A request Firefox made early for a
+  resource the page names, such as a script, style sheet or image (a preload), is marked
+  `"preload": true`. Its failure is still the page's, and the page's own request of the same
+  address can follow as its own entry, so the agent can tell one missing file from two failures.
+  An image picked from `srcset` or `<picture>` is preloaded without the mark, because Firefox
+  gives that preload the image's own type.
 
 Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs failed
 requests of agent tabs only while MCP is on, the last 100 per tab, in memory; a tab's log goes
@@ -4057,12 +4109,14 @@ on it.
 #### Ending an agent's access
 
 - `ctrl+b shift+a` with nothing waiting, or `:mcp revoke`: ends every grant now, without a
-  second question. The agents stay connected, and their next requests ask.
-- `x` on a question: denies everything that agent asked and ignores it until it reconnects.
+  second question. The agents stay connected, and their next requests ask. `ctrl+b shift+a`
+  also stops the running tasks of [Vimma's own agent](#vimmas-own-agent).
+- `x` on a question: denies everything that agent asked and ignores it until it reconnects. Its
+  calls are refused with a reply that says you muted it until it reconnects.
 - `:mcp off`: disconnects every MCP agent and ends their grants; `vimma-ctl mcp` then answers
   each call with `MCP is off in Vimma`. [Vimma's own agent](#vimmas-own-agent) keeps working:
-  `s` or `:agent stop` stops a conversation's task, and `ctrl+b shift+a` or `:mcp revoke` ends
-  its grants.
+  `s` or `:agent stop` stops a conversation's task, `ctrl+b shift+a` with no question waiting
+  stops every running task, and `:mcp revoke` ends the tasks' grants, so their later steps ask.
 - `:mcp forget`: deletes the agent workspace's cookies and site data, so any login an agent used
   there is gone. `ctrl+b shift+d` in the workspace closes its tabs.
 - Removing the server from your tool (`claude mcp remove vimma`, `codex mcp remove vimma`,
@@ -4092,10 +4146,11 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready), so a key meant for something else cannot answer it. The second starts
-  again whenever the window comes to the front or goes to the back, and with every key you
-  press before it is over. A prompt, picker or the command line you open over the line gets
-  your keys; the question waits and comes back when it closes. Link hints, copy mode and
+  when it is ready, under the question in a window too narrow for both; while the line is open,
+  a notice shows above it, never over the hint), so a key meant for something else cannot
+  answer it. The second starts again whenever the window comes to the front or goes to the
+  back, and with every key you press before it is over. A prompt, picker or the command line
+  you open over the line gets your keys; the question waits and comes back when it closes. Link hints, copy mode and
   element mode keep their keys the same way (a hint label, `y` to copy): the line waits until
   `Esc` leaves them, also after `ctrl+b shift+a`.
 - **It never interrupts your typing.** It opens by itself only when the window is in front,
@@ -4189,7 +4244,7 @@ grant it had:
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
 
 - **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
-  ([Asking it for a file](#vimmas-own-agent)).
+  ([A file the agent makes](#saving-to-a-file)).
 
 - **It stands out.** A checkpoint starts with `▲` instead of `◇`, and its `▲` and verb are in
   your theme's warning colour, so it is not taken for a routine question.
