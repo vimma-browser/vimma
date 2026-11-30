@@ -1038,10 +1038,12 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   the tab's title, its address), as fixed words from a list that both the browser and
   `vimma-ctl mcp` check; the comparison runs in the clicked element's frame's child, which keeps
   only a hash of the text, sends no page text and reads no sensitive field's value, as in
-  `vimma_elements` (M31). The title and the address are compared in the parent, from the tab's
-  own state; the result carries both already, so the words add no page content. That check runs once the clicked
-  element's frame has settled (M28), after the submission allowance of M28 is closed, so it opens
-  nothing; a submission the page tries during the call is still stopped and named.
+  `vimma_elements` (M31).
+  The title and the address are compared in the parent alone, from the tab's own state (a frame's
+  reply naming them is refused as malformed); the result carries both already, so the words add no
+  page content. That check runs once the clicked element's frame has settled (M28), after the
+  submission allowance of M28 is closed, so it opens nothing; a submission the page tries during the
+  call is still stopped and named.
   [`test_activate_gives_the_page_no_user_activation`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`test_activate_presses_with_untrusted_mouse_events`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`test_activate_on_a_page_whose_dispatch_event_throws_still_clicks`](../../tests/browser/browser_vimma_mcp_activate.js),

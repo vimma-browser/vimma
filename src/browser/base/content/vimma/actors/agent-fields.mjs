@@ -1165,7 +1165,7 @@ export function pageMarks(doc, listed, clicked) {
 
 /**
  * Which parts of the page changed since `before` (#510), in core's fixed words
- * (ACTIVATE_CHANGES): a dialog counts when one is shown that was not before.
+ * (FRAME_CHANGES): a dialog counts when one is shown that was not before.
  * @param {ReturnType<typeof pageMarks>} before @param {ReturnType<typeof pageMarks>} now
  * @returns {string[]}
  */

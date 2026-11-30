@@ -5,8 +5,9 @@
 // Issue #510: a `vimma_activate` click that loads no page says which parts of the page changed
 // in place (docs/specs/mcp-forms.md F11; security.md M26): the clicked element, the other listed
 // elements, the frame's text outside scripts and styles, a dialog of the page, the tab's title
-// and address (#1791); or that nothing did. Fixed words only, never the page's text. A file of its own: its clicks use the real
-// waits, which would push browser_vimma_mcp_activate.js past the harness's time limit.
+// and address (#1791); or that nothing did. Fixed words only, never the page's text. A file of
+// its own: its clicks use the real waits, which would push browser_vimma_mcp_activate.js past the
+// harness's time limit.
 
 "use strict";
 
@@ -32,6 +33,11 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { validateMessage } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/index.mjs",
 );
+const { AgentActors } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+);
+const { NAME } = ChromeUtils.importESModule("chrome://browser/content/vimma/actors/actor-for.mjs");
+const { sinon } = ChromeUtils.importESModule("resource://testing-common/Sinon.sys.mjs");
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -181,4 +187,26 @@ addTidyTask(async function test_activate_counts_a_new_title_or_address() {
   r = await click("Push");
   Assert.ok(r.url.endsWith("?step=2"), "the result has the pushed address");
   Assert.deepEqual(r.changed, ["url"], "a button that pushes an address");
+});
+
+// #1791, security.md M26: the title and the address are the parent's to compare. A content
+// process that names them itself sent a malformed reply, and the click's result says nothing of
+// what changed rather than what that process claims.
+addTidyTask(async function test_a_frame_cannot_name_the_title_or_the_address() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, BASKET);
+  const bc = /** @type {CanonicalBrowsingContext} */ (tab.linkedBrowser.browsingContext);
+  const wg = /** @type {WindowGlobalParent} */ (bc.currentWindowGlobal);
+  const actor = wg.getActor(NAME);
+  const target = /** @type {HintTarget} */ (/** @type {unknown} */ ({ bc, wg, gen: 1, id: 0 }));
+  const stub = sinon.stub(actor, "sendQuery");
+  try {
+    for (const word of ["title", "url"]) {
+      stub.resolves(["text", word]);
+      Assert.equal(await AgentActors.agentChanges(target), null, `a frame naming ${word}`);
+    }
+    stub.resolves(["dialog", "text"]);
+    Assert.deepEqual(await AgentActors.agentChanges(target), ["text", "dialog"], "its own words");
+  } finally {
+    stub.restore();
+  }
 });
