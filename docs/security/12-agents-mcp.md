@@ -559,8 +559,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   With the system's `clamscan` (C2) the `.part` is scanned before it gets its name
   (`--alert-encrypted=yes --alert-exceeds-max=yes`), and deleted when ClamAV flags it; when
   ClamAV fails, takes over five minutes, or could not look inside (encrypted, over its limits),
-  keeping the file unscanned is asked (y/N, no grant), and a no deletes it. The notice says
-  scanned, not fully scanned or not scanned. A clean scan by definitions older than
+  keeping the file unscanned is asked (y/N, no grant), and a no deletes it. A scanner past its
+  time limit, or whose output could not be read, is ended (SIGTERM, then SIGKILL 300 ms later)
+  and never outlives its answer. The notice says scanned, not fully scanned or not scanned. A clean scan by definitions older than
   `[mcp] clamav_max_age_days` (7 days by default), or with no date in `--version`, is **never**
   reported clean: keeping the file is asked the same way, and a yes says "scanned with outdated
   definitions". `clamdscan` is used only when it passes clamscan's checks, the system's
@@ -596,6 +597,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`encrypted or over ClamAV's limits: not fully scanned, not infected`](../../packages/vimma-core/test/agent-downloads.test.ts),
   [`the arguments: fixed, alerting on what it cannot open, the path after --`](../../packages/vimma-core/test/agent-downloads.test.ts),
   [`test_clamav_clean_infected_error_and_missing`](../../tests/browser/browser_vimma_mcp_downloads.js),
+  [`test_a_late_clamav_is_ended_and_its_file_not_clean`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`stale past the set age, or with no date; never otherwise`](../../packages/vimma-core/test/agent-downloads.test.ts),
   [`clamd.conf: a local socket, no TCP, alerting as clamscan is asked to`](../../packages/vimma-core/test/agent-downloads.test.ts),

@@ -51,6 +51,7 @@ import { DEFAULT_CONFIG } from "../core/defaults.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { endProcess } from "../services/end-process.mjs";
 
 /** @import { Refusal, Danger } from "../core/agent-downloads.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
@@ -734,12 +735,13 @@ async function findClamd() {
  *   could not run
  */
 async function runProgram(program, args) {
-  /** @type {ChildProcess} */
-  let proc;
+  /** @type {ChildProcess | null} */
+  let started = null;
   /** @type {number | undefined} */
   let timer;
   try {
-    proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
+    const proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
+    started = proc;
     const ms = Services.prefs.getIntPref(CLAM_TIMEOUT_PREF, 0) || CLAM_TIMEOUT_MS;
     proc.stdin.close().catch(() => {});
     const run = (async () => {
@@ -756,22 +758,20 @@ async function runProgram(program, args) {
       const { exitCode } = await proc.wait();
       return { exitCode, stdout };
     })();
-    // Past the limit it is killed and not waited for: a child it left may hold the pipes open.
+    // Past the limit it is ended and not waited for: a child it left may hold the pipes open.
+    /** @type {Promise<null>} */
     const late = new Promise((resolve) => {
       timer = lazy.setTimeout(() => resolve(null), ms);
     });
-    const done = await Promise.race([run, late]);
-    if (!done) {
-      run.catch(() => {});
-      proc.kill();
-      return "late";
-    }
-    return done;
+    run.catch(() => {});
+    return (await Promise.race([run, late])) ?? "late";
   } catch (e) {
     console.error("vimma: ClamAV failed", e);
     return null;
   } finally {
     lazy.clearTimeout(timer);
+    // Late or failed, a scanner never outlives its answer; one that has exited is left alone.
+    if (started) endProcess(started);
   }
 }
 

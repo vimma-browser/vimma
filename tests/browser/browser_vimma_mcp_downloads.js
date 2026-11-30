@@ -103,14 +103,18 @@ function configure(extra = {}) {
  * and only one it cannot write, so a replaced scanner is never run: the test's hook puts the fake in
  * that list and, unless `owned` is asked for, lets a file of ours count as not ours. `clean`
  * exits 0, `infected` 1 with a signature, `partial` 1 with Heuristics.Encrypted, `error` 2,
- * `hang` sleeps past the timeout; `missing` leaves none.
+ * `hang` sleeps past the timeout deaf to SIGTERM, `late` exits by itself 1.4 s after it starts;
+ * `missing` leaves none. A scan (not `--version`) of `hang` or `late` writes its process id to
+ * `pid`, the one process it stays (exec), as ClamAV is one.
  * `--version` prints definitions dated now, `defs` days ago, or (`"none"`) none at all.
- * @param {"clean" | "infected" | "partial" | "error" | "hang" | "missing"} mode
+ * @param {"clean" | "infected" | "partial" | "error" | "hang" | "late" | "missing"} mode
  * @param {{ owned?: boolean, defs?: number | "none" }} [options]  `owned`: check ownership for
  *   real (the fake is ours)
  */
 async function fakeClam(mode, { owned = false, defs = 0 } = {}) {
   const script = PathUtils.join(clamDir, "clamscan");
+  const pid = 'echo $$ > "$(dirname "$0")/pid"';
+  await IOUtils.remove(PathUtils.join(clamDir, "pid"), { ignoreAbsent: true });
   if (mode === "missing") {
     await IOUtils.remove(script, { ignoreAbsent: true });
   } else {
@@ -119,7 +123,8 @@ async function fakeClam(mode, { owned = false, defs = 0 } = {}) {
       infected: 'echo "$f: Vimma-Test-Signature FOUND"; exit 1',
       partial: 'echo "$f: Heuristics.Encrypted.Zip FOUND"; exit 1',
       error: 'echo "cannot open" >&2; exit 2',
-      hang: "sleep 30; exit 0",
+      hang: `trap '' TERM; ${pid}; exec sleep 30`,
+      late: `sleep 0.4; ${pid}; exec sleep 1`,
     }[mode];
     await IOUtils.writeUTF8(
       script,
@@ -652,6 +657,62 @@ add_task(async function test_clamav_clean_infected_error_and_missing() {
   Assert.ok(r.ok, "no ClamAV: released");
   await noticed('"plain.txt" to ');
   Assert.ok(notices.at(-1)?.endsWith(", not scanned"), notices.at(-1));
+  BrowserTestUtils.removeTab(tab);
+  await clean();
+});
+
+/** The process id the fake clamscan's last scan wrote, once it has. */
+async function scannerPid() {
+  const file = PathUtils.join(clamDir, "pid");
+  /** @type {number} */
+  let pid = 0;
+  await until(async () => {
+    pid = Number((await IOUtils.readUTF8(file).catch(() => "")).trim());
+    return pid > 0;
+  }, "the fake clamscan is scanning");
+  return pid;
+}
+
+// A scanner past its time limit is ended (SIGTERM, then SIGKILL), and its file is never called
+// clean: keeping it is asked, as for any ClamAV failure.
+add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
+  const tab = await agentTab();
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.clamTimeoutMs", 500]] });
+  await fakeClam("hang");
+  let r = await scanRun(tab, "slow.txt", "once");
+  Assert.equal(r.why, "ClamAV took too long", "asked, as not scanned");
+  Assert.ok(r.ok, "yes keeps it");
+  await noticed('"slow.txt" to ');
+  Assert.ok(notices.at(-1)?.endsWith("not scanned (ClamAV failed)"), notices.at(-1));
+  const pid = await scannerPid();
+  if (AppConstants.platform === "linux") {
+    // A zombie keeps its /proc entry until Subprocess's worker reaps it.
+    await until(() => !new FileUtils.File(`/proc/${pid}`).exists(), "a scanner deaf to SIGTERM");
+  }
+  await SpecialPowers.popPrefEnv();
+
+  // Issue #1758's window, at the time limit: the scanner exits by itself and Subprocess's worker
+  // forgets it, while this thread has yet to hear of the exit and runs the limit's timer first.
+  // Ending it then must not leave the worker's "Invalid process ID" uncaught. Holding this
+  // thread from before the limit until the worker has reaped the scanner makes the window certain.
+  if (AppConstants.platform !== "linux") {
+    info("skipped the window: /proc tells when the process has been reaped");
+  } else {
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.clamTimeoutMs", 1000]] });
+    await fakeClam("late");
+    const running = scanRun(tab, "late.txt", "deny");
+    const entry = new FileUtils.File(`/proc/${await scannerPid()}`);
+    const stop = Date.now() + 10_000;
+    // Busy, not awaited: a turn of the event loop would deliver the exit to this thread.
+    while (entry.exists() && Date.now() < stop);
+    const settle = Date.now() + 200;
+    while (Date.now() < settle);
+    Assert.ok(!entry.exists(), "the worker reaped the scanner while this thread was held");
+    r = await running;
+    Assert.equal(r.why, "ClamAV took too long", "the limit ran first: the window was hit");
+    Assert.ok(!r.ok, "no deletes it");
+    await SpecialPowers.popPrefEnv();
+  }
   BrowserTestUtils.removeTab(tab);
   await clean();
 });

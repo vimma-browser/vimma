@@ -21,8 +21,12 @@ Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_co
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
-const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, endProcess, pathPref } =
-  ChromeUtils.importESModule("chrome://browser/content/vimma/agent/AgentCli.sys.mjs");
+const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, pathPref } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
+);
+const { endProcess } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/end-process.mjs",
+);
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
