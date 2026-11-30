@@ -2744,6 +2744,19 @@ Linux system without libsecret it lives in the profile, protected as saved passw
   lines. A reopened conversation starts without the pages it read before; `C` drops them from
   the open one between tasks. A reply may still quote a page, since the agent writes it from
   what it read.
+- **When the keyring does not answer.** On a system with libsecret but no GNOME Keyring or
+  KWallet running, or with an unlock prompt left open for 30 seconds, a conversation is stored
+  with the key of Firefox's saved passwords instead, protected as saved passwords are, and a line
+  in it says `stored with the key of Firefox's saved passwords: the system keyring did not answer`;
+  the next save after the keyring answers stores it with the keyring again
+  (`stored with the system keyring again`). If neither can encrypt it, as when a primary password
+  is set and not yet entered this session, the line says `not stored: kept only until Vimma quits`.
+  A save never asks for the primary password, since it runs when a task ends; once you have
+  entered it this session (Firefox asks for it when it fills or shows a saved password), the next
+  save stores the conversation. Opening the window reads conversations stored that way, so it
+  asks once for a primary password not yet entered when there are any. Nothing is ever written
+  unencrypted. API keys have no such fallback: while no keyring runs, a hosted model's key can
+  be neither stored nor used.
 - **A task cut off.** A task that was still running when Vimma quit or crashed shows
   `task cut off when Vimma quit` when its conversation is opened again; `r` brings it back to
   the input.
