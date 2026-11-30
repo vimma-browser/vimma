@@ -688,7 +688,16 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
       (`NS_BINDING_RETARGETED`) are left out, because none of them failed. The log is the tab's,
       not only its current page's, because a top-level load that fails (an unknown host, a
       refused connection) leaves an error page whose document is newer than the failure the
-      agent needs to see.
+      agent needs to see. (Since changed: a request Firefox made as a preload has
+      `"preload": true`, set from its load info's internal content policy type
+      (`TYPE_INTERNAL_*_PRELOAD`, as `nsContentUtils::IsPreloadType` lists them): a
+      `<link rel=preload>`, or the HTML parser's speculative load of a resource the markup
+      names. When such a preload fails before its element asks for it, Firefox drops it and the
+      element requests the URL again, so one missing script can show as two entries. Both stay,
+      because each is a request the server received, and folding a preload into a later load of
+      the same URL would need a guess about which load used it, a wrong one hiding a real retry;
+      the mark lets an agent tell Firefox's early request from the page's own.
+      [#1798](https://github.com/vimma-browser/vimma/issues/1798).)
       `since` (ms since the epoch) returns only newer entries, so an agent can check what a click
       caused; the `time` of a result is the `since` of the next (an entry logged while a read
       was being made may come again in the next).

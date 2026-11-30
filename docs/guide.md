@@ -3881,7 +3881,10 @@ agent gets, newest first:
 - what the page itself reported with `console.error` and `console.warn` (never `console.log` or
   `console.info`, which are mostly noise);
 - the tab's recent failed requests: an HTTP status of 400 or above, or a network error such as
-  an unknown host, with the method, address and type of each.
+  an unknown host, with the method, address and type of each. A request Firefox made early for a
+  script, style sheet or image the page names (a preload) is marked `"preload": true`; when it
+  fails, the page's own request of the same address can follow, listed as its own entry, so the
+  agent can tell one missing file from two failures.
 
 Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs failed
 requests of agent tabs only while MCP is on, the last 100 per tab, in memory; a tab's log goes

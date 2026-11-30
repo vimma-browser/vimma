@@ -91,6 +91,17 @@ const TYPES = (() => {
   return names;
 })();
 
+/**
+ * nsIContentPolicy's internal preload types (nsContentUtils::IsPreloadType): a load Firefox starts
+ * ahead of the element or import that needs it, from `<link rel=preload>` or the HTML parser's
+ * speculative preload. By name, as TYPES; a name this Firefox lacks is skipped.
+ */
+const PRELOADS = new Set(
+  ["SCRIPT", "MODULE", "IMAGE", "STYLESHEET", "FONT", "JSON", "TEXT", "FETCH"]
+    .map((word) => Ci.nsIContentPolicy[`TYPE_INTERNAL_${word}_PRELOAD`])
+    .filter((value) => typeof value === "number"),
+);
+
 /** @param {unknown} subject  an nsIHttpChannel, stopped */
 function onStopRequest(subject) {
   if (!McpHost.state.enabled) return;
@@ -134,6 +145,9 @@ function onStopRequest(subject) {
     url: agentUrl(String(uri.spec), AGENT_CONSOLE.url),
     ...failed,
     type: TYPES.get(loadInfo.externalContentPolicyType) ?? "other",
+    // The parent's copy of the load info keeps the child's internal type
+    // (ipc/glue/BackgroundUtils.cpp, LoadInfoToLoadInfoArgs).
+    ...(PRELOADS.has(loadInfo.internalContentPolicyType) ? { preload: true } : {}),
     time: Date.now(),
   };
   let log = logs.get(browserId);
