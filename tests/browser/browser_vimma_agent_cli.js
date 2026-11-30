@@ -72,8 +72,9 @@ function found(value) {
   return /** @type {T} */ (value);
 }
 
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === WorkspaceStore.agent?.userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 
 async function tidy() {
   AgentChat.stopAll();

@@ -111,8 +111,13 @@ add_task(async function test_give_hands_over_an_agent_tab_but_never_anothers() {
         (/** @type {string} */ text) => said.push(text),
       );
     give(id);
-    Assert.equal(AgentChat.ownerOf(tab), id, "it is the conversation's (Behaviour 17)");
+    // Reopened in the conversation's own container (agent-chat-v2 Behaviour 38).
+    const given = gBrowser.selectedTab;
+    Assert.notEqual(given, tab, "the tab was reopened");
+    Assert.equal(given.userContextId, AgentChat.container(id), "in the conversation's container");
+    Assert.equal(AgentChat.ownerOf(given), id, "it is the conversation's (Behaviour 17)");
     Assert.deepEqual(said, [], "with nothing to say");
+    await TestUtils.waitForCondition(() => given.label === "Agent fixture", "the copy loaded");
     give(id);
     Assert.deepEqual(said, ["agent: that tab is this conversation's already"], "given twice");
     give(other);
@@ -121,11 +126,11 @@ add_task(async function test_give_hands_over_an_agent_tab_but_never_anothers() {
       'agent: tab "Agent fixture" belongs to built-in · New conversation; release it there first',
       "never another's (B17), and the user is told whose it is (agent-chat-v2 Behaviour 19)",
     );
-    Assert.equal(AgentChat.ownerOf(tab), id, "it stays the first conversation's");
+    Assert.equal(AgentChat.ownerOf(given), id, "it stays the first conversation's");
   } finally {
     ww.switchTo({ id: home });
     // The agent workspace opened its own first tab too.
-    for (const t of gBrowser.tabs.filter((x) => x.userContextId === agent.userContextId)) {
+    for (const t of gBrowser.tabs.filter((x) => WorkspaceStore.isAgentContainer(x.userContextId))) {
       BrowserTestUtils.removeTab(t);
     }
     for (const c of AgentChat.list()) AgentChat.delete(c.id);

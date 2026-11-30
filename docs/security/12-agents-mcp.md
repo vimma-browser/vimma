@@ -301,9 +301,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   not agent paths: `vimma_keys` runs only its whitelist (D9), which has no command line, and no
   agent command reaches `bookmark.open` or `bookmark.open_tab`.
   [`vimma_keys can never reach the commands (mcp-drive D9)`](../../packages/vimma-core/test/bookmark-open.test.ts)
-- M2. Agent commands **must** see only tabs of the agent workspace in its container, checked
-  when each command runs; **never** another workspace's tab, a foreign or pinned tab, or a
-  private window's.
+- M2. Agent commands **must** see only tabs of the agent workspace in their connection's
+  container, checked when each command runs: an MCP connection the workspace's own container, a
+  conversation of the built-in agent its own (M79); **never** another workspace's tab, a foreign
+  or pinned tab, or a private window's.
   [`test_agent_sees_only_the_agent_workspace`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.js)
 - M3. No answer within `[mcp] ask_timeout` (but for a checkpoint of a built-in conversation,
@@ -390,7 +391,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`test_a_count_and_a_grant_minutes_shown_in_the_status_bar`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M6. `agent-open` **must** load only http and https, in the agent container, never routed and
+- M6. `agent-open` **must** load only http and https, in the agent container (a conversation's
+  own, M79), never routed and
   never in the foreground: your window keeps its workspace, selected tab and focus. From an
   agent's request naming an agent tab until its reply, including while Vimma waits for your
   answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
@@ -459,7 +461,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_the_yes_stands_for_what_was_asked`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_the_read_checks_last`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M10. Pages in the agent container **must** get no permission prompt and no permission given
+- M10. Pages in the agent container, and in every conversation's container (M79), **must** get
+  no permission prompt and no permission given
   elsewhere: site permissions are kept per container (`permissions.isolateBy.userContext`,
   [vimma-mcp](../specs/vimma-mcp.md) decision 30), every `nsIContentPermissionPrompt` request from
   the agent container is cancelled, and camera, microphone and screen are denied per agent tab (a
@@ -512,7 +515,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_links_dragged_from_agent_tabs_open_no_tab`](../../tests/browser/browser_vimma_mcp_agent_pages.js),
   [`test_builtin_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.js),
   [`test_mcp_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.js)
-- M11. A download from the agent workspace (by its container, its tab's container, or being written
+- M11. A download from the agent workspace (by its container or a conversation's, M79, its tab's
+  container, or being written
   to the quarantine folder) **must** ask in the question line first (its name, size, type and host,
   **never** the URL). It is the `vimma_download` of an agent connection only when it is the very
   load that connection's `agent-open` started (its URL before redirects, within a minute, once, and
@@ -905,7 +909,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_keys_under_a_grant_notice_and_rate`](../../tests/browser/browser_vimma_mcp_keys.js),
   [`test_cross_site_follow_asks_as_vimma_open`](../../tests/browser/browser_vimma_mcp_follow.js),
   [`a call under a grant shows what it did and the time left`](../../packages/vimma-core/test/agent-prompt.test.ts)
-- M24. A tab you did not open inside the agent workspace **never** takes its container: a link from
+- M24. A tab you did not open inside the agent workspace **never** takes its container, nor a
+  conversation's (M79): a link from
   another app (the remote command line, `vimma-open`, Firefox's container guess, a `[[routes]]`
   rule in routes.toml or config.toml), the control socket's `open`, a tab sent from another device, a new window's first tab, the
   other URLs of its command line and the container cached for the next start. It opens in the last
@@ -1818,7 +1823,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   segment; M8's re-check: the entry must still be the one the request was built from after
   the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
   cookie or HTTP authentication (`LOAD_ANONYMOUS`), stays out of the HTTP cache, is made in the
-  agent container (the description, which no agent's page asked for, in none), follows **no**
+  agent container (a conversation's own for a conversation's call, M79; the description, which
+  no agent's page asked for, in none), follows **no**
   redirect (a 3xx comes back with its status and target as untrusted content), stops after
   30 s (a description's job after 60 s) and reads at most 5 MiB of a reply (32 MiB of a
   description), counted on the unpacked body as each piece arrives, so neither a large reply

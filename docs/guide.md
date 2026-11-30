@@ -91,8 +91,8 @@ What works today, each with the section that explains it:
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
   you already have, on its own login. It
   works in the agent workspace through the same tools and checkpoints, several conversations
-  can run at once, and conversations are kept, encrypted, without page text; `E` saves one as a
-  Markdown file.
+  can run at once, each with its own tabs and logins, and conversations are kept, encrypted,
+  without page text; `E` saves one as a Markdown file.
 
 ## Every key is yours
 
@@ -2473,7 +2473,7 @@ you, and `a` lets it work without asking until it quits, except where
 | `:mcp on`        | Asks `Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then turns them on.                                                       |
 | `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent). |
 | `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                             |
-| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). The workspace stays.                                                                      |
+| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                        |
 | `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                         |
 | `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save; `q` closes it and the question comes back.              |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant at once.                                                                                                |
@@ -2657,8 +2657,11 @@ delete them. Only Vimma's own agent has this tool: an MCP agent's program writes
 own tools.
 
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
-workspace, where it is reopened with the agent workspace's cookies and without its history, and
-makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+workspace, where it is reopened in the conversation's own container, without its history and
+signed out, and makes it the conversation's; the transcript says
+`you gave tab "…" (reopened signed out)`. A tab already in the agent workspace that no
+conversation owns is reopened the same way, without the question. The agent never reads a tab
+where it is in your own workspaces, and never gets the login it had there.
 
 **Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
 agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
@@ -2667,7 +2670,10 @@ alternate workspace) takes you back. A conversation with no tab says
 
 **Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
 it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
-transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
+transcript says `you released tab "…"`. The tab is reopened by its address in the agent
+workspace's own container, so the MCP agent gets none of the conversation's logins, and the
+conversation keeps its container and its other tabs. The conversation's agent no longer
+reaches it. It waits
 until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
 never hands a tab to other agents. Giving or releasing another conversation's tab names that
 conversation, such as
@@ -2675,7 +2681,17 @@ conversation, such as
 
 **Several conversations.** Each conversation has its own tabs in the agent workspace (those it
 opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
-conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at once. A task stops
+conversation's tabs or an MCP agent's.
+
+**Each conversation signs in on its own.** A conversation's tabs are in a container of its own
+inside the agent workspace, so its cookies, logins and baskets are its own: two conversations on
+the same shop have two baskets, and a page that misleads one conversation's agent acts only with
+that conversation's logins. MCP agents share the agent workspace's own container. The first
+time a task needs an account, sign in on the conversation's tab yourself (`gt` goes to it); the
+login lasts as long as the conversation is kept. `C` keeps it. Deleting the conversation closes
+its tabs and deletes its cookies and site data with it, and so do `:agent forget all` and
+`[agent] keep_days`; `:mcp forget` deletes the site data of the agent workspace and of every
+conversation, and keeps the conversations. Up to `[agent] max_running` (3) run at once. A task stops
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
@@ -2726,7 +2742,7 @@ model, encrypted with your system keyring when you have one (otherwise as Firefo
 passwords are). Page text, element lists and screenshots are never stored. A reopened
 conversation starts without the pages it read before; `C` drops them from a running one.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
-deletes those unused for that many days. A task that was still running when Vimma quit or
+deletes those unused for that many days, each with its tabs, cookies and logins. A task that was still running when Vimma quit or
 crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it
 back to the input.
 

@@ -125,7 +125,9 @@ const services = Services;
 /** @param {number | null | undefined} userContextId */
 function isAgentContainer(userContextId) {
   const agent = WorkspaceStore.agent?.userContextId;
-  return typeof agent === "number" && agent > 0 && userContextId === agent;
+  if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
+  // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
+  return WorkspaceStore.isConversationContainer(userContextId);
 }
 
 const home = () => services.dirsvc.get("Home", Ci.nsIFile).path;

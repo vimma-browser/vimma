@@ -109,11 +109,10 @@ function closedUrl(state) {
  * @returns {GrepClosedEntry[]}
  */
 function closedEntries(win, windows) {
-  const defs = WorkspaceStore.definitions.workspaces;
   const agentId = WorkspaceStore.agent?.id ?? null;
   const priv = isPrivateWorkspace(win);
-  /** @param {number} ucid */
-  const owner = (ucid) => (ucid ? defs.find((d) => d.userContextId === ucid) : undefined);
+  /** A conversation's container counts as the agent workspace's (agent-chat-v2 V22). */
+  const owner = (/** @type {number} */ ucid) => WorkspaceStore.workspaceOfContainer(ucid);
   /** @type {GrepClosedEntry[]} */
   const out = [];
   windows.forEach((w, i) => {

@@ -6,13 +6,15 @@ that wait; Delivery 3, the notices when a task ends or asks; Delivery 4, the end
 `:agent release` and the owner in refusals; Delivery 7, tabs offered back after a restart;
 Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in the `add:` flow
 and the header; Delivery 10, progress in the conversation list; Delivery 11, the empty
-transcript and setup's line; Delivery 12, find, input history, `Y` and links; and Delivery 15,
-the settings line for a refused own tool, implemented; the other deliveries not yet built) ·
+transcript and setup's line; Delivery 12, find, input history, `Y` and links; Delivery 14, a
+container for each conversation; and Delivery 15, the settings line for a refused own tool,
+implemented; the other deliveries not yet built) ·
 Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`, `agent-budget.mjs`,
 `agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
-`agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
+`agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`,
+`ctl/agent-tabs.mjs`, `host/agent-chat-ops.mjs`, `workspaces/WorkspaceStore.sys.mjs`);
 `docs/guide.md`, `docs/security/`, `docs/limits.md` · Upstream patches: none · ADR: none. No new
 dependency.
 
@@ -818,6 +820,22 @@ other, and after #1696.
     5, 7 and 13, whose `:agent release`, restored tabs and notice it changes. Changes which tabs an agent reaches: security review. It
     stops at ready, because it changes where every conversation's logins live.
     [#1727](https://github.com/vimma-browser/vimma/issues/1727)
+    The places that assumed one agent container (V22's first step) were the tab model
+    (`ctl/agent-tabs.mjs`, which now takes each connection's container), the agent pages,
+    console and downloads (`ctl/AgentPages.sys.mjs`, `ctl/AgentConsole.sys.mjs`,
+    `ctl/AgentDownloads.sys.mjs`), `WorkspaceStore.isAgentContainer` (pop-ups, permissions, the
+    control socket's opens, outside opens), the downloads picker's workspace name and its
+    referrer tab (`host/download-ops.mjs`), the window's workspace of a tab
+    (`workspaces/WindowWorkspaces.sys.mjs`), and `P`, `gx` and `:agent release`
+    (`host/agent-chat-ops.mjs`). Decided while building it: the container has the agent
+    workspace's colour and icon, because its tabs are that workspace's; `P` on a tab of the
+    agent workspace that no conversation owns reopens it without a question, as giving it
+    asked none before, because nothing new reads it and it loses its logins on the way; an
+    open by a conversation deleted while it was asked is refused rather than left to no one,
+    because no container may be made for a conversation that is gone; and a tab a conversation
+    owned before this delivery, which carries its mark in the shared container, is not offered
+    back after a restart, because giving it there would put a conversation's tab in the MCP
+    agents' container.
 15. A refused own tool names the settings line that would allow it (Behaviour 42; V29-V31).
     [#1728](https://github.com/vimma-browser/vimma/issues/1728)
 

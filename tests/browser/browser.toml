@@ -745,6 +745,13 @@ support-files = [
 ["browser_vimma_agent_host.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_agent_model.js"]
 
+["browser_vimma_agent_containers.js"]
+support-files = [
+  "file_vimma_agent_cookie.sjs",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_tabs.js"]
 support-files = [
   "file_vimma_agent_long.html",

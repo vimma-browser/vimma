@@ -89,8 +89,9 @@ const shown = (/** @type {string} */ id) => {
 const isOpen = () => shown("vimma-agent-chat");
 const chat = () => found(VimmaHost._state(window)).agentChat;
 const renameText = () => found($("vimma-rename")).textContent;
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 /** The conversation id a tab carries in the session, or "". @param {MozTabbrowserTab} tab */
 const mark = (tab) => SessionStore.getCustomTabValue(tab, KEY) || "";
 
@@ -271,7 +272,13 @@ addTidyTask(async function test_deleting_the_conversation_removes_the_marks() {
   const c = await restart();
   Assert.ok(mark(tab), "the restored tab carries the id");
   await AgentChat.delete(c.id);
-  Assert.equal(mark(tab), "", "deleting the conversation removes it");
+  // The tab closes with the conversation's container (agent-chat-v2 Behaviour 40), so no open
+  // tab carries the id any more.
+  Assert.ok(!tab.isConnected || tab.closing, "deleting the conversation closes its tab");
+  Assert.ok(
+    gBrowser.tabs.every((t) => t.closing || mark(t) !== c.uid),
+    "and no open tab carries its id",
+  );
 });
 
 addTidyTask(async function test_a_released_tab_loses_its_mark() {

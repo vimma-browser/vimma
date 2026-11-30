@@ -79,8 +79,9 @@ deletes it.
   another's, and never until that conversation's task has ended (a stopped task's last step
   included). A release **must** move exactly that tab: it stays owned by none when its opener is
   still the conversation's, and the tabs opened from it stay the conversation's. Giving or
-  releasing a tab ends the hover of the connection that no longer sees it (M67). A released tab
-  keeps its page, its history and the agent workspace's logins, which MCP agents then reach. The
+  releasing a tab ends the hover of the connection that no longer sees it (M67). A given tab is
+  reopened by its address in the conversation's own container, and a released one in the agent
+  workspace's own container, each without its history or the logins it had (M79). The
   refusal the user sees for another conversation's tab names that conversation; the model's error
   for it names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M77).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
@@ -99,7 +100,8 @@ deletes it.
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
   conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
-  restored tabs stay owned by none, and so visible to MCP agents, as M36 has it. An owned tab
+  restored tabs stay owned by none, and, being in the conversation's container, reach no agent
+  at all until then (M79). An owned tab
   carries only its conversation's stored id, a random string, in the session's custom tab value
   `vimma-agent-conversation` (V11); no page data and nothing about tabs **must** go into the
   conversation's file. The offer **must** be answered once per restart, at an open of the
@@ -479,6 +481,48 @@ for the user.
   [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts),
   [`a reply's line that reads as a heading of the file or a summary is escaped`](../../packages/vimma-core/test/agent-export.test.ts),
   [`test_a_failed_write_says_so_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_export.js)
+- M79. Each conversation of the built-in agent **must** have a container of its own inside the
+  agent workspace ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviours 36-41, V22-V28), made
+  with its first tab, a link it is given or its first API call, and named
+  `vimma agent <stored id>` after the conversation's random id. A conversation's commands
+  **must** see and act only on the tabs it owns in its own container, and an MCP connection only
+  on the tabs of the agent workspace's own container that no conversation owns (M2, M36), so a
+  tab of a conversation's container that no one owns (after a restart, until the user's `y`,
+  M77) is no agent's. No cookie **must** be copied into a conversation's container, and a tab
+  that changes hands **must** be reopened by its address in the container it moves to (`P` the
+  conversation's, `:agent release` the agent workspace's own), so no login goes with it. Every
+  check that keeps agent pages apart (M6's background opens, M10's permissions and sandbox,
+  M11's downloads, M24's outside opens, pop-ups, the console, and M69's requests, which a
+  conversation makes in its own container) **must** count a conversation's container as the
+  agent workspace's. Deleting a conversation (`d`, `:agent forget all`, `[agent] keep_days`)
+  **must** remove its file, then close its container's tabs and delete the container through
+  `ContextualIdentityService.remove`, which deletes its cookies, storage and cache. At startup
+  a container named for a conversation that has no file, as after a crash between the two
+  deletions, **must** be deleted, unless the conversation is in memory; the files are judged by
+  their names alone, so a keyring that cannot be read never makes a stored conversation's
+  logins look orphaned. `:mcp forget` **must** delete the site data of every conversation's
+  container with the agent workspace's, and keep the containers. Vimma **must** delete only a
+  container that still has the name it gave and that no workspace owns, never container 0.
+  The containers are ordinary public containers, as temporary ones are: Firefox's Settings
+  lists them, an extension with the `contextualIdentities` permission can see, rename or remove
+  them (a removed one's tabs then belong to no workspace, a renamed one is no conversation's),
+  and one could give a container a stored conversation's name; such an extension already runs
+  with the user's rights.
+  [`test_two_conversations_have_their_own_containers_and_cookies`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_mcp_agents_see_no_conversations_tab_even_after_a_restart`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_p_reopens_the_tab_signed_out_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_released_tab_is_reopened_in_the_shared_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_clear_keeps_the_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_mcp_forget_clears_every_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_conversations_pages_are_the_agent_workspaces`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_link_from_a_reply_opens_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_a_container_without_its_conversation_is_deleted_at_startup`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_keep_days_deletes_the_container_with_the_conversation`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`a_conversations_call_carries_its_own_container`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a conversation's container is named by its id`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a tab in a conversation's container is listed for that conversation only`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a container whose conversation is no longer stored is deleted at startup`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M49. Setup **must** write to `config.toml` only the provider's name, kind, endpoint, model,
   vision and prices, never its key, and only when the file parses before and after the edit, with
   every other key unchanged.

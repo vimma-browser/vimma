@@ -356,7 +356,10 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
    cookies, logins and site data. Agent commands see only tabs whose workspace is it **and**
    whose container is its container, checked at the moment the command runs. A foreign tab
    adopted into it, or a pinned tab, does not count. Private windows have no workspaces
-   (private-workspace decision 6), so the agent can never see a private tab.
+   (private-workspace decision 6), so the agent can never see a private tab. (Since changed:
+   the agent workspace also holds a container for each conversation of the built-in agent, and
+   a conversation's commands see only the tabs of its own container; MCP agents keep this
+   container. [agent-chat-v2](agent-chat-v2.md) Behaviours 36-41, V22-V23. Issue #1727.)
 8. **Every profile has it.** New profiles get it at first run, after `main`; existing profiles at
    their next start. MCP itself stays off until `:mcp on` (decision 3), so the workspace is
    inert until then. Having it always there means `:mcp on` needs no extra setup step and the
