@@ -13,7 +13,7 @@ import {
   type Inline,
 } from "../src/agent/agent-markdown.mjs";
 import { chatText } from "../src/agent/agent-chat.mjs";
-import { LINEAR_GROWTH, budget, growth } from "./budget.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 
 const text = (t: string): Inline => ({ type: "text", text: t });
 const p = (...children: Inline[]): Block => ({ type: "p", children });
@@ -306,7 +306,7 @@ describe("hostile replies (security.md M42)", () => {
       const inputs = [...units.map((u) => (size: number) => u.repeat(size / u.length)), ticks];
       for (const make of inputs) {
         const g = growth((size) => {
-          const md = make(size);
+          const md = flat(make(size));
           return () => parseMarkdown(md);
         }, 3_200_000);
         expect(g.smallest, `${make(8).slice(0, 8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
@@ -328,7 +328,7 @@ describe("hostile replies (security.md M42)", () => {
       ];
       for (const make of inputs) {
         const g = growth((size) => {
-          const md = make(size);
+          const md = flat(make(size));
           return () => parseMarkdown(md);
         }, 400_000);
         expect(g.smallest, `${make(8).slice(0, 8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
