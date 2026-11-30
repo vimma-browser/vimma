@@ -298,6 +298,19 @@ add_task(async function api_list_shows_every_file_a_proposed_one_and_a_broken_on
       Assert.stringContains(rows[0], "broken");
       Assert.stringContains(rows[0], "error");
       Assert.stringContains(rows[0], "broken.toml:2");
+      // Behaviour 68: the error and its line in the error colour, as the state word is.
+      const row = listDialog()?.querySelectorAll(".vimma-picker-row")[0];
+      const color = (/** @type {string} */ sel) =>
+        getComputedStyle(/** @type {Element} */ (row?.querySelector(sel))).color;
+      const kept = listDialog()
+        ?.querySelectorAll(".vimma-picker-row")[2]
+        ?.querySelector(".vimma-picker-host");
+      Assert.equal(color(".vimma-picker-host"), color(".vimma-picker-index"), "the error's colour");
+      Assert.notEqual(
+        color(".vimma-picker-host"),
+        getComputedStyle(/** @type {Element} */ (kept)).color,
+        "not a kept row's colour",
+      );
       Assert.stringContains(rows[1], "proposed");
       Assert.stringContains(rows[1], "not indexed yet");
       Assert.stringContains(rows[2], "kept");
