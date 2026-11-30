@@ -836,7 +836,6 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     | `denied` `busy`                             | `Too many agent requests are waiting in Vimma; wait …`                                                     |
     | `denied` `muted`                            | `Vimma has muted this agent after repeated denials …`                                                      |
     | `denied` `changed`                          | `The tab changed after the user was asked …, so nothing was done. List the tabs again …`                   |
-    | `denied` `ignored` (since issue #1786)      | `The user muted this agent in Vimma until it reconnects. Stop, and ask …`                                  |
     | `invalid-args`, `failed`                    | `Vimma refused the arguments: …` / `Vimma could not do it: …`                                              |
     | `unknown-command`                           | `This Vimma does not know the command …; update Vimma …`                                                   |
     | no discovery file, stale, nothing listening | `Vimma is not running, or its MCP is off: start Vimma and run :mcp on in it …` (with why)                  |
@@ -847,6 +846,10 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     | connection closed before the answer         | `The connection to Vimma closed before it answered (Vimma quit, or MCP was turned off). …`                 |
     | no answer within 310 s                      | `Vimma did not answer within 310 s; treated as denied.`                                                    |
     | malformed answer                            | `Vimma's answer broke the control protocol: …`                                                             |
+
+    (Since changed: `denied` `ignored`, a connection the user muted with `x`, reads `The user
+muted this agent in Vimma until it reconnects. Stop, and ask …`; issue
+    [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
 
 40. **One connection, opened at the first call.** `initialize` and `tools/list` need no running
     Vimma, so the agent tool starts the server cleanly whatever Vimma's state. The first

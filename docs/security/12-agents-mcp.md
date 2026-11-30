@@ -315,10 +315,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   step loads), grants and Vimma's own agent included, and a muted connection (three noes in a
   row, for 60 s; `x`, until it reconnects) **must** deny. The denial names which mute it is
   (`muted` for the minute, `ignored` for `x`; a vimma-ctl older than Vimma, whose parser rejects
-  a reason it does not know, is told `muted`), so an agent is never told that waiting out a
-  minute lifts a mute only a reconnect ends (issue #1786). The two rates count apart (vimma-mcp
-  decision 46, issue #1561): a new tab adds a tab the agent workspace keeps awake, while a load
-  replaces a page and only sends a request. Each **must** stay on: its key is an integer from 1
+  a reason it does not know, is told `muted`), so an agent on a current vimma-ctl is never told
+  that waiting out a minute lifts a mute only a reconnect ends (issue #1786). The two rates count
+  apart (vimma-mcp decision 46, issue #1561): a new tab adds a tab the agent workspace keeps
+  awake, while a load replaces a page and only sends a request. Each **must** stay on: its key is an integer from 1
   to 600, and anything else is a config error that keeps the config in force (F2), because
   nothing else stops a granted agent that calls in a loop. Each is read from the config in force
   at every call, so a change holds from the next call; calls already in the window stay counted.
