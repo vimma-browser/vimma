@@ -402,8 +402,13 @@ declare const KeyEvent: { readonly [name: `DOM_VK_${string}`]: number | undefine
 // engine/browser/base/content/utilityOverlay.js
 declare function openAboutDialog(): void;
 // engine/browser/base/content/browser-places.js: `star` is the URL bar's star button, an <image>
-// (document.getElementById("star-button"), so null in a window without one).
-declare var BookmarkingUI: { readonly star: XULElement | null };
+// (document.getElementById("star-button"), so null in a window without one). `status` is
+// STATUS_UPDATING while the star's Places lookup for the current page is still running.
+declare var BookmarkingUI: {
+  readonly star: XULElement | null;
+  readonly status: number;
+  readonly STATUS_UPDATING: -1;
+};
 // engine/browser/base/content/browser.js: the View > Toolbars menu items' command handler.
 declare function onViewToolbarCommand(aEvent: Event): void;
 // engine/browser/base/content/browser.js: shows or hides a toolbar (the menu bar by its
