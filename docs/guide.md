@@ -2718,9 +2718,10 @@ Firefox's saved passwords instead, and a line in it says
 `stored with the key of Firefox's saved passwords: the system keyring did not answer`; the next
 save after the keyring answers stores it with the keyring again. If neither can encrypt it, as
 when a primary password is set and not yet entered this session, the line says
-`not stored: kept only until Vimma quits`: Vimma never asks for the primary password on its own
-to save a conversation, and entering it (`about:logins` asks for it) lets the next save store
-the conversation. Nothing is ever written unencrypted.
+`not stored: kept only until Vimma quits`. Vimma never asks for the primary password to save a
+conversation, since a save runs when a task ends; once you have entered it this session (Firefox
+asks for it when it fills or shows a saved password), the next save stores the conversation.
+Nothing is ever written unencrypted.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
 deletes those unused for that many days. A task that was still running when Vimma quit or
 crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it

@@ -296,6 +296,20 @@ addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encry
       1,
       `and says so once: ${said.join(" | ")}`,
     );
+    // The user enters the primary password (as Firefox asks for it to fill a saved password):
+    // the next save stores the conversation, encrypted.
+    Assert.ok(
+      Cc["@mozilla.org/security/sdr;1"]
+        .getService(Ci.nsISecretDecoderRing)
+        .login(LoginTestUtils.primaryPassword.primaryPassword),
+      "the primary password is entered",
+    );
+    await AgentChat.send(c.id, script([{ reply: "Stored now." }]));
+    await AgentChat.done(c.id);
+    await AgentChat.flush();
+    const files = await storedFiles();
+    Assert.equal(files.length, 1, "the next save after it is entered stores it");
+    Assert.ok(!(await IOUtils.readUTF8(found(files[0]))).includes("Stored now"), "encrypted");
   } finally {
     encrypt.restore();
     await LoginTestUtils.primaryPassword.disable();

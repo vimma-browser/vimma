@@ -163,7 +163,12 @@ interface VimmaModules {
   // and removed again.
   "resource://testing-common/LoginTestUtils.sys.mjs": {
     LoginTestUtils: {
-      primaryPassword: { enable(stayLoggedIn?: boolean): Promise<void>; disable(): Promise<void> };
+      primaryPassword: {
+        /** The password `enable` sets. */
+        readonly primaryPassword: string;
+        enable(stayLoggedIn?: boolean): Promise<void>;
+        disable(): Promise<void>;
+      };
     };
   };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.

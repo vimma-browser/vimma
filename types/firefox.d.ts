@@ -218,6 +218,8 @@ interface nsILoginManager {
 interface nsISecretDecoderRing {
   asyncEncryptStrings(plaintexts: string[]): Promise<string[]>;
   asyncDecryptStrings(encryptedStrings: string[]): Promise<(string | null)[]>;
+  /** Unlocks the key with the primary password; false for a wrong one (the browser tests). */
+  login(password: string): boolean;
 }
 
 // XPCOM component classes (engine/js/xpconnect): XPCOMClasses below, by contract ID.

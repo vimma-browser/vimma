@@ -286,8 +286,9 @@ const STORED_LINES = {
   NotEncrypted: [
     "not stored: kept only until Vimma quits, since nothing could encrypt it",
     "The system keyring did not answer, and the key of Firefox's saved passwords stays " +
-      "locked until the primary password is entered (about:logins asks for it); the next " +
-      "save after that stores it.",
+      "locked until the primary password is entered, as Firefox asks for it when it fills or " +
+      "shows a saved password. A save never asks for it; the next save after it is entered " +
+      "stores the conversation.",
   ],
   unwritten: ["not stored: kept only until Vimma quits, since its file could not be written", ""],
 };

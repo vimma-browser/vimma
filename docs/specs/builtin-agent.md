@@ -664,8 +664,9 @@ agent to a part of the profile, or publishes which steps always ask.
     all. Each file marks which key wrote it and is read with that key, so a keyring away for a
     session leaves its files for its return, no second key is made that would leave older files
     unreadable, and the next save after the keyring answers stores the conversation with it
-    again. A save never asks for a primary password, because it runs in the background: with
-    one set and not entered, the conversation stays in memory and its line says why. Rejected:
+    again. A save never asks for a primary password, because it runs when a task ends, at a
+    time the model chooses, and no agent may make Vimma ask for one (security.md §12, M71):
+    with one set and not entered, the conversation stays in memory and its line says why. Rejected:
     memory only with a notice, because a desktop without a keyring daemon would never keep a
     conversation although the guide said it would.) The summary is
     Vimma's, not the model's, because a summary the model wrote would be page text by another
