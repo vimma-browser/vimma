@@ -6,8 +6,9 @@
    - without loading one, as a shop's do. One counts itself and updates the basket total, one disables
    - another button, one opens a dialog of the page, one updates the total a moment later, one
    - changes only a style sheet, which shows no text, one only the title (#1791), one only the
-   - address's fragment and one only the address by history.pushState. Everything fits the test
-   - window. -->
+   - address's fragment and one only the address by history.pushState. Two more change the address
+   - and render their new view a moment later, as a single-page app's router does (#1805): one by
+   - history.pushState, one by the fragment. Everything fits the test window. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -29,6 +30,8 @@
       <button id="rename" type="button">Rename</button>
       <button id="hash" type="button">Hash</button>
       <button id="push" type="button">Push</button>
+      <button id="route" type="button">Route</button>
+      <button id="section" type="button">Section</button>
     </p>
     <p id="total">Total 0 items</p>
     <dialog id="options">
@@ -63,6 +66,19 @@
       });
       document.getElementById("push").addEventListener("click", () => {
         history.pushState(null, "", "?step=2");
+      });
+      // A router pushes the address first and renders the view once its data is in.
+      document.getElementById("route").addEventListener("click", () => {
+        history.pushState(null, "", "?view=reviews");
+        setTimeout(() => {
+          total.textContent = "Reviews view";
+        }, 300);
+      });
+      document.getElementById("section").addEventListener("click", () => {
+        location.hash = "#questions";
+        setTimeout(() => {
+          total.textContent = "Questions view";
+        }, 300);
       });
       document.getElementById("later").addEventListener("click", () => {
         setTimeout(() => {

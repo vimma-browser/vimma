@@ -189,6 +189,26 @@ addTidyTask(async function test_activate_counts_a_new_title_or_address() {
   Assert.deepEqual(r.changed, ["url"], "a button that pushes an address");
 });
 
+// #1805: a single-page app's router pushes the new address, then renders the view once its data
+// is in. The address alone must not end the wait: the result then said only `url`, and the agent
+// was told less than the click did.
+addTidyTask(async function test_activate_waits_for_a_view_rendered_after_a_new_address() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  for (const text of ["Route", "Section"]) {
+    // Labels belong to the page's address: the first click moved it, so the second lists anew,
+    // which keeps the labels of the elements listed before.
+    if (text !== "Route") await labels(c, tab);
+    Assert.ok(by[text], `"${text}" is listed`);
+    const r = await activate(c, tab, by[text]);
+    Assert.ok(r.ok, `"${text}" was clicked`);
+    Assert.equal(r.result.navigated, false, `"${text}" loaded no page`);
+    Assert.deepEqual(r.result.changed, ["text", "url"], `"${text}": the address and the view`);
+  }
+});
+
 // #1791, security.md M26: the title and the address are the parent's to compare. A content
 // process that names them itself sent a malformed reply, and the click's result says nothing of
 // what changed rather than what that process claims.
