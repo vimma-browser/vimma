@@ -210,6 +210,8 @@ interface nsILoginManager {
   removeLoginAsync(login: nsILoginInfo): Promise<void>;
   /** False while a primary password is set and not entered this session. */
   readonly isLoggedIn: boolean;
+  /** Settled once login storage has started; isLoggedIn reads false before. */
+  readonly initializationPromise: Promise<void>;
 }
 
 // engine/security/manager/ssl/nsISecretDecoderRing.idl: the key of the saved passwords (key4.db).

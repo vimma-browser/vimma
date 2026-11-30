@@ -2721,7 +2721,8 @@ when a primary password is set and not yet entered this session, the line says
 `not stored: kept only until Vimma quits`. Vimma never asks for the primary password to save a
 conversation, since a save runs when a task ends; once you have entered it this session (Firefox
 asks for it when it fills or shows a saved password), the next save stores the conversation.
-Nothing is ever written unencrypted.
+Opening the window reads conversations stored that way, so it asks for a primary password not yet
+entered once when there are any. Nothing is ever written unencrypted.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
 deletes those unused for that many days. A task that was still running when Vimma quit or
 crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it

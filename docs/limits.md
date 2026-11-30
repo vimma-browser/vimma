@@ -224,7 +224,9 @@ the [user guide](guide.md); planned work is on the
   keyring running, or an unlock prompt left open for 30 seconds) is stored with the saved
   passwords' key, so it is protected as above until its next save after the keyring answers.
   With a primary password set and not entered that session, it is kept only until Vimma quits,
-  since a save never asks for the password; a line in the conversation says which applies.
+  since a save never asks for the password; a line in the conversation says which applies. A
+  save still waiting for the keyring when Vimma quits is lost; the conversation keeps its
+  previous save.
 - The window does not open in a private window.
 - A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
   (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in

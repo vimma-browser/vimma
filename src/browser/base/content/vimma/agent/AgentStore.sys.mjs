@@ -105,6 +105,8 @@ async function keyringEncrypt(text, waitMs) {
  * @param {string} text
  */
 async function passwordsEncrypt(text) {
+  // isLoggedIn reads false until login storage has started (LoginManager.sys.mjs).
+  await Services.logins.initializationPromise;
   if (!Services.logins.isLoggedIn) return null;
   try {
     const [cipher] = await sdr().asyncEncryptStrings([text]);
@@ -113,6 +115,15 @@ async function passwordsEncrypt(text) {
     return null;
   }
 }
+
+/** What the secret decoder ring writes: base64, which a damaged or foreign file may not be. */
+const BASE64 = /^[A-Za-z0-9+/]+=*$/;
+
+/**
+ * The key each conversation's file was last written or read with, this session.
+ * @type {Map<string, StoredWith>}
+ */
+const keys = new Map();
 
 /** OSKeyStore decrypts to bytes, one character a byte. @param {string} s */
 const fromBytes = (s) => new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
@@ -206,6 +217,7 @@ export const AgentStore = {
         } finally {
           await IOUtils.remove(tmp, { ignoreAbsent: true }).catch(() => {});
         }
+        keys.set(record.id, storedWith);
         return storedWith;
       });
     writing.set(record.id, next);
@@ -226,11 +238,13 @@ export const AgentStore = {
   async loadAll() {
     /** @type {StoredRecord[]} */
     const records = [];
-    /** @param {{ id: string, path: string }} f @param {string} plain */
-    const add = (f, plain) => {
+    /** @param {{ id: string, path: string }} f @param {string} plain @param {StoredWith} key */
+    const add = (f, plain, key) => {
       const record = readRecord(JSON.parse(plain));
-      if (record && record.id === f.id) records.push(record);
-      else console.warn(`vimma agent: ${PathUtils.filename(f.path)} is not a conversation`);
+      if (record && record.id === f.id) {
+        records.push(record);
+        keys.set(record.id, key);
+      } else console.warn(`vimma agent: ${PathUtils.filename(f.path)} is not a conversation`);
     };
     // The error's text could carry the file's contents: only its name is logged.
     /** @param {string} path @param {unknown} e */
@@ -255,7 +269,11 @@ export const AgentStore = {
         continue;
       }
       if (text.startsWith(SDR_PREFIX)) {
-        passwords.push({ ...f, cipher: text.slice(SDR_PREFIX.length) });
+        const cipher = text.slice(SDR_PREFIX.length);
+        // Checked one by one: the batch below takes byte strings, and one file it refuses
+        // would leave every other unread.
+        if (BASE64.test(cipher)) passwords.push({ ...f, cipher });
+        else unread(f.path, { name: "not the saved passwords' key's" });
         continue;
       }
       if (keyringAway) {
@@ -263,7 +281,7 @@ export const AgentStore = {
         continue;
       }
       try {
-        add(f, fromBytes(await lazy.OSKeyStore.decrypt(text, TRIGGER)));
+        add(f, fromBytes(await lazy.OSKeyStore.decrypt(text, TRIGGER)), "keyring");
       } catch (e) {
         if (/** @type {Thrown} */ (e)?.result === Cr.NS_ERROR_ABORT) keyringAway = true;
         unread(f.path, e);
@@ -282,13 +300,22 @@ export const AgentStore = {
         const f = /** @type {{ id: string, path: string }} */ (passwords[i]);
         try {
           if (!plain) throw new Error("not decrypted");
-          add(f, plain);
+          add(f, plain, "passwords");
         } catch (e) {
           unread(f.path, e);
         }
       });
     }
     return records.sort((a, b) => a.used - b.used);
+  },
+
+  /**
+   * The key conversation `id`'s file was last written or read with this session, if any.
+   * @param {string} id
+   * @returns {StoredWith | undefined}
+   */
+  storedWith(id) {
+    return keys.get(id);
   },
 
   /** @param {string} id */

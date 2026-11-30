@@ -163,6 +163,26 @@ addTidyTask(async function test_without_a_keyring_it_is_stored_with_the_saved_pa
     ["Kept in key4.", "Again."],
     "with its replies",
   );
+  Assert.equal(storeLines(back.id).length, 1, "and the line, said again after the restart");
+});
+
+addTidyTask(async function test_a_damaged_file_leaves_the_others_readable() {
+  keyringAway();
+  const c = await ranTask("Still readable.");
+  // A file that claims the saved passwords' key but holds no base64: the batch decrypt takes
+  // byte strings, and must not lose the good file over it.
+  const bad = PathUtils.join(
+    AgentStore.dir,
+    `${Services.uuid.generateUUID().toString().slice(1, -1)}.conv`,
+  );
+  await IOUtils.writeUTF8(bad, "sdr:\u00e4\u0100 not a ciphertext");
+  const back = await restart();
+  Assert.deepEqual(
+    back.map((x) => x.uid),
+    [c.uid],
+    "the good conversation is read, the damaged one skipped",
+  );
+  Assert.ok(await IOUtils.exists(bad), "and the damaged file left where it is");
 });
 
 addTidyTask(async function test_a_keyring_that_answers_late_is_not_waited_for() {
@@ -190,6 +210,12 @@ addTidyTask(async function test_a_keyring_that_answers_late_is_not_waited_for() 
   const now = await IOUtils.readUTF8(fileOf(c.uid));
   const plain = await OSKeyStore.decrypt(now, "test");
   Assert.ok(plain.includes("Back with the keyring."), "the file is the keyring's again");
+  Assert.ok(
+    AgentChat.transcript(c.id).entries.some(
+      (e) => e.kind === "notice" && e.text === "stored with the system keyring again",
+    ),
+    "and the conversation says so",
+  );
 });
 
 addTidyTask(async function test_a_keyring_file_waits_for_its_keyring() {

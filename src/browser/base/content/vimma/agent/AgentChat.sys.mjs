@@ -294,15 +294,17 @@ const STORED_LINES = {
 };
 
 /**
- * Tells conversation `c` where its last save went, when that is not the keyring and not what
- * it was last told.
+ * Tells conversation `c` where its last save went, or where its file was read from, when that
+ * is not what it was last told: the keyring only when it was told otherwise before.
  * @param {Conversation} c @param {"keyring" | keyof typeof STORED_LINES} where
  */
 function tellStored(c, where) {
-  if (c.storedWith === where) return;
+  const before = c.storedWith;
+  if (before === where) return;
   c.storedWith = where;
-  if (where === "keyring" || conversations.get(c.id) !== c) return;
-  const [text, detail] = STORED_LINES[where];
+  if (conversations.get(c.id) !== c || (where === "keyring" && before === null)) return;
+  const [text, detail] =
+    where === "keyring" ? ["stored with the system keyring again", ""] : STORED_LINES[where];
   c.transcript.notice(text, detail);
   changed();
 }
@@ -992,6 +994,9 @@ export const AgentChat = {
             used: r.used,
             stored,
           });
+          // The saved passwords' key is said again after a restart: lines are not stored.
+          const key = AgentStore.storedWith(r.id);
+          if (key) tellStored(c, key);
           // A task that was running at quit is named in the file too (agent-chat-v2 V15).
           if (stored !== r.entries) persist(c);
           tabsToOffer.set(c.id, []);

@@ -53,10 +53,11 @@ issue number). The files are encrypted with the same OSKeyStore secret as the ke
 uses libsecret whenever the library loads, whether or not a keyring answers, so where it fails or
 does not answer within 30 seconds a file is encrypted with the key of Firefox's saved passwords in
 `key4.db` instead (the secret decoder ring), and the conversation says so in a line; with a
-primary password set and not entered, a save does not ask for it, and the conversation stays in
-memory with a line that says so. Each file marks which key wrote it and is read with that key, so
-a keyring away for a session leaves its files for its return; the next save after the keyring
-answers stores the conversation with it again. A reopened
+primary password set and not entered, the fallback does not ask for it, and the conversation
+stays in memory with a line that says so. Opening the window reads such files, and asks once for
+a primary password not yet entered when there are any. Each file marks which key wrote it and is
+read with that key, so a keyring away for a session leaves its files for its return; the next save
+after the keyring answers stores the conversation with it again. A reopened
 conversation's model reads the record lines with the summary, so that it knows what the user
 already allowed or refused. The record lists the questions the user answered, not every step:
 a form sent under a grant without a question, or under an `a` allowance, has no line. They hold no
@@ -66,9 +67,9 @@ page said, an injection included: a reopened or cleared conversation sends it to
 as the agent's own earlier words, so a page that steered one task can steer a later one through
 its reply. The hosts are a partial history of the agent workspace. They are not in Sync, the
 session store or `about:logins`. With a desktop keyring a copied profile does not reveal them;
-without one, or while it does not answer, they are as safe as saved passwords. A deleted file is removed, not overwritten. A
-reopened or cleared conversation sends its provider the stored text again, and nothing else from
-before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
+without one, or while it does not answer, they are as safe as saved passwords. A deleted file is
+removed, not overwritten. A reopened or cleared conversation sends its provider the stored text
+again, and nothing else from before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
 vision; its key stays in login storage. The user can save a conversation or a reply as a
 Markdown file in Firefox's download folder (`e`, `E`, `:agent export`; M78): that copy holds
 what the store holds, in plain text, readable by the user alone, and stays until the user
@@ -444,12 +445,18 @@ for the user.
   a tool result, page text, an element list, a screenshot, a step line or an API key, and
   **must** be written
   only encrypted, as a 0600 file in a 0700 folder: with OSKeyStore, or, when OSKeyStore fails or
-  does not answer within 30 seconds, with the saved passwords' key (the secret decoder ring),
-  never asking for a primary password; a record neither can encrypt stays in memory and nothing
-  is written. A conversation not stored with OSKeyStore **must** say so in a line, once until
-  that changes; a file **must** be read with the key that wrote it, and one that cannot be read
-  **must** be left as it is, with OSKeyStore asked once per read when it cannot reach the keyring
-  at all; the folder is set to 0700 at every save, and a
+  does not answer within 30 seconds, with the saved passwords' key (the secret decoder ring), a
+  fallback that **must not** ask for a primary password; a record neither can encrypt stays in
+  memory and nothing is written. That fallback may rewrite a file the keyring wrote, so while the
+  keyring does not answer that conversation is protected only as saved passwords are. Where
+  libsecret is missing, OSKeyStore itself keeps its key in `key4.db` and may ask for a primary
+  password not yet entered, as it did before the fallback existed. A conversation not stored with
+  OSKeyStore **must** say so in a line, once until that changes, again when it is read back after
+  a restart, and once more when it is stored with the keyring again; a file **must** be read
+  with the key that wrote it, and one that cannot be read **must** be left as it is, with
+  OSKeyStore asked once per read when it cannot reach the keyring at all and the saved
+  passwords' files decrypted in one call (so opening the window asks for a primary password not
+  yet entered at most once, when such files exist); the folder is set to 0700 at every save, and a
   record over 400,000 bytes keeps its newest entries, so OSKeyStore can decrypt it. A record
   read back **must** be checked
   (version, a UUID id, known entry kinds, a provider of a known kind with an http or https
