@@ -747,6 +747,10 @@ interface LazyModules {
   // the newest from history.
   DownloadHistory: {
     getList(options: { type: string; maxHistoryResults?: number }): Promise<DownloadList>;
+    /** A Places visit for the download's source URL, with its file's address. */
+    addDownloadToHistory(download: FirefoxDownload): Promise<void>;
+    /** Its state, end time and size, once stopped, on that visit's page. */
+    updateMetaData(download: FirefoxDownload): Promise<void>;
   };
   // engine/toolkit/components/downloads/DownloadIntegration.sys.mjs, as
   // `Integration.downloads.getCombined` takes it.
@@ -1638,6 +1642,8 @@ interface FirefoxDownload extends SessionDownload {
   handleInternally: boolean;
   /** DownloadsCommon opens the downloads panel on its start only while this is true. */
   openDownloadsListOnStart: boolean;
+  /** When it ended, in ms: DownloadsCommon's view sets it as a download stops; history keeps it. */
+  endTime?: number;
   finalize(removePartialData?: boolean): Promise<void>;
   whenSucceeded(): Promise<void>;
 }
@@ -1663,6 +1669,7 @@ interface nsIHelperAppLauncher {
 // The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
+  | "DownloadHistory"
   | "DownloadPaths"
   | "Downloads"
   | "FileUtils"

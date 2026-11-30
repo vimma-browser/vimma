@@ -41,6 +41,9 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+const { DownloadHistory } = ChromeUtils.importESModule(
+  "resource://gre/modules/DownloadHistory.sys.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -141,6 +144,8 @@ async function press(key, { shiftKey = false } = {}) {
 async function clean() {
   const list = await Downloads.getList(Downloads.ALL);
   for (const d of await list.getAll()) await list.remove(d);
+  // Each export is in history too, which would outlast this file in later tests' lists.
+  await PlacesUtils.history.clear();
   await IOUtils.remove(saveDir, { recursive: true, ignoreAbsent: true });
   await IOUtils.makeDirectory(saveDir);
 }
@@ -282,6 +287,31 @@ addTidyTask(async function test_commands_and_nothing_to_export() {
     () => notice() === "this task has no reply",
     ":agent export reply, the last entry's task",
   );
+});
+
+// A restart keeps no finished download in the session's list (DownloadIntegration.sys.mjs,
+// shouldPersistDownload): the downloads picker then lists it from history, as it lists a page's.
+addTidyTask(async function test_an_export_stays_listed_after_a_restart() {
+  await openChat();
+  await runTask(script([{ reply: "Kept." }]));
+  EventUtils.synthesizeKey("KEY_Escape");
+  await press("E", { shiftKey: true });
+  const [name] = await files();
+  const path = PathUtils.join(saveDir, found(name));
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  await list.remove(found(await listed(found(name))));
+  const history = await DownloadHistory.getList({
+    type: Downloads.PUBLIC,
+    maxHistoryResults: 100,
+  });
+  /** @type {DownloadListEntry | undefined} */
+  let kept;
+  await until(async () => {
+    kept = (await history.getAll()).find((d) => d.target.path === path);
+    return !!kept;
+  }, "the export is in the list that a restart leaves");
+  Assert.ok(kept?.succeeded, "as a finished download");
+  Assert.ok(kept && !HostServices.isAgentDownload(kept), "of the user's, without the agent mark");
 });
 
 addTidyTask(async function test_a_failed_write_says_so_and_leaves_no_file() {

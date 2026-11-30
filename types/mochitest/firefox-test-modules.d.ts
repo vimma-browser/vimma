@@ -111,6 +111,9 @@ interface VimmaModules {
       };
     };
   };
+  // engine/toolkit/components/downloads/DownloadHistory.sys.mjs: the list a normal window's
+  // downloads picker shows, the session's downloads then the newest from history.
+  "resource://gre/modules/DownloadHistory.sys.mjs": Pick<LazyModules, "DownloadHistory">;
   // engine/toolkit/components/downloads/Downloads.sys.mjs, as the tests use it.
   "resource://gre/modules/Downloads.sys.mjs": { Downloads: DownloadsApi };
   // engine/toolkit/components/extensions/ExtensionPermissions.sys.mjs

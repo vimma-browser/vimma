@@ -403,6 +403,7 @@ support-files = [
 ["browser_vimma_mcp_console.js"]
 support-files = [
   "file_vimma_agent_console.html",
+  "file_vimma_agent_console_kinds.html",
   "file_vimma_agent_console_frame.html",
   "file_vimma_agent_console.sjs",
   "head_vimma_control.js",

@@ -272,7 +272,15 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
   `file:` address, with no container or browsing context, so the agent mark's test
   (`ctl/AgentDownloads.sys.mjs`, `isAgentDownload`) is false. Such a download is in the session's
   list only: Firefox keeps a finished download across a restart in its history, which a download
-  from a page is added to while its saver runs.
+  from a page is added to while its saver runs. (Since changed: an export and a save are added to
+  history too, with `DownloadHistory.addDownloadToHistory` and `updateMetaData`, because without
+  it both left the downloads picker at the next restart, which behaviours 2 and 11 and the
+  picker's history list (downloads decision 3) do not intend
+  ([#1793](https://github.com/vimma-browser/vimma/issues/1793)). History keys an entry by its
+  source URL and stores no `about:` address (`docshell/base/BaseHistory.cpp`, `CanStore`), so a
+  save's source is a `urn:uuid:` of its own, which locates nothing, in place of `about:blank`;
+  `isAgentDownload` knows a save by that source too, because a history entry keeps no container
+  and `download_dir` may name another folder later.)
 
 ### Spreadsheets and CSV
 
