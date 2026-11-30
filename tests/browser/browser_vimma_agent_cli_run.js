@@ -14,15 +14,15 @@
 /* global focusContent -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global AppConstants, FileUtils -- the browser window's */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
-const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, pathPref } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
-);
+const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, endProcess, pathPref } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/agent/AgentCli.sys.mjs");
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -1528,6 +1528,52 @@ addTidyTask(async function test_a_later_task_is_a_new_run_given_the_conversation
   Assert.ok(prompt.includes("first message"), "the stored conversation comes first");
   Assert.ok(prompt.includes("fake reply: done"), "with the reply");
   Assert.ok(prompt.endsWith("second message"), "then the new message");
+});
+
+// Issue #1758: a run's stop can reach a CLI that has just exited on its own (its connection
+// closed first, C9). Subprocess's worker forgets a process once it has exited and its pipes have
+// closed, but this thread hears of the exit only when it handles the worker's answer to its wait,
+// which may still be queued; a kill sent in between makes the worker throw "Invalid process ID", which ChildProcess.kill leaves uncaught.
+// Holding this thread until the worker has reaped the process makes that window certain.
+add_task(async function test_ending_a_process_the_worker_has_forgotten_rejects_nothing() {
+  if (AppConstants.platform !== "linux") {
+    info("skipped: /proc tells when the process has been reaped");
+    return;
+  }
+  const proc = await Subprocess.call({
+    command: "/bin/sh",
+    arguments: ["-c", "exit 0"],
+    stderr: "pipe",
+  });
+  await proc.stdin.close();
+  const out = proc.stdout.readString();
+  const err = proc.stderr.readString();
+  const entry = new FileUtils.File(`/proc/${proc.pid}`);
+  const until = Date.now() + 10_000;
+  // Busy, not awaited: a turn of the event loop would deliver the exit to this thread.
+  while (entry.exists() && Date.now() < until);
+  // Reaped; the worker drops the process in the same poll pass, once the pipes' ends are read.
+  const settle = Date.now() + 200;
+  while (Date.now() < settle);
+  Assert.ok(!entry.exists(), "the worker reaped the process");
+  Assert.equal(proc.exitCode, null, "while this thread had not yet heard of the exit");
+  endProcess(proc, 100);
+  // Sent in the same turn, so it reaches the worker right after endProcess's SIGTERM: proof that
+  // the worker had already forgotten the process, and that the window was hit.
+  const { worker, id } = /** @type {ChildProcessInternals} */ (/** @type {unknown} */ (proc));
+  await Assert.rejects(worker.call("kill", [id, false]), /Invalid process ID/, "in the window");
+  Assert.deepEqual(await proc.wait(), { exitCode: 0 }, "it had exited by itself");
+  await Promise.all([out, err]);
+  // The worker answers in order: a later process's exit comes after the kill's reply.
+  const after = await Subprocess.call({
+    command: "/bin/sh",
+    arguments: ["-c", "exit 0"],
+    stderr: "pipe",
+  });
+  await after.stdin.close();
+  await Promise.all([after.stdout.readString(), after.stderr.readString(), after.wait()]);
+  // The SIGKILL's timer, past its 100 ms, sends nothing to a process this thread knows ended.
+  await new Promise((resolve) => setTimeout(resolve, 300));
 });
 
 // docs/specs/agent-chat-v2.md Behaviours 24-25 (V16): the next run's task text carries the last

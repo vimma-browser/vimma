@@ -190,7 +190,8 @@ interface VimmaModules {
   "resource://gre/modules/ShortcutUtils.sys.mjs": {
     ShortcutUtils: { getSystemActionForEvent(event: KeyboardEvent): number | undefined };
   };
-  // engine/toolkit/modules/subprocess/Subprocess.sys.mjs: a process started without a shell.
+  // engine/toolkit/modules/subprocess/Subprocess.sys.mjs: a process started without a shell;
+  // with `stderr` other than "pipe" its `stderr` is not a pipe.
   "resource://gre/modules/Subprocess.sys.mjs": {
     Subprocess: {
       call(options: {
@@ -200,7 +201,7 @@ interface VimmaModules {
         environmentAppend?: boolean;
         stderr?: "ignore" | "stdout" | "pipe";
         workdir?: string;
-      }): Promise<SubprocessProcess>;
+      }): Promise<ChildProcess>;
       /** Rejects when no folder of PATH has the command. */
       pathSearch(command: string): Promise<string>;
     };
@@ -304,13 +305,6 @@ type TestScope = object | undefined;
 interface TestAddon extends AddonWrapper {
   readonly userDisabled: boolean;
   uninstall(): Promise<void>;
-}
-
-// engine/toolkit/modules/subprocess/subprocess_common.sys.mjs (BaseProcess): readString resolves
-// to "" at the end of the output.
-interface SubprocessProcess {
-  readonly stdout: { readString(): Promise<string> };
-  wait(): Promise<{ readonly exitCode: number }>;
 }
 
 // engine/browser/components/urlbar/tests/UrlbarTestUtils.sys.mjs: a row's details; searchParams
