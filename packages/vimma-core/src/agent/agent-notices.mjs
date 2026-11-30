@@ -11,12 +11,13 @@ import { builtinLabel } from "./agent.mjs";
 import { askedText, checkpointAction } from "./agent-prompt.mjs";
 
 /** @typedef {{ notice: string, alert: string }} ChatNotices */
+/** @typedef {{ kind?: string, cli?: string }} LabelProvider  what builtinLabel reads */
 
 /** The desktop notification's "who" for every conversation: one name, no title. */
 const ALERT_WHO = "Vimma's agent:";
 
-/** @param {string} title */
-const who = (title) => builtinLabel(title || "New conversation");
+/** @param {string} title @param {LabelProvider} [provider] */
+const who = (title, provider) => builtinLabel(title || "New conversation", provider);
 
 /**
  * A conversation's task ended. `end`: the transcript's end line, whose words the notice repeats
@@ -24,23 +25,25 @@ const who = (title) => builtinLabel(title || "New conversation");
  * stays on the end line.
  * @param {string} title @param {string} outcome  the task's: done, stopped, budget or error
  * @param {string} end @param {number} steps
+ * @param {LabelProvider} [provider]  the conversation's, so an agent CLI's is named after it
  * @returns {ChatNotices}
  */
-export function chatEndNotices(title, outcome, end, steps) {
+export function chatEndNotices(title, outcome, end, steps, provider) {
   const done = outcome === "done";
   const what = done ? `done · ${steps} ${steps === 1 ? "step" : "steps"}` : end;
   const ended = done ? "done" : outcome === "error" ? "failed" : "stopped";
-  return { notice: `${who(title)}: ${what}`, alert: `${ALERT_WHO} task ${ended}` };
+  return { notice: `${who(title, provider)}: ${what}`, alert: `${ALERT_WHO} task ${ended}` };
 }
 
 /**
  * A conversation's task asks a checkpoint `q` (core isCheckpoint).
  * @param {string} title @param {{ tool: string, what: import("./agent-prompt.mjs").What }} q
+ * @param {LabelProvider} [provider]  the conversation's
  * @returns {ChatNotices}
  */
-export function chatAskNotices(title, q) {
+export function chatAskNotices(title, q, provider) {
   return {
-    notice: `${who(title)} asks to ${checkpointAction(q)}`,
+    notice: `${who(title, provider)} asks to ${checkpointAction(q)}`,
     alert: `${ALERT_WHO} ${askedText(q)}`,
   };
 }

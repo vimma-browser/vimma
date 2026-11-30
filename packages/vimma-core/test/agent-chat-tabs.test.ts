@@ -60,6 +60,16 @@ describe("releasing a tab (Behaviour 18, 19)", () => {
     );
   });
 
+  test("another conversation that runs an agent CLI is named after the CLI (issue #1743)", () => {
+    const ownerProvider = { kind: "cli", cli: "claude-code" };
+    expect(ask({ id: 2, ownerProvider })).toBe(
+      'tab "Maito · Kauppa" belongs to claude-code · Weekly groceries; release it there first',
+    );
+    expect(ownerRefusal("Maito · Kauppa", "", ownerProvider)).toBe(
+      'tab "Maito · Kauppa" belongs to claude-code · New conversation; release it there first',
+    );
+  });
+
   test("a tab no conversation owns is not this conversation's", () => {
     expect(ask({ owner: null })).toBe("that tab is no conversation's");
   });

@@ -53,6 +53,14 @@ describe("chatEndNotices", () => {
     });
   });
 
+  test("an agent CLI's conversation is named after the CLI (issue #1743)", () => {
+    const cli = { kind: "cli", cli: "claude-code" };
+    expect(chatEndNotices("Weekly groceries", "done", "done", 3, cli)).toEqual({
+      notice: "claude-code · Weekly groceries: done · 3 steps",
+      alert: "Vimma's agent: task done",
+    });
+  });
+
   test("an untitled conversation is named as the window names it", () => {
     expect(chatEndNotices("", "done", "done", 2).notice).toBe(
       "built-in · New conversation: done · 2 steps",
@@ -64,6 +72,13 @@ describe("chatAskNotices", () => {
   test("a payment names the site in the window, and nothing outside it", () => {
     expect(chatAskNotices("Weekly groceries", pay)).toEqual({
       notice: "built-in · Weekly groceries asks to pay on shop.example",
+      alert: "Vimma's agent: asks to pay",
+    });
+  });
+
+  test("an agent CLI's checkpoint names the CLI in the window, and nothing outside it", () => {
+    expect(chatAskNotices("Weekly groceries", pay, { kind: "cli", cli: "claude-code" })).toEqual({
+      notice: "claude-code · Weekly groceries asks to pay on shop.example",
       alert: "Vimma's agent: asks to pay",
     });
   });

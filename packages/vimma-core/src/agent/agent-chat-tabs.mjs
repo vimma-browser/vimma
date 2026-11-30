@@ -20,21 +20,24 @@ export const releasedNotice = (title) => `you released tab "${title}"`;
  * label as the agent line shows it.
  * @param {string} title  the tab's, as the transcript names it
  * @param {string} owner  the owning conversation's title, "" before its first task
+ * @param {{ kind?: string, cli?: string }} [ownerProvider]  its provider, so that an agent CLI's
+ *   conversation is named after the CLI
  */
-export const ownerRefusal = (title, owner) =>
-  `tab "${title}" belongs to ${builtinLabel(owner || "New conversation")}; release it there ` +
-  "first";
+export const ownerRefusal = (title, owner, ownerProvider) =>
+  `tab "${title}" belongs to ${builtinLabel(owner || "New conversation", ownerProvider)}; ` +
+  "release it there first";
 
 /**
  * Why conversation `id` may not release the tab, or null (Behaviour 18): only its own tab, and
  * not while its task runs, so that a running task never loses a tab under it.
  * @param {{ id: number, owner: number | null, ownerTitle: string, running: boolean,
- *   title: string }} o  `owner`: the conversation that owns the tab, or null
+ *   title: string, ownerProvider?: { kind?: string, cli?: string } }} o  `owner`: the
+ *   conversation that owns the tab, or null
  * @returns {string | null}
  */
-export function releaseRefusal({ id, owner, ownerTitle, running, title }) {
+export function releaseRefusal({ id, owner, ownerTitle, ownerProvider, running, title }) {
   if (owner === null) return "that tab is no conversation's";
-  if (owner !== id) return ownerRefusal(title, ownerTitle);
+  if (owner !== id) return ownerRefusal(title, ownerTitle, ownerProvider);
   if (running) return "a task is running; s stops it";
   return null;
 }

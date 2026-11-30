@@ -3118,7 +3118,9 @@ A `config.toml` shared between machines on different versions keeps working on e
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
-  from Vimma's own record.
+  from Vimma's own record. Its questions, notices and `:mcp log` rows name the CLI and the
+  conversation (`▲ claude-code · Weekly groceries wants to pay: …`), so you know which program
+  asks; a model provider's conversation says `built-in · Weekly groceries`.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
   header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)
@@ -3547,8 +3549,9 @@ with the rest of your computer.
   itself, and answer `y` one at a time otherwise.
 - **The name is the agent's claim.** `claude-code` in the question is what the agent says it is.
   Grants belong to the connection, not the name, and `:mcp` shows the program that started it.
-  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`; an MCP agent that calls
-  itself that is shown with `(mcp)` after its name.
+  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`, and a conversation that runs
+  an agent CLI `claude-code · Weekly groceries`; an MCP agent that calls itself either is shown
+  with `(mcp)` after its name.
 - **Vimma's own agent sends what it reads to its model.** With a hosted model, page text, field
   values, screenshots and your messages go to that provider. A page can still steer the model
   (prompt injection), within the agent workspace and the checkpoints.

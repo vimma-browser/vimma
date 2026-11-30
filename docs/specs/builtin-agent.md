@@ -352,6 +352,10 @@ first, so that what the guide says a model can do is what the bench measured.
     (Since changed: the desktop notification for a conversation's checkpoint names no
     conversation and says `Vimma's agent: asks to pay`, since it shows outside Vimma;
     agent-chat-v2 V5.)
+    (Since changed: a conversation that runs an agent CLI is named after the CLI's id instead,
+    `claude-code · Weekly groceries`, because the program that asks to pay is the CLI, and an
+    MCP client's name that starts as such a label does (a CLI's id, then any character but a
+    letter, digit, `-` or `_`) also gets ` (mcp)`, issue #1743.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most
