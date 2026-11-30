@@ -104,6 +104,13 @@ describe("issue forms", () => {
       .sort();
     expect(required).toEqual(["behaviour", "design", "problem", "security", "summary"].sort());
     expect(form.title).toBe("spec proposal: ");
-    expect(form.labels).toEqual(["needs-triage", "enhancement"]);
+    // `spec-proposal` rather than `spec:proposal`: spec-status.ts reads the first `spec:` label of
+    // a spec's issue as its status, and a proposal often becomes that issue.
+    expect(form.labels).toEqual(["needs-triage", "enhancement", "spec-proposal"]);
+  });
+
+  it("the spec proposal form also asks for the tests and the platforms", () => {
+    const ids = (read("spec_proposal.yml").body ?? []).map((i) => i.id);
+    expect(ids).toEqual(expect.arrayContaining(["tests", "platforms"]));
   });
 });
