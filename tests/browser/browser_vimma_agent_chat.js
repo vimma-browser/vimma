@@ -690,7 +690,51 @@ addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("n");
   await until(() => AgentChat.list().length === 2, "n started a new conversation");
-  Assert.equal(logText(), "", "with an empty transcript");
+  Assert.equal(entries().length, 0, "with an empty transcript");
+  Assert.ok(logText().startsWith(INTRO_LEAD), "which shows the starter tasks (Behaviour 28)");
+});
+
+/** The transcript's entries: the empty transcript's lines are none of them. */
+const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
+const INTRO_LEAD = "Write a task in the input below, such as:";
+
+// agent-chat-v2 Behaviour 28, V21: with a model and no message, the transcript shows three
+// starter tasks as text and five keys; no key sends a task, and they go with the first message.
+addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys() {
+  await openChat();
+  const lines = [...log().querySelectorAll(".vimma-agent-chat-empty")].map((l) => l.textContent);
+  Assert.deepEqual(
+    lines,
+    [
+      INTRO_LEAD,
+      "Compare the price of oat drink in three shops",
+      "Summarise the page I gave you",
+      "Find the opening hours of the nearest library",
+      "Enter sends",
+      "ctrl+Enter sends and asks at every step",
+      "Esc then s stops",
+      "Esc then P gives the agent the selected tab",
+      "Esc then m changes the model",
+    ],
+    "the starter tasks, then the keys",
+  );
+  Assert.equal(entries().length, 0, "none of them is an entry");
+  Assert.equal(log().querySelectorAll("button, a").length, 0, "nor a button or a link (V21)");
+  EventUtils.synthesizeKey("KEY_Escape");
+  for (const key of ["j", "k", "KEY_Enter", "y"]) EventUtils.synthesizeKey(key);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.equal(requests.length, 0, "no key sent a starter task to the model");
+  Assert.equal(AgentChat.transcript(openId()).entries.length, 0, "the transcript is still empty");
+  EventUtils.synthesizeKey("i");
+  send(script([{ reply: "Done." }]));
+  await finished();
+  await until(() => logText().includes("Done."), "the reply is shown");
+  Assert.equal(
+    log().querySelectorAll(".vimma-agent-chat-empty").length,
+    0,
+    "the starter tasks went with the first message",
+  );
+  Assert.ok(!logText().includes("oat drink"), `nor is any left: ${logText()}`);
 });
 
 addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conversations() {
@@ -1184,4 +1228,201 @@ addTidyTask(async function test_stop_during_a_rate_limit_wait_ends_the_task_at_o
     limitedQueue.length = 0;
     McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
   }
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 30-33, V18-V19: find, the input's history, `Y` and
+// links. The entry selected is the one drawn with aria-current.
+const selectedText = () =>
+  log().querySelector('.vimma-agent-chat-entry[aria-current="true"]')?.textContent ?? "";
+const noticeText = () => $("vimma-notice")?.textContent ?? "";
+
+/** Normal mode, with the last reply selected: gg, then j down to it. */
+function selectLastReply() {
+  const entries = [...log().querySelectorAll(".vimma-agent-chat-entry")];
+  const at = entries.findLastIndex((e) => !!e.querySelector(".vimma-agent-chat-md"));
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+}
+
+addTidyTask(async function test_slash_finds_and_n_N_move_until_esc() {
+  await openChat();
+  const transcript = AgentChat.transcript(openId());
+  for (const text of ["Oat MILK 2 €", "bread 3 €", "milk again", "eggs"]) transcript.notice(text);
+  hostState().agentChat.render();
+  await until(() => logText().includes("eggs"), "the transcript is drawn");
+  EventUtils.synthesizeKey("KEY_Escape");
+  // From the last entry, whatever an earlier test left selected: the next match wraps to the top.
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  EventUtils.synthesizeKey("/");
+  await until(() => shown("vimma-rename"), "/ asks for the text on the prompt line");
+  EventUtils.sendString("milk");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => selectedText() === "Oat MILK 2 €", "the next entry holding it, any case");
+  EventUtils.synthesizeKey("n");
+  await until(() => selectedText() === "milk again", "n goes to the next match");
+  EventUtils.synthesizeKey("n");
+  await until(() => selectedText() === "Oat MILK 2 €", "and wraps past the last");
+  EventUtils.synthesizeKey("N", { shiftKey: true });
+  await until(() => selectedText() === "milk again", "N goes to the previous");
+  Assert.equal(AgentChat.list().length, 1, "n started no conversation during the find");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("n");
+  await until(() => AgentChat.list().length === 2, "after Esc, n is a new conversation (V18)");
+});
+
+addTidyTask(async function test_ctrl_p_and_ctrl_n_recall_the_messages_sent() {
+  await openChat();
+  const transcript = AgentChat.transcript(openId());
+  transcript.user("first task");
+  transcript.user("and the bread", { during: true });
+  transcript.notice("task done");
+  transcript.user("second task");
+  hostState().agentChat.render();
+  EventUtils.sendString("half typed");
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  Assert.equal(input().value, "second task", "ctrl+p shows the newest message sent");
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  Assert.equal(input().value, "and the bread", "then the one before, without its mark");
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  Assert.equal(input().value, "first task", "and stops at the oldest");
+  EventUtils.synthesizeKey("n", { ctrlKey: true });
+  Assert.equal(input().value, "and the bread", "ctrl+n goes forward");
+  EventUtils.synthesizeKey("n", { ctrlKey: true });
+  EventUtils.synthesizeKey("n", { ctrlKey: true });
+  Assert.equal(input().value, "half typed", "and past the newest brings back the draft");
+  Assert.equal(document.activeElement, input(), "focus stayed in the input");
+});
+
+addTidyTask(async function test_Y_copies_the_final_reply_of_the_selected_task() {
+  await openChat();
+  send(script([{ reply: "first **answer**" }]));
+  await finished();
+  send(script([{ reply: "second answer" }]));
+  await until(() => logText().includes("second answer"), "the second task replied");
+  await finished();
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  SpecialPowers.clipboardCopyString("unchanged");
+  EventUtils.synthesizeKey("Y", { shiftKey: true });
+  await until(
+    () => SpecialPowers.getClipboardData("text/plain") === "first **answer**",
+    "Y on the first task's message copies its final reply, as the model wrote it",
+  );
+  EventUtils.synthesizeKey("y");
+  await until(
+    () => SpecialPowers.getClipboardData("text/plain").startsWith("SCRIPT:"),
+    "y still copies the selected entry",
+  );
+});
+
+addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agent_tab() {
+  await openChat();
+  const id = openId();
+  // Longer than the window is wide: the prompt line wraps it, so it is still shown whole.
+  const url = `${DIR}file_vimma_agent_page.html?from=reply&q=${"x".repeat(300)}`;
+  send(script([{ reply: `The page is [here](${url}).` }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  await until(() => shown("vimma-rename"), "gx asks first");
+  Assert.ok(
+    renameText().includes(`Open ${url} as this conversation's tab in the agent workspace? y/N`),
+    `the whole URL is shown before it opens: ${renameText()}`,
+  );
+  const label = found($("vimma-rename")?.querySelector(".vimma-cmdline-prompt"));
+  Assert.lessOrEqual(
+    label.getBoundingClientRect().right,
+    window.innerWidth,
+    "the whole URL fits the window, wrapped",
+  );
+  Assert.equal(agentTabs().length, 0, "nothing opened before the answer");
+  EventUtils.synthesizeKey("y");
+  await until(() => agentTabs().length === 1, "y opened it in the agent workspace");
+  const tab = found(agentTabs()[0]);
+  Assert.equal(AgentChat.ownerOf(tab), id, "as a tab of the conversation (V19)");
+  await until(() => tab.linkedBrowser.currentURI.spec === url, "at the link's URL");
+  await until(
+    () => logText().includes(`you opened ${url.slice(0, 60)} from a reply`),
+    "and the transcript says the user opened it",
+  );
+  Assert.ok(
+    gBrowser.tabs.every((t) => t === tab || t.linkedBrowser.currentURI.spec !== url),
+    "and in no tab of the user's own workspaces",
+  );
+});
+
+addTidyTask(async function test_gx_never_opens_a_javascript_or_relative_link() {
+  await openChat();
+  send(script([{ reply: "[run](javascript:void0)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  await until(
+    () => noticeText() === "agent: only http and https links open; this one is javascript:",
+    "a javascript: link is refused",
+  );
+  Assert.ok(!shown("vimma-rename"), "without a question");
+  EventUtils.synthesizeKey("i");
+  send(script([{ reply: "[basket](/basket)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  await until(
+    () => noticeText() === "agent: the link is not a full web address, so it has nowhere to open",
+    "a relative link is refused",
+  );
+  Assert.equal(agentTabs().length, 0, "and no tab opened");
+});
+
+addTidyTask(async function test_gx_shows_hints_over_several_links() {
+  await openChat();
+  send(script([{ reply: "[one](https://example.com/one) and [two](https://example.org/two)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  const hints = () =>
+    [...log().querySelectorAll(".vimma-agent-chat-hint")].map((h) => h.textContent);
+  await until(() => hints().length === 2, "a hint over each link");
+  Assert.deepEqual(hints(), ["a", "s"], "labelled as page hints are");
+  EventUtils.synthesizeKey("s");
+  await until(() => shown("vimma-rename"), "a label asks to open its link");
+  Assert.ok(renameText().includes("Open https://example.org/two as"), "the second one");
+  Assert.equal(hints().length, 0, "and the hints went");
+  EventUtils.synthesizeKey("n");
+  Assert.equal(agentTabs().length, 0, "n opens nothing");
+});
+
+addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() {
+  await openChat();
+  send(script([{ reply: "[one](https://example.com/one) and [two](https://example.org/two)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  const hints = () => log().querySelectorAll(".vimma-agent-chat-hint").length;
+  await until(() => hints() === 2, "the hints show");
+  // The transcript changes under them, as a clear from the keymap would.
+  // The window's view of it is read-only; the test changes it as the conversation would.
+  const transcript = /** @type {{ entries: { kind: string, text: string }[], version: number }} */ (
+    /** @type {unknown} */ (AgentChat.transcript(openId()))
+  );
+  const at = transcript.entries.findLastIndex((e) => e.kind === "agent");
+  transcript.entries.splice(at, 1, {
+    kind: "agent",
+    text: "[three](https://example.net/three) [four](https://example.net/four)",
+  });
+  transcript.version++;
+  hostState().agentChat.render();
+  await until(() => logText().includes("three"), "the new entry is drawn");
+  Assert.equal(hints(), 0, "with no labels from the old one");
+  EventUtils.synthesizeKey("s");
+  Assert.ok(!shown("vimma-rename"), "and a label picks none of the old links");
 });

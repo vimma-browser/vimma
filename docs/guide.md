@@ -763,7 +763,9 @@ What the steps do:
 - **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
   that sending a form, paying and showing a page always ask you; `enter` on "on" is your consent,
   as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
-  whatever the file says ([Agent workspace](#agent-workspace)).
+  whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
+  [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
+  pick with no outside program, whichever you choose here.
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
@@ -2505,7 +2507,11 @@ quick start in [Using an agent CLI in the chat window](#using-an-agent-cli-in-th
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
 normal window, with its input focused. It stays open while you switch workspaces, and `q` closes
-it. A private window has no agent. With no model set up, the window says how to add one.
+it. A private window has no agent. With no model set up, the window says how to add one. With
+a model and no message yet, the transcript shows three example tasks and the five keys a first
+task needs: `Enter`, `ctrl+Enter`, and `Esc` then `s`, `P` or `m`. The examples are text to
+write in your own words; no key sends one, since sending a task is your grant. They go with your
+first message.
 
 **Choosing a model.** `Esc`, then `m`, opens the model picker:
 
@@ -2571,10 +2577,28 @@ waits does not count toward `max_minutes`.
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
 picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, `Enter` shows or hides more of
-the selected entry where there is more (an agent CLI's full tool list, the whole input of a tool
-of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
-`forget all` do the same from the command line.
+gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the selected
+entry, `Enter` shows or hides more of the selected entry where there is more (an agent CLI's full
+tool list, the whole input of a tool of its own), and `q` closes the window. `:agent stop`, `new`,
+`model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from the command line.
+
+**Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
+entry that contains it, ignoring case; `n` and `N` go to the next and previous match, past either
+end, and `Esc` ends the find, after which `n` starts a new conversation again. `Y` copies the
+final reply of the task the selected entry belongs to, as the model wrote it, so the answer can be
+taken without picking its entry out from the steps around it. In the input, `ctrl+p` and `ctrl+n`
+bring back the messages you sent in this conversation, older and newer; `ctrl+n` past the newest
+brings back what you were typing. These are keys of the chat window itself, like its other keys.
+
+**Following a link in a reply.** Select the reply and press `gx`. With one link, the prompt line
+shows its whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`,
+and `y` opens it there, as a tab the conversation's agent can read, and shows it. With several,
+each link gets a label as page hints do; type a label to choose one, or `Esc`. A link opens only in
+the agent workspace, never among your own tabs, because a reply is model output that a page may
+have shaped, and your workspaces hold your logins. Only `http` and `https` addresses open: a
+`javascript:` link, any other scheme, an address with a user name or password in it, one longer than
+2,048 characters, and a relative link such as `/basket` (a reply has no page it could be relative
+to) are refused with a notice.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
@@ -2585,8 +2609,9 @@ parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and num
 headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
 the window; one too wide for it scrolls sideways in its own box. Everything else stays the
 characters the model wrote: HTML shows as text, a link shows its text and its address in
-parentheses and is never clickable, and an image shows as its description and address and is never
-loaded, so nothing in a reply can open a page or send a request. `y` copies the reply as the model
+parentheses and opens only with `gx` (above), never with a click, and an image shows as its
+description and address and is never loaded, so nothing in a reply can open a page or send a
+request. `y` copies the reply as the model
 wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.
 
@@ -2618,6 +2643,19 @@ own tools.
 workspace, where it is reopened with the agent workspace's cookies and without its history, and
 makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
 
+**Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
+agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
+alternate workspace) takes you back. A conversation with no tab says
+`this conversation has no tab`.
+
+**Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
+it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
+until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
+never hands a tab to other agents. Giving or releasing another conversation's tab names that
+conversation, such as
+`tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+
 **Several conversations.** Each conversation has its own tabs in the agent workspace (those it
 opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
 conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at once. A task stops
@@ -2631,6 +2669,16 @@ such as `waiting 20 s (rate limit)`. A request that cannot reach the provider at
 again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no step, token or
 cost, and `s` stops the task during it. The task ends when the provider asks for more than
 120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
+
+**Knowing when a task ends or asks.** You need not keep the window open to see a task through.
+When a task ends or stops at a checkpoint, and the window is not open on that conversation with
+focus, the browser window shows a notice such as `built-in · Weekly groceries: done · 31 steps`,
+`built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
+`built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
+window is not the one you are using, a desktop notification says `Vimma's agent: task done` (or
+`task stopped`, `task failed`, `asks to pay`), without the conversation's title, a site or an
+address, since it can show on a lock screen or a shared screen. `[mcp] notify = false` turns the
+desktop notification off, as it does for MCP agents' questions.
 
 **What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
 summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
@@ -5690,7 +5738,7 @@ ask_timeout = 50                # seconds a request waits for your answer, then 
 grant_minutes = 0               # a bare a: 0 grants until the agent quits, else that many minutes
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
-notify = true                   # a desktop notification when an agent asks while Vimma is hidden
+notify = true                   # notify of agents' questions and task ends while Vimma is hidden
 download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)

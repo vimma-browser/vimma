@@ -19,6 +19,9 @@
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
+import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
+import { isCheckpoint } from "../core/agent-prompt.mjs";
+import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
 import {
@@ -53,6 +56,7 @@ import {
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentUi } from "../host/agent-ui.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
 import { AgentCli, CLI_ENABLED_PREF } from "./AgentCli.sys.mjs";
 import { AgentKeys } from "./AgentKeys.sys.mjs";
@@ -166,9 +170,24 @@ function onGate(event) {
     // An agent CLI's steps are the gate's alone: no loop's call starts them (builtin-agent-cli C8).
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
+    if (c && event.kind === "asked" && isCheckpoint(q)) {
+      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q));
+    }
   }
   for (const c of conversations.values()) syncClock(c);
   changed();
+}
+
+/**
+ * A task's end, told outside its chat window (docs/specs/agent-chat-v2.md Behaviours 6-7) by
+ * its end line; a deleted conversation's task tells nothing.
+ * @param {Conversation} c
+ */
+function noticeEnd(c) {
+  if (!conversations.has(c.id)) return;
+  const end = c.transcript.entries.at(-1)?.text ?? "";
+  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, c.budget?.steps ?? 0);
+  AgentUi.chatNotice(c.conn, notices);
 }
 let gateListening = false;
 
@@ -749,6 +768,7 @@ export const AgentChat = {
         if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
         summarize(c, result.outcome);
         c.transcript.end(result);
+        noticeEnd(c);
         changed();
         releaseHeld(c, result.outcome);
         return result;
@@ -758,6 +778,7 @@ export const AgentChat = {
         c.last = { outcome: "error", error: String(e?.message ?? e) };
         summarize(c, "error");
         c.transcript.end(c.last);
+        noticeEnd(c);
         changed();
         releaseHeld(c, "error");
         throw e;
@@ -1026,12 +1047,37 @@ export const AgentChat = {
    * conversation's from now on, and the transcript says so.
    * @param {number} id @param {MozTabbrowserTab} tab  the tab in the agent workspace
    * @param {string} title  as the transcript names it
+   * @param {string} [line]  the transcript's line, for a tab the user opened (agent-chat-v2 B33)
    */
-  give(id, tab, title) {
+  give(id, tab, title, line = `you gave tab "${title}"`) {
     const c = conversation(id);
     AgentTabOwners.give(tab, c.conn);
-    c.transcript.notice(`you gave tab "${title}"`);
+    c.transcript.notice(line);
     changed();
+  },
+
+  /**
+   * `:agent release` (agent-chat-v2 Behaviour 18): conversation `id`'s tab goes to no one, and
+   * the transcript says so. Returns why not, or null.
+   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title  as the transcript names it
+   */
+  release(id, tab, title) {
+    const c = conversation(id);
+    const conn = AgentTabOwners.ownerOf(tab);
+    const owner = [...conversations.values()].find((o) => o.conn === conn);
+    const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
+    // Until the task has ended, not only been stopped: a step already running finishes (B16).
+    const refused = releaseRefusal({ ...o, running: c.task !== null || c.starting });
+    if (refused) return refused;
+    if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
+    c.transcript.notice(releasedNotice(title));
+    changed();
+    return null;
+  },
+
+  /** The tab conversation `id`'s agent used last (Behaviour 17), or null. @param {number} id */
+  lastTab(id) {
+    return AgentTabOwners.lastTab(conversation(id).conn);
   },
 
   /**

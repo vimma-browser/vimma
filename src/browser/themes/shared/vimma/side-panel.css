@@ -464,6 +464,17 @@
     overflow-wrap: anywhere;
   }
 
+  /* gx's label over a reply's link (agent-chat-v2 Behaviour 33), in the page hints' colours. */
+  & .vimma-agent-chat-hint {
+    margin-inline-end: 3px;
+    padding: 0 3px;
+    border-radius: var(--vimma-radius, 0);
+    background: var(--vimma-hint-bg, #ff4fb8);
+    color: var(--vimma-hint-fg, #071011);
+    font: bold 11px/1.4 monospace;
+    text-transform: uppercase;
+  }
+
   & .vimma-agent-chat-md-item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -550,6 +561,26 @@
   & .vimma-agent-chat-empty {
     margin-block-end: 0.5rem;
     color: var(--vimma-fg-dim, GrayText);
+  }
+
+  /* agent-chat-v2 Behaviour 28: the empty transcript's starter tasks and keys sit closer
+     together than the setup lines, the tasks indented under their lead line. */
+  & .vimma-agent-chat-starter,
+  & .vimma-agent-chat-intro-key {
+    margin-block-end: 0.15rem;
+  }
+
+  & .vimma-agent-chat-starter {
+    padding-inline-start: 1rem;
+    color: var(--vimma-fg, inherit);
+  }
+
+  & .vimma-agent-chat-intro-keys {
+    margin-block-start: 0.6rem;
+  }
+
+  & .vimma-agent-chat-key-name {
+    color: var(--vimma-text-accent, AccentColor);
   }
 
   & .vimma-agent-chat-row {
