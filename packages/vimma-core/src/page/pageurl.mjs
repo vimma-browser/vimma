@@ -19,7 +19,7 @@ function parse(href) {
   try {
     const u = new URL(href);
     return OPAQUE.has(u.protocol) ? null : u;
-  } catch {
+  } /* Stryker disable next-line BlockStatement: undefined reads as null where parse is asked */ catch {
     return null;
   }
 }
@@ -65,6 +65,7 @@ function cut(href, keep) {
  * @returns {string | null}
  */
 export function urlUp(href, levels = 1) {
+  // Stryker disable next-line EqualityOperator: at exactly 1 both branches give 1
   const n = Number.isFinite(levels) && levels >= 1 ? Math.floor(levels) : 1;
   return cut(href, (segments) => segments.slice(0, Math.max(0, segments.length - n)));
 }
@@ -99,6 +100,8 @@ export function readerOriginalUrl(href) {
   try {
     const reader = new URL(href);
     const inner = reader.searchParams.get("url");
+    // Stryker disable next-line ConditionalExpression: new URL throws on null and on "", which the
+    // catch turns into null
     if (!inner) return null;
     const article = new URL(inner);
     if (!READER_ARTICLE.has(article.protocol)) return null;
@@ -141,6 +144,7 @@ const REFUSED = /^(?:view-source:[\s\u0000-\u001f]*)*(javascript|data):/i;
 export function refusedScheme(text) {
   // eslint-disable-next-line no-control-regex -- leading C0 controls are what the parser strips
   const asUrl = text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
+  // Stryker disable next-line OptionalChaining: the group always takes part in a match of REFUSED
   const scheme = REFUSED.exec(asUrl)?.[1]?.toLowerCase();
   return scheme === "javascript" || scheme === "data" ? scheme : null;
 }
@@ -176,6 +180,7 @@ export function classifyClipboard(raw) {
  */
 function looksLikeUrl(word) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(word)) return true;
+  // Stryker disable next-line StringLiteral: split always gives at least one part
   const host = word.split(/[/?#]/, 1)[0] ?? "";
   return /[^.]\.[^.]/.test(host);
 }
@@ -187,6 +192,7 @@ function looksLikeUrl(word) {
  * @param {number} total
  */
 export function inputIndex(count, total) {
+  // Stryker disable next-line EqualityOperator: with total 0 the clamp below gives -1 as well
   if (total <= 0) return -1;
   return Math.min(Math.max(count ?? 1, 1), total) - 1;
 }
