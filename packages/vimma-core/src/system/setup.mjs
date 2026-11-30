@@ -155,11 +155,13 @@ function isRecord(v) {
 
 /** Only an https file on addons.mozilla.org itself (decision 4). */
 function amoFile(/** @type {unknown} */ url) {
+  // Stryker disable next-line ConditionalExpression,BooleanLiteral: amoEntries checks that the url
+  // is a string before it asks
   if (typeof url !== "string") return false;
   try {
     const u = new URL(url);
     return u.protocol === "https:" && u.hostname === "addons.mozilla.org" && u.port === "";
-  } catch {
+  } /* Stryker disable next-line BlockStatement: undefined reads as false where amoFile is asked */ catch {
     return false;
   }
 }
@@ -178,6 +180,8 @@ export function amoEntries(
 ) {
   /** @type {AddonEntry[]} */
   const out = [];
+  // Stryker disable next-line ArrayDeclaration: the mutant's one entry is a string, no record, and
+  // is skipped
   for (const r of Array.isArray(results) ? results : []) {
     if (!isRecord(r) || r.type !== "extension") continue;
     const { guid, slug } = r;
@@ -335,6 +339,8 @@ export function initialFlow({ chapters, blocked = false }) {
 
 /** @param {FlowState} s @returns {import("./setup-steps.mjs").SetupStep | undefined} */
 export const flowStep = (s) =>
+  // Stryker disable next-line OptionalChaining: chapter is always an index of chapters: every
+  // screen takes it from there
   s.screen === "step" ? s.chapters[s.chapter]?.steps[s.step] : undefined;
 
 /**
@@ -366,6 +372,8 @@ function openStep(s, chapter, step, ctx) {
  * @returns {{ state: FlowState, effect: FlowEffect | null }}
  */
 function openStop(s, chapter) {
+  // Stryker disable next-line OptionalChaining,StringLiteral: as in flowStep, chapter is always an
+  // index of chapters
   const id = s.chapters[chapter]?.id ?? "";
   return {
     state: {
@@ -377,6 +385,8 @@ function openStop(s, chapter) {
       searching: false,
       done: chapter === s.chapters.length - 1,
       recording: null,
+      // Stryker disable next-line BooleanLiteral: no caller is on the offer: flowAdvance clears it,
+      // and h on the offer returns to the step before it can reach here
       offer: false,
       marked: new Map(),
     },
@@ -408,9 +418,13 @@ export function flowAdvance(s, ctx, lines = []) {
   const saved = lines.length
     ? [
         ...s.saved.filter((x) => x.step !== step.id),
+        // Stryker disable next-line OptionalChaining,StringLiteral: the open step's chapter always
+        // exists
         { chapter: chapter?.id ?? "", step: step.id, lines: [...new Set([...before, ...lines])] },
       ]
     : s.saved;
+  // Stryker disable next-line BooleanLiteral: openStep and openStop, which take `next`, set offer
+  // to false again
   const next = { ...s, saved, marked: new Map(), offer: false };
   if (chapter && s.step + 1 < chapter.steps.length)
     return openStep(next, s.chapter, s.step + 1, ctx);
@@ -455,6 +469,8 @@ export function flowRecord(s, chord, refused) {
 export function flowKey(s, key, ctx) {
   const stay = { state: s, effect: null };
   /** @type {{ state: FlowState, effect: FlowEffect }} */
+  // Stryker disable next-line BooleanLiteral: close is returned only when the search field is not
+  // open
   const close = { state: { ...s, screen: "closed", searching: false }, effect: { type: "close" } };
   if (s.screen === "closed") return stay;
   // Waiting for a key (decision 21): every other key is the chord itself, which the page hands
@@ -481,15 +497,21 @@ export function flowKey(s, key, ctx) {
   if (s.screen === "welcome") return key === "enter" ? openStep(s, 0, 0, ctx) : stay;
   if (s.screen === "stop") {
     if (key === "h") {
+      // Stryker disable next-line OptionalChaining: as in flowStep, chapter is always an index of
+      // chapters
       return openStep(s, s.chapter, (s.chapters[s.chapter]?.steps.length ?? 1) - 1, ctx);
     }
     if (key !== "enter") return stay;
     return s.done ? close : openStep(s, s.chapter + 1, 0, ctx);
   }
   const step = flowStep(s);
+  // Stryker disable next-line ConditionalExpression: the welcome and stop screens returned above,
+  // so a step is open
   if (!step) return stay;
   const count = s.offer ? OFFER_ROWS : ctx.count;
   const move = (/** @type {number} */ d) =>
+    // Stryker disable next-line ConditionalExpression: with no rows the cursor is 0, and clamping
+    // keeps it there
     count === 0
       ? stay
       : {
@@ -514,6 +536,7 @@ export function flowKey(s, key, ctx) {
         };
       if (s.step > 0) return openStep(s, s.chapter, s.step - 1, ctx);
       if (s.chapter > 0) return openStop(s, s.chapter - 1);
+      // Stryker disable next-line BooleanLiteral: h reaches here only with the search field closed
       return { state: { ...s, screen: "welcome", searching: false }, effect: null };
   }
   if (s.offer) {

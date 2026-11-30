@@ -144,6 +144,7 @@ export function classifyBlock(d) {
   if (excludes(d) || NEVER_SELF.has(d.tag)) return null;
   const byTag = BY_TAG.get(d.tag);
   if (byTag) return d.text ? byTag : null;
+  // Stryker disable next-line ConditionalExpression: BY_ROLE has no undefined key
   const byRole = d.role === undefined ? undefined : BY_ROLE.get(d.role);
   if (byRole) {
     // An inline role=code is a code span in a sentence, not a code block.
@@ -172,8 +173,11 @@ const atomic = (d, kind) =>
  */
 export function pickBlocks(descs) {
   const n = descs.length;
+  // Stryker disable next-line ArrayDeclaration: the loop below sets every index before it is read
   /** @type {(BlockKind | null)[]} */
   const kinds = new Array(n).fill(null);
+  // Stryker disable next-line ArrayDeclaration,BooleanLiteral: the loop below sets every index
+  // before it is read
   /** Excluded, or inside an excluded element or an atomic block. */
   const shut = new Array(n).fill(false);
   /** A valid parent link: earlier in the list, so no descriptor list can make a loop. */
@@ -191,7 +195,9 @@ export function pickBlocks(descs) {
     kinds[i] = sealed ? null : classifyBlock(d);
   }
   const eligible = (/** @type {number} */ i) =>
+    // Stryker disable next-line OptionalChaining: i is always an index of descs
     kinds[i] !== null && !shut[i] && descs[i]?.onScreen === true;
+  // Stryker disable next-line ArrayDeclaration: an unset index reads as false
   const hasInner = new Array(n).fill(false);
   for (let i = 0; i < n; i++) {
     if (!eligible(i)) continue;
@@ -222,6 +228,7 @@ export function parentBlock(descs, index) {
   // A bound on the steps: a list from a content process could link in a circle.
   for (let steps = 0; steps < descs.length; steps++) {
     const p = child.parent;
+    // Stryker disable next-line ConditionalExpression: descs[-1] is undefined as well
     const up = p >= 0 ? descs[p] : undefined;
     if (!up || up.tag === "body" || up.tag === "html") return -1;
     const block = blockLevel(up.display) && !excludes(up);
@@ -239,6 +246,8 @@ export function parentBlock(descs, index) {
  * @returns {number} the block's index, or -1
  */
 export function childBlock(descs, index) {
+  // Stryker disable next-line EqualityOperator: past the end, within() finds no parent, and the
+  // loop goes on
   for (let i = index + 1; i < descs.length; i++) {
     if (!within(descs, i, index)) continue;
     if (classifyBlock(/** @type {BlockDescriptor} */ (descs[i])) !== null) return i;
@@ -272,6 +281,7 @@ function within(descs, i, ancestor) {
 export function adjacentBlock(descs, index, step) {
   if (!descs[index] || !Number.isInteger(step) || step === 0) return -1;
   const picked = pickBlocks(descs).map((b) => b.index);
+  // Stryker disable next-line EqualityOperator: a step of 0 returned above
   const forward = step > 0;
   const order = forward ? picked : picked.reverse();
   let found = -1;
@@ -303,6 +313,8 @@ export function blockAround(descs, index) {
   for (let i = index; i >= 0 && descs[i] && path.length < descs.length;) {
     path.unshift(i);
     const p = /** @type {BlockDescriptor} */ (descs[i]).parent;
+    // Stryker disable next-line EqualityOperator: a descriptor its own parent repeats in the path,
+    // and the walk below finds the same block
     i = Number.isInteger(p) && p < i ? p : -1;
   }
   let found = -1;
@@ -330,6 +342,8 @@ export function blockAround(descs, index) {
 export function blockObject(descs, index, around, covers) {
   let block = blockAround(descs, index);
   if (!around) return block;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,UpdateOperator: parentBlock
+  // returns -1 for -1, and each step up holds more text, so the walk ends without the bound
   for (let steps = 0; block >= 0 && steps < descs.length && covers(block); steps++) {
     const up = parentBlock(descs, block);
     if (up < 0) break;

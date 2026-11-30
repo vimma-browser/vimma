@@ -383,6 +383,8 @@ export const HINT_LAYOUTS = freeze(
       chars,
       letters: freeze(
         Object.fromEntries(
+          // Stryker disable next-line StringLiteral: each row has as many keys as ROW_CODES has
+          // codes, so the fallback never runs
           rows.flatMap((row, r) => [...row].map((ch, i) => [ROW_CODES[r]?.[i] ?? "", ch])),
         ),
       ),
@@ -440,7 +442,11 @@ export function guessLayout(pressed) {
 export function hintRow(layouts, selected, pressed) {
   if (layouts[selected] !== DEFAULT_HINT_CHARS) return selected;
   const guess = guessLayout(pressed);
+  // Stryker disable next-line ConditionalExpression: Keep (null) is in the list only when it is
+  // selected, and then the line above returned
   const row = guess === null ? -1 : layouts.indexOf(guess);
+  // Stryker disable next-line EqualityOperator: row 0 is QWERTY, which is `selected` here, or Keep,
+  // which is never guessed
   return row >= 0 ? row : selected;
 }
 
@@ -458,7 +464,7 @@ const sequenceOf = (key) => {
     return parseBinding(key)
       .map((e) => ("special" in e ? e.special : formatKey(e)))
       .join(" ");
-  } catch {
+  } /* Stryker disable next-line BlockStatement: parseBinding reads every key keysFor shows */ catch {
     return key;
   }
 };
@@ -518,6 +524,8 @@ export function fillStepText(step, keymap) {
  * @returns {string[][]}  per choice, the keys of the step's first action
  */
 export function prefixHints(step, keymap, choices = step.choices) {
+  // Stryker disable next-line StringLiteral: the prefix step names show_keybinds, so the fallback
+  // never runs
   const name = step.actions[0] ?? "";
   return choices.map((c) => {
     if (c.keep) return stepKeys(keymap, name);
@@ -598,6 +606,8 @@ const pathOf = (e) => `${e.table}.${e.key}`;
  */
 export function inForceOf(
   resolved,
+  // Stryker disable next-line ArrayDeclaration: the list is only searched for the file's engine,
+  // and no engine is named the mutant's text
   { engine = null, appearance, engines = [], mcp = { pref: false, off: false } } = {},
 ) {
   const config = resolved ?? DEFAULTS;
@@ -606,7 +616,10 @@ export function inForceOf(
     named === null ? null : (engines.find((e) => e.toLowerCase() === named.toLowerCase()) ?? named);
   return {
     "search.default": fileEngine ?? engine ?? undefined,
+    // Stryker disable next-line StringLiteral: a resolved config always has a theme source
     "theme.source": config.theme.source ?? "omarchy",
+    // Stryker disable next-line LogicalOperator: a resolved config's name is always vimma, the only
+    // built-in palette (#1383)
     "theme.name": config.theme.name ?? DEFAULT_THEME_NAME,
     "theme.appearance": config.theme.appearance ?? appearance ?? "system",
     "ui.toolbar": config.ui.toolbar,
@@ -616,6 +629,8 @@ export function inForceOf(
     // What `:mcp` says (behaviour 9): its off for the session, then the file, then the pref.
     "mcp.enabled": mcpState({
       pref: mcp.pref,
+      // Stryker disable next-line ConditionalExpression: mcpState reads a config of undefined as no
+      // config
       ...(config.mcp.enabled === undefined ? {} : { config: config.mcp.enabled }),
       off: mcp.off,
     }).enabled,
@@ -639,7 +654,7 @@ function prefixOf(config) {
   if (typeof text !== "string") return String(defaultKeys().prefix);
   try {
     return formatKey(parseKey(text));
-  } catch {
+  } /* Stryker disable next-line BlockStatement: parseConfig refuses a prefix parseKey cannot read */ catch {
     return text;
   }
 }
@@ -662,6 +677,7 @@ function colourChoices(step, inForce, omarchy) {
   let selected = -1;
   for (const c of step.choices) {
     const own = c.edits[0];
+    // Stryker disable next-line ConditionalExpression: every colours choice has its edit
     if (!own) continue;
     if (own.key === "source") {
       if (!omarchy) continue;
@@ -695,8 +711,11 @@ function colourChoices(step, inForce, omarchy) {
  * @returns {{ choices: SetupChoice[], selected: number }}
  */
 function prefixChoices(step, inForce) {
+  // Stryker disable next-line StringLiteral: inForceOf always sets keys.prefix
   const now = String(inForce["keys.prefix"] ?? "");
+  // Stryker disable next-line MethodExpression: the prefix step's fixed choices are never Keep
   const builtIn = step.choices.filter((c) => !c.keep);
+  // Stryker disable next-line OptionalChaining: each fixed choice has its edit
   const at = builtIn.findIndex((c) => c.edits[0]?.value === now);
   /** @type {SetupChoice} */
   const own =
@@ -736,6 +755,8 @@ export function prefixRules(keymap) {
   /** @type {string[]} */
   const firefox = [];
   const enable = /** @type {unknown} */ (user.firefox?.enable);
+  // Stryker disable next-line ArrayDeclaration: the mutant's text is no key, which the catch below
+  // drops
   const enabled = typeof enable === "string" ? [enable] : Array.isArray(enable) ? enable : [];
   for (const text of enabled) {
     try {
@@ -758,6 +779,8 @@ export function prefixRules(keymap) {
   const fields = {};
   if (/** @type {Record<string, unknown>} */ (user.modal ?? {}).insert_editing !== false) {
     for (const [chord, command] of insertEditChords({ mac })) {
+      // Stryker disable next-line StringLiteral: INSERT_EDIT_DOES describes every command
+      // insertEditChords gives
       fields[chord] = INSERT_EDIT_DOES[command] ?? "is a key";
     }
   }
@@ -858,6 +881,9 @@ export function prefixListKeys(chord, rules) {
  * @returns {string | null}
  */
 export function composedRefusal(e, chord, { mac = false } = {}) {
+  // Stryker disable next-line Regex,OptionalChaining,StringLiteral: no KeyboardEvent code but KeyA
+  // to KeyZ starts or ends with Key and a capital, a match always has its group, and the mutant's
+  // text matches no more than "" does
   const letter = /^Key([A-Z])$/.exec(e.code ?? "")?.[1]?.toLowerCase();
   if (!e.altKey || !letter || /^[a-z]$/i.test(e.key)) return null;
   // Elsewhere alt held with AltGraph up is a real alt chord: a non-Latin layout's alt+w is
@@ -873,6 +899,8 @@ export function composedRefusal(e, chord, { mac = false } = {}) {
  * @returns {string | null}
  */
 export function readPrefix(text) {
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: parseKey throws on a value
+  // that is no string and on "", so the catch below returns null for those too
   if (typeof text !== "string" || !text || /\s/.test(text)) return null;
   try {
     return formatKey(parseKey(text));
@@ -911,6 +939,8 @@ export function stepChoices(step, inForce, { engines = [], omarchy = false } = {
           edits: [{ table: "search", key: "default", value: name }],
         }))
       : [...step.choices];
+  // Stryker disable next-line MethodExpression: outside the colours step, which has its own, a
+  // choice has one edit
   const at = choices.findIndex((c) => c.edits.every((e) => Object.is(inForce[pathOf(e)], e.value)));
   if (at >= 0 || !step.setting) return { choices, selected: Math.max(at, 0) };
   const value = inForce[`${step.setting.table}.${step.setting.key}`];
@@ -961,6 +991,8 @@ export function planAtEnter(step, choice, inForce, { omarchy = false } = {}) {
   if (step.id === "colours") {
     const own = choice.edits.at(-1);
     const now = colourChoices(step, inForce, omarchy).choices.find(
+      // Stryker disable next-line OptionalChaining: only Keep has no edit, and it is passed over
+      // first; `choice` is no Keep (returned above)
       (c) => !c.keep && c.edits.at(-1)?.key === own?.key && c.edits.at(-1)?.value === own?.value,
     );
     return now ? planChoice(now, inForce) : null;
@@ -976,7 +1008,11 @@ export function planAtEnter(step, choice, inForce, { omarchy = false } = {}) {
  * @returns {boolean}
  */
 export function agentsTurnOn(step, choice, inForce) {
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: only the agents step has a
+  // choice that sets [mcp] enabled = true, and Keep writes nothing
   if (step.id !== "agents" || choice.keep) return false;
+  // Stryker disable next-line MethodExpression,ConditionalExpression,LogicalOperator: an agents
+  // step choice has one edit, [mcp] enabled, so only its value tells on from off
   const on = choice.edits.some((e) => e.table === "mcp" && e.key === "enabled" && e.value === true);
   return on && inForce["mcp.enabled"] !== true;
 }
@@ -992,6 +1028,8 @@ export function agentsTurnOn(step, choice, inForce) {
  * @returns {string | null}
  */
 export function choiceNote(step, choice, inForce, { adopted = null, missing = false } = {}) {
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: another step's choices and
+  // Keep turn nothing on and set no enabled key, so the checks below give null too
   if (step.id !== "agents" || choice.keep) return null;
   if (agentsTurnOn(step, choice, inForce)) {
     if (missing) {
@@ -1004,6 +1042,8 @@ export function choiceNote(step, choice, inForce, { adopted = null, missing = fa
     }
     return hold;
   }
+  // Stryker disable next-line MethodExpression,ConditionalExpression,LogicalOperator: on reaches
+  // here only while agents are on, so never under the hold, and each choice has one edit
   const off = choice.edits.some((e) => e.key === "enabled" && e.value === false);
   if (off && inForce["mcp.held"] && inForce["mcp.file"] === true) {
     return "config.toml's [mcp] enabled = true turns agents on again at the next start.";
@@ -1155,6 +1195,7 @@ export function textParts(text) {
   let at = 0;
   for (const m of text.matchAll(/<(kbd|code)>(.*?)<\/\1>/g)) {
     if (m.index > at) out.push({ tag: null, text: text.slice(at, m.index) });
+    // Stryker disable next-line StringLiteral: the group (.*?) always takes part in a match
     out.push({ tag: /** @type {"kbd" | "code"} */ (m[1]), text: m[2] ?? "" });
     at = m.index + m[0].length;
   }
