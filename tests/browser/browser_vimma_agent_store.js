@@ -62,6 +62,8 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
+/** A shop whose basket buttons each send a product id and a quantity, a form a grant covers. */
+const BASKET = `${DIR}file_vimma_agent_basket_form.html`;
 /** Words of the page's text: the model reads them, the store must never hold them. */
 const PAGE_TEXT = "framework for serializing";
 const CONFIG_PATH_PREF = "vimma.config.path";
@@ -458,6 +460,45 @@ addTidyTask(async function test_a_record_is_written_when_answered_and_kept_after
     AgentChat.transcript(back.id).entries.map((e) => e.text),
     [task, "task cut off when Vimma quit", "send a form on example.com: no"],
     "the cut-off task keeps its record, under its summary",
+  );
+});
+
+// mcp-consequence K1: under the task's grant a form that sends only the page's own values runs
+// without a question. Its transcript line is the step's, run under the grant, and the task's
+// stored summary says it was done, not that it stopped at a checkpoint (issue #1783): the model
+// of a reopened conversation reads that summary.
+addTidyTask(async function test_a_form_run_under_the_grant_is_a_step_and_the_task_is_done() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(
+    c.id,
+    script([
+      { call: "vimma_open", args: { url: BASKET, elements: true } },
+      { call: "vimma_activate", args: { tab: "$tab", label: "$label:Lisää koriin" } },
+      { reply: "Added." },
+    ]),
+  );
+  const result = await AgentChat.done(c.id);
+  Assert.equal(result.outcome, "done", "the task ran to its reply");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  const steps = AgentChat.transcript(c.id).entries.filter(
+    (e) => e.kind === "step" || e.kind === "checkpoint",
+  );
+  Assert.deepEqual(
+    steps.map((e) => `${e.kind}: ${e.text} · ${e.outcome}`),
+    [
+      "step: opened example.com and listed the buttons and fields after it · ran under grant",
+      'step: clicked button "Lisää koriin" in "Tuotteet · Kauppa" and sent the form to ' +
+        "GET example.com · ran under grant",
+    ],
+    "the click is a step run under the grant, with no checkpoint line",
+  );
+  await AgentChat.flush();
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(c.uid)).plain);
+  Assert.deepEqual(
+    record.entries.filter((e) => e.kind !== "user").map((e) => `${e.kind}: ${e.text}`),
+    ["agent: Added.", "summary: task done · 2 steps · 330 tokens · hosts: example.com"],
+    "the stored summary says the task was done, and no checkpoint was answered",
   );
 });
 

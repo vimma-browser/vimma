@@ -254,7 +254,10 @@ export class Transcript {
     const step = this.step;
     if (!step) return;
     const asked = { tool: e.tool, label: null, what: e.what ?? {} };
-    if (isCheckpoint(asked)) {
+    // A form the grant covers (mcp-consequence K1, K5) has a checkpoint's shape but runs with
+    // no question: its line is a step's, run under the grant, so that neither the transcript
+    // nor the task's summary says the user refused it (issue #1783).
+    if (e.kind !== "ran" && isCheckpoint(asked)) {
       step.kind = "checkpoint";
       step.text = checkpointText(asked);
       step.outcome =
