@@ -2591,7 +2591,8 @@ folder without a dialog, under the conversation's title and the date, such as
 (`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`), and the downloads picker (`ctrl+b d`)
 lists it as one of your own downloads. The conversation's file holds the title, the model and
 the dates, then each task: your messages, the agent's final reply as the model wrote it,
-Markdown included, and the task's summary. Step lines are not in it, since they are not kept. A
+Markdown included, and the task's summary with its record lines. Step lines are not in it,
+since they are not kept. A
 task still running is left out. Saving asks nothing and is not an agent request: it is no row
 of `:mcp log`, and the model is not told. The file is plain text, readable by your user alone
 (mode 0600), unlike the stored conversation, which is encrypted; it stays until you delete it.
@@ -2702,8 +2703,15 @@ desktop notification off, as it does for MCP agents' questions.
 **What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
 summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
 model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
-passwords are). Page text, element lists and screenshots are never stored. A reopened
-conversation starts without the pages it read before; `C` drops them from a running one.
+passwords are). Under each summary, the task's record says what you answered at each
+checkpoint, one line each, such as `pay on shop.example: yes`,
+`send a form on example.org: no`, `download from files.example: yes` or
+`save a .csv file: yes`; it is written when you answer, so it survives a crash too, and keeps
+at most 50 lines a task (`and 12 more`). The model reads the record with the summary, so a
+conversation you reopen knows that an order was already paid. A form sent under the task's
+grant without a question has no line. Page text, totals, the values of
+fields, element lists and screenshots are never stored. A reopened conversation starts without
+the pages it read before; `C` drops them from a running one.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
 deletes those unused for that many days. A task that was still running when Vimma quit or
 crashed shows `task cut off when Vimma quit` when its conversation is opened again; `r` brings it
