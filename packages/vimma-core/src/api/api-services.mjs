@@ -30,7 +30,8 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 
 /** A service's name (apis-file.mjs, NAME). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
-const USAGE = ":api takes nothing (the list), refresh <name> or token <name> [--forget]";
+const USAGE =
+  ":api takes nothing or list (the list), refresh <name>, token <name> [--forget], remove <name> or restore <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -40,21 +41,28 @@ export const MAX_TOKEN_CHARS = 4096;
  * (a token typed there) are dropped, never repeated, and marked `extra`, so that the field still
  * opens and says they were not used: a refusal alone left the user with no token stored.
  * @param {string | undefined} text
+ * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60.
  * @returns {{ kind: "list" } | { kind: "refresh", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
+ *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return { kind: "list" };
   const [verb = "", name, ...rest] = words;
-  if (verb === "refresh") {
-    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: "refresh", name };
-    return { kind: "refuse", text: ":api refresh takes one service name from apis.toml" };
+  if (verb === "list") {
+    return name === undefined
+      ? { kind: "list" }
+      : { kind: "refuse", text: ":api list takes nothing" };
+  }
+  if (verb === "refresh" || verb === "remove" || verb === "restore") {
+    if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
+    return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
   if (verb === "token") {
     if (name === undefined || !NAME.test(name)) {
-      return { kind: "refuse", text: ":api token takes one service name from apis.toml" };
+      return { kind: "refuse", text: ":api token takes one service name (:api lists them)" };
     }
     if (!rest.length) return { kind: "token", name };
     if (rest.length === 1 && rest[0] === "--forget") return { kind: "forget", name };
@@ -65,7 +73,7 @@ export function parseApiCommand(text) {
     }
     return { kind: "token", name, extra: true };
   }
-  const near = closest(verb, ["refresh", "token"]);
+  const near = closest(verb, ["list", "refresh", "token", "remove", "restore"]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
 
@@ -95,11 +103,11 @@ export function checkToken(text) {
 
 /**
  * Where a service's description is read from: its https address, or its file, absolute, from
- * the home folder for `~/`, else from apis.toml's folder (behaviour 3). An address on a local
+ * the home folder for `~/`, else from the folder apis/ (behaviour 28). An address on a local
  * host is refused as `base` is (decision 4): the download is a request from chrome, which
  * Firefox's local network check does not stop.
  * @param {Pick<ApiService, "spec" | "specIsUrl">} service
- * @param {{ folder: string, home: string }} where  apis.toml's folder and the home folder
+ * @param {{ folder: string, home: string }} where  the folder apis/ and the home folder
  * @returns {SpecLocation | { kind: "error", message: string }}
  */
 export function specLocation(service, { folder, home }) {

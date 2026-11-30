@@ -2,14 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The tokens of apis.toml's services (docs/specs/agent-apis.md behaviours 5 to 8, decision 6),
+// The tokens of the service files' services (docs/specs/agent-apis.md behaviours 5 to 8, decision 6),
 // kept as the built-in agent's API keys are (agent/AgentKeys.sys.mjs): one login per service, of
 // the origin chrome://vimma-api, whose password is the token and the origin of the `base` it was
 // entered for, encrypted with OSKeyStore. The origin binds the token: a service whose `base`
-// later names another origin (an edited or pulled apis.toml) gets no token until one is entered
+// later names another origin (an edited or pulled apis/) gets no token until one is entered
 // again. Login storage alone would put the token in a password export and in Sync; with the
 // OSKeyStore layer those copies are useless without the desktop keyring (or, without one, the
-// profile's key4.db). Never a pref, apis.toml or a file of Vimma's.
+// profile's key4.db). Never a pref, apis/ or a file of Vimma's.
 //
 // A restricted module (tools/layering/layers.ts): ApiHost is its one importer, and it hands the
 // token only to the request it attaches it to and to the reply's scrub.
@@ -67,7 +67,7 @@ async function open(login) {
 export const ApiKeys = {
   /**
    * Store `token` for `service`, bound to `origin`, replacing any token it had.
-   * @param {string} service  a name of apis.toml
+   * @param {string} service  a name of apis/
    * @param {string} token  as checkToken accepted it
    * @param {string} origin  the origin of the service's base
    */

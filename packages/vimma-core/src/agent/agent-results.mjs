@@ -322,7 +322,7 @@ function count(v, key) {
 
 /**
  * `vimma_api_find`'s result (mcp/render.rs, `api_find_items`; agent-apis behaviours 9 and 10,
- * decision 14): the services in apis.toml's own words, never a token; or a service's operation
+ * decision 14): the services in the service files' own words, never a token; or a service's operation
  * lines, or one operation's signature, as Vimma wrapped them.
  * @param {Record<string, unknown>} args @param {AgentResult} result
  * @returns {ToolContent[]}
@@ -337,13 +337,13 @@ function apiFindItems(args, result) {
     if (!result.services.length) {
       return [
         item(
-          "No APIs are set up in Vimma (the user lists them in apis.toml). Use the service's " +
+          "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's " +
             "pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
         ),
       ];
     }
     const lines = [
-      "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, " +
+      "The APIs set up in Vimma; find a service's operations with vimma_api_find, " +
         "the service and a few words:",
     ];
     for (const s of result.services) {
@@ -540,7 +540,7 @@ function success(name, args, result) {
       const n = count(result, "operations");
       return [
         item(
-          `Added "${added}" to apis.toml, with ${n} operation${n === 1 ? "" : "s"}. It is ` +
+          `Added "${added}" to the APIs in Vimma, with ${n} operation${n === 1 ? "" : "s"}. It is ` +
             "read-only and has no token, and stays marked as proposed until the user confirms " +
             "it. Find its operations with vimma_api_find.",
         ),
@@ -1120,13 +1120,13 @@ export function rateWaitMs(failure) {
 
 /**
  * @param {Failure} failure
- * @param {string} [tool]  the tool refused: a call denied as `changed` was stopped by apis.toml
+ * @param {string} [tool]  the tool refused: a call denied as `changed` was stopped by apis/
  *   or its token, not a tab (mcp/render.rs, `API_CHANGED`; agent-apis behaviour 18)
  */
 export function failureText(failure, tool) {
   if (failure.kind === "denied" && failure.reason === "changed" && tool === "vimma_api_call") {
     return (
-      "The service's entry in apis.toml or its token changed after the user was asked, so " +
+      "The service's file or its token changed after the user was asked, so " +
       "nothing was sent. Find the operation again with vimma_api_find, then call it again."
     );
   }

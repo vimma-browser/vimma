@@ -354,7 +354,7 @@ pub(super) fn bookmarklet_args(arguments: &BTreeMap<String, Value>) -> Result<To
     Ok(ToolCall::Bookmarklet { tab, name })
 }
 
-/// vimma-core's `API_SERVICE`: a service's name in apis.toml (agent-apis behaviour 2).
+/// vimma-core's `API_SERVICE`: a service's name in apis/ (agent-apis behaviour 2).
 fn is_api_service(s: &str) -> bool {
     let mut chars = s.chars();
     s.len() <= 32
@@ -380,7 +380,8 @@ const MAX_API_CHARS: u64 = 500_000;
 /// The longest `spec` or `base` a proposal takes (vimma-core's `MAX_API_ADDRESS`).
 const MAX_API_ADDRESS: usize = 2048;
 
-const SERVICE_TEXT: &str = "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+const SERVICE_TEXT: &str =
+    "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
 const OPERATION_TEXT: &str =
     "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
 
@@ -428,7 +429,7 @@ fn is_format(c: char) -> bool {
 }
 
 /// `vimma_api_find`'s arguments (agent-apis behaviours 9 and 10): nothing, or a service with a
-/// query or an operation id; never an address, since services come from apis.toml alone.
+/// query or an operation id; never an address, since services come from apis/ alone.
 pub(super) fn api_find_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(arguments, &["service", "query", "operation"])?;
     let service = match arguments.get("service") {
@@ -1507,7 +1508,7 @@ mod tests {
         let mut p = Protocol::new();
         reply(&mut p, INIT);
         let long_query = format!(r#"{{"service":"github","query":"{}"}}"#, "a".repeat(201));
-        let service = "service must be a service name of apis.toml";
+        let service = "service must be a service name";
         let operation = "operation must be an operation id of 1 to 100";
         for (name, arguments, says) in [
             (
@@ -1590,7 +1591,7 @@ mod tests {
             r#"{{"name":"pets","spec":"https://a.example/{}","base":"https://a.example"}}"#,
             "a".repeat(2048)
         );
-        let service = "service must be a service name of apis.toml";
+        let service = "service must be a service name";
         let operation = "operation must be an operation id of 1 to 100";
         for (name, arguments, says) in [
             ("vimma_api_call", r#"{"operation":"x"}"#, service),

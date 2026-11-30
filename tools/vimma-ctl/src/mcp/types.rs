@@ -130,7 +130,7 @@ pub enum ToolCall {
         name: String,
     },
     /// docs/specs/agent-apis.md behaviours 9 and 10: with no service, the services of
-    /// apis.toml; with one, its operations that match a query, or one operation's signature.
+    /// apis/; with one, its operations that match a query, or one operation's signature.
     ApiFind {
         service: Option<String>,
         query: Option<String>,
@@ -146,7 +146,7 @@ pub enum ToolCall {
         fields: Option<Vec<String>>,
         max_chars: Option<u64>,
     },
-    /// agent-apis behaviour 22: a service for apis.toml, as exactly a name, a spec and a base.
+    /// agent-apis behaviour 22: a service for apis/, as exactly a name, a spec and a base.
     ApiPropose {
         name: String,
         spec: String,

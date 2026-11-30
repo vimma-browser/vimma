@@ -241,6 +241,15 @@ const proposedHere = new Map();
  * @type {Map<ConnId, Set<string>>}
  */
 const apiHinted = new Map();
+// docs/specs/agent-apis.md decision 59: a service the user removed leaves no record behind, so
+// one added again under its name is asked about as a new one.
+ApiHost.onRemoved((name) => {
+  for (const mine of proposedHere.values()) {
+    for (const key of [...mine]) if (key.startsWith(`${name} `)) mine.delete(key);
+  }
+  for (const told of apiHinted.values()) told.delete(name);
+  AgentGate.endApiAllowances(name);
+});
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -512,7 +521,7 @@ const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
-  "name, its description's address and its base, for them to add to apis.toml";
+  "name, its description's address and its base, for them to add in Vimma";
 
 /** @param {string} name  a service with `auth = "token"` and no token for its base */
 const noToken = (name) =>
@@ -521,7 +530,7 @@ const noToken = (name) =>
 
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
-  `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
+  `no service ${name} in Vimma: vimma_api_find with no arguments lists the services`;
 
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
 const stopWhy = (kind) =>
@@ -535,7 +544,7 @@ const stopWhy = (kind) =>
 
 const COMMANDS = {
   /**
-   * The services of apis.toml, a service's operations, or one operation's signature
+   * The services of apis/, a service's operations, or one operation's signature
    * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
    * run under the connection's grant; the description is downloaded and indexed after the yes,
    * so a find the user refused fetches nothing. A call fetches it before its question, since it
@@ -683,7 +692,7 @@ const COMMANDS = {
     throw new AgentError("failed", sent.error);
   },
   /**
-   * A service the agent found, proposed for apis.toml (docs/specs/agent-apis.md behaviours 22
+   * A service the agent found, proposed for apis/ (docs/specs/agent-apis.md behaviours 22
    * to 25, decision 21). Refused before anything is asked while `[mcp] api_propose` is "off",
    * over the rates, and for a name that is malformed or taken or an address that fails behaviour
    * 4. Asked every time, under any grant, with y and n only (a checkpoint), showing the name,
@@ -714,7 +723,7 @@ const COMMANDS = {
     proposalCounts.set(conn, made + 1);
     let proposal;
     try {
-      proposal = checkProposal(args, { taken: ApiHost.services.map((s) => s.name) });
+      proposal = checkProposal(args, { taken: ApiHost.fileNames });
     } catch (e) {
       if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
       throw e;
@@ -2357,7 +2366,7 @@ export async function runAgentCommand(conn, state, command, args, rid) {
 /**
  * docs/specs/agent-apis.md behaviour 21, decision 23: a page tool's result for a page whose
  * host a service's `sites` holds names that service, once per service and connection, so an
- * agent working on a service's pages learns its API is set up. Only names from apis.toml go in.
+ * agent working on a service's pages learns its API is set up. Only names from apis/ go in.
  * An open that waits for no page returns only its tab, so its own address stands for the page.
  * @template T
  * @param {ConnId} conn @param {{ command: string, args: object }} request @param {T} result

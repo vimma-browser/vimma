@@ -49,7 +49,7 @@ describe("agent tools", () => {
   });
 
   // docs/specs/agent-apis.md decision 11: the built-in agent reads the configuration, so it
-  // lists the API tools only while apis.toml holds a service; vimma-ctl always lists them.
+  // lists the API tools only while apis/ holds a service; vimma-ctl always lists them.
   test("the API tools are listed only while a service is in force", () => {
     const names = (apis: boolean) => agentTools({ vision: true, apis }).map((t) => t.name);
     const api = ["vimma_api_find", "vimma_api_call", "vimma_api_propose"];

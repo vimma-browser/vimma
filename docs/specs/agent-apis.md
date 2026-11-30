@@ -6,8 +6,9 @@ index, the agent commands `agent-api-find` and `agent-api-call` for reads, with 
 local-address check at connect time, tokens: `:api token`'s masked field, `ApiKeys`, the
 service grant and the reply scrub, writes, each asked every time, and proposals:
 `agent-api-propose`, the append to `apis.toml` and the proposed marker's question, behind
-`vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref; Deliveries 9
-to 15 move the services to one file each in `apis/`, add trying a service before keeping it,
+`vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
+moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
+`:api restore` (behaviours 68 to 73, decisions 59 to 62); Deliveries 10 to 15 add trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
 place of file edits, rates by kind of call with the service's back-off, a narrower write
@@ -174,7 +175,9 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 5. `:api token <name>` opens a masked field in Vimma's own interface, never the prompt line and
    never a page. It names the service, the origin of its `base` and the file and line of its
    entry, and takes the token. `:api token <name> --forget` removes it. No agent tool, page or
-   control-socket command opens the field or supplies its value (decision 22).
+   control-socket command opens the field or supplies its value (decision 22). (Since changed:
+   while the field is open, a notice sits above it, as above the command line, because one at
+   the window's foot covered the end of the line that names where the token goes; issue #1815.)
 6. A token is stored for the origin of `base`. When `base` later names another origin, the
    service has no token until one is entered again.
 7. A service with `auth = "token"` and no token refuses every call with a tool error that says
@@ -309,7 +312,8 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 26. `:api` lists every service: name, `base`, auth and whether a token is set, operations,
     file and line, and `proposed` where it is set. `:api refresh <name>` downloads the
     description again. An agent cannot run these: agent keys have no command line (mcp-drive
-    D9).
+    D9). (Since changed: `:api` opens the list of behaviour 68, decision 60; about:vimma keeps
+    the table until behaviour 67.)
 
 ### One file per service
 
@@ -343,7 +347,9 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     with its error. Removing a file removes its service and its cached index. A token stays
     stored for its service's name and the origin of its `base` (decision 6) until
     `:api token <name> --forget`, so a file removed and added again with the same `base` needs
-    no new token, and one with another origin has none.
+    no new token, and one with another origin has none. (Since changed: `:api remove` forgets the
+    token, decision 59, and several files with errors are one status bar segment, behaviour 72.
+    A file deleted by hand still leaves its token.)
 
 ### Trying and keeping a service
 
@@ -796,6 +802,62 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     (decision 58). It names no service. The report that `:bug` copies holds the same counts,
     and no service's name, purpose, address or file path, and no text of a file's error. In
     a private window the section says that APIs are not used there (decision 18).
+
+### The list, removing and restoring (Delivery 9)
+
+These are the list and the two commands that "Managing services from Vimma" builds on. Every
+command and key here is the user's, typed on the command line or pressed in Vimma's own
+interface, which agent keys do not reach (mcp-drive D9).
+
+68. `:api` and `:api list` open the list of the APIs added: one row for each `.toml` file of
+    `apis/`, sorted by name (decision 60). A row shows the service's name; its state, `kept`,
+    `proposed` or `error`; and, for a file that reads, its `base`, `no token`, `token set` or
+    `token not set (:api token <name>)`, `write on` or `write off`, its operation count when
+    its index is cached or `not indexed yet`, and the file's path (`~/.config/vimma/apis/github.toml`,
+    and `github.json` after it when the service's `spec` names that file beside it). A file
+    with an error is listed with its first error and line in the error colour, so that a file
+    that failed to load is never missing from the list. A tried service (behaviour 31) has no
+    file and is not listed; Delivery 10 lists tries, with `:api list --all` or `:api tried`.
+    The list follows the downloads picker's keys: `j` and `k` move, `/` starts a search that
+    matches the name and the row's words, `d` removes the selected row's file
+    (behaviour 69), and `Esc` or `q` closes; the hint line at its foot names them. `Enter` does
+    nothing until the service's view of behaviour 60. With no file the list says
+    `No APIs added. An agent can propose one, or add <name>.toml to the apis folder.` In a
+    private window `:api` says that there are no APIs there and opens nothing (decision 18).
+69. `:api remove <name>`, and `d` on a row of the list, ask once in the question line, with
+    `y` and `n`, naming the files it moves aside: `remove API github? apis/github.toml is
+moved aside (:api restore github brings it back); its token is forgotten and must be entered
+again after a restore y/N` (decision 59). The files are the service's own file and, when
+    the service's `spec` names `<name>.json` beside it, that description; Vimma moves no other
+    file of the folder. On `y` each is renamed to `<file>.removed`, or `<file>.removed.<n>`
+    with the lowest `n` from 2 that no file has, one number for both, so that no earlier removed
+    copy is replaced; the service's stored token is forgotten, every agent's allowance for it
+    and each connection's record of its proposal and its hint end, its index leaves memory and
+    the cache, and the list, opened again, shows the rest. A notice ends it, `github: removed
+(:api restore github brings it back)`, or `github: kept` after `n`, and `:messages` keeps
+    it. `:api remove` with a name no file has is refused with the names there are. `d` acts on
+    the row's file, so a file whose name is not a valid service name, or that lies past the
+    32nd, is removed the same way; its question names the file alone. The question does not
+    show over a page in full screen, and then nothing is moved.
+70. `:api restore <name>` brings back the newest removed copy of `<name>.toml`, with the copy of
+    `<name>.json` that has the same number when no `<name>.json` is there; it asks nothing,
+    because it undoes a removal that was
+    answered `y`. It is refused, and nothing moves, when
+    `<name>.toml` is there. A restored service with `auth = "token"` has no token until
+    `:api token <name>`, and its notice says so (`github: restored; run :api token github`).
+71. A service file Vimma did not write is said once, when it first appears in the folder:
+    `new API file github.toml → https://api.github.com`, or, for a file with an error,
+    `new API file x.toml (it has an error: :api lists it)` (decision 61). The notice stays until
+    a key and `:messages` keeps it. The files Vimma writes (a kept proposal's, a restored one)
+    are never said. A file that leaves the folder and comes back is said again; a change to a
+    seen file's content is not, since the file is the user's as `config.toml` is. One notice names
+    at most five files and counts the rest.
+72. The status bar shows one file's first error with the file and line
+    (`apis/github.toml:3: base: …`); with errors in two or more files it shows one segment,
+    `apis: 2 files with errors · :api`, and the list shows each.
+73. `:api ` completes its subcommands on the command line, with each service file's name
+    after `refresh`, `token` and `remove`, and each removed copy's name after `restore`
+    (decision 62).
 
 ## Research
 
@@ -1646,6 +1708,43 @@ not measured.
     and not quoted, because a parser's message can carry the user's own text. Rejected:
     names on the page and a redaction for the report, because a rule that removes text is
     the kind that misses a case.
+59. **`:api remove` moves a service's files aside, and `:api restore` brings them back.** A
+    user must never need a file manager or an editor to undo what a proposal or `:api keep`
+    wrote, so removing a service is a command and a key of the list, asked once with the files
+    named. The files are moved to `.removed` rather than deleted, because a removal is then
+    undone with one command, and a removed copy never replaces an earlier one, because each may
+    be the only copy the user has. Vimma moves only that service's own file and the
+    description its `spec` names beside it, never another file of the folder, because the
+    folder is the user's configuration and may hold files Vimma knows nothing of. The token is
+    forgotten, because a service the user removed should leave no credential behind; it must
+    be entered again after a restore, which the question says. The allowances and records of
+    the service end with it, so that a service added again under the same name is asked about
+    as a new one. Removing happens in one function of `ApiHost`, so that a later choice to
+    delete instead changes one place. (This changes behaviour 29: a token stays after a file
+    removed by hand, and goes with `:api remove`.) Rejected: deleting the files, because the
+    undo would need a backup; keeping the token, because a removal is meant to end the
+    service's access.
+60. **`:api list` is a picker of the files added, in the downloads picker's style.** The list
+    shows the service files, one line each, because they are what the user added and what
+    `d` acts on; a broken file is listed with its error because a file that silently fails to
+    load is the hardest error to find. It follows the downloads picker's keys, `j`/`k`, `/`
+    and letters that act, because tab search types every letter into its query and `d` could
+    not both search and remove. Bare `:api` opens the same list, as `:workspace` opens its
+    picker, because the two would otherwise be one view under two names. Tries are left out,
+    because they have no file; Delivery 10 adds them under `--all` or a command of their own.
+    about:vimma keeps its section until behaviour 67 replaces it with counts.
+61. **A service file Vimma did not write is said once.** A file copied in or brought by a
+    sync gives agents a service the user did not approve in Vimma, so its first appearance is
+    a notice the user sees and `:messages` keeps. The files already seen are recorded in the
+    profile (`vimma/apis-seen.json`, mode 0600), not in the folder, because the folder is the
+    user's configuration and may be synced to another machine, where the same file is new.
+    Moving a service between machines is copying its file; its token is entered again there,
+    because tokens live in the profile's login store. Rejected: a question before such a file
+    is in force, because a file the user wrote by hand would ask too, and the folder is trusted
+    as `config.toml` is.
+62. **`:api ` completes its subcommands and names,** as `:workspace` completes workspaces,
+    because a name typed wrong removes nothing and a list of the names is shorter than the
+    refusal that names them.
 
 ### A service entry made by an agent
 
@@ -2107,6 +2206,24 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `a_removed_file_removes_its_service_and_its_index`
   - `apis_toml_is_not_read`
   - `a_kept_proposal_creates_its_own_file_and_never_replaces_one`
+  - `api_list_shows_every_file_a_proposed_one_and_a_broken_one_with_its_error`
+  - `d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`
+  - `api_remove_and_restore_move_the_file_and_its_description`
+  - `a_new_file_vimma_did_not_write_is_said_once`
+  - `the_index_cache_never_touches_the_service_files`
+  - `a_file_deleted_by_hand_ends_its_records_and_allowances`
+  - `a_token_that_cannot_be_forgotten_is_said`
+- With Delivery 9's list and commands: `apis-file.test.ts`:
+  `each .toml file is a service file; descriptions and removed copies are not`,
+  `at most 32 service files are read, in name order; the rest are errors`,
+  `a removed copy never takes the name of an earlier one, and restore takes the newest`;
+  `api-list.test.ts`: `one row a file, sorted by name, each saying its state, base, token, write
+and operations`, `d on a row removes it; j/k move, / searches, Esc and q close`,
+  `the question names the files moved aside and that the token must be entered again`,
+  `controls, bidi and format characters are escaped; other names are as they are`;
+  `api-services.test.ts`: `list, remove <name> and restore <name>`; `cmdline.test.ts`:
+  `subcommands and service names complete`; `agent-gate.test.ts`:
+  `a removed service's allowance ends on every connection; the grant stays`.
 - `browser_vimma_agent_apis_try.js`:
   - `t_tries_the_service_for_the_proposing_agent_only_and_writes_nothing`
   - `a_tried_service_ends_with_its_connection_and_with_mcp_revoke`
@@ -2416,7 +2533,26 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    `apis/<name>.toml` and never replaces a file; every read of `apis.toml` goes, in the code,
    the guide and `docs/security/`. Tests: the `apis-file.test.ts` cases and
    `browser_vimma_agent_apis_folder.js` of Tests, and the existing proposal tests moved to the
-   folder.
+   folder. Also the list, `:api remove`, `:api restore`, the notice of a new file, the
+   status bar's one segment for several broken files and `:api `'s completion (behaviours 68
+   to 73, decisions 59 to 62). Built with these choices: a service file is at most 64 KiB,
+   because one service with long lists is well under 16 KiB and the bound keeps the parse small;
+   `purpose` is read and checked here, so that a file written for Delivery 11 is not an error,
+   and is used by nothing yet; a proposal is refused, before it is asked, when any file of the
+   folder has its name, a file with an error included, because its file would replace the
+   user's; it is refused when the folder holds 32 service files; the new file is written into a
+   0600 temporary file and moved into place only if no file has its name, so a file made
+   meanwhile by the user or a sync is never replaced; the folder is created with mode 0700 only
+   when Vimma writes the first file, and a folder the user made keeps its mode; `apis.toml`'s
+   test fixtures become one file per service in `tests/contract/apis/v1/services/` and
+   `invalid/`, since no release read the old form; the mochitests write their services as
+   `[api.<name>]` tables split into files by `head_vimma_apis.js`, so that a test's services
+   read side by side; agent-facing words name no file (`set up in Vimma`), because an agent
+   neither reads nor writes the folder; the index cache of decision 9 moves from
+   `<profile>/vimma/apis/` to `<profile>/vimma/api-index/` and prunes only its own hash-named
+   files, because with `config.toml` in the profile's own `vimma/` folder, as `npm start` and the
+   e2e profiles have it, the two were one folder, the layout decision 27 rejects, and the
+   cache's pruning would have deleted the service files.
 10. **Try, keep and `:api add`.** The question's three answers, the tried service in memory,
     `:api keep`, `:api add`, `:api drop` and `:api`'s marks (behaviours 30 to 34), with
     the answers of decisions 35 and 36. Tests: the `agent-gate.test.ts` and `api-proposal.test.ts`

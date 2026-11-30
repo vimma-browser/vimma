@@ -41,7 +41,7 @@ Where libsecret loads but no keyring runs, a key can be neither stored nor read,
 the key could not be stored; it never falls back to another key (stored conversations do,
 below). Behind an unlock prompt, a key's store or read waits for it, without the conversations'
 30-second limit. Other processes running as the user are out of scope
-(§11). The tokens of `apis.toml`'s services ([agent-apis](../specs/agent-apis.md)) are kept the
+(§11). The tokens of the services of `apis/` ([agent-apis](../specs/agent-apis.md)) are kept the
 same way, as logins of the origin `chrome://vimma-api`, each holding the token and the origin of
 the service's `base` it was entered for, and are protected by the same secret in each of these
 cases (12-agents-mcp.md M71).
@@ -486,7 +486,7 @@ for the user.
   [`http and https hosts only, once each, in order`](../../packages/vimma-core/test/agent-store.test.ts)
 - M79. A task's record line (agent-chat-v2 Behaviours 21-23) **must** be written by Vimma from
   the gate's event alone: for a checkpoint answered (paying, sending a form, a save, a proposal
-  for `apis.toml`, an API write answered no) or a download answered, its kind, a host only when
+  for `apis/`, an API write answered no) or a download answered, its kind, a host only when
   it has a host's shape (a save: its type), and `yes` or `no`; for an API write, its method,
   its host and its path cut at 200 characters, every character but letters, digits and
   `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. It

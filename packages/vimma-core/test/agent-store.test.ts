@@ -567,7 +567,7 @@ describe("recordLine", () => {
     expect(line).toBe("save a .md file: yes");
     const proposal = { name: "Example", base: "https://api.example/v1", host: "api.example" };
     expect(recordLine(answered("vimma_api_propose", proposal))).toBe(
-      "add an API on api.example to apis.toml: yes",
+      "add an API on api.example to apis/: yes",
     );
   });
 

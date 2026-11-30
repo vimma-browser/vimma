@@ -20,7 +20,7 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
             .and_then(|out| with_load_error(&call.tool, value, out))
             .and_then(|out| with_api_hint(value, out))
             .unwrap_or_else(|why| tool_error(&failure_text(&Failure::Protocol(why)))),
-        // agent-apis behaviour 18: a call denied as changed was stopped by apis.toml or the
+        // agent-apis behaviour 18: a call denied as changed was stopped by apis/ or the
         // token changing while the user was asked, not by a tab.
         Err(Failure::Denied { reason, .. })
             if reason == "changed" && matches!(call.tool, ToolCall::ApiCall { .. }) =>
@@ -46,7 +46,7 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
 }
 
 /// Why an API call was denied as `changed` (agent-apis behaviour 18).
-const API_CHANGED: &str = "The service's entry in apis.toml or its token changed after the user \
+const API_CHANGED: &str = "The service's file or its token changed after the user \
                            was asked, so nothing was sent. Find the operation again with \
                            vimma_api_find, then call it again.";
 
@@ -123,7 +123,7 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
     }
     let n = count(result, "operations")?;
     Ok(format!(
-        "Added \"{added}\" to apis.toml, with {n} operation{}. It is read-only and has \
+        "Added \"{added}\" to the APIs in Vimma, with {n} operation{}. It is read-only and has \
              no token, and stays marked as proposed until the user confirms it. Find its \
              operations with vimma_api_find.",
         if n == 1 { "" } else { "s" }
@@ -131,7 +131,7 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
 }
 
 /// `vimma_api_find`'s result (agent-apis behaviours 9 and 10, decision 14): the services in
-/// apis.toml's own words, never a token; or a service's operation lines, or one operation's
+/// the service files' own words, never a token; or a service's operation lines, or one operation's
 /// signature, as Vimma wrapped them, after Vimma's words on what to do next.
 fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>, String> {
     let kinds = ["services", "operations", "signature"]
@@ -147,13 +147,13 @@ fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>,
         };
         if services.is_empty() {
             return Ok(vec![text_item(
-                "No APIs are set up in Vimma (the user lists them in apis.toml). Use the \
+                "No APIs are set up in Vimma (the user adds them in Vimma). Use the \
                  service's pages, or, if you found its OpenAPI description, propose it with \
                  vimma_api_propose.",
             )]);
         }
         let mut lines = vec![
-            "The APIs set up in Vimma (apis.toml); find a service's operations with \
+            "The APIs set up in Vimma; find a service's operations with \
              vimma_api_find, the service and a few words:"
                 .to_string(),
         ];
@@ -2912,7 +2912,7 @@ mod tests {
         })
     }
 
-    // agent-apis behaviour 9: the services in apis.toml's own words, whether a token is set
+    // agent-apis behaviour 9: the services in the service files' own words, whether a token is set
     // (never the token), the operations once indexed, and the proposed marker (behaviour 25).
     #[test]
     fn api_find_lists_the_services_with_their_token_state_and_marker() {
@@ -2931,7 +2931,7 @@ mod tests {
         assert_eq!(
             t,
             [
-                "The APIs set up in Vimma (apis.toml); find a service's operations with \
+                "The APIs set up in Vimma; find a service's operations with \
                  vimma_api_find, the service and a few words:\n\
                  - github: api.github.com, with the user's token, 1281 operations\n\
                  - gitlab: gitlab.com, needs a token: the user runs :api token gitlab in Vimma, \
@@ -2947,7 +2947,7 @@ mod tests {
         assert_eq!(
             none,
             [
-                "No APIs are set up in Vimma (the user lists them in apis.toml). Use the \
+                "No APIs are set up in Vimma (the user adds them in Vimma). Use the \
                  service's pages, or, if you found its OpenAPI description, propose it with \
                  vimma_api_propose."
             ]
@@ -3059,7 +3059,7 @@ mod tests {
         }
     }
 
-    // agent-apis behaviour 18: a call denied as changed names apis.toml and the token, not a tab.
+    // agent-apis behaviour 18: a call denied as changed names apis/ and the token, not a tab.
     #[test]
     fn an_api_call_denied_as_changed_says_the_entry_changed() {
         let r = tool_result(
@@ -3071,7 +3071,7 @@ mod tests {
         );
         assert_eq!(
             tool_error_text(&r),
-            "The service's entry in apis.toml or its token changed after the user was asked, so \
+            "The service's file or its token changed after the user was asked, so \
              nothing was sent. Find the operation again with vimma_api_find, then call it again."
         );
     }
@@ -3112,7 +3112,7 @@ mod tests {
         assert_eq!(
             t,
             [
-                "Added \"petstore\" to apis.toml, with 19 operations. It is read-only and has no \
+                "Added \"petstore\" to the APIs in Vimma, with 19 operations. It is read-only and has no \
                  token, and stays marked as proposed until the user confirms it. Find its \
                  operations with vimma_api_find."
             ]
