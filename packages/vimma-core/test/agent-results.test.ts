@@ -457,6 +457,24 @@ describe("refusals", () => {
     ).toBe("Vimma refused the arguments: tab 3 is not a tab.");
     expect(failureResult({ kind: "denied", reason: "busy" }).isError).toBe(true);
   });
+
+  // A message that is already a sentence, such as the API tools' "The description is not valid
+  // JSON.", ends with one full stop, not two.
+  test("a message that ends with a full stop gets no second one", () => {
+    expect(
+      failureText({
+        kind: "refused",
+        code: "failed",
+        message: "x: The description is not valid JSON.",
+      }),
+    ).toBe("Vimma could not do it: x: The description is not valid JSON.");
+    expect(
+      failureText({ kind: "refused", code: "invalid-args", message: "such as user.login." }),
+    ).toBe("Vimma refused the arguments: such as user.login.");
+    expect(failureText({ kind: "refused", code: "other", message: "it broke." })).toBe(
+      "Vimma answered with an error: other: it broke.",
+    );
+  });
 });
 
 // docs/specs/agent-apis.md: the built-in agent reaches the three API tools as MCP agents do,
