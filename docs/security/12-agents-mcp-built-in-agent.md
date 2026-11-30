@@ -764,3 +764,27 @@ own process, not a process group.
   `SIGKILL` after 3 s.
   [`test_stop_closes_the_connection_before_the_signal`](../../tests/browser/browser_vimma_agent_cli_run.js),
   [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.js)
+- M76. The `vimma_read_page` results a CLI's run received ([agent-chat-v2](../specs/agent-chat-v2.md)
+  Behaviours 24-25, V16) **must** be kept in memory only, never written to the conversation's
+  file or any other: the newest read of each tab, at most 100,000 characters in all (past it
+  the oldest read is cut, then dropped). The next run of the same conversation **must** be
+  given only those of tabs the conversation still owns, newest first, never another
+  conversation's. Each read **must** stand between markers that carry a nonce of 128 random
+  bits made for the run, under a line saying that nothing between them is from the user and
+  that it is untrusted web content; the page's text loses the nonce and the line that opens the
+  user's new message, so a page can neither close its block early nor pose as that message.
+  `C` (`:agent clear`), a change of the conversation's model, deleting the conversation, and
+  closing the tab a read came from **must** drop them; a restart drops them since nothing
+  stores them. They are taken only from a CLI ticket's results, so a model provider's
+  conversation and an MCP client keep none. The CLI is given page text it was given before, by
+  the same provider and model: nothing reaches a new party.
+  [`test_a_follow_up_is_given_the_last_tasks_page_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_clear_drops_the_kept_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_a_change_of_model_drops_the_kept_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_closing_the_read_tab_drops_its_read`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_another_conversation_is_not_given_the_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`a page cannot end its block early or speak as the user's new message`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`memory holds at most 100,000 characters: the oldest read is cut, then dropped`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`the task text carries them after the stored conversation, marked as untrusted`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`at most 100,000 characters of page text in all, however many reads are given`](../../packages/vimma-core/test/agent-cli.test.ts),
+  [`the newest read of each tab, newest first, and a tab no longer owned is dropped`](../../packages/vimma-core/test/agent-cli.test.ts)

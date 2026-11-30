@@ -2206,6 +2206,19 @@ export const AgentTabOwners = {
     }
     return lastTabOf(agent, conn);
   },
+  /**
+   * The conversation's open agent tab with id `id`, or null: closed, moved out of the agent
+   * workspace, or no longer its own.
+   * @param {ConnId} conn @param {string} id
+   * @returns {Tab | null}
+   */
+  find(conn, id) {
+    try {
+      return findAgentTab(agentWorkspace(), id, conn).tab;
+    } catch {
+      return null;
+    }
+  },
 };
 
 /**
