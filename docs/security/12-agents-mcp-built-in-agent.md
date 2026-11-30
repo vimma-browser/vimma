@@ -48,10 +48,11 @@ and model, a summary per task that Vimma writes (outcome, step and token counts,
 the task was asked about), and the task's record lines, also Vimma's: one per checkpoint the
 user answered, naming its kind, its host and the answer (`pay on shop.example: yes`), and one
 per API write, naming its method, host, path without the query and status; at most 50 a task.
-A record line names the file of a save, which the model chose and the user read in the
-question; a path can name a resource (an issue number). The files are encrypted with the same
-OSKeyStore secret as the keys. A reopened conversation's model reads the record lines with the
-summary, so that it does not pay or send twice. They hold no
+A save is named by its type, not by the name the model gave it; a path can name a resource (an
+issue number). The files are encrypted with the same OSKeyStore secret as the keys. A reopened
+conversation's model reads the record lines with the summary, so that it knows what the user
+already allowed or refused. The record lists the questions the user answered, not every step:
+a form sent under a grant without a question, or under an `a` allowance, has no line. They hold no
 page text, tool result, element list, screenshot or step line, and not the text that comes with
 the model's tool calls, which most often restates the page. A final reply may still quote what a
 page said, an injection included: a reopened or cleared conversation sends it to the model again
@@ -457,16 +458,20 @@ for the user.
 - M79. A task's record line (agent-chat-v2 Behaviours 21-23) **must** be written by Vimma from
   the gate's event alone: for a checkpoint answered (paying, sending a form, a save, a proposal
   for `apis.toml`, an API write answered no) or a download answered, its kind, a host only when
-  it has a host's shape, and `yes` or `no`; for an API write, its method, its host and its path
-  cut at 200 characters, without the query, the fragment or a user name, and its status. It
+  it has a host's shape (a save: its type), and `yes` or `no`; for an API write, its method,
+  its host and its path cut at 200 characters, every character but letters, digits and
+  `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. It
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
-  download's name, a request body or text the model wrote, except a save's file name that
-  passed `vimma_save`'s name check. A task keeps at most 50 lines, then `and N more`; a line is
-  stored when the user answers, so it survives a crash, and a reopened conversation shows it
-  under the task's summary and sends it to the model in the summary's note.
+  download's or a save's name, a request body or text the model wrote. A task keeps at most 50
+  lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
+  goes to the task the question was asked in even when answered after it ended, and a reopened
+  conversation shows it under the task's summary and sends it to the model in the summary's
+  note.
   [`a checkpoint answered names its kind, its host and the answer, never the page`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a host that is not one is left out rather than quoted`](../../packages/vimma-core/test/agent-store.test.ts),
   [`an API write names its method, host, path and status, never the query or the body`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`an API write's path cannot close Vimma's note or carry spaces`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`a line answered after its task ended joins that task's record, within the cap`](../../packages/vimma-core/test/agent-store.test.ts),
   [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
   [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js)

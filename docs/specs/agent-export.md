@@ -152,7 +152,8 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
 11. A save is listed in the downloads picker with `◇ agent`, is a `:mcp log` row with its
     name, type and size (never its text), shows the notice a download's does
     (`saved "prices.csv" to ~/Downloads/vimma-agent, scanned (ClamAV)`), and is a record line
-    of the task (`save "prices.csv": yes`, agent-chat-v2 Behaviour 21). The tool's result is
+    of the task (`save a .csv file: yes`, agent-chat-v2 Behaviour 21; by its type, because the
+    name is the model's text and the record holds only Vimma's, V13). The tool's result is
     one line with the name Vimma used:
     `saved prices.csv (38 rows, 4.2 kB) to ~/Downloads/vimma-agent`.
 12. More than 5 saves a minute or 50 on one connection are denied as `busy` before anything

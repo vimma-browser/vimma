@@ -2727,9 +2727,10 @@ model, encrypted with your system keyring when you have one (otherwise as Firefo
 passwords are). Under each summary, the task's record says what you answered at each
 checkpoint, one line each, such as `pay on shop.example: yes`,
 `send a form on example.org: no`, `download from files.example: yes` or
-`save "prices.csv": yes`; it is written when you answer, so it survives a crash too, and keeps
+`save a .csv file: yes`; it is written when you answer, so it survives a crash too, and keeps
 at most 50 lines a task (`and 12 more`). The model reads the record with the summary, so a
-conversation you reopen knows that an order was already paid. Page text, totals, the values of
+conversation you reopen knows that an order was already paid. A form sent under the task's
+grant without a question has no line. Page text, totals, the values of
 fields, element lists and screenshots are never stored. A reopened conversation starts without
 the pages it read before; `C` drops them from a running one.
 `d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`

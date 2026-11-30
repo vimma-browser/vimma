@@ -29,6 +29,7 @@ import {
   cutOff,
   expired,
   hostsOf,
+  addRecordLine,
   modelMessages,
   recordEntries,
   recordLine,
@@ -94,6 +95,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   last: { outcome: string, error?: string } | null, transcript: Transcript,
  *   confirmed: string | null, granted: boolean, asking: boolean, uid: string, created: number,
  *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[], record: string[],
+ *   generation: number, asked: Map<number, number>,
  *   cli: { model: string, tools: string[] | null } | null, costNoted: boolean,
  *   held: { text: string, ask: boolean }[] }} Conversation
  *   `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
@@ -107,7 +109,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   name; `stored`: what its file holds (B15);
  *   `taskStart`: where the running task's transcript entries begin; `urls`: the pages its task
  *   was asked about, for the summary's hosts; `record`: the running task's record lines
- *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends
+ *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends; `generation`: how many
+ *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in
  * @typedef {import("../core/agent-store.mjs").StoredEntry} StoredEntry
  */
 
@@ -178,14 +181,22 @@ function onGate(event) {
     const what = q.what;
     if (c?.task) c.urls.push(what?.url, what?.current);
     // agent-chat-v2 V13: Vimma's line for a checkpoint the user answered, written at once, so a
-    // payment answered before a crash is on disk.
-    const line =
-      c?.task && event.kind === "answered"
-        ? recordLine({ kind: "answered", tool: q.tool, what: q.what, answer: event.answer })
-        : null;
-    if (c && line) {
-      c.record.push(line);
-      persist(c);
+    // payment answered before a crash is on disk. It belongs to the task the question was asked
+    // in: a download's question keeps waiting after its task ends, and may be answered then or
+    // while the next task runs.
+    if (c && event.kind === "asked") c.asked.set(event.question.id, c.generation);
+    if (c && (event.kind === "answered" || event.kind === "timeout")) {
+      const asked = c.asked.get(event.question.id) ?? c.generation;
+      c.asked.delete(event.question.id);
+      const line =
+        event.kind === "answered"
+          ? recordLine({ kind: "answered", tool: q.tool, what: q.what, answer: event.answer })
+          : null;
+      if (line) {
+        if (c.task && asked === c.generation) c.record.push(line);
+        else c.stored = [...addRecordLine(c.stored, line)];
+        persist(c);
+      }
     }
     const e = {
       kind: event.kind,
@@ -315,6 +326,8 @@ function make(o) {
     taskStart: 0,
     urls: [],
     record: [],
+    generation: 0,
+    asked: new Map(),
     cli: null,
     costNoted: false,
     held: [],
@@ -742,6 +755,7 @@ export const AgentChat = {
     c.taskStart = c.transcript.entries.length;
     c.urls = [];
     c.record = [];
+    c.generation++;
     persist(c);
     // Only now, so a send that starts no task leaves no grant behind.
     applyGrant();

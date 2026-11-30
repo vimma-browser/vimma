@@ -24,7 +24,7 @@
 
 import { CLI_IDS } from "./agent-cli.mjs";
 import { DOWNLOAD_TOOL } from "./agent-downloads.mjs";
-import { SAVE_TOOL, saveNameProblem } from "./agent-save.mjs";
+import { SAVE_EXTENSIONS, SAVE_TOOL } from "./agent-save.mjs";
 
 /**
  * The record's format; a file of another version is not read. The `record` entry kind
@@ -191,9 +191,10 @@ export function modelMessages(entries) {
       note.lines.push(e.text);
       note.message.text = `(Vimma: an earlier task: ${note.lines.join("\n")})`;
     } else {
-      // A summary, or a record line whose summary was cut with the oldest entries.
+      // A summary, or a record line whose summary was cut with the oldest entries: the lines
+      // after it join its note, so they never read as several tasks.
       const message = { role: /** @type {const} */ ("user"), text: "" };
-      note = e.kind === "summary" ? { lines: [e.text], message } : null;
+      note = { lines: [e.text], message };
       message.text = `(Vimma: an earlier task: ${e.text})`;
       out.push(message);
     }
@@ -229,6 +230,31 @@ export function recordEntries(lines) {
   return /** @type {StoredEntry[]} */ (
     more > 0 ? [...kept, { kind: "record", text: `and ${more} more` }] : kept
   );
+}
+
+/** The cap's last line. */
+const MORE = /^and (\d+) more$/;
+
+/**
+ * `entries` with `line` added to the record of the last task that ended, as a question asked
+ * while it ran and answered after its end leaves one (a download's, which keeps waiting): after
+ * that task's summary and record lines, before a later task's message, within RECORD_LINES.
+ * `entries` as they are when no task has ended.
+ * @param {readonly StoredEntry[]} entries @param {string} line
+ * @returns {readonly StoredEntry[]}
+ */
+export function addRecordLine(entries, line) {
+  // The lib target has no findLastIndex.
+  const summary = entries.map((e) => e.kind).lastIndexOf("summary");
+  if (summary < 0) return entries;
+  let end = summary + 1;
+  while (entries[end]?.kind === "record") end++;
+  const lines = entries.slice(summary + 1, end).map((e) => e.text);
+  const more = lines.length > RECORD_LINES ? MORE.exec(lines.at(-1) ?? "") : null;
+  const all = more
+    ? [...lines.slice(0, RECORD_LINES), ...Array(Number(more[1]) + 1).fill(line)]
+    : [...lines, line];
+  return [...entries.slice(0, summary + 1), ...recordEntries(all), ...entries.slice(end)];
 }
 
 /**
@@ -271,7 +297,14 @@ function apiTarget(method, url) {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   if (!hostOf(parsed.host)) return null;
-  const path = [...parsed.pathname];
+  // The parser leaves `(`, `)`, `'`, `:`, `@` and others as they are: encoded here, so that a
+  // path the model or an API description chose cannot close Vimma's note or read as words.
+  const path = [
+    ...parsed.pathname.replace(
+      /[^A-Za-z0-9._~%/-]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
+    ),
+  ];
   const shown = path.length > MAX_PATH ? `${path.slice(0, MAX_PATH - 1).join("")}…` : path.join("");
   return `${method.toUpperCase()} ${parsed.host}${shown}`;
 }
@@ -288,8 +321,8 @@ function apiTarget(method, url) {
 /**
  * A task's record line (agent-chat-v2 Behaviour 21, V13), or null for an event that makes none.
  * Written by Vimma from the event's kind, hosts and answer only, so that no page text, quoted
- * total, field value, request body or model output reaches the file. The one exception is a
- * save's file name (agent-export behaviour 11): the user read it in the question they answered.
+ * total, field value, request body or model output reaches the file: a save is named by its
+ * type, since its name is the model's.
  * A checkpoint (paying, sending a form, a save, a proposal for apis.toml, an API write answered
  * no) and a download the user answered make one; an API write the user allowed makes its line
  * when its reply comes, with the status.
@@ -315,28 +348,27 @@ export function recordLine(e) {
   }
   if (e.tool === "vimma_api_propose") return `add an API${on(w.host)} to apis.toml: ${yes}`;
   if (e.tool === SAVE_TOOL) {
-    const name = saveNameProblem(w.name) === null ? `"${w.name}"` : null;
-    if (w.unscanned) return `keep unscanned ${name ?? "a file"}: ${yes}`;
-    return `save ${name ?? "a file"}: ${yes}`;
+    // The type, never the name, which the model wrote and a page can steer (V13).
+    const type = SAVE_EXTENSIONS.includes(`.${w.ext}`) ? `.${w.ext} ` : "";
+    return w.unscanned ? `keep an unscanned ${type}file: ${yes}` : `save a ${type}file: ${yes}`;
   }
   if (e.tool === DOWNLOAD_TOOL) {
     const from = hostOf(w.host) ? ` from ${w.host}` : "";
     // The file's name is the page's choice (Content-Disposition), so it is left out.
     return w.unscanned ? `keep an unscanned download${from}: ${yes}` : `download${from}: ${yes}`;
   }
-  const pay =
-    w.pay && typeof w.pay === "object" ? /** @type {Record<string, unknown>} */ (w.pay) : null;
-  if (pay) {
+  if (w.pay) {
+    const pay = typeof w.pay === "object" ? /** @type {Record<string, unknown>} */ (w.pay) : {};
     // A hosted payment frame of another site: the shop the user is on, after who takes the
     // money, as the question names them.
     const top = hostOf(pay.site) && hostOf(pay.top) ? ` (in ${pay.top})` : "";
     return `pay${on(pay.site)}${top}: ${yes}`;
   }
-  const submit =
-    w.submit && typeof w.submit === "object"
-      ? /** @type {Record<string, unknown>} */ (w.submit)
-      : null;
-  if (submit) return `send a form${on(submit.host)}: ${yes}`;
+  if (w.submit) {
+    const submit =
+      typeof w.submit === "object" ? /** @type {Record<string, unknown>} */ (w.submit) : {};
+    return `send a form${on(submit.host)}: ${yes}`;
+  }
   return null;
 }
 
