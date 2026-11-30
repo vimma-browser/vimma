@@ -2649,8 +2649,9 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 ```
 
 - The question shows the name the file will get, its type, size, rows or lines and the folder.
-  `:mcp request` shows its whole text before you answer; in the window's slot, `:` does (`j` and
-  `k` scroll, `q` closes, and the question comes back).
+  `:mcp request` shows its whole text before you answer; in the window's slot, where the hint
+  says `: shows the text`, `:` does (`j` and `k` scroll, `q` closes, and the question comes
+  back).
 - The file goes to the [agent download folder](#downloads-from-the-agent-workspace) with mode
   0600, under a new name such as `prices (1).csv` when the name is in use, so it never replaces
   a file. The [downloads picker](#downloads) lists it with `◇ agent`; Vimma never opens it, and
@@ -4012,7 +4013,8 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready), so a key meant for something else cannot answer it. The second starts
+  when it is ready; while the line is open, a notice shows above it, never over the hint), so a
+  key meant for something else cannot answer it. The second starts
   again whenever the window comes to the front or goes to the back, and with every key you
   press before it is over. A prompt, picker or the command line you open over the line gets
   your keys; the question waits and comes back when it closes. Link hints, copy mode and
