@@ -761,7 +761,9 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    | ignored               | other `system` subtypes, `tool_result` bodies, thinking      | `reasoning`, `todo_list`, `item.updated`, unknown kinds  |
 
    An own-tool line whose call the CLI's settings refused says `refused by its settings`,
-   because a line that says the CLI ran a command it was not allowed to run would be wrong. An
+   because a line that says the CLI ran a command it was not allowed to run would be wrong. (Since changed: for a Claude Code call that no rule
+   allowed, the line also names the rule to add and its settings file;
+   [agent-chat-v2](agent-chat-v2.md) Behaviour 42, V29-V31.) An
    `assistant` message with a top-level `error` is not a reply: it repeats the result's error,
    which the task's end shows once. The input closes after a `result` whose
    `queued_turn_count` is 0, so the CLI exits; a message added during the turn is part of that

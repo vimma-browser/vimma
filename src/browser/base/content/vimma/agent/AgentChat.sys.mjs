@@ -537,7 +537,7 @@ function startCli(c, text, budget) {
         }
       } else if (e.type === "reply") c.transcript.task({ type: "reply", text: e.text });
       else if (e.type === "own-tool") c.transcript.ownTool(e.id, e.text, e.detail);
-      else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id);
+      else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id, e.allow);
       changed();
     },
   });
