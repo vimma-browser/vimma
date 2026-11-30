@@ -94,6 +94,13 @@
   padding-inline-end: 0.15rem;
 }
 
+/* A question on the prompt line wraps, so a long one is shown whole: the agent chat's `gx` shows
+   a link's whole URL before it opens (docs/specs/agent-chat-v2.md Behaviour 33). */
+#vimma-rename .vimma-cmdline-prompt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The agent question wraps, so a long one (`vimma_keys`' keys, docs/specs/mcp-drive.md D14) is
    shown whole: a word too long for the line breaks anywhere instead of running off it. */
 .vimma-agent-prompt-text {

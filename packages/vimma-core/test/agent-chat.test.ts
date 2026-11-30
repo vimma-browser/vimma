@@ -576,7 +576,7 @@ describe("the window's keys in normal mode (Behaviour 14)", () => {
     expect(k("ctrl+u")).toEqual({ kind: "do", what: "half-up" });
     expect(k("g")).toEqual({ kind: "pending", pending: "g" });
     expect(k("g", "g")).toEqual({ kind: "do", what: "top" });
-    expect(k("x", "g")).toEqual({ kind: "none" });
+    expect(k("z", "g")).toEqual({ kind: "none" });
     expect(k("G")).toEqual({ kind: "do", what: "bottom" });
     expect(k("shift+g")).toEqual({ kind: "do", what: "bottom" });
     const verbs: [string, string][] = [
@@ -860,7 +860,9 @@ describe(":agent's words: edges", () => {
   test("the refusal lists every word", () => {
     expect(parseAgentCommand("zzzzzzzz")).toEqual({
       kind: "refuse",
-      text: ':agent takes "stop", "new", "model", "list", "clear", "give", "forget all" or nothing',
+      text:
+        ':agent takes "stop", "new", "model", "list", "clear", "give", "tab", "release", ' +
+        '"forget all" or nothing',
     });
   });
 });

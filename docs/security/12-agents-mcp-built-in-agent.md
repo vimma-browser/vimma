@@ -70,11 +70,28 @@ vision; its key stays in login storage.
   opened from one it owns) and **must** be refused another tab with the error a tab outside the
   agent workspace gets; an MCP agent **must** see and act only on the agent tabs no conversation
   owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and
-  when its opener closes; after a restart no tab is owned.
+  when its opener closes; after a restart no tab is owned. Only the user moves a tab between
+  owners: `P` gives a tab no conversation owns, and `:agent release` (Behaviour 18 of
+  agent-chat-v2) makes the open conversation's own tab owned by none, never another's, and
+  never until that conversation's task has ended (a stopped task's last step included). A
+  release **must** move exactly that tab: it stays owned by none when its opener is still the
+  conversation's, and the tabs opened from it stay the conversation's. Giving or releasing a tab
+  ends the hover of the connection that no longer sees it (M67). A released tab keeps its page,
+  its history and the agent workspace's logins, which MCP agents then reach. The refusal the
+  user sees for another conversation's tab names that conversation; the model's error for it
+  names no one (agent-chat-v2 V10).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_release_hands_the_tab_back_to_mcp_agents`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_a_released_tab_opened_from_an_owned_one_stays_released`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_another_conversations_tab_names_its_owner`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_releasing_a_parent_keeps_the_tabs_opened_from_it`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_release_waits_for_a_stopped_tasks_last_step`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M37. A conversation's grant **must** be made only by the user sending a task without asking
@@ -191,7 +208,9 @@ vision; its key stays in login storage.
 
 **The chat window** (`ui/agent-chat.mjs`; `ui/agent-chat-view.mjs`, which builds its box and
 draws every value in it as text; `ui/agent-chat-markdown.mjs`, which draws an agent's reply from
-core's Markdown tree, `agent-markdown.mjs`; `ui/agent-chat-key.mjs`, the API key entry and its masked field;
+core's Markdown tree, `agent-markdown.mjs`; `ui/agent-chat-nav.mjs`, find, the input's history,
+`Y` and `gx` on a reply's links, by core's `agent-chat-nav.mjs` and `agent-chat-links.mjs`;
+`ui/agent-chat-key.mjs`, the API key entry and its masked field;
 `ui/agent-chat-models.mjs`, the model picker and setup, which checks a new endpoint with
 `checkEndpoint` and asks for its key only through the window, and whose `RESTRICTED` entry in
 `tools/layering/layers.ts` lets only `ui/agent-chat.mjs` import it; `host/agent-chat-ops.mjs`,
@@ -216,8 +235,19 @@ for the user.
   parser, nor give an element an attribute but the entry's `data-text`, the text `y` copies, set
   as a value with `setAttribute`. A link is drawn as its text and its URL, never as an
   `<a>`, and an image as its description and URL, never as an `<img>`, so a `javascript:` URL is
-  characters and an image that would carry what the model read to its host is never fetched. The
-  parse is bounded against a reply a page wrote: quotes and emphasis nest at most four deep, a
+  characters and an image that would carry what the model read to its host is never fetched.
+  A link is followed only by `gx` on the selected reply (agent-chat-v2 Behaviour 33, V19): the
+  whole URL, as the URL parser writes it (a host in other scripts as punycode), is shown on the
+  prompt line and opens only after the user's `y`; only an absolute `http` or `https` URL without
+  a user name or password opens, checked in core and again in `host/agent-chat-ops.mjs` where it
+  opens; it opens as the conversation's tab in the agent workspace's container, loaded with a
+  null principal as an agent's `vimma_open` is, never in the user's own workspaces, so a link a
+  page talked the model into writing reaches no cookie of the user's and nothing the agent could
+  not already open; like `vimma_open`, that includes `localhost` and addresses on the local
+  network, after the user's `y` to the whole URL. A `javascript:`, `data:`, `file:`, `about:` or
+  `chrome:` link, a relative one and one over 2,048 characters (`MAX_LINK_CHARS`, so the question
+  stays a few lines) are refused with a notice. The hint labels over several links are elements
+  of Vimma's with fixed text, added beside the drawn links. The parse is bounded against a reply a page wrote: quotes and emphasis nest at most four deep, a
   list's depth is clamped, a table keeps 24 columns and 200 rows, a reply draws at most 5,000
   table cells in all, and the parse runs in linear time, every search for a closing mark and
   every pattern included; each reply is parsed and built once and copied on later redraws.
@@ -234,6 +264,12 @@ for the user.
   [`unmatched marks parse in linear time, up to 3,200,000 characters`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`marks closed only at the reply's end, and a heading's trailing spaces, parse in linear time`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`a reply of many full tables draws at most MAX_CELLS cells; the rest stays text`](../../packages/vimma-core/test/agent-markdown.test.ts),
+  [`test_gx_opens_a_replys_link_as_the_conversations_agent_tab`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_gx_never_opens_a_javascript_or_relative_link`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`%s does not open`](../../packages/vimma-core/test/agent-chat-links.test.ts),
+  [`a URL longer than MAX_LINK_CHARS is refused, so the question it would need fits`](../../packages/vimma-core/test/agent-chat-links.test.ts),
+  [`user name and password in a URL are refused, so none is sent unseen`](../../packages/vimma-core/test/agent-chat-links.test.ts),
+  [`a host in other scripts is shown as its punycode, as the address bar would`](../../packages/vimma-core/test/agent-chat-links.test.ts),
   [`an own-tool line names one argument, cut, and its whole input is its detail`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`bidi overrides and control characters go; line breaks and tabs stay`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`every bidi control goes, the Arabic letter mark among them`](../../packages/vimma-core/test/agent-chat.test.ts),

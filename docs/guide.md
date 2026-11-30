@@ -2577,10 +2577,28 @@ waits does not count toward `max_minutes`.
 **In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
 transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
 picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, `Enter` shows or hides more of
-the selected entry where there is more (an agent CLI's full tool list, the whole input of a tool
-of its own), and `q` closes the window. `:agent stop`, `new`, `model`, `list`, `clear`, `give` and
-`forget all` do the same from the command line.
+gives the selected tab to the agent, `gt` goes to the conversation's tab, `y` copies the selected
+entry, `Enter` shows or hides more of the selected entry where there is more (an agent CLI's full
+tool list, the whole input of a tool of its own), and `q` closes the window. `:agent stop`, `new`,
+`model`, `list`, `clear`, `give`, `tab` and `forget all` do the same from the command line.
+
+**Finding and copying.** In normal mode, `/` asks for text on the prompt line and selects the next
+entry that contains it, ignoring case; `n` and `N` go to the next and previous match, past either
+end, and `Esc` ends the find, after which `n` starts a new conversation again. `Y` copies the
+final reply of the task the selected entry belongs to, as the model wrote it, so the answer can be
+taken without picking its entry out from the steps around it. In the input, `ctrl+p` and `ctrl+n`
+bring back the messages you sent in this conversation, older and newer; `ctrl+n` past the newest
+brings back what you were typing. These are keys of the chat window itself, like its other keys.
+
+**Following a link in a reply.** Select the reply and press `gx`. With one link, the prompt line
+shows its whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`,
+and `y` opens it there, as a tab the conversation's agent can read, and shows it. With several,
+each link gets a label as page hints do; type a label to choose one, or `Esc`. A link opens only in
+the agent workspace, never among your own tabs, because a reply is model output that a page may
+have shaped, and your workspaces hold your logins. Only `http` and `https` addresses open: a
+`javascript:` link, any other scheme, an address with a user name or password in it, one longer than
+2,048 characters, and a relative link such as `/basket` (a reply has no page it could be relative
+to) are refused with a notice.
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
@@ -2591,8 +2609,9 @@ parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and num
 headings (as bold lines), quotes and tables. A table is an aligned grid that wraps its cells to fit
 the window; one too wide for it scrolls sideways in its own box. Everything else stays the
 characters the model wrote: HTML shows as text, a link shows its text and its address in
-parentheses and is never clickable, and an image shows as its description and address and is never
-loaded, so nothing in a reply can open a page or send a request. `y` copies the reply as the model
+parentheses and opens only with `gx` (above), never with a click, and an image shows as its
+description and address and is never loaded, so nothing in a reply can open a page or send a
+request. `y` copies the reply as the model
 wrote it, Markdown included. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
 and tokens), even with the window closed.
 
@@ -2623,6 +2642,19 @@ own tools.
 **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
 workspace, where it is reopened with the agent workspace's cookies and without its history, and
 makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+
+**Seeing what the agent works on.** `gt` (or `:agent tab`) selects the tab the conversation's
+agent used last, in the agent workspace, and leaves the chat window open; `ctrl+b ^` (the
+alternate workspace) takes you back. A conversation with no tab says
+`this conversation has no tab`.
+
+**Handing a tab back.** `:agent release` makes the selected tab, when the open conversation owns
+it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+transcript says `you released tab "…"`. The conversation's agent no longer reaches it. It waits
+until the conversation's task has ended (`s` stops it), and has no key, so that a mistyped key
+never hands a tab to other agents. Giving or releasing another conversation's tab names that
+conversation, such as
+`tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
 
 **Several conversations.** Each conversation has its own tabs in the agent workspace (those it
 opened, those you gave it, and those its pages opened) and its own grant; it cannot see another

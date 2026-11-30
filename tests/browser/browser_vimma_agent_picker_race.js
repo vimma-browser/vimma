@@ -299,12 +299,15 @@ function fakeWindow({
     },
     say: (/** @type {string} */ text) => said.push(text),
     give() {},
+    tab() {},
+    release() {},
     copy() {},
     rearm() {},
     prompt: (/** @type {Prompt} */ o) => {
       prompts.push(o);
       prompt?.(o);
     },
+    openLink() {},
     changed() {},
   };
   const chat = new AgentChatWindow(

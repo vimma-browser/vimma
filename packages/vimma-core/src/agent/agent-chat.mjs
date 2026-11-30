@@ -630,13 +630,24 @@ export function builtinStatus(running) {
   )} tok${cost}`;
 }
 
-const WORDS = Object.freeze(["stop", "new", "model", "list", "clear", "give", "forget all"]);
+const WORDS = Object.freeze([
+  "stop",
+  "new",
+  "model",
+  "list",
+  "clear",
+  "give",
+  "tab",
+  "release",
+  "forget all",
+]);
 
 /**
- * `:agent [stop | new | model | list | clear | give | forget all]` (Behaviour 14); without a
- * word it opens the window.
+ * `:agent [stop | new | model | list | clear | give | tab | release | forget all]` (Behaviour
+ * 14; agent-chat-v2 Behaviours 17-18); without a word it opens the window.
  * @param {string | undefined} text
- * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "forget" }
+ * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+ *   | "release" | "forget" }
  *   | { kind: "refuse", text: string }}
  */
 export function parseAgentCommand(text) {
@@ -645,9 +656,9 @@ export function parseAgentCommand(text) {
   if (!words) return { kind: "open" };
   if (words === "forget all") return { kind: "forget" };
   if (WORDS.includes(words)) {
-    return /** @type {{ kind: "stop" | "new" | "model" | "list" | "clear" | "give" }} */ ({
-      kind: words,
-    });
+    const kind = /** @type {"stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+      | "release"} */ (words);
+    return { kind };
   }
   const refusal = `:agent takes ${WORDS.map((w) => `"${w}"`).join(", ")} or nothing`;
   const near = closest(words, [...WORDS]);
@@ -673,24 +684,44 @@ const NORMAL = Object.freeze({
   P: "give",
   "shift+p": "give",
   y: "yank",
+  // agent-chat-v2 Behaviours 30, 32: find, and the task's final reply.
+  "/": "find",
+  Y: "yank-reply",
+  "shift+y": "yank-reply",
   q: "close",
   // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
   // its own, so no key of the keymap changes.
   enter: "detail",
 });
 
+/** While a find is active (agent-chat-v2 Behaviour 30, V18): `n` is "new" again after it. */
+const FINDING = Object.freeze({
+  n: "find-next",
+  N: "find-previous",
+  "shift+n": "find-previous",
+  esc: "find-end",
+});
+
 /**
- * What a key does in the window's normal mode; `g` waits for a second `g`.
+ * What a key does in the window's normal mode; `g` waits for a second key: `gg` goes to the
+ * top, `gt` to the conversation's tab (agent-chat-v2 Behaviour 17), `gx` follows a reply's link
+ * (Behaviour 33).
  * @param {string} pending  `g` after a first g, else ""
  * @param {string} key  core formatKey
+ * @param {{ finding?: boolean }} [opts]  `finding`: a find is active
  * @returns {{ kind: "do", what: string } | { kind: "pending", pending: string } | { kind: "none" }}
  */
-export function chatKey(pending, key) {
-  if (pending === "g") return key === "g" ? { kind: "do", what: "top" } : { kind: "none" };
+export function chatKey(pending, key, { finding = false } = {}) {
+  if (pending === "g") {
+    if (key === "g") return { kind: "do", what: "top" };
+    if (key === "t") return { kind: "do", what: "tab" };
+    return key === "x" ? { kind: "do", what: "link" } : { kind: "none" };
+  }
   if (key === "g") return { kind: "pending", pending: "g" };
+  const table = finding && Object.hasOwn(FINDING, key) ? FINDING : NORMAL;
   // Own keys only: "toString" is no key of the window.
-  const what = Object.hasOwn(NORMAL, key)
-    ? /** @type {Record<string, string>} */ (NORMAL)[key]
+  const what = Object.hasOwn(table, key)
+    ? /** @type {Record<string, string>} */ (table)[key]
     : undefined;
   return what ? { kind: "do", what } : { kind: "none" };
 }
