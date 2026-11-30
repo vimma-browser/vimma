@@ -32,15 +32,18 @@ Vimma sees only the address.
 
 **API keys.** A key is a login of the origin `chrome://vimma-agent` whose password is the key,
 with the endpoint origin it was entered for, encrypted with OSKeyStore. Such a login is listed in `about:logins`, exported with the other
-passwords and synced when the user syncs passwords; those copies hold only the ciphertext. With
-a desktop keyring (GNOME Keyring, KWallet through libsecret) OSKeyStore's secret lives outside
-the profile, so a copied profile does not reveal the key; without one it lives in `key4.db`,
-protected by the primary password like saved passwords, and readable by anyone who reads the
-profile when no primary password is set. Other processes running as the user are out of scope
+passwords and synced when the user syncs passwords; those copies hold only the ciphertext.
+OSKeyStore uses libsecret whenever the library loads. With a desktop keyring answering (GNOME
+Keyring, KWallet) its secret lives outside the profile, so a copied profile does not reveal the
+key; on a system without libsecret it lives in `key4.db`, protected by the primary password like
+saved passwords, and readable by anyone who reads the profile when no primary password is set.
+Where libsecret loads but no keyring answers, a key can be neither stored nor read, and setup
+says the key could not be stored; it never falls back to another key (stored conversations do,
+below). Other processes running as the user are out of scope
 (§11). The tokens of `apis.toml`'s services ([agent-apis](../specs/agent-apis.md)) are kept the
 same way, as logins of the origin `chrome://vimma-api`, each holding the token and the origin of
-the service's `base` it was entered for, and are protected by the same secret, with and without
-a desktop keyring (12-agents-mcp.md M71).
+the service's `base` it was entered for, and are protected by the same secret in each of these
+cases (12-agents-mcp.md M71).
 
 **Stored conversations.** Each conversation is one file in `<profile>/vimma/agent/`, named by a
 random UUID, holding the user's messages, each task's final reply, the conversation's title, provider
