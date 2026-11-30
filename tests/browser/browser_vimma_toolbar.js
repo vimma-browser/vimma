@@ -531,11 +531,16 @@ add_task(async function enter_and_esc_hide_the_minimal_bar() {
   EventUtils.synthesizeKey("I", { shiftKey: true });
   await until(() => gURLBar.focused, "I");
   EventUtils.sendString("something else");
-  for (let i = 0; i < 3 && gURLBar.value === "something else"; i++) {
-    EventUtils.synthesizeKey("KEY_Escape");
-    await new Promise((r) => requestAnimationFrame(r));
-  }
-  Assert.notEqual(gURLBar.value, "something else", "Esc reverts the typed text");
+  // Firefox's Esc acts on the results list as it is at the key (UrlbarChildController): one that
+  // reverts the text while the query still runs leaves the query to open the list afterwards,
+  // and the next Esc only closes it (issue #1780, on the slower macOS runner). Wait for the
+  // results first, as Firefox's own browser_focusContentDocumentEsc.js does.
+  await UrlbarTestUtils.promiseSearchComplete(window);
+  Assert.ok(gURLBar.view.isOpen, "the typed text lists results");
+  EventUtils.synthesizeKey("KEY_Escape");
+  Assert.ok(!gURLBar.view.isOpen, "Esc closes the results");
+  EventUtils.synthesizeKey("KEY_Escape");
+  Assert.notEqual(gURLBar.value, "something else", "the next Esc reverts the typed text");
   Assert.ok(gURLBar.focused && minimal(), "and the minimal bar stays, focused");
   EventUtils.synthesizeKey("KEY_Escape");
   await until(() => document.activeElement === browser, "the next Esc focuses the page");
