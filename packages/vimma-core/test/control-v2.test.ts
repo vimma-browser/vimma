@@ -899,7 +899,9 @@ describe("agent commands: results and errors", () => {
   test("agent-activate: what changed in place, from a fixed list", () => {
     const cmd = { command: "agent-activate" };
     const result = { url: "https://a/", title: "A", loading: false, navigated: false };
-    for (const changed of [[], ["element"], ["element", "elements", "text", "dialog"]]) {
+    // #1791: a new title or address the click set in place counts too.
+    const every = ["element", "elements", "text", "dialog", "title", "url"];
+    for (const changed of [[], ["element"], ["title"], ["url"], every]) {
       expect(errorsOf(ok({ ...result, changed }), cmd), JSON.stringify(changed)).toEqual([]);
     }
     for (const changed of ["text", ["price"], ["text", "text"], [1], { element: true }]) {

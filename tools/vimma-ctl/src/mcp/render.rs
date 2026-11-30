@@ -880,6 +880,8 @@ fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String,
             Value::String(w) if w == "elements" => "other listed elements changed or went away",
             Value::String(w) if w == "text" => "the page's text changed",
             Value::String(w) if w == "dialog" => "a dialog appeared on the page",
+            Value::String(w) if w == "title" => "the page's title changed",
+            Value::String(w) if w == "url" => "the page's address changed",
             _ => return Err("Vimma's result has an unknown change".into()),
         };
         if said.contains(&what) {
@@ -1804,6 +1806,15 @@ mod tests {
             body.contains(
                 "after the click: other listed elements changed or went away; a dialog appeared \
                  on the page."
+            ),
+            "{body}"
+        );
+        // #1791: a new title or address set in place is a change too.
+        let body = said(r#"["title","url"]"#);
+        assert!(
+            body.contains(
+                "after the click: the page's title changed; the page's address changed. Call \
+                 vimma_elements"
             ),
             "{body}"
         );

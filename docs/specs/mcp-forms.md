@@ -475,7 +475,12 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     The submission allowance of F16 still ends with the call, and a second after the click ran
     when the click has started no load, as before, so a page that keeps the wait going does
     not keep it open; a submission the page makes after the call is cancelled as the page's
-    own; security.md M28.)
+    own; security.md M28.) (Since changed: `changed` also names `title` and `url`, the top
+    document's title or address set in place (`document.title`, a fragment,
+    `history.pushState`), compared in the parent alone, because the result shows the new title
+    and address under words that said nothing changed, and the agent took the click for a
+    failure; issue [#1791](https://github.com/vimma-browser/vimma/issues/1791). A focus move
+    alone stays no change: no tool shows focus, and a second click after one is harmless.)
     Agents
     cannot answer dialogs: no tool does, because a `confirm` is often the page asking "are you
     sure", which is the user's to answer. The dialog waits in the tab until the user shows it.

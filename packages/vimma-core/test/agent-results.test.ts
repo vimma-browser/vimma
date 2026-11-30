@@ -195,6 +195,22 @@ describe("results as the model reads them", () => {
     ]);
   });
 
+  // #1791: a click whose only effect is a new title or address changed the page all the same.
+  test("vimma_activate counts a new title or address as a change in place", () => {
+    const r = toolResult(
+      "vimma_activate",
+      { tab: "9", label: "sd" },
+      { ...page, loading: false, navigated: false, changed: ["title", "url"] },
+    );
+    expect(texts(r)).toEqual([
+      HEADER,
+      "Clicked sd in tab 9 of Vimma's agent workspace, in the background.\n" +
+        "No new page loaded, but the page changed in place after the click: the page's title " +
+        "changed; the page's address changed. Call vimma_elements to see whether the click did " +
+        "what you meant before clicking it again.",
+    ]);
+  });
+
   // docs/specs/hover.md decision 9: what the hover did, that it holds, and how to go on.
   test("vimma_hover says it holds, what changed, and how to reach what it revealed", () => {
     const r = toolResult(

@@ -4,9 +4,10 @@
 
 // Issue #510: a `vimma_activate` click that loads no page says which parts of the page changed
 // in place (docs/specs/mcp-forms.md F11; security.md M26): the clicked element, the other listed
-// elements, the frame's text outside scripts and styles, a dialog of the page; or that nothing
-// did. Fixed words only, never the page's text. A file of its own: its clicks use the real
-// waits, which would push browser_vimma_mcp_activate.js past the harness's time limit.
+// elements, the frame's text outside scripts and styles, a dialog of the page, the tab's title
+// and address (#1791); or that nothing did. Fixed words only, never the page's text. A file of
+// its own: its clicks use the real waits, which would push browser_vimma_mcp_activate.js past the
+// harness's time limit.
 
 "use strict";
 
@@ -32,6 +33,11 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { validateMessage } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/index.mjs",
 );
+const { AgentActors } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+);
+const { NAME } = ChromeUtils.importESModule("chrome://browser/content/vimma/actors/actor-for.mjs");
+const { sinon } = ChromeUtils.importESModule("resource://testing-common/Sinon.sys.mjs");
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -110,7 +116,8 @@ async function labels(c, tab) {
   Assert.ok(r.ok, "vimma_elements runs");
   /** @type {Record<string, string>} */
   const by = {};
-  for (const line of r.result.elements.split("\n").slice(1, -1)) {
+  // A list that repeats every element of the last one has no line of its own (`repeated`).
+  for (const line of r.result.elements.split("\n").slice(1, -1).filter(Boolean)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
   }
@@ -151,4 +158,55 @@ addTidyTask(async function test_activate_says_what_changed_in_place() {
   Assert.deepEqual(await changedBy("Delivery"), ["dialog"], "a button that opens a dialog");
   Assert.deepEqual(await changedBy("Later"), ["text"], "a total updated a moment later");
   Assert.deepEqual(await changedBy("Nothing"), [], "a style sheet is no text the page shows");
+});
+
+// #1791: a title or an address the click changed in place is a change the agent sees in the same
+// result; told that nothing changed, it would take the click for a failure and click again.
+addTidyTask(async function test_activate_counts_a_new_title_or_address() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  /** @param {string} text */
+  const click = async (text) => {
+    Assert.ok(by[text], `"${text}" is listed`);
+    const r = await activate(c, tab, by[text]);
+    Assert.ok(r.ok, `"${text}" was clicked`);
+    Assert.equal(r.result.navigated, false, `"${text}" loaded no page`);
+    return r.result;
+  };
+  let r = await click("Rename");
+  Assert.equal(r.title, "Basket renamed", "the result has the new title");
+  Assert.deepEqual(r.changed, ["title"], "a button that changes only the title");
+  r = await click("Hash");
+  Assert.ok(r.url.endsWith("#done"), "the result has the new address");
+  Assert.deepEqual(r.changed, ["url"], "a button that changes only the fragment");
+  // Labels belong to the page's address: a new one needs a new list (AgentDrive.current), which
+  // keeps the labels of elements it listed before.
+  await labels(c, tab);
+  r = await click("Push");
+  Assert.ok(r.url.endsWith("?step=2"), "the result has the pushed address");
+  Assert.deepEqual(r.changed, ["url"], "a button that pushes an address");
+});
+
+// #1791, security.md M26: the title and the address are the parent's to compare. A content
+// process that names them itself sent a malformed reply, and the click's result says nothing of
+// what changed rather than what that process claims.
+addTidyTask(async function test_a_frame_cannot_name_the_title_or_the_address() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, BASKET);
+  const bc = /** @type {CanonicalBrowsingContext} */ (tab.linkedBrowser.browsingContext);
+  const wg = /** @type {WindowGlobalParent} */ (bc.currentWindowGlobal);
+  const actor = wg.getActor(NAME);
+  const target = /** @type {HintTarget} */ (/** @type {unknown} */ ({ bc, wg, gen: 1, id: 0 }));
+  const stub = sinon.stub(actor, "sendQuery");
+  try {
+    for (const word of ["title", "url"]) {
+      stub.resolves(["text", word]);
+      Assert.equal(await AgentActors.agentChanges(target), null, `a frame naming ${word}`);
+    }
+    stub.resolves(["dialog", "text"]);
+    Assert.deepEqual(await AgentActors.agentChanges(target), ["text", "dialog"], "its own words");
+  } finally {
+    stub.restore();
+  }
 });

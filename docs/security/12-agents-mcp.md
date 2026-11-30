@@ -1037,17 +1037,22 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   undecided when the page breaks it: it is skipped. A dialog's text reaches the agent only inside
   the untrusted-content delimiters, and no tool answers a page dialog. After a click that loaded no
   page, the result says which parts of the page changed in place (`changed`: the clicked element,
-  the other listed elements, the frame's text outside scripts and styles, a visible dialog element),
-  as fixed words from a list that both the browser and `vimma-ctl mcp` check; the comparison runs in
-  the clicked element's frame's child, which keeps only a hash of the text, sends no page text and
-  reads no sensitive field's value, as in `vimma_elements` (M31). That check runs once the clicked
-  element's frame has settled (M28), after the submission allowance of M28 is closed, so it opens
-  nothing; a submission the page tries during the call is still stopped and named.
+  the other listed elements, the frame's text outside scripts and styles, a visible dialog element,
+  the tab's title, its address), as fixed words from a list that both the browser and
+  `vimma-ctl mcp` check; the comparison runs in the clicked element's frame's child, which keeps
+  only a hash of the text, sends no page text and reads no sensitive field's value, as in
+  `vimma_elements` (M31).
+  The title and the address are compared in the parent alone, from the tab's own state (a frame's
+  reply naming them is refused as malformed); the result carries both already, so the words add no
+  page content. That check runs once the clicked element's frame has settled (M28), after the
+  submission allowance of M28 is closed, so it opens nothing; a submission the page tries during the
+  call is still stopped and named.
   [`test_activate_gives_the_page_no_user_activation`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`test_activate_presses_with_untrusted_mouse_events`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`test_activate_on_a_page_whose_dispatch_event_throws_still_clicks`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`a_hint_presses_with_the_users_trusted_mouse_events`](../../tests/browser/browser_vimma_hints_activation.js),
   [`test_activate_says_what_changed_in_place`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
+  [`test_activate_counts_a_new_title_or_address`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
   [`activate_says_what_changed_in_place`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`agent-activate: what changed in place, from a fixed list`](../../packages/vimma-core/test/control-v2.test.ts),
   [`agent_clicks_never_synthesise_input_or_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
