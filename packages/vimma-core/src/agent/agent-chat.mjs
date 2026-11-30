@@ -630,13 +630,24 @@ export function builtinStatus(running) {
   )} tok${cost}`;
 }
 
-const WORDS = Object.freeze(["stop", "new", "model", "list", "clear", "give", "forget all"]);
+const WORDS = Object.freeze([
+  "stop",
+  "new",
+  "model",
+  "list",
+  "clear",
+  "give",
+  "tab",
+  "release",
+  "forget all",
+]);
 
 /**
- * `:agent [stop | new | model | list | clear | give | forget all]` (Behaviour 14); without a
- * word it opens the window.
+ * `:agent [stop | new | model | list | clear | give | tab | release | forget all]` (Behaviour
+ * 14; agent-chat-v2 Behaviours 17-18); without a word it opens the window.
  * @param {string | undefined} text
- * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "forget" }
+ * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+ *   | "release" | "forget" }
  *   | { kind: "refuse", text: string }}
  */
 export function parseAgentCommand(text) {
@@ -645,9 +656,9 @@ export function parseAgentCommand(text) {
   if (!words) return { kind: "open" };
   if (words === "forget all") return { kind: "forget" };
   if (WORDS.includes(words)) {
-    return /** @type {{ kind: "stop" | "new" | "model" | "list" | "clear" | "give" }} */ ({
-      kind: words,
-    });
+    const kind = /** @type {"stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+      | "release"} */ (words);
+    return { kind };
   }
   const refusal = `:agent takes ${WORDS.map((w) => `"${w}"`).join(", ")} or nothing`;
   const near = closest(words, [...WORDS]);
@@ -680,13 +691,17 @@ const NORMAL = Object.freeze({
 });
 
 /**
- * What a key does in the window's normal mode; `g` waits for a second `g`.
+ * What a key does in the window's normal mode; `g` waits for a second key: `gg` goes to the
+ * top, `gt` to the conversation's tab (agent-chat-v2 Behaviour 17).
  * @param {string} pending  `g` after a first g, else ""
  * @param {string} key  core formatKey
  * @returns {{ kind: "do", what: string } | { kind: "pending", pending: string } | { kind: "none" }}
  */
 export function chatKey(pending, key) {
-  if (pending === "g") return key === "g" ? { kind: "do", what: "top" } : { kind: "none" };
+  if (pending === "g") {
+    if (key === "g") return { kind: "do", what: "top" };
+    return key === "t" ? { kind: "do", what: "tab" } : { kind: "none" };
+  }
   if (key === "g") return { kind: "pending", pending: "g" };
   // Own keys only: "toString" is no key of the window.
   const what = Object.hasOwn(NORMAL, key)

@@ -19,6 +19,7 @@
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
+import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
 import {
@@ -1033,6 +1034,30 @@ export const AgentChat = {
     AgentTabOwners.give(tab, c.conn);
     c.transcript.notice(`you gave tab "${title}"`);
     changed();
+  },
+
+  /**
+   * `:agent release` (agent-chat-v2 Behaviour 18): conversation `id`'s tab goes to no one, and
+   * the transcript says so. Returns why not, or null.
+   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title  as the transcript names it
+   */
+  release(id, tab, title) {
+    const c = conversation(id);
+    const conn = AgentTabOwners.ownerOf(tab);
+    const owner = [...conversations.values()].find((o) => o.conn === conn);
+    const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
+    // Until the task has ended, not only been stopped: a step already running finishes (B16).
+    const refused = releaseRefusal({ ...o, running: c.task !== null || c.starting });
+    if (refused) return refused;
+    if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
+    c.transcript.notice(releasedNotice(title));
+    changed();
+    return null;
+  },
+
+  /** The tab conversation `id`'s agent used last (Behaviour 17), or null. @param {number} id */
+  lastTab(id) {
+    return AgentTabOwners.lastTab(conversation(id).conn);
   },
 
   /**
