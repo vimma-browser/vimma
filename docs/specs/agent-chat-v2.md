@@ -3,9 +3,10 @@
 Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
 that wait; Delivery 3, the notices when a task ends or asks; Delivery 5, `gt`, `:agent tab`,
 `:agent release` and the owner in refusals; Delivery 7, tabs offered back after a restart;
-Delivery 9, prices in the `add:` flow and the header; Delivery 11, the empty transcript and
-setup's line; Delivery 12, find, input history, `Y` and links; and Delivery 15, the settings
-line for a refused own tool, implemented; the other deliveries not yet built) · Area:
+Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in the `add:` flow
+and the header; Delivery 11, the empty transcript and setup's line; Delivery 12, find, input
+history, `Y` and links; and Delivery 15, the settings line for a refused own tool, implemented;
+the other deliveries not yet built) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
@@ -243,7 +244,8 @@ Each item names what happens today, with the file that does it.
     task's text carries, after the stored conversation, the results of the last task's
     `vimma_read_page` calls: the newest read of each tab the conversation still owns, newest
     first, at most 100,000 characters in all, marked as page text read earlier and as untrusted
-    web content.
+    web content. A task that reads no page again keeps the reads it was given, since they were
+    its context; a later read of the same tab replaces the earlier one.
 25. **In memory only, and `C` clears them.** The reads are never written to disk. `C`
     (`:agent clear`), a restart, deleting the conversation, closing the tab a read came from
     and changing the conversation's model each drop them.
