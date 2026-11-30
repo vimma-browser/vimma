@@ -48,6 +48,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_console.html`;
 const SJS = `${DIR}file_vimma_agent_console.sjs`;
+const KINDS = `${DIR}file_vimma_agent_console_kinds.html`;
 const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 
@@ -366,6 +367,49 @@ add_task(async function test_console_under_a_grant_notice_log_and_rate() {
   Assert.equal(AgentGate.log[0].outcome, "busy", "and logged");
   c.close();
   Services.prefs.clearUserPref(ASK_TIMEOUT);
+  BrowserTestUtils.removeTab(tab);
+  await mcp(false);
+});
+
+add_task(async function test_each_failed_request_is_listed_once() {
+  await mcp(true);
+  const tab = await openAgentTab(KINDS);
+  const id = tab.linkedBrowser.browserId;
+  await until(
+    () => AgentConsole._requestsForTests(id).some((q) => q.url.endsWith("last.xml")),
+    "the page's last request is logged",
+  );
+  const c = await agentClient();
+  const r = await readConsole(c, tab);
+  const requests = lines(r.result.requests);
+  const count = (/** @type {string} */ end) => requests.filter((q) => q.url.endsWith(end));
+  for (const [end, type] of [
+    ["missing.png", "image"],
+    ["missing.css", "stylesheet"],
+    ["missing.js", "script"],
+    ["missing.xml", "xmlhttprequest"],
+  ]) {
+    Assert.deepEqual(
+      count(end).map((q) => [q.status, q.type]),
+      [[404, type]],
+      `one entry for the failed ${type}`,
+    );
+  }
+  for (const [end, type] of [
+    ["twice.json", "fetch"],
+    ["twice.js", "script"],
+    ["twice.png", "image"],
+  ]) {
+    Assert.deepEqual(
+      count(end).map((q) => [q.status, q.type]),
+      [
+        [404, type],
+        [404, type],
+      ],
+      `a ${type} the page requests twice is listed twice`,
+    );
+  }
+  c.close();
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
 });

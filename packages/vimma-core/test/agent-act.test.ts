@@ -12,6 +12,8 @@ import {
   newestEntries,
   parseConsoleEntry,
   requestFailure,
+  logFailedRequest,
+  newRequestLog,
   scriptErrorLevel,
   scriptErrorSource,
   AGENT_ELEMENTS,
@@ -1052,6 +1054,80 @@ describe("console reads (F22-F24)", () => {
     expect(requestFailure(0, "NS_BINDING_ABORTED")).toBe(null);
     expect(requestFailure(302, "NS_BINDING_REDIRECTED")).toBe(null);
     expect(requestFailure(200, "NS_BINDING_RETARGETED")).toBe(null);
+  });
+
+  describe("the request log: one entry per request (F22)", () => {
+    const at = (url: string, more: object = {}) => ({
+      method: "GET",
+      url,
+      status: 404,
+      type: "image",
+      time: 1,
+      ...more,
+    });
+
+    test("a request Firefox stops twice is one entry, with the second stop's error", () => {
+      // An image channel imagelib cancels after its 404 notifies http-on-stop-request again.
+      const log = newRequestLog();
+      logFailedRequest(log, at("/a.png"), 7);
+      logFailedRequest(log, at("/a.png", { error: "NS_IMAGELIB_ERROR_FAILURE", time: 2 }), 7);
+      expect(log.entries).toEqual([
+        {
+          method: "GET",
+          url: "/a.png",
+          status: 404,
+          error: "NS_IMAGELIB_ERROR_FAILURE",
+          type: "image",
+          time: 1,
+        },
+      ]);
+      expect(JSON.stringify(log.entries[0])).toBe(
+        '{"method":"GET","url":"/a.png","status":404,"error":"NS_IMAGELIB_ERROR_FAILURE",' +
+          '"type":"image","time":1}',
+      );
+      expect(log.channels.get(7)).toBe(log.entries[0]);
+      // A third stop keeps what the entry has.
+      logFailedRequest(log, at("/a.png", { status: 500, error: "NS_ERROR_X", time: 3 }), 7);
+      expect(log.entries).toEqual([at("/a.png", { error: "NS_IMAGELIB_ERROR_FAILURE" })]);
+    });
+
+    test("an entry without a status takes the one a later stop has", () => {
+      const log = newRequestLog();
+      const first = { method: "GET", url: "/b", error: "NS_ERROR_X", type: "fetch", time: 1 };
+      logFailedRequest(log, first, 3);
+      logFailedRequest(log, at("/b", { type: "fetch", time: 2 }), 3);
+      expect(JSON.stringify(log.entries)).toBe(
+        '[{"method":"GET","url":"/b","status":404,"error":"NS_ERROR_X","type":"fetch","time":1}]',
+      );
+    });
+
+    test("a request the page makes again is another entry", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/a.js", { type: "script" }), 1);
+      logFailedRequest(log, at("/a.js", { type: "script" }), 2);
+      logFailedRequest(log, at("/b.json", { type: "fetch" }), 3);
+      logFailedRequest(log, at("/b.json", { type: "fetch" }), 4);
+      expect(log.entries.map((e) => e.url)).toEqual(["/a.js", "/a.js", "/b.json", "/b.json"]);
+    });
+
+    test("the log keeps the newest `max` entries and forgets the channels of the rest", () => {
+      const log = newRequestLog();
+      for (let i = 0; i < 5; i++) logFailedRequest(log, at(`/${i}`, { time: i }), i, 2);
+      expect(log.entries.map((e) => e.url)).toEqual(["/3", "/4"]);
+      expect([...log.channels.keys()]).toEqual([3, 4]);
+      // A late stop of a forgotten request starts a new entry rather than reviving the old one.
+      logFailedRequest(log, at("/0", { time: 9 }), 0, 2);
+      expect(log.entries.map((e) => e.url)).toEqual(["/4", "/0"]);
+      expect([...log.channels.keys()]).toEqual([4, 0]);
+    });
+
+    test("the default size is AGENT_CONSOLE.log", () => {
+      const log = newRequestLog();
+      for (let i = 0; i < AGENT_CONSOLE.log + 5; i++) logFailedRequest(log, at(`/${i}`), i);
+      expect(log.entries).toHaveLength(AGENT_CONSOLE.log);
+      expect(log.entries[0]?.url).toBe("/5");
+      expect(log.channels.size).toBe(AGENT_CONSOLE.log);
+    });
   });
 
   test("an entry from a content process is checked, and its strings cut", () => {
