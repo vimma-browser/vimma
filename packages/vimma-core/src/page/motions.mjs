@@ -58,6 +58,8 @@ function cls(c, big) {
  * @param {boolean} big
  */
 function isEnd(text, j, big) {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: at 0, text[-1] is undefined,
+  // whose class is blank: false as well
   if (j <= 0) return false;
   const before = cls(text[j - 1], big);
   return before !== 0 && (j >= text.length || cls(text[j], big) !== before);
@@ -70,6 +72,8 @@ function isEnd(text, j, big) {
  * @param {boolean} big
  */
 function isStart(text, j, big) {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: at the end, text[j] is
+  // undefined, whose class is blank: false as well
   if (j >= text.length) return false;
   const here = cls(text[j], big);
   return here !== 0 && (j === 0 || cls(text[j - 1], big) !== here);
@@ -167,6 +171,8 @@ export function findChar(text, i, { kind, char }, count = 1) {
     // The index of the match's first code unit, searched from `from` within the line.
     let from = forward ? at + (kind === "t" ? 1 : 0) : at - len - (kind === "T" ? 1 : 0);
     let hit = -1;
+    // Stryker disable next-line ArithmeticOperator: past the end no match starts and no break is
+    // read, so the loop only runs longer
     for (; from >= 0 && from + len <= text.length; from += forward ? 1 : -1) {
       if (isBreak(text[forward ? from : from + len - 1])) break;
       if (text.startsWith(char, from)) {
@@ -222,7 +228,9 @@ export function wordObject(text, i, around) {
   const [s, e] = run(c);
   if (!around) return [s, e];
   const blank = (/** @type {number} */ at) =>
+    // Stryker disable next-line BooleanLiteral: big or not, a blank's class is 0
     at >= 0 && at < text.length && !isBreak(text[at]) && cls(text[at], false) === 0;
+  // Stryker disable next-line BooleanLiteral: big or not, a blank's class is 0
   if (cls(text[c], false) === 0) {
     // Blanks: and the word after them.
     return e < text.length && !isBreak(text[e]) ? [s, run(e)[1]] : [s, e];

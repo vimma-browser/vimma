@@ -257,7 +257,10 @@ first, so that what the guide says a model can do is what the bench measured.
     agent never reads the user's own tab where it is. (Since changed: the refusal names the
     owning conversation, for the user only (agent-chat-v2 Behaviour 19, V10):
     `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
-    Issue #1702.)
+    Issue #1702.) (Since changed: a given tab is reopened by its address in the conversation's
+    own container, signed out, a tab of the agent workspace owned by none included, and the
+    transcript says `you gave tab "Maito · Kauppa" (reopened signed out)`; agent-chat-v2
+    Behaviour 38. Issue #1727.)
 18. **The agent may ask the user.** A reply without a tool call ends the model's turn; the task
     waits for the next message. The agent asks for passwords and payment details to be typed by
     the user, as MCP agents are told to (`tools/vimma-ctl/src/mcp.rs`, `INSTRUCTIONS`).
@@ -351,7 +354,9 @@ first, so that what the guide says a model can do is what the bench measured.
     `:agent release` makes the open conversation's tab owned by none, so MCP agents see it
     (agent-chat-v2 Behaviour 18). Issue #1702. Since changed: a reopened conversation is
     offered its restored tabs back, and they become its own only after the user's `y`;
-    agent-chat-v2 Behaviour 20.)
+    agent-chat-v2 Behaviour 20. Since changed: a conversation's tabs are in a container of its
+    own inside the agent workspace, which MCP agents and other conversations never reach;
+    agent-chat-v2 Behaviours 36-41. Issue #1727.)
 31. **Its name.** Questions, notices and `:mcp log` name a conversation
     `built-in · Weekly groceries` (the word `built-in`, then the title), and `:mcp log` adds
     the model. An MCP client whose `agent-hello` gives a name starting with `built-in` is
@@ -865,7 +870,9 @@ that many times the per-connection limits (with 3: 30 loads a minute). Each sees
 tabs (Behaviour 30). Cookies are shared: every conversation works in the one agent workspace
 container, so a login one conversation makes is a login the others' pages are sent; ownership
 separates the tabs the models read and act on, not the site data. The guide says so, and
-`:mcp forget` clears that data for all of them.
+`:mcp forget` clears that data for all of them. (Since changed: each conversation has a
+container of its own, so a login one makes is not sent to another's pages, nor to an MCP
+agent's; [agent-chat-v2](agent-chat-v2.md) Behaviours 36-41. Issue #1727.)
 
 ### What an external provider receives
 

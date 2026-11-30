@@ -228,6 +228,57 @@ add_task(async function test_agent_tabs_open_no_popups() {
   BrowserTestUtils.removeTab(mine);
 });
 
+// docs/specs/agent-chat-v2.md V22, security.md M80: a conversation's container is the agent
+// workspace's too, so its pages ask for nothing and open no pop-up, as the shared container's.
+add_task(async function test_a_conversations_container_asks_for_nothing_and_opens_no_popup() {
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  const own = WorkspaceStore.createConversationContainer(uid);
+  try {
+    const tab = await tabIn(own);
+    /** @type {string[]} */
+    const shown = [];
+    const onShown = (/** @type {Event} */ e) => shown.push(/** @type {Element} */ (e.target).id);
+    PopupNotifications.panel.addEventListener("popupshowing", onShown);
+    const got = await ask(tab.linkedBrowser);
+    PopupNotifications.panel.removeEventListener("popupshowing", onShown);
+    Assert.deepEqual(
+      got,
+      {
+        geo: "denied",
+        camera: "denied",
+        microphone: "denied",
+        notification: "default",
+        storage: "denied",
+      },
+      "every permission its page asks for is refused",
+    );
+    Assert.deepEqual(shown, [], "and no prompt was shown");
+    Assert.ok(
+      contextOf(tab.linkedBrowser).sandboxFlags & SANDBOXED_AUXILIARY_NAVIGATION,
+      "its browsing context is sandboxed against new windows",
+    );
+    const before = gBrowser.tabs.length;
+    const windows = BrowserWindowTracker.windowCount;
+    const opened = await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      content.document.notifyUserGestureActivation();
+      let w = null;
+      try {
+        w = content.open("https://example.com/", "_blank");
+      } catch (e) {
+        if (/** @type {DOMException} */ (e).name !== "InvalidAccessError") throw e;
+      }
+      return w !== null;
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    Assert.ok(!opened, "window.open gives nothing, even after a click");
+    Assert.equal(gBrowser.tabs.length, before, "no tab opened");
+    Assert.equal(BrowserWindowTracker.windowCount, windows, "no window opened");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    await WorkspaceStore.deleteConversationContainer(uid);
+  }
+});
+
 // Site permissions are kept per workspace (security.md M10, P7): per
 // container (permissions.isolateBy.userContext), so an ALLOW given in the default container or
 // in `work` never reaches the agent workspace, and `work`'s own ALLOW still works in `work`.

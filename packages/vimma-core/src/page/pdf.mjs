@@ -197,7 +197,9 @@ export function pdfPageTarget(op, count, page, pages) {
  * @param {number} steps
  */
 export function pdfZoomStep(scale, steps) {
+  // Stryker disable next-line EqualityOperator: with 0 steps the loop below never runs
   const delta = steps > 0 ? PDF_ZOOM_STEP : 1 / PDF_ZOOM_STEP;
+  // Stryker disable next-line EqualityOperator: with 0 steps the loop below never runs
   const round = steps > 0 ? Math.ceil : Math.floor;
   let s = scale;
   for (let i = 0; i < Math.min(Math.abs(steps), 100); i++) {

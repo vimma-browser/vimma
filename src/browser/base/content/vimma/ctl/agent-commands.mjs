@@ -124,6 +124,7 @@ import {
   own as ownTab,
   ownerOf,
   release as releaseTab,
+  sameAgentWorkspace,
   setStoredId,
   siteOfTab,
   stillAsAsked,
@@ -419,13 +420,8 @@ function takeListSlot(conn, tool, what) {
 async function stepList(conn, tool, what, agent, win, tab, ready, filters) {
   /** The tab's page now, after checking that it is still an agent tab; or the refusal. */
   const page = () => {
-    const now = WorkspaceStore.agent;
     const still =
-      !!now &&
-      now.id === agent.id &&
-      now.userContextId === agent.userContextId &&
-      !win.closed &&
-      isAgentTab(win, tab, agent, conn);
+      sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn);
     if (!still) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
       throw new AgentError("failed", "the tab left the agent workspace before its page was listed");
@@ -478,7 +474,7 @@ function raiseNamedTab(conn, id) {
   if (typeof id !== "string") return null;
   let found;
   try {
-    found = agentTabs(agentWorkspace(), conn).find(({ tab }) => tabId(tab) === id);
+    found = agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id);
   } catch {
     return null;
   }
@@ -668,7 +664,9 @@ const COMMANDS = {
     // the one the request was built from, checked again after the token is read (M8).
     const sent = await ApiHost.call(request, {
       asked: service,
-      userContextId: agentWorkspace().userContextId,
+      // A conversation's call carries its own container (agent-chat-v2 V27), made if it has none
+      // yet, so that its connections are partitioned with its pages.
+      userContextId: agentWorkspace(conn, { create: true }).userContextId,
       fields: args.fields,
       maxChars,
       serviceMax: service.maxChars,
@@ -864,10 +862,10 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-tabs"(conn, state, _args, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     await ask(conn, "agent-tabs", { count: agentTabs(agent, conn).length }, state, rid);
     // The list as it is now, checked again (decision 7).
-    const now = agentWorkspace();
+    const now = agentWorkspace(conn);
     if (now.id !== agent.id) throw denied("changed");
     return {
       tabs: agentTabs(now, conn, true).map(({ tab }) => ({
@@ -889,7 +887,7 @@ const COMMANDS = {
     // today, so that a script's read keeps its result.
     const parted =
       overview === true || section !== undefined || find !== undefined || offset !== undefined;
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-read", what, state, rid);
@@ -1006,7 +1004,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-open"(conn, state, { url, tab: id, elements = false, query, kinds }, rid) {
-    const agent = agentWorkspace();
+    let agent = agentWorkspace(conn);
     const uri = agentUri(url);
     const into = id === undefined ? null : findAgentTab(agent, id, conn);
     const current = into ? describeTab(into.tab) : null;
@@ -1029,7 +1027,6 @@ const COMMANDS = {
     if (!rate.take(conn, Date.now())) {
       throw rateDenied(rate, conn, calls);
     }
-    const principal = agentPrincipal(agent.userContextId);
     /**
      * The open's result: with `elements`, once the page it loaded is ready, its list too.
      * @param {Win} win @param {Tab} tab @param {number} before  the top document it replaces
@@ -1076,12 +1073,15 @@ const COMMANDS = {
       const before = docOf(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: principal });
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
       return opened(win, tab, before, current.url);
     }
-    const now = WorkspaceStore.agent;
-    if (!now || now.id !== agent.id || now.userContextId !== agent.userContextId)
-      throw denied("changed");
+    if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
+    // A conversation deleted while the open was asked gets no tab, and no container made for it.
+    if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
+    // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
+    agent = agentWorkspace(conn, { create: true });
+    const principal = agentPrincipal(agent.userContextId);
     // The most recently focused normal window, in the background (decision 10): the agent's
     // container explicitly, so no routing rule moves it, and no workspace switch.
     const win =
@@ -1097,8 +1097,7 @@ const COMMANDS = {
         skipAnimation: true,
       }),
     );
-    // Not for a conversation deleted while the open ran: its tab would belong to no one alive.
-    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) {
+    if (isBuiltinConn(conn)) {
       AgentTabOwners.give(tab, conn);
       usedTab(tab, conn);
     }
@@ -1116,7 +1115,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-keys"(conn, state, { tab: id, keys }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const parsed = parseAgentKeys(keys);
     if (!parsed.ok) throw new AgentError("invalid-args", parsed.error);
     const asked = findAgentTab(agent, id, conn);
@@ -1225,16 +1224,8 @@ const COMMANDS = {
           }
         },
         canLoad: () => loads.can(conn, Date.now()),
-        stillAgent: () => {
-          const now = WorkspaceStore.agent;
-          return (
-            !!now &&
-            now.id === agent.id &&
-            now.userContextId === agent.userContextId &&
-            !win.closed &&
-            isAgentTab(win, tab, agent, conn)
-          );
-        },
+        stillAgent: () =>
+          sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn),
         load: (url) => {
           const uri = agentUri(url);
           if (!countLoad(uri.spec)) return false;
@@ -1259,7 +1250,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-show"(conn, state, { tab: id }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Counted when asked, before the question, so a refused show cannot loop (D7).
@@ -1309,7 +1300,7 @@ const COMMANDS = {
    */
   async "agent-bookmarklet"(conn, state, { tab: id, name }, rid) {
     if (bookmarkletsSetting() !== "agent") throw new AgentError("failed", AGENTS_OFF);
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const base = { ...describeTab(asked.tab), index: asked.index };
     /**
@@ -1374,7 +1365,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-elements"(conn, state, { tab: id, query, kinds, full = false }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Counted when asked, before the question, so a refused list cannot loop (F26).
@@ -1421,7 +1412,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-screenshot"(conn, state, { tab: id, labels = false, full = false }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Only a web page is captured (F18): refused before anything is asked or counted, and
@@ -1495,7 +1486,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-console"(conn, state, { tab: id, since = 0 }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Only a web page's (as F2): a privileged about: page, the start page or a local file moved
@@ -1546,7 +1537,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-activate"(conn, state, { tab: id, label, elements = false, query, kinds }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     const base = {
@@ -1720,7 +1711,7 @@ const COMMANDS = {
    */
   async "agent-hover"(conn, state, args, rid) {
     const { tab: id } = args;
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     if (args.release === true) {
@@ -1869,7 +1860,7 @@ const COMMANDS = {
     { tab: id, fields, submit: submitArg, elements = false, query, kinds },
     rid,
   ) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     const labels = fields.map((f) => f.label).join(" ");
@@ -2102,7 +2093,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-close"(conn, state, { tab: id }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-close", what, state, rid);
@@ -2154,14 +2145,14 @@ export function forgetAgentConnection(conn) {
 // (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
 // reach (a tab released, agent-chat-v2 Behaviour 18).
 function recheckHovers() {
-  /** @type {AgentWorkspace | null} */
-  let agent = null;
-  try {
-    agent = agentWorkspace();
-  } catch {
-    // no agent workspace any more: every agent's hover ends
-  }
   HoverOps.recheckAgents((browser, conn) => {
+    /** @type {AgentWorkspace | null} */
+    let agent = null;
+    try {
+      agent = agentWorkspace(conn);
+    } catch {
+      // no agent workspace any more: every agent's hover ends
+    }
     const win = /** @type {Win | null} */ (
       /** @type {unknown} */ (browser.ownerDocument?.defaultView)
     );
@@ -2233,11 +2224,37 @@ export const AgentTabOwners = {
     recheckHovers();
     return true;
   },
+  /**
+   * Conversation `conn`'s container (agent-chat-v2 V22), made now if it has none: where a tab
+   * given to it is reopened (V25). Throws when there is no agent workspace.
+   * @param {ConnId} conn @returns {number}
+   */
+  container(conn) {
+    return agentWorkspace(conn, { create: true }).userContextId;
+  },
+  /**
+   * Deletes the container of the conversation with stored id `uid`, with its tabs, cookies and
+   * site data (agent-chat-v2 Behaviour 40); whether there was one.
+   * @param {string} uid @returns {Promise<boolean>}
+   */
+  deleteContainer(uid) {
+    return WorkspaceStore.deleteConversationContainer(uid);
+  },
+  /**
+   * Deletes the conversations' containers whose stored id is in neither `stored` nor `keep`
+   * (agent-chat-v2 V26), once the workspaces are read.
+   * @param {{ stored: Iterable<string>, keep: () => Iterable<string> }} ids
+   * @returns {Promise<number[]>}
+   */
+  async cleanContainers(ids) {
+    await WorkspaceStore.init();
+    return WorkspaceStore.cleanConversationContainers(ids);
+  },
   /** The conversation's agent tab it used last, or null. @param {ConnId} conn @returns {Tab | null} */
   lastTab(conn) {
     let agent;
     try {
-      agent = agentWorkspace();
+      agent = agentWorkspace(conn);
     } catch {
       return null;
     }
@@ -2251,7 +2268,7 @@ export const AgentTabOwners = {
    */
   find(conn, id) {
     try {
-      return findAgentTab(agentWorkspace(), id, conn).tab;
+      return findAgentTab(agentWorkspace(conn), id, conn).tab;
     } catch {
       return null;
     }

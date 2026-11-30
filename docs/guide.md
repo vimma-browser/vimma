@@ -96,9 +96,10 @@ What works today, each with the section that explains it:
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
   you already have, on its own login. It works in the agent workspace through the same tools
   and checkpoints; a checkpoint waits for your answer however long you take, and a notice says
-  when a task ends or asks. Several conversations run at once, each on its own tabs. They are
-  kept, encrypted, without page text, with a record of every checkpoint you answered; `E` saves
-  one as a Markdown file, and the agent saves a CSV or other text file only after asking.
+  when a task ends or asks. Several conversations run at once, each on its own tabs and logins.
+  They are kept, encrypted, without page text, with a record of every checkpoint you answered;
+  `E` saves one as a Markdown file, and the agent saves a CSV or other text file only after
+  asking.
 
 ## Every key is yours
 
@@ -2430,7 +2431,8 @@ you, and `a` lets it work without asking until it quits, except where
   `:ws 1`…`:ws N` keep their places.
 - **Emptied, never deleted.** `ctrl+b shift+d` in it asks
   `Close the 2 tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`:
-  its tabs close and its container stays. It never counts as the last workspace, so `main` (or
+  its tabs close, the conversations' included, and its containers stay. It never counts as the
+  last workspace, so `main` (or
   your last other one) stays too. Renaming it is refused
   (`its name is [mcp] workspace in config.toml`); to use another name, set `[mcp] workspace`.
   The old one then becomes an ordinary workspace.
@@ -2459,7 +2461,7 @@ you, and `a` lets it work without asking until it quits, except where
 | `:mcp on`        | Asks `Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then turns them on.                                                                                                                |
 | `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent).                                                          |
 | `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                                                                                      |
-| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). The workspace stays.                                                                                                                               |
+| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                                                                                 |
 | `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                                                                  |
 | `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
@@ -2682,24 +2684,40 @@ Each conversation has its own tabs in the agent workspace (those it opened, thos
 and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
 
 - **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
-  workspace, where it is reopened with the agent workspace's cookies and without its history,
-  and makes it the conversation's. The agent never reads a tab where it is in your own
-  workspaces.
+  workspace, where it is reopened in the conversation's own container, without its history and
+  signed out, and makes it the conversation's; the transcript says
+  `you gave tab "…" (reopened signed out)`. A tab already in the agent workspace that no
+  conversation owns is reopened the same way, without the question. The agent never reads a tab
+  where it is in your own workspaces, and never gets the login it had there.
 - **Seeing what it works on.** `gt` (or `:agent tab`) selects the tab the conversation's agent
   used last, in the agent workspace, and leaves the window open; `ctrl+^` takes you back. A
   conversation with no tab says `this conversation has no tab`.
 - **Handing a tab back.** `:agent release` makes the selected tab, when the open conversation
   owns it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
-  transcript says `you released tab "…"`. It waits until the conversation's task has ended, and
-  has no key, so that a mistyped key never hands a tab to other agents. Giving or releasing
-  another conversation's tab names that conversation:
+  transcript says `you released tab "…"`. The tab is reopened by its address in the agent
+  workspace's own container, so the MCP agent gets none of the conversation's logins, and the
+  conversation keeps its container and its other tabs. It waits until the conversation's task
+  has ended, and has no key, so that a mistyped key never hands a tab to other agents. Giving or
+  releasing another conversation's tab names that conversation:
   `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
 - **After a restart.** Vimma restores the agent workspace's tabs, but they belong to no
   conversation until you say so, since the pages may have changed. The first time you open a
   conversation after a restart, the prompt line asks
   `Give the 2 agent tabs this conversation had? y/N`, so that "carry on with yesterday's order"
   starts on the same tabs. `y` makes them the conversation's again; `n` or `Esc` leaves them to
-  no conversation, and it is not asked again. Until you answer, MCP agents can see them, as they see every tab no conversation owns.
+  no conversation, and it is not asked again. Until you answer, no agent reaches them, since
+  they stay in the conversation's own container, which MCP agents never see.
+- **Each conversation signs in on its own.** A conversation's tabs are in a container of its own
+  inside the agent workspace, so its cookies, logins and baskets are its own: two conversations
+  on the same shop have two baskets, and a page that misleads one conversation's agent acts only
+  with that conversation's logins. MCP agents share the agent workspace's own container. The
+  first time a task needs an account, sign in on the conversation's tab yourself (`gt` goes to
+  it); the login lasts as long as the conversation is kept. `C` keeps it. Deleting the
+  conversation closes its tabs and deletes its cookies and site data with it, and so do
+  `:agent forget all` and `[agent] keep_days`; `:mcp forget` deletes the site data of the agent
+  workspace and of every conversation, and keeps the conversations. Firefox's container menus
+  and Settings list these containers as `vimma agent …`: do not open your own pages in one,
+  since a login you make there is that conversation's.
 
 ##### Several tasks, limits and going on
 
@@ -2771,7 +2789,8 @@ Linux system without libsecret it lives in the profile, protected as saved passw
   `task cut off when Vimma quit` when its conversation is opened again; `r` brings it back to
   the input.
 - **Deleting.** `d` in the conversation list deletes one, `:agent forget all` deletes them all,
-  and `[agent] keep_days` deletes those unused for that many days.
+  and `[agent] keep_days` deletes those unused for that many days, each with its tabs, cookies
+  and logins.
 
 #### Choosing a model for the agent chat
 
@@ -3230,7 +3249,7 @@ refusal, unless the CLI's settings allow that tool.
 - **Search and read through Vimma.** Each task tells the CLI that web searches and reading pages
   go through Vimma's tools in the agent workspace: it opens a search engine's results page with
   `vimma_open` and reads it with `vimma_read_page`. That way the steps stay under Vimma's questions
-  and grants, show in the transcript, and use the agent workspace's cookies, never yours. Ask for
+  and grants, show in the transcript, and use the conversation's own cookies, never yours. Ask for
   it in the task when it does not ("search the web in Vimma for …").
 - **Or allow the CLI's own tool, in the CLI's settings.** Vimma passes no setting of its own for
   it; the CLI reads its usual settings, and the form for each is under
@@ -4117,8 +4136,9 @@ on it.
   each call with `MCP is off in Vimma`. [Vimma's own agent](#vimmas-own-agent) keeps working:
   `s` or `:agent stop` stops a conversation's task, `ctrl+b shift+a` with no question waiting
   stops every running task, and `:mcp revoke` ends the tasks' grants, so their later steps ask.
-- `:mcp forget`: deletes the agent workspace's cookies and site data, so any login an agent used
-  there is gone. `ctrl+b shift+d` in the workspace closes its tabs.
+- `:mcp forget`: deletes the agent workspace's cookies and site data, each conversation's
+  included, so any login an agent used there is gone. `ctrl+b shift+d` in the workspace closes
+  its tabs, the conversations' too.
 - Removing the server from your tool (`claude mcp remove vimma`, `codex mcp remove vimma`,
   `copilot mcp remove vimma`, or deleting the entry from `opencode.json`) stops it from starting.
 

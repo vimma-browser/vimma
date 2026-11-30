@@ -100,8 +100,9 @@ const agentConfig = (over) => ({
 
 /** The agent workspace, with its container (containers are on in the browser tests). */
 const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
 
 /**
@@ -425,7 +426,8 @@ addTidyTask(async function test_tabs_opened_from_an_owned_tab_stay_owned() {
   // tabbrowser's addTab takes the opener as its browser, as a page's window.open passes it.
   const opts = (/** @type {MozTabbrowserTab} */ opener) => ({
     openerBrowser: opener.linkedBrowser,
-    userContextId: agent().userContextId,
+    // A page's opens take its container, the conversation's own (agent-chat-v2 Behaviour 36).
+    userContextId: opener.userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   const child = gBrowser.addTab(`${PAGE}?child`, opts(owned));

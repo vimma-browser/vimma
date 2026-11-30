@@ -120,8 +120,9 @@ const statusText = (/** @type {string} */ id) =>
   $("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)?.textContent ?? "";
 /** The window's state: VimmaHost has started this window. */
 const hostState = () => found(VimmaHost._state(window));
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 /** The prompt line's text: it is open whenever this is read. */
 const renameText = () => found($("vimma-rename")).textContent;
 
@@ -823,9 +824,17 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
   EventUtils.synthesizeKey("y");
   await until(() => !tab.isConnected, "the tab moved");
   const moved = agentTabs()[0];
-  Assert.ok(moved, "reopened in the agent workspace, with its container");
+  Assert.ok(moved, "reopened in the agent workspace");
+  Assert.equal(
+    moved.userContextId,
+    AgentChat.container(id),
+    "in the conversation's own container (agent-chat-v2 Behaviour 38)",
+  );
   Assert.equal(AgentChat.ownerOf(moved), id, "and it is the conversation's (Behaviour 17)");
-  await until(() => logText().includes('you gave tab "Agent fixture"'), "the transcript says so");
+  await until(
+    () => logText().includes('you gave tab "Agent fixture" (reopened signed out)'),
+    "the transcript says so",
+  );
 });
 
 addTidyTask(async function test_external_provider_notice_before_first_task() {
@@ -1193,7 +1202,7 @@ addTidyTask(async function test_opened_from_another_workspace_reads_none_of_its_
     .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join(""))
     .join("");
   Assert.ok(!listed.includes("Agent fixture"), "the main workspace's page is not listed");
-  Assert.ok(gBrowser.selectedTab.userContextId !== found(WorkspaceStore.agent).userContextId);
+  Assert.ok(!WorkspaceStore.isAgentContainer(gBrowser.selectedTab.userContextId));
 });
 
 // agent-speed S7 (issue #601): a used-up rate is waited out for the built-in agent, which

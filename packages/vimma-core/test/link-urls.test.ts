@@ -161,3 +161,23 @@ describe("isScriptUrl", () => {
     expect(isScriptUrl("not a url")).toBe(false);
   });
 });
+
+describe("the length cap at its edges", () => {
+  test("a URL over the cap as sent is too long, though its invisible characters would go", () => {
+    const raw = `https://example.com/${"​".repeat(LINK_URL_MAX)}`;
+    expect(linkYank({ urls: [raw], scripts: 0, long: 0 })).toEqual({
+      text: null,
+      notice: TOO_LONG,
+    });
+  });
+
+  test("a URL under the cap that the parser writes longer is too long", () => {
+    // Each é is written %C3%A9: six characters for one.
+    const raw = `https://example.com/${"é".repeat(LINK_URL_MAX / 4)}`;
+    expect(raw.length).toBeLessThan(LINK_URL_MAX);
+    expect(linkYank({ urls: [raw], scripts: 0, long: 0 })).toEqual({
+      text: null,
+      notice: TOO_LONG,
+    });
+  });
+});
