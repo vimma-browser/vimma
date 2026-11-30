@@ -96,6 +96,9 @@ first, so that what the guide says a model can do is what the bench measured.
    has no reveal (eye) button, no context menu, and gives up nothing to copy, cut or drag, and it
    always opens empty. Setup shows `key stored · ends …a1b2` (its last four characters) and
    offers to delete it; changing a key means deleting it and entering the new one.
+   (Since changed: after the model, a hosted provider's prices per million tokens are asked on
+   the prompt line and written as `price_in` and `price_out`, so that `max_cost` applies;
+   agent-chat-v2 Behaviour 26, V17.)
 4. **Choosing starts nothing.** Picking a provider or a model makes no request but the local
    probe of item 2 and, for an external provider, none at all until the first task. The agent
    runs only when the user sends a task.
@@ -121,6 +124,8 @@ first, so that what the guide says a model can do is what the bench measured.
    The window's body says the same in place of the setup steps, and so does the notice when
    `:agent give`, `n` or a send needs a model. Otherwise the setup hint would send the user to
    set up a model the file already lists.
+   (Since changed: the second line ends with `no prices: max_cost off` for a hosted provider
+   without prices; agent-chat-v2 Behaviour 27.)
 7. **A picker switches models.** In the window, `m` (normal mode) or `:agent model` opens a
    picker of every model available now: the configured providers, then the models the local
    servers list, asked while the picker opens (the usual ports of item 2 and every configured
@@ -200,6 +205,19 @@ first, so that what the guide says a model can do is what the bench measured.
 13. **Everything is plain text.** The agent's replies are shown as text with line breaks; no
     Markdown, HTML, images or clickable links (B9). Each reply sits under an `agent` label,
     indented, so no line of it starts at the window's left edge.
+
+    (Since changed: a reply's Markdown is drawn, because models answer in it and a table shown as
+    its pipes and dashes cannot be read in a 420 px window. A pure parser in vimma-core
+    (`agent-markdown.mjs`) reads a subset into a tree of plain strings: paragraphs, bold, italic,
+    struck text, inline code, code blocks, bullet and numbered lists, headings (drawn as bold
+    lines), block quotes, rules and tables (an aligned grid whose cells wrap; a table wider than
+    the window scrolls sideways in its own box, and past 24 columns or 200 rows it is cut, with a
+    note). The window builds the reply from a fixed set of elements and text nodes only, never
+    from markup. HTML stays the characters it was; a link is drawn as its text and its URL in
+    parentheses and is not clickable; an image is drawn as its description and URL and never
+    loaded. Both reasons of Decision 9 therefore still hold. `y` copies the reply's Markdown as
+    the model wrote it. Issue #1696.)
+
 14. **Keys.** The input starts focused in insert mode: `Enter` sends with the conversation's
     grant and `ctrl+Enter` sends asking at every step (Behaviour 24-25), `shift+Enter` adds a
     line, `Esc` goes to normal mode. In normal mode `j`/`k`, `ctrl+d`/`ctrl+u`, `gg`/`G` move
@@ -207,8 +225,16 @@ first, so that what the guide says a model can do is what the bench measured.
     opens the model picker, `n` starts a new conversation, `c` opens the conversation list
     (Behaviour 19), `C` clears the context (Behaviour 22), `P` gives the selected tab to the
     agent (item 17), `y` copies the selected transcript entry, `q` closes the window.
+    (Since changed: `Enter` shows or hides the selected entry's detail, where it has one: an
+    agent CLI's full list of its own tools on the run-started line, and the whole input of one of
+    its own tool steps (builtin-agent-cli Behaviour 5 and 9). `Enter` already opens a list's row
+    in the window, and the window's keys are its own, so the keymap is unchanged. `y` copies the
+    entry with its detail. Issue #1696.) (Since changed: `r` puts the last task's text back in
+    the input without sending it, agent-chat-v2 Behaviour 14 and V6. Issue #1701.)
     `:agent stop`, `:agent new`, `:agent model`, `:agent list`, `:agent clear`, `:agent give`
-    and `:agent forget all` do the same from the command line.
+    and `:agent forget all` do the same from the command line. (Since changed: `gt` and
+    `:agent tab` go to the conversation's tab, and `:agent release` hands a tab back, without a
+    key (agent-chat-v2 Behaviours 17-18, V9). Issue #1702.)
 15. **Instructions during a task.** A message sent while a task runs is added after the current
     step and reaches the model at its next turn; the transcript marks it
     `(added during the task)`. Sent with `Enter`, it keeps the conversation's grant; sent with
@@ -228,7 +254,10 @@ first, so that what the guide says a model can do is what the bench measured.
     owns is given without the question, because giving it takes it away from MCP agents
     rather than letting anything new read it; another conversation's tab is refused. The
     transcript says `you gave tab "Maito · Kauppa"`. The
-    agent never reads the user's own tab where it is.
+    agent never reads the user's own tab where it is. (Since changed: the refusal names the
+    owning conversation, for the user only (agent-chat-v2 Behaviour 19, V10):
+    `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+    Issue #1702.)
 18. **The agent may ask the user.** A reply without a tool call ends the model's turn; the task
     waits for the next message. The agent asks for passwords and payment details to be typed by
     the user, as MCP agents are told to (`tools/vimma-ctl/src/mcp.rs`, `INSTRUCTIONS`).
@@ -239,15 +268,22 @@ first, so that what the guide says a model can do is what the bench measured.
     title (the first line of the first message, cut at 40 columns), provider, model and last
     use, with a marker on those running. `j`/`k` move, `Enter` opens, `d` deletes after
     `Delete "Weekly groceries"? y/N`, `n` starts a new one, `/` filters by title.
+    (Since changed: the marker is `●`, and a running conversation's row shows its steps against
+    the limit, its cost when one is known and `asks` while a question of it waits, in place of
+    its last use, and changes while the list is open; agent-chat-v2 Behaviour 34.)
 20. **Kept across restarts, without page text.** For each conversation Vimma stores the user's
     messages, the agent's replies, a summary per task, the provider and model, and nothing else:
     no page text, tool results, element lists, screenshots or transcript step lines. A task's
     summary is written by Vimma, not the model: its outcome (`done`, `stopped`,
     `stopped at its budget`, `stopped at a checkpoint`), its step and token counts, and the hosts it loaded.
     The files are encrypted (B15). `[agent] keep_days` deletes conversations not used for that
-    many days, at start and once a day; without it they stay until deleted.
+    many days, at start and once a day; without it they stay until deleted. (Since changed: each
+    task also stores Vimma's record lines, one for each checkpoint the user answered, after its
+    summary; agent-chat-v2 Behaviours 21-23. Issue #1703.)
 21. **A reopened conversation starts with a clean context.** Opening a stored conversation gives
     the model the stored messages, replies and summaries, not the pages it read before.
+    (Since changed: the model receives each task's record lines with its summary; agent-chat-v2
+    V14.)
 22. **Clearing the context.** `C` (or `:agent clear`) keeps the conversation, its messages,
     replies and summaries, and drops the earlier page reads and tool results from what the model
     is sent next, as a reopened conversation does. The transcript marks the place
@@ -274,7 +310,9 @@ first, so that what the guide says a model can do is what the bench measured.
     applies as usual.
 26. **Checkpoints always ask.** Sending a form, a payment step (mcp-checkpoints), `vimma_show`
     and the downloads that always ask (mcp-grants G2) ask under the conversation's grant, every
-    time, in the window's prompt slot (Behaviour 27), with `y` and `n` only.
+    time, in the window's prompt slot (Behaviour 27), with `y` and `n` only. (Since changed:
+    such a checkpoint waits until it is answered, with no `[mcp] ask_timeout`; agent-chat-v2
+    Behaviours 1-5.)
 27. **Questions in the window.** While the window is open on the conversation that asks, its
     questions (checkpoints, and every step under `ctrl+Enter`) appear in the prompt slot, not on
     the question line: a bordered element between the transcript and the input, with the
@@ -284,7 +322,8 @@ first, so that what the guide says a model can do is what the bench measured.
     question line's arming delay, and `Esc` is `n`. A question is shown in one place at a time:
     when the window is closed, or open on another conversation, it waits on the question line
     as today (`◇ agent 1?`, `ctrl+b shift+a`), and opening the window on its conversation moves
-    it to the prompt slot.
+    it to the prompt slot. (Since changed: on the question line, a question with a time limit is
+    shown before a conversation's checkpoint, which has none; agent-chat-v2 Behaviour 4.)
 28. **Questions are never answered by the input or the model.** Nothing typed in the input
     answers a question, and nothing the model outputs answers one, makes a grant or appears in
     the prompt slot (B19).
@@ -308,11 +347,22 @@ first, so that what the guide says a model can do is what the bench measured.
     of the others' tabs. A tab the user moved there without giving it to a conversation (the
     picker's `m`, `:wsmove agent`) belongs to none until given. Ownership is kept in memory;
     after a restart, restored tabs belong to none. MCP agents see and act only on the tabs no
-    conversation owns, refused the others with the same error (B17).
+    conversation owns, refused the others with the same error (B17). (Since changed:
+    `:agent release` makes the open conversation's tab owned by none, so MCP agents see it
+    (agent-chat-v2 Behaviour 18). Issue #1702. Since changed: a reopened conversation is
+    offered its restored tabs back, and they become its own only after the user's `y`;
+    agent-chat-v2 Behaviour 20.)
 31. **Its name.** Questions, notices and `:mcp log` name a conversation
     `built-in · Weekly groceries` (the word `built-in`, then the title), and `:mcp log` adds
     the model. An MCP client whose `agent-hello` gives a name starting with `built-in` is
     shown with ` (mcp)` after it, so no other program can pass as the built-in agent.
+    (Since changed: the desktop notification for a conversation's checkpoint names no
+    conversation and says `Vimma's agent: asks to pay`, since it shows outside Vimma;
+    agent-chat-v2 V5.)
+    (Since changed: a conversation that runs an agent CLI is named after the CLI's id instead,
+    `claude-code · Weekly groceries`, because the program that asks to pay is the CLI, and an
+    MCP client's name that starts as such a label does (a CLI's id, then any character but a
+    letter, digit, `-` or `_`) also gets ` (mcp)`, issue #1743.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most
@@ -329,7 +379,9 @@ first, so that what the guide says a model can do is what the bench measured.
     `max_tokens` tokens (input and output, summed over its requests, as the provider reports
     them), or, for a provider with prices, `max_cost`. The transcript names the limit
     (`stopped: 60 steps, the limit of [agent] max_steps`) and `continue` gives the task the
-    same budget again.
+    same budget again. (Since changed: `continue` did not renew the budget until agent-chat-v2
+    Behaviour 13; it now does only as the next message after a budget stop, and the counts go
+    on, `114/200 steps`. Issue #1701.)
 35. **The status bar shows progress.** While one task runs, the agent segment reads
     `◇ built-in 14/60 · 212k tok` (steps, tokens), with `· 0.41` for cost when prices are set;
     while several run, `◇ 2 agents`. With the window closed, the segment is the only sign of a
@@ -515,6 +567,11 @@ agent to a part of the profile, or publishes which steps always ask.
    for those two reasons; a privileged `about:` page for the window, because untrusted text in
    a page with chrome privileges is a larger risk than in Vimma's chrome boxes, which hold no
    markup from outside.
+   (Since changed: a subset of Markdown is drawn (Behaviour 13), without either risk: no image is
+   loaded and no link is followed, because the window draws both as text, and it builds the
+   reply from fixed elements and text nodes, never from markup. Rejected: an HTML sanitizer over
+   a Markdown library's output, because it would put the model's text through a markup parser in
+   chrome and make the window's safety depend on the sanitizer's allow list. Issue #1696.)
 10. **Budgets stop a task, the model cannot raise them** (B10, Behaviour 34-35), so that a loop
     that does not converge, a page that floods the agent with text, or a model that keeps
     calling tools costs at most what the user allowed. Steps count tool calls because they are
@@ -537,7 +594,9 @@ agent to a part of the profile, or publishes which steps always ask.
     and each repeat spends a step and a turn's tokens; and a server error (HTTP 500 and above) ends only
     the model's turn, which the next turn is told of, because local servers abort a turn now and
     then (Ollama's `token repeat limit reached` ended three runs) and the next turn may work;
-    three in a row end the task, as does any other error.
+    three in a row end the task, as does any other error. (Since changed: a 429 and a request
+    that fails before any HTTP status are waited out and sent again, agent-chat-v2 Behaviours
+    8-11, [#1698](https://github.com/vimma-browser/vimma/issues/1698).)
 11. **Network calls go only to the configured endpoint** (B11, Behaviour 1-4, 9). Each request
     is a `fetch` from the parent process to the provider's endpoint as configured, with
     `credentials: "omit"` (no cookies of any container) and `redirect: "error"`, so that an

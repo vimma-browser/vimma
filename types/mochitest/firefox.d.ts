@@ -138,6 +138,7 @@ interface IOUtilsNamespace {
 interface nsIDOMWindowUtils {
   advanceTimeAndRefresh(milliseconds: number): void;
   restoreNormalRefresh(): void;
+  readonly refreshDriverHasPendingTick: boolean;
 }
 
 // XPCOM (types/firefox.d.ts types the interfaces and classes the product uses): the tests name
@@ -402,6 +403,8 @@ interface BrowserCommandsApi {
 // engine/browser/components/tabbrowser/Tabbrowser.sys.mjs (addTab's options)
 interface TabbrowserAddOptions {
   pinned?: boolean;
+  /** The browser the tab is opened from: tabbrowser sets the new tab's openerTab to its tab. */
+  openerBrowser?: MozBrowser;
 }
 
 // engine/dom/chrome-webidl/XULPopupElement.webidl: a <menupopup> or <panel>.

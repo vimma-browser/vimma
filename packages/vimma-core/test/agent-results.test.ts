@@ -23,7 +23,10 @@ const texts = (r: any) => r.content.map((c: any) => c.text);
 
 describe("tool calls as agent commands", () => {
   test("every agent tool has its command, and nothing else does", () => {
-    expect(Object.keys(TOOL_COMMANDS).sort()).toEqual(AGENT_TOOL_LIST.map((t) => t.name).sort());
+    // vimma_save is the built-in agent's own tool, in no MCP list (agent-export decision 13).
+    expect(Object.keys(TOOL_COMMANDS).sort()).toEqual(
+      [...AGENT_TOOL_LIST.map((t) => t.name), "vimma_save"].sort(),
+    );
     expect(toolCommand("vimma_read_page", { tab: "3", format: "text" })).toEqual({
       command: "agent-read",
       args: { tab: "3", format: "text" },

@@ -19,7 +19,11 @@
 /* global unloadTab -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
-/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
+
+// Two tasks send to an endpoint that redirects, which the agent tries three times as a network
+// error, waiting 2 s and 10 s each time (agent-chat-v2 Behaviour 9).
+requestLongerTimeout(2);
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(
@@ -43,6 +47,9 @@ const { AGENT_DEFAULTS } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/config.mjs",
 );
 const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -108,10 +115,14 @@ const toolTexts = (result) =>
     .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"));
 
 async function tidy() {
+  found(VimmaHost._state(window)).agentChat.close();
   AgentChat.stopAll();
   for (const c of AgentChat.list()) AgentChat.delete(c.id);
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
   AgentGate.revoke();
+  // A model turn a failed test left held would keep the scripted server from closing.
+  for (const release of held.values()) release();
+  held.clear();
   // vimma_show switches to the agent workspace: back to main before its tabs go.
   // Every window of these tests has its workspaces, main among them.
   const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
@@ -502,12 +513,76 @@ addTidyTask(async function test_requests_only_to_the_endpoint_without_credential
   await AgentChat.send(moved.id, script([{ reply: "never" }]));
   const result = await AgentChat.done(moved.id);
   Assert.equal(result.outcome, "error", "a redirect fails the request");
+  // fetch reports a refused redirect as it does a dropped connection, without a status, so it
+  // is tried three times as a network error is (agent-chat-v2 Behaviour 9).
   Assert.deepEqual(
     requests.map((r) => r.path),
-    ["/moved/v1/chat/completions"],
-    "and is not followed",
+    ["/moved/v1/chat/completions", "/moved/v1/chat/completions", "/moved/v1/chat/completions"],
+    "and is never followed",
   );
   Services.cookies.removeAll();
+});
+
+// agent-chat-v2 Behaviour 34: while the list is open, each running conversation's row shows its
+// steps against the limit, its cost when its provider has prices, and `asks` while its
+// question waits; the rows change as the tasks go on.
+addTidyTask(async function test_the_list_shows_each_running_conversations_progress() {
+  const chat = found(VimmaHost._state(window)).agentChat;
+  // The stored conversations of earlier tasks come back when the window first opens: read
+  // them now and let them go, so that the list holds only this test's two.
+  await AgentChat.restore();
+  for (const c of AgentChat.list()) await AgentChat.delete(c.id);
+  const rowText = () =>
+    [
+      ...(document
+        .getElementById("vimma-agent-chat-log")
+        ?.querySelectorAll(".vimma-agent-chat-row") ?? []),
+    ].map((r) => [...r.children].map((s) => s.textContent).join(" · "));
+  const priced = AgentChat.create({ provider: { ...PROVIDER, priceIn: 30, priceOut: 30 } });
+  const asking = AgentChat.create({ provider: PROVIDER });
+  chat.open({ view: "list" });
+  await until(() => rowText().length === 2, "the list shows both conversations");
+  Assert.deepEqual(
+    rowText(),
+    [
+      "New conversation · scripted · scripted · just now",
+      "New conversation · scripted · scripted · just now",
+    ],
+    "neither runs yet: each row shows its last use",
+  );
+  const max = AGENT_DEFAULTS.maxSteps;
+  await AgentChat.send(priced.id, script([openStep(PAGE), { hold: true, reply: "done" }]));
+  await AgentChat.send(
+    asking.id,
+    script([
+      { call: "vimma_open", args: { url: CLICK, elements: true } },
+      { call: "vimma_activate", args: { tab: "$tab", label: "$label:Search" } },
+      { reply: "asked" },
+    ]),
+  );
+  // Both titles start alike past where the list cuts them: a row is found by its conversation.
+  const rowOf = (/** @type {number} */ id) =>
+    rowText()[chat.rows.findIndex((r) => r.id === id)] ?? "";
+  await until(
+    () => /^● .* · scripted · scripted · 1\/\d+ · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
+    "the priced conversation's row shows its step and its cost",
+  );
+  Assert.ok(rowOf(priced.id).includes(` · 1/${max} · `), "against the step limit");
+  await question();
+  await until(
+    () => rowOf(asking.id).endsWith(` · 2/${max} · asks`),
+    "the asking conversation's row shows its steps and asks, with no cost without prices",
+  );
+  AgentGate.answer(AgentGate.waiting[0].id, { kind: "deny" });
+  await AgentChat.done(asking.id);
+  await until(
+    () => rowOf(asking.id).endsWith("just now") && !rowOf(asking.id).startsWith("●"),
+    "its task ended: the row is back to its last use",
+  );
+  Assert.ok(rowOf(priced.id).startsWith("● "), "the other still runs");
+  for (const release of held.values()) release();
+  held.clear();
+  await AgentChat.done(priced.id);
 });
 
 add_task(async function test_probe_only_on_setup_and_only_loopback() {

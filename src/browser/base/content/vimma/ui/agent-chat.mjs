@@ -19,9 +19,12 @@
 // (ADR-026).
 
 import { chatKey, needsKey, noModelNotice, noticeTarget, sendNotice } from "../core/agent-chat.mjs";
-import { lastUseText } from "../core/agent-store.mjs";
+import { NO_TAB } from "../core/agent-chat-tabs.mjs";
+import { listRow } from "../core/agent-list.mjs";
+import { restoredTabsQuestion } from "../core/agent-owners.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { AgentPrompt } from "./agent-prompt.mjs";
+import { historyKey, linkHintsKey, navAction, resetNav } from "./agent-chat-nav.mjs";
 import { giveFocusBack, rememberFocus } from "./side-panel.mjs";
 import {
   CHAT_SLOT_ID,
@@ -75,6 +78,7 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {boolean} running
  * @property {boolean} granted
  * @property {boolean} asking
+ * @property {boolean} waiting  a question of its connection waits in the gate
  * @property {BudgetStatus | null} budget
  * @property {number} used  its last use, ms since the epoch
  */
@@ -95,6 +99,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   | { refused: string, pick?: true }>} send
  * @property {(id: number) => void} stop
  * @property {(id: number) => string | null} clear  why not, or null
+ * @property {(id: number, o?: { entry?: number }) => Promise<{ text: string, error?: true }>}
+ *   exportFile  `E`, or with `entry` `e` (agent-export behaviour 1): the notice
+ * @property {(id: number) => string | null} lastTask  the text of its last task, for `r`
  * @property {(id: number) => Promise<void>} delete
  * @property {() => Promise<void>} forgetAll
  * @property {(id: number) => Readonly<Transcript>} transcript
@@ -102,6 +109,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {(provider: AgentProviderConfig | null) => void} choose
  * @property {(id: number) => boolean} needsNotice  Behaviour 5's notice comes before a send
  * @property {(id: number, target: string) => void} confirm  the notice was answered y
+ * @property {(id: number) => number} tabsToOffer  restored tabs to offer back (agent-chat-v2
+ *   Behaviour 20)
+ * @property {(id: number, yes: boolean) => void} takeTabs  that offer's answer
  * @property {(o: { extra?: { server: string, endpoint: string }[] }) => Promise<LocalServer[]>}
  *   probe  the local model servers, only while the picker is open
  * @property {(providers: AgentProviderConfig[]) => Promise<Map<string, ModelState>>} modelStates
@@ -146,10 +156,17 @@ const DROPPED = "its conversation was deleted, and the message with it";
 
 /**
  * @typedef {object} AgentChatHost
- * @property {(question: string, yes: () => void) => void} ask  a y/N on the prompt line
+ * @property {(question: string, yes: () => void, no?: () => void,
+ *   options?: { settleMs?: number }) => void} ask  a y/N on the prompt line; `no`: any other
+ *   answer, or the question closed unanswered; `settleMs`: keys sooner are ignored
  * @property {(text: string, error?: boolean) => void} say  a notice
  * @property {(id: number) => void} give  `P`, `:agent give`: the selected tab to conversation id
+ * @property {(id: number) => void} tab  `gt`, `:agent tab`: to the tab conversation id used last
+ * @property {(id: number) => void} release  `:agent release`: the selected tab back from
+ *   conversation id
  * @property {(text: string) => void} copy  to the clipboard
+ * @property {(id: number, href: string) => void} openLink  `gx`, after the user's y: an http or
+ *   https address as conversation id's tab in the agent workspace (agent-chat-v2 V19)
  * @property {() => void} rearm  focus came into the window: its slot's question arms again
  * @property {(o: { label: string, value?: string, placeholder?: string,
  *   submit: (text: string) => void }) => void} prompt  a line of text on the prompt line (a
@@ -164,7 +181,29 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   the row asks for by name
  */
 
+/** Keys this soon after the offer of restored tabs shows do not answer it (Behaviour 20). */
+export const OFFER_SETTLE_MS = 1000;
+
 export class AgentChatWindow {
+  /** @type {number | null} */
+  #conversation = null;
+
+  /** The conversation shown, or null. */
+  get conversation() {
+    return this.#conversation;
+  }
+
+  /**
+   * Another conversation drops the selected entry: an index into one transcript selects an
+   * unrelated entry of another, which `y`, `Y` and `e` would then act on (agent-export
+   * behaviour 1).
+   * @param {number | null} id
+   */
+  set conversation(id) {
+    if (id !== this.#conversation) this.entry = -1;
+    this.#conversation = id;
+  }
+
   /**
    * @param {BrowserWindow} win @param {AgentChatHost} host
    * @param {AgentChatServices} services  the agent's, from the host
@@ -191,8 +230,6 @@ export class AgentChatWindow {
       color: "var(--vimma-text-cyan)",
       parent: () => this.slotBox,
     });
-    /** @type {number | null} the conversation shown */
-    this.conversation = null;
     /** @type {"chat" | "models" | "list" | "key"} */
     this.view = "chat";
     /** @type {HTMLInputElement | null} the masked key field (Behaviour 3) */
@@ -238,8 +275,23 @@ export class AgentChatWindow {
     this.row = 0;
     /** The entry selected in normal mode, for `y`; -1: none yet (the last). */
     this.entry = -1;
+    /**
+     * @type {WeakSet<import("../core/agent-chat.mjs").Entry>} the entries whose detail Enter
+     *   shows (#1696); a conversation's entries are its own objects, so no other's opens
+     */
+    this.shown = new WeakSet();
     /** `g` waiting for a second `g`. */
     this.pending = "";
+    /** The active find's text (agent-chat-v2 Behaviour 30); "": none. */
+    this.find = "";
+    /** @type {import("../core/agent-chat-nav.mjs").HistoryState | null} ctrl+p's place */
+    this.history = null;
+    /**
+     * @type {{ entry: number, ref: import("../core/agent-chat.mjs").Entry, text: string,
+     *   labels: string[], urls: string[], typed: string } | null} the labels `gx` shows over an
+     *   entry's links (Behaviour 33), with the entry and its text when they were made
+     */
+    this.linkHints = null;
     /** The transcript version last drawn, and whose. */
     this.drawn = -1;
     /** @type {number | null} */
@@ -247,7 +299,8 @@ export class AgentChatWindow {
     this.opened = false;
     /** @type {import("./side-panel.mjs").Opener | null} */
     this.opener = null;
-    this.onChange = () => this.render();
+    // The conversation list follows the tasks while it shows (agent-chat-v2 Behaviour 34).
+    this.onChange = () => (this.view === "list" ? this.loadList({ keep: true }) : this.render());
   }
 
   get isOpen() {
@@ -329,7 +382,29 @@ export class AgentChatWindow {
     this.host.changed();
     if (focus) then?.();
     else ifMoved?.();
+    // What `then` does may ask on the prompt line itself; the offer waits for a plain open.
+    if (focus && !then && view === "chat") this.offerTabs();
     return true;
+  }
+
+  /**
+   * The first time a conversation read back after a restart is opened, the prompt line offers
+   * the tabs it owned (docs/specs/agent-chat-v2.md Behaviour 20, V12): owned by none until `y`.
+   */
+  offerTabs() {
+    const id = this.conversation;
+    if (id === null) return;
+    const n = this.services.chat.tabsToOffer(id);
+    if (!n) return;
+    const chat = this.services.chat;
+    // It shows as the window opens, maybe late after a keyring wait, while the user may be
+    // typing a task: the first letter of "yes, carry on" must not answer it.
+    this.host.ask(
+      restoredTabsQuestion(n),
+      () => chat.takeTabs(id, true),
+      () => chat.takeTabs(id, false),
+      { settleMs: OFFER_SETTLE_MS },
+    );
   }
 
   /**
@@ -340,6 +415,7 @@ export class AgentChatWindow {
    */
   show(id) {
     if (id === this.conversation) return;
+    resetNav(this);
     const input = this.input;
     if (input && this.conversation !== null) {
       if (input.value) this.drafts.set(this.conversation, input.value);
@@ -411,6 +487,7 @@ export class AgentChatWindow {
     this.clearKey();
     this.listed++;
     if (!this.opened) return;
+    resetNav(this);
     this.opened = false;
     this.services.chat.removeListener(this.onChange);
     const box = /** @type {HTMLElement} */ (this.box);
@@ -474,6 +551,31 @@ export class AgentChatWindow {
     this.services.chat.stop(this.conversation);
   }
 
+  /**
+   * `r` (agent-chat-v2 Behaviour 14, V6): the last task's text in the input, focused and not
+   * sent, so that a task still starts from Enter, its grant. It replaces nothing typed.
+   */
+  recall() {
+    const id = this.conversation;
+    const input = this.input;
+    if (id === null || !input) return;
+    if (this.services.chat.get(id).running) {
+      this.host.say("agent: a task is running; s stops it");
+      return;
+    }
+    if (input.value) {
+      this.host.say("agent: the input is not empty");
+      return;
+    }
+    const text = this.services.chat.lastTask(id);
+    if (!text) {
+      this.host.say("agent: no task to bring back");
+      return;
+    }
+    input.value = text;
+    this.insert();
+  }
+
   /** `C`, `:agent clear` (Behaviour 22). */
   clear() {
     if (this.conversation === null) return;
@@ -521,6 +623,18 @@ export class AgentChatWindow {
       return;
     }
     this.host.give(this.conversation);
+  }
+
+  /** `gt`, `:agent tab` (agent-chat-v2 Behaviour 17); the window stays open. */
+  tab() {
+    if (this.conversation === null) this.host.say(`agent: ${NO_TAB}`);
+    else this.host.tab(this.conversation);
+  }
+
+  /** `:agent release` (agent-chat-v2 Behaviour 18). */
+  release() {
+    if (this.conversation === null) this.host.say(`agent: ${NO_TAB}`);
+    else this.host.release(this.conversation);
   }
 
   /**
@@ -572,12 +686,21 @@ export class AgentChatWindow {
         this.normal();
         return true;
       }
+      if ((key === "ctrl+p" || key === "ctrl+n") && !this.slot.isOpen) {
+        consume();
+        historyKey(this, key === "ctrl+p" ? "previous" : "next");
+        return true;
+      }
       return false;
     }
     if (chord.alt || chord.meta) return false;
     if (chord.ctrl && key !== "ctrl+d" && key !== "ctrl+u") return false;
     consume();
-    const r = chatKey(this.pending, key);
+    if (this.linkHints) {
+      linkHintsKey(this, key);
+      return true;
+    }
+    const r = chatKey(this.pending, key, { finding: !!this.find });
     this.pending = r.kind === "pending" ? r.pending : "";
     if (r.kind === "do") this.normalAction(r.what);
     return true;
@@ -588,10 +711,13 @@ export class AgentChatWindow {
     const log = /** @type {HTMLElement} */ (this.log);
     const entries = log.querySelectorAll(".vimma-agent-chat-entry");
     const last = entries.length - 1;
+    // A redraw makes the entries anew, so the one to scroll to is looked up after it.
+    const reveal = (/** @type {number} */ i) =>
+      log.querySelectorAll(".vimma-agent-chat-entry")[i]?.scrollIntoView({ block: "nearest" });
     const select = (/** @type {number} */ i) => {
       this.entry = Math.max(0, Math.min(last, i));
       this.render();
-      entries[this.entry]?.scrollIntoView({ block: "nearest" });
+      reveal(this.entry);
     };
     const at = this.entry < 0 ? last : this.entry;
     switch (what) {
@@ -623,6 +749,25 @@ export class AgentChatWindow {
         return this.clear();
       case "give":
         return this.give();
+      case "recall":
+        return this.recall();
+      case "tab":
+        return this.tab();
+      case "detail": {
+        const c = this.conversation;
+        const entry = c === null ? undefined : this.services.chat.transcript(c).entries[at];
+        if (!entry?.detail) return undefined;
+        if (this.shown.has(entry)) this.shown.delete(entry);
+        else this.shown.add(entry);
+        this.drawn = -1;
+        this.render();
+        reveal(at);
+        return undefined;
+      }
+      case "export":
+        return this.exportFile();
+      case "export-reply":
+        return this.exportFile({ reply: true });
       case "yank": {
         const text = entries[at]?.getAttribute("data-text") ?? "";
         if (text) {
@@ -634,7 +779,31 @@ export class AgentChatWindow {
       case "close":
         return this.close();
       default:
+        navAction(this, what, at);
         return undefined;
+    }
+  }
+
+  /**
+   * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the open conversation,
+   * or with `reply` the final reply of the selected entry's task (the last entry's when none is
+   * selected), to a file; the notice says where.
+   * @param {{ reply?: boolean }} [opts]
+   */
+  async exportFile({ reply = false } = {}) {
+    const id = this.conversation;
+    if (id === null || !this.services.chat.list().some((c) => c.id === id)) {
+      this.host.say("nothing to export");
+      return;
+    }
+    const last = this.services.chat.transcript(id).entries.length - 1;
+    const entry = this.entry < 0 ? last : Math.min(this.entry, last);
+    try {
+      const r = await this.services.chat.exportFile(id, reply ? { entry } : {});
+      this.host.say(r.text, r.error);
+    } catch (e) {
+      console.error("vimma agent: the export failed", e);
+      this.host.say("the export failed", true);
     }
   }
 
@@ -660,6 +829,7 @@ export class AgentChatWindow {
     const go = () => {
       // Emptied at once, so a second Enter while the send settles sends nothing twice.
       input.value = "";
+      this.history = null;
       // A refusal can come a second later (a local server is asked first): a user who left the
       // transcript meanwhile (a list, the key field) is not pulled into the picker (#1005).
       const sentAt = this.listed;
@@ -783,23 +953,23 @@ export class AgentChatWindow {
 
   /**
    * The conversations view (Behaviour 19): the stored ones and those of this session, newest
-   * first, by title, provider, model and last use, filtered by title after `/`.
+   * first, by title, provider, model and last use, filtered by title after `/`; a running one
+   * by its progress (agent-chat-v2 Behaviour 34). `keep`: the same list drawn again as its
+   * conversations change, with the selected row kept.
+   * @param {{ keep?: boolean }} [opts]
    */
-  loadList() {
-    this.listed++;
+  loadList({ keep = false } = {}) {
+    const selected = keep ? this.rows[this.row]?.id : this.conversation;
+    if (!keep) this.listed++;
     const now = Date.now();
     this.rows = this.services.chat
       .list()
       .filter((c) => (c.title || "New conversation").toLowerCase().includes(this.filter))
       .sort((a, b) => b.used - a.used || b.id - a.id)
-      .map((c) => ({
-        label: `${c.running ? "▶ " : ""}${c.title || "New conversation"}`,
-        detail: `${c.provider.name} · ${c.provider.model || c.provider.cli} · ${lastUseText(c.used, now)}`,
-        id: c.id,
-      }));
+      .map((c) => ({ ...listRow(c, now), id: c.id }));
     this.row = Math.max(
       0,
-      this.rows.findIndex((r) => r.id === this.conversation),
+      this.rows.findIndex((r) => r.id === selected),
     );
     this.render();
   }

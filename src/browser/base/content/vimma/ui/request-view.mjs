@@ -2,17 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// `:mcp request` (docs/specs/agent-apis.md behaviour 17, Delivery 8): the waiting write through
-// a service's API, whole. Its question cuts each body value at 40 columns, because the question is
-// one line; this view shows the method, the whole address and every value uncut, as the frozen
-// request that a yes sends (core requestView and api-agent.mjs's requestText). A panel at the
-// window's foot, styled as the `:` command line (cmdline.css), read-only: it takes keys only to
-// scroll and close (VimmaHost hands them here as to a picker), and never answers the question,
-// which comes back once the view closes.
+// `:mcp request`: the waiting question's whole text, such as the file a save writes
+// (docs/specs/agent-export.md behaviour 7), which its one-line question cannot show. The text is
+// the gate's frozen copy of what a yes acts on (core requestView). A panel at the window's foot,
+// styled as the `:` command line (cmdline.css), read-only: it takes keys only to scroll and
+// close (VimmaHost hands them here as to a picker), and never answers the question, which comes
+// back once the view closes.
 
 import { loadCmdlineSheet } from "./cmdline.mjs";
 
-export const API_REQUEST_ID = "vimma-api-request";
+export const REQUEST_VIEW_ID = "vimma-request-view";
 const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** One line's scroll, in CSS pixels: about a line of the panel's 13px monospace text. */
@@ -20,7 +19,7 @@ const LINE_PX = 20;
 /** How often an open view checks that its question still waits. */
 const WAIT_CHECK_MS = 200;
 
-export class ApiRequestView {
+export class RequestView {
   /**
    * @param {BrowserWindow} win
    * @param {{ changed?: () => void }} [callbacks]  changed: after it opens or closes
@@ -145,14 +144,14 @@ export class ApiRequestView {
       return node;
     };
     const container = el("div");
-    container.id = API_REQUEST_ID;
+    container.id = REQUEST_VIEW_ID;
     container.hidden = true;
     container.setAttribute("role", "dialog");
-    container.setAttribute("aria-label", "The waiting request, whole");
+    container.setAttribute("aria-label", "The waiting request's text, whole");
     const panel = el("div", "vimma-cmdline-panel");
-    const title = el("div", "vimma-cmdline-row vimma-api-request-title");
-    const body = el("pre", "vimma-api-request-body");
-    const keys = el("div", "vimma-cmdline-row vimma-api-request-keys");
+    const title = el("div", "vimma-cmdline-row vimma-request-view-title");
+    const body = el("pre", "vimma-request-view-body");
+    const keys = el("div", "vimma-cmdline-row vimma-request-view-keys");
     keys.textContent = "j k scroll · q closes · answer the question with y or n once it is back";
     panel.append(title, body, keys);
     container.append(panel);

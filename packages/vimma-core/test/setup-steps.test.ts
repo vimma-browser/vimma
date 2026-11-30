@@ -918,6 +918,26 @@ describe("agents (behaviour 28, decisions 14 and 16)", () => {
         "whatever config.toml says and however often it is read again.",
     );
   });
+
+  // docs/specs/agent-chat-v2.md Behaviour 29: the step names the agent chat's key in force.
+  const chatLine = (filled: string) => filled.split("\n").find((l) => l.includes("own agent"));
+
+  test("a last line names the agent chat's key and says it needs no outside program", () => {
+    expect(agents.actions).toContain("agent_chat");
+    expect(chatLine(fillStepText(agents, keymap))).toBe(
+      "<kbd>ctrl+b i</kbd> opens the chat of Vimma's own agent, which runs a model you pick, " +
+        "with no outside program, whichever you choose here.",
+    );
+  });
+
+  test("the chat line follows a remapped prefix or key, or names :agent when unbound", () => {
+    const prefixed = compileKeymap({ keys: { prefix: "ctrl+a" } });
+    expect(chatLine(fillStepText(agents, prefixed))).toMatch(/^<kbd>ctrl\+a i<\/kbd> opens/);
+    const own = compileKeymap({ keys: { agent_chat: ["alt+a"] } });
+    expect(chatLine(fillStepText(agents, own))).toMatch(/^<kbd>alt\+a<\/kbd> opens/);
+    const unbound = compileKeymap({ keys: { agent_chat: [] } });
+    expect(chatLine(fillStepText(agents, unbound))).toMatch(/^<code>:agent<\/code> opens/);
+  });
 });
 
 describe("step text as page nodes", () => {

@@ -296,6 +296,10 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.equal(c.title, before.title, "with its title");
   Assert.deepEqual(c.provider, before.provider, "and its provider and model");
   Assert.ok(!c.granted, "and no grant: a restart ends every connection");
+  Assert.ok(
+    AgentGate.connections.some((l) => l.client === `built-in · ${c.title}`),
+    "named as a model provider's conversation (builtin-agent Behaviour 31)",
+  );
   const entries = AgentChat.transcript(c.id).entries.map((e) => e.text);
   Assert.deepEqual(
     entries,
@@ -312,6 +316,149 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.ok(text.includes("It is about Serde."), "but the reply");
   // The scripted server reads the body as bytes, so only the ASCII around the dots is compared.
   Assert.ok(/\(Vimma: an earlier task: task done \S+ 2 steps/.test(text), "and Vimma's summary");
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 16, V15: a task that was running when Vimma quit is
+// named when its conversation is read back, in the transcript and in the file.
+addTidyTask(async function test_a_task_cut_off_by_a_quit_is_recorded() {
+  const task = script([{ hold: true }, { reply: "never" }]);
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  // A restart in the middle of the task: the file ends on the user's message.
+  AgentChat.reset();
+  for (const release of held.values()) release();
+  held.clear();
+  Assert.ok(!(await decrypted(uid)).plain.includes("cut off"), "nothing was written at quit");
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [task, "task cut off when Vimma quit"],
+    "the reopened conversation says what happened to the task",
+  );
+  await AgentChat.flush();
+  Assert.ok(
+    (await decrypted(uid)).plain.includes("task cut off when Vimma quit"),
+    "and its file now holds the summary",
+  );
+  Assert.equal(AgentChat.lastTask(back.id), task, "r would bring the task back");
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 21-23, V13 and V14: a task's record holds one line of
+// Vimma's for each checkpoint answered, stored next to its summary, shown under it when the
+// conversation is reopened and sent to the model with it; never the page's text or a field's
+// value.
+
+/**
+ * A form checkpoint as the agent commands ask it, with the page's words in it: its title, the
+ * button's text, the field's value in the address. The record must hold none of them.
+ */
+const FORM = {
+  label: "B7",
+  kind: "button",
+  text: "Search the catalogue",
+  title: "Click agent fixture",
+  submit: {
+    method: "get",
+    action: "https://example.com/search?q=cats&from=fixture",
+    host: "example.com",
+    fields: 2,
+  },
+};
+const FORM_TEXT = ["Search the catalogue", "Click agent fixture", "cats", "fixture", "B7"];
+
+/**
+ * A conversation sent with Enter whose task waits on the model while it sends a form, a
+ * checkpoint asked on the conversation's connection as the agent commands ask it (the page and
+ * the click are browser_vimma_agent_checkpoint_wait.js's); resolves with the conversation and
+ * its waiting question.
+ */
+async function formAsked() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  const task = script([{ hold: true, reply: "Sent the search." }]);
+  await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
+  const q = found(
+    await TestUtils.waitForCondition(
+      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_activate"),
+      "the form asks",
+    ),
+  );
+  return { c, q, task };
+}
+
+addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when_reopened() {
+  const { c, q, task } = await formAsked();
+  AgentGate.answer(q.id, { kind: "once" });
+  for (const release of held.values()) release();
+  held.clear();
+  const result = await AgentChat.done(c.id);
+  Assert.equal(result.outcome, "done", "the task ran to its reply");
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  const { plain } = await decrypted(uid);
+  /** @type {StoredRecord} */
+  const record = JSON.parse(plain);
+  Assert.deepEqual(
+    record.entries.map((e) => `${e.kind}: ${e.kind === "user" ? "…" : e.text}`),
+    [
+      "user: …",
+      "agent: Sent the search.",
+      "summary: task done · 0 steps · 110 tokens · no pages loaded",
+      "record: send a form on example.com: yes",
+    ],
+    "the record line follows the task's summary",
+  );
+  for (const words of FORM_TEXT) {
+    Assert.ok(!plain.includes(words), `the file holds none of the page's text: ${words}`);
+  }
+  AgentChat.reset();
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [
+      task,
+      "Sent the search.",
+      "task done · 0 steps · 110 tokens · no pages loaded",
+      "send a form on example.com: yes",
+    ],
+    "the reopened conversation shows the line under the summary",
+  );
+  requests.length = 0;
+  await AgentChat.send(back.id, script([{ reply: "Already sent." }]));
+  await AgentChat.done(back.id);
+  const text = JSON.stringify(found(requests[0].body).messages);
+  Assert.ok(
+    /\(Vimma: an earlier task: task done [^)]*\\nsend a form on example\.com: yes\)/.test(text),
+    `and the model receives it with the summary: ${text}`,
+  );
+});
+
+addTidyTask(async function test_a_record_is_written_when_answered_and_kept_after_a_quit() {
+  const { c, q, task } = await formAsked();
+  AgentGate.answer(q.id, { kind: "deny" });
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  Assert.ok(
+    (await decrypted(uid)).plain.includes("send a form on example.com: no"),
+    "the line is in the file while the task still runs",
+  );
+  // A restart in the middle of the task: the file ends on the record line.
+  AgentChat.reset();
+  for (const release of held.values()) release();
+  held.clear();
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [task, "task cut off when Vimma quit", "send a form on example.com: no"],
+    "the cut-off task keeps its record, under its summary",
+  );
 });
 
 addTidyTask(async function test_clear_context() {

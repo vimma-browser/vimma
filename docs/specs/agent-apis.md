@@ -2628,19 +2628,52 @@ pause's notice, the row's `paused` and the loop breaker's line in the view come 
 comes with Delivery 14's count (behaviour 56). Tests: those under "Managing services from
 Vimma".
 
-Planned, with no delivery yet, and each needing its behaviours written before it is built:
+**Additions to managing services** are built in Delivery 10 as well, after the pull requests
+above and each as a pull request of its own. They are an add-on to Delivery 10 and not a
+delivery between 14 and 15, because each extends a command, the log or the token field that
+Delivery 10 builds, none depends on Delivery 11 to 14, and each is small enough to merge
+alone. Each pull request first writes its behaviour, from 68 on, into "Managing services from
+Vimma", with its tests.
 
-- **`:api rename <old> <new>`**, which moves the service's file, its token and its record of
-  operations seen in one step, since renaming the file by hand leaves the token under the old
-  name.
-- **`:api add` with no address** takes the current tab's address when the tab shows a JSON
-  description, since that tab is where a user who found a description is looking.
-- **Exported API results**, if exporting a result to a file is specified: the file appears in
-  the downloads picker with the agent mark, goes through the rules for downloads from the
-  agent workspace and the ClamAV scan, gets a name Vimma chooses and is a `:mcp log` row, so
-  that a file an agent caused through an API is treated as one it caused through a page.
-- **A larger number of kept log rows for API calls** (behaviour 62) and **an expiry date typed
-  with a token** (behaviour 63).
+- **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723)) renames a kept service: it moves
+  `apis/<old>.toml` to `apis/<new>.toml`, the token with its origin and the date it was
+  entered, the cached index, the record of operations seen and the proposed marker, in one
+  step, since renaming the file by hand leaves the token under the old name. The new name is
+  held to the rule for a service's name (behaviour 28) and is refused when a file, a try or a
+  stored token already has it, so that nothing is replaced. The file moves first and moves
+  back when the token cannot be moved, so that a failure leaves the service as it was. Every
+  cover and allowance for the old name ends and a question that waits is denied as `changed`
+  (behaviour 18), because they were given for a name the user no longer sees; rows already in
+  the log keep the old name. A tried service is refused with a message that names
+  `:api keep <name>`, and so is every case of behaviour 46's last paragraph. The notice is
+  `github → gh: renamed`.
+- **`:api add` with no address** ([#1724](https://github.com/vimma-browser/vimma/issues/1724)) takes the selected tab's address when
+  that tab shows a JSON document and the address passes the rules for `spec` (Delivery 7),
+  since that tab is where a user who found a description is looking. Vimma downloads the
+  description itself, as for a typed address, and never reads it from the tab, because a page
+  may show a signed-in user another document than the anonymous request gets. The question
+  shows the address whole. In any other tab the command is refused with
+  `:api add needs an address: this tab shows no JSON description`.
+- **500 kept log rows for API calls** ([#1725](https://github.com/vimma-browser/vimma/issues/1725)): API calls are counted apart from
+  the last 100 agent requests the log keeps (behaviour 62), so that the page steps of a long
+  task cannot push a service's rows out before `:api log <name>` is read. The rows stay in
+  memory only, and `:mcp log` lists both kinds together by time. The figure is recorded in
+  `docs/limits.md`.
+- **An expiry date typed with a token** ([#1726](https://github.com/vimma-browser/vimma/issues/1726)): after the token, the masked field
+  asks `expires (YYYY-MM-DD, Enter skips)` on a second line, shown as typed, because a date
+  is no secret. Vimma keeps it with the date the token was entered (behaviour 63): the
+  service's view says `token entered 2026-11-29, expires 2027-02-27`, the row says
+  `token expires in 7 days` from seven days before and `token expired` after, and a notice
+  says each once (`github: token expires in 7 days, run :api token github`). An expired token
+  is still sent, because the date is the user's note and the service decides; a 401 is
+  handled as behaviour 63 has it. A date that is not a calendar date, or is in the past, is
+  refused in the field without closing it.
+
+**Exported API results** are specified in [agent-export](agent-export.md) (`save_as` on
+`vimma_api_call`, its Delivery 3, after Delivery 12 here): the file appears in the downloads
+picker with the agent mark, goes through the rules for downloads from the agent workspace and
+the ClamAV scan, gets a name Vimma chooses and is a `:mcp log` row, so that a file an agent
+caused through an API is treated as one it caused through a page.
 
 ## Out of scope
 

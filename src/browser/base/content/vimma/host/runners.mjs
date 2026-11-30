@@ -744,7 +744,7 @@ export function hostRunners(host, page) {
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
     // `:mcp [on|off|forget|log|request]` (docs/specs/vimma-mcp.md): agents and the agent
-    // workspace; `request` shows the waiting write through an API whole (agent-apis Delivery 8).
+    // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
       const said = McpHost.run(
@@ -753,8 +753,8 @@ export function hostRunners(host, page) {
         (t) => s.notice.show(t),
         () => s.mcpLog.open(),
         (view, waits) =>
-          s.apiRequest.open(view, waits, () =>
-            s.notice.show("mcp: that request is no longer waiting; nothing was sent"),
+          s.request.open(view, waits, () =>
+            s.notice.show("mcp: that question is no longer waiting"),
           ),
         s.private,
       );

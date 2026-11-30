@@ -65,9 +65,19 @@ interface ChildProcess {
   };
   readonly stdout: SubprocessInputPipe;
   readonly stderr: SubprocessInputPipe;
+  readonly pid: number;
+  /** Null until this thread has heard of the exit. */
+  readonly exitCode: number | null;
   wait(): Promise<{ exitCode: number }>;
   /** SIGTERM, then SIGKILL after `timeout` ms (300 by default; 0 or less: SIGKILL at once). */
   kill(timeout?: number): Promise<{ exitCode: number }>;
+}
+// What BaseProcess keeps of its worker (subprocess_common.sys.mjs), which endProcess
+// (services/end-process.mjs) signals itself to catch the worker's answer. The "kill" request
+// takes the process's id and whether to send SIGKILL rather than SIGTERM.
+interface ChildProcessInternals {
+  readonly id: number;
+  readonly worker: { call(method: "kill", args: [number, boolean]): Promise<unknown> };
 }
 interface SubprocessInputPipe {
   /** The next text read; "" at the end of the stream. */

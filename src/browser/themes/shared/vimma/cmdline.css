@@ -13,7 +13,7 @@
 #vimma-cmdline,
 #vimma-rename,
 #vimma-api-token,
-#vimma-api-request,
+#vimma-request-view,
 #vimma-agent-prompt,
 #vimma-update-prompt {
   position: relative;
@@ -31,7 +31,7 @@
 :root[inDOMFullscreen] #vimma-cmdline,
 :root[inDOMFullscreen] #vimma-rename,
 :root[inDOMFullscreen] #vimma-api-token,
-:root[inDOMFullscreen] #vimma-api-request,
+:root[inDOMFullscreen] #vimma-request-view,
 :root[inDOMFullscreen] #vimma-agent-prompt,
 :root[inDOMFullscreen] #vimma-update-prompt {
   display: none !important;
@@ -94,6 +94,13 @@
   padding-inline-end: 0.15rem;
 }
 
+/* A question on the prompt line wraps, so a long one is shown whole: the agent chat's `gx` shows
+   a link's whole URL before it opens (docs/specs/agent-chat-v2.md Behaviour 33). */
+#vimma-rename .vimma-cmdline-prompt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The agent question wraps, so a long one (`vimma_keys`' keys, docs/specs/mcp-drive.md D14) is
    shown whole: a word too long for the line breaks anywhere instead of running off it. */
 .vimma-agent-prompt-text {
@@ -117,14 +124,14 @@
   overflow-wrap: anywhere;
 }
 
-/* `:mcp request` (ui/api-request-view.mjs, docs/specs/agent-apis.md behaviour 17): the waiting
-   write's title, then its whole body, which scrolls within half the window; long lines wrap
+/* `:mcp request` (ui/request-view.mjs, docs/specs/agent-export.md behaviour 7): the waiting
+   question's title, then its whole text, which scrolls within half the window; long lines wrap
    rather than hide a value off to the side. */
-.vimma-api-request-title {
+.vimma-request-view-title {
   overflow-wrap: anywhere;
 }
 
-.vimma-api-request-body {
+.vimma-request-view-body {
   max-height: 50vh;
   overflow-y: auto;
   margin: 0;
@@ -135,7 +142,7 @@
   overflow-wrap: anywhere;
 }
 
-.vimma-api-request-keys {
+.vimma-request-view-keys {
   color: var(--vimma-fg-dim, GrayText);
 }
 

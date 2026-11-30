@@ -230,6 +230,13 @@ the [user guide](guide.md); planned work is on the
   passwords are: by a primary password if one is set, otherwise readable by anything that can
   read the profile.
 - The window does not open in a private window.
+- A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
+  (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
+  a conversation. The `'` Vimma puts before a CSV or TSV cell that starts like a formula shows
+  as part of the cell in LibreOffice Calc (checked with 26.8.1.1), which reads only a cell that
+  starts with `=` as a formula; Microsoft Excel may read such a file differently after it saves
+  and reopens it. The `.xml` check is a scan of the text, so it refuses some harmless files, such
+  as one that only mentions the XHTML namespace in a comment.
 - The window runs Claude Code, Codex and Gemini CLI (checked with Claude Code 2.1.303, Codex
   0.163.0 and Gemini CLI 0.66.0); opencode is not offered: opencode 2.0.32 cannot be limited to
   Vimma's tools alone.
@@ -261,6 +268,9 @@ the [user guide](guide.md); planned work is on the
   Vimma's gate: Vimma shows each use but does not approve, refuse or confine it.
 - Vimma cannot see where an agent CLI sends the page text it reads, so `local_only` refuses
   every agent CLI.
+- An agent CLI's next task is given at most 100,000 characters of the pages read before, the
+  newest reads first: the rest of an older read is left out, and the CLI reads that page again
+  if it needs it.
 - The cost an agent CLI reports is its own estimate, at list prices even on a plan, and
   `max_cost` does not apply to it.
 - A shell command an agent CLI started may outlive a stop, since Vimma stops the CLI's own
@@ -311,17 +321,9 @@ the [user guide](guide.md); planned work is on the
   `XDG_CURRENT_DESKTOP` are cleared for it, `omarchy default browser` does not list Vimma, and a
   link from another app may not raise Vimma's window, since Omarchy's launcher looks for a window
   named after the command it ran (issue #855).
-- The Flatpak (`dev.vimma.browser`) is not on Flathub yet (issue #465). Once it is:
-  - Links from other apps are not routed by app: its desktop entry runs `vimma` without
-    `vimma-open`, whose look-up of the app that asked ends at Flatpak's own processes inside the
-    sandbox. `domain` and `url` routing rules still apply.
-  - The Omarchy hook is not installed (the sandbox cannot reach `~/.config/omarchy/hooks`), so
-    a new theme reaches Vimma within 2 seconds, when it next reads the theme (read-only), not
-    as soon as `omarchy-theme-set` finishes.
-  - Its profile and `config.toml` are under `~/.var/app/dev.vimma.browser/`, apart from any
-    other install's `~/.config/vimma`.
-  - It shows the update notice with `flatpak update dev.vimma.browser` even when a software
-    centre updates it on its own, and Flathub builds a release some hours after it is out.
+- Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
+  builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
+  and publishes nothing.
 - Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
   published releases only: a pre-release is never in them. A `.deb` or `.rpm` installed from the
   release file instead is not updated by `apt upgrade`, `dnf upgrade` or `zypper up` until the

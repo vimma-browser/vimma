@@ -16,6 +16,7 @@ import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/s
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 
 /** @typedef {"off" | "always" | "auto"} TabLineSetting */
@@ -79,7 +80,8 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  *   grant_minutes?: number, grant_max_minutes?: number, max_read_chars?: number,
  *   notify?: boolean, download_dir?: string, download_max_mb?: number,
  *   clamav_max_age_days?: number, open_per_minute?: number,
- *   load_per_minute?: number, api_per_minute?: number, api_propose?: string }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
+ *   load_per_minute?: number, api_per_minute?: number, api_propose?: string,
+ *   save_max_chars?: number }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
  * @property {{ default?: string, aliases?: Record<string, string> }} [search]  the default
  *   search engine and `@alias` keywords (docs/specs/search-engines.md)
  * @property {Record<string, unknown>} [agent]  the built-in agent (docs/specs/builtin-agent.md),
@@ -615,6 +617,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
     api_propose: /** @type {const} */ ("ask"),
+    // docs/specs/agent-export.md decision 17: the most characters one vimma_save file holds.
+    save_max_chars: SAVE_MAX_CHARS.default,
   },
 });
 
@@ -1136,7 +1140,7 @@ export function configTables({ brief = false } = {}) {
           set(
             "notify",
             m.notify,
-            "a desktop notification when an agent asks while Vimma is hidden",
+            "notify of agents' questions and task ends while Vimma is hidden",
           ),
           set("download_dir", m.download_dir, "where agent downloads are saved; never opened"),
           set(
@@ -1164,6 +1168,11 @@ export function configTables({ brief = false } = {}) {
             "api_propose",
             m.api_propose,
             '"off" refuses an agent\'s proposal of an API for apis/',
+          ),
+          set(
+            "save_max_chars",
+            m.save_max_chars,
+            "the most characters in a file the agent saves (1000–5000000)",
           ),
         ]),
       ],

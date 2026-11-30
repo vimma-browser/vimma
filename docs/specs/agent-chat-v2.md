@@ -1,7 +1,18 @@
 # Spec: agent-chat-v2
 
-Status: accepted · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
-`agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`);
+Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
+that wait; Delivery 3, the notices when a task ends or asks; Delivery 4, the end-line hints,
+`continue`, `r`, named CLI stops and the cut-off summary; Delivery 5, `gt`, `:agent tab`,
+`:agent release` and the owner in refusals; Delivery 7, tabs offered back after a restart;
+Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in the `add:` flow
+and the header; Delivery 10, progress in the conversation list; Delivery 11, the empty
+transcript and setup's line; Delivery 12, find, input history, `Y` and links; and Delivery 15,
+the settings line for a refused own tool, implemented; Delivery 6, the record, built for
+checkpoints answered, with the API-write line written by `recordLine` and called once agent
+APIs' tools land; the other deliveries not yet built) ·
+Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`, `agent-budget.mjs`,
+`agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
+`agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
 `docs/guide.md`, `docs/security/`, `docs/limits.md` · Upstream patches: none · ADR: none. No new
@@ -19,7 +30,9 @@ Issues: [#1698](https://github.com/vimma-browser/vimma/issues/1698),
 [#1707](https://github.com/vimma-browser/vimma/issues/1707),
 [#1708](https://github.com/vimma-browser/vimma/issues/1708),
 [#1709](https://github.com/vimma-browser/vimma/issues/1709),
-[#1710](https://github.com/vimma-browser/vimma/issues/1710)
+[#1710](https://github.com/vimma-browser/vimma/issues/1710),
+[#1727](https://github.com/vimma-browser/vimma/issues/1727),
+[#1728](https://github.com/vimma-browser/vimma/issues/1728)
 
 Builds on [builtin-agent](builtin-agent.md) (the chat window, conversations, the model loop) and
 [builtin-agent-cli](builtin-agent-cli.md) (agent CLIs in the window), both implemented and
@@ -129,11 +142,15 @@ Each item names what happens today, with the file that does it.
 
 8. **A rate limit is a wait.** When a provider answers 429, the loop waits and sends the turn
    again: for the seconds or the date in `Retry-After` when the header is present, else 5 s,
-   20 s and 60 s. The third 429 in a row ends the task as an error. A `Retry-After` of more
-   than 120 s ends the task at once with `the provider asks to wait 900 s (rate limit)`.
+   20 s and 60 s. A 429 after the third wait (the fourth in a row) ends the task as an error,
+   because the 60 s wait is there to outlast a provider's per-minute window, and a 429 after it
+   is a limit that waiting here does not clear. A `Retry-After` of more than 120 s ends the task
+   at once with `the provider asks to wait 900 s (rate limit)`.
 9. **A network error is tried three times.** A request that fails before any HTTP status (no
    connection, a reset, a DNS failure) is sent again after 2 s and after 10 s; the third
-   failure in a row ends the task as an error.
+   failure in a row ends the task as an error. A redirect the request refuses
+   (`redirect: "error"`, builtin-agent B11) is such a failure too, because `fetch` reports it
+   without its status; it is tried three times and never followed.
 10. **The wait shows as a step line.** `waiting 20 s (rate limit)` or
     `waiting 10 s (network error)`, replaced by the next step when the turn is answered. `s`
     stops the task during a wait.
@@ -195,11 +212,18 @@ Each item names what happens today, with the file that does it.
     the error it has (builtin-agent Behaviour 30).
 20. **A reopened conversation is offered its tabs back.** The first time a conversation is
     opened after a restart, when tabs it owned were restored in the agent workspace and belong
-    to no conversation, the prompt slot asks
+    to no conversation, the prompt line asks
     `Give the 3 agent tabs this conversation had? y/N`, or for one tab
-    `Give the agent tab this conversation had? y/N`. `y` makes them the conversation's; `n` or
-    `Esc` leaves them owned by none and does not ask again. Deleting the conversation removes
-    the mark from its tabs.
+    `Give the agent tab this conversation had? y/N`. Keys within a second of it showing do not
+    answer it, because it shows as the window opens, when the user may already be typing a
+    task. `y` makes the tabs it counted the conversation's, and the transcript says
+    `you gave tab "…"` for each, as for `P`; `n` or `Esc` leaves them owned by none, removes
+    their mark and does not ask again. An open that finds no such tab asks nothing and leaves
+    the offer for a later open, because a session restored by hand brings its tabs later. Deleting the conversation removes the mark
+    from its tabs. The question is on the prompt line, like `d`'s, not in the window's slot,
+    because the slot holds the gate's questions about a model's steps and this one is the
+    user's own. Opening the window for `:agent give` does not offer, because giving asks on the
+    same line; the next plain open does.
 
 ### The stored record
 
@@ -223,7 +247,8 @@ Each item names what happens today, with the file that does it.
     task's text carries, after the stored conversation, the results of the last task's
     `vimma_read_page` calls: the newest read of each tab the conversation still owns, newest
     first, at most 100,000 characters in all, marked as page text read earlier and as untrusted
-    web content.
+    web content. A task that reads no page again keeps the reads it was given, since they were
+    its context; a later read of the same tab replaces the earlier one.
 25. **In memory only, and `C` clears them.** The reads are never written to disk. `C`
     (`:agent clear`), a restart, deleting the conversation, closing the tab a read came from
     and changing the conversation's model each drop them.
@@ -260,7 +285,12 @@ Each item names what happens today, with the file that does it.
     holds several. The URL is shown in full before it opens, and it opens as a tab of the
     conversation in the agent workspace. This behaviour depends on replies being rendered with
     their links ([#1696](https://github.com/vimma-browser/vimma/issues/1696)) and is built
-    after it.
+    after it. Only an absolute `http` or `https` URL without a user name or password opens,
+    because those are the addresses an agent's own `vimma_open` may load; any other scheme, and
+    a relative link, which has no page to resolve against, and one over 2,048 characters, which
+    the question could not show in a few lines, is refused with a notice. The tab is shown
+    after it opens, because `gx` and the `y` after it are a request to see that page. A link
+    is a Markdown link or autolink of a reply; an address in plain text is not followed.
 34. **The conversation list shows progress.** Each running conversation's row in the list
     (`c`) adds its steps against the limit, its cost when one is known, and `asks` while a
     question of it waits: `● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`.
@@ -272,6 +302,54 @@ Each item names what happens today, with the file that does it.
     browser window shows a notice once per pair and host:
     `built-in · Weekly groceries and claude-code both use shop.example (one login and basket)`.
     The model is told nothing.
+
+### A container for each conversation
+
+Behaviours 36 to 41 are Delivery 14. They replace the sharing that Behaviour 35 announces.
+
+36. **A conversation's tabs have a container of their own.** The first tab a conversation
+    opens makes a container for that conversation inside the agent workspace, and every tab
+    the conversation opens or is given is in it. A conversation's pages therefore see only
+    the cookies, logins and site storage that conversation made. MCP agents, which have no
+    conversation, keep the agent workspace's own container and share it with each other, as
+    today.
+37. **Each conversation signs in separately.** A login made in one conversation, or in the
+    agent workspace's own container, is not a login in another: the user signs in on the
+    conversation's tab (`gt` goes to it) the first time its task needs an account. The login
+    lasts as long as the conversation is stored (Behaviour 40; V28).
+38. **`P` reopens the tab in the conversation's container.** Giving a tab (`P`, `:agent give`)
+    reopens it by its address in the open conversation's container, without its history, as
+    moving a tab to the agent workspace does today. The page is therefore signed out there
+    until the user signs in, and the transcript's line says so:
+    `you gave tab "Maito · Kauppa" (reopened signed out)`.
+39. **`:agent release` reopens the tab in the agent workspace's own container.** A released
+    tab (Behaviour 18) is reopened by its address in the shared container, so that an MCP
+    agent that takes it up gets none of the conversation's logins. The conversation's
+    container and its other tabs stay.
+40. **A conversation's container goes with the conversation.** Deleting a conversation (`d` in
+    the list, `:agent forget all`, `[agent] keep_days`) closes the tabs in its container and
+    deletes the container with its cookies and site data. `:mcp forget` deletes the site data
+    of the shared container and of every conversation's container. `C` (`:agent clear`) keeps
+    the container, because it clears what the model was told, not where the user signed in.
+41. **Only the conversation reaches its container's tabs.** A tab in a conversation's
+    container is never listed for, or acted on by, an MCP agent or another conversation,
+    whether or not the conversation owns it at that moment. After a restart such tabs are
+    still offered back with Behaviour 20's question; until the `y` they belong to no agent at
+    all. Behaviour 35's notice is no longer shown, because no two conversations, and no
+    conversation and MCP agent, share a login.
+
+### A refused own tool
+
+42. **A refusal names the settings line that would allow the call.** When Claude Code's own
+    settings refuse a call of one of its own tools because no rule allowed it, the own-tool
+    line says which rule to add and where, as in `◆ claude-code ran its own tool: Bash`
+    `"rm -f notes.txt" — refused by its settings; to allow it, add "Bash(rm -f notes.txt)"`
+    `to permissions.allow in ~/.claude/settings.json`. The rule allows that call and as little
+    else as the CLI's rule syntax can say: the command exactly, the file's path, the web page's
+    host. A call refused by a rule that denies it, by a hook or by a check of the CLI's own, and
+    a call whose rule Vimma cannot state with certainty (a shell command that names a path
+    outside the run's folder among them), keep the plain `refused by its settings`. Vimma shows
+    the line and never writes the CLI's settings.
 
 ## Research
 
@@ -323,6 +401,57 @@ minutes was not checked. Behaviour 1 depends on it for agent CLI conversations: 
 implements V1 measures each CLI's limit and records it in the guide's "Timeouts in agent
 tools".
 
+### Refusals of an agent CLI's own tools
+
+Read for Behaviour 42 in the documentation of each CLI and in Claude Code 2.1.332's bundle, and
+checked by running Claude Code 2.1.332 against a scripted Messages server on 127.0.0.1 (a
+made-up key, a throwaway `HOME` holding only `.claude/settings.json`, an empty working
+directory, Vimma's arguments of builtin-agent-cli C2 without the MCP server); no CLI was run
+against an account.
+
+- **Claude Code.** A refused call is a `system`/`permission_denied` event with `tool_name`,
+  `tool_use_id`, `decision_reason_type`, `decision_reason_code`, `decision_reason` and
+  `message`; it carries no input, which is in the `tool_use` block with the same id. The bundle
+  describes `decision_reason_type` as the kind of decision (`classifier`, `asyncAgent`,
+  `mode`, `rule`, `hook`, `other`). The run recorded in
+  `packages/vimma-core/test/fixtures/agent-cli/` (2.1.303, `dontAsk`, a `Bash` call no rule
+  allowed) gave `mode`. Its permission documentation
+  ([permissions](https://code.claude.com/docs/en/permissions)) says that `dontAsk`
+  "auto-denies every call that would otherwise prompt", while tools allowed by
+  `permissions.allow` rules still run; that rules are evaluated "deny, then ask, then allow",
+  and "an allow rule can't carve an exception out of a deny rule"; and gives the rule forms:
+  `Bash(npm run build)` for exactly one command, a trailing `*` for a prefix, Claude Code
+  being aware of shell operators such as `&&`; `Read(//abs/path)` for an absolute path (a
+  single `/` is relative to the settings file), `Edit(…)` covering Write and NotebookEdit,
+  paths in gitignore syntax; `WebFetch(domain:example.com)`; and a bare tool name for every
+  use of the tool. Its settings documentation
+  ([settings](https://code.claude.com/docs/en/settings)) puts the user's settings in
+  `~/.claude/settings.json`, "in every project on this machine", the project's in
+  `.claude/settings.json` of the working directory, and merges `permissions.allow` across the
+  files.
+- **Claude Code 2.1.332, run.** Each refusal below came as `permission_denied` with
+  `decision_reason_type` `mode`, and the `result`'s `permission_denials` repeated the call's
+  input. With the rule in `permissions.allow` of the throwaway `~/.claude/settings.json`, the
+  call ran: `Bash(rm -f nothing.txt)` and `Bash(curl -sI https://example.com)` (refused without
+  it), `Read(//etc/hosts)` (refused without it) and, for a Write to an absolute path outside
+  the working directory, `Edit(//<that path>)` (refused without it). A command that names a
+  path outside the working directory was refused with its exact rule all the same
+  (`Bash(ls /etc)`, `Bash(touch /<path>)`, `Bash(ls ~/Downloads)`, and `Bash(ls *)`): `ls /etc`
+  ran once `Read(//etc/**)` was added, with or without the Bash rule, and the `touch` only with
+  both its Bash rule and an `Edit` rule for the folder. A rule naming a folder,
+  `Read(//<folder>)`, let a Read of a file two levels inside it run, as gitignore patterns do. Read-only commands without such a path
+  (`echo`, `date +%Y`) ran with no rule. WebFetch, WebSearch, Glob and Grep were not offered to
+  the model against the scripted server, so their rules were not run.
+- **Codex** (0.163.0, 0.172.0 installed here) reports no refusal in `exec --json`
+  (builtin-agent-cli C8's table): its sandbox makes a refused command fail as the command
+  itself, so there is nothing to name.
+- **Gemini CLI** (0.66.0). Headless, a tool its policies leave at `ask_user` is "treated as
+  `deny`" ([policy engine](https://geminicli.com/docs/reference/policy-engine/)), and the
+  recorded run shows such a tool never offered: the model's call came back as a
+  `tool_result` with the error type `tool_not_registered`, which a call to a tool that does not
+  exist at all gives too. Allowing one is a `[[rule]]` with `decision = "allow"` in a TOML file
+  under `~/.gemini/policies/`, the workspace tier being disabled.
+
 ## Design
 
 1. **V1. A conversation's checkpoint waits without a time limit.** The gate arms no timer for a
@@ -333,15 +462,24 @@ tools".
    deadline of their own and a client the user did not start should not hold a question open.
    Per-step questions under `ctrl+Enter` keep it too, because a step denied for want of an
    answer does not end the task. Rejected: a longer timeout, because any limit still ends the
-   task of a user who is away longer.
+   task of a user who is away longer. Only while the task runs: a stop withdraws every question
+   of the conversation, a download's included, and one still waiting when the task ends gets
+   the timeout from then, because no task is left to wait for it.
 2. **V2. An untimed question never holds up a timed one.** The question line shows questions
    with a deadline first, because a checkpoint that may wait for hours must not let another
    agent's question run out unseen behind it. The limits on waiting questions (4 for one agent,
-   16 in all) stay, so an unanswered checkpoint cannot grow the queue.
+   16 in all) stay, so an unanswered checkpoint cannot grow the queue, and at most 8 of the 16
+   wait without a time limit (a ninth is asked with the timeout), so half the places always
+   free up in time for MCP clients, a page's downloads and full control.
 3. **V3. Waits do not spend the budget.** A checkpoint's wait is left out of an agent CLI's
    `max_minutes`, and a wait for a rate limit or the network adds no step, token or cost,
-   because a budget limits what the agent does, and while it waits it does nothing. The waits
-   are bounded instead by their own counts (three tries, 120 s) and by `s`.
+   because a budget limits what the agent does, and while it waits it does nothing. The clock
+   stands only while every call the CLI has in flight waits on a checkpoint, because a CLI may go
+   on with other calls beside a waiting one, and starts again at its next command or line of
+   output; a download's question holds no call and stands nothing; and vimma-ctl's keep-alive (`agent-ping`, every 30 s
+   while a call waits) is no step. The waits
+   are bounded instead by their own counts (three waits for a rate limit, three tries for a
+   network error, 120 s) and by `s`.
 4. **V4. Back-off follows the provider, within a bound.** `Retry-After` is honoured up to
    120 s, because the provider knows its own limit better than a fixed schedule does; a longer
    wait ends the task with the figure, so that the user decides whether to come back later.
@@ -363,7 +501,10 @@ tools".
    new process with its own counts (builtin-agent-cli C5).
 8. **V8. Vimma records why it ended a CLI.** `AgentCli.sys.mjs` notes the reason before it
    sends a signal, and the end line is written from the note, so that an exit code in the
-   transcript always means the process ended by itself or by another program's signal.
+   transcript always means the process ended by itself or by another program's signal. A CLI
+   that is still running 2 s after its output ended is ended by Vimma too: it ends as done when
+   it had reported its result, because its task was finished, and otherwise as
+   `stopped: claude-code did not exit after its output ended`, because Vimma sent that signal.
 9. **V9. `gt` and `:agent release` are window keys and a command, not keymap actions.** They
    join the window's fixed table (`NORMAL`) and `:agent`'s words, because the window's keys are
    fixed like a picker's (builtin-agent Behaviour 14) and none of them is a default of the
@@ -381,7 +522,9 @@ tools".
     The conversation's own file stores nothing about tabs, because the session file already
     holds each tab and its address, and a second copy in the conversation would add browsing
     data to a file that holds none today. The id is a random string and says nothing about the
-    conversation.
+    conversation. A tab a page opened from an owned tab carries it from the moment Vimma first
+    works out its owner, which any agent's list of tabs does, because ownership through the
+    opener is resolved on demand (`ctl/agent-tabs.mjs`, `ownerOf`).
 12. **V12. Tabs are offered, not taken.** The restored tabs stay owned by none until the user
     says `y` (builtin-agent Behaviour 30), because ownership decides what a model may read, and
     after a restart the pages may have changed or be signed in to something new. Rejected:
@@ -427,11 +570,105 @@ tools".
     user that two agents share a login and a basket, because the agent workspace has one
     container and the user is the only one who can tell whether the two tasks conflict. The
     models are not told, so that neither learns of the other's pages. A container per
-    conversation would prevent the sharing; it is left for a later spec, because it changes
-    where logins live and what `P` moves.
+    conversation prevents the sharing; it is Delivery 14 (V22 to V28) and comes last, because
+    it changes where logins live and what `P` moves.
 21. **V21. Starter tasks are text, not buttons.** The empty transcript shows examples and keys
     and sends nothing, because sending a task is the grant and must be the user's own text and
     key press.
+22. **V22. A container for each conversation, inside the one agent workspace.** A
+    conversation's tabs get a container that Vimma makes for it, because cookies, site
+    storage and the network partition follow a tab's container
+    ([m3-workspaces](m3-workspaces.md), Research), so two tasks on one shop then have two
+    baskets, and a page that misleads one conversation's model acts with that conversation's
+    logins only. The agent workspace stays one workspace, because the user's keys, the side
+    panel and the rule that agents reach nothing outside it are built on it. This changes
+    vimma-mcp decision 1, under which a workspace has exactly one container: the agent
+    workspace alone gains a set of them, and the places that test a tab or a download
+    against the agent container (`isAgentContainer` in `ctl/AgentPages.sys.mjs`,
+    `ctl/AgentConsole.sys.mjs` and `ctl/AgentDownloads.sys.mjs`, and the tab model in
+    `ctl/agent-tabs.mjs`) test against that set. How many other places assume one container
+    was not counted; the delivery's first step lists them. Rejected: a workspace for each
+    conversation, because it would fill the workspace list and the status bar with entries
+    the user did not make.
+23. **V23. MCP agents keep the shared container.** A connection from an MCP client has no
+    stored conversation to tie a container to, and a login the user made for such an agent
+    should still be there in its next session, so the agent workspace's own container stays
+    theirs. Rejected: a container for each connection, because a client that reconnects would
+    lose its logins each time.
+24. **V24. Logins are made again in each conversation.** Vimma copies no cookie into a new
+    container, because copying a login is the sharing this delivery removes, and a session
+    cookie used from two containers at once is what makes a site end both sessions. The cost,
+    a sign-in for each conversation that needs one, is stated in the guide and is accepted in
+    V28.
+25. **V25. A tab that changes hands is reopened.** `P` and `:agent release` reopen the tab by
+    its address in the container it moves to, because a tab's container is fixed for the life
+    of its browser (m3-workspaces, Research), and because handing a tab on must not hand on a
+    login: the user's own to a model on `P` (as today), a conversation's to an MCP agent on a
+    release.
+26. **V26. The container's life is the conversation's.** It is made with the first tab and
+    deleted with the conversation, by the calls that make and delete a temporary container
+    ([temporary-containers](temporary-containers.md), Research), because those clear the
+    container's site data. It is not shown among the containers a user can pick, because it is
+    Vimma's, as a temporary container is. A container whose conversation is no longer in the
+    store, as after a crash between the two deletions, is deleted at startup, so that no
+    login outlives the conversation it belonged to. The site data lives exactly as long as
+    the conversation is stored, `[agent] keep_days` included, and goes with it, because a
+    conversation offered its tabs back after a restart (Behaviour 20) is useful only with the
+    login and the basket in them, and the steps that remove the conversation remove its data.
+    Rejected: deleting the data when Vimma quits, because "carry on with yesterday's order"
+    would find its tabs signed out; and when the task ends, because a follow-up message would
+    start signed out.
+27. **V27. API calls and recorded site APIs follow the conversation's container.** A call
+    through [agent-apis](agent-apis.md) is anonymous and carries the agent container's origin
+    attributes (its decision 5); from a conversation it carries that conversation's
+    container instead, so that its connections are partitioned with the conversation's pages.
+    It sends no cookie either way, and a service's token stays one per service, because the
+    token is the user's and not a site login. Calls that do use a site's cookies are the
+    subject of a sibling spec in preparation, `docs/specs/recorded-apis.md`: such a call can
+    then use only the cookies of the conversation that makes it, so it works in a
+    conversation that is signed in to that site and in no other. That spec decides the rest.
+28. **V28. Every conversation gets its own container, from its first tab.** No conversation
+    chooses whether it is isolated, because isolation that depends on a choice is forgotten
+    when it matters, and with it a page in one conversation never acts with another's login.
+    MCP agents keep the shared container (V23). The cost is a sign-in in each conversation
+    that needs an account, once while the conversation is stored (V26). Rejected: the shared
+    container by default and a container of its own on request (`:agent new own`), because
+    the isolation would be there only when the user thought of it beforehand; and a container
+    of its own only once a second running task meets it on a host, because the task would
+    then move to a signed-out container in the middle of its work.
+29. **V29. Only Claude Code's refusals by its permission mode name a rule.** A rule is named
+    only for a `permission_denied` event whose `decision_reason_type` is `mode`, because only
+    then did no rule match, and an allow rule then lets the call through; after a deny rule it
+    would not (Research), and a hook or a classifier decides for itself. Codex reports no
+    refusal; Gemini CLI's `tool_not_registered` does not tell a tool its policies withheld from
+    one that does not exist, so a policy line could name a tool there is none of. Both keep the
+    plain line.
+30. **V30. The narrowest rule Vimma can state with certainty, or none.** The rule is the one call's.
+    A `Bash` command is named exactly, and only when it is one plain command (no operator,
+    redirection, substitution, `$`, parenthesis, line break, `*` or `\`, the last two being a
+    wildcard and an escape to the rule), because Claude Code matches a compound command part by part
+    and an exact rule might then not match; and only when it names no path outside the run's folder
+    (a word starting with `/` or `~`, also after a quote, a colon or an option, or `..`, http(s)
+    URLs aside), because such a command also needs a Read or Edit rule for the path, which depends
+    on what the command does with it (Research). A file tool's absolute path is named as a `//`
+    rule, under `Edit` for Write, MultiEdit and NotebookEdit, only when the path holds no pattern
+    character, white space, empty, `.` or `..` segment or trailing `/`, and only when the browser
+    finds a regular file there (or, for a write, nothing yet), because a rule naming a folder covers
+    its whole tree (Research). WebFetch's host is named as `domain:`, and `WebSearch` by name, as
+    Claude Code's documentation gives them. Glob and Grep get none, because outside the run's folder
+    they need a Read rule for the path rather than their name. Any other tool, an MCP tool (Vimma's
+    are the gate's, and C7 keeps every other server out), and a rule over 200 characters or with
+    white space other than spaces get none. A prefix (`Bash(ls *)`) or a bare `Bash` is never
+    suggested, because the line would then invite allowing more than the user saw. The rule is shown
+    as the JSON string the file holds, quotes and backslashes escaped, so it can be pasted as it is.
+31. **V31. The user's settings file, and Vimma never writes it.** The line names
+    `~/.claude/settings.json`, because each run's working directory is an empty folder of
+    Vimma's (builtin-agent-cli C6), so no project's `.claude/settings.json` is read, and
+    managed settings are an administrator's. Vimma does not add the rule itself, because the
+    CLI's permissions are a trust decision the user makes for that CLI (builtin-agent-cli C7),
+    and a page that steers the model could otherwise make Vimma widen them. A user who moved
+    Claude Code's folder with `CLAUDE_CONFIG_DIR` finds the file there instead; the guide says
+    so.
 
 ## Security and privacy
 
@@ -452,6 +689,13 @@ tools".
 - **V5** adds a desktop notification with no title, host or address.
 - **V19** is specified so that a model-written link gains no reach beyond the agent workspace.
 - **V20**'s notice names another conversation or MCP agent to the user, never to a model.
+- **V22 to V28** change what an agent command may reach: a conversation's tools reach its own
+  container's tabs, and an MCP agent's the shared container's. The delivery updates the rules
+  of `docs/security/12-agents-mcp.md` and `12-agents-mcp-built-in-agent.md` that name the
+  agent container (pages, pop-ups, downloads, the console, the tab model) so that each holds
+  for every container of the agent workspace, and gets a separate review. Site data now
+  exists once for each stored conversation; it is deleted with the conversation, by
+  `:mcp forget`, and at startup when its conversation is gone.
 - Behaviours 8-15, 26-32 and 34 expose nothing new: they change waiting, wording and keys in
   Vimma's own window.
 
@@ -462,27 +706,37 @@ Written first and seen to fail, per delivery item.
 ### Vitest (`packages/vimma-core/test/`)
 
 - `agent-loop`: a 429 with `Retry-After: 20` waits 20 s and sends the same messages again; a
-  429 without the header waits 5, 20, 60 s; the third in a row ends as an error; `Retry-After`
-  above 120 s ends at once with the figure; a network error is tried three times; a wait emits
-  a `waiting` event, adds no step, token or cost, and aborts on stop.
+  429 without the header waits 5, 20, 60 s; a 429 after the third wait ends as an error;
+  `Retry-After` above 120 s ends at once with the figure; a network error is tried three times;
+  a wait emits a `waiting` event, adds no step, token or cost, and aborts on stop.
 - `agent-chat`: the `waiting 20 s (rate limit)` line; the hint under each end line of
   Behaviour 12; `chatKey` for `r`, `Y`, `/`, `gt`, `gx`, and `n`/`N` with and without a find;
   `parseAgentCommand` for `tab` and `release`; the header's `no prices: max_cost off`; the
-  empty transcript's lines; the list row of Behaviour 34; the notice texts of Behaviours 6, 7
+  empty transcript's lines; the notice texts of Behaviours 6, 7
   and 35.
+- `agent-list`: the list row of Behaviour 34, running with and without a cost, asking, an
+  agent CLI's reported cost, and not running.
 - `agent-budget`: after `renew()` each limit is given once more from the counts used.
 - `agent-store`: `record` entries are read and written; `recordLine` for each checkpoint kind
   and for an API write drops the query and holds no quoted page text; 50 lines, then
   `and N more`; `modelMessages` and `restoredEntries` carry them; a record ending on a user's
   message gains `task cut off when Vimma quit`.
+- `agent-cli` (Delivery 15): a refusal with `decision_reason_type` `mode` names the rule and
+  the file; `rule`, `hook`, `classifier` or none names nothing; the rule for a plain command, a
+  compound one, an absolute and a relative path, a URL and a tool known by name.
 - `agent-cli`: the end line for each reason Vimma stopped a run, and
   `exited (143): ended by a signal Vimma did not send` without one; the next run's task text
   carries the kept reads, newest first, within 100,000 characters.
+- `agent-owners` (Delivery 14): a conversation's container is named by its id; a tab in a
+  conversation's container is listed for that conversation only.
 - `agent` (the gate's model): a conversation's checkpoint has no deadline; an MCP client's
   has; a timed question is shown before an untimed one.
 
 ### Mochitests (`tests/browser/`)
 
+- `browser_vimma_agent_conversations.js`: with the list open, a running conversation's row shows
+  its steps and its cost, and `asks` while its checkpoint waits; the row goes back to its last
+  use when the task ends.
 - `browser_vimma_agent_checkpoint_wait.js`: with `vimma.mcp.askTimeoutMs` set low, a
   conversation's checkpoint still waits, `s` withdraws it, and an MCP client's checkpoint
   times out.
@@ -499,6 +753,14 @@ Written first and seen to fail, per delivery item.
 - `browser_vimma_agent_chat.js`: `continue` after a budget stop goes on at `101/200`; `r`
   fills the input; find, input history and `Y`; the `add:` flow's price question.
 - `browser_vimma_setup_v2_flow.js`: the Agents step names the agent chat's key.
+
+- `browser_vimma_agent_containers.js` (Delivery 14): two conversations' tabs have different
+  containers and a cookie set in one is not sent in the other; an MCP connection lists
+  neither's tabs; `P` and `:agent release` reopen the tab in the target container; deleting a
+  conversation closes its tabs and removes the container and its cookies; `:mcp forget` clears
+  every container; a download and a pop-up from a conversation's container are treated as the
+  agent workspace's; an API call from a conversation carries its container; a container
+  without a stored conversation is deleted at startup; Behaviour 35's notice is not shown.
 
 ### e2e (`tools/e2e`, under Xvfb)
 
@@ -554,9 +816,15 @@ other, and after #1696.
 13. The shared-host notice (Behaviour 35; V20).
     [#1710](https://github.com/vimma-browser/vimma/issues/1710)
 
-Recorded for later, outside this spec's delivery: an export of a conversation's record, which
-the lines of Behaviour 21 feed; a container per conversation (V20); and an agent CLI's refusal
-of one of its own tools naming the exact line of the CLI's settings that would allow it.
+14. A container for each conversation (Behaviours 36-41; V22-V28). It comes last, after items
+    5, 7 and 13, whose `:agent release`, restored tabs and notice it changes. Changes which tabs an agent reaches: security review. It
+    stops at ready, because it changes where every conversation's logins live.
+    [#1727](https://github.com/vimma-browser/vimma/issues/1727)
+15. A refused own tool names the settings line that would allow it (Behaviour 42; V29-V31).
+    [#1728](https://github.com/vimma-browser/vimma/issues/1728)
+
+Outside this spec's delivery: an export of a conversation, which the lines of Behaviour 21
+feed, is specified in [agent-export](agent-export.md).
 
 ## Open questions
 
