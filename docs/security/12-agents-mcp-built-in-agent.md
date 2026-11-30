@@ -56,7 +56,7 @@ without one they are as safe as saved passwords. A deleted file is removed, not 
 reopened or cleared conversation sends its provider the stored text again, and nothing else from
 before. Setup writes the provider it set up to `config.toml` by name, kind, endpoint, model and
 vision; its key stays in login storage. The user can save a conversation or a reply as a
-Markdown file in Firefox's download folder (`e`, `E`, `:agent export`; M76): that copy holds
+Markdown file in Firefox's download folder (`e`, `E`, `:agent export`; M78): that copy holds
 what the store holds, in plain text, readable by the user alone, and stays until the user
 deletes it.
 
@@ -427,7 +427,7 @@ for the user.
   [`test_a_deleted_conversations_task_writes_nothing_after`](../../tests/browser/browser_vimma_agent_store.js),
   [`test_keep_days`](../../tests/browser/browser_vimma_agent_store.js),
   [`only with keep_days, and only when unused for longer`](../../packages/vimma-core/test/agent-store.test.ts)
-- M76. Saving a conversation or a reply to a file ([agent-export](../specs/agent-export.md)
+- M78. Saving a conversation or a reply to a file ([agent-export](../specs/agent-export.md)
   Delivery 1) **must** start only from the user's `e` or `E` in the chat window or
   `:agent export [reply]` on the command line; no agent command or tool reaches it. It **must**
   write only the entries the store's record holds of that conversation (M47, cut to its newest

@@ -13,7 +13,7 @@
 // the file itself, with no container or browsing context, so AgentDownloads.isAgentDownload
 // says no: it is the user's download, without the agent mark (decision 1). Only the user's key
 // or command reaches this; no agent command does (docs/security/12-agents-mcp-built-in-agent.md
-// M76).
+// M78).
 
 import { displayDir } from "../core/agent-downloads.mjs";
 import { exportPlan, savedNotice, uniqueNames } from "../core/agent-export.mjs";

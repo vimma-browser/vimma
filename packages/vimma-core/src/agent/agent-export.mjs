@@ -62,7 +62,7 @@ const OWN_LINE =
  * A message or a reply in a conversation's file: as written, except that a line that would read
  * as a heading of the file or a summary gets a `\` before it, so that a reply a page steered
  * cannot pass its words off as the user's or Vimma's, as the window's indent keeps it from doing
- * there (security.md M76).
+ * there (security.md M78).
  * @param {string} text
  */
 const quoted = (text) => block(text).replace(OWN_LINE, (line) => `\\${line.trimStart()}`);
