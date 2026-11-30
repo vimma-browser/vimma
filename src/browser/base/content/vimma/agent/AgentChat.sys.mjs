@@ -589,6 +589,7 @@ function view(/** @type {Conversation} */ c) {
     running: isRunning(c),
     granted: AgentGate.grants().some((g) => g.conn === c.conn),
     asking: c.asking,
+    waiting: AgentGate.waiting.some((q) => q.conn === c.conn),
     budget: c.budget?.status() ?? null,
     last: c.last,
     uid: c.uid,
