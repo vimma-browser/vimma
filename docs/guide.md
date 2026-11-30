@@ -3115,6 +3115,11 @@ A `config.toml` shared between machines on different versions keeps working on e
 - The CLI runs in a new empty folder of yours (in `$XDG_RUNTIME_DIR`, else
   `~/.cache/vimma-agent-cli`), removed when the task ends, with no shell around it. Each task is
   a new run given the conversation so far; the CLI keeps no session of its own.
+- **Follow-ups need no second read.** The next task also gets the pages the CLI read before,
+  so "make the table shorter" works from the page it already read instead of opening it again.
+  Vimma keeps the newest read of each of the conversation's tabs in memory only, up to 100,000
+  characters in all, and never writes them to disk. `C` (`:agent clear`), choosing another model,
+  closing the tab, deleting the conversation and restarting Vimma drop them.
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
