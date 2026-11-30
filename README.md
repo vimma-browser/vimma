@@ -43,9 +43,11 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   the site and the total the page states.
 - **An agent of its own:** `ctrl+b i` opens a chat window where you write a task and watch every
   step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one by API key, or the
-  Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in the agent
-  workspace, through the same tools and checkpoints as an MCP agent; several conversations can
-  run at once, and they are kept, encrypted, without the page text they read.
+  Claude Code, Codex or Gemini CLI you already have, on its own login and plan. It works only in
+  the agent workspace, through the same tools and checkpoints as an MCP agent, and a checkpoint
+  waits for your answer however long you take. Several conversations run at once, each on its
+  own tabs, and they are kept, encrypted, without the page text they read; one key saves a
+  conversation or a reply as a Markdown file.
 
 ## Install
 
