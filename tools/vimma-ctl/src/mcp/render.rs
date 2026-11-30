@@ -1276,6 +1276,16 @@ fn untrusted_header(url: &str, title: &str) -> String {
     )
 }
 
+/// `message` ending with one full stop: Vimma's messages are phrases without one, but some
+/// (a description that does not convert, a reply of another type) are already sentences.
+fn sentence(message: &str) -> String {
+    if message.ends_with('.') {
+        message.to_string()
+    } else {
+        format!("{message}.")
+    }
+}
+
 /// The text a failure becomes, for the model and the user reading along.
 #[must_use]
 pub fn failure_text(failure: &Failure) -> String {
@@ -1312,13 +1322,16 @@ pub fn failure_text(failure: &Failure) -> String {
             retry_after.as_millis().div_ceil(1000)
         ),
         Failure::Refused { code, message } => match code.as_str() {
-            "invalid-args" => format!("Vimma refused the arguments: {message}."),
-            "failed" => format!("Vimma could not do it: {message}."),
+            "invalid-args" => format!("Vimma refused the arguments: {}", sentence(message)),
+            "failed" => format!("Vimma could not do it: {}", sentence(message)),
             "unknown-command" => format!(
                 "This Vimma does not know the command ({message}); update Vimma to match this \
                  vimma-ctl."
             ),
-            _ => format!("Vimma answered with an error: {code}: {message}."),
+            _ => format!(
+                "Vimma answered with an error: {code}: {}",
+                sentence(message)
+            ),
         },
         Failure::NotRunning(detail) => format!(
             "Vimma is not running, or its MCP is off: start Vimma and run :mcp on in it (answer \
@@ -2271,6 +2284,32 @@ mod tests {
             assert_eq!(tool_error_text(&r), text);
         }
         assert!(failure_text(&Failure::NotRunning("no file".into())).contains("no file"));
+    }
+
+    // A message that is already a sentence, such as the API tools' "The description is not
+    // valid JSON.", ends with one full stop, not two.
+    #[test]
+    fn a_message_that_ends_with_a_full_stop_gets_no_second_one() {
+        let refused = |code: &str, message: &str| Failure::Refused {
+            code: code.into(),
+            message: message.into(),
+        };
+        assert_eq!(
+            failure_text(&refused("failed", "x: The description is not valid JSON.")),
+            "Vimma could not do it: x: The description is not valid JSON."
+        );
+        assert_eq!(
+            failure_text(&refused("invalid-args", "such as user.login.")),
+            "Vimma refused the arguments: such as user.login."
+        );
+        assert_eq!(
+            failure_text(&refused("other", "it broke.")),
+            "Vimma answered with an error: other: it broke."
+        );
+        assert_eq!(
+            failure_text(&refused("failed", "no such tab")),
+            "Vimma could not do it: no such tab."
+        );
     }
 
     // Issue #592: a used-up rate says which limit and when the next call is allowed, and not

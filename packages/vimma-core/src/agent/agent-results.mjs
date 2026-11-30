@@ -959,6 +959,14 @@ function afterStep(tab, elements, filtered, result, lines, hover = false) {
 
 /** The start of a refusal of the call's arguments, and the user's no, in vimma-ctl's words. */
 export const REFUSED_ARGS = "Vimma refused the arguments: ";
+
+/**
+ * `message` ending with one full stop, as vimma-ctl's render.rs `sentence`: Vimma's messages are
+ * phrases without one, but some (a description that does not convert, a reply of another type)
+ * are already sentences.
+ * @param {string} message
+ */
+const sentence = (message) => (message.endsWith(".") ? message : `${message}.`);
 export const USER_DENIED = "The user denied this request in Vimma.";
 
 /**
@@ -1060,10 +1068,10 @@ export function failureText(failure, tool) {
   }
   switch (failure.code) {
     case "invalid-args":
-      return `${REFUSED_ARGS}${failure.message}.`;
+      return `${REFUSED_ARGS}${sentence(failure.message)}`;
     case "failed":
-      return `Vimma could not do it: ${failure.message}.`;
+      return `Vimma could not do it: ${sentence(failure.message)}`;
     default:
-      return `Vimma answered with an error: ${failure.code}: ${failure.message}.`;
+      return `Vimma answered with an error: ${failure.code}: ${sentence(failure.message)}`;
   }
 }
