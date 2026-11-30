@@ -315,7 +315,11 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      `failed` with a reason.
    - A request waits for the user's answer, not the 5 s default. The server answers a denial or
      a timeout as `ok: false` with the code `denied` and a reason: `user`, `timeout`, `busy`,
-     `muted`, `changed` or `cancelled` (a request whose connection or call ended).
+     `muted`, `changed` or `cancelled` (a request whose connection or call ended). (Since
+     changed: `ignored` is the reason of a connection muted with `x`, which `muted`, for the
+     minute after three noes, no longer covers, so the agent is not told that waiting lifts it;
+     a vimma-ctl older than Vimma is still told `muted`, since its parser rejects a reason it
+     does not know. Issue [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
 
 5. **MCP tools** (in `vimma-ctl mcp`, one per agent command; names are stable):
 
@@ -467,7 +471,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
       for that many minutes, at most `[mcp] grant_max_minutes`; a bare `a` uses
       `[mcp] grant_minutes`; `Backspace` takes back a digit. `x` denies, also denies everything
       queued from this connection (reason `muted`; the one asked about gets `user`), and mutes
-      it until it reconnects. Any other key is ignored: it neither allows nor denies, and the
+      it until it reconnects. (Since changed: the queued ones and its later requests get
+      `ignored`, decision 4.) Any other key is ignored: it neither allows nor denies, and the
       line stays, so a stray `j` can neither throw away an answer the agent waits for nor give
       one.
     - **Arming delay:** keys are ignored for `security.dialog_enable_delay` (1000 ms) after the
@@ -519,7 +524,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
 18. **Prompt fatigue.** Three denials in a row from one connection mute it for 60 s: its
     requests are denied with `muted`, without asking. Timeouts count towards the three; `busy`
     and `muted` do not. `x` mutes it until it reconnects. A flood of questions is the cheapest
-    way to get a tired `y`.
+    way to get a tired `y`. (Since changed: a connection `x` muted is denied with `ignored`,
+    decision 4.)
 19. **The yes stands for what was asked** (as security.md W2 and A2): when the request runs, the
     tab must still be in the agent workspace with the same URL it had when asked, or the answer
     is `changed` and nothing is read or closed. A read collects text, selection, language and
@@ -830,6 +836,7 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     | `denied` `busy`                             | `Too many agent requests are waiting in Vimma; wait …`                                                     |
     | `denied` `muted`                            | `Vimma has muted this agent after repeated denials …`                                                      |
     | `denied` `changed`                          | `The tab changed after the user was asked …, so nothing was done. List the tabs again …`                   |
+    | `denied` `ignored` (since issue #1786)      | `The user muted this agent in Vimma until it reconnects. Stop, and ask …`                                  |
     | `invalid-args`, `failed`                    | `Vimma refused the arguments: …` / `Vimma could not do it: …`                                              |
     | `unknown-command`                           | `This Vimma does not know the command …; update Vimma …`                                                   |
     | no discovery file, stale, nothing listening | `Vimma is not running, or its MCP is off: start Vimma and run :mcp on in it …` (with why)                  |

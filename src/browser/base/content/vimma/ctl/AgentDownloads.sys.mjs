@@ -419,8 +419,8 @@ async function admit(download) {
   if (capped || (await partSize(download)) > capBytes())
     return refuse({ kind: "cap", mb: capMb() });
   if (!outcome.allow) {
-    // The gate's own notice says no, timeout or mute; busy and muted are said here.
-    if (outcome.reason === "busy" || outcome.reason === "muted") {
+    // The gate's own notice says no, timeout or mute; busy and the mutes are said here.
+    if (outcome.reason === "busy" || outcome.reason === "muted" || outcome.reason === "ignored") {
       notice(`refused download "${name}": agent requests ${outcome.reason}`);
     }
     discard(download);

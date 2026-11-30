@@ -838,6 +838,11 @@ export function failureText(failure) {
           "Vimma has muted this agent after repeated denials (for a minute, or until it " +
           "reconnects). Stop, and ask the user what they want."
         );
+      case "ignored":
+        return (
+          "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what " +
+          "they want."
+        );
       case "changed":
         return (
           "The tab changed after the user was asked (it navigated, closed or moved), so nothing " +

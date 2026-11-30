@@ -189,8 +189,9 @@ pub enum Action {
 /// (decision 5): the call was well formed, so it is not a JSON-RPC error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
-    /// Vimma said no: `user`, `timeout`, `busy`, `muted`, `changed` or `cancelled`. `waited` is
-    /// how long the call waited, which names the timeout.
+    /// Vimma said no: `user`, `timeout`, `busy`, `muted` (three noes, for a minute), `ignored`
+    /// (the user's `x`, until it reconnects), `changed`, `cancelled` or `in-use`. `waited` is how
+    /// long the call waited, which names the timeout.
     Denied { reason: String, waited: Duration },
     /// Vimma said `busy` with `retryAfter`: one of this connection's per-minute rates is used up.
     /// `message` names the limit; `retry_after` is when the next call is allowed.
