@@ -17,6 +17,8 @@ import {
   KeptReads,
   MAX_MODEL,
   claudeArguments,
+  claudeAllowRule,
+  claudeRuleFile,
   CLI_CALL_TIMEOUT_MS,
   codexArguments,
   codexServers,
@@ -310,6 +312,190 @@ describe("the conversation as one task (C5, Behaviour 12)", () => {
   });
 });
 
+// #1728: a refusal names the settings line that would allow the call, only when no rule of the
+// CLI's said no (`mode`: dontAsk refused a call nothing allowed), since an allow rule never
+// overrides a deny rule, a hook or a classifier.
+describe("claude-code's refused own tool names the line that would allow it (#1728)", () => {
+  const use = (id: string, name: string, input: unknown) =>
+    JSON.stringify({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id, name, input }] },
+    });
+  const denied = (id: string, name: string, reason?: string) =>
+    JSON.stringify({
+      type: "system",
+      subtype: "permission_denied",
+      tool_use_id: id,
+      tool_name: name,
+      ...(reason ? { decision_reason_type: reason } : {}),
+    });
+  const refusal = (lines: string[]) => events(`${lines.join("\n")}\n`).out.at(-1);
+
+  test("a refusal by the permission mode names the allow rule and the user's settings file", () => {
+    expect(
+      refusal([
+        use("a", "WebFetch", { url: "https://docs.example.com/x" }),
+        denied("a", "WebFetch", "mode"),
+      ]),
+    ).toEqual({
+      type: "own-tool-refused",
+      id: "a",
+      allow:
+        'add "WebFetch(domain:docs.example.com)" to permissions.allow in ~/.claude/settings.json',
+    });
+  });
+
+  test("the rule is written as the JSON string the file holds", () => {
+    expect(
+      refusal([use("a", "Bash", { command: 'echo "hi"' }), denied("a", "Bash", "mode")]),
+    ).toEqual({
+      type: "own-tool-refused",
+      id: "a",
+      allow: 'add "Bash(echo \\"hi\\")" to permissions.allow in ~/.claude/settings.json',
+    });
+  });
+
+  test("a deny rule, a hook, a classifier or no reason names no line", () => {
+    for (const reason of ["rule", "hook", "classifier", "asyncAgent", undefined]) {
+      expect(refusal([use("a", "Bash", { command: "ls" }), denied("a", "Bash", reason)])).toEqual({
+        type: "own-tool-refused",
+        id: "a",
+        allow: null,
+      });
+    }
+  });
+
+  test("a file tool's refusal carries its file, for the browser to check it is one", () => {
+    expect(
+      refusal([use("a", "Read", { file_path: "/etc/hosts" }), denied("a", "Read", "mode")]),
+    ).toEqual({
+      type: "own-tool-refused",
+      id: "a",
+      allow: 'add "Read(//etc/hosts)" to permissions.allow in ~/.claude/settings.json',
+      file: { path: "/etc/hosts", create: false },
+    });
+    expect(claudeRuleFile("Write", { file_path: "/home/u/a.txt" })).toEqual({
+      path: "/home/u/a.txt",
+      create: true,
+    });
+    expect(claudeRuleFile("Edit", { file_path: "/home/u/a.txt" })).toEqual({
+      path: "/home/u/a.txt",
+      create: false,
+    });
+    expect(claudeRuleFile("Read", { file_path: "/a/*" })).toBe(null);
+    expect(claudeRuleFile("Bash", { command: "ls" })).toBe(null);
+  });
+
+  test("a refusal of a call the stream never showed names no line", () => {
+    expect(refusal([denied("zz", "Bash", "mode")])).toEqual({
+      type: "own-tool-refused",
+      id: "zz",
+      allow: null,
+    });
+  });
+
+  test("Bash: one plain command, exactly; a compound one, or one naming a path outside, none", () => {
+    expect(claudeAllowRule("Bash", { command: "rm -f notes.txt" })).toBe("Bash(rm -f notes.txt)");
+    expect(claudeAllowRule("Bash", { command: "  git status  " })).toBe("Bash(git status)");
+    expect(claudeAllowRule("Bash", { command: "curl -sI https://example.com/a/b" })).toBe(
+      "Bash(curl -sI https://example.com/a/b)",
+    );
+    expect(claudeAllowRule("Bash", { command: "mkdir sub/dir" })).toBe("Bash(mkdir sub/dir)");
+    for (const command of [
+      "ls ~/Downloads",
+      "ls /etc",
+      "cat ../x",
+      "sort -o=/tmp/x y",
+      "sort -o/tmp/x y",
+      "tar -xzf/etc/x",
+      "cat '/etc/passwd'",
+      'cat "~/.ssh/id_rsa"',
+      "curl file:///etc/passwd",
+      "cat https://../../etc/x",
+      "rm *.bak",
+      "ls *",
+      "echo a:*",
+      "echo a\\tb",
+      "echo a\tb",
+      "echo a\u2028b",
+      "curl https://example.com -o /tmp/x",
+      "ls && rm -r x",
+      "ls || true",
+      "ls; rm x",
+      "ls | head",
+      "ls > out",
+      "cat < in",
+      "echo $(id)",
+      "echo `id`",
+      "ls &",
+      "ls\nrm x",
+      "echo (x)",
+      "",
+      "x".repeat(201),
+      "ls\u202e",
+    ]) {
+      expect(claudeAllowRule("Bash", { command })).toBe(null);
+    }
+    expect(claudeAllowRule("Bash", {})).toBe(null);
+    expect(claudeAllowRule("Bash", { command: 7 })).toBe(null);
+  });
+
+  test("file tools: the absolute path as an absolute rule; Write and NotebookEdit go under Edit", () => {
+    expect(claudeAllowRule("Read", { file_path: "/etc/hosts" })).toBe("Read(//etc/hosts)");
+    expect(claudeAllowRule("Edit", { file_path: "/home/u/a.txt" })).toBe("Edit(//home/u/a.txt)");
+    expect(claudeAllowRule("Write", { file_path: "/home/u/a.txt" })).toBe("Edit(//home/u/a.txt)");
+    expect(claudeAllowRule("MultiEdit", { file_path: "/home/u/a.txt" })).toBe(
+      "Edit(//home/u/a.txt)",
+    );
+    expect(claudeAllowRule("NotebookEdit", { notebook_path: "/home/u/n.ipynb" })).toBe(
+      "Edit(//home/u/n.ipynb)",
+    );
+    for (const file_path of [
+      "/home/u/",
+      "/etc/../root/x",
+      "/a//b",
+      "/a/./b",
+      "/a/..",
+      "a.txt",
+      "~/a.txt",
+      "/a/*.txt",
+      "/a/[b]",
+      "/a/b?",
+      "/a/(b)",
+      "/a/!b",
+      "/a/b c\n",
+    ]) {
+      expect(claudeAllowRule("Read", { file_path })).toBe(null);
+    }
+  });
+
+  test("WebFetch: the URL's host as a domain rule; WebSearch by name; others none", () => {
+    expect(claudeAllowRule("WebFetch", { url: "http://Example.com:8080/a?b" })).toBe(
+      "WebFetch(domain:example.com)",
+    );
+    expect(claudeAllowRule("WebFetch", { url: "https://user:pw@example.com/" })).toBe(
+      "WebFetch(domain:example.com)",
+    );
+    for (const url of [
+      "file:///etc/hosts",
+      "not a url",
+      "https://",
+      "https://ex ample.com/",
+      "https://x.com\\@attacker.com/",
+      "https://good.com./",
+      "https://a..com/",
+    ]) {
+      expect(claudeAllowRule("WebFetch", { url })).toBe(null);
+    }
+    expect(claudeAllowRule("WebSearch", { query: "x" })).toBe("WebSearch");
+    // Glob and Grep outside the run's folder need a Read rule for the path, not their name.
+    expect(claudeAllowRule("Glob", { pattern: "*" })).toBe(null);
+    expect(claudeAllowRule("AskUserQuestion", {})).toBe(null);
+    expect(claudeAllowRule("mcp__other__fetch", {})).toBe(null);
+    expect(claudeAllowRule("Bad(name)", {})).toBe(null);
+  });
+});
+
 describe("claude-code's stream (C7, C8)", () => {
   test("a recorded claude-code stream maps to replies, own-tool lines, usage and cost", () => {
     const { out, stream } = events(fixture("claude-code-2.1.303-task"));
@@ -331,7 +517,12 @@ describe("claude-code's stream (C7, C8)", () => {
       text: 'claude-code ran its own tool: Bash "ls ~/Downloads"',
       detail: '{\n  "command": "ls ~/Downloads",\n  "description": "list"\n}',
     });
-    expect(out[4]).toEqual({ type: "own-tool-refused", id: "toolu_msg_fake_1_1" });
+    expect(out[4]).toEqual({
+      type: "own-tool-refused",
+      id: "toolu_msg_fake_1_1",
+      // `ls ~/Downloads` names a path outside the run's folder, which a Bash rule does not allow.
+      allow: null,
+    });
     expect(out[7]).toEqual({
       type: "result",
       ok: true,
@@ -502,7 +693,7 @@ describe("claude-code's stream (C7, C8)", () => {
     const { out } = events(`${init}\n${use}\n${denied}\n`);
     expect(out[0]).toMatchObject({ type: "init", tools: ["Bash", "mcp__other__fetch"] });
     expect(out[1]).toMatchObject({ type: "own-tool", id: "u1" });
-    expect(out[2]).toEqual({ type: "own-tool-refused", id: "u1" });
+    expect(out[2]).toEqual({ type: "own-tool-refused", id: "u1", allow: null });
   });
 
   test("an unknown event is ignored and counted", () => {
@@ -1775,7 +1966,7 @@ describe("claude-code's stream, event by event", () => {
       denied({ type: "user" }),
       denied({ tool_name: "Read" }),
     );
-    expect(out.slice(1)).toEqual([{ type: "own-tool-refused", id: "t1" }]);
+    expect(out.slice(1)).toEqual([{ type: "own-tool-refused", id: "t1", allow: null }]);
     expect(stream.ignored).toBe(3);
   });
 

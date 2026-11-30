@@ -19,6 +19,8 @@
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
+import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
+import { isCheckpoint } from "../core/agent-prompt.mjs";
 import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
@@ -54,6 +56,7 @@ import {
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentUi } from "../host/agent-ui.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
 import { AgentCli, CLI_ENABLED_PREF } from "./AgentCli.sys.mjs";
 import { AgentKeys } from "./AgentKeys.sys.mjs";
@@ -167,9 +170,24 @@ function onGate(event) {
     // An agent CLI's steps are the gate's alone: no loop's call starts them (builtin-agent-cli C8).
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
+    if (c && event.kind === "asked" && isCheckpoint(q)) {
+      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q));
+    }
   }
   for (const c of conversations.values()) syncClock(c);
   changed();
+}
+
+/**
+ * A task's end, told outside its chat window (docs/specs/agent-chat-v2.md Behaviours 6-7) by
+ * its end line; a deleted conversation's task tells nothing.
+ * @param {Conversation} c
+ */
+function noticeEnd(c) {
+  if (!conversations.has(c.id)) return;
+  const end = c.transcript.entries.at(-1)?.text ?? "";
+  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, c.budget?.steps ?? 0);
+  AgentUi.chatNotice(c.conn, notices);
 }
 let gateListening = false;
 
@@ -519,7 +537,7 @@ function startCli(c, text, budget) {
         }
       } else if (e.type === "reply") c.transcript.task({ type: "reply", text: e.text });
       else if (e.type === "own-tool") c.transcript.ownTool(e.id, e.text, e.detail);
-      else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id);
+      else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id, e.allow);
       changed();
     },
   });
@@ -751,6 +769,7 @@ export const AgentChat = {
         if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
         summarize(c, result.outcome);
         c.transcript.end(result);
+        noticeEnd(c);
         changed();
         releaseHeld(c, result.outcome);
         return result;
@@ -760,6 +779,7 @@ export const AgentChat = {
         c.last = { outcome: "error", error: String(e?.message ?? e) };
         summarize(c, "error");
         c.transcript.end(c.last);
+        noticeEnd(c);
         changed();
         releaseHeld(c, "error");
         throw e;

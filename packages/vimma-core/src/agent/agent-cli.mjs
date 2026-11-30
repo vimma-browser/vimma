@@ -917,6 +917,115 @@ export function ownToolDetail(input) {
   return cut(plain(JSON.stringify(input, null, 2) ?? ""), DETAIL_CHARS);
 }
 
+/** Characters a settings rule a refusal names may have (#1728): a longer one is not named. */
+export const RULE_CHARS = 200;
+/** Claude Code's settings file a refusal's rule goes in: the user's, as the run's folder is empty. */
+export const CLAUDE_SETTINGS = "~/.claude/settings.json";
+/**
+ * Claude Code's file tools: the rule that covers each, and its path's field. `Edit` rules cover
+ * its writes.
+ * @type {ReadonlyMap<string, readonly [string, string]>}
+ */
+const CLAUDE_FILE_RULES = new Map([
+  ["Read", ["Read", "file_path"]],
+  ["Edit", ["Edit", "file_path"]],
+  ["MultiEdit", ["Edit", "file_path"]],
+  ["Write", ["Edit", "file_path"]],
+  ["NotebookEdit", ["Edit", "notebook_path"]],
+]);
+/** Claude Code's tools whose bare name is the rule: they take no path or command. */
+const CLAUDE_NAME_RULES = new Set(["WebSearch"]);
+/**
+ * What makes a command more than one plain command to Claude Code's matcher (operators,
+ * redirections, substitutions, expansions, subshells, line breaks), and what a rule reads as its
+ * own (`*`, a wildcard, and `\`): such a command is not named.
+ */
+const SHELL_SPECIAL = /[&|;<>`$()*\\\r\n]/;
+/**
+ * A path outside the run's folder in a command, once its URLs are taken out: a word that starts
+ * with `/` or `~` (after a quote, a colon, an option's `=` or its letters too), or `..`. Claude Code then also asks for a Read or
+ * Edit rule for that path, which a Bash rule does not give (Research).
+ */
+const OUTSIDE_PATH = /(?:^|[\s='":]|\s-[A-Za-z0-9]+)[/~]|\.\./;
+/** An http(s) URL in a command, whose slashes are not paths. */
+const URL_WORD = /https?:\/\/\S*/gi;
+/**
+ * What has a meaning of its own in a path rule (gitignore patterns), white space, and a segment
+ * that is empty, `.` or `..` (Claude Code checks the normalised path; the rule is not).
+ */
+const PATH_SPECIAL = /[*?[\]{}()!\\\s]|\/\/|\/\.\.?(?:\/|$)|\/$/;
+/** An http(s) URL's host, after any user part, before its port, path, query or fragment. */
+const URL_HOST =
+  /^https?:\/\/(?:[^@/?#\\]*@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::\d+)?(?:[/?#]|$)/i;
+
+/**
+ * The `permissions.allow` rule of Claude Code's settings that allows this call of its own tool
+ * and as little else as its rule syntax lets it say (#1728), or null when Vimma cannot state one
+ * that surely matches: a Bash command exactly, when it is one plain command that names no path
+ * outside the run's folder; a file tool's absolute path as an absolute (`//`) rule; WebFetch's
+ * host as `domain:`; WebSearch by name. MCP tools get none: Vimma's are the gate's, and every other server is kept out (C7).
+ * @param {unknown} name @param {unknown} input
+ * @returns {string | null}
+ */
+export function claudeAllowRule(name, input) {
+  if (typeof name !== "string") return null;
+  const args = /** @type {Record<string, unknown>} */ (
+    input && typeof input === "object" ? input : {}
+  );
+  /** @param {string} key */
+  const text = (key) => {
+    const v = args[key];
+    return typeof v === "string" && plain(v) === v ? v.trim() : "";
+  };
+  let rule = null;
+  if (name === "Bash") {
+    const command = text("command");
+    if (
+      command &&
+      !SHELL_SPECIAL.test(command) &&
+      !OUTSIDE_PATH.test(command.replace(URL_WORD, "")) &&
+      // `https://../x` is a relative path to a command that does not read URLs.
+      !command.includes("..")
+    ) {
+      rule = `Bash(${command})`;
+    }
+  } else if (CLAUDE_FILE_RULES.has(name)) {
+    const [kind, key] = /** @type {readonly [string, string]} */ (CLAUDE_FILE_RULES.get(name));
+    const path = text(key);
+    if (path.startsWith("/") && !PATH_SPECIAL.test(path)) rule = `${kind}(/${path})`;
+  } else if (name === "WebFetch") {
+    const host = URL_HOST.exec(text("url"))?.[1]?.toLowerCase();
+    if (host) rule = `WebFetch(domain:${host})`;
+  } else if (CLAUDE_NAME_RULES.has(name)) rule = name;
+  // Tabs and line or paragraph separators would make the line read as more than one.
+  return rule && [...rule].length <= RULE_CHARS && !/[^\S ]/.test(rule) ? rule : null;
+}
+
+/**
+ * The file a file tool's rule names (#1728), for the browser to check before naming the rule:
+ * a path rule covers a folder's whole tree (gitignore syntax, Research), so it is named only
+ * for a regular file, or for a file Write would create (`create`). Null for any other tool.
+ * @param {unknown} name @param {unknown} input
+ * @returns {{ path: string, create: boolean } | null}
+ */
+export function claudeRuleFile(name, input) {
+  if (typeof name !== "string" || !CLAUDE_FILE_RULES.has(name)) return null;
+  const rule = claudeAllowRule(name, input);
+  if (!rule) return null;
+  const [kind] = /** @type {readonly [string, string]} */ (CLAUDE_FILE_RULES.get(name));
+  // Only Write makes a file: an edit of a missing one fails whatever the rules say.
+  return { path: rule.slice(kind.length + 2, -1), create: name === "Write" };
+}
+
+/**
+ * What a refused own-tool line adds (#1728): the rule, as the JSON string the settings file
+ * holds, and where it goes; null without a rule.
+ * @param {string | null} rule
+ */
+export function claudeAllowText(rule) {
+  return rule ? `add ${JSON.stringify(rule)} to permissions.allow in ${CLAUDE_SETTINGS}` : null;
+}
+
 /**
  * What the window asks before a conversation's first task with a CLI (Behaviour 4).
  * @param {CliInfo} cli
@@ -1005,14 +1114,17 @@ export function besideBinary(walk, trusted) {
  * @typedef {{ type: "init", model: string, version: string, tools: string[] | null }
  *   | { type: "reply", text: string }
  *   | { type: "own-tool", id: string, text: string, detail: string }
- *   | { type: "own-tool-refused", id: string }
+ *   | { type: "own-tool-refused", id: string, allow?: string | null,
+ *       file?: { path: string, create: boolean } }
  *   | { type: "usage", input: number, output: number }
  *   | { type: "result", ok: boolean, error: string | null,
  *       usage: { input: number, output: number } | null,
  *       rest: { input: number, output: number } | null, cost: number | null, queued: number }
  *   | { type: "fail", error: string }} CliEvent
  *   What a CLI's stream means for the transcript (C8). `own-tool-refused`: the CLI's own
- *   settings refused that step. `usage`: one model call's tokens, as soon as it is made, so
+ *   settings refused that step; `allow`, where the CLI says what refused it, the settings line
+ *   that would allow it, or null when there is none to name (#1728); `file`, the file whose
+ *   kind decides whether `allow` stands (claudeRuleFile). `usage`: one model call's tokens, as soon as it is made, so
  *   `max_tokens` can stop a turn before it ends (M59). `rest`: what the turn's `usage` (its
  *   total) adds to the calls already reported. `queued`: turns the CLI still has to run for
  *   lines written during this one. `fail` ends the run. `tools` is null for a CLI that does not
@@ -1153,6 +1265,8 @@ export class ClaudeStream extends JsonLines {
     this.calls = new Set();
     /** What this turn's calls reported so far. */
     this.turn = { input: 0, output: 0 };
+    /** Own-tool calls by id, for the rule a refusal names. @type {Map<string, { name: string, input: unknown }>} */
+    this.uses = new Map();
   }
 
   /** @protected @param {Record<string, unknown>} m @returns {CliEvent[]} */
@@ -1163,7 +1277,22 @@ export class ClaudeStream extends JsonLines {
         typeof m.tool_use_id === "string" &&
         !String(m.tool_name).startsWith(`mcp__${MCP_SERVER}__`)
       ) {
-        return [{ type: "own-tool-refused", id: m.tool_use_id }];
+        // Only a call no rule allowed, refused by the permission mode (dontAsk), is one an allow
+        // rule lets through: a deny rule wins over every allow rule, and a hook or a
+        // classifier decides for itself (#1728).
+        const call = this.uses.get(m.tool_use_id);
+        this.uses.delete(m.tool_use_id);
+        const rule =
+          m.decision_reason_type === "mode" && call ? claudeAllowRule(call.name, call.input) : null;
+        const file = rule && call ? claudeRuleFile(call.name, call.input) : null;
+        return [
+          {
+            type: "own-tool-refused",
+            id: m.tool_use_id,
+            allow: claudeAllowText(rule),
+            ...(file ? { file } : {}),
+          },
+        ];
       }
       this.ignored++;
       return [];
@@ -1229,6 +1358,8 @@ export class ClaudeStream extends JsonLines {
       } else if (block.type === "tool_use" && typeof block.name === "string") {
         // A step in the browser is the gate's to show, not the CLI's account of it (C8).
         if (block.name.startsWith(`mcp__${MCP_SERVER}__`)) continue;
+        if (typeof block.id === "string")
+          this.uses.set(block.id, { name: block.name, input: block.input });
         out.push({
           type: "own-tool",
           id: typeof block.id === "string" ? block.id : "",
