@@ -535,6 +535,29 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
       }
     }
     chat.style.width = "";
+    // Issue #1790: a notice that comes while the slot asks keeps to the right of the chat
+    // window, also when the window takes most of the width, so it never covers the hint.
+    const root = document.documentElement;
+    root.style.setProperty("--vimma-agent-chat-width", "70vw");
+    const notice = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+      VimmaHost._state(window)
+    ).notice;
+    notice.show(`claude-code opened ${"example.com/a-long-path/".repeat(8)} (grant)`, {
+      ms: 60000,
+    });
+    try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const toast = /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+      Assert.ok(toast.matches(":popover-open"), "the notice shows");
+      Assert.greaterOrEqual(
+        toast.getBoundingClientRect().left,
+        chat.getBoundingClientRect().right,
+        "to the right of the chat window, clear of the slot",
+      );
+    } finally {
+      notice.hide();
+      root.style.removeProperty("--vimma-agent-chat-width");
+    }
     // Issue #1788: the slot takes every key, so the hint names `:`, not `:mcp request`.
     Assert.equal(hint.textContent, "y save it · n stop · : shows the text", "the slot's hint");
     // Issue #1789: the verb in the warning colour, as the glyph and every other checkpoint's.

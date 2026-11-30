@@ -409,12 +409,32 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
   Assert.ok((await c.response(id)).ok, "y allows");
   await until(() => !lineOpen(), "the line closes");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.ok(toast().matches(":popover-open"), "a notice still shows");
   Assert.less(
     bar().top - toast().getBoundingClientRect().bottom,
     lineHeight,
     "with the line closed, the notice is back just above the status bar",
   );
-  notice.hide();
+  // The update question is the same line with its own id (docs/specs/update-notices.md).
+  const update = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  ).updatePrompt;
+  update.show(
+    { parts: [{ text: "Vimma 9.9 fixes security issues" }], hint: "y · n", label: "u" },
+    0,
+  );
+  notice.show("a notice over the update question", { ms: 60000 });
+  try {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const panel = /** @type {Element} */ (
+      document.querySelector("#vimma-update-prompt .vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    Assert.greater(panel.height, 0, "the update question shows");
+    Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, "the notice is above it");
+  } finally {
+    update.hide();
+    notice.hide();
+  }
   c.close();
   await setSwitches({});
 });

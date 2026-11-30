@@ -43,14 +43,15 @@ export class AgentPrompt {
     this.armTimer = null;
     /**
      * At the window's foot (not in a chat window's slot): open, it moves the notice above itself
-     * (cmdline.css), as the command line does, so that no notice covers its key hint.
+     * (cmdline.css), as the command line does, so that no notice covers its key hint; in the
+     * slot, the notice keeps to the right of the chat window (side-panel.css).
      */
     this.atFoot = false;
     /** @type {ResizeObserver | null} */
     this.resizeObserver = null;
   }
 
-  /** The chrome root's attribute while the line is open at the foot (cmdline.css). */
+  /** The chrome root's attribute while the line is open (cmdline.css, side-panel.css). */
   get openAttr() {
     return `${this.id}-open`;
   }
@@ -108,7 +109,7 @@ export class AgentPrompt {
     /** @type {HTMLElement} */ (this.hint).textContent = line.hint;
     this.setCount("");
     el.hidden = false;
-    if (this.atFoot) doc.documentElement.setAttribute(this.openAttr, "true");
+    doc.documentElement.setAttribute(this.openAttr, "true");
     this.rearm(armMs);
     return true;
   }
@@ -141,7 +142,7 @@ export class AgentPrompt {
   hide() {
     this.disarm();
     if (this.el) this.el.hidden = true;
-    if (this.atFoot) this.win.document.documentElement.removeAttribute(this.openAttr);
+    this.win.document.documentElement.removeAttribute(this.openAttr);
   }
 
   /** Close and remove the element (VimmaHost.uninit). */
