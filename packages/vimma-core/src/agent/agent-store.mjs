@@ -251,10 +251,14 @@ export function addRecordLine(entries, line) {
   while (entries[end]?.kind === "record") end++;
   const lines = entries.slice(summary + 1, end).map((e) => e.text);
   const more = lines.length > RECORD_LINES ? MORE.exec(lines.at(-1) ?? "") : null;
-  const all = more
-    ? [...lines.slice(0, RECORD_LINES), ...Array(Number(more[1]) + 1).fill(line)]
-    : [...lines, line];
-  return [...entries.slice(0, summary + 1), ...recordEntries(all), ...entries.slice(end)];
+  // A full record counts one more; the count is never spelled out as lines, however large.
+  const record = more
+    ? recordEntries(lines.slice(0, RECORD_LINES)).concat({
+        kind: "record",
+        text: `and ${Number(more[1]) + 1} more`,
+      })
+    : recordEntries([...lines, line]);
+  return [...entries.slice(0, summary + 1), ...record, ...entries.slice(end)];
 }
 
 /**
@@ -305,7 +309,13 @@ function apiTarget(method, url) {
       (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
     ),
   ];
-  const shown = path.length > MAX_PATH ? `${path.slice(0, MAX_PATH - 1).join("")}…` : path.join("");
+  // A cut inside an escape drops its first characters, so no `%` is left without its digits.
+  const cut = () =>
+    `${path
+      .slice(0, MAX_PATH - 1)
+      .join("")
+      .replace(/%[0-9A-F]?$/, "")}…`;
+  const shown = path.length > MAX_PATH ? cut() : path.join("");
   return `${method.toUpperCase()} ${parsed.host}${shown}`;
 }
 

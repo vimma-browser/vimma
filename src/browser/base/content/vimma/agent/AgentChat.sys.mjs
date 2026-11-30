@@ -756,6 +756,10 @@ export const AgentChat = {
     c.urls = [];
     c.record = [];
     c.generation++;
+    // A question withdrawn, or released by a grant, has no answer event: only those still
+    // waiting are kept, so the map stays as small as the questions.
+    const waiting = new Set(AgentGate.waiting.map((q) => q.id));
+    for (const id of c.asked.keys()) if (!waiting.has(id)) c.asked.delete(id);
     persist(c);
     // Only now, so a send that starts no task leaves no grant behind.
     applyGrant();

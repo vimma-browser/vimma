@@ -623,6 +623,12 @@ describe("recordLine", () => {
     expect(line?.split(" ")[1]).not.toMatch(/[()'!*:@]/u);
   });
 
+  test("a long path is cut between escapes, never inside one", () => {
+    const url = `https://a.example/${"p".repeat(197)}::::`;
+    const line = recordLine({ kind: "api-write", method: "PUT", url, status: 200 });
+    expect(line).toBe(`PUT a.example/${"p".repeat(197)}… → 200`);
+  });
+
   test("a payment or a form without its details is still a line, without a host", () => {
     expect(recordLine(answered("vimma_activate", { pay: true }))).toBe("pay: yes");
     expect(recordLine(answered("vimma_activate", { submit: true }, "deny"))).toBe(
@@ -736,6 +742,12 @@ describe("the record in the store", () => {
     expect(addRecordLine(over, "pay on y.example: yes").at(-1)).toEqual({
       kind: "record",
       text: "and 2 more",
+    });
+    // A count read back from a file is never spelled out line by line.
+    const huge: StoredEntry[] = [...full, { kind: "record", text: "and 4294967295 more" }];
+    expect(addRecordLine(huge, "pay on x.example: yes").at(-1)).toEqual({
+      kind: "record",
+      text: "and 4294967296 more",
     });
     // No ended task: nothing to add to.
     const none: StoredEntry[] = [{ kind: "user", text: "pay" }];
