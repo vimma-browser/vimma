@@ -1435,9 +1435,10 @@ no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, t
 whatever your layout types `?` with): the overlay is the one place that lists them.
 
 **Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
-of the window, just above the status bar, and screen readers announce it. A notice stays long
-enough to read: 3 seconds for a few words, longer for a sentence (1.5 s plus 50 ms a
-character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
+of the window, just above the status bar (above the command line or a question while one is
+open, so it never covers what you type or the keys a question names), and screen readers
+announce it. A notice stays long enough to read: 3 seconds for a few words, longer for a
+sentence (1.5 s plus 50 ms a character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
 what to do stays until your next key. `:messages` lists the window's last 50 notices with their
 time, so one that went by can be read again. `[ui] notice_ms` in `config.toml` makes every
 notice stay longer or shorter: `3000` doubles these times.
@@ -2608,7 +2609,11 @@ deletes one after a `y/N`, `/` filters by title, and `q` or `Esc` goes back.
 
 The transcript shows your messages, the agent's replies under an `agent` label, one line for
 every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
-checkpoint with your answer. Page text appears only where the agent quotes it.
+checkpoint with your answer. A form the task's grant covers, such as a basket's add button, is
+not asked, so it shows as an ordinary step,
+`clicked button "Add to basket" in "Oat drink" and sent the form to POST shop.example — ran under grant`,
+and the task's summary does not count it as a checkpoint. Page text appears only where the agent
+quotes it.
 
 - **Replies read as formatted text.** The window draws the common parts of Markdown: paragraphs,
   **bold**, _italic_, `code`, code blocks, lists, headings (as bold lines), quotes and tables. A
@@ -3914,7 +3919,12 @@ agent gets, newest first:
 - what the page itself reported with `console.error` and `console.warn` (never `console.log` or
   `console.info`, which are mostly noise);
 - the tab's recent failed requests: an HTTP status of 400 or above, or a network error such as
-  an unknown host, with the method, address and type of each.
+  an unknown host, with the method, address and type of each. A request Firefox made early for a
+  resource the page names, such as a script, style sheet or image (a preload), is marked
+  `"preload": true`. Its failure is still the page's, and the page's own request of the same
+  address can follow as its own entry, so the agent can tell one missing file from two failures.
+  An image picked from `srcset` or `<picture>` is preloaded without the mark, because Firefox
+  gives that preload the image's own type.
 
 Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs failed
 requests of agent tabs only while MCP is on, the last 100 per tab, in memory; a tab's log goes
@@ -4046,11 +4056,11 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready; while the line is open, a notice shows above it, never over the hint), so a
-  key meant for something else cannot answer it. The second starts
-  again whenever the window comes to the front or goes to the back, and with every key you
-  press before it is over. A prompt, picker or the command line you open over the line gets
-  your keys; the question waits and comes back when it closes. Link hints, copy mode and
+  when it is ready, under the question in a window too narrow for both; while the line is open,
+  a notice shows above it, never over the hint), so a key meant for something else cannot
+  answer it. The second starts again whenever the window comes to the front or goes to the
+  back, and with every key you press before it is over. A prompt, picker or the command line
+  you open over the line gets your keys; the question waits and comes back when it closes. Link hints, copy mode and
   element mode keep their keys the same way (a hint label, `y` to copy): the line waits until
   `Esc` leaves them, also after `ctrl+b shift+a`.
 - **It never interrupts your typing.** It opens by itself only when the window is in front,

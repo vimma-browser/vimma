@@ -18,6 +18,12 @@ const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const RENAME_LABEL = "rename tab: ";
 const RENAME_PLACEHOLDER = "empty: back to the page title";
+/**
+ * Set on the chrome root while the line is open, with its height: cmdline.css moves the notice
+ * above it, as above the command line, so that no notice covers the end of a y/N question.
+ */
+const OPEN_ATTR = "vimma-rename-open";
+const HEIGHT_VAR = "--vimma-rename-height";
 
 /**
  * @typedef {object} RenameCallbacks
@@ -58,6 +64,8 @@ export class RenamePrompt {
     this.completer = null;
     /** @type {{ candidates: string[], index: number, after: string } | null} while Tab cycles */
     this.cycle = null;
+    /** @type {ResizeObserver | null} */
+    this.resizeObserver = null;
   }
 
   get isOpen() {
@@ -151,6 +159,7 @@ export class RenamePrompt {
     el.setAttribute("aria-label", ariaLabel);
     input.value = "";
     /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     input.focus();
     this.changed();
     dropped?.();
@@ -180,6 +189,7 @@ export class RenamePrompt {
       focusOpener(this.win, /** @type {Element} */ (opener));
     }
     /** @type {HTMLElement} */ (this.el).hidden = true;
+    this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     this.changed();
     no?.();
   }
@@ -187,6 +197,9 @@ export class RenamePrompt {
   /** Close and remove the element (VimmaHost.uninit). */
   destroy() {
     this.close({ restoreFocus: false });
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
     this.el = this.input = null;
   }
@@ -324,6 +337,16 @@ export class RenamePrompt {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
+    // The panel's height as a long question wraps, for the notice above it (as ui/cmdline.mjs).
+    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
+      this.win
+    ).ResizeObserver;
+    this.resizeObserver = new Observer(() => {
+      if (!this.isOpen) return;
+      const height = Math.ceil(panel.getBoundingClientRect().height);
+      doc.documentElement.style.setProperty(HEIGHT_VAR, `${height}px`);
+    });
+    this.resizeObserver.observe(panel);
     this.el = container;
     this.input = input;
     return input;

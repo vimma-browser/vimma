@@ -821,9 +821,12 @@ export function requestFailure(status, error) {
  */
 
 /**
- * One failed request: method, URL, status or error, Firefox's content type of the request, time.
+ * One failed request: method, URL, status or error, Firefox's content type of the request, whether
+ * Firefox made it as a preload (#1798), time. A preload is `<link rel=preload>` or the HTML
+ * parser's speculative load of a resource the markup names; when it fails before its element
+ * asks for it, the element requests the URL again, which is another entry without the mark.
  * @typedef {{ method: string, url: string, status?: number, error?: string, type: string,
- *   time: number }} RequestEntry
+ *   preload?: boolean, time: number }} RequestEntry
  */
 
 /**
@@ -860,6 +863,7 @@ export function logFailedRequest(log, entry, channel, max = AGENT_CONSOLE.log) {
       ...(status === undefined ? {} : { status }),
       ...(error === undefined ? {} : { error }),
       type: old.type,
+      ...(old.preload === true ? { preload: true } : {}),
       time: old.time,
     };
     log.entries[log.entries.indexOf(old)] = merged;
@@ -938,6 +942,7 @@ const requestLine = (r) =>
     status: r.status,
     ...(r.error !== undefined ? { error: line(r.error, 64) } : {}),
     type: line(r.type, 32),
+    ...(r.preload === true ? { preload: true } : {}),
     time: r.time,
   });
 

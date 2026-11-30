@@ -404,6 +404,7 @@ support-files = [
 support-files = [
   "file_vimma_agent_console.html",
   "file_vimma_agent_console_kinds.html",
+  "file_vimma_agent_console_preload.html",
   "file_vimma_agent_console_frame.html",
   "file_vimma_agent_console.sjs",
   "head_vimma_control.js",
@@ -708,6 +709,7 @@ support-files = [
 
 ["browser_vimma_agent_store.js"]
 support-files = [
+  "file_vimma_agent_basket_form.html",
   "file_vimma_agent_page.html",
   "head_vimma_agent_model.js",
   "head_vimma_control.js",

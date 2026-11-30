@@ -982,6 +982,8 @@ interface nsILoadInfo {
   readonly redirectChainIncludingInternalRedirects: readonly unknown[];
   /** nsContentPolicyType: one of nsIContentPolicy's TYPE_ constants. */
   readonly externalContentPolicyType: number;
+  /** nsContentPolicyType: TYPE_ or TYPE_INTERNAL_, such as TYPE_INTERNAL_SCRIPT_PRELOAD. */
+  readonly internalContentPolicyType: number;
   /** Webidl `jsval`: an OriginAttributesDictionary; chrome may set it before the request opens. */
   originAttributes: { readonly userContextId?: number; readonly privateBrowsingId?: number };
   /**
@@ -1149,6 +1151,10 @@ interface Tabbrowser {
 interface AsyncTabSwitcher {
   /** The tab whose layers it waits for, null while it waits for none. */
   readonly loadingTab: MozTabbrowserTab | null;
+  /** The tab last selected, which it shows once its page has painted. */
+  readonly requestedTab: MozTabbrowserTab;
+  /** The tab it shows now; focus moves into a page when it becomes the visible tab. */
+  readonly visibleTab: MozTabbrowserTab | null;
   /** True while it runs its postActions, which a change of state must not reenter. */
   readonly _processing: boolean;
   readonly tabState: Map<MozTabbrowserTab, number>;
