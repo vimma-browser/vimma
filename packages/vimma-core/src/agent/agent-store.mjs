@@ -181,6 +181,23 @@ export function restoredEntries(entries) {
   return entries.map((e) => ({ kind: e.kind === "summary" ? "notice" : e.kind, text: e.text }));
 }
 
+/** The summary of a task that was running when Vimma quit or crashed (agent-chat-v2 B16). */
+export const CUT_OFF = "task cut off when Vimma quit";
+
+/**
+ * A record read back that ends on the user's message, with no reply or summary after it, gains
+ * the cut-off summary (agent-chat-v2 V15): written at the next start rather than at quit, so a
+ * crash or a kill, where no code runs at the end, is covered too. Any other record is returned
+ * as it is.
+ * @param {StoredEntry[]} entries
+ * @returns {StoredEntry[]}
+ */
+export function cutOff(entries) {
+  return entries.at(-1)?.kind === "user"
+    ? [...entries, { kind: "summary", text: CUT_OFF }]
+    : entries;
+}
+
 /** @param {number} n */
 function tokens(n) {
   if (n < 1000) return String(n);

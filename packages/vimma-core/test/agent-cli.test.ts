@@ -6,6 +6,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  cliEndText,
+  cliLoginHint,
   CLI_STREAM_LIMITS,
   CLIS,
   CODEX_SERVER,
@@ -835,6 +837,54 @@ describe("the window's words (Behaviour 4, 9, 13)", () => {
     expect(exitText(cliOf("claude-code"), 1, "", "Invalid API key · Fix external API key")).toBe(
       "claude-code exited (1): Invalid API key · Fix external API key",
     );
+  });
+
+  // docs/specs/agent-chat-v2.md Behaviour 15, V8: every stop Vimma makes has its own end line,
+  // so an exit by a signal means something else ended the CLI.
+  test("an exit by a signal says that Vimma did not send it", () => {
+    const claude = cliOf("claude-code");
+    const not = "ended by a signal Vimma did not send";
+    expect(exitText(claude, 143, "")).toBe(`claude-code exited (143): ${not}`);
+    expect(exitText(claude, 137, "")).toBe(`claude-code exited (137): ${not}`);
+    // Subprocess reports a process the signal ended as minus the signal's number.
+    expect(exitText(claude, -15, "")).toBe(`claude-code exited (-15): ${not}`);
+    expect(exitText(claude, 143, "Terminated\n")).toBe(
+      `claude-code exited (143): ${not}; Terminated`,
+    );
+    expect(exitText(claude, 1, "")).toBe("claude-code exited (1)");
+  });
+
+  test("the end line of each stop Vimma made", () => {
+    const claude = cliOf("claude-code");
+    expect(cliEndText(claude, { by: "you" })).toBe("stopped by you");
+    expect(
+      cliEndText(claude, { by: "budget", exceeded: { limit: "minutes", used: 30, max: 30 } }),
+    ).toBe("stopped: 30 minutes, the limit of max_minutes");
+    expect(
+      cliEndText(claude, { by: "budget", exceeded: { limit: "steps", used: 100, max: 100 } }),
+    ).toBe("stopped: 100 steps, the limit of [agent] max_steps");
+    expect(cliEndText(claude, { by: "lingered" })).toBe(
+      "stopped: claude-code did not exit after its output ended",
+    );
+  });
+
+  // docs/specs/agent-chat-v2.md Behaviour 12: the CLI's own login command under the end line.
+  test("a CLI that is not logged in is told how to log in", () => {
+    const claude = cliOf("claude-code");
+    expect(
+      cliLoginHint(claude, "claude-code exited (1): Invalid API key · Please run /login"),
+    ).toBe("run claude /login");
+    expect(cliLoginHint(claude, "claude-code exited (1): Not logged in · Please run /login")).toBe(
+      "run claude /login",
+    );
+    expect(cliLoginHint(cliOf("codex"), "codex exited (1): Not logged in")).toBe("run codex login");
+    expect(
+      cliLoginHint(
+        cliOf("gemini"),
+        "gemini exited (41): Please set an Auth method in your settings.json",
+      ),
+    ).toBe("run gemini and pick how to sign in");
+    expect(cliLoginHint(claude, "claude-code exited (1): out of memory")).toBe(null);
   });
 
   test("an exit with nothing on stdout names the program that ran", () => {

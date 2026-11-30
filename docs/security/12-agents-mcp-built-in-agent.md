@@ -72,17 +72,17 @@ deletes it.
 - M36. A conversation **must** see and act only on the agent tabs it owns (opened, given, or
   opened from one it owns) and **must** be refused another tab with the error a tab outside the
   agent workspace gets; an MCP agent **must** see and act only on the agent tabs no conversation
-  owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and
-  when its opener closes; after a restart no tab is owned. Only the user moves a tab between
-  owners: `P` gives a tab no conversation owns, and `:agent release` (Behaviour 18 of
-  agent-chat-v2) makes the open conversation's own tab owned by none, never another's, and
-  never until that conversation's task has ended (a stopped task's last step included). A
-  release **must** move exactly that tab: it stays owned by none when its opener is still the
-  conversation's, and the tabs opened from it stay the conversation's. Giving or releasing a tab
-  ends the hover of the connection that no longer sees it (M67). A released tab keeps its page,
-  its history and the agent workspace's logins, which MCP agents then reach. The refusal the
-  user sees for another conversation's tab names that conversation; the model's error for it
-  names no one (agent-chat-v2 V10).
+  owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and when
+  its opener closes; after a restart no tab is owned until the user says so (M77). Only the user
+  moves a tab between owners: `P` gives a tab no conversation owns, and `:agent release`
+  (Behaviour 18 of agent-chat-v2) makes the open conversation's own tab owned by none, never
+  another's, and never until that conversation's task has ended (a stopped task's last step
+  included). A release **must** move exactly that tab: it stays owned by none when its opener is
+  still the conversation's, and the tabs opened from it stay the conversation's. Giving or
+  releasing a tab ends the hover of the connection that no longer sees it (M67). A released tab
+  keeps its page, its history and the agent workspace's logins, which MCP agents then reach. The
+  refusal the user sees for another conversation's tab names that conversation; the model's error
+  for it names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M77).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.js),
   [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.js),
@@ -97,6 +97,30 @@ deletes it.
   [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
+- M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
+  conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
+  restored tabs stay owned by none, and so visible to MCP agents, as M36 has it. An owned tab
+  carries only its conversation's stored id, a random string, in the session's custom tab value
+  `vimma-agent-conversation` (V11); no page data and nothing about tabs **must** go into the
+  conversation's file. The offer **must** be answered once per restart, at an open of the
+  conversation, and only for tabs that carry its id, are in the agent workspace of a normal
+  window and belong to no conversation; a tab moved out was reopened without the value. Keys
+  within a second of the question showing **must not** answer it, so a task being typed as the
+  window opens does not. `y` **must** give only the tabs the question counted that still qualify
+  at the answer; `n`, `Esc` or a question closed unanswered **must** leave them owned by none and
+  remove the value. Deleting the conversation **must** remove the value from every open tab that
+  carries it; a closed tab kept for undo keeps it, and so does a tab Firefox duplicates from an
+  owned one, which no conversation owns: either is at most offered again after a restart, and
+  still needs the `y`. A page, a model or an MCP client cannot write the value: only
+  `agent-tabs.mjs` sets it, and an extension's session values carry its own prefix. A session
+  file edited by another local process can name a conversation's id, which still only leads to
+  the question.
+  [`test_an_owned_tab_carries_its_conversation_and_y_gives_it_back`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
+  [`test_n_leaves_the_tabs_to_no_one_and_removes_the_marks`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
+  [`test_a_tab_moved_out_of_the_agent_workspace_is_not_offered`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
+  [`test_deleting_the_conversation_removes_the_marks`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
+  [`test_a_released_tab_loses_its_mark`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
+  [`the question names how many tabs`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M37. A conversation's grant **must** be made only by the user sending a task without asking
   every step (`Enter`) or by an answer to its question; it **must** have no timer, **must** end
   when the task it was made for ends (done, stopped, at its budget or on an error), on a send

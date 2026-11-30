@@ -17,6 +17,7 @@
 // model only those. Until the feature is finished its pref keeps it off.
 
 import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
+import { isContinue, lastTaskText } from "../core/agent-end.mjs";
 import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
 import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
@@ -25,6 +26,7 @@ import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
 import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
 import {
+  cutOff,
   expired,
   hostsOf,
   modelMessages,
@@ -43,6 +45,7 @@ import {
   providerKey,
   unavailableText,
 } from "../core/agent-setup.mjs";
+import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { AGENT_INSTRUCTIONS, agentTools } from "../core/agent-tools.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
@@ -127,6 +130,14 @@ let restoring = null;
 let chosen = null;
 /** `[agent]`'s providers as last read, to tell a changed file from one read again. */
 let providersRead = "";
+/**
+ * The conversations read back from the store whose restored tabs have not been offered yet
+ * (agent-chat-v2 Behaviour 20), each with the tabs its open question counted: `y` gives those
+ * only, so a tab that came to qualify after the question (a restore later in the session, an
+ * undone close) is not given under a yes to fewer.
+ * @type {Map<number, WeakRef<MozTabbrowserTab>[]>}
+ */
+const tabsToOffer = new Map();
 /** `keep_days` runs at start and then once a day (Behaviour 20). */
 const PRUNE_EVERY_MS = 86_400_000;
 
@@ -187,7 +198,8 @@ function onGate(event) {
  */
 function noticeEnd(c) {
   if (!conversations.has(c.id)) return;
-  const end = c.transcript.entries.at(-1)?.text ?? "";
+  // The end line itself, not the hint under it (Behaviour 12).
+  const end = [...c.transcript.entries].reverse().find((e) => e.kind === "end")?.text ?? "";
   const steps = c.budget?.steps ?? 0;
   const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, steps, c.provider);
   AgentUi.chatNotice(c.conn, notices);
@@ -306,20 +318,23 @@ function make(o) {
     client: builtinLabel(c.title || "New conversation", c.provider),
     via: `${o.provider.name} · ${o.provider.model || o.provider.cli || ""}`,
   });
+  AgentTabOwners.storedId(c.conn, c.uid);
   conversations.set(id, c);
   return c;
 }
 
 /**
- * The conversation leaves memory with its connection, its grant and its claim on its tabs.
- * @param {Conversation} c
+ * The conversation leaves memory with its connection, its grant and its claim on its tabs, and
+ * its tabs lose their mark unless it leaves as a restart does (agent-chat-v2 V11).
+ * @param {Conversation} c @param {boolean} [restart]
  */
-function drop(c) {
+function drop(c, restart = false) {
   AgentChat.stop(c.id);
   AgentGate.disconnect(c.conn);
   forgetAgentConnection(c.conn);
-  AgentTabOwners.forget(c.conn);
+  AgentTabOwners.forget(c.conn, restart ? undefined : c.uid);
   AgentCli.forgetReads(c.conn);
+  tabsToOffer.delete(c.id);
   conversations.delete(c.id);
 }
 
@@ -715,16 +730,21 @@ export const AgentChat = {
     applyGrant();
     const limits = config() ?? AGENT_DEFAULTS;
     const isCli = c.provider.kind === "cli";
-    const budget = new Budget(
-      { maxSteps: limits.maxSteps, maxTokens: limits.maxTokens, maxCost: limits.maxCost },
-      c.provider,
-      isCli
-        ? {
-            cli: c.provider.cli ?? "",
-            maxMinutes: c.provider.maxMinutes ?? DEFAULT_MAX_MINUTES,
-          }
-        : undefined,
-    );
+    // `continue` right after a budget stop goes on with the same budget again (agent-chat-v2 V7).
+    const renewed = isContinue(text, c.last, c.provider.kind) ? c.budget : null;
+    renewed?.renew();
+    const budget =
+      renewed ??
+      new Budget(
+        { maxSteps: limits.maxSteps, maxTokens: limits.maxTokens, maxCost: limits.maxCost },
+        c.provider,
+        isCli
+          ? {
+              cli: c.provider.cli ?? "",
+              maxMinutes: c.provider.maxMinutes ?? DEFAULT_MAX_MINUTES,
+            }
+          : undefined,
+      );
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -755,6 +775,8 @@ export const AgentChat = {
     // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
     // no question can be asked before the task's first await.
     AgentGate.task(c.conn, true);
+    // The header shows the new budget at once, a renewed one's limit included (agent-chat-v2 B13).
+    changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
     const ended = () => {
@@ -790,6 +812,14 @@ export const AgentChat = {
       },
     );
     return { started: true };
+  },
+
+  /**
+   * The text of the conversation's last task, for `r` (agent-chat-v2 Behaviour 14).
+   * @param {number} id
+   */
+  lastTask(id) {
+    return lastTaskText(conversation(id).stored);
   },
 
   /**
@@ -876,14 +906,18 @@ export const AgentChat = {
         const known = new Set([...conversations.values()].map((c) => c.uid));
         for (const r of await AgentStore.loadAll()) {
           if (known.has(r.id)) continue;
-          make({
+          const stored = cutOff(r.entries);
+          const c = make({
             provider: /** @type {AgentProviderConfig} */ (r.provider),
             title: r.title,
             uid: r.id,
             created: r.created,
             used: r.used,
-            stored: r.entries,
+            stored,
           });
+          // A task that was running at quit is named in the file too (agent-chat-v2 V15).
+          if (stored !== r.entries) persist(c);
+          tabsToOffer.set(c.id, []);
         }
       } catch (e) {
         console.error("vimma agent: the stored conversations could not be read", e);
@@ -903,7 +937,7 @@ export const AgentChat = {
    * again: every one is dropped, its file kept.
    */
   reset() {
-    for (const c of [...conversations.values()]) drop(c);
+    for (const c of [...conversations.values()]) drop(c, true);
     restoring = null;
     chosen = null;
     changed();
@@ -1086,6 +1120,46 @@ export const AgentChat = {
     AgentTabOwners.give(tab, c.conn);
     c.transcript.notice(line);
     changed();
+  },
+
+  /**
+   * How many restored tabs to offer conversation `id` (agent-chat-v2 Behaviour 20): the first
+   * time it is opened after a restart, those in the agent workspace that carry its stored id and
+   * belong to no conversation; 0 otherwise. With none yet it stays offered for a later open,
+   * since a session restored by hand brings its tabs after the window may have opened.
+   * @param {number} id
+   */
+  tabsToOffer(id) {
+    const c = conversations.get(id);
+    if (!c || !tabsToOffer.has(id)) return 0;
+    const tabs = AgentTabOwners.marked(c.uid);
+    tabsToOffer.set(
+      id,
+      tabs.map((t) => new WeakRef(t)),
+    );
+    return tabs.length;
+  },
+
+  /**
+   * The answer to that offer, which is not asked again: `y` makes the tabs that still qualify the
+   * conversation's (V12), anything else leaves them owned by none and removes their mark.
+   * @param {number} id @param {boolean} yes
+   */
+  takeTabs(id, yes) {
+    const c = conversations.get(id);
+    const asked = tabsToOffer.get(id);
+    if (!c || !asked) return;
+    tabsToOffer.delete(id);
+    if (!yes) {
+      AgentTabOwners.unmark(c.uid);
+      return;
+    }
+    // Those counted in the question that still qualify: still in the agent workspace, owned by
+    // none and carrying the conversation's id.
+    const still = new Set(AgentTabOwners.marked(c.uid));
+    for (const tab of asked.map((r) => r.deref())) {
+      if (tab && still.has(tab)) AgentChat.give(id, tab, transcriptTabTitle(tab.label));
+    }
   },
 
   /**

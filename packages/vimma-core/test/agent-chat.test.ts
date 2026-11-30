@@ -141,7 +141,11 @@ describe("the transcript", () => {
     t.task({ type: "reply", text: "Looking." });
     t.task({ type: "waiting", seconds: 60, reason: "rate limit" });
     t.end({ outcome: "stopped", after: null });
-    expect(t.entries.map((e) => e.text)).toEqual(["Looking.", "stopped"]);
+    expect(t.entries.map((e) => e.text)).toEqual([
+      "Looking.",
+      "stopped",
+      "r brings the task back to the input",
+    ]);
   });
 
   test("a message sent during a task is marked, and a reply is the agent's", () => {
@@ -175,7 +179,9 @@ describe("the transcript", () => {
     t.end({ outcome: "done" });
     expect(t.entries.slice(1).map((e) => e.text)).toEqual([
       'stopped after "clicked button "Lisää ostoskoriin" in "Maito · Kauppa""',
+      "r brings the task back to the input",
       "stopped: 60 steps, the limit of [agent] max_steps",
+      'send "continue" to go on from here',
       "stopped: HTTP 401: bad key",
       "done",
     ]);
@@ -193,6 +199,7 @@ describe("the transcript", () => {
     expect(texts(t)).toEqual([
       "end: done · ≈ $0.41 (claude-code estimate)",
       "end: stopped · ≈ $1.50 (claude-code estimate)",
+      "hint: r brings the task back to the input",
       "end: done",
       "end: done · ≈ $0.02 (made-up estimate)",
     ]);
@@ -210,7 +217,44 @@ describe("the transcript", () => {
     t.task({ type: "call", call: call("vimma_tabs") });
     t.gate({ kind: "asked", tool: "vimma_tabs", what: { count: 1 } });
     t.end({ outcome: "stopped", after: null });
-    expect(texts(t)).toEqual(["step: listed the agent tabs · withdrawn", "end: stopped"]);
+    expect(texts(t)).toEqual([
+      "step: listed the agent tabs · withdrawn",
+      "end: stopped",
+      "hint: r brings the task back to the input",
+    ]);
+  });
+
+  // docs/specs/agent-chat-v2.md Behaviour 12: the line after the end line says how to go on,
+  // muted; a task that is done gets none.
+  test("the end line's hint follows it, muted", () => {
+    const t = new Transcript();
+    t.end({ outcome: "budget", exceeded: { limit: "steps", used: 100, max: 100 } });
+    t.end({ outcome: "stopped", after: null });
+    t.end({ outcome: "error", error: "401: bad key", status: 401 });
+    t.end({ outcome: "done" });
+    expect(texts(t)).toEqual([
+      "end: stopped: 100 steps, the limit of [agent] max_steps",
+      'hint: send "continue" to go on from here',
+      "end: stopped",
+      "hint: r brings the task back to the input",
+      "end: stopped: 401: bad key",
+      "hint: Esc m to change the model or its key",
+      "end: done",
+    ]);
+    const hint = t.entries.find((e) => e.kind === "hint") as (typeof t.entries)[number];
+    expect(entryView(hint)).toEqual({
+      label: null,
+      lines: ['send "continue" to go on from here'],
+      indent: false,
+      tone: "dim",
+    });
+  });
+
+  // docs/specs/agent-chat-v2.md Behaviour 15: an agent CLI that Vimma stopped for the user.
+  test("an agent CLI's run stopped by the user says so", () => {
+    const t = new Transcript();
+    t.end({ outcome: "stopped", by: "you" });
+    expect(texts(t)).toEqual(["end: stopped by you", "hint: r brings the task back to the input"]);
   });
 
   test("version counts every change, for the window to redraw", () => {
@@ -590,6 +634,8 @@ describe("the window's keys in normal mode (Behaviour 14)", () => {
       ["P", "give"],
       ["y", "yank"],
       ["q", "close"],
+      // docs/specs/agent-chat-v2.md Behaviour 14: the last task back in the input.
+      ["r", "recall"],
     ];
     for (const [key, what] of verbs) expect(k(key)).toEqual({ kind: "do", what });
     expect(k("z")).toEqual({ kind: "none" });
@@ -751,12 +797,12 @@ describe("the transcript's edges", () => {
     t.task({ type: "result", call: call("vimma_tabs", {}, "c2"), result: ok });
     t.task({ type: "reply", text: "Done looking." });
     t.end({ outcome: "stopped", after: call("vimma_tabs", {}, "c2") });
-    expect(t.entries.at(-1)?.text).toBe('stopped after "vimma_tabs"');
+    expect(t.entries.at(-2)?.text).toBe('stopped after "vimma_tabs"');
     const c = new Transcript();
     c.task({ type: "call", call: call("vimma_activate") });
     c.gate({ kind: "asked", tool: "vimma_activate", what: { label: "Pay", pay: true } });
     c.end({ outcome: "stopped", after: call("vimma_activate") });
-    expect(c.entries.at(-1)?.text).toBe(`stopped after "${c.entries[0]?.text}"`);
+    expect(c.entries.at(-2)?.text).toBe(`stopped after "${c.entries[0]?.text}"`);
   });
 
   test("an end's kinds and warnings: a budget without its limit, an error without words", () => {
@@ -768,6 +814,7 @@ describe("the transcript's edges", () => {
     t.end({ outcome: "error", error: "the CLI stopped" });
     expect(t.entries.map((e) => [e.kind, e.text, e.warn])).toEqual([
       ["end", "stopped: 60 steps, the limit of [agent] max_steps", true],
+      ["hint", 'send "continue" to go on from here', undefined],
       ["end", "stopped: the task failed", true],
       ["end", "stopped: the task failed", true],
       ["end", "stopped by the user", true],

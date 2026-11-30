@@ -10,6 +10,7 @@
 
 import { parseAgentCommand } from "../core/agent-chat.mjs";
 import { NO_TAB, ownerRefusal } from "../core/agent-chat-tabs.mjs";
+import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { moveTabQuestion } from "../core/workspacedefs.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -42,15 +43,8 @@ export const CHAT_SERVICES = Object.freeze({
   agentConfig: () => McpHost.agentConfig,
 });
 
-/** What a tab is called in the transcript: its label, on one line, cut. @param {MozTabbrowserTab} tab */
-const tabTitle = (tab) =>
-  [
-    ...String(tab.label ?? "")
-      .replace(/\s+/g, " ")
-      .trim(),
-  ]
-    .slice(0, 60)
-    .join("");
+/** What a tab is called in the transcript. @param {MozTabbrowserTab} tab */
+const tabTitle = (tab) => transcriptTabTitle(tab.label);
 
 /**
  * `P`, `:agent give` (Behaviour 17): the browser window's selected tab becomes conversation

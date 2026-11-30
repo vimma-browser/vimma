@@ -1,14 +1,15 @@
 # Spec: agent-chat-v2
 
 Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
-that wait; Delivery 3, the notices when a task ends or asks; Delivery 5, `gt`, `:agent tab`,
-`:agent release` and the owner in refusals; Delivery 8, page reads kept for an agent CLI's next
-run; Delivery 9, prices in the `add:` flow and the header; Delivery 10, progress in the
-conversation list; Delivery 11, the empty transcript and setup's line; Delivery 12, find, input
-history, `Y` and links; and Delivery 15, the settings line for a refused own tool, implemented;
-the other deliveries not yet built) · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`,
-`agent-loop.mjs`, `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`,
-`agent-cli.mjs`, `agent-setup.mjs`,
+that wait; Delivery 3, the notices when a task ends or asks; Delivery 4, the end-line hints,
+`continue`, `r`, named CLI stops and the cut-off summary; Delivery 5, `gt`, `:agent tab`,
+`:agent release` and the owner in refusals; Delivery 7, tabs offered back after a restart;
+Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in the `add:` flow
+and the header; Delivery 10, progress in the conversation list; Delivery 11, the empty
+transcript and setup's line; Delivery 12, find, input history, `Y` and links; and Delivery 15,
+the settings line for a refused own tool, implemented; the other deliveries not yet built) ·
+Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`, `agent-budget.mjs`,
+`agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
@@ -209,11 +210,18 @@ Each item names what happens today, with the file that does it.
     the error it has (builtin-agent Behaviour 30).
 20. **A reopened conversation is offered its tabs back.** The first time a conversation is
     opened after a restart, when tabs it owned were restored in the agent workspace and belong
-    to no conversation, the prompt slot asks
+    to no conversation, the prompt line asks
     `Give the 3 agent tabs this conversation had? y/N`, or for one tab
-    `Give the agent tab this conversation had? y/N`. `y` makes them the conversation's; `n` or
-    `Esc` leaves them owned by none and does not ask again. Deleting the conversation removes
-    the mark from its tabs.
+    `Give the agent tab this conversation had? y/N`. Keys within a second of it showing do not
+    answer it, because it shows as the window opens, when the user may already be typing a
+    task. `y` makes the tabs it counted the conversation's, and the transcript says
+    `you gave tab "…"` for each, as for `P`; `n` or `Esc` leaves them owned by none, removes
+    their mark and does not ask again. An open that finds no such tab asks nothing and leaves
+    the offer for a later open, because a session restored by hand brings its tabs later. Deleting the conversation removes the mark
+    from its tabs. The question is on the prompt line, like `d`'s, not in the window's slot,
+    because the slot holds the gate's questions about a model's steps and this one is the
+    user's own. Opening the window for `:agent give` does not offer, because giving asks on the
+    same line; the next plain open does.
 
 ### The stored record
 
@@ -491,7 +499,10 @@ against an account.
    new process with its own counts (builtin-agent-cli C5).
 8. **V8. Vimma records why it ended a CLI.** `AgentCli.sys.mjs` notes the reason before it
    sends a signal, and the end line is written from the note, so that an exit code in the
-   transcript always means the process ended by itself or by another program's signal.
+   transcript always means the process ended by itself or by another program's signal. A CLI
+   that is still running 2 s after its output ended is ended by Vimma too: it ends as done when
+   it had reported its result, because its task was finished, and otherwise as
+   `stopped: claude-code did not exit after its output ended`, because Vimma sent that signal.
 9. **V9. `gt` and `:agent release` are window keys and a command, not keymap actions.** They
    join the window's fixed table (`NORMAL`) and `:agent`'s words, because the window's keys are
    fixed like a picker's (builtin-agent Behaviour 14) and none of them is a default of the
@@ -509,7 +520,9 @@ against an account.
     The conversation's own file stores nothing about tabs, because the session file already
     holds each tab and its address, and a second copy in the conversation would add browsing
     data to a file that holds none today. The id is a random string and says nothing about the
-    conversation.
+    conversation. A tab a page opened from an owned tab carries it from the moment Vimma first
+    works out its owner, which any agent's list of tabs does, because ownership through the
+    opener is resolved on demand (`ctl/agent-tabs.mjs`, `ownerOf`).
 12. **V12. Tabs are offered, not taken.** The restored tabs stay owned by none until the user
     says `y` (builtin-agent Behaviour 30), because ownership decides what a model may read, and
     after a restart the pages may have changed or be signed in to something new. Rejected:

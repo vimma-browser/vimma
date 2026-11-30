@@ -1,7 +1,12 @@
 // docs/specs/builtin-agent.md B17, Behaviour 30: each conversation has its own tabs of the
 // agent workspace; MCP agents see only the tabs no conversation owns.
 import { describe, expect, test } from "vitest";
-import { TabOwners } from "../src/agent/agent-owners.mjs";
+import {
+  TAB_CONVERSATION_KEY,
+  TabOwners,
+  restoredTabsQuestion,
+  transcriptTabTitle,
+} from "../src/agent/agent-owners.mjs";
 
 describe("TabOwners", () => {
   test("a tab belongs to the conversation that opened it", () => {
@@ -81,4 +86,23 @@ test("a tab opened from a tab no conversation owns keeps no entry", () => {
   o.openedBy(60, 61);
   o.openedBy(62, 61);
   expect([...o.owners.keys()]).toEqual([]);
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 20, V11: a reopened conversation is offered the tabs it
+// owned before a restart, which carry its stored id in the session.
+describe("tabs offered back after a restart", () => {
+  test("the question names how many tabs", () => {
+    expect(restoredTabsQuestion(1)).toBe("Give the agent tab this conversation had? y/N");
+    expect(restoredTabsQuestion(3)).toBe("Give the 3 agent tabs this conversation had? y/N");
+  });
+
+  test("the session key is Vimma's own", () => {
+    expect(TAB_CONVERSATION_KEY).toBe("vimma-agent-conversation");
+  });
+
+  test("a tab is named in the transcript on one line, cut at 60 characters", () => {
+    expect(transcriptTabTitle("  Maito\n  · Kauppa ")).toBe("Maito · Kauppa");
+    expect(transcriptTabTitle("x".repeat(70))).toBe("x".repeat(60));
+    expect(transcriptTabTitle(undefined)).toBe("");
+  });
 });

@@ -21,6 +21,7 @@
 import { chatKey, needsKey, noModelNotice, noticeTarget, sendNotice } from "../core/agent-chat.mjs";
 import { NO_TAB } from "../core/agent-chat-tabs.mjs";
 import { listRow } from "../core/agent-list.mjs";
+import { restoredTabsQuestion } from "../core/agent-owners.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { AgentPrompt } from "./agent-prompt.mjs";
 import { historyKey, linkHintsKey, navAction, resetNav } from "./agent-chat-nav.mjs";
@@ -100,6 +101,7 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {(id: number) => string | null} clear  why not, or null
  * @property {(id: number, o?: { entry?: number }) => Promise<{ text: string, error?: true }>}
  *   exportFile  `E`, or with `entry` `e` (agent-export behaviour 1): the notice
+ * @property {(id: number) => string | null} lastTask  the text of its last task, for `r`
  * @property {(id: number) => Promise<void>} delete
  * @property {() => Promise<void>} forgetAll
  * @property {(id: number) => Readonly<Transcript>} transcript
@@ -107,6 +109,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {(provider: AgentProviderConfig | null) => void} choose
  * @property {(id: number) => boolean} needsNotice  Behaviour 5's notice comes before a send
  * @property {(id: number, target: string) => void} confirm  the notice was answered y
+ * @property {(id: number) => number} tabsToOffer  restored tabs to offer back (agent-chat-v2
+ *   Behaviour 20)
+ * @property {(id: number, yes: boolean) => void} takeTabs  that offer's answer
  * @property {(o: { extra?: { server: string, endpoint: string }[] }) => Promise<LocalServer[]>}
  *   probe  the local model servers, only while the picker is open
  * @property {(providers: AgentProviderConfig[]) => Promise<Map<string, ModelState>>} modelStates
@@ -151,7 +156,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
 
 /**
  * @typedef {object} AgentChatHost
- * @property {(question: string, yes: () => void) => void} ask  a y/N on the prompt line
+ * @property {(question: string, yes: () => void, no?: () => void,
+ *   options?: { settleMs?: number }) => void} ask  a y/N on the prompt line; `no`: any other
+ *   answer, or the question closed unanswered; `settleMs`: keys sooner are ignored
  * @property {(text: string, error?: boolean) => void} say  a notice
  * @property {(id: number) => void} give  `P`, `:agent give`: the selected tab to conversation id
  * @property {(id: number) => void} tab  `gt`, `:agent tab`: to the tab conversation id used last
@@ -173,6 +180,9 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   `unavailable`: why it cannot be picked; `otherModel`: the agent CLI provider whose model
  *   the row asks for by name
  */
+
+/** Keys this soon after the offer of restored tabs shows do not answer it (Behaviour 20). */
+export const OFFER_SETTLE_MS = 1000;
 
 export class AgentChatWindow {
   /** @type {number | null} */
@@ -372,7 +382,29 @@ export class AgentChatWindow {
     this.host.changed();
     if (focus) then?.();
     else ifMoved?.();
+    // What `then` does may ask on the prompt line itself; the offer waits for a plain open.
+    if (focus && !then && view === "chat") this.offerTabs();
     return true;
+  }
+
+  /**
+   * The first time a conversation read back after a restart is opened, the prompt line offers
+   * the tabs it owned (docs/specs/agent-chat-v2.md Behaviour 20, V12): owned by none until `y`.
+   */
+  offerTabs() {
+    const id = this.conversation;
+    if (id === null) return;
+    const n = this.services.chat.tabsToOffer(id);
+    if (!n) return;
+    const chat = this.services.chat;
+    // It shows as the window opens, maybe late after a keyring wait, while the user may be
+    // typing a task: the first letter of "yes, carry on" must not answer it.
+    this.host.ask(
+      restoredTabsQuestion(n),
+      () => chat.takeTabs(id, true),
+      () => chat.takeTabs(id, false),
+      { settleMs: OFFER_SETTLE_MS },
+    );
   }
 
   /**
@@ -517,6 +549,31 @@ export class AgentChatWindow {
   stop() {
     if (this.conversation === null) return;
     this.services.chat.stop(this.conversation);
+  }
+
+  /**
+   * `r` (agent-chat-v2 Behaviour 14, V6): the last task's text in the input, focused and not
+   * sent, so that a task still starts from Enter, its grant. It replaces nothing typed.
+   */
+  recall() {
+    const id = this.conversation;
+    const input = this.input;
+    if (id === null || !input) return;
+    if (this.services.chat.get(id).running) {
+      this.host.say("agent: a task is running; s stops it");
+      return;
+    }
+    if (input.value) {
+      this.host.say("agent: the input is not empty");
+      return;
+    }
+    const text = this.services.chat.lastTask(id);
+    if (!text) {
+      this.host.say("agent: no task to bring back");
+      return;
+    }
+    input.value = text;
+    this.insert();
   }
 
   /** `C`, `:agent clear` (Behaviour 22). */
@@ -692,6 +749,8 @@ export class AgentChatWindow {
         return this.clear();
       case "give":
         return this.give();
+      case "recall":
+        return this.recall();
       case "tab":
         return this.tab();
       case "detail": {
