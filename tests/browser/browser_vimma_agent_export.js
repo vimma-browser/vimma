@@ -238,6 +238,10 @@ addTidyTask(async function test_E_and_e_save_markdown_files_listed_as_the_users_
 
   Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
   Assert.equal(AgentGate.log.length, logRows, ":mcp log gained no row");
+  // gg selects the first entry; the next conversation must not inherit that selection, or its
+  // e would save the task at that index of another conversation (the next test).
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
 });
 
 addTidyTask(async function test_commands_and_nothing_to_export() {

@@ -174,6 +174,25 @@ const DROPPED = "its conversation was deleted, and the message with it";
  */
 
 export class AgentChatWindow {
+  /** @type {number | null} */
+  #conversation = null;
+
+  /** The conversation shown, or null. */
+  get conversation() {
+    return this.#conversation;
+  }
+
+  /**
+   * Another conversation drops the selected entry: an index into one transcript selects an
+   * unrelated entry of another, which `y`, `Y` and `e` would then act on (agent-export
+   * behaviour 1).
+   * @param {number | null} id
+   */
+  set conversation(id) {
+    if (id !== this.#conversation) this.entry = -1;
+    this.#conversation = id;
+  }
+
   /**
    * @param {BrowserWindow} win @param {AgentChatHost} host
    * @param {AgentChatServices} services  the agent's, from the host
@@ -200,8 +219,6 @@ export class AgentChatWindow {
       color: "var(--vimma-text-cyan)",
       parent: () => this.slotBox,
     });
-    /** @type {number | null} the conversation shown */
-    this.conversation = null;
     /** @type {"chat" | "models" | "list" | "key"} */
     this.view = "chat";
     /** @type {HTMLInputElement | null} the masked key field (Behaviour 3) */
