@@ -222,8 +222,8 @@ the [user guide](guide.md); planned work is on the
   password if one is set, otherwise readable by anything that can read the profile.
 - On a Linux system with libsecret but no keyring answering (none running, or an unlock prompt
   left open for 30 seconds), a conversation is stored with the key of Firefox's saved passwords,
-  so it is protected as above until its next save after the keyring answers; API keys cannot be
-  stored then. With a primary password set and not entered that session, the conversation is
+  so it is protected as above until its next save after the keyring answers. API keys cannot be
+  stored or used while no keyring runs; behind an unlock prompt, storing one waits for it. With a primary password set and not entered that session, the conversation is
   kept only until Vimma quits, since a save never asks for the password; a line in the
   conversation says which applies. A save still waiting for the keyring when Vimma quits is
   lost; the conversation keeps its previous save.

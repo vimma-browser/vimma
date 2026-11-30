@@ -2754,7 +2754,8 @@ Linux system without libsecret it lives in the profile, protected as saved passw
   entered it this session (Firefox asks for it when it fills or shows a saved password), the next
   save stores the conversation. Opening the window reads conversations stored that way, so it
   asks once for a primary password not yet entered when there are any. Nothing is ever written
-  unencrypted.
+  unencrypted. API keys have no such fallback: while no keyring runs, a hosted model's key can
+  be neither stored nor used.
 - **A task cut off.** A task that was still running when Vimma quit or crashed shows
   `task cut off when Vimma quit` when its conversation is opened again; `r` brings it back to
   the input.

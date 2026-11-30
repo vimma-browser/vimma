@@ -37,9 +37,10 @@ OSKeyStore uses libsecret whenever the library loads. With a desktop keyring ans
 Keyring, KWallet) its secret lives outside the profile, so a copied profile does not reveal the
 key; on a system without libsecret it lives in `key4.db`, protected by the primary password like
 saved passwords, and readable by anyone who reads the profile when no primary password is set.
-Where libsecret loads but no keyring answers, a key can be neither stored nor read, and setup
-says the key could not be stored; it never falls back to another key (stored conversations do,
-below). Other processes running as the user are out of scope
+Where libsecret loads but no keyring runs, a key can be neither stored nor read, and setup says
+the key could not be stored; it never falls back to another key (stored conversations do,
+below). Behind an unlock prompt, a key's store or read waits for it, without the conversations'
+30-second limit. Other processes running as the user are out of scope
 (§11). The tokens of `apis.toml`'s services ([agent-apis](../specs/agent-apis.md)) are kept the
 same way, as logins of the origin `chrome://vimma-api`, each holding the token and the origin of
 the service's `base` it was entered for, and are protected by the same secret in each of these
