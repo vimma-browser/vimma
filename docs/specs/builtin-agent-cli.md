@@ -507,7 +507,9 @@ mcp_servers.<name>.enabled=false` turns a configured server off; `--disable <fea
    Vimma gives the CLI exactly one MCP server, `vimma-ctl mcp`, which connects to the control
    socket with a one-time ticket instead of the token (C3), and the server binds that connection
    to the conversation's gate connection (`builtin:<n>`, M35): its label, its tabs (M36), its
-   grant (M37), its rates and its budget. So every rule of §12 holds for the CLI's steps, the
+   grant (M37), its rates and its budget. (Since changed: the label names the CLI,
+   `claude-code · Weekly groceries`, not `built-in`, because the user answering a checkpoint
+   decides on which program asks, issue #1743.) So every rule of §12 holds for the CLI's steps, the
    conversation grant made by `Enter` covers them as it covers a model provider's (builtin-agent
    B18), and checkpoints ask in the window's prompt slot. Rejected: the ordinary agent role with
    the token and `:mcp on`, because it opens the agent role to every local process

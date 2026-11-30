@@ -20,7 +20,7 @@
 
 import { chatKey, needsKey, noModelNotice, noticeTarget, sendNotice } from "../core/agent-chat.mjs";
 import { NO_TAB } from "../core/agent-chat-tabs.mjs";
-import { lastUseText } from "../core/agent-store.mjs";
+import { listRow } from "../core/agent-list.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { AgentPrompt } from "./agent-prompt.mjs";
 import { historyKey, linkHintsKey, navAction, resetNav } from "./agent-chat-nav.mjs";
@@ -77,6 +77,7 @@ const DROPPED = "its conversation was deleted, and the message with it";
  * @property {boolean} running
  * @property {boolean} granted
  * @property {boolean} asking
+ * @property {boolean} waiting  a question of its connection waits in the gate
  * @property {BudgetStatus | null} budget
  * @property {number} used  its last use, ms since the epoch
  */
@@ -270,7 +271,8 @@ export class AgentChatWindow {
     this.opened = false;
     /** @type {import("./side-panel.mjs").Opener | null} */
     this.opener = null;
-    this.onChange = () => this.render();
+    // The conversation list follows the tasks while it shows (agent-chat-v2 Behaviour 34).
+    this.onChange = () => (this.view === "list" ? this.loadList({ keep: true }) : this.render());
   }
 
   get isOpen() {
@@ -874,23 +876,23 @@ export class AgentChatWindow {
 
   /**
    * The conversations view (Behaviour 19): the stored ones and those of this session, newest
-   * first, by title, provider, model and last use, filtered by title after `/`.
+   * first, by title, provider, model and last use, filtered by title after `/`; a running one
+   * by its progress (agent-chat-v2 Behaviour 34). `keep`: the same list drawn again as its
+   * conversations change, with the selected row kept.
+   * @param {{ keep?: boolean }} [opts]
    */
-  loadList() {
-    this.listed++;
+  loadList({ keep = false } = {}) {
+    const selected = keep ? this.rows[this.row]?.id : this.conversation;
+    if (!keep) this.listed++;
     const now = Date.now();
     this.rows = this.services.chat
       .list()
       .filter((c) => (c.title || "New conversation").toLowerCase().includes(this.filter))
       .sort((a, b) => b.used - a.used || b.id - a.id)
-      .map((c) => ({
-        label: `${c.running ? "▶ " : ""}${c.title || "New conversation"}`,
-        detail: `${c.provider.name} · ${c.provider.model || c.provider.cli} · ${lastUseText(c.used, now)}`,
-        id: c.id,
-      }));
+      .map((c) => ({ ...listRow(c, now), id: c.id }));
     this.row = Math.max(
       0,
-      this.rows.findIndex((r) => r.id === this.conversation),
+      this.rows.findIndex((r) => r.id === selected),
     );
     this.render();
   }

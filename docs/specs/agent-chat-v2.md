@@ -4,11 +4,12 @@ Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2
 that wait; Delivery 3, the notices when a task ends or asks; Delivery 4, the end-line hints,
 `continue`, `r`, named CLI stops and the cut-off summary; Delivery 5, `gt`, `:agent tab`,
 `:agent release` and the owner in refusals; Delivery 8, page reads kept for an agent CLI's next
-run; Delivery 9, prices in the `add:` flow and the header; Delivery 11, the empty transcript and
-setup's line; Delivery 12, find, input history, `Y` and links; and Delivery 15, the settings
-line for a refused own tool, implemented; the other deliveries not yet built) · Area:
-`packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
-`agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
+run; Delivery 9, prices in the `add:` flow and the header; Delivery 10, progress in the
+conversation list; Delivery 11, the empty transcript and setup's line; Delivery 12, find, input
+history, `Y` and links; and Delivery 15, the settings line for a refused own tool, implemented;
+the other deliveries not yet built) · Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`,
+`agent-loop.mjs`, `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`,
+`agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`);
@@ -700,8 +701,10 @@ Written first and seen to fail, per delivery item.
 - `agent-chat`: the `waiting 20 s (rate limit)` line; the hint under each end line of
   Behaviour 12; `chatKey` for `r`, `Y`, `/`, `gt`, `gx`, and `n`/`N` with and without a find;
   `parseAgentCommand` for `tab` and `release`; the header's `no prices: max_cost off`; the
-  empty transcript's lines; the list row of Behaviour 34; the notice texts of Behaviours 6, 7
+  empty transcript's lines; the notice texts of Behaviours 6, 7
   and 35.
+- `agent-list`: the list row of Behaviour 34, running with and without a cost, asking, an
+  agent CLI's reported cost, and not running.
 - `agent-budget`: after `renew()` each limit is given once more from the counts used.
 - `agent-store`: `record` entries are read and written; `recordLine` for each checkpoint kind
   and for an API write drops the query and holds no quoted page text; 50 lines, then
@@ -720,6 +723,9 @@ Written first and seen to fail, per delivery item.
 
 ### Mochitests (`tests/browser/`)
 
+- `browser_vimma_agent_conversations.js`: with the list open, a running conversation's row shows
+  its steps and its cost, and `asks` while its checkpoint waits; the row goes back to its last
+  use when the task ends.
 - `browser_vimma_agent_checkpoint_wait.js`: with `vimma.mcp.askTimeoutMs` set low, a
   conversation's checkpoint still waits, `s` withdraws it, and an MCP client's checkpoint
   times out.
