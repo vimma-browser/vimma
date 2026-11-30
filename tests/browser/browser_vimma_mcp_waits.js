@@ -380,6 +380,23 @@ addTidyTask(async function test_a_submission_after_a_pushstate_is_not_cut_short(
   Assert.equal(r.result.url, `${PAGE}?pushed`, "the destination");
 });
 
+// #1805: after an address changed in place with no load, the wait goes on until the page has
+// settled, but the allowance closes at the tick that waited for a load (M28): a submission the
+// page makes during that settle is cancelled, and named in the result as the call is still on.
+addTidyTask(async function test_a_settle_after_a_pushstate_does_not_keep_the_allowance_open() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  const sent = requestStatus(`${PAGE}?routed`);
+  const r = await submitClick(c, tab, by["Order routed"]);
+  Assert.ok(r.ok, `the click ran: ${JSON.stringify(r.error)}`);
+  Assert.equal(await sent, Cr.NS_BINDING_ABORTED, "the page's resubmission was cancelled");
+  Assert.equal(r.result.navigated, false, "no page loaded");
+  Assert.equal(r.result.blocked, "example.com", "the call was still waiting, and names it");
+  Assert.ok(r.result.url.endsWith("?routed-in-place"), "the address the page pushed");
+});
+
 // A wait wakes on the tab's own progress (a load starting, committing or stopping), not only on
 // its TICK_MS timer: it listens to its window's tab browser. Firefox renamed Node.ownerGlobal to
 // documentGlobal, and a read of the old name found no window, so the wait never listened.

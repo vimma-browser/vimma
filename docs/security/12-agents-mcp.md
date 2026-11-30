@@ -1053,6 +1053,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`a_hint_presses_with_the_users_trusted_mouse_events`](../../tests/browser/browser_vimma_hints_activation.js),
   [`test_activate_says_what_changed_in_place`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
   [`test_activate_counts_a_new_title_or_address`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
+  [`test_activate_waits_for_a_view_rendered_after_a_new_address`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
   [`activate_says_what_changed_in_place`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`agent-activate: what changed in place, from a fixed list`](../../packages/vimma-core/test/control-v2.test.ts),
   [`agent_clicks_never_synthesise_input_or_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
@@ -1220,8 +1221,12 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   load in that process before the settle's answer, over the same IPC channel, so the call waits
   for that load with the allowance open. The address changing in place (`history.pushState`)
   does not end the wait at once: the tab's location change reaches the parent before the start
-  of a load the same step makes, so the wait gives that load 100 ms to start before it takes
-  the step as done. A step that has started no load a second after it ran
+  of a load the same step makes, so the wait gives that load 100 ms to start. When none has, the
+  allowance is withdrawn then and the wait goes on until the step's frame has settled, as after
+  any step that started no load, since a single-page app renders the view of the address it
+  pushed a moment later (#1805); that settle counts from the step, so its 2 s bound holds, and a
+  submission the page makes during it is cancelled and named in the result. A step that has
+  started no load a second after it ran
   has its allowance withdrawn then, while the wait goes on, so a page that keeps itself busy
   (changing its document, holding a request open) never keeps the allowance open longer than
   that second, plus at most the 100 ms after an in-place address change; the parent bounds each of these answers itself, so a page that
@@ -1275,6 +1280,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_a_page_kept_busy_does_not_keep_the_allowance_open`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_an_allowed_submission_to_a_slow_server_goes_through`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_a_submission_after_a_pushstate_is_not_cut_short`](../../tests/browser/browser_vimma_mcp_waits.js),
+  [`test_a_settle_after_a_pushstate_does_not_keep_the_allowance_open`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_users_own_submit_in_an_agent_tab_goes_through`](../../tests/browser/browser_vimma_mcp_submit.js),
   [`test_a_submit_sent_elsewhere_than_asked_is_stopped`](../../tests/browser/browser_vimma_mcp_submit.js),
   [`test_a_submit_listener_moving_the_destination_is_stopped`](../../tests/browser/browser_vimma_mcp_submit.js),

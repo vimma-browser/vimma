@@ -587,7 +587,8 @@ export const AgentAct = {
    * quiet period ends, and that load goes over the same IPC channel ahead of the child's
    * answer, so the wait sees it and goes on for the page. A step the child skipped ends the
    * wait at once (`skipped`): the page changed the element as it was pressed, and the
-   * allowance must close before the page can put it back and submit by itself.
+   * allowance must close before the page can put it back and submit by itself. An address
+   * changed in place (history.pushState, a fragment) waits a tick for a load, then settles too.
    * @param {MozTabBrowser} browser @param {{ doc: number, url: string }} before
    * @param {{ dialog: { type: string, text: string } | null }} dialogs
    * @param {() => boolean} inUse
@@ -630,7 +631,10 @@ export const AgentAct = {
       const now = pageOf(browser);
       if (loading || now.doc !== before.doc || now.url !== before.url) started = true;
       if (started) {
-        if (!loading && (now.doc !== before.doc || now.url === before.url)) return undefined;
+        // A load that ended on the address it started from was stopped (a cancelled submission);
+        // once the address has changed in place, the page's own address no longer says so.
+        const back = now.url === before.url && !inPlaceAt;
+        if (!loading && (now.doc !== before.doc || back)) return undefined;
         if (!loading) {
           // The address changed in place (history.pushState) and nothing loads yet: the tab's
           // location change reaches the parent before the start of a load the same handler
@@ -640,8 +644,29 @@ export const AgentAct = {
           // its address cannot stretch it.
           if (!inPlaceAt) inPlaceAt = Date.now();
           const left = inPlaceAt + TICK_MS - Date.now();
-          if (left <= 0) return undefined;
-          await nextEvent(browser, left, wake);
+          if (left > 0) {
+            await nextEvent(browser, left, wake);
+            continue;
+          }
+          // No load came: the allowance closes now, and the step's frame settles as after any
+          // click that changed its page in place (#1805), since a single-page app renders the
+          // view of the address it pushed a moment later. The settle counts from the step, so
+          // this adds nothing to its bound (core AGENT_WAITS.busy).
+          if (!withdrawn) {
+            withdrawn = true;
+            AgentActors.agentWithdraw(browser);
+          }
+          // A fill that sent nothing waits for no page of its own (#579), only for a load its
+          // fields started: it has no step to settle.
+          if (settled || !step) return undefined;
+          if (!settling) {
+            settling = this.settle(browser, step, deadline).then(() => {
+              settled = true;
+            });
+            arm(settling);
+          }
+          if (Date.now() >= deadline) return undefined;
+          await nextEvent(browser, TICK_MS, wake);
           continue;
         }
         const wg = browser.browsingContext?.currentWindowGlobal;
