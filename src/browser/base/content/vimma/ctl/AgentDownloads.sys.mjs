@@ -60,6 +60,7 @@ import { endProcess } from "../services/end-process.mjs";
 // pins every mention of the process module in this file.
 const lazy = /** @type {AgentDownloadsLazy} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
+  DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
@@ -1024,26 +1025,51 @@ function wrapDialog() {
 }
 
 /**
+ * Adds a download Vimma listed already finished to Places history, so that it outlives the
+ * session as a page's download does: a restart keeps no finished download in the session's list
+ * (DownloadIntegration.sys.mjs, shouldPersistDownload), and the downloads picker and the Library
+ * then list history (docs/specs/downloads.md, decision 3). A page's download is added by its saver
+ * (DownloadCore.sys.mjs, addToHistory) and given its end by DownloadsCommon's view
+ * (updateMetaData); one listed finished has neither. History keys an entry by its source URL, so
+ * each such download needs a source of its own that Places stores (BaseHistory::CanStore, not
+ * `about:`). A failure leaves it listed for this session, as the file is written all the same.
+ * @param {FirefoxDownload} download  listed in the public list, finished
+ */
+export async function keepInHistory(download) {
+  try {
+    download.endTime = Date.now();
+    await lazy.DownloadHistory.addDownloadToHistory(download);
+    await lazy.DownloadHistory.updateMetaData(download);
+  } catch (e) {
+    console.error("vimma: a saved file is listed for this session only", e);
+  }
+}
+
+/**
  * The finished downloads list's entry for a file Vimma wrote itself: a download that already
  * succeeded, as a restored session's are (DownloadCore.sys.mjs, kPlainSerializableDownloadProperties),
  * so no saver runs and none of the integration hooks above see it. Its path is in the
- * quarantine, so isAgentDownload marks it and launchDownload refuses to open it.
+ * quarantine, so isAgentDownload marks it and launchDownload refuses to open it, in history after
+ * a restart too, whose entry keeps the path.
  * @param {string} path @param {number} bytes @param {string} type
  */
 async function listSaved(path, bytes, type) {
   const download = await lazy.Downloads.createDownload({
     // An inert source: "go to the download's page" or "copy its link" in any list must not
-    // open or hand on the file's own address (the review of agent-export Delivery 2).
-    source: { url: "about:blank" },
+    // open or hand on the file's own address (the review of agent-export Delivery 2). A urn:uuid
+    // names the save and locates nothing (RFC 9562), and is its own key in history.
+    source: { url: `urn:uuid:${Services.uuid.generateUUID().toString().slice(1, -1)}` },
     target: { path },
     succeeded: true,
     totalBytes: bytes,
     contentType: type,
+    startTime: new Date(),
   });
   neutralise(download);
   await download.refresh();
   const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC);
   await list.add(download);
+  await keepInHistory(download);
 }
 
 /** The temporary name a save is written under until its checks pass: hidden, never a save's. */

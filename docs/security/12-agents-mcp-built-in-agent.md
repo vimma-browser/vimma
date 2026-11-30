@@ -497,10 +497,12 @@ for the user.
   cannot pose as a message of the user's. The file **must** be a new one in Firefox's download folder,
   created 0600 before any text is written and never replacing a file, a link included; a write
   that fails **must** remove the file it created. It **must** ask nothing and add no `:mcp log`
-  row, and the file **must** be listed as the user's own download, without the agent mark. A
+  row, and the file **must** be listed as the user's own download, without the agent mark, in
+  history too, so a restart keeps it in the list. A
   reply is written as the model's Markdown: a viewer that loads remote images may fetch an
   image address a reply holds when the user opens the file, as it would for any Markdown file.
   [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.js),
+  [`test_an_export_stays_listed_after_a_restart`](../../tests/browser/browser_vimma_agent_export.js),
   [`test_commands_and_nothing_to_export`](../../tests/browser/browser_vimma_agent_export.js),
   [`a running task is left out; one left unfinished by a crash is kept`](../../packages/vimma-core/test/agent-export.test.ts),
   [`control and bidi characters are removed; line breaks and tabs stay`](../../packages/vimma-core/test/agent-export.test.ts),

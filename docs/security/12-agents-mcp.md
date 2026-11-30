@@ -2148,7 +2148,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   name not in use, `prices.csv`, `prices (1).csv`, … , so a file, a link or a folder at a name is
   never replaced, followed or appended to; a file that took the name shown while the question
   waited makes it the next free one, which the notice and the result name. It is listed as a
-  finished agent download, which Vimma never opens (M12). A refusal leaves no file, and a failure
+  finished agent download, which Vimma never opens (M12), and kept in Firefox's download history
+  as a page's download is, so it is still listed after a restart: its source there is a
+  `urn:uuid:` of its own, which opens nothing and is not the file's address, and its mark follows
+  the history entry's path in the quarantine folder (M11). A refusal leaves no file, and a failure
   of the disk is told in fixed words, without the folder's path. Its `:mcp log` row holds the
   name, type, size and rows, never the text, and so do its notices, the transcript's step and the
   desktop notification. The tool's result is one line with the name used. Not covered: a `.md`,
@@ -2159,6 +2162,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   file opened with `;` as a separator, or Microsoft Excel's handling of a file it saved and
   reopened, is outside what the quoting and the `'` guard.
   [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_name_in_use_is_never_replaced`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_hash_bang_first_line_is_refused_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_save.js),

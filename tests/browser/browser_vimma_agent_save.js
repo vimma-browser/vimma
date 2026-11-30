@@ -43,6 +43,9 @@ const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+const { DownloadHistory } = ChromeUtils.importESModule(
+  "resource://gre/modules/DownloadHistory.sys.mjs",
+);
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
@@ -132,6 +135,8 @@ add_task(async function setup() {
     await VimmaControl.settled();
     const list = await Downloads.getList(Downloads.ALL);
     for (const d of await list.getAll()) await list.remove(d);
+    // Each save is in history too, which would outlast this file in later tests' lists.
+    await PlacesUtils.history.clear();
     for (const dir of [quarantine, clamDir]) {
       await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     }
@@ -276,6 +281,36 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
       await IOUtils.remove(other, { recursive: true });
     }
   });
+});
+
+// A restart keeps no finished download in the session's list (DownloadIntegration.sys.mjs,
+// shouldPersistDownload): the downloads picker then lists it from history, as it lists a page's.
+add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart() {
+  await emptyFolder();
+  await withConversation(async (conn, state) => {
+    const pending = save(conn, state, { name: "kept.json", content: { kept: true } });
+    AgentGate.answer((await question()).id, { kind: "once" });
+    Assert.equal((await pending).error, null, "the save ran");
+  });
+  const path = PathUtils.join(quarantine, "kept.json");
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  const listed = (await list.getAll()).find((d) => d.target.path === path);
+  if (!listed) throw new Error("the save is not listed in this session");
+  await list.remove(listed);
+  const history = await DownloadHistory.getList({
+    type: Downloads.PUBLIC,
+    maxHistoryResults: 100,
+  });
+  /** @type {DownloadListEntry | undefined} */
+  let kept;
+  await until(async () => {
+    kept = (await history.getAll()).find((d) => d.target.path === path);
+    return !!kept;
+  }, "the save is in the list that a restart leaves");
+  Assert.ok(kept?.succeeded, "as a finished download");
+  Assert.ok(kept && AgentDownloads.isAgentDownload(kept), "with the agent mark");
+  Assert.ok(!kept?.source.url.startsWith("file:"), "its source is not the file's own address");
+  await PlacesUtils.history.clear();
 });
 
 add_task(async function a_no_writes_nothing() {
