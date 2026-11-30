@@ -13,7 +13,8 @@
 // one; `:route add` appends one `[[routes]]` table to the routes file (routes.toml when it
 // exists, else config.toml; routes-file decision 7), checked to parse first; the built-in agent's setup, `:siteunbind --save` / `:sitebind --delete` and the setup's
 // keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig);
-// a yes to an agent's proposal appends one `[api.<name>]` table to apis/ (ApiHost.addProposed).
+// a yes to an agent's proposal creates its own file in apis/, never over one (ApiHost.addProposed),
+// and `:api remove` / `:api restore` move a service's files aside and back.
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
 

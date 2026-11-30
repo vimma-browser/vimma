@@ -486,7 +486,7 @@ for the user.
   [`http and https hosts only, once each, in order`](../../packages/vimma-core/test/agent-store.test.ts)
 - M79. A task's record line (agent-chat-v2 Behaviours 21-23) **must** be written by Vimma from
   the gate's event alone: for a checkpoint answered (paying, sending a form, a save, a proposal
-  for `apis.toml`, an API write answered no) or a download answered, its kind, a host only when
+  for `apis/`, an API write answered no) or a download answered, its kind, a host only when
   it has a host's shape (a save: its type), and `yes` or `no`; for an API write, its method,
   its host and its path cut at 200 characters, every character but letters, digits and
   `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. It
