@@ -228,7 +228,7 @@ add_task(async function test_agent_tabs_open_no_popups() {
   BrowserTestUtils.removeTab(mine);
 });
 
-// docs/specs/agent-chat-v2.md V22, security.md M79: a conversation's container is the agent
+// docs/specs/agent-chat-v2.md V22, security.md M80: a conversation's container is the agent
 // workspace's too, so its pages ask for nothing and open no pop-up, as the shared container's.
 add_task(async function test_a_conversations_container_asks_for_nothing_and_opens_no_popup() {
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);

@@ -88,7 +88,7 @@ deletes it.
   still the conversation's, and the tabs opened from it stay the conversation's. Giving or
   releasing a tab ends the hover of the connection that no longer sees it (M67). A given tab is
   reopened by its address in the conversation's own container, and a released one in the agent
-  workspace's own container, each without its history or the logins it had (M79). The
+  workspace's own container, each without its history or the logins it had (M80). The
   refusal the user sees for another conversation's tab names that conversation; the model's error
   for it names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M77).
   [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
@@ -108,7 +108,7 @@ deletes it.
 - M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
   conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
   restored tabs stay owned by none, and, being in the conversation's container, reach no agent
-  at all until then (M79). A tab marked before conversations had containers, in the agent
+  at all until then (M80). A tab marked before conversations had containers, in the agent
   workspace's own container, is not offered and stays the MCP agents', as M36 has it. An owned tab
   carries only its conversation's stored id, a random string, in the session's custom tab value
   `vimma-agent-conversation` (V11); no page data and nothing about tabs **must** go into the
@@ -510,7 +510,7 @@ for the user.
   [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts),
   [`a reply's line that reads as a heading of the file or a summary is escaped`](../../packages/vimma-core/test/agent-export.test.ts),
   [`test_a_failed_write_says_so_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_export.js)
-- M79. Each conversation of the built-in agent **must** have a container of its own inside the
+- M80. Each conversation of the built-in agent **must** have a container of its own inside the
   agent workspace ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviours 36-41, V22-V28), made
   with its first tab, a link it is given or its first API call, and named
   `vimma agent <stored id>` after the conversation's random id. A conversation's commands
