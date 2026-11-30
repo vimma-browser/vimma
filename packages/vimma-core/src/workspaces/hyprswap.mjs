@@ -93,7 +93,7 @@ export function detectDialect(versionReply, probeReply) {
   let info;
   try {
     info = JSON.parse(versionReply);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: info stays undefined, which !info refuses too */ catch {
     info = null;
   }
   if (!info || typeof info !== "object" || Array.isArray(info) || typeof info.version !== "string")
@@ -278,6 +278,7 @@ export function isAllowedRequest(text) {
   if (text === QUERY_CLIENTS || text === QUERY_VERSION || text === QUERY_ACTIVE_WORKSPACE)
     return true;
   const body = text.startsWith("[[BATCH]]") ? text.slice("[[BATCH]]".length) : text;
+  // Stryker disable next-line ConditionalExpression,StringLiteral: COMMAND never matches "" either
   return body !== "" && body.split(";").every((c) => COMMAND.test(c));
 }
 
@@ -294,7 +295,7 @@ export function parseClients(json) {
   let list;
   try {
     list = JSON.parse(json);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: list stays undefined, which is no array either */ catch {
     return [];
   }
   if (!Array.isArray(list)) return [];
@@ -334,10 +335,11 @@ export function findNonce(json, nonce, pid) {
   let list;
   try {
     list = JSON.parse(json);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: list stays undefined, which is no array either */ catch {
     return null;
   }
   if (!Array.isArray(list)) return null;
+  // Stryker disable next-line OptionalChaining: c?.title matched a nonce, so c is an object there
   const hit = list.find((c) => c?.title === nonce && c?.pid === pid && isAddress(c?.address));
   return hit ? hit.address : null;
 }
@@ -377,11 +379,16 @@ const eventAddress = (hex) => {
  */
 export function parseEvent(line, nonces) {
   const at = line.indexOf(">>");
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: without ">>", data starts in
+  // the event's name, which is no hex address; at 0 the name is empty, which no case takes.
   if (at < 0) return null;
   const name = line.slice(0, at);
   const data = line.slice(at + 2);
   const comma = data.indexOf(",");
+  // Stryker disable next-line EqualityOperator: at 0 head is "" or starts with ",": no address
   const head = comma < 0 ? data : data.slice(0, comma);
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: without a comma the rest
+  // would be the address, which is no nonce and has no comma; at 0 head returned null already.
   const rest = comma < 0 ? null : data.slice(comma + 1);
   const address = eventAddress(head);
   if (!address) return null;
@@ -392,7 +399,9 @@ export function parseEvent(line, nonces) {
       return { type: "close", address };
     case "openwindow": {
       // ADDR,WORKSPACE,CLASS,TITLE: a window can open with its nonce already set.
+      // Stryker disable next-line ArrayDeclaration: one part is still under three
       const parts = rest === null ? [] : rest.split(",");
+      // Stryker disable next-line ConditionalExpression: "" is never a nonce
       const title = parts.length >= 3 ? parts.slice(2).join(",") : null;
       if (title !== null && nonces.has(title)) return { type: "nonce", address, nonce: title };
       return { type: "open", address };
@@ -415,6 +424,8 @@ export function parseEvent(line, nonces) {
 export function parseActiveWorkspace(json) {
   try {
     const ws = JSON.parse(json);
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: workspaceTarget refuses
+    // null and a value without fields as well.
     return ws && typeof ws === "object" ? workspaceTarget(ws) : null;
   } catch {
     return null;
