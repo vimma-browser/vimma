@@ -653,6 +653,8 @@ const CHANGES = Object.freeze({
   elements: "other listed elements changed or went away",
   text: "the page's text changed",
   dialog: "a dialog appeared on the page",
+  title: "the page's title changed",
+  url: "the page's address changed",
 });
 
 /**

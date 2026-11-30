@@ -85,9 +85,17 @@ export const ACTIVATE_STOPS = Object.freeze(["in-use"]);
 export const DIALOG_TYPES = Object.freeze(["alert", "confirm", "prompt"]);
 /**
  * What a click that loaded no page changed in place (#510): the clicked element, the other
- * listed elements, the page's text, a dialog of the page. Words only, never the page's text.
+ * listed elements, the page's text, a dialog of the page, the tab's title and its address
+ * (#1791). Words only, never the page's text.
  */
-export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+export const ACTIVATE_CHANGES = Object.freeze([
+  "element",
+  "elements",
+  "text",
+  "dialog",
+  "title",
+  "url",
+]);
 /**
  * Why an open, a click or a fill asked with `elements` returns no element list (issue #584):
  * the page was still loading, it changed while it was listed, it could not be listed (not an
