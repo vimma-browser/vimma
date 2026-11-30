@@ -111,6 +111,9 @@ interface VimmaModules {
       };
     };
   };
+  // engine/toolkit/components/downloads/DownloadHistory.sys.mjs: the list a normal window's
+  // downloads picker shows, the session's downloads then the newest from history.
+  "resource://gre/modules/DownloadHistory.sys.mjs": Pick<LazyModules, "DownloadHistory">;
   // engine/toolkit/components/downloads/Downloads.sys.mjs, as the tests use it.
   "resource://gre/modules/Downloads.sys.mjs": { Downloads: DownloadsApi };
   // engine/toolkit/components/extensions/ExtensionPermissions.sys.mjs
@@ -163,7 +166,12 @@ interface VimmaModules {
   // and removed again.
   "resource://testing-common/LoginTestUtils.sys.mjs": {
     LoginTestUtils: {
-      primaryPassword: { enable(stayLoggedIn?: boolean): Promise<void>; disable(): Promise<void> };
+      primaryPassword: {
+        /** The password `enable` sets. */
+        readonly primaryPassword: string;
+        enable(stayLoggedIn?: boolean): Promise<void>;
+        disable(): Promise<void>;
+      };
     };
   };
   // engine/toolkit/modules/OSKeyStore.sys.mjs: the tests replace encrypt.
@@ -335,6 +343,9 @@ interface SinonSpy {
 interface SinonStub extends SinonSpy {
   returns(value: unknown): SinonStub;
   resolves(value?: unknown): SinonStub;
+  rejects(error?: unknown): SinonStub;
+  /** For a stubbed property: its value until restored. */
+  value(value: unknown): SinonStub;
   throws(error: Error): SinonStub;
   callsFake(fn: (...args: never[]) => unknown): SinonStub;
   get(getter: () => unknown): SinonStub;

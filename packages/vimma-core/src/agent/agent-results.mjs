@@ -653,6 +653,8 @@ const CHANGES = Object.freeze({
   elements: "other listed elements changed or went away",
   text: "the page's text changed",
   dialog: "a dialog appeared on the page",
+  title: "the page's title changed",
+  url: "the page's address changed",
 });
 
 /**
@@ -837,6 +839,11 @@ export function failureText(failure) {
         return (
           "Vimma has muted this agent after repeated denials (for a minute, or until it " +
           "reconnects). Stop, and ask the user what they want."
+        );
+      case "ignored":
+        return (
+          "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what " +
+          "they want."
         );
       case "changed":
         return (

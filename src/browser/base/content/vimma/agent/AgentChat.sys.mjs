@@ -98,7 +98,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[], record: string[],
  *   generation: number, asked: Map<number, number>,
  *   cli: { model: string, tools: string[] | null } | null, costNoted: boolean,
- *   held: { text: string, ask: boolean }[] }} Conversation
+ *   held: { text: string, ask: boolean }[], storedWith: string | null }} Conversation
  *   `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
  *   machine the user answered y to (Behaviour 5); `cli`: what an agent CLI reported when its
  *   last run started, for the header (builtin-agent-cli C7); `costNoted`: the transcript said
@@ -111,7 +111,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   `taskStart`: where the running task's transcript entries begin; `urls`: the pages its task
  *   was asked about, for the summary's hosts; `record`: the running task's record lines
  *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends; `generation`: how many
- *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in
+ *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in;
+ *   `storedWith`: where its last save went, as its transcript was told (tellStored)
  * @typedef {import("../core/agent-store.mjs").StoredEntry} StoredEntry
  */
 
@@ -271,20 +272,62 @@ function titleOf(text) {
 }
 
 /**
+ * Vimma's line in a conversation that is not kept with the system keyring (B15, Since changed,
+ * issue #1784), with the detail Enter shows: where it went, so that a conversation is never lost
+ * at quit without a word.
+ * @type {Record<"passwords" | "NotEncrypted" | "unwritten", [string, string]>}
+ */
+const STORED_LINES = {
+  passwords: [
+    "stored with the key of Firefox's saved passwords: the system keyring did not answer",
+    "It is protected as saved passwords are: by the primary password when one is set, " +
+      "otherwise readable by anything that can read the profile. The next save after the " +
+      "keyring answers stores it with the keyring again.",
+  ],
+  NotEncrypted: [
+    "not stored: kept only until Vimma quits, since nothing could encrypt it",
+    "The system keyring did not answer, and the key of Firefox's saved passwords stays " +
+      "locked until the primary password is entered, as Firefox asks for it when it fills or " +
+      "shows a saved password. A save never asks for it; the next save after it is entered " +
+      "stores the conversation.",
+  ],
+  unwritten: ["not stored: kept only until Vimma quits, since its file could not be written", ""],
+};
+
+/**
+ * Tells conversation `c` where its last save went, or where its file was read from, when that
+ * is not what it was last told: the keyring only when it was told otherwise before.
+ * @param {Conversation} c @param {"keyring" | keyof typeof STORED_LINES} where
+ */
+function tellStored(c, where) {
+  const before = c.storedWith;
+  if (before === where) return;
+  c.storedWith = where;
+  if (conversations.get(c.id) !== c || (where === "keyring" && before === null)) return;
+  const [text, detail] =
+    where === "keyring" ? ["stored with the system keyring again", ""] : STORED_LINES[where];
+  c.transcript.notice(text, detail);
+  changed();
+}
+
+/**
  * Writes conversation `c`'s file, encrypted, once it holds a message: what it stored, never its
- * tool results (B15). A save that fails (no keyring, a full disk) leaves it in memory only.
+ * tool results (B15). A save that fails (nothing to encrypt it with, a full disk) leaves it in
+ * memory only, and the conversation says so.
  * @param {Conversation} c
  */
 function persist(c) {
   // A deleted conversation's task may still end after its file went: nothing comes back.
   if (!c.stored.length || conversations.get(c.id) !== c) return;
-  const save = AgentStore.save(storedRecord(c)).catch((e) => {
-    // Only the error's name: its text could carry what was being written.
-    console.error(
-      "vimma agent: a conversation could not be stored",
-      /** @type {Thrown} */ (e)?.name,
-    );
-  });
+  const save = AgentStore.save(storedRecord(c)).then(
+    (where) => tellStored(c, where),
+    (e) => {
+      const name = /** @type {Thrown} */ (e)?.name;
+      // Only the error's name: its text could carry what was being written.
+      console.error("vimma agent: a conversation could not be stored", name);
+      tellStored(c, name === "NotEncrypted" ? "NotEncrypted" : "unwritten");
+    },
+  );
   saves.add(save);
   save.finally(() => saves.delete(save));
 }
@@ -332,6 +375,7 @@ function make(o) {
     cli: null,
     costNoted: false,
     held: [],
+    storedWith: null,
   };
   for (const e of restoredEntries(stored)) {
     if (e.kind === "user") c.transcript.user(e.text);
@@ -989,6 +1033,9 @@ export const AgentChat = {
             used: r.used,
             stored,
           });
+          // The saved passwords' key is said again after a restart: lines are not stored.
+          const key = AgentStore.storedWith(r.id);
+          if (key) tellStored(c, key);
           // A task that was running at quit is named in the file too (agent-chat-v2 V15).
           if (stored !== r.entries) persist(c);
           tabsToOffer.set(c.id, []);

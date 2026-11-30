@@ -730,6 +730,11 @@ describe("refusals in vimma-ctl's words", () => {
       "Vimma has muted this agent after repeated denials (for a minute, or until it " +
         "reconnects). Stop, and ask the user what they want.",
     );
+    // Issue #1786: `x` mutes until the agent reconnects, not for a minute.
+    expect(denied("ignored")).toBe(
+      "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what " +
+        "they want.",
+    );
     expect(denied("changed")).toBe(
       "The tab changed after the user was asked (it navigated, closed or moved), so nothing was " +
         "done. List the tabs again with vimma_tabs.",

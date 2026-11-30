@@ -84,10 +84,15 @@ export const ACTIVATE_STOPS = Object.freeze(["in-use"]);
 /** The page dialogs `agent-activate` reports (mcp-forms F11). */
 export const DIALOG_TYPES = Object.freeze(["alert", "confirm", "prompt"]);
 /**
- * What a click that loaded no page changed in place (#510): the clicked element, the other
- * listed elements, the page's text, a dialog of the page. Words only, never the page's text.
+ * What the clicked element's frame may say changed in place (#510): the clicked element, the
+ * other listed elements, the page's text, a dialog of the page.
  */
-export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+export const FRAME_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+/**
+ * What a click that loaded no page changed in place: FRAME_CHANGES, then the tab's title and its
+ * address, which only the parent compares (#1791). Words only, never the page's text.
+ */
+export const ACTIVATE_CHANGES = Object.freeze([...FRAME_CHANGES, "title", "url"]);
 /**
  * Why an open, a click or a fill asked with `elements` returns no element list (issue #584):
  * the page was still loading, it changed while it was listed, it could not be listed (not an
@@ -97,7 +102,9 @@ export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "d
 export const STEP_UNLISTED = Object.freeze(["loading", "changed", "failed", "error"]);
 /**
  * Why an agent request was `denied` (vimma-mcp decision 4). `in-use`: the user is typing in that
- * tab, or a key sequence or hint mode is under way there (mcp-drive D13).
+ * tab, or a key sequence or hint mode is under way there (mcp-drive D13). `muted`: three noes in
+ * a row, for a minute; `ignored`: the user's `x`, until the agent reconnects (issue #1786), sent
+ * only to a vimma-ctl at least as new as Vimma (an older one is told `muted`).
  */
 export const DENY_REASONS = Object.freeze([
   "user",
@@ -107,6 +114,7 @@ export const DENY_REASONS = Object.freeze([
   "changed",
   "cancelled",
   "in-use",
+  "ignored",
 ]);
 /**
  * The longest `retryAfter` of a `busy` denial, in ms: every per-connection rate is a sliding

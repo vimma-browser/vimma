@@ -272,12 +272,13 @@ describe("answers", () => {
     const a = waiting(q.ask(1, READ, 0));
     const b = waiting(q.ask(2, READ, 0));
     const c = waiting(q.ask(1, OPEN, 0));
+    // Issue #1786: `ignored`, not the minute's `muted`, so the agent is told the user muted it.
     expect(q.answer(a.id, { kind: "mute" }, 0).resolved).toEqual([
       { id: a.id, allow: false, reason: "user" },
-      { id: c.id, allow: false, reason: "muted" },
+      { id: c.id, allow: false, reason: "ignored" },
     ]);
     expect(q.waiting.map((r) => r.id)).toEqual([b.id]);
-    expect(q.ask(1, READ, 10 * MIN)).toEqual({ kind: "deny", reason: "muted" });
+    expect(q.ask(1, READ, 10 * MIN)).toEqual({ kind: "deny", reason: "ignored" });
     // Until it reconnects: a new connection is a new agent session.
     q.disconnect(1);
     q.connect(1);
@@ -294,6 +295,17 @@ describe("answers", () => {
     expect(q.ask(1, READ, 2000)).toEqual({ kind: "deny", reason: "muted" });
     expect(q.ask(2, READ, 2000).kind).toBe("wait");
     expect(q.ask(1, READ, 1000 + MUTE_MS).kind).toBe("wait");
+  });
+
+  test("x on a connection the three noes muted mutes it until it reconnects", () => {
+    const q = queue();
+    for (let i = 0; i < 2; i++) q.answer(waiting(q.ask(1, READ, i)).id, { kind: "deny" }, 1000);
+    const last = waiting(q.ask(1, READ, 1000));
+    const after = waiting(q.ask(1, OPEN, 1000));
+    q.answer(last.id, { kind: "deny" }, 1000);
+    expect(q.ask(1, READ, 2000)).toEqual({ kind: "deny", reason: "muted" });
+    q.answer(after.id, { kind: "mute" }, 2000);
+    expect(q.ask(1, READ, 2000 + MUTE_MS)).toEqual({ kind: "deny", reason: "ignored" });
   });
 
   test("a yes between denials starts the count again", () => {
@@ -1236,6 +1248,7 @@ describe(":mcp log (mcp-drive D14)", () => {
       ["timeout", "no answer (denied)"],
       ["busy", "denied (busy)"],
       ["muted", "denied (muted)"],
+      ["ignored", "denied (muted until it reconnects)"],
       ["cancelled", "cancelled"],
       ["in-use", "denied (the user was using the tab)"],
       ["changed", "denied (the tab changed)"],
@@ -1781,7 +1794,7 @@ describe("the gate's edges", () => {
     const q = queue();
     q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "mute" }, 0);
     q.connect(1, { now: 0 });
-    expect(q.ask(1, READ, 1)).toEqual({ kind: "deny", reason: "muted" });
+    expect(q.ask(1, READ, 1)).toEqual({ kind: "deny", reason: "ignored" });
   });
 
   test("a connection that claimed a live session parks no grant of its own for it", () => {
