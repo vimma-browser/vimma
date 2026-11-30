@@ -960,6 +960,8 @@ function afterStep(tab, elements, filtered, result, lines, hover = false) {
 /** The start of a refusal of the call's arguments, and the user's no, in vimma-ctl's words. */
 export const REFUSED_ARGS = "Vimma refused the arguments: ";
 
+export const USER_DENIED = "The user denied this request in Vimma.";
+
 /**
  * `message` ending with one full stop, as vimma-ctl's render.rs `sentence`: Vimma's messages are
  * phrases without one, but some (a description that does not convert, a reply of another type)
@@ -967,7 +969,6 @@ export const REFUSED_ARGS = "Vimma refused the arguments: ";
  * @param {string} message
  */
 const sentence = (message) => (message.endsWith(".") ? message : `${message}.`);
-export const USER_DENIED = "The user denied this request in Vimma.";
 
 /**
  * Whether a result is a refusal that the same call will meet again: its arguments refused, the

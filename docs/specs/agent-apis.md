@@ -2399,7 +2399,9 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    only keys that scroll and close it, so no key typed there answers the question; on a write's
    question `:` opens the command line instead of being ignored, because the line otherwise
    takes every key and `:mcp request` could not be typed while the question is shown, and `:`
-   answers no question; the write's hint names `:mcp request`. The `sites` hint is a list of
+   answers no question; the write's hint names `:mcp request`. (Since changed: the view is the
+   one `:mcp request` shares with a save's question (agent-export behaviour 7), and in the chat
+   window of Vimma's own agent `:` opens it directly.) The `sites` hint is a list of
    service names in a page tool's result (`api`), which the validator and both renderers accept
    only as names of `apis.toml`, so no page text can reach the line; the host must equal a
    `sites` entry, because a subdomain is another site; an open that waits for no page returns
