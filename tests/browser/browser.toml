@@ -131,6 +131,8 @@ skip-if = ["artifact"]
 # The --version line is C++ (nsAppRunner-cpp.patch); artifact builds run Mozilla's libxul (ADR-010).
 skip-if = ["artifact"]
 
+["browser_vimma_notice_time.js"]
+
 ["browser_vimma_tabline.js"]
 
 ["browser_vimma_tabstrip.js"]
@@ -401,6 +403,8 @@ support-files = [
 ["browser_vimma_mcp_console.js"]
 support-files = [
   "file_vimma_agent_console.html",
+  "file_vimma_agent_console_kinds.html",
+  "file_vimma_agent_console_preload.html",
   "file_vimma_agent_console_frame.html",
   "file_vimma_agent_console.sjs",
   "head_vimma_control.js",
@@ -435,6 +439,9 @@ support-files = ["file_vimma_agent_apis_service.sjs", "head_vimma_control.js"]
 
 ["browser_vimma_agent_apis_write.js"]
 support-files = ["file_vimma_agent_apis_service.sjs", "head_vimma_control.js"]
+
+["browser_vimma_agent_save.js"]
+support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
 
 ["browser_vimma_agent_outside_opens.js"]
 
@@ -693,7 +700,26 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_checkpoint_wait.js"]
+support-files = [
+  "file_vimma_agent_click.html",
+  "file_vimma_agent_page.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_store.js"]
+support-files = [
+  "file_vimma_agent_basket_form.html",
+  "file_vimma_agent_page.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_store_keyring.js"]
+support-files = ["head_vimma_agent_model.js", "head_vimma_control.js"]
+
+["browser_vimma_agent_tabs_restart.js"]
 support-files = [
   "file_vimma_agent_page.html",
   "head_vimma_agent_model.js",
@@ -708,8 +734,42 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_export.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_notice.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_shop.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_host.js"]
 support-files = ["file_vimma_agent_page.html", "head_vimma_agent_model.js"]
+
+["browser_vimma_agent_containers.js"]
+support-files = [
+  "file_vimma_agent_cookie.sjs",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_tabs.js"]
+support-files = [
+  "file_vimma_agent_long.html",
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_slow.sjs",
+  "file_vimma_hover.html",
+  "file_vimma_hover_frame.html",
+  "file_vimma_hover_other.html",
+  "head_vimma_agent_model.js",
+  "head_vimma_control.js",
+]
 
 ["browser_vimma_agent_picker_race.js"]
 

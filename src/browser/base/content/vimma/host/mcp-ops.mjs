@@ -194,7 +194,7 @@ export const McpHost = {
     const agent = WorkspaceStore.agent;
     if (!agent) return { missing: true };
     if (WorkspaceStore.agentIsOurs()) return { adopted: null };
-    return { adopted: { name: agent.name, tabs: countTabs(agent) } };
+    return { adopted: { name: agent.name, tabs: countTabs(agent.id) } };
   },
 
   /** The agent workspace's name, as questions and notices show it. */
@@ -210,8 +210,8 @@ export const McpHost = {
    * @param {(text: string) => void} say  the notice, after the answer
    * @param {() => void} [showLog]  opens `:mcp log`'s list (docs/specs/mcp-drive.md D14)
    * @param {(view: { title: string, body: string }, waits: () => boolean) => boolean}
-   *   [showRequest]  opens the view of the waiting write through an API (docs/specs/agent-apis.md
-   *   behaviour 17, Delivery 8); it stays open only while `waits` holds
+   *   [showRequest]  opens the view of the waiting question's text (docs/specs/agent-export.md
+   *   behaviour 7); it stays open only while `waits` holds
    * @param {boolean} [isPrivate]  the command was typed in a private window
    * @returns {string | null}
    */
@@ -244,14 +244,13 @@ export const McpHost = {
       case "request": {
         // Agent questions are shown and answered in a normal window only.
         if (isPrivate) return "mcp: agent requests are shown in a normal window";
-        // The question the line shows, whole, when it is a write: the line cuts each value at
-        // 40 columns. Its `what` is the gate's frozen copy (M62), made from the request a yes
-        // sends. The view lasts only while that question waits, so a later question never sits
-        // behind its body (Delivery 8's review).
+        // The question asked now, whole, when it has a text a line cannot show (a save's file).
+        // Its `what` is the gate's frozen copy (M62), what a yes acts on. The view lasts only
+        // while that question waits, so a later question never sits behind its text.
         const head = lazy.AgentGate.waiting[0];
-        if (!head) return "mcp: no request to a service's API is waiting";
+        if (!head) return "mcp: no agent question is waiting";
         const view = requestView(head);
-        if (!view) return "mcp: the waiting question is not a request to a service's API";
+        if (!view) return "mcp: the waiting question has no text to show";
         const waits = () => lazy.AgentGate.waiting.some((q) => q.id === head.id);
         if (!showRequest || !showRequest(view, waits)) {
           return "mcp request: leave full screen to see it";
@@ -281,7 +280,7 @@ export const McpHost = {
         }
         if (!agent) return "mcp: there is no agent workspace (containers off?)";
         // A workspace of yours that took the name: agents would read what is already in it.
-        const adopted = WorkspaceStore.agentIsOurs() ? null : { tabs: countTabs(agent) };
+        const adopted = WorkspaceStore.agentIsOurs() ? null : { tabs: countTabs(agent.id) };
         const asked = offs;
         ask(mcpOnQuestion(agent.name, adopted), () => {
           if (WorkspaceStore.agent?.id !== agent.id) {
@@ -339,17 +338,19 @@ function forget(ask, say) {
 }
 
 /**
- * The agent workspace's open tabs, in every browser window.
- * @param {{ userContextId: number | null }} agent
+ * The agent workspace's open tabs, in every browser window, its conversations' included
+ * (docs/specs/agent-chat-v2.md V22).
+ * @param {string} id  the agent workspace's
  */
-function countTabs({ userContextId }) {
-  if (userContextId === null) return 0;
+function countTabs(id) {
   let n = 0;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
     const tabs = /** @type {{ userContextId: number, closing?: boolean }[]} */ (
       w.gBrowser?.tabs ?? []
     );
-    n += tabs.filter((t) => t.userContextId === userContextId && !t.closing).length;
+    n += tabs.filter(
+      (t) => !t.closing && WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === id,
+    ).length;
   }
   return n;
 }

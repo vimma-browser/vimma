@@ -319,7 +319,11 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      [lean-page-reading](lean-page-reading.md) Design 1 to 10.)
    - A request waits for the user's answer, not the 5 s default. The server answers a denial or
      a timeout as `ok: false` with the code `denied` and a reason: `user`, `timeout`, `busy`,
-     `muted`, `changed` or `cancelled` (a request whose connection or call ended).
+     `muted`, `changed` or `cancelled` (a request whose connection or call ended). (Since
+     changed: `ignored` is the reason of a connection muted with `x`, which `muted`, for the
+     minute after three noes, no longer covers, so the agent is not told that waiting lifts it;
+     a vimma-ctl older than Vimma is still told `muted`, since its parser rejects a reason it
+     does not know. Issue [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
 
 5. **MCP tools** (in `vimma-ctl mcp`, one per agent command; names are stable):
 
@@ -360,7 +364,10 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
    cookies, logins and site data. Agent commands see only tabs whose workspace is it **and**
    whose container is its container, checked at the moment the command runs. A foreign tab
    adopted into it, or a pinned tab, does not count. Private windows have no workspaces
-   (private-workspace decision 6), so the agent can never see a private tab.
+   (private-workspace decision 6), so the agent can never see a private tab. (Since changed:
+   the agent workspace also holds a container for each conversation of the built-in agent, and
+   a conversation's commands see only the tabs of its own container; MCP agents keep this
+   container. [agent-chat-v2](agent-chat-v2.md) Behaviours 36-41, V22-V23. Issue #1727.)
 8. **Every profile has it.** New profiles get it at first run, after `main`; existing profiles at
    their next start. MCP itself stays off until `:mcp on` (decision 3), so the workspace is
    inert until then. Having it always there means `:mcp on` needs no extra setup step and the
@@ -390,7 +397,11 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      loses a workspace. `:mcp forget` asks
      `Delete the agent workspace's cookies and site data (its logins)? y/N`, then clears its
      container through the same path as a runtime workspace's delete
-     (`clear-origin-attributes-data`). The workspace stays, logged out.
+     (`clear-origin-attributes-data`). The workspace stays, logged out. (Since changed: closing
+     it closes its conversations' tabs too, and `:mcp forget` asks
+     `Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N`
+     and clears every conversation's container as well; [agent-chat-v2](agent-chat-v2.md)
+     Behaviour 40. Issue #1727.)
    - Changing `[mcp] workspace` to another name makes that workspace the agent's; the old one
      becomes an ordinary runtime workspace.
    - **Never the last workspace.** With `main` and `agent` only, `main` cannot be closed, so the
@@ -471,7 +482,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
       for that many minutes, at most `[mcp] grant_max_minutes`; a bare `a` uses
       `[mcp] grant_minutes`; `Backspace` takes back a digit. `x` denies, also denies everything
       queued from this connection (reason `muted`; the one asked about gets `user`), and mutes
-      it until it reconnects. Any other key is ignored: it neither allows nor denies, and the
+      it until it reconnects. (Since changed: the queued ones and its later requests get
+      `ignored`, decision 4.) Any other key is ignored: it neither allows nor denies, and the
       line stays, so a stray `j` can neither throw away an answer the agent waits for nor give
       one.
     - **Arming delay:** keys are ignored for `security.dialog_enable_delay` (1000 ms) after the
@@ -479,6 +491,12 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
       once the line is armed. The line arms again on window activate, deactivate, focus, blur
       and `visibilitychange`, and when a key arrives before it is armed; a just-focused window
       counts as one being typed in, so a key meant for something else cannot answer.
+      (Since changed: while the line is open, a notice sits above it, as above the command line,
+      because one shown at the window's foot covered the hint once the line was armed, and a
+      dangerous download's hint names `!`, the only key that allows the file; issue #1790. In a
+      window too narrow for the question and its hint on one row, the hint goes under the
+      question and wraps between its words, because kept whole it ran past the window's edge;
+      issue #1813.)
     - While the line shows, plain keys are its own (consumed, whatever they are); chords with
       `ctrl`, `alt` or meta go on to the bindings. The rest of a key sequence, and keys while a
       prompt, picker, panel or the command line is open over the line, go to them; the line waits
@@ -523,7 +541,8 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
 18. **Prompt fatigue.** Three denials in a row from one connection mute it for 60 s: its
     requests are denied with `muted`, without asking. Timeouts count towards the three; `busy`
     and `muted` do not. `x` mutes it until it reconnects. A flood of questions is the cheapest
-    way to get a tired `y`.
+    way to get a tired `y`. (Since changed: a connection `x` muted is denied with `ignored`,
+    decision 4.)
 19. **The yes stands for what was asked** (as security.md W2 and A2): when the request runs, the
     tab must still be in the agent workspace with the same URL it had when asked, or the answer
     is `changed` and nothing is read or closed. A read collects text, selection, language and
@@ -848,6 +867,10 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     | connection closed before the answer         | `The connection to Vimma closed before it answered (Vimma quit, or MCP was turned off). …`                 |
     | no answer within 310 s                      | `Vimma did not answer within 310 s; treated as denied.`                                                    |
     | malformed answer                            | `Vimma's answer broke the control protocol: …`                                                             |
+
+    (Since changed: `denied` `ignored`, a connection the user muted with `x`, reads `The user
+muted this agent in Vimma until it reconnects. Stop, and ask …`; issue
+    [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
 
 40. **One connection, opened at the first call.** `initialize` and `tools/list` need no running
     Vimma, so the agent tool starts the server cleanly whatever Vimma's state. The first

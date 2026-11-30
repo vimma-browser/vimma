@@ -2,13 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-apis.md, Delivery 3 (the host). apis.toml beside config.toml is read
-// and polled, a file with an error keeps the last good
+// Spec: docs/specs/agent-apis.md, Delivery 3 (the host). With vimma.feature.agent_apis on,
+// apis.toml beside config.toml is read and polled, a file with an error keeps the last good
 // services and shows the error with its line, `:api` lists the services in about:vimma, and
 // `:api refresh <name>` downloads the description in a worker, converts it and caches the
 // compiled index in the profile, keyed by the spec address and the converter's version. The
 // download is https only, follows no redirect, stops at a byte limit and a time limit, and
-// refuses a local address before any request. Without apis.toml nothing is downloaded.
+// refuses a local address before any request. With the feature off nothing is read or
+// downloaded and `:api` does not exist; without apis.toml nothing is downloaded.
 //
 // Delivery 8: a page tool on a service's site names its API (behaviour 21).
 //
@@ -27,9 +28,10 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost } = ChromeUtils.importESModule(
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
+const { runApi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/api-ops.mjs");
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -110,18 +112,22 @@ async function runCommand(line, win = window) {
 }
 
 /**
- * A throwaway config folder with config.toml and, when given, apis.toml, in force for `task`;
- * the cache and the memory are emptied before and after.
- * @param {{ apis?: string | null, config?: string }} files  `config`: more of config.toml
+ * A throwaway config folder with config.toml and, when given, apis.toml, in force for `task`
+ * with the feature `on` or off; the cache and the memory are emptied before and after.
+ * @param {{ apis?: string | null, on?: boolean, config?: string }} files  `config`: more of
+ *   config.toml
  * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
-async function withApis({ apis = null, config = "" }, task) {
+async function withApis({ apis = null, on = true, config = "" }, task) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis");
   const paths = { dir, apis: PathUtils.join(dir, "apis.toml") };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
   if (apis !== null) await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
-    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, on],
+    ],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SJS}?reset`, { cache: "no-store" });
@@ -155,6 +161,25 @@ add_task(async function without_apis_toml_nothing_is_in_force_or_downloaded() {
       () => {},
     );
     BrowserTestUtils.removeTab(tab);
+    Assert.equal((await served()).count, 0, "no description was downloaded");
+  });
+});
+
+add_task(async function the_feature_off_has_no_command_and_makes_no_request() {
+  await withApis({ apis: entry("pets", `${SJS}?ok`), on: false }, async () => {
+    Assert.deepEqual(ApiHost.services, [], "apis.toml is not read while the feature is off");
+    Assert.equal((await ApiHost.refresh("pets")).text, "no service pets in apis.toml");
+    await runCommand("api");
+    const error = () =>
+      document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
+    await until(() => error().startsWith('not a command: "api"'), "the command line says so");
+    EventUtils.synthesizeKey("KEY_Escape");
+    Assert.deepEqual(
+      runApi(window, "", () => {}),
+      { text: 'not a command: "api"', error: true, ms: 5000 },
+      "the action refuses too, bound to a key",
+    );
+    Assert.equal(gBrowser.tabs.length, 1, "no about:vimma tab opened");
     Assert.equal((await served()).count, 0, "no description was downloaded");
   });
 });
@@ -456,6 +481,39 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
   });
 });
 
+// Decision 18: turning the feature off forgets the services and removes the cache.
+add_task(async function turning_the_feature_off_empties_the_cache() {
+  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async () => {
+    await ConfigHost.reload();
+    Assert.ok("index" in (await ApiHost.index("pets")), "indexed with the feature on");
+    Assert.ok(await IOUtils.exists(ApiHost.cacheDir), "and cached");
+    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
+    await ConfigHost.reload();
+    Assert.deepEqual(ApiHost.services, [], "no service in force");
+    Assert.deepEqual(
+      await ApiHost.index("pets"),
+      { error: "agent APIs are off (vimma.feature.agent_apis)" },
+      "nothing is fetched with the feature off",
+    );
+    await until(
+      async () => !(await IOUtils.exists(ApiHost.cacheDir)),
+      "turning the feature off empties the cache",
+    );
+    await SpecialPowers.popPrefEnv();
+  });
+});
+
+add_task(async function index_refuses_while_the_feature_is_off_before_the_next_read() {
+  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async () => {
+    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
+    // No poll yet: the services read with the feature on are still held.
+    const got = await ApiHost.index("pets");
+    Assert.ok("error" in got && got.error.includes("off"), "refused at once");
+    Assert.equal((await served()).count, 0, "no request");
+    await SpecialPowers.popPrefEnv();
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 // Delivery 4: the agent commands.
 
@@ -593,6 +651,23 @@ add_task(async function a_page_tool_names_the_api_of_its_site_once() {
         }
       }
     }
+  });
+});
+
+add_task(async function the_feature_off_has_no_agent_command() {
+  await withApis({ apis: SERVICE_ENTRY, on: false }, async () => {
+    await resetService();
+    const c = await agentClient();
+    for (const [command, args] of /** @type {[string, Record<string, unknown>][]} */ ([
+      ["agent-api-find", {}],
+      ["agent-api-call", { service: "fixture", operation: "listPets" }],
+    ])) {
+      const r = await c.call(command, args);
+      Assert.equal(r.error?.code, "unknown-command", `${command} does not exist`);
+    }
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await calls(), 0, "no request");
+    c.close();
   });
 });
 
@@ -792,6 +867,55 @@ add_task(async function the_request_carries_the_agent_container_and_no_cookie() 
       Services.cookies.remove("example.com", "vimma_agent_api_call", "/", { userContextId });
     }
     c.close();
+  });
+});
+
+// docs/specs/agent-chat-v2.md V27: a conversation's call carries its own container, so that its
+// connections are partitioned with its pages; still anonymous, with no cookie.
+add_task(async function a_conversations_call_carries_its_own_container() {
+  const { runAgentCommand, builtinHello, forgetAgentConnection, AgentTabOwners } =
+    ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
+  await withApis({ apis: SERVICE_ENTRY }, async () => {
+    const conn = "builtin:api-container-test";
+    const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+    /** @type {Parameters<typeof builtinHello>[1]} */
+    const state = {};
+    builtinHello(conn, state, { client: "built-in · API test" });
+    AgentTabOwners.storedId(conn, uid);
+    AgentGate.grantConnection(conn);
+    /** @type {nsIHttpChannel[]} */
+    const seen = [];
+    /** @type {nsIObserver} */
+    const observer = {
+      observe(subject) {
+        const ch = /** @type {nsIHttpChannel} */ (subject.QueryInterface(Ci.nsIHttpChannel));
+        if (ch.URI.spec.includes("case=headers")) seen.push(ch);
+      },
+    };
+    Services.obs.addObserver(observer, "http-on-modify-request");
+    try {
+      const got = /** @type {{ body: string }} */ (
+        await runAgentCommand(conn, state, "agent-api-call", {
+          service: "fixture",
+          operation: "listPets",
+          args: { case: "headers" },
+        })
+      );
+      Assert.equal(JSON.parse(got.body.split("\n")[1]).cookie, "", "no cookie");
+      const own = WorkspaceStore.conversationContainer(uid);
+      Assert.ok(own !== null && own !== agentWs().userContextId, "the call made its container");
+      Assert.equal(seen.length, 1, "one request");
+      Assert.equal(
+        /** @type {nsIHttpChannel} */ (seen[0]).loadInfo.originAttributes.userContextId,
+        own,
+        "in the conversation's container, not the agent workspace's",
+      );
+    } finally {
+      Services.obs.removeObserver(observer, "http-on-modify-request");
+      AgentGate.disconnect(conn);
+      forgetAgentConnection(conn);
+      await WorkspaceStore.deleteConversationContainer(uid);
+    }
   });
 });
 

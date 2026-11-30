@@ -5,6 +5,7 @@ exports[`help table > help text for defaults matches the snapshot 1`] = `
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab
@@ -347,6 +348,7 @@ exports[`help table > help text for the macOS defaults matches the snapshot (#38
   show_keybinds             ctrl+b ?                                             Show all bindings (filter with /)
   help_close                esc [help], q [help]                                 Close the bindings overlay
   help_filter               / [help]                                             Filter the bindings overlay
+  messages                  (unbound)                                            List the window's last notices with their time (:messages)
 
 Tabs
   new_tab                   ctrl+b c, ctrl+t, t                                  New tab

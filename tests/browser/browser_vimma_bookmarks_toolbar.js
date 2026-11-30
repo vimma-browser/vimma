@@ -237,6 +237,13 @@ add_task(async function import_keeps_it_hidden() {
 add_task(async function star_panel_does_not_show_it() {
   const tab = await openPage(window, `${PAGE}?star`);
   const shownPanel = BrowserTestUtils.waitForPopupEvent(StarUI.panel, "shown");
+  // The star ignores a click while its state update for the new page is still fetching from
+  // Places (BookmarkingUI.onStarCommand checks _pendingUpdate, browser-places.js), and the panel
+  // then never opens. Firefox's own star tests wait the same way.
+  await until(
+    () => BookmarkingUI.status != BookmarkingUI.STATUS_UPDATING,
+    "the star knows whether the page is bookmarked",
+  );
   // Every browser window has the star; a missing one throws, as before.
   /** @type {XULElement} */ (BookmarkingUI.star).click();
   await shownPanel;

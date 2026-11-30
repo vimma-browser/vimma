@@ -29,6 +29,7 @@ const DENIED = /** @type {Record<string, string>} */ ({
   timeout: "no answer in Vimma in time; treated as denied",
   busy: "too many agent requests are waiting in Vimma; try again later",
   muted: "this agent connection is muted in Vimma after repeated denials",
+  ignored: "the user muted this agent connection in Vimma until it reconnects",
   changed: "the tab changed after the user was asked; nothing was done",
   cancelled: "the request was cancelled",
   "in-use": "the user is using this tab in Vimma; nothing was done",

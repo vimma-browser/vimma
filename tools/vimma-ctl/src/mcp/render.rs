@@ -27,6 +27,19 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         {
             tool_error(API_CHANGED)
         }
+        // agent-apis decision 33: while vimma.feature.agent_apis is off the browser has no API
+        // commands, though this server always lists the tools (decision 11).
+        Err(Failure::Refused { code, .. })
+            if code == "unknown-command"
+                && matches!(
+                    call.tool,
+                    ToolCall::ApiFind { .. }
+                        | ToolCall::ApiCall { .. }
+                        | ToolCall::ApiPropose { .. }
+                ) =>
+        {
+            tool_error(API_OFF)
+        }
         Err(failure) => tool_error(&failure_text(failure)),
     };
     respond(&call.id, finish(call.era, result))
@@ -36,6 +49,11 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
 const API_CHANGED: &str = "The service's entry in apis.toml or its token changed after the user \
                            was asked, so nothing was sent. Find the operation again with \
                            vimma_api_find, then call it again.";
+
+/// An API tool while the browser has no API commands (agent-apis decision 33).
+const API_OFF: &str = "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), \
+                       or this Vimma is older than vimma-ctl. Work through the service's pages \
+                       instead.";
 
 /// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
 fn is_service_name(s: &str) -> bool {
@@ -1224,6 +1242,8 @@ fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String,
             Value::String(w) if w == "elements" => "other listed elements changed or went away",
             Value::String(w) if w == "text" => "the page's text changed",
             Value::String(w) if w == "dialog" => "a dialog appeared on the page",
+            Value::String(w) if w == "title" => "the page's title changed",
+            Value::String(w) if w == "url" => "the page's address changed",
             _ => return Err("Vimma's result has an unknown change".into()),
         };
         if said.contains(&what) {
@@ -1377,6 +1397,16 @@ fn untrusted_header(url: &str, title: &str) -> String {
     )
 }
 
+/// `message` ending with one full stop: Vimma's messages are phrases without one, but some
+/// (a description that does not convert, a reply of another type) are already sentences.
+fn sentence(message: &str) -> String {
+    if message.ends_with('.') {
+        message.to_string()
+    } else {
+        format!("{message}.")
+    }
+}
+
 /// The text a failure becomes, for the model and the user reading along.
 #[must_use]
 pub fn failure_text(failure: &Failure) -> String {
@@ -1393,6 +1423,9 @@ pub fn failure_text(failure: &Failure) -> String {
                 .to_string(),
             "muted" => "Vimma has muted this agent after repeated denials (for a minute, or until \
                         it reconnects). Stop, and ask the user what they want."
+                .to_string(),
+            "ignored" => "The user muted this agent in Vimma until it reconnects. Stop, and ask \
+                          the user what they want."
                 .to_string(),
             "changed" => "The tab changed after the user was asked (it navigated, closed or \
                           moved), so nothing was done. List the tabs again with vimma_tabs."
@@ -1413,13 +1446,16 @@ pub fn failure_text(failure: &Failure) -> String {
             retry_after.as_millis().div_ceil(1000)
         ),
         Failure::Refused { code, message } => match code.as_str() {
-            "invalid-args" => format!("Vimma refused the arguments: {message}."),
-            "failed" => format!("Vimma could not do it: {message}."),
+            "invalid-args" => format!("Vimma refused the arguments: {}", sentence(message)),
+            "failed" => format!("Vimma could not do it: {}", sentence(message)),
             "unknown-command" => format!(
                 "This Vimma does not know the command ({message}); update Vimma to match this \
                  vimma-ctl."
             ),
-            _ => format!("Vimma answered with an error: {code}: {message}."),
+            _ => format!(
+                "Vimma answered with an error: {code}: {}",
+                sentence(message)
+            ),
         },
         Failure::NotRunning(detail) => format!(
             "Vimma is not running, or its MCP is off: start Vimma and run :mcp on in it (answer \
@@ -2251,6 +2287,15 @@ mod tests {
             ),
             "{body}"
         );
+        // #1791: a new title or address set in place is a change too.
+        let body = said(r#"["title","url"]"#);
+        assert!(
+            body.contains(
+                "after the click: the page's title changed; the page's address changed. Call \
+                 vimma_elements"
+            ),
+            "{body}"
+        );
         let body = said("[]");
         assert!(
             body.contains(
@@ -2434,7 +2479,17 @@ mod tests {
                 "No answer in Vimma within 50 s; treated as denied. Ask the user before trying again.",
             ),
             (denied("busy", 0), "Too many"),
-            (denied("muted", 0), "muted"),
+            (
+                denied("muted", 0),
+                "Vimma has muted this agent after repeated denials (for a minute, or until it \
+                 reconnects). Stop, and ask the user what they want.",
+            ),
+            // Issue #1786: `x` mutes until the agent reconnects, not for a minute.
+            (
+                denied("ignored", 0),
+                "The user muted this agent in Vimma until it reconnects. Stop, and ask the user \
+                 what they want.",
+            ),
             (denied("changed", 1), "changed"),
             (denied("in-use", 0), "The user is using this tab in Vimma"),
             (Failure::McpOff, "MCP is off in Vimma: run :mcp on"),
@@ -2472,6 +2527,32 @@ mod tests {
             assert_eq!(tool_error_text(&r), text);
         }
         assert!(failure_text(&Failure::NotRunning("no file".into())).contains("no file"));
+    }
+
+    // A message that is already a sentence, such as the API tools' "The description is not
+    // valid JSON.", ends with one full stop, not two.
+    #[test]
+    fn a_message_that_ends_with_a_full_stop_gets_no_second_one() {
+        let refused = |code: &str, message: &str| Failure::Refused {
+            code: code.into(),
+            message: message.into(),
+        };
+        assert_eq!(
+            failure_text(&refused("failed", "x: The description is not valid JSON.")),
+            "Vimma could not do it: x: The description is not valid JSON."
+        );
+        assert_eq!(
+            failure_text(&refused("invalid-args", "such as user.login.")),
+            "Vimma refused the arguments: such as user.login."
+        );
+        assert_eq!(
+            failure_text(&refused("other", "it broke.")),
+            "Vimma answered with an error: other: it broke."
+        );
+        assert_eq!(
+            failure_text(&refused("failed", "no such tab")),
+            "Vimma could not do it: no such tab."
+        );
     }
 
     // Issue #592: a used-up rate says which limit and when the next call is allowed, and not
@@ -2993,6 +3074,27 @@ mod tests {
             "The service's entry in apis.toml or its token changed after the user was asked, so \
              nothing was sent. Find the operation again with vimma_api_find, then call it again."
         );
+    }
+
+    // agent-apis decision 33: while vimma.feature.agent_apis is off the browser does not know the
+    // API commands; the tools say the feature is off and send the agent to the pages instead of
+    // asking for an update.
+    #[test]
+    fn an_api_tool_while_the_feature_is_off_says_so() {
+        for call in [api_call(), api_find(None, None, None)] {
+            let r = tool_result(
+                &call,
+                Err(&Failure::Refused {
+                    code: "unknown-command".into(),
+                    message: "unknown command agent-api-call".into(),
+                }),
+            );
+            assert_eq!(
+                tool_error_text(&r),
+                "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), or \
+                 this Vimma is older than vimma-ctl. Work through the service's pages instead."
+            );
+        }
     }
 
     // agent-apis behaviour 24: the name added and its operations, nothing of the description's.

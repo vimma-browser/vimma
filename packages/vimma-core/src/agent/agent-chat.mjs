@@ -13,6 +13,7 @@
 import { closest } from "../keys/actions.mjs";
 import { AGENT_GLYPH } from "./agent.mjs";
 import { budgetLimitText } from "./agent-budget.mjs";
+import { endHint } from "./agent-end.mjs";
 import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
 import { checkpointText, isCheckpoint, stepText } from "./agent-prompt.mjs";
 import { LOCAL_SERVERS } from "./agent-setup.mjs";
@@ -22,17 +23,20 @@ import { formatConfigError } from "../config/config.mjs";
  * @typedef {import("./agent-loop.mjs").TaskEvent} TaskEvent
  * @typedef {import("./agent-budget.mjs").Exceeded} Exceeded
  * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
- * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own",
- *   text: string, outcome?: string, warn?: boolean, id?: string }} Entry
+ * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own"
+ *   | "hint", text: string, outcome?: string, warn?: boolean, id?: string, detail?: string }} Entry
  *   `outcome`: a step's or a checkpoint's, as it changes; `warn`: an end the user should read;
+ *   `detail`: more than the line says (a run's tool list, an own tool's whole input), shown
+ *   with Enter in normal mode (#1696);
  *   `own`: a step an agent CLI took with a tool of its own, never in the browser, `id` its
- *   call's id in the CLI's stream
+ *   call's id in the CLI's stream; `hint`: how to go on, under an end line (agent-chat-v2 B12)
  * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered", tool: string,
  *   what: Record<string, unknown>, answer?: string }} ConvGateEvent
  *   one of AgentGate's events about this conversation's connection
  * @typedef {{ outcome: string, after?: ToolCall | null, exceeded?: Exceeded, error?: string,
- *   cost?: { usd: number, cli: string } }} TaskEnd  `cost`: what an agent CLI reported as its
- *   own estimate of the task's cost
+ *   cost?: { usd: number, cli: string }, by?: string, status?: number, waited?: boolean,
+ *   login?: string }} TaskEnd  `cost`: what an agent CLI reported as its own estimate of the
+ *   task's cost; `by: "you"`: an agent CLI's run the user stopped; the rest, agent-end.mjs's
  * @typedef {{ steps: number, maxSteps: number, tokens: number, estimated: boolean,
  *   cost: number | null, cli?: string, tokensReported?: boolean, reportedCost?: number | null,
  *   minutes?: number }} BudgetStatus
@@ -104,6 +108,16 @@ export class Transcript {
     this.step = null;
     /** Every change raises it, so a window redraws only when it moved. */
     this.version = 0;
+    /** The line of a wait for the provider, until the turn is answered. @type {Entry | null} */
+    this.wait = null;
+  }
+
+  /** The wait's line leaves when the turn is answered or the task ends (agent-chat-v2 B10). */
+  dropWait() {
+    if (!this.wait) return;
+    this.entries.splice(this.entries.indexOf(this.wait), 1);
+    this.wait = null;
+    this.version++;
   }
 
   /** @param {Entry} entry */
@@ -128,9 +142,16 @@ export class Transcript {
     this.push({ kind: "user", text: chatText(text) + mark });
   }
 
-  /** A notice of Vimma's: a grant made or ended, a page given (Behaviour 12, 17). @param {string} text */
-  notice(text) {
-    this.push({ kind: "notice", text: chatText(text) });
+  /**
+   * A notice of Vimma's: a grant made or ended, a page given (Behaviour 12, 17).
+   * @param {string} text @param {string} [detail]  shown with Enter
+   */
+  notice(text, detail = "") {
+    this.push({
+      kind: "notice",
+      text: chatText(text),
+      ...(detail ? { detail: chatText(detail) } : {}),
+    });
   }
 
   /**
@@ -138,16 +159,25 @@ export class Transcript {
    * (docs/specs/builtin-agent-cli.md Behaviour 9): Vimma shows it and neither approves nor
    * refuses it.
    * @param {string} id @param {string} text  agent-cli.mjs's ownToolText
+   * @param {string} [detail]  ownToolDetail's, shown with Enter
    */
-  ownTool(id, text) {
-    this.push({ kind: "own", id, text: chatText(text).replace(/\s+/g, " ") });
+  ownTool(id, text, detail = "") {
+    this.push({
+      kind: "own",
+      id,
+      text: chatText(text).replace(/\s+/g, " "),
+      ...(detail ? { detail: chatText(detail) } : {}),
+    });
   }
 
-  /** The CLI's own settings refused that step. @param {string} id */
-  ownToolRefused(id) {
+  /**
+   * The CLI's own settings refused that step.
+   * @param {string} id @param {string | null} [allow]  agent-cli.mjs's claudeAllowText (#1728)
+   */
+  ownToolRefused(id, allow = null) {
     const entry = [...this.entries].reverse().find((e) => e.kind === "own" && e.id === id);
     if (!entry) return;
-    entry.outcome = "refused by its settings";
+    entry.outcome = `refused by its settings${allow ? `; to allow it, ${chatText(allow)}` : ""}`;
     this.version++;
   }
 
@@ -167,6 +197,15 @@ export class Transcript {
    */
   task(e) {
     // `usage` shows in the header and the status bar; `steer` was shown when it was sent.
+    if (e.type === "waiting") {
+      const text = `waiting ${e.seconds} s (${e.reason})`;
+      if (this.wait) {
+        this.wait.text = text;
+        this.version++;
+      } else this.wait = this.push({ kind: "step", text });
+      return;
+    }
+    this.dropWait();
     switch (e.type) {
       case "reply":
         this.push({ kind: "agent", text: chatText(e.text) });
@@ -194,6 +233,10 @@ export class Transcript {
           step.outcome?.endsWith("(rate limit)")
         ) {
           step.outcome = e.result.isError ? "refused" : "done";
+        } else if (step.outcome === "waiting for you") {
+          // A checkpoint has no timeout (agent-chat-v2 V1): its call returns unanswered only
+          // when a stop withdrew it.
+          step.outcome = "withdrawn";
         }
         this.version++;
         return;
@@ -210,8 +253,15 @@ export class Transcript {
   gate(e) {
     const step = this.step;
     if (!step) return;
+    // A step run under the grant after a checkpoint of the same call (a link `vimma_keys`
+    // followed after its payment question, mcp-drive D14) leaves the answered checkpoint's line:
+    // it is the one that says what the user allowed.
+    if (e.kind === "ran" && step.kind === "checkpoint") return;
     const asked = { tool: e.tool, label: null, what: e.what ?? {} };
-    if (isCheckpoint(asked)) {
+    // A form the grant covers (mcp-consequence K1, K5) has a checkpoint's shape but runs with
+    // no question: its line is a step's, run under the grant, so that neither the transcript
+    // nor the task's summary says the user refused it (#1783).
+    if (e.kind !== "ran" && isCheckpoint(asked)) {
       step.kind = "checkpoint";
       step.text = checkpointText(asked);
       step.outcome =
@@ -219,7 +269,8 @@ export class Transcript {
           ? "waiting for you"
           : e.kind === "timeout"
             ? "→ no answer, stopped"
-            : e.answer === "once" || e.answer === "grant"
+            : // `here`: `a` on a form checkpoint, which allows it (mcp-consequence K5).
+              e.answer === "once" || e.answer === "grant" || e.answer === "here"
               ? "→ you said yes"
               : "→ you said no";
     } else {
@@ -256,12 +307,15 @@ export class Transcript {
    * @param {TaskEnd} result
    */
   end(result) {
+    this.dropWait();
     const running = this.step;
     this.step = null;
+    // A checkpoint still waiting is withdrawn by the end too (agent-chat-v2 Behaviour 2).
     if (
       running &&
       (running.outcome === "…" ||
         running.outcome === "asking you" ||
+        running.outcome === "waiting for you" ||
         // Stryker disable next-line OptionalChaining: a running step always has an outcome
         running.outcome?.endsWith("(rate limit)"))
     ) {
@@ -278,9 +332,10 @@ export class Transcript {
       const last = result.after
         ? [...this.entries].reverse().find((e) => e.kind === "step" || e.kind === "checkpoint")
         : null;
+      const stopped = result.by === "you" ? "stopped by you" : "stopped";
       this.push({
         kind: "end",
-        text: `${last ? `stopped after "${last.text}"` : "stopped"}${cost}`,
+        text: `${last ? `stopped after "${last.text}"` : stopped}${cost}`,
       });
     } else if (result.outcome === "budget" && result.exceeded) {
       this.push({ kind: "end", text: budgetLimitText(result.exceeded) + cost, warn: true });
@@ -292,18 +347,31 @@ export class Transcript {
         warn: true,
       });
     }
+    const hint = endHint(result);
+    if (hint) this.push({ kind: "hint", text: hint });
   }
 }
 
 /**
  * How the window draws one entry: the user's messages and the agent's replies under a label,
  * indented, so that no line of the model's starts at the window's edge where Vimma's own lines
- * do (B19); a step on one line after `·`, dimmed; a checkpoint in the warning colour.
+ * do (B19); a step on one line after `·`, dimmed; a checkpoint in the warning colour. An entry
+ * with a detail carries it, for Enter to show.
+ * @param {Entry} entry
+ * @returns {{ label: string | null, lines: string[], indent: boolean,
+ *   tone: "normal" | "dim" | "warn", detail?: string }}
+ */
+export function entryView(entry) {
+  const view = viewOf(entry);
+  return entry.detail ? { ...view, detail: entry.detail } : view;
+}
+
+/**
  * @param {Entry} entry
  * @returns {{ label: string | null, lines: string[], indent: boolean,
  *   tone: "normal" | "dim" | "warn" }}
  */
-export function entryView(entry) {
+function viewOf(entry) {
   if (entry.kind === "user" || entry.kind === "agent") {
     return {
       label: entry.kind === "agent" ? AGENT_LABEL : USER_LABEL,
@@ -578,13 +646,27 @@ export function builtinStatus(running) {
   )} tok${cost}`;
 }
 
-const WORDS = Object.freeze(["stop", "new", "model", "list", "clear", "give", "forget all"]);
+const WORDS = Object.freeze([
+  "stop",
+  "new",
+  "model",
+  "list",
+  "clear",
+  "give",
+  "tab",
+  "release",
+  "forget all",
+  "export",
+  "export reply",
+]);
 
 /**
- * `:agent [stop | new | model | list | clear | give | forget all]` (Behaviour 14); without a
- * word it opens the window.
+ * `:agent [stop | new | model | list | clear | give | tab | release | forget all | export |
+ * export reply]` (Behaviour 14; agent-chat-v2 Behaviours 17-18; agent-export behaviour 1);
+ * without a word it opens the window.
  * @param {string | undefined} text
- * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "forget" }
+ * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+ *   | "release" | "forget" | "export" | "export-reply" }
  *   | { kind: "refuse", text: string }}
  */
 export function parseAgentCommand(text) {
@@ -592,10 +674,11 @@ export function parseAgentCommand(text) {
   const words = (text ?? "").trim().toLowerCase().split(/\s+/).join(" ");
   if (!words) return { kind: "open" };
   if (words === "forget all") return { kind: "forget" };
+  if (words === "export reply") return { kind: "export-reply" };
   if (WORDS.includes(words)) {
-    return /** @type {{ kind: "stop" | "new" | "model" | "list" | "clear" | "give" }} */ ({
-      kind: words,
-    });
+    const kind = /** @type {"stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+      | "release" | "export"} */ (words);
+    return { kind };
   }
   const refusal = `:agent takes ${WORDS.map((w) => `"${w}"`).join(", ")} or nothing`;
   const near = closest(words, [...WORDS]);
@@ -621,21 +704,51 @@ const NORMAL = Object.freeze({
   P: "give",
   "shift+p": "give",
   y: "yank",
+  // agent-chat-v2 Behaviours 30, 32: find, and the task's final reply.
+  "/": "find",
+  Y: "yank-reply",
+  "shift+y": "yank-reply",
+  // agent-export behaviour 1: e the selected entry's task's reply, E the conversation, as y and
+  // Y copy (decision 3).
+  e: "export-reply",
+  E: "export",
+  "shift+e": "export",
   q: "close",
+  // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
+  // its own, so no key of the keymap changes.
+  enter: "detail",
+  // agent-chat-v2 Behaviour 14: the last task back in the input, not sent (V6).
+  r: "recall",
+});
+
+/** While a find is active (agent-chat-v2 Behaviour 30, V18): `n` is "new" again after it. */
+const FINDING = Object.freeze({
+  n: "find-next",
+  N: "find-previous",
+  "shift+n": "find-previous",
+  esc: "find-end",
 });
 
 /**
- * What a key does in the window's normal mode; `g` waits for a second `g`.
+ * What a key does in the window's normal mode; `g` waits for a second key: `gg` goes to the
+ * top, `gt` to the conversation's tab (agent-chat-v2 Behaviour 17), `gx` follows a reply's link
+ * (Behaviour 33).
  * @param {string} pending  `g` after a first g, else ""
  * @param {string} key  core formatKey
+ * @param {{ finding?: boolean }} [opts]  `finding`: a find is active
  * @returns {{ kind: "do", what: string } | { kind: "pending", pending: string } | { kind: "none" }}
  */
-export function chatKey(pending, key) {
-  if (pending === "g") return key === "g" ? { kind: "do", what: "top" } : { kind: "none" };
+export function chatKey(pending, key, { finding = false } = {}) {
+  if (pending === "g") {
+    if (key === "g") return { kind: "do", what: "top" };
+    if (key === "t") return { kind: "do", what: "tab" };
+    return key === "x" ? { kind: "do", what: "link" } : { kind: "none" };
+  }
   if (key === "g") return { kind: "pending", pending: "g" };
+  const table = finding && Object.hasOwn(FINDING, key) ? FINDING : NORMAL;
   // Own keys only: "toString" is no key of the window.
-  const what = Object.hasOwn(NORMAL, key)
-    ? /** @type {Record<string, string>} */ (NORMAL)[key]
+  const what = Object.hasOwn(table, key)
+    ? /** @type {Record<string, string>} */ (table)[key]
     : undefined;
   return what ? { kind: "do", what } : { kind: "none" };
 }

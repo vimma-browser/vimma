@@ -224,7 +224,11 @@ Firefox paths are relative to `engine/`, checked against Firefox 160.0.1 (`surfe
 10. **The private workspace's last tab closes the private workspace, not Vimma**, because the
     normal window is still open behind it and the user is closing private browsing, not the
     browser. No question is asked, because the closing tab is the private workspace's only tab,
-    so nothing else is discarded.
+    so nothing else is discarded. (Since changed, issue #1624: the tab is not closed first, as
+    decision 3 has it, but closes with the private window, as `:private close` closes it.
+    Closed first, it left a new tab that Firefox selected in a window closed in the same task,
+    and an add-on's tab tracker then failed on that tab. Private tabs are not in the session,
+    so the recently closed tabs gain nothing from the tab closing first.)
 11. **Every user close key follows the setting**: each action under "user close" (`x`,
     `ctrl+b shift+x`, `ctrl+f4`, `ctrl+b x` and `:q` on a tab with one pane, and the side panel's
     `x`), because one rule for every close key is

@@ -12,6 +12,7 @@
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.mjs";
 import { MAX_RETRY_AFTER } from "../control/control.mjs";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.mjs";
+import { saveResultLine } from "./agent-save.mjs";
 
 /**
  * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
@@ -43,6 +44,8 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_api_find: "agent-api-find",
   vimma_api_call: "agent-api-call",
   vimma_api_propose: "agent-api-propose",
+  // Vimma's own agent's only (docs/specs/agent-export.md decision 13): vimma-ctl has no such tool.
+  vimma_save: "agent-save",
 });
 
 /** Flags left out of the command when false, as mcp/command.rs's `flag_into` does. */
@@ -551,6 +554,25 @@ function success(name, args, result) {
             "background. Read the page with vimma_read_page to see what it did.",
         ),
       ];
+    case "vimma_save": {
+      // agent-export behaviour 11: one line, with the name Vimma used, nothing of the text.
+      const rows = result?.rows;
+      const count = (/** @type {unknown} */ v) => Number.isInteger(v) && Number(v) >= 0;
+      if (!(rows === null || count(rows)) || !count(result?.lines) || !count(result?.bytes)) {
+        throw new Broken("Vimma's result has no counts of the file");
+      }
+      return [
+        item(
+          saveResultLine({
+            name: field(result, "saved"),
+            rows: /** @type {number | null} */ (rows),
+            lines: Number(result.lines),
+            bytes: Number(result.bytes),
+            dir: field(result, "dir"),
+          }),
+        ),
+      ];
+    }
     default:
       throw new Broken(`no agent tool is named ${name}`);
   }
@@ -928,6 +950,8 @@ const CHANGES = Object.freeze({
   elements: "other listed elements changed or went away",
   text: "the page's text changed",
   dialog: "a dialog appeared on the page",
+  title: "the page's title changed",
+  url: "the page's address changed",
 });
 
 /**
@@ -1040,7 +1064,16 @@ function afterStep(tab, elements, filtered, result, lines, hover = false) {
 
 /** The start of a refusal of the call's arguments, and the user's no, in vimma-ctl's words. */
 export const REFUSED_ARGS = "Vimma refused the arguments: ";
+
 export const USER_DENIED = "The user denied this request in Vimma.";
+
+/**
+ * `message` ending with one full stop, as vimma-ctl's render.rs `sentence`: Vimma's messages are
+ * phrases without one, but some (a description that does not convert, a reply of another type)
+ * are already sentences.
+ * @param {string} message
+ */
+const sentence = (message) => (message.endsWith(".") ? message : `${message}.`);
 
 /**
  * Whether a result is a refusal that the same call will meet again: its arguments refused, the
@@ -1123,6 +1156,11 @@ export function failureText(failure, tool) {
           "Vimma has muted this agent after repeated denials (for a minute, or until it " +
           "reconnects). Stop, and ask the user what they want."
         );
+      case "ignored":
+        return (
+          "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what " +
+          "they want."
+        );
       case "changed":
         return (
           "The tab changed after the user was asked (it navigated, closed or moved), so nothing " +
@@ -1141,10 +1179,10 @@ export function failureText(failure, tool) {
   }
   switch (failure.code) {
     case "invalid-args":
-      return `${REFUSED_ARGS}${failure.message}.`;
+      return `${REFUSED_ARGS}${sentence(failure.message)}`;
     case "failed":
-      return `Vimma could not do it: ${failure.message}.`;
+      return `Vimma could not do it: ${sentence(failure.message)}`;
     default:
-      return `Vimma answered with an error: ${failure.code}: ${failure.message}.`;
+      return `Vimma answered with an error: ${failure.code}: ${sentence(failure.message)}`;
   }
 }

@@ -55,12 +55,11 @@ function closedUrl(state) {
  * @returns {ClosedTab[]}
  */
 function closedTabs(inPrivate) {
-  const defs = WorkspaceStore.definitions.workspaces;
   const agentId = WorkspaceStore.agent?.id ?? null;
   const data = lazy.SessionStore.getClosedTabData({ private: inPrivate });
   return data.map((c) => {
-    const ucid = c.state?.userContextId ?? 0;
-    const owner = ucid ? defs.find((d) => d.userContextId === ucid) : undefined;
+    // A conversation's container counts as the agent workspace's (agent-chat-v2 V22).
+    const owner = WorkspaceStore.workspaceOfContainer(c.state?.userContextId ?? 0);
     return {
       closedId: c.closedId,
       title: c.title ?? "",

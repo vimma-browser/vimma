@@ -23,7 +23,10 @@ const texts = (r: any) => r.content.map((c: any) => c.text);
 
 describe("tool calls as agent commands", () => {
   test("every agent tool has its command, and nothing else does", () => {
-    expect(Object.keys(TOOL_COMMANDS).sort()).toEqual(AGENT_TOOL_LIST.map((t) => t.name).sort());
+    // vimma_save is the built-in agent's own tool, in no MCP list (agent-export decision 13).
+    expect(Object.keys(TOOL_COMMANDS).sort()).toEqual(
+      [...AGENT_TOOL_LIST.map((t) => t.name), "vimma_save"].sort(),
+    );
     expect(toolCommand("vimma_read_page", { tab: "3", format: "text" })).toEqual({
       command: "agent-read",
       args: { tab: "3", format: "text" },
@@ -224,6 +227,22 @@ describe("results as the model reads them", () => {
         "No new page loaded, but the page changed in place after the click: the clicked " +
         "element changed; the page's text changed. Call vimma_elements to see whether the " +
         "click did what you meant before clicking it again.",
+    ]);
+  });
+
+  // #1791: a click whose only effect is a new title or address changed the page all the same.
+  test("vimma_activate counts a new title or address as a change in place", () => {
+    const r = toolResult(
+      "vimma_activate",
+      { tab: "9", label: "sd" },
+      { ...page, loading: false, navigated: false, changed: ["title", "url"] },
+    );
+    expect(texts(r)).toEqual([
+      HEADER,
+      "Clicked sd in tab 9 of Vimma's agent workspace, in the background.\n" +
+        "No new page loaded, but the page changed in place after the click: the page's title " +
+        "changed; the page's address changed. Call vimma_elements to see whether the click did " +
+        "what you meant before clicking it again.",
     ]);
   });
 
@@ -488,6 +507,24 @@ describe("refusals", () => {
       failureText({ kind: "refused", code: "invalid-args", message: "tab 3 is not a tab" }),
     ).toBe("Vimma refused the arguments: tab 3 is not a tab.");
     expect(failureResult({ kind: "denied", reason: "busy" }).isError).toBe(true);
+  });
+
+  // A message that is already a sentence, such as the API tools' "The description is not valid
+  // JSON.", ends with one full stop, not two.
+  test("a message that ends with a full stop gets no second one", () => {
+    expect(
+      failureText({
+        kind: "refused",
+        code: "failed",
+        message: "x: The description is not valid JSON.",
+      }),
+    ).toBe("Vimma could not do it: x: The description is not valid JSON.");
+    expect(
+      failureText({ kind: "refused", code: "invalid-args", message: "such as user.login." }),
+    ).toBe("Vimma refused the arguments: such as user.login.");
+    expect(failureText({ kind: "refused", code: "other", message: "it broke." })).toBe(
+      "Vimma answered with an error: other: it broke.",
+    );
   });
 });
 
@@ -924,6 +961,7 @@ describe("the same words as vimma-ctl", () => {
     "Vimma's rate limit for this agent: ",
     ". No question is waiting for the user. The next call is allowed in ",
     "Vimma has muted this agent after repeated denials (for a minute, or until it reconnects). Stop, and ask the user what they want.",
+    "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
     "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
     "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, the service and a few words:",

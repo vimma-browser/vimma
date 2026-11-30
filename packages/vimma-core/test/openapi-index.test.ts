@@ -848,9 +848,7 @@ describe("time", () => {
       );
     const { smallest, ratios } = growth((size) => {
       const input = make(size);
-      const start = performance.now();
-      buildIndex(input);
-      return performance.now() - start;
+      return () => buildIndex(input);
     }, 2400);
     expect(smallest, ratios).toBeLessThan(LINEAR_GROWTH);
   });

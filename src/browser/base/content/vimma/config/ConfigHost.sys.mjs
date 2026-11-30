@@ -61,6 +61,7 @@ import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { PanelNumbers } from "../ui/side-panel.mjs";
 import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
+import { NoticeConfig } from "../ui/notice.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
@@ -286,6 +287,8 @@ function apply(next, text) {
     TabLine.setting = config.ui.tabline;
   }
   TabLineConfig.set({ width: config.ui.tablineWidth, statusTab: config.statusbar.tab });
+  // Issue #1686: the next notice of any window takes it.
+  NoticeConfig.base = config.ui.noticeMs;
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`
   // is, at startup and when the line changes.
   if (config.ui.pdfOutline !== appliedPdfOutline) {
@@ -737,15 +740,24 @@ function poll(force = false) {
   return running;
 }
 
-/** apis.toml's signature at the last read; "" before a read. */
+/** apis.toml's signature at the last read; "" while the feature is off or before a read. */
 let apisSignature = "";
 
 /**
  * apis.toml beside config.toml (docs/specs/agent-apis.md behaviour 1), read as routes.toml is
- * and handed to ApiHost. Its errors join the status bar's.
+ * and handed to ApiHost, only while vimma.feature.agent_apis is on (decision 18). Its errors
+ * join the status bar's.
  * @param {boolean} force  read even when unchanged (`:source`)
  */
 async function checkApis(force) {
+  if (!ApiHost.enabled) {
+    if (apisSignature === "") return;
+    apisSignature = "";
+    const had = ApiHost.errors.length > 0;
+    ApiHost.fileRead(null);
+    if (had) showErrors();
+    return;
+  }
   const path = PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE);
   const got = await readConfig(path, MAX_APIS_FILE_BYTES);
   if (!force && got.signature === apisSignature) return;

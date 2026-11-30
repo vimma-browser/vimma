@@ -394,6 +394,34 @@ addTidyTask(async function test_a_key_that_acts_where_it_may_pay_asks() {
   Assert.equal(r3.result.url, `${PAGE}?paid`, "to the page before");
 });
 
+// A step later in the call that may pay asks when it comes (C6); it reuses what it found before
+// the question (here the history entry), so a page that moved on while it was asked stops the
+// call, whatever the answer (agent-chat-v2 V1: a conversation's question may wait for hours).
+addTidyTask(async function test_a_page_that_moves_on_during_a_later_payment_question_stops() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  await grantedLabels(c, tab);
+  for (const url of [CHECKOUT, PAGE]) {
+    BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, url);
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  }
+  // The first H, from a page with nothing to pay, runs under the grant; the second, on the
+  // checkout, asks.
+  const id = c.request("agent-keys", { tab: idOf(tab), keys: "H H" });
+  const q = await question();
+  Assert.equal(q.what.pay?.keys, "H", "the second H asks as a payment");
+  Assert.equal(String(tab.linkedBrowser.currentURI.spec), CHECKOUT, "on the checkout");
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, BASKET);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, BASKET);
+  AgentGate.answer(q.id, { kind: "once" });
+  const r = await c.response(id);
+  Assert.ok(r.ok, `the call answers: ${JSON.stringify(r.error)}`);
+  Assert.equal(r.result.stopped, "changed", "the page moved on while it was asked");
+  Assert.ok(!r.result.steps[1]?.ok, "and the H did not run");
+  Assert.equal(String(tab.linkedBrowser.currentURI.spec), BASKET, "nothing went back");
+});
+
 addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
   await mcp(true);
   const tab = await openAgentTab();

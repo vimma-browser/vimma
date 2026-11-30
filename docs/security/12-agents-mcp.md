@@ -180,9 +180,9 @@ the user answered that service's own question on that connection (M71); every ca
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
-through an `apis.toml` service (M72), a show, a
+through an `apis.toml` service (M72), a show, a file Vimma's own agent saves (M75), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
+M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site until the grant ends) that shows
 what the step sends or spends and leaves the grant as it was (M28, M33). The question's hint names
@@ -223,7 +223,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked.
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
@@ -301,20 +301,25 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   not agent paths: `vimma_keys` runs only its whitelist (D9), which has no command line, and no
   agent command reaches `bookmark.open` or `bookmark.open_tab`.
   [`vimma_keys can never reach the commands (mcp-drive D9)`](../../packages/vimma-core/test/bookmark-open.test.ts)
-- M2. Agent commands **must** see only tabs of the agent workspace in its container, checked
-  when each command runs; **never** another workspace's tab, a foreign or pinned tab, or a
-  private window's.
+- M2. Agent commands **must** see only tabs of the agent workspace in their connection's
+  container, checked when each command runs: an MCP connection the workspace's own container, a
+  conversation of the built-in agent its own (M80); **never** another workspace's tab, a foreign
+  or pinned tab, or a private window's.
   [`test_agent_sees_only_the_agent_workspace`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M3. No answer within `[mcp] ask_timeout`, a full queue (4 per connection, 16 in all), more
+- M3. No answer within `[mcp] ask_timeout` (but for a checkpoint of a built-in conversation,
+  which waits until it is answered, M74), a full queue (4 per connection, 16 in all), more
   than 4 requests of one connection waiting or running at once (grants included), more new
   agent tabs of one connection in a minute than `[mcp] open_per_minute` (15 by default), more
   loads into its existing agent tabs in a minute than `[mcp] load_per_minute` (60 by default;
   a `vimma_open` with `tab`, and a page that a click, fill, hover, follow, `gu`, `gU` or history
   step loads), grants and Vimma's own agent included, and a muted connection (three noes in a
-  row, for 60 s; `x`, until it reconnects) **must** deny. The two rates count apart (vimma-mcp
-  decision 46, issue #1561): a new tab adds a tab the agent workspace keeps awake, while a load
-  replaces a page and only sends a request. Each **must** stay on: its key is an integer from 1
+  row, for 60 s; `x`, until it reconnects) **must** deny. The denial names which mute it is
+  (`muted` for the minute, `ignored` for `x`; a vimma-ctl older than Vimma, whose parser rejects
+  a reason it does not know, is told `muted`), so an agent on a current vimma-ctl is never told
+  that waiting out a minute lifts a mute only a reconnect ends (issue #1786). The two rates count
+  apart (vimma-mcp decision 46, issue #1561): a new tab adds a tab the agent workspace keeps
+  awake, while a load replaces a page and only sends a request. Each **must** stay on: its key is an integer from 1
   to 600, and anything else is a config error that keeps the config in force (F2), because
   nothing else stops a granted agent that calls in a loop. Each is read from the config in force
   at every call, so a change holds from the next call; calls already in the window stay counted.
@@ -326,6 +331,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_a_used_up_open_rate_refuses_before_asking`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`two connections sending 5 each: 4 of each wait in order, the 5th of each is busy`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`three denials in a row mute a connection for 60 s, without asking`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`x denies, denies everything queued from that connection, and mutes it`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`x on a connection the three noes muted mutes it until it reconnects`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`no sequence of events breaks the queue's limits or resolves a request twice`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_grants_cannot_flood`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`at most OPEN_RATE.max opens of a new tab per connection in any OPEN_RATE.ms window`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -349,8 +356,16 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   Text an agent or a page chooses (the client name, which is the agent's own claim and proves
   nothing, and titles) is drawn as a bidi isolate (`<bdi>`), URLs as
   left-to-right isolates. A window not in front gets the urgency hint and a notification with no
-  URL, no title and no buttons.
+  URL, no title and no buttons. Once armed, the question's key hint is in view: a notice sits
+  above the line while it is open, as above the prompt line's y/N questions (`:mcp on` among
+  them), and a hint too long for the row, in a narrow window or the chat window's slot, goes
+  under the question and wraps inside the window or the slot's border, so the user is never left
+  to guess a key, such as `!`, the only one that allows a dangerous download.
   [`test_the_line_opens_arms_and_ignores_stray_keys`](../../tests/browser/browser_vimma_mcp_prompt.js),
+  [`test_a_notice_never_covers_the_question_or_its_hint`](../../tests/browser/browser_vimma_mcp_prompt.js),
+  [`test_in_a_narrow_window_the_hint_stays_inside_it`](../../tests/browser/browser_vimma_mcp_prompt.js),
+  [`a_notice_sits_above_a_y_n_question`](../../tests/browser/browser_vimma_rename.js),
+  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.js),
   [`test_focus_changes_and_early_keys_rearm_the_line`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_other_ui_opened_over_the_line_gets_the_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_hint_and_copy_mode_keep_their_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
@@ -389,7 +404,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_one_grant_covers_every_tool_of_its_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`test_a_count_and_a_grant_minutes_shown_in_the_status_bar`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M6. `agent-open` **must** load only http and https, in the agent container, never routed and
+- M6. `agent-open` **must** load only http and https, in the agent container (a conversation's
+  own, M80), never routed and
   never in the foreground: your window keeps its workspace, selected tab and focus. From an
   agent's request naming an agent tab until its reply, including while Vimma waits for your
   answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
@@ -462,7 +478,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_the_yes_stands_for_what_was_asked`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_the_read_checks_last`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.js)
-- M10. Pages in the agent container **must** get no permission prompt and no permission given
+- M10. Pages in the agent container, and in every conversation's container (M80), **must** get
+  no permission prompt and no permission given
   elsewhere: site permissions are kept per container (`permissions.isolateBy.userContext`,
   [vimma-mcp](../specs/vimma-mcp.md) decision 30), every `nsIContentPermissionPrompt` request from
   the agent container is cancelled, and camera, microphone and screen are denied per agent tab (a
@@ -515,7 +532,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_links_dragged_from_agent_tabs_open_no_tab`](../../tests/browser/browser_vimma_mcp_agent_pages.js),
   [`test_builtin_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.js),
   [`test_mcp_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.js)
-- M11. A download from the agent workspace (by its container, its tab's container, or being written
+- M11. A download from the agent workspace (by its container or a conversation's, M80, its tab's
+  container, or being written
   to the quarantine folder) **must** ask in the question line first (its name, size, type and host,
   **never** the URL). It is the `vimma_download` of an agent connection only when it is the very
   load that connection's `agent-open` started (its URL before redirects, within a minute, once, and
@@ -527,7 +545,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   user drags out of an agent tab into a window without browser tabs, such as the Library's
   Downloads view, which starts an ordinary download outside the quarantine: only the user can
   make that drag, and M10's guard watches only browser windows. Another workspace's downloads are
-  untouched.
+  untouched. Not covered: after a restart, a page's agent download is known only by its folder,
+  since Firefox's history keeps no container; once `[mcp] download_dir` names another folder, an
+  older one listed from history loses the mark and the picker's refusals (a `vimma_save` file
+  keeps them by its source, M75).
   [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`test_no_saves_nothing`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`test_http_is_refused`](../../tests/browser/browser_vimma_mcp_downloads.js),
@@ -562,9 +583,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   With the system's `clamscan` (C2) the `.part` is scanned before it gets its name
   (`--alert-encrypted=yes --alert-exceeds-max=yes`), and deleted when ClamAV flags it; when
   ClamAV fails, takes over five minutes, or could not look inside (encrypted, over its limits),
-  keeping the file unscanned is asked (y/N, no grant), and a no deletes it. The notice says
-  scanned, not fully scanned or not scanned. A clean scan by definitions older than
-  `[mcp] clamav_max_age_days` (7 days by default), or with no date in `--version`, is **never**
+  keeping the file unscanned is asked (y/N, no grant), and a no deletes it. A scanner past its
+  time limit, or whose output could not be read, is ended as its answer is given (SIGTERM, then
+  SIGKILL 300 ms later if it still runs). The notice says scanned, not fully scanned or not
+  scanned. A clean scan by definitions older than `[mcp] clamav_max_age_days` (7 days by
+  default), or with no date in `--version`, is **never**
   reported clean: keeping the file is asked the same way, and a yes says "scanned with outdated
   definitions". `clamdscan` is used only when it passes clamscan's checks, the system's
   clamd.conf passes them too and sets a local socket, no TCP socket and both alerts, and the
@@ -599,6 +622,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`encrypted or over ClamAV's limits: not fully scanned, not infected`](../../packages/vimma-core/test/agent-downloads.test.ts),
   [`the arguments: fixed, alerting on what it cannot open, the path after --`](../../packages/vimma-core/test/agent-downloads.test.ts),
   [`test_clamav_clean_infected_error_and_missing`](../../tests/browser/browser_vimma_mcp_downloads.js),
+  [`test_a_late_clamav_is_ended_and_its_file_not_clean`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`test_clamav_stale_definitions_and_clamd`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`stale past the set age, or with no date; never otherwise`](../../packages/vimma-core/test/agent-downloads.test.ts),
   [`clamd.conf: a local socket, no TCP, alerting as clamscan is asked to`](../../packages/vimma-core/test/agent-downloads.test.ts),
@@ -908,7 +932,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_keys_under_a_grant_notice_and_rate`](../../tests/browser/browser_vimma_mcp_keys.js),
   [`test_cross_site_follow_asks_as_vimma_open`](../../tests/browser/browser_vimma_mcp_follow.js),
   [`a call under a grant shows what it did and the time left`](../../packages/vimma-core/test/agent-prompt.test.ts)
-- M24. A tab you did not open inside the agent workspace **never** takes its container: a link from
+- M24. A tab you did not open inside the agent workspace **never** takes its container, nor a
+  conversation's (M80): a link from
   another app (the remote command line, `vimma-open`, Firefox's container guess, a `[[routes]]`
   rule in routes.toml or config.toml), the control socket's `open`, a tab sent from another device, a new window's first tab, the
   other URLs of its command line and the container cached for the next start. It opens in the last
@@ -1034,17 +1059,23 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   undecided when the page breaks it: it is skipped. A dialog's text reaches the agent only inside
   the untrusted-content delimiters, and no tool answers a page dialog. After a click that loaded no
   page, the result says which parts of the page changed in place (`changed`: the clicked element,
-  the other listed elements, the frame's text outside scripts and styles, a visible dialog element),
-  as fixed words from a list that both the browser and `vimma-ctl mcp` check; the comparison runs in
-  the clicked element's frame's child, which keeps only a hash of the text, sends no page text and
-  reads no sensitive field's value, as in `vimma_elements` (M31). That check runs once the clicked
-  element's frame has settled (M28), after the submission allowance of M28 is closed, so it opens
-  nothing; a submission the page tries during the call is still stopped and named.
+  the other listed elements, the frame's text outside scripts and styles, a visible dialog element,
+  the tab's title, its address), as fixed words from a list that both the browser and
+  `vimma-ctl mcp` check; the comparison runs in the clicked element's frame's child, which keeps
+  only a hash of the text, sends no page text and reads no sensitive field's value, as in
+  `vimma_elements` (M31).
+  The title and the address are compared in the parent alone, from the tab's own state (a frame's
+  reply naming them is refused as malformed); the result carries both already, so the words add no
+  page content. That check runs once the clicked element's frame has settled (M28), after the
+  submission allowance of M28 is closed, so it opens nothing; a submission the page tries during the
+  call is still stopped and named.
   [`test_activate_gives_the_page_no_user_activation`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`test_activate_presses_with_untrusted_mouse_events`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`test_activate_on_a_page_whose_dispatch_event_throws_still_clicks`](../../tests/browser/browser_vimma_mcp_activate.js),
   [`a_hint_presses_with_the_users_trusted_mouse_events`](../../tests/browser/browser_vimma_hints_activation.js),
   [`test_activate_says_what_changed_in_place`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
+  [`test_activate_counts_a_new_title_or_address`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
+  [`test_activate_waits_for_a_view_rendered_after_a_new_address`](../../tests/browser/browser_vimma_mcp_activate_changes.js),
   [`activate_says_what_changed_in_place`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`agent-activate: what changed in place, from a fixed list`](../../packages/vimma-core/test/control-v2.test.ts),
   [`agent_clicks_never_synthesise_input_or_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
@@ -1212,8 +1243,13 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   load in that process before the settle's answer, over the same IPC channel, so the call waits
   for that load with the allowance open. The address changing in place (`history.pushState`)
   does not end the wait at once: the tab's location change reaches the parent before the start
-  of a load the same step makes, so the wait gives that load 100 ms to start before it takes
-  the step as done. A step that has started no load a second after it ran
+  of a load the same step makes, so the wait gives that load 100 ms to start. When none has, the
+  allowance is withdrawn then and the wait goes on until the step's frame has settled, as after
+  any step that started no load, since a single-page app renders the view of the address it
+  pushed a moment later (#1805). The frame's settle counts from the step, so its 2 s bound holds
+  (the parent's own guard on that answer adds at most the 100 ms and half a second), and a
+  submission the page makes during it is cancelled and named in the result. A step that has
+  started no load a second after it ran
   has its allowance withdrawn then, while the wait goes on, so a page that keeps itself busy
   (changing its document, holding a request open) never keeps the allowance open longer than
   that second, plus at most the 100 ms after an in-place address change; the parent bounds each of these answers itself, so a page that
@@ -1267,6 +1303,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_a_page_kept_busy_does_not_keep_the_allowance_open`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_an_allowed_submission_to_a_slow_server_goes_through`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_a_submission_after_a_pushstate_is_not_cut_short`](../../tests/browser/browser_vimma_mcp_waits.js),
+  [`test_a_settle_after_a_pushstate_names_a_later_submission`](../../tests/browser/browser_vimma_mcp_waits.js),
+  [`test_a_settle_after_a_pushstate_waits_for_requests_up_to_its_cap`](../../tests/browser/browser_vimma_mcp_waits.js),
   [`test_users_own_submit_in_an_agent_tab_goes_through`](../../tests/browser/browser_vimma_mcp_submit.js),
   [`test_a_submit_sent_elsewhere_than_asked_is_stopped`](../../tests/browser/browser_vimma_mcp_submit.js),
   [`test_a_submit_listener_moving_the_destination_is_stopped`](../../tests/browser/browser_vimma_mcp_submit.js),
@@ -1778,7 +1816,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   back-forward cache included, since a cached document keeps its locks), on the element leaving
   its place, on the connection's next hover in the tab, its `release: true`, its end, the tab
   leaving the agent workspace (a change of the workspaces, and each call's own check of the
-  tab), closing or moving to another window, your key in the tab and a real mouse move over its
+  tab), the tab leaving the connection's reach (given to a built-in conversation, or released by
+  one, M36), closing or moving to another window, your key in the tab and a real mouse move over its
   page. A release or the connection's end that overtakes a hover still on its way ends it too:
   the hover is not sent, or, if it ran, its frame lets it go, so no lock stays that chrome does
   not know of. A release is neither asked, counted nor logged: it only ends a hover the same
@@ -1791,6 +1830,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`test_agent_hover_events_are_untrusted_and_change_nothing_else`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_is_a_separate_message`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_in_use`](../../tests/browser/browser_vimma_mcp_hover.js),
+  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
   [`test_agent_hover_only_agent_tabs_and_listed_elements`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_release`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_rate`](../../tests/browser/browser_vimma_mcp_hover.js),
@@ -1813,12 +1854,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
   `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
   imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
-  `apis.toml`: to the address `buildRequest` built from
+  `apis.toml` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
   the service's index and confined to `base` (origin and path, each path argument one encoded
   segment; M8's re-check: the entry must still be the one the request was built from after
   the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
   cookie or HTTP authentication (`LOAD_ANONYMOUS`), stays out of the HTTP cache, is made in the
-  agent container (the description, which no agent's page asked for, in none), follows **no**
+  agent container (a conversation's own for a conversation's call, M80; the description, which
+  no agent's page asked for, in none), follows **no**
   redirect (a 3xx comes back with its status and target as untrusted content), stops after
   30 s (a description's job after 60 s) and reads at most 5 MiB of a reply (32 MiB of a
   description), counted on the unpacked body as each piece arrives, so neither a large reply
@@ -1876,6 +1918,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -1944,12 +1987,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   and line of the entry, and on an entry marked `proposed` warns that it came from an agent's
   proposal and asks the user to check that origin; it is emptied by Enter, Esc and focus
   moving elsewhere in the window (the window losing focus keeps it, so a user who switches
-  windows to copy the token can paste it), each opening gets a new input, so no undo brings
-  back an earlier token, and while it is open the agent question does not take keys. A word
-  typed after `:api token <name>` is refused without being repeated, the `:api token` notices
-  never repeat a name that is not a service in force (a token typed in place of the name may
-  fit one), and no `:api token` line is kept in the command history. `--forget` removes the
-  token of any name, in force or not. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  windows to copy the token can paste it; a focus move that closes it with something typed
+  says that nothing was stored), each opening gets a new input, so no undo brings back an
+  earlier token, and while it is open the agent question does not take keys. Words typed after
+  `:api token <name>` are never used or repeated: the field opens and says they were not used.
+  The `:api token` notices never repeat a name that is not a service in force (a token typed
+  in place of the name may fit one), and no `:api token` line is kept in the command history.
+  `--forget` removes the token of any name, in force or not. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
   stored only as a `chrome://vimma-api` login holding the token and the origin of the
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
@@ -1995,7 +2039,6 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   "the agent never sees the token" is a statement about Vimma's replies, since an agent host
   with a shell runs as the user (§11).
   [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_token_on_the_command_line_is_refused_and_not_kept`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`a_token_of_a_removed_entry_can_be_forgotten`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`a token percent-encoded in part, strictly or in mixed case becomes [token]`](../../packages/vimma-core/test/api-reply.test.ts),
@@ -2009,7 +2052,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a word after the name is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a word after the name still opens the field, and the result never holds the word`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a_token_on_the_command_line_is_not_kept_and_the_field_opens`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`the_field_closing_on_a_focus_move_says_nothing_was_stored`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -2122,6 +2167,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_feature_off_has_no_propose_command`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),
@@ -2131,3 +2177,88 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a proposed entry's first call asks under a grant, except on the connection that proposed it`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`its question is a checkpoint with the name, base whole and spec whole`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`agent-api-propose: a name, a spec and a base, and nothing else`](../../packages/vimma-core/test/control-v2.test.ts)
+- M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
+  [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
+  be written only to the quarantine folder of M12, checked when the save is asked and again
+  after the yes (a folder M12 refuses refuses the save, and a `download_dir` changed while the
+  question waited writes nothing), under a base name the agent chose: at most 100 characters and
+  200 bytes in UTF-8, ending in `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`, `.md` or `.txt`, with
+  no path separator, no leading dot or dash, no control, format (bidi, zero-width) or separator
+  character, no whitespace but single spaces inside it, so it cannot land where another program
+  reads it, pass for another type in a file manager or read as a command's option. No socket
+  connection has the command, an agent CLI's ticket included: the control server answers it as
+  `unknown-command` before any check, as for a command that does not exist, and the agent
+  commands run it only for a `builtin:` connection. Before anything is asked: at most 5 saves a
+  minute and 50 on one connection, counted whether then answered yes or no; Vimma writes `.csv`
+  and `.tsv` itself from rows of scalars and `.json` from a value, so the file is well formed:
+  every `.csv` string cell is quoted, so a spreadsheet that splits on `;` or a tab keeps it whole,
+  and a string cell that a spreadsheet may read as a formula (one starting with `=`, `+`, `-`,
+  `@`, tab, carriage return, line feed or their full-width forms, and in a `.tsv` file a `"`)
+  gets a `'` before it, while a number stays a number; a `.tsv` cell with a tab or a line break,
+  a number that is not finite and a value nested deeper than 64 levels are refused; text with a
+  NUL or another control character but tab, line feed and carriage return, text that is not
+  valid Unicode, and text over `[mcp] save_max_chars` (1,000 to 5,000,000, default 500,000) are
+  refused, a value's text measured before it is built; and an `.xml` text with a document type
+  declaration or entity, a processing instruction other than the XML declaration at its start,
+  an encoding other than UTF-8, the XHTML, SVG, XSLT or XInclude namespace anywhere, or `&` in a
+  namespace's value is refused, a scan of the text in any case, comments and CDATA included,
+  that errs towards refusing. It **must** ask every time, under any grant (the conversation's
+  included), as a checkpoint (M28): `▲`, the name Vimma will use, the type, the size, the rows
+  or lines and the folder, never the text; only `y` saves it (`a` or a count is no answer, `x` a
+  plain no). `:mcp request` (in the chat window, `:`) shows the whole text from the gate's frozen
+  copy (M62) while that question waits, each format and separator character spelt out as
+  `⟨U+202E⟩` so the view cannot read otherwise than the file, and closes when the question no
+  longer waits; what is written is that text. After the yes the text is written to a hidden
+  `.part` in the folder with an exclusive create, chmod 0600 and checked, then through M13 as a
+  download's `.part`: dangerous first bytes (`#!`, a program, an archive) refuse it with no key
+  to allow it, ClamAV flags delete it, and a file ClamAV could not scan asks again (y/N, no
+  grant). Only then are the same bytes written, again with an exclusive create, under the first
+  name not in use, `prices.csv`, `prices (1).csv`, … , so a file, a link or a folder at a name is
+  never replaced, followed or appended to; a file that took the name shown while the question
+  waited makes it the next free one, which the notice and the result name. It is listed as a
+  finished agent download, which Vimma never opens (M12), and kept in Firefox's download history
+  as a page's download is, so it is still listed after a restart. Its source there is a
+  `urn:uuid:` of its own, not the file's address: no page can start a download from one, Vimma
+  has no handler for it (loading it from the Library's History at most asks about a system
+  handler, with only the random id), and it marks the file as an agent download whatever the
+  folder is later. With Firefox Sync on, that address and the file's name, the history entry's
+  title, reach the user's other devices' history, as a page's download does. A refusal leaves no file, and a failure
+  of the disk is told in fixed words, without the folder's path. Its `:mcp log` row holds the
+  name, type, size and rows, never the text, and so do its notices, the transcript's step and the
+  desktop notification. The tool's result is one line with the name used. Not covered: a `.md`,
+  `.txt` or `.yaml` file may hold any text, such as a command a page asked the model to write
+  down, and a `.yaml` file tags or aliases that an unsafe loader acts on; the question and
+  `:mcp request` show it, Vimma never opens or runs it, and the user opens it with a program of
+  their choosing. A spreadsheet that reads a formula from a character this list lacks, a `.tsv`
+  file opened with `;` as a separator, or Microsoft Excel's handling of a file it saved and
+  reopened, is outside what the quoting and the `'` guard.
+  [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_name_in_use_is_never_replaced`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_hash_bang_first_line_is_refused_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_save.js),
+  [`refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
+  [`saves_over_the_rate_are_busy_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
+  [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.js),
+  [`mcp_request_shows_the_text_whole_while_the_question_waits`](../../tests/browser/browser_vimma_agent_save.js),
+  [`an_mcp_client_has_no_agent_save`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_folder_changed_while_the_question_waits_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_dangling_link_at_the_name_is_never_followed`](../../tests/browser/browser_vimma_agent_save.js),
+  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.js),
+  [`every csv string cell is quoted, so a spreadsheet that splits on ; or tab keeps it whole`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a tsv cell that starts with a quote gets a ' too, as a spreadsheet strips the quotes`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a name too long in UTF-8 bytes for a file system is refused before anything is asked`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a name with an invisible or deceptive character, other whitespace, a leading dash or space is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`deep or huge json is refused before it is serialised, and a number that is not finite too`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`xml with an encoding other than UTF-8 is refused, since Vimma writes UTF-8`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`bidi and invisible characters are shown, so the text cannot read otherwise than the file`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`a name with a separator, a leading dot or a control character is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`fuzz: a file name never leaves the folder`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a string cell that starts a formula gets a quote, a number does not`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`fuzz: a csv cell never starts with a formula character unquoted`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`xml with a doctype, a processing instruction, or an xhtml, svg, xslt or xinclude namespace is refused, in any case and inside comments`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`xml with an ampersand in a namespace value is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`text with a NUL or a control character is refused`](../../packages/vimma-core/test/agent-save.test.ts),
+  [`a save asks under a grant and its yes makes none: a checkpoint with y and n only`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`a save's question takes only y and n`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts)

@@ -15,7 +15,7 @@
 "use strict";
 
 /* global tidyTask -- from head_vimma_control.js */
-/* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
+/* global requests, held, server, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup, focusContent -- the harness and head.js */
 /* global InspectorUtils, goDoCommand -- the browser window's globals */
 
@@ -120,8 +120,9 @@ const statusText = (/** @type {string} */ id) =>
   $("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)?.textContent ?? "";
 /** The window's state: VimmaHost has started this window. */
 const hostState = () => found(VimmaHost._state(window));
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 /** The prompt line's text: it is open whenever this is read. */
 const renameText = () => found($("vimma-rename")).textContent;
 
@@ -494,12 +495,185 @@ addTidyTask(async function test_reply_rendered_as_text() {
     "/elsewhere?link)‮evil";
   send(script([{ reply }]));
   await finished();
-  await until(() => logText().includes("![x]"), "the reply is shown");
+  await until(() => logText().includes("image: x ("), "the reply is shown");
   Assert.equal(log().querySelectorAll("img, a, iframe").length, 0, "no markup was made");
   Assert.ok(logText().includes('<img src="http://127.0.0.1'), "the markup shows as text");
+  Assert.ok(
+    logText().includes(`link (http://127.0.0.1:${PORT}/elsewhere?link)`),
+    "a link is its text and its URL, as text",
+  );
   Assert.ok(!logText().includes("‮"), "with no bidi override");
   await new Promise((r) => setTimeout(r, 300));
   Assert.ok(!requests.some((r) => r.path === "/elsewhere"), "and nothing was loaded");
+});
+
+/** The tags the window draws a reply with (ui/agent-chat-view.mjs); nothing else may appear. */
+const REPLY_TAGS = new Set([
+  "div",
+  "span",
+  "strong",
+  "em",
+  "del",
+  "code",
+  "pre",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+]);
+
+// #1696, security.md M42: a reply's Markdown is drawn from text nodes and fixed elements; HTML,
+// links and images in it stay text, and `y` copies the reply as the model wrote it.
+addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_elements() {
+  await openChat();
+  const elsewhere = `http://127.0.0.1:${PORT}/elsewhere`;
+  const reply = [
+    "## Result",
+    "jsonplaceholder returned **201 Created**:",
+    "| Field | Value |",
+    "|---|---|",
+    "| `id` | 101 |",
+    "| `title` | Hello *there* |",
+    "- one",
+    "  - nested",
+    "1. first",
+    "```js",
+    "const a = '<b onclick=x>x</b>';",
+    "```",
+    `<img src="${elsewhere}?html" onerror="window.pwned=1"><script>window.pwned=1</script>`,
+    `[click](javascript:window.pwned=1) [docs](${elsewhere}?link) ![x](${elsewhere}?md)`,
+    "w".repeat(400),
+  ].join("\n");
+  send(script([{ reply }]));
+  await finished();
+  await until(() => !!log().querySelector("table"), "the table is drawn");
+  // The user's entry holds the script, the reply's text included, as text.
+  const entry = found(
+    log().querySelector(".vimma-agent-chat-md")?.closest(".vimma-agent-chat-entry"),
+  );
+  const cellsOf = (/** @type {string} */ sel) =>
+    [...entry.querySelectorAll(sel)].map((c) => c.textContent);
+  Assert.deepEqual(cellsOf("th"), ["Field", "Value"], "the table's header");
+  Assert.deepEqual(cellsOf("td"), ["id", "101", "title", "Hello there"], "and its cells");
+  Assert.equal(entry.querySelector("td code")?.textContent, "id", "with its code");
+  Assert.equal(entry.querySelector("td em")?.textContent, "there", "and its emphasis");
+  Assert.equal(entry.querySelector("strong")?.textContent, "201 Created", "bold is bold");
+  Assert.equal(
+    entry.querySelector(".vimma-agent-chat-md-heading")?.textContent,
+    "Result",
+    "a heading is a line of its own, without its marks",
+  );
+  Assert.deepEqual(
+    [...entry.querySelectorAll(".vimma-agent-chat-md-item")].map((item) => [
+      item.querySelector(".vimma-agent-chat-md-marker")?.textContent,
+      item.querySelector(".vimma-agent-chat-md-text")?.textContent,
+      item.classList.contains("vimma-agent-chat-md-depth-1"),
+    ]),
+    [
+      ["•", "one", false],
+      ["•", "nested", true],
+      ["1.", "first", false],
+    ],
+    "list items, with their markers and depth",
+  );
+  Assert.equal(
+    entry.querySelector("pre")?.textContent,
+    "const a = '<b onclick=x>x</b>';",
+    "a code block keeps its text",
+  );
+  const tags = new Set([...entry.querySelectorAll("*")].map((e) => e.localName));
+  for (const tag of tags) Assert.ok(REPLY_TAGS.has(tag), `only fixed elements: ${tag}`);
+  for (const el of entry.querySelectorAll("*")) {
+    const attrs = [...el.attributes].map((a) => a.name);
+    Assert.ok(
+      attrs.every((a) => a === "class" || a === "data-text" || a === "aria-current"),
+      `no attribute from the reply: ${attrs.join(", ")}`,
+    );
+  }
+  const text = entry.textContent ?? "";
+  Assert.ok(text.includes(`<img src="${elsewhere}?html"`), "HTML shows as its characters");
+  Assert.ok(
+    text.includes("click (javascript:window.pwned=1)"),
+    "a javascript: link is its text and its URL, as text",
+  );
+  Assert.ok(text.includes(`docs (${elsewhere}?link)`), "a link shows its URL");
+  Assert.ok(text.includes(`image: x (${elsewhere}?md)`), "an image is never loaded");
+  Assert.ok(!("pwned" in window), "nothing ran");
+  const table = found(entry.querySelector(".vimma-agent-chat-md-table"));
+  Assert.ok(table.clientWidth <= log().clientWidth, "the table's box fits the window");
+  Assert.ok(log().scrollWidth <= log().clientWidth, "and the transcript never scrolls sideways");
+  await new Promise((r) => setTimeout(r, 300));
+  Assert.ok(!requests.some((r) => r.path === "/elsewhere"), "and nothing was loaded");
+  // gg, then j down to the reply.
+  const at = [...log().querySelectorAll(".vimma-agent-chat-entry")].indexOf(entry);
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+  SpecialPowers.clipboardCopyString("unchanged");
+  EventUtils.synthesizeKey("y");
+  await until(
+    () => SpecialPowers.getClipboardData("text/plain") === reply,
+    "y copies the reply's Markdown as the model wrote it",
+  );
+});
+
+// #1696: an entry's detail (a run's tool list, an own tool's whole input) waits behind Enter.
+addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
+  await openChat();
+  const chat = hostState().agentChat;
+  AgentChat.transcript(openId()).notice(
+    "run started: claude-code · its own tools: 3",
+    "its own tools: Bash, Read, Write",
+  );
+  chat.render();
+  const detail = () => log().querySelector(".vimma-agent-chat-detail");
+  await until(() => logText().includes("its own tools: 3"), "the line is drawn");
+  Assert.ok(!logText().includes("Bash, Read"), "without its detail");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => detail()?.textContent === "its own tools: Bash, Read, Write", "Enter shows it");
+  SpecialPowers.clipboardCopyString("unchanged");
+  EventUtils.synthesizeKey("y");
+  await until(
+    () =>
+      SpecialPowers.getClipboardData("text/plain") ===
+      "run started: claude-code · its own tools: 3\nits own tools: Bash, Read, Write",
+    "y copies the line and its detail",
+  );
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => !detail(), "Enter again hides it");
+  Assert.ok(found(chat.hint).textContent?.includes("Enter more"), "the hint names the key");
+});
+
+// #1696: an entry chosen with j/k or gg is scrolled into view, so its detail can be opened: a
+// redraw makes the entries anew, and the transcript scrolled to its end stayed there.
+addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
+  await openChat();
+  const chat = hostState().agentChat;
+  const transcript = AgentChat.transcript(openId());
+  for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
+  chat.render();
+  await until(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
+  const inView = (/** @type {number} */ i) => {
+    const entry = log().querySelectorAll(".vimma-agent-chat-entry")[i];
+    if (!entry) return false;
+    const r = entry.getBoundingClientRect();
+    const box = log().getBoundingClientRect();
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  };
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  await until(() => inView(59), "G shows the last entry");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  await until(() => inView(0), "gg scrolls to the first");
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  for (let i = 0; i < 30; i++) EventUtils.synthesizeKey("k");
+  await until(() => inView(29), "k scrolls up with the selection");
 });
 
 addTidyTask(async function test_normal_mode_keys_stop_and_close() {
@@ -517,7 +691,123 @@ addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("n");
   await until(() => AgentChat.list().length === 2, "n started a new conversation");
-  Assert.equal(logText(), "", "with an empty transcript");
+  Assert.equal(entries().length, 0, "with an empty transcript");
+  Assert.ok(logText().startsWith(INTRO_LEAD), "which shows the starter tasks (Behaviour 28)");
+});
+
+/** The transcript's entries: the empty transcript's lines are none of them. */
+const entries = () => log().querySelectorAll(".vimma-agent-chat-entry");
+const INTRO_LEAD = "Write a task in the input below, such as:";
+
+// agent-chat-v2 Behaviour 28, V21: with a model and no message, the transcript shows three
+// starter tasks as text and five keys; no key sends a task, and they go with the first message.
+addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys() {
+  await openChat();
+  const lines = [...log().querySelectorAll(".vimma-agent-chat-empty")].map((l) => l.textContent);
+  Assert.deepEqual(
+    lines,
+    [
+      INTRO_LEAD,
+      "Compare the price of oat drink in three shops",
+      "Summarise the page I gave you",
+      "Find the opening hours of the nearest library",
+      "Enter sends",
+      "ctrl+Enter sends and asks at every step",
+      "Esc then s stops",
+      "Esc then P gives the agent the selected tab",
+      "Esc then m changes the model",
+    ],
+    "the starter tasks, then the keys",
+  );
+  Assert.equal(entries().length, 0, "none of them is an entry");
+  Assert.equal(log().querySelectorAll("button, a").length, 0, "nor a button or a link (V21)");
+  EventUtils.synthesizeKey("KEY_Escape");
+  for (const key of ["j", "k", "KEY_Enter", "y"]) EventUtils.synthesizeKey(key);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.equal(requests.length, 0, "no key sent a starter task to the model");
+  Assert.equal(AgentChat.transcript(openId()).entries.length, 0, "the transcript is still empty");
+  EventUtils.synthesizeKey("i");
+  send(script([{ reply: "Done." }]));
+  await finished();
+  await until(() => logText().includes("Done."), "the reply is shown");
+  Assert.equal(
+    log().querySelectorAll(".vimma-agent-chat-empty").length,
+    0,
+    "the starter tasks went with the first message",
+  );
+  Assert.ok(!logText().includes("oat drink"), `nor is any left: ${logText()}`);
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 12-13: a task stopped at its budget says how to go on,
+// and `continue` goes on with the counts where they stood and the limit given once more.
+addTidyTask(async function test_continue_after_a_budget_stop_renews_the_budget() {
+  McpHost.configureAgent(agentConfig({ maxSteps: 2, default: "scripted", providers: [PROVIDER] }));
+  try {
+    await budgetThenContinue();
+  } finally {
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
+async function budgetThenContinue() {
+  await openChat();
+  const tabs = { call: "vimma_tabs", args: {} };
+  send(script([tabs, tabs, { ...tabs, hold: true }, { reply: "All done." }]));
+  const first = await finished();
+  Assert.equal(first.outcome, "budget", "the task stopped at max_steps");
+  await until(
+    () => logText().includes('send "continue" to go on from here'),
+    `the end line's hint says how to go on: ${logText()}`,
+  );
+  Assert.ok(
+    logText().includes("stopped: 2 steps, the limit of [agent] max_steps"),
+    "the end line names the limit",
+  );
+  send("continue");
+  await until(() => held.size === 1, "the task went on to its third turn");
+  await until(
+    () => header()[1].includes("2/4 steps"),
+    `the counts go on, with the limit given again: ${header()[1]}`,
+  );
+  for (const release of held.values()) release();
+  held.clear();
+  await until(() => logText().includes("All done."), "the continued task replied");
+  const second = await AgentChat.done(openId());
+  Assert.equal(second.outcome, "done", "and ended within the renewed budget");
+  Assert.equal(AgentChat.get(openId()).budget?.steps, 3, "after a third step in all");
+}
+
+// docs/specs/agent-chat-v2.md Behaviour 14: `r` puts the last task back in the input, unsent,
+// and refuses while a task runs or over text the user typed.
+addTidyTask(async function test_r_brings_the_last_task_back_to_the_input() {
+  await openChat();
+  const task = script([{ hold: true }, { reply: "never" }]);
+  send(task);
+  await until(() => held.size === 1, "the model is thinking");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("r");
+  await until(
+    () => noticeText() === "agent: a task is running; s stops it",
+    `r is refused while the task runs: ${noticeText()}`,
+  );
+  Assert.equal(input().value, "", "and leaves the input empty");
+  EventUtils.synthesizeKey("s");
+  await finished();
+  await until(
+    () => logText().includes("r brings the task back to the input"),
+    "the stopped task's hint names r",
+  );
+  EventUtils.synthesizeKey("r");
+  Assert.equal(input().value, task, "r put the task's text in the input");
+  Assert.equal(document.activeElement, input(), "and focused it");
+  Assert.equal(AgentChat.get(openId()).running, false, "without sending it");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("r");
+  await until(
+    () => noticeText() === "agent: the input is not empty",
+    `r replaces nothing typed: ${noticeText()}`,
+  );
+  Assert.equal(input().value, task, "the input is as it was");
 });
 
 addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conversations() {
@@ -534,9 +824,17 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
   EventUtils.synthesizeKey("y");
   await until(() => !tab.isConnected, "the tab moved");
   const moved = agentTabs()[0];
-  Assert.ok(moved, "reopened in the agent workspace, with its container");
+  Assert.ok(moved, "reopened in the agent workspace");
+  Assert.equal(
+    moved.userContextId,
+    AgentChat.container(id),
+    "in the conversation's own container (agent-chat-v2 Behaviour 38)",
+  );
   Assert.equal(AgentChat.ownerOf(moved), id, "and it is the conversation's (Behaviour 17)");
-  await until(() => logText().includes('you gave tab "Agent fixture"'), "the transcript says so");
+  await until(
+    () => logText().includes('you gave tab "Agent fixture" (reopened signed out)'),
+    "the transcript says so",
+  );
 });
 
 addTidyTask(async function test_external_provider_notice_before_first_task() {
@@ -641,6 +939,112 @@ addTidyTask(async function test_hosted_openai_compatible_provider_set_up_in_the_
     assertKeyNowhere();
   } finally {
     await AgentKeys.delete(name);
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 26-27, V17: add: Anthropic asks for prices after the
+// model and writes them to config.toml; an empty answer writes none, and the header then says
+// that max_cost is off.
+addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-prices");
+  const path = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(path, "schema = 2\n");
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", path]] });
+  const rename = () => /** @type {HTMLInputElement} */ ($("vimma-rename-input"));
+  const notice = () => $("vimma-notice")?.textContent ?? "";
+  /**
+   * add: Anthropic from the picker, with `model` in place of the suggested one when given, up
+   * to the price question.
+   * @param {string} [model]
+   */
+  const addAnthropic = async (model) => {
+    if (isOpen()) {
+      // The window, back in its transcript after the first flow: Esc, then m.
+      EventUtils.synthesizeKey("KEY_Escape");
+      EventUtils.synthesizeKey("m");
+    } else {
+      runCommand("agent model");
+    }
+    await until(() => logText().includes("add: Anthropic"), "the picker offers Anthropic");
+    const rows = [...log().querySelectorAll(".vimma-agent-chat-row")].map((r) => r.textContent);
+    const at = rows.findIndex((r) => r.includes("add: Anthropic (Messages API)"));
+    for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => shown("vimma-rename") && /model/.test(renameText()), "it asks the model");
+    if (model) {
+      rename().select();
+      EventUtils.sendString(model);
+    }
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => /price in\/out per million \(Enter skips\)/.test(renameText()),
+      "then the prices, on the prompt line",
+    );
+    Assert.equal(rename().value, "", "with nothing filled in");
+  };
+  try {
+    await ConfigHost.reload();
+    await openPage();
+    await addAnthropic();
+    EventUtils.sendString("3 dollars");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => /two numbers per million tokens/.test(notice()), "a wrong answer is named");
+    await until(
+      () => shown("vimma-rename") && /price in\/out/.test(renameText()),
+      "and asked again",
+    );
+    Assert.equal(rename().value, "3 dollars", "with what was typed, to correct");
+    rename().select();
+    EventUtils.sendString("3, 15");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(keyOpen, "then the key, in the window");
+    EventUtils.sendString(SECRET);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => McpHost.agentConfig?.default === "anthropic", "config.toml was written");
+    const priced = found(McpHost.agentConfig?.providers.find((p) => p.name === "anthropic"));
+    Assert.equal(priced.priceIn, 3, "price_in is written");
+    Assert.equal(priced.priceOut, 15, "and price_out");
+    Assert.ok(
+      /price_in = 3\nprice_out = 15\n/.test(await IOUtils.readUTF8(path)),
+      "as the provider's keys",
+    );
+    await until(() => !shown("vimma-rename") && !keyOpen(), "the flow ended");
+    Assert.ok(
+      header()[0].startsWith("anthropic · claude-sonnet-4-5 · "),
+      "the conversation uses the provider just added",
+    );
+    Assert.equal(
+      header()[1],
+      "works in: agent workspace",
+      "with prices, max_cost applies, and the header says nothing of it",
+    );
+
+    info("Enter skips the prices, and the header says that no cost limit applies");
+    // Another model: the same one again is a provider config.toml lists already.
+    await addAnthropic("claude-haiku-4-5");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(keyOpen, "the key follows at once");
+    EventUtils.sendString(SECRET);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => !!McpHost.agentConfig?.providers.some((p) => p.name === "anthropic-2"),
+      "the second provider was written",
+    );
+    const unpriced = found(McpHost.agentConfig?.providers.find((p) => p.name === "anthropic-2"));
+    Assert.ok(!("priceIn" in unpriced) && !("priceOut" in unpriced), "without prices");
+    const text = await IOUtils.readUTF8(path);
+    Assert.equal(text.match(/price_in/g)?.length, 1, "config.toml has only the first one's");
+    await until(
+      () => header()[1] === "works in: agent workspace · no prices: max_cost off",
+      "the header's second line ends with the note",
+    );
+  } finally {
+    await AgentKeys.delete("anthropic");
+    await AgentKeys.delete("anthropic-2");
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await IOUtils.remove(dir, { recursive: true });
     McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
   }
 });
@@ -798,7 +1202,7 @@ addTidyTask(async function test_opened_from_another_workspace_reads_none_of_its_
     .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join(""))
     .join("");
   Assert.ok(!listed.includes("Agent fixture"), "the main workspace's page is not listed");
-  Assert.ok(gBrowser.selectedTab.userContextId !== found(WorkspaceStore.agent).userContextId);
+  Assert.ok(!WorkspaceStore.isAgentContainer(gBrowser.selectedTab.userContextId));
 });
 
 // agent-speed S7 (issue #601): a used-up rate is waited out for the built-in agent, which
@@ -835,4 +1239,271 @@ addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_que
     !entries().some((e) => /\(rate limit\)$/.test(e.outcome ?? "")),
     "no step still says it waits",
   );
+});
+
+// agent-chat-v2 Behaviours 8 and 10 (issue #1698): a provider's 429 is waited out and the turn
+// sent again; the wait shows as a step line, which leaves when the turn is answered, and stopping
+// the task during the wait ends it at once.
+/** The `Retry-After` of each 429 still to send, first first; then the provider answers. */
+const limitedQueue = /** @type {string[]} */ ([]);
+let limitedRequests = 0;
+server.registerPathHandler(
+  "/limited/v1/chat/completions",
+  (/** @type {nsIHttpRequest} */ req, /** @type {nsIHttpResponse} */ res) => {
+    limitedRequests++;
+    const retryAfter = limitedQueue.shift();
+    if (retryAfter !== undefined) {
+      res.setStatusLine(req.httpVersion, 429, "Too Many Requests");
+      res.setHeader("Retry-After", retryAfter, false);
+      res.write("slow down");
+      return;
+    }
+    res.setHeader("Content-Type", "application/json", false);
+    res.write(
+      JSON.stringify({
+        choices: [{ message: { role: "assistant", content: "answered" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 10 },
+      }),
+    );
+  },
+);
+const LIMITED = { ...PROVIDER, name: "limited", endpoint: `http://127.0.0.1:${PORT}/limited/v1` };
+
+addTidyTask(async function test_a_rate_limit_is_waited_out_as_a_step_line() {
+  McpHost.configureAgent(agentConfig({ default: "limited", providers: [LIMITED] }));
+  limitedQueue.splice(0, Infinity, "1");
+  limitedRequests = 0;
+  try {
+    await openChat();
+    send("hello");
+    await until(
+      () => logText().includes("· waiting 1 s (rate limit)"),
+      "the window shows the wait as a step line",
+    );
+    const result = await finished();
+    Assert.equal(result.outcome, "done", "the turn sent again was answered");
+    Assert.equal(limitedRequests, 2, "the turn was sent twice");
+    Assert.ok(logText().includes("answered"), "the reply is shown");
+    Assert.ok(!logText().includes("waiting"), "the wait's line left with the answer");
+  } finally {
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
+addTidyTask(async function test_stop_during_a_rate_limit_wait_ends_the_task_at_once() {
+  McpHost.configureAgent(agentConfig({ default: "limited", providers: [LIMITED] }));
+  limitedQueue.splice(0, Infinity, "100");
+  limitedRequests = 0;
+  try {
+    await openChat();
+    send("hello");
+    await until(() => logText().includes("· waiting 100 s (rate limit)"), "the task waits");
+    const before = Date.now();
+    AgentChat.stop(openId());
+    const result = await finished();
+    Assert.equal(result.outcome, "stopped", "the stop ended the wait");
+    Assert.less(Date.now() - before, 5000, "at once, not after the 100 s");
+    Assert.equal(limitedRequests, 1, "the turn was not sent again");
+    Assert.ok(!logText().includes("waiting"), "no line still says it waits");
+  } finally {
+    limitedQueue.length = 0;
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+  }
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 30-33, V18-V19: find, the input's history, `Y` and
+// links. The entry selected is the one drawn with aria-current.
+const selectedText = () =>
+  log().querySelector('.vimma-agent-chat-entry[aria-current="true"]')?.textContent ?? "";
+const noticeText = () => $("vimma-notice")?.textContent ?? "";
+
+/** Normal mode, with the last reply selected: gg, then j down to it. */
+function selectLastReply() {
+  const entries = [...log().querySelectorAll(".vimma-agent-chat-entry")];
+  const at = entries.findLastIndex((e) => !!e.querySelector(".vimma-agent-chat-md"));
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
+}
+
+addTidyTask(async function test_slash_finds_and_n_N_move_until_esc() {
+  await openChat();
+  const transcript = AgentChat.transcript(openId());
+  for (const text of ["Oat MILK 2 €", "bread 3 €", "milk again", "eggs"]) transcript.notice(text);
+  hostState().agentChat.render();
+  await until(() => logText().includes("eggs"), "the transcript is drawn");
+  EventUtils.synthesizeKey("KEY_Escape");
+  // From the last entry, whatever an earlier test left selected: the next match wraps to the top.
+  EventUtils.synthesizeKey("G", { shiftKey: true });
+  EventUtils.synthesizeKey("/");
+  await until(() => shown("vimma-rename"), "/ asks for the text on the prompt line");
+  EventUtils.sendString("milk");
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => selectedText() === "Oat MILK 2 €", "the next entry holding it, any case");
+  EventUtils.synthesizeKey("n");
+  await until(() => selectedText() === "milk again", "n goes to the next match");
+  EventUtils.synthesizeKey("n");
+  await until(() => selectedText() === "Oat MILK 2 €", "and wraps past the last");
+  EventUtils.synthesizeKey("N", { shiftKey: true });
+  await until(() => selectedText() === "milk again", "N goes to the previous");
+  Assert.equal(AgentChat.list().length, 1, "n started no conversation during the find");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("n");
+  await until(() => AgentChat.list().length === 2, "after Esc, n is a new conversation (V18)");
+});
+
+addTidyTask(async function test_ctrl_p_and_ctrl_n_recall_the_messages_sent() {
+  await openChat();
+  const transcript = AgentChat.transcript(openId());
+  transcript.user("first task");
+  transcript.user("and the bread", { during: true });
+  transcript.notice("task done");
+  transcript.user("second task");
+  hostState().agentChat.render();
+  EventUtils.sendString("half typed");
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  Assert.equal(input().value, "second task", "ctrl+p shows the newest message sent");
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  Assert.equal(input().value, "and the bread", "then the one before, without its mark");
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  Assert.equal(input().value, "first task", "and stops at the oldest");
+  EventUtils.synthesizeKey("n", { ctrlKey: true });
+  Assert.equal(input().value, "and the bread", "ctrl+n goes forward");
+  EventUtils.synthesizeKey("n", { ctrlKey: true });
+  EventUtils.synthesizeKey("n", { ctrlKey: true });
+  Assert.equal(input().value, "half typed", "and past the newest brings back the draft");
+  Assert.equal(document.activeElement, input(), "focus stayed in the input");
+});
+
+addTidyTask(async function test_Y_copies_the_final_reply_of_the_selected_task() {
+  await openChat();
+  send(script([{ reply: "first **answer**" }]));
+  await finished();
+  send(script([{ reply: "second answer" }]));
+  await until(() => logText().includes("second answer"), "the second task replied");
+  await finished();
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("g");
+  SpecialPowers.clipboardCopyString("unchanged");
+  EventUtils.synthesizeKey("Y", { shiftKey: true });
+  await until(
+    () => SpecialPowers.getClipboardData("text/plain") === "first **answer**",
+    "Y on the first task's message copies its final reply, as the model wrote it",
+  );
+  EventUtils.synthesizeKey("y");
+  await until(
+    () => SpecialPowers.getClipboardData("text/plain").startsWith("SCRIPT:"),
+    "y still copies the selected entry",
+  );
+});
+
+addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agent_tab() {
+  await openChat();
+  const id = openId();
+  // Longer than the window is wide: the prompt line wraps it, so it is still shown whole.
+  const url = `${DIR}file_vimma_agent_page.html?from=reply&q=${"x".repeat(300)}`;
+  send(script([{ reply: `The page is [here](${url}).` }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  await until(() => shown("vimma-rename"), "gx asks first");
+  Assert.ok(
+    renameText().includes(`Open ${url} as this conversation's tab in the agent workspace? y/N`),
+    `the whole URL is shown before it opens: ${renameText()}`,
+  );
+  const label = found($("vimma-rename")?.querySelector(".vimma-cmdline-prompt"));
+  Assert.lessOrEqual(
+    label.getBoundingClientRect().right,
+    window.innerWidth,
+    "the whole URL fits the window, wrapped",
+  );
+  Assert.equal(agentTabs().length, 0, "nothing opened before the answer");
+  EventUtils.synthesizeKey("y");
+  await until(() => agentTabs().length === 1, "y opened it in the agent workspace");
+  const tab = found(agentTabs()[0]);
+  Assert.equal(AgentChat.ownerOf(tab), id, "as a tab of the conversation (V19)");
+  await until(() => tab.linkedBrowser.currentURI.spec === url, "at the link's URL");
+  await until(
+    () => logText().includes(`you opened ${url.slice(0, 60)} from a reply`),
+    "and the transcript says the user opened it",
+  );
+  Assert.ok(
+    gBrowser.tabs.every((t) => t === tab || t.linkedBrowser.currentURI.spec !== url),
+    "and in no tab of the user's own workspaces",
+  );
+});
+
+addTidyTask(async function test_gx_never_opens_a_javascript_or_relative_link() {
+  await openChat();
+  send(script([{ reply: "[run](javascript:void0)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  await until(
+    () => noticeText() === "agent: only http and https links open; this one is javascript:",
+    "a javascript: link is refused",
+  );
+  Assert.ok(!shown("vimma-rename"), "without a question");
+  EventUtils.synthesizeKey("i");
+  send(script([{ reply: "[basket](/basket)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  await until(
+    () => noticeText() === "agent: the link is not a full web address, so it has nowhere to open",
+    "a relative link is refused",
+  );
+  Assert.equal(agentTabs().length, 0, "and no tab opened");
+});
+
+addTidyTask(async function test_gx_shows_hints_over_several_links() {
+  await openChat();
+  send(script([{ reply: "[one](https://example.com/one) and [two](https://example.org/two)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  const hints = () =>
+    [...log().querySelectorAll(".vimma-agent-chat-hint")].map((h) => h.textContent);
+  await until(() => hints().length === 2, "a hint over each link");
+  Assert.deepEqual(hints(), ["a", "s"], "labelled as page hints are");
+  EventUtils.synthesizeKey("s");
+  await until(() => shown("vimma-rename"), "a label asks to open its link");
+  Assert.ok(renameText().includes("Open https://example.org/two as"), "the second one");
+  Assert.equal(hints().length, 0, "and the hints went");
+  EventUtils.synthesizeKey("n");
+  Assert.equal(agentTabs().length, 0, "n opens nothing");
+});
+
+addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() {
+  await openChat();
+  send(script([{ reply: "[one](https://example.com/one) and [two](https://example.org/two)" }]));
+  await finished();
+  selectLastReply();
+  EventUtils.synthesizeKey("g");
+  EventUtils.synthesizeKey("x");
+  const hints = () => log().querySelectorAll(".vimma-agent-chat-hint").length;
+  await until(() => hints() === 2, "the hints show");
+  // The transcript changes under them, as a clear from the keymap would.
+  // The window's view of it is read-only; the test changes it as the conversation would.
+  const transcript = /** @type {{ entries: { kind: string, text: string }[], version: number }} */ (
+    /** @type {unknown} */ (AgentChat.transcript(openId()))
+  );
+  const at = transcript.entries.findLastIndex((e) => e.kind === "agent");
+  transcript.entries.splice(at, 1, {
+    kind: "agent",
+    text: "[three](https://example.net/three) [four](https://example.net/four)",
+  });
+  transcript.version++;
+  hostState().agentChat.render();
+  await until(() => logText().includes("three"), "the new entry is drawn");
+  Assert.equal(hints(), 0, "with no labels from the old one");
+  EventUtils.synthesizeKey("s");
+  Assert.ok(!shown("vimma-rename"), "and a label picks none of the old links");
 });

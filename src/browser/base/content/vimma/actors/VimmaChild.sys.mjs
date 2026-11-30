@@ -903,10 +903,16 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   /**
-   * Resolves once this page has painted since this message came, and that paint has reached the
-   * screen, or after PAINTED_MAX_MS (a page whose refresh does not run). The parent sent the page its new size
-   * before this message, over the same channel, so the next paint is at the new size. A paint
-   * is on screen when the MozAfterPaint of its transaction fires
+   * Resolves once this page has painted at a new size, and that paint has reached the screen,
+   * or after PAINTED_MAX_MS (a page whose refresh does not run, or that gets no new size). The
+   * parent asks before it sends the size, over the same channel, so the page has its old size
+   * now (native-swap, pagesPainted). Each refresh's frame callback, before that refresh lays out
+   * and paints, looks at the page's size; once it has changed, a paint after that point is at
+   * the new size. A paint before it, while this message waits for the size, is not: the page
+   * paints whenever its refresh runs, also between the question and the size (#1680). Reading
+   * innerWidth applies a size that came while the page could not lay out
+   * (PresShell::FlushDelayedResize), which the refresh's paint would apply anyway. A paint is
+   * on screen when the MozAfterPaint of its transaction fires
    * (nsPresContext::NotifyDidPaintForSubtree, on the compositor's DidComposite); the event goes
    * to the chrome event handler, which the page cannot reach.
    * @returns {Promise<void>}
@@ -916,15 +922,17 @@ export class VimmaChild extends JSWindowActorChild {
     const handler = this.docShell?.chromeEventHandler;
     if (!win || !handler) return Promise.resolve();
     const utils = win.windowUtils;
-    /** @type {number} */
-    let before;
+    /** @type {string} */
+    let size;
     try {
-      before = utils.lastTransactionId;
+      size = `${win.innerWidth}x${win.innerHeight}`;
     } catch {
-      // No docshell or pres context any more (nsDOMWindowUtils::GetLastTransactionId throws
-      // NS_ERROR_UNEXPECTED): the window is going away, and nothing of it will paint.
+      // No docshell or pres context any more: the window is going away, and nothing of it will
+      // paint.
       return Promise.resolve();
     }
+    /** The last transaction before the page had its new size; null until then. */
+    let before = /** @type {number | null} */ (null);
     return new Promise((resolve) => {
       let over = false;
       const done = () => {
@@ -940,23 +948,37 @@ export class VimmaChild extends JSWindowActorChild {
       /** @param {Event} e */
       const onPaint = (e) => {
         const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
-        if (e.isTrusted && id > before) done();
+        if (e.isTrusted && before !== null && id > before) done();
       };
       // A transaction without invalidations fires no MozAfterPaint: each refresh checks whether
       // one was painted since and none waits for the screen any more.
       const check = () => {
         if (over) return;
         try {
-          if (utils.lastTransactionId > before && !utils.isMozAfterPaintPending) done();
-          else win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(check));
+          // Read also while no size came: it throws once the window has no docshell.
+          const last = utils.lastTransactionId;
+          if (before !== null && last > before && !utils.isMozAfterPaintPending) done();
+          else win.requestAnimationFrame(frame);
         } catch {
           // The window was torn down since the last refresh (its tab closed, #1521): no paint
           // of it is coming, so the wait ends here rather than by its timer.
           done();
         }
       };
+      const frame = () => {
+        if (over) return;
+        try {
+          if (before === null && `${win.innerWidth}x${win.innerHeight}` !== size) {
+            before = utils.lastTransactionId;
+          }
+        } catch {
+          done();
+          return;
+        }
+        Services.tm.dispatchToMainThread(check);
+      };
       handler.addEventListener("MozAfterPaint", onPaint);
-      win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(check));
+      win.requestAnimationFrame(frame);
     });
   }
 

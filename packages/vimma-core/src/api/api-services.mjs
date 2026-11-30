@@ -36,11 +36,13 @@ export const MAX_TOKEN_CHARS = 4096;
 
 /**
  * `:api [refresh <name> | token <name> [--forget]]` (behaviours 5 and 26). The token itself is
- * never a word of the command: it goes in the masked field `token` opens, so a line with more
- * words is refused without repeating them.
+ * never a word of the command: it goes in the masked field `token` opens. Words after the name
+ * (a token typed there) are dropped, never repeated, and marked `extra`, so that the field still
+ * opens and says they were not used: a refusal alone left the user with no token stored.
  * @param {string | undefined} text
- * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "token", name: string }
- *   | { kind: "forget", name: string } | { kind: "refuse", text: string }}
+ * @returns {{ kind: "list" } | { kind: "refresh", name: string }
+ *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
+ *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
@@ -56,10 +58,12 @@ export function parseApiCommand(text) {
     }
     if (!rest.length) return { kind: "token", name };
     if (rest.length === 1 && rest[0] === "--forget") return { kind: "forget", name };
-    return {
-      kind: "refuse",
-      text: ":api token takes a service name only: the token goes in the masked field it opens",
-    };
+    // `--forget` among more words is refused, not taken for a token: opening the field would
+    // answer a user who meant to remove the token with a prompt for one.
+    if (rest.includes("--forget")) {
+      return { kind: "refuse", text: ":api token <name> --forget takes nothing more" };
+    }
+    return { kind: "token", name, extra: true };
   }
   const near = closest(verb, ["refresh", "token"]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };

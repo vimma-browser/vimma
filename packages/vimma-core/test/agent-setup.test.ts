@@ -9,8 +9,10 @@ import {
   ctxModelName,
   localModelState,
   modelChoices,
+  noPricesNote,
   ollamaContext,
   ollamaPlacement,
+  parsePrices,
   pickerEntries,
   placementText,
   prepareLocalModel,
@@ -753,5 +755,62 @@ describe("the model picker's CLI rows at their edges", () => {
         { provider: foo, state: null, current: false, otherModel: true },
       ]);
     }
+  });
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 26-27, V17: the add: flow's price question, and the
+// header's note when no cost limit applies.
+describe("prices asked in the add: flow", () => {
+  test("two numbers per million tokens, by spaces or a comma, input first", () => {
+    expect(parsePrices("3 15")).toEqual({ prices: { priceIn: 3, priceOut: 15 } });
+    expect(parsePrices("3, 15")).toEqual({ prices: { priceIn: 3, priceOut: 15 } });
+    expect(parsePrices(" 0.8,4 ")).toEqual({ prices: { priceIn: 0.8, priceOut: 4 } });
+    expect(parsePrices("0 0")).toEqual({ prices: { priceIn: 0, priceOut: 0 } });
+    expect(parsePrices(".5 2.")).toEqual({ prices: { priceIn: 0.5, priceOut: 2 } });
+  });
+
+  test("an empty answer skips them", () => {
+    expect(parsePrices("")).toEqual({ prices: null });
+    expect(parsePrices("   ")).toEqual({ prices: null });
+  });
+
+  test("anything else is asked again, with what is wanted", () => {
+    const again = {
+      error: "prices are two numbers per million tokens, input then output (3 15); Enter skips",
+    };
+    for (const text of ["3", "3 15 20", "three fifteen", "-3 15", "3 -15", "1e3 4", "3,,15"]) {
+      expect(parsePrices(text), text).toEqual(again);
+    }
+    expect(parsePrices("3 1000001")).toEqual({
+      error: "a price is at most 1000000 per million tokens",
+    });
+    expect(parsePrices("1000000 1000000")).toEqual({
+      prices: { priceIn: 1_000_000, priceOut: 1_000_000 },
+    });
+  });
+});
+
+describe("the header's note on max_cost", () => {
+  const hosted = {
+    name: "anthropic",
+    kind: "anthropic",
+    endpoint: "https://api.anthropic.com",
+    model: "claude-sonnet-4-5",
+  };
+  test("a hosted provider without prices has no cost limit, and says so", () => {
+    expect(noPricesNote(hosted)).toBe("no prices: max_cost off");
+    expect(noPricesNote({ ...hosted, kind: "openai", endpoint: "https://x.example/v1" })).toBe(
+      "no prices: max_cost off",
+    );
+  });
+
+  test("with prices, on this machine, for an agent CLI or with no provider, nothing", () => {
+    expect(noPricesNote({ ...hosted, priceIn: 3, priceOut: 15 })).toBeNull();
+    expect(noPricesNote({ ...hosted, priceIn: 0, priceOut: 0 })).toBeNull();
+    expect(
+      noPricesNote({ ...hosted, kind: "openai", endpoint: "http://127.0.0.1:11434/v1" }),
+    ).toBeNull();
+    expect(noPricesNote({ ...hosted, kind: "cli", endpoint: "" })).toBeNull();
+    expect(noPricesNote(null)).toBeNull();
   });
 });

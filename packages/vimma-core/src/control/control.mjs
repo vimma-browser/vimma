@@ -18,6 +18,7 @@ import {
   isAgentLabel,
 } from "../agent/agent-act.mjs";
 import { isCtlVersion } from "./ctl-version.mjs";
+import { saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { parseKey } from "../keys/keys.mjs";
@@ -49,7 +50,10 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
  * services of `apis.toml`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
- * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22).
+ * and `agent-api-propose` asks the user to add a service to `apis.toml` (behaviour 22); the
+ * browser runs the three only while `vimma.feature.agent_apis` is on. `agent-save` writes one
+ * file of the agent's content to the agent download folder after a question
+ * (docs/specs/agent-export.md behaviour 6); the browser runs it for Vimma's own agent only.
  */
 export const AGENT_COMMANDS = Object.freeze([
   "agent-hello",
@@ -71,6 +75,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-api-find",
   "agent-api-call",
   "agent-api-propose",
+  "agent-save",
 ]);
 /** The longest bookmark title `agent-bookmarklet` takes, in code points (bookmarklets B12). */
 export const MAX_BOOKMARKLET_NAME = 1024;
@@ -79,10 +84,15 @@ export const ACTIVATE_STOPS = Object.freeze(["in-use"]);
 /** The page dialogs `agent-activate` reports (mcp-forms F11). */
 export const DIALOG_TYPES = Object.freeze(["alert", "confirm", "prompt"]);
 /**
- * What a click that loaded no page changed in place (#510): the clicked element, the other
- * listed elements, the page's text, a dialog of the page. Words only, never the page's text.
+ * What the clicked element's frame may say changed in place (#510): the clicked element, the
+ * other listed elements, the page's text, a dialog of the page.
  */
-export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+export const FRAME_CHANGES = Object.freeze(["element", "elements", "text", "dialog"]);
+/**
+ * What a click that loaded no page changed in place: FRAME_CHANGES, then the tab's title and its
+ * address, which only the parent compares (#1791). Words only, never the page's text.
+ */
+export const ACTIVATE_CHANGES = Object.freeze([...FRAME_CHANGES, "title", "url"]);
 /**
  * Why an open, a click or a fill asked with `elements` returns no element list (issue #584):
  * the page was still loading, it changed while it was listed, it could not be listed (not an
@@ -92,7 +102,9 @@ export const ACTIVATE_CHANGES = Object.freeze(["element", "elements", "text", "d
 export const STEP_UNLISTED = Object.freeze(["loading", "changed", "failed", "error"]);
 /**
  * Why an agent request was `denied` (vimma-mcp decision 4). `in-use`: the user is typing in that
- * tab, or a key sequence or hint mode is under way there (mcp-drive D13).
+ * tab, or a key sequence or hint mode is under way there (mcp-drive D13). `muted`: three noes in
+ * a row, for a minute; `ignored`: the user's `x`, until the agent reconnects (issue #1786), sent
+ * only to a vimma-ctl at least as new as Vimma (an older one is told `muted`).
  */
 export const DENY_REASONS = Object.freeze([
   "user",
@@ -102,6 +114,7 @@ export const DENY_REASONS = Object.freeze([
   "changed",
   "cancelled",
   "in-use",
+  "ignored",
 ]);
 /**
  * The longest `retryAfter` of a `busy` denial, in ms: every per-connection rate is a sliding
@@ -752,7 +765,14 @@ function checkRequest(m, errors) {
   else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
   else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
-  else if (command === "agent-screenshot") {
+  else if (command === "agent-save") {
+    // A base name and the content, never a folder (agent-export behaviour 6): the browser checks
+    // the content against the name's type, and its size, before anything is asked.
+    noExtraFields(args, ["name", "content"], errors, "args.");
+    const problem = saveNameProblem(args.name);
+    if (problem) errors.push(problem);
+    if (!("content" in args)) errors.push("content is required");
+  } else if (command === "agent-screenshot") {
     // The viewport of one tab, never an area of the page or another tab (mcp-forms F18).
     noExtraFields(args, ["tab", "labels", "full"], errors, "args.");
     checkTabArg(args, errors);
@@ -825,6 +845,7 @@ function checkRequest(m, errors) {
  *   "agent-api-call": { service: string, operation: string, args?: Record<string, unknown>,
  *     body?: Record<string, unknown>, fields?: string[], max_chars?: number },
  *   "agent-api-propose": { name: string, spec: string, base: string },
+ *   "agent-save": { name: string, content: unknown },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
  * @typedef {{ [C in AgentCommand]: { command: C, args: AgentArgs[C] } }[AgentCommand]} AgentRequest
@@ -926,6 +947,12 @@ export function parseAgentRequest(command, given) {
     const { name, spec, base } = args;
     if (!isApiService(name) || !isApiAddress(spec) || !isApiAddress(base)) return null;
     return { command, args: { name, spec, base } };
+  }
+  if (command === "agent-save") {
+    const { name, content } = args;
+    return typeof name === "string" && saveNameProblem(name) === null
+      ? { command, args: { name, content } }
+      : null;
   }
   if (command === "agent-open") {
     const { url } = args;
@@ -1483,6 +1510,22 @@ export const API_HINT_COMMANDS = Object.freeze([
 /** The most services one hint names: apis.toml's limit (apis-file.mjs, MAX_SERVICES). */
 const MAX_API_HINT = 32;
 
+/**
+ * `agent-save`'s result (agent-export behaviour 11): the name Vimma used, its rows (null for a
+ * type that has none), lines and bytes and the folder as shown; nothing of the text.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkSaveResult(result, errors) {
+  noExtraFields(result, ["saved", "rows", "lines", "bytes", "dir"], errors, "result.");
+  checkFields(result, "result", { strings: ["saved", "dir"] }, errors);
+  if (!(result.rows === null || isCount(result.rows))) {
+    errors.push("result.rows must be a non-negative integer or null");
+  }
+  for (const key of ["lines", "bytes"]) {
+    if (!isCount(result[key])) errors.push(`result.${key} must be a non-negative integer`);
+  }
+}
+
 /** The fields of each kind of read part, and whether each may be null. */
 const READ_PARTS = /** @type {Record<string, Record<string, "count" | "count?" | "flag">>} */ ({
   overview: { sections: "count", length: "count", cut: "flag" },
@@ -1617,6 +1660,8 @@ function checkPageResult(result, command, errors) {
     checkApiCallResult(result, errors);
   } else if (command === "agent-api-propose") {
     checkApiProposeResult(result, errors);
+  } else if (command === "agent-save") {
+    checkSaveResult(result, errors);
   }
 }
 

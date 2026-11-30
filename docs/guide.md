@@ -86,16 +86,20 @@ What works today, each with the section that explains it:
   showing what is sent or the total the page states, except for a form button you allow for the
   grant, a button whose script sends data without a form, and a checkout Vimma does not recognise
   as one ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
-- **[APIs for agents](#apis-for-agents):** list a service in `apis.toml` by its OpenAPI
+- **[APIs for agents](#apis-for-agents)** (experimental, off unless you turn on
+  `vimma.feature.agent_apis`): list a service in `apis.toml` by its OpenAPI
   description, and an agent calls its API instead of working through its pages, with only the
   fields it needs; Vimma holds the token, every change asks, and `:mcp request` shows the whole
   request.
 - **[Vimma's own agent](#vimmas-own-agent)**: `ctrl+b i` opens a chat window where you write a
   task and watch every step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
-  you already have, on its own login. It
-  works in the agent workspace through the same tools and checkpoints, several conversations
-  can run at once, and conversations are kept, encrypted, without page text.
+  you already have, on its own login. It works in the agent workspace through the same tools
+  and checkpoints; a checkpoint waits for your answer however long you take, and a notice says
+  when a task ends or asks. Several conversations run at once, each on its own tabs and logins.
+  They are kept, encrypted, without page text, with a record of every checkpoint you answered;
+  `E` saves one as a Markdown file, and the agent saves a CSV or other text file only after
+  asking.
 
 ## Every key is yours
 
@@ -487,30 +491,12 @@ Installed this way, `dnf upgrade` and `zypper up` do not update it until you set
 repository: install the newer `.rpm` the same way, or run the command `:update` shows. To
 remove it, `sudo dnf remove vimma` or `sudo zypper remove vimma`.
 
-#### Flatpak (Flathub)
+#### Flatpak
 
-Vimma is not on Flathub yet: the Flatpak, `dev.vimma.browser`, is built and tested in CI, and
-listing it is issue [#465](https://github.com/vimma-browser/vimma/issues/465). Until it is listed
-on [flathub.org](https://flathub.org), use one of the files above. Once it is listed:
-
-```sh
-flatpak install flathub dev.vimma.browser   # install
-flatpak run dev.vimma.browser               # or start it from your application menu
-flatpak update dev.vimma.browser            # update
-flatpak uninstall dev.vimma.browser         # remove; add --delete-data to remove its profile too
-```
-
-The Flatpak is built from the release's tarball, so it is the same Vimma, but it runs in
-Flatpak's sandbox and keeps its own files apart from any other install of Vimma:
-
-| What                       | Where                                                   |
-| -------------------------- | ------------------------------------------------------- |
-| [config.toml](#configtoml) | `~/.var/app/dev.vimma.browser/config/vimma/config.toml` |
-| profiles                   | `~/.var/app/dev.vimma.browser/config/vimma/vimma/`      |
-| downloads                  | `~/Downloads`, as in the other installs                 |
-
-Vimma reads the Omarchy theme but never installs the Omarchy hook, and routing rules by app do not
-apply; [limits.md](limits.md#platforms-and-packaging) lists what differs.
+Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue
+[#465](https://github.com/vimma-browser/vimma/issues/465)). On Linux, install it from a
+[package repository](#package-repositories), which updates it with the rest of your system, or
+from one of the [release files](#release-files) above.
 
 #### macOS
 
@@ -595,7 +581,6 @@ Start Vimma as you start any other app:
 | `.deb`, `.rpm`, Arch Linux | Vimma in your application menu or launcher, or `vimma` in a terminal |
 | AppImage                   | run the `.AppImage` file                                             |
 | tarball                    | `vimma/vimma` in the folder you unpacked it into                     |
-| Flatpak (once on Flathub)  | Vimma in your application menu, or `flatpak run dev.vimma.browser`   |
 | macOS (`.dmg`, Homebrew)   | Vimma in Applications, or from Spotlight                             |
 
 Vimma runs on a profile of its own, apart from Firefox's: it never reads or changes your Firefox
@@ -616,8 +601,7 @@ Where Vimma keeps its files on Linux:
 
 On macOS, `config.toml` is in the same place, and the profiles and `profiles.ini` are in
 `~/Library/Application Support/Vimma/`, where Firefox keeps them on a Mac; `XDG_CONFIG_HOME`
-does not move them there. The Flatpak keeps both under `~/.var/app/dev.vimma.browser/`
-([Flatpak](#flatpak-flathub)).
+does not move them there.
 
 On a profile's first launch, if `~/.config/vimma/config.toml` does not exist, Vimma creates it
 from the same commented template `:config` writes, so it changes nothing until you uncomment a
@@ -636,7 +620,6 @@ it. How depends on the install:
 | `.deb`, `.rpm`, Arch Linux | Settings → Home and startup → Make default (`:settings home`), or `xdg-settings set default-web-browser vimma-vimma.desktop`                                     |
 | Omarchy (Arch package)     | Settings → Home and startup → Make default (`:settings home`), or `env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser vimma-vimma.desktop` |
 | AppImage, tarball          | Settings → Home and startup → Make default (`:settings home`); it records the file's path, so press it again after a move                                        |
-| Flatpak                    | your desktop's default-apps settings                                                                                                                             |
 | macOS                      | Settings → Home and startup → Make default, or System Settings → Desktop & Dock → Default web browser                                                            |
 
 On the Linux packages, both ways choose the package's own `vimma-vimma.desktop`, so links from
@@ -767,7 +750,9 @@ What the steps do:
 - **Agents.** Off is selected first. The step says that agents reach only the agent workspace and
   that sending a form, paying and showing a page always ask you; `enter` on "on" is your consent,
   as answering `y` to `:mcp on` is. `:mcp off` still turns agents off until Vimma restarts,
-  whatever the file says ([Agent workspace](#agent-workspace)).
+  whatever the file says ([Agent workspace](#agent-workspace)). Its last line names the key of
+  [Vimma's own agent](#vimmas-own-agent) (`ctrl+b i`, or your own binding), which runs a model you
+  pick with no outside program, whichever you choose here.
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
@@ -1453,6 +1438,15 @@ page another page opened says so: `about:blank from example.com`.
 After `ctrl+b` (or any key that starts a longer sequence) only the pending keys show in the bar;
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then
 whatever your layout types `?` with): the overlay is the one place that lists them.
+
+**Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
+of the window, just above the status bar (above the command line or a question while one is
+open, so it never covers what you type or the keys a question names), and screen readers
+announce it. A notice stays long enough to read: 3 seconds for a few words, longer for a
+sentence (1.5 s plus 50 ms a character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
+what to do stays until your next key. `:messages` lists the window's last 50 notices with their
+time, so one that went by can be read again. `[ui] notice_ms` in `config.toml` makes every
+notice stay longer or shorter: `3000` doubles these times.
 
 ### Hiding the toolbar
 
@@ -2437,7 +2431,8 @@ you, and `a` lets it work without asking until it quits, except where
   `:ws 1`…`:ws N` keep their places.
 - **Emptied, never deleted.** `ctrl+b shift+d` in it asks
   `Close the 2 tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`:
-  its tabs close and its container stays. It never counts as the last workspace, so `main` (or
+  its tabs close, the conversations' included, and its containers stay. It never counts as the
+  last workspace, so `main` (or
   your last other one) stays too. Renaming it is refused
   (`its name is [mcp] workspace in config.toml`); to use another name, set `[mcp] workspace`.
   The old one then becomes an ordinary workspace.
@@ -2460,17 +2455,17 @@ you, and `a` lets it work without asking until it quits, except where
   page of another workspace opens nothing either, because the page decides which link a drag
   carries.
 
-| Command          | What it does                                                                                                                                                           |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `:mcp`           | Says whether agents are on or off, which workspace is theirs, and how many agents, questions and grants.                                                               |
-| `:mcp on`        | Asks `Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then turns them on.                                                       |
-| `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent). |
-| `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                             |
-| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins). The workspace stays.                                                                      |
-| `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                         |
-| `:mcp request`   | Shows the waiting [write through an API](#apis-for-agents) whole: the address and every field of its body, uncut.                                                      |
-| `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant at once.                                                                                                |
-| `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                         |
+| Command          | What it does                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `:mcp`           | Says whether agents are on or off, which workspace is theirs, and how many agents, questions and grants.                                                                                                                        |
+| `:mcp on`        | Asks `Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then turns them on.                                                                                                                |
+| `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent).                                                          |
+| `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                                                                                      |
+| `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                                                                                 |
+| `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                                                                  |
+| `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
+| `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
+| `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
 
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
   `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
@@ -2490,101 +2485,312 @@ you, and `a` lets it work without asking until it quits, except where
 
 #### Vimma's own agent
 
-Vimma has an agent of its own: a chat window where you write a task in as many lines as it needs,
-watch every step it takes, add instructions or stop it, all from the keyboard. It needs no
-separate program and no `:mcp on`. It uses the same tools and the same questions as an MCP agent,
-so it works only in the agent workspace and stops at the same checkpoints, whatever model drives
-it.
-
-**Already using Claude Code?** The window can run it on its own login, with no API key: see the
-quick start in [Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
+Vimma has an agent of its own: a chat window where you write a task, watch every step it takes,
+add instructions or stop it, all from the keyboard. It needs no separate program and no
+`:mcp on`. It uses the same tools and the same questions as an MCP agent, so whatever model
+drives it, it works only in the agent workspace and stops at the same checkpoints. It runs a
+model on your own computer, a hosted one by API key, or an agent CLI you already use
+(Claude Code, Codex or Gemini CLI) on that CLI's own login, with no API key: see the quick start in
+[Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window).
 
 **Opening it.** `ctrl+b i` (or `:agent`) opens the window where the side panel opens, in any
-normal window, with its input focused. It stays open while you switch workspaces, and `q` closes
-it. A private window has no agent. With no model set up, the window says how to add one.
+normal window, with its input focused. It stays open while you switch workspaces, and `q`
+closes it; a private window has no agent. With no model set up, the window says how to add one.
+With a model and no message yet, it shows three example tasks and the keys a first task needs.
+The examples are text to write in your own words: no key sends one, since sending a task is your
+grant. `ctrl+b i` can be remapped in [config.toml](#configtoml) like every binding; the keys
+inside the window are its own and fixed, as a picker's are, so that its question slot can rely
+on them.
 
-**Choosing a model.** `Esc`, then `m`, opens the model picker:
+**Choosing a model.** `Esc`, then `m` (or `:agent model`), opens the model picker, and the model
+you choose applies to the open conversation; choosing sends none of your text or pages. It lists:
 
 - the providers listed under `[agent]` in `config.toml`;
-- `add: Anthropic (Messages API)` and `add: OpenAI-compatible endpoint`: Vimma asks for the
-  endpoint (an `https://` address) and the model on the prompt line, then for the API key in a
-  masked field in the window. The key goes into Firefox's login storage, encrypted, and is never
-  shown again; `x` in the picker deletes it;
-- the models of local servers: only while the picker is open, Vimma asks `127.0.0.1` on the
-  ports of Ollama (11434), LM Studio (1234) and the llama.cpp server (8080) which models they
-  have. An Ollama model with less than 32,768 tokens of context gets a copy with that context,
-  which shares its weights, since a ten-item task needs about 19,000. Once you pick an Ollama
-  model, Vimma loads it (with no prompt, so no text reaches it) and says where it runs and with
-  what context, such as `qwen3:14b-ctx32768 runs on the GPU, with 32,768 tokens of context`;
-- `add: agent CLI (Claude Code, Codex, Gemini CLI)`, and once one is set up, its models: Vimma runs the agent CLI
-  you have, on its own login
+- the models of local servers, found only while the picker is open: Vimma asks `127.0.0.1` on
+  the ports of Ollama (11434), LM Studio (1234) and the llama.cpp server (8080) which models
+  they have. An Ollama model with less than 32,768 tokens of context gets a copy with that
+  context, which shares its weights, and once you pick it Vimma loads it (with no prompt) and
+  says where it runs, such as `qwen3:14b-ctx32768 runs on the GPU, with 32,768 tokens of context`;
+- `add: Anthropic (Messages API)` and `add: OpenAI-compatible endpoint`, which ask on the prompt
+  line for the endpoint (an `https://` address), the model and its prices, then for the API key
+  in a masked field in the window ([Hosted APIs by key](#choosing-a-model-for-the-agent-chat));
+- `add: agent CLI (Claude Code, Codex, Gemini CLI)`, and once one is set up, its models
   ([Using an agent CLI in the chat window](#using-an-agent-cli-in-the-chat-window)).
 
-A model you pick that `config.toml` does not list is added there (without its key), and the
-first one becomes `[agent] default`, which new conversations use. Choosing a model sends none
-of your text or pages. Each conversation keeps its own model, so one can run locally and another
-on a hosted model. `[agent] local_only = true` refuses every model that is not on this machine.
+A model you pick that `config.toml` does not list is added there, never with its key, and the
+first one becomes `[agent] default`, which new conversations use. Each conversation keeps its
+own provider and model, across restarts too, so one can run locally and another on a hosted
+model. `[agent] local_only = true` refuses every model that is not on this machine.
+[Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat) covers local
+servers, hosted APIs, what a model needs and how to measure your own.
 
 **Where your data goes.** The window's first line names the model and where the data goes:
 `stays on this machine` for a local server's model you picked, or `page text sent to
 api.anthropic.com`. Before the first task to a model off this machine, the window says what is
 sent (page text the agent reads, field values it sees, screenshots and your messages) and sends
-nothing until you press `y`. The provider's own terms apply to what it receives. A local
-address you typed yourself says `local endpoint 127.0.0.1:8000`: that server's own settings
-decide whether it sends anything on.
+nothing until you press `y`. The provider's own terms apply to what it receives. A local address
+you typed yourself says `local endpoint 127.0.0.1:8000`: that server's own settings decide
+whether it sends anything on.
 
-**Sending a task.** In the input:
+##### Sending a task
 
-| Key           | What it does                                                                              |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| `Enter`       | Sends, and lets this conversation act in the agent workspace without asking at each step. |
-| `ctrl+Enter`  | Sends, and asks you before every step.                                                    |
-| `shift+Enter` | Starts a new line.                                                                        |
-| `Esc`         | Normal mode in the window.                                                                |
+| Key                 | What it does                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `Enter`             | Sends, and lets this conversation act in the agent workspace without asking at each step.                       |
+| `ctrl+Enter`        | Sends, and asks you before every step.                                                                          |
+| `shift+Enter`       | Starts a new line.                                                                                              |
+| `ctrl+p` / `ctrl+n` | Brings back the messages you sent in this conversation, older and newer; past the newest, what you were typing. |
+| `Esc`               | Normal mode in the window.                                                                                      |
 
-Sending with `Enter` is your grant: the window asks no separate question. The grant covers that one
-task and ends with it, whether it finishes, you stop it (`s`, `:agent stop` or `ctrl+b shift+a`), or
-it reaches its budget or an error; `:mcp revoke`, deleting the conversation and restarting Vimma end
-it too. The next task you send with `Enter` grants again, so `◇ agent granted` shows only while an
-agent works with your permission. Paying, sending a form with text or personal details
-([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page and the downloads that
-always ask still ask, in a bordered slot above the input that takes only `y` and `n` (and `a` on a
-form question that offers `a always here`); nothing you type in the input and nothing the model
-writes answers it. A message sent while a task runs reaches the model at its next turn.
+Sending with `Enter` is your grant: the window asks no separate question. The grant covers that
+one task and ends with it, whether it finishes, you stop it, or it reaches its budget or an
+error; `:mcp revoke`, deleting the conversation and restarting Vimma end it too (after
+`:mcp revoke`, the task's later steps ask). The next task you send with `Enter` grants again,
+so `◇ agent granted` shows only while an agent works with your permission. A message sent while
+a task runs reaches the model at its next turn. While a task runs, the status bar shows its steps and tokens,
+`◇ built-in 14/100 · 212k tok`, even with the window closed.
 
-**In normal mode** (after `Esc`): `j`/`k`, `ctrl+d`/`ctrl+u` and `gg`/`G` move through the
-transcript, `i` or `a` goes back to the input, `s` stops the running task, `m` opens the model
-picker, `n` starts a new conversation, `c` lists the conversations, `C` clears the context, `P`
-gives the selected tab to the agent, `y` copies the selected entry, and `q` closes the window.
-`:agent stop`, `new`, `model`, `list`, `clear`, `give` and `forget all` do the same from the
-command line.
+##### Questions and checkpoints in the window
 
-**What the transcript shows.** Your messages, the agent's replies as plain text under an
-`agent` label, one line for every step it takes with how it ran (`ran under grant`,
-`asked → yes`, `denied`), and each checkpoint and your answer. Page text appears only where the
-agent quotes it. While a task runs, the status bar shows `◇ built-in 14/100 · 212k tok` (steps
-and tokens), even with the window closed.
+Under the task's grant, steps run without asking. Paying, sending a form with text or personal
+details ([Checkpoints](#checkpoints-sending-a-form-and-paying)), showing you a page, saving a
+file and the downloads that always ask still ask. While the window is open on the conversation,
+the question shows in a bordered slot above the input; otherwise it waits on the question line
+(`◇ agent 1?`), where `ctrl+b shift+a` opens it.
 
-**Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
-workspace, where it is reopened with the agent workspace's cookies and without its history, and
-makes it the conversation's. The agent never reads a tab where it is in your own workspaces.
+- **Only the question's keys.** While the slot shows a question and focus is in the window, it
+  takes every key you type: the answers its hint shows, as on the question line (`y`, `n`, and
+  `a` on a form question that offers `a always here`), and `:` on a file question, to read the
+  file's text. The input is read-only and the window's other keys, `s` included, do nothing, so
+  nothing you type and nothing the model writes answers it. `ctrl+b` keys still work.
+- **A checkpoint waits for you.** A conversation's checkpoint has no time limit: you can leave a
+  task at the payment step, come back hours later, and answer it then. Its transcript line
+  reads `waiting for you`. A question with a time limit, such as an MCP agent's, is shown first
+  on the question line, so a waiting checkpoint never makes another agent's question run out
+  unseen. For an agent CLI, the time a checkpoint waits does not count toward `max_minutes`.
+  Every other question keeps `[mcp] ask_timeout` (50 s): an MCP agent's, checkpoints included,
+  and the step questions of a task sent with `ctrl+Enter`.
+- **`n` refuses that step, not the task.** The agent is told no, and may go on another way or
+  finish.
+- **Stopping the task withdraws the question.** `:agent stop` stops the conversation open in the
+  window: run it from outside the window, such as from the page, since the slot holds the
+  window's keys. The question goes, its line reads `withdrawn`, and the task stops. Restarting
+  Vimma withdraws it too. A question still waiting when the task ends (a download's) gets the
+  usual 50 s from then. `ctrl+b shift+a` never withdraws a question: with one waiting, it takes
+  you to it, and only with none does it stop every running task and end every grant.
 
-**Several conversations.** Each conversation has its own tabs in the agent workspace (those it
-opened, those you gave it, and those its pages opened) and its own grant; it cannot see another
-conversation's tabs or an MCP agent's. Up to `[agent] max_running` (3) run at once. A task stops
-at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
+##### The window's keys
+
+In normal mode (after `Esc`), and with the `:agent` word that does the same from the command
+line:
+
+| Key                                  | `:agent`       | What it does                                                                                 |
+| ------------------------------------ | -------------- | -------------------------------------------------------------------------------------------- |
+| `j` `k`, `ctrl+d` `ctrl+u`, `gg` `G` |                | Move through the transcript, selecting an entry.                                             |
+| `i` or `a`                           |                | Back to the input.                                                                           |
+| `s`                                  | `stop`         | Stops the running task.                                                                      |
+| `r`                                  |                | Puts the last task's text back in the input, to edit or send again; it sends nothing itself. |
+| `m`                                  | `model`        | Opens the model picker.                                                                      |
+| `n`                                  | `new`          | Starts a new conversation.                                                                   |
+| `c`                                  | `list`         | Lists the conversations.                                                                     |
+| `C`                                  | `clear`        | Clears the context between tasks: the model no longer gets the pages read before.            |
+| `P`                                  | `give`         | Gives the selected tab to the agent, after a question.                                       |
+| `gt`                                 | `tab`          | Goes to the tab the conversation's agent used last.                                          |
+|                                      | `release`      | Makes the selected tab no conversation's, so MCP agents can use it.                          |
+| `y`                                  |                | Copies the selected entry, a reply as the model wrote it, Markdown included.                 |
+| `Y`                                  |                | Copies the final reply of the task the selected entry belongs to.                            |
+| `e`                                  | `export reply` | Saves that reply as a Markdown file.                                                         |
+| `E`                                  | `export`       | Saves the conversation as a Markdown file.                                                   |
+| `gx`                                 |                | Follows a link in the selected reply, in the agent workspace.                                |
+| `/`, then `n` `N`                    |                | Selects the next entry that contains the text, ignoring case; `Esc` ends the find.           |
+| `Enter`                              |                | Shows or hides more of the selected entry: an agent CLI's tool list, a tool's whole input.   |
+| `q`                                  |                | Closes the window.                                                                           |
+|                                      | `forget all`   | Deletes every conversation, after a `y/N`.                                                   |
+
+In the conversation list, `j` and `k` move, `Enter` opens one, `n` starts a new one, `d`
+deletes one after a `y/N`, `/` filters by title, and `q` or `Esc` goes back.
+
+##### Reading the transcript
+
+The transcript shows your messages, the agent's replies under an `agent` label, one line for
+every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
+checkpoint with your answer. A form the task's grant covers, such as a basket's add button, is
+not asked, so it shows as an ordinary step,
+`clicked button "Add to basket" in "Oat drink" and sent the form to POST shop.example — ran under grant`,
+and the task's summary does not count it as a checkpoint. Page text appears only where the agent
+quotes it.
+
+- **Replies read as formatted text.** The window draws the common parts of Markdown: paragraphs,
+  **bold**, _italic_, `code`, code blocks, lists, headings (as bold lines), quotes and tables. A
+  table is an aligned grid that wraps its cells to fit the window, and one too wide scrolls
+  sideways in its own box. Everything else stays the characters the model wrote: HTML shows as
+  text, a link shows its text and its address in parentheses, and an image shows as its
+  description and address and is never loaded, so nothing in a reply opens a page or sends a
+  request by itself.
+- **Following a link.** Select the reply and press `gx`. With one link, the prompt line shows its
+  whole address, `Open https://… as this conversation's tab in the agent workspace? y/N`, and
+  `y` opens it there as a tab the agent can read, and shows it. With several, each link gets a
+  label as page hints do; type a label, or `Esc`. A link opens only in the agent workspace,
+  never among your own tabs, because a reply is model output that a page may have shaped, and
+  your workspaces hold your logins. Only `http` and `https` addresses open: a `javascript:` link,
+  any other scheme, an address with a user name or password, one longer than 2,048 characters
+  and a relative link such as `/basket` are refused with a notice.
+
+##### Saving to a file
+
+**Your own copy.** `E` (or `:agent export`) saves the open conversation as a Markdown file, and
+`e` (or `:agent export reply`) the final reply of the task the selected entry belongs to (the last
+task's when none is selected). The file goes to Firefox's download folder without a dialog,
+named after the conversation's title and the date, such as `weekly-groceries-2026-11-29.md` or
+`weekly-groceries-reply-2026-11-29.md`; a name in use gets ` (1)`, ` (2)` and so on, so no file is
+replaced. A notice says where it went (`saved "weekly-groceries-2026-11-29.md" to ~/Downloads`),
+and the [downloads picker](#downloads) lists it as one of your own downloads. The conversation's
+file holds the title, the model and the dates, then each task: your messages, the final reply as
+the model wrote it, and the task's summary with its record lines (below). Step lines are not
+kept, so they are not in it, and a task still running is left out. Saving asks nothing and is
+not an agent request: it is no row of `:mcp log`, and the model is not told. The file is plain
+text, readable by your user alone (mode 0600), unlike the stored conversation, which is
+encrypted.
+
+**A file the agent makes.** Ask for "the prices as a CSV" or "these notes as Markdown", and the
+agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `.yaml`, `.xml`,
+`.md` or `.txt`. Each file asks first, every time, also under your grant, and only `y` saves it:
+
+```text
+▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+```
+
+- The question shows the name the file will get, its type, size, rows or lines and the folder.
+  `:mcp request` shows its whole text before you answer; in the window's slot, where the hint
+  says `: shows the text`, `:` does (`j` and `k` scroll, `q` closes, and the question comes
+  back).
+- The file goes to the [agent download folder](#downloads-from-the-agent-workspace) with mode
+  0600, under a new name such as `prices (1).csv` when the name is in use, so it never replaces
+  a file. The [downloads picker](#downloads) lists it with `◇ agent`; Vimma never opens it, and
+  [ClamAV](#virus-scanning-with-clamav) scans it when you have it.
+- Vimma writes `.csv` and `.tsv` files itself from the rows the agent sends, quotes every text
+  cell of a `.csv` file, and puts a `'` before a cell that starts with `=`, `+`, `-` or `@`, so
+  that a spreadsheet shows it as text instead of running it as a formula. An `.xml` file that
+  declares a document type, carries a style sheet or names the XHTML, SVG, XSLT or XInclude
+  namespace is refused, because a browser opening it could run it as a page.
+- A file holds at most `[mcp] save_max_chars` characters (500,000 by default, 1,000 to
+  5,000,000), an agent saves at most 5 files a minute and 50 in a conversation, and the files
+  stay until you delete them. Only Vimma's own agent has this tool: an MCP agent's program writes
+  files with its own tools.
+
+##### The agent's tabs
+
+Each conversation has its own tabs in the agent workspace (those it opened, those you gave it,
+and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
+
+- **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
+  workspace, where it is reopened in the conversation's own container, without its history and
+  signed out, and makes it the conversation's; the transcript says
+  `you gave tab "…" (reopened signed out)`. A tab already in the agent workspace that no
+  conversation owns is reopened the same way, without the question. The agent never reads a tab
+  where it is in your own workspaces, and never gets the login it had there.
+- **Seeing what it works on.** `gt` (or `:agent tab`) selects the tab the conversation's agent
+  used last, in the agent workspace, and leaves the window open; `ctrl+^` takes you back. A
+  conversation with no tab says `this conversation has no tab`.
+- **Handing a tab back.** `:agent release` makes the selected tab, when the open conversation
+  owns it, a tab no conversation owns, so that an MCP agent such as Claude Code can use it; the
+  transcript says `you released tab "…"`. The tab is reopened by its address in the agent
+  workspace's own container, so the MCP agent gets none of the conversation's logins, and the
+  conversation keeps its container and its other tabs. It waits until the conversation's task
+  has ended, and has no key, so that a mistyped key never hands a tab to other agents. Giving or
+  releasing another conversation's tab names that conversation:
+  `tab "Maito · Kauppa" belongs to built-in · Weekly groceries; release it there first`.
+- **After a restart.** Vimma restores the agent workspace's tabs, but they belong to no
+  conversation until you say so, since the pages may have changed. The first time you open a
+  conversation after a restart, the prompt line asks
+  `Give the 2 agent tabs this conversation had? y/N`, so that "carry on with yesterday's order"
+  starts on the same tabs. `y` makes them the conversation's again; `n` or `Esc` leaves them to
+  no conversation, and it is not asked again. Until you answer, no agent reaches them, since
+  they stay in the conversation's own container, which MCP agents never see.
+- **Each conversation signs in on its own.** A conversation's tabs are in a container of its own
+  inside the agent workspace, so its cookies, logins and baskets are its own: two conversations
+  on the same shop have two baskets, and a page that misleads one conversation's agent acts only
+  with that conversation's logins. MCP agents share the agent workspace's own container. The
+  first time a task needs an account, sign in on the conversation's tab yourself (`gt` goes to
+  it); the login lasts as long as the conversation is kept. `C` keeps it. Deleting the
+  conversation closes its tabs and deletes its cookies and site data with it, and so do
+  `:agent forget all` and `[agent] keep_days`; `:mcp forget` deletes the site data of the agent
+  workspace and of every conversation, and keeps the conversations. Firefox's container menus
+  and Settings list these containers as `vimma agent …`: do not open your own pages in one,
+  since a login you make there is that conversation's.
+
+##### Several tasks, limits and going on
+
+Up to `[agent] max_running` (3) tasks run at once, one per conversation. A task stops at
+`max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
-**What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
-summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
-model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
-passwords are). Page text, element lists and screenshots are never stored. A reopened
-conversation starts without the pages it read before; `C` drops them from a running one.
-`d` in the list deletes one, `:agent forget all` deletes them all, and `[agent] keep_days`
-deletes those unused for that many days.
+- **Seeing how each is doing.** The conversation list (`c`) shows each conversation's title,
+  provider, model and when you last used it. A running one has a `●` before its title, and its
+  row shows its steps against the limit, its cost when known (or the cost an agent CLI reports),
+  and `asks` while a question of it waits:
+  `● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`. The rows change as the tasks
+  go on, so you can keep the list open and see which conversation needs you.
+- **What to do next.** The line under a task's last line says it:
+  `send "continue" to go on from here` after a limit, `r brings the task back to the input`
+  after you stopped it or the provider stayed busy or out of reach, `Esc m to change the model or its key` when the provider
+  refused the key, and `Esc m to change the model` when it does not know the model. `continue`
+  as your next message after a limit goes on with the same task and gives each limit once more,
+  with the counts going on from where they stood (`114/200 steps`); anywhere else it is an
+  ordinary message.
+- **A busy or unreachable provider.** A rate limit (HTTP 429) does not end the task: the agent
+  waits and sends the same request again, for as long as the provider's `Retry-After` asks, or
+  else 5, 20 and 60 seconds (`waiting 20 s (rate limit)`). A provider it cannot reach is tried
+  again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no step, token
+  or cost, and `s` stops the task during it. The task ends when the provider asks for more than
+  120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
+- **Knowing when a task ends or asks.** When a task ends or stops at a checkpoint and the window
+  is not open on that conversation with focus, the browser window shows a notice such as
+  `built-in · Weekly groceries: done · 31 steps`,
+  `built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
+  `built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
+  window is not the one you are using, a desktop notification says `Vimma's agent: task done`
+  (or `task stopped`, `task failed`, `asks to pay`), with no title, site or address, since it
+  can show on a lock screen or a shared screen. `[mcp] notify = false` turns the desktop
+  notification off, as it does for MCP agents' questions.
 
-**Which model to use.** [Choosing a model for the agent chat](#choosing-a-model-for-the-agent-chat)
-covers local servers, hosted APIs, what a model needs and how to measure your own.
+##### What is kept
+
+Conversations survive a restart: your messages, the agent's replies, a short summary of each
+task (its outcome, steps, tokens and the sites it loaded), the provider and the model. They are
+encrypted with the key Firefox keeps for saved payment cards, which lives in your desktop keyring
+through libsecret (on macOS, in the Keychain), so a copied profile does not reveal them; on a
+Linux system without libsecret it lives in the profile, protected as saved passwords are.
+
+- **The task's record.** Under each summary, one line for each checkpoint you answered, such as
+  `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
+  or `save a .csv file: yes`. It is written when you answer, so it survives a crash too, and
+  keeps at most 50 lines a task (`and 12 more`). The model reads it with the summary, so a
+  conversation you reopen knows that an order was already paid. A form sent under the task's
+  grant without a question has no line.
+- **Never stored:** page text, totals, the values of fields, element lists, screenshots and step
+  lines. A reopened conversation starts without the pages it read before; `C` drops them from
+  the open one between tasks. A reply may still quote a page, since the agent writes it from
+  what it read.
+- **When the keyring does not answer.** On a system with libsecret but no GNOME Keyring or
+  KWallet running, or with an unlock prompt left open for 30 seconds, a conversation is stored
+  with the key of Firefox's saved passwords instead, protected as saved passwords are, and a line
+  in it says `stored with the key of Firefox's saved passwords: the system keyring did not answer`;
+  the next save after the keyring answers stores it with the keyring again
+  (`stored with the system keyring again`). If neither can encrypt it, as when a primary password
+  is set and not yet entered this session, the line says `not stored: kept only until Vimma quits`.
+  A save never asks for the primary password, since it runs when a task ends; once you have
+  entered it this session (Firefox asks for it when it fills or shows a saved password), the next
+  save stores the conversation. Opening the window reads conversations stored that way, so it
+  asks once for a primary password not yet entered when there are any. Nothing is ever written
+  unencrypted. API keys have no such fallback: while no keyring runs, a hosted model's key can
+  be neither stored nor used.
+- **A task cut off.** A task that was still running when Vimma quit or crashed shows
+  `task cut off when Vimma quit` when its conversation is opened again; `r` brings it back to
+  the input.
+- **Deleting.** `d` in the conversation list deletes one, `:agent forget all` deletes them all,
+  and `[agent] keep_days` deletes those unused for that many days, each with its tabs, cookies
+  and logins.
 
 #### Choosing a model for the agent chat
 
@@ -2742,25 +2948,31 @@ endpoint = "https://api.openai.com/v1"
 model = "gpt-4.1"
 ```
 
-A listed provider without a key shows `no key · Enter adds one` in the picker, and its first
-task asks for the key before anything is sent. You paste it into a masked field in the window,
-which has no reveal button and gives up nothing to copy. The key is kept in Firefox's login
-storage for that provider and its endpoint's address, so a provider whose endpoint changes in
-`config.toml` is not sent it. With a system keyring it is encrypted with your keyring, and a
-copied profile or a password export is of no use without it; without one, it is protected as
-Firefox's saved passwords are, by a primary password if you set one, and otherwise readable by
-anything that can read your profile. The
-picker then shows `key stored · ends …a1b2`; `x` there deletes it, and changing a key means
-deleting it and entering the new one. A hosted model is paid for: set `price_in` and `price_out`
-on the provider (per million tokens, from your provider's price list), and `[agent] max_cost`
-stops a task at that cost.
+- **The key.** A listed provider without a key shows `no key · Enter adds one` in the picker,
+  and its first task asks for the key before anything is sent. You paste it into a masked field
+  in the window, which has no reveal button and gives up nothing to copy. The key is kept in
+  Firefox's login storage for that provider and its endpoint's address, so a provider whose
+  endpoint changes in `config.toml` is not sent it. It is encrypted there with the key Firefox
+  keeps for saved payment cards, which lives in your desktop keyring through libsecret (on
+  macOS, in the Keychain), so a copied profile or a password export is of no use without it. On
+  a Linux system without libsecret that key lives in the profile instead: the API key is then
+  protected as Firefox's saved passwords are, by a primary password if you set one, and is
+  otherwise readable by anything that can read your profile. The picker then shows
+  `key stored · ends …a1b2`; `x` there deletes it, and changing a key means deleting it and
+  entering the new one.
+- **Prices.** A hosted model is paid for: `[agent] max_cost` stops a task at that cost once the
+  provider has prices. When you add a hosted model in the picker, it asks, after the model,
+  `price in/out per million (Enter skips)`: type the two prices from your provider's price list
+  (`3 15`, or `3, 15`) and they are saved as the provider's `price_in` and `price_out`. A model
+  on this machine is not asked, nor is a server on this machine that forwards to a paid model (a
+  local proxy): set its prices in `config.toml`. Without prices, the header's second line ends
+  with `no prices: max_cost off`; adding `price_in` and `price_out` to the provider turns the
+  limit on for the conversations that pick it next.
 
-**Switching.** `Esc`, then `m` (or `:agent model`), opens the picker, and the model you choose
-applies to the current conversation; choosing sends nothing. Each conversation keeps its
-provider and model, across restarts too, so one can run on a local model and another on a hosted
-one. New conversations start with `[agent] default`. A model you pick that `config.toml` does
-not list is added there, and becomes the default only when none was set; to change the default,
-edit `[agent] default`.
+**Switching.** The picker (`Esc`, then `m`) changes the open conversation's model and sends
+nothing. New conversations start with `[agent] default`. A model you pick that `config.toml`
+does not list is added there, and becomes the default only when none was set; to change the
+default, edit `[agent] default`.
 
 **Claude Code, Codex and Gemini CLI** run as programs on your computer rather than as models Vimma calls,
 so they are not set up by endpoint: see
@@ -2848,7 +3060,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
   A denial comes back as `The user denied this request in Vimma.`, and a question nobody
   answers within `[mcp] ask_timeout` (50 s) as `No answer in Vimma within 50 s; treated as
 denied.` Codex CLI gives up on a tool call
-  after 60 s by default (`tool_timeout_sec`): raise it if
+  after 300 s by default in 0.172.0 and 60 s in older versions (`tool_timeout_sec`): raise it if
   you raise `ask_timeout`.
 - **When it cannot reach Vimma**, the call says what to do: `Vimma is not running…`,
   `MCP is off in Vimma: run :mcp on…`, or `This Vimma is too old for MCP…`. `initialize` and the
@@ -2992,24 +3204,41 @@ A `config.toml` shared between machines on different versions keeps working on e
 - The CLI runs in a new empty folder of yours (in `$XDG_RUNTIME_DIR`, else
   `~/.cache/vimma-agent-cli`), removed when the task ends, with no shell around it. Each task is
   a new run given the conversation so far; the CLI keeps no session of its own.
+- **Follow-ups need no second read.** The next task also gets the pages the CLI read before,
+  so "make the table shorter" works from the page it already read instead of opening it again.
+  Vimma keeps the newest read of each of the conversation's tabs in memory only, up to 100,000
+  characters in all, and never writes them to disk. `C` (`:agent clear`), choosing another model,
+  closing the tab, deleting the conversation and restarting Vimma drop them.
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
-  from Vimma's own record.
+  from Vimma's own record. Its questions, notices and `:mcp log` rows name the CLI and the
+  conversation (`▲ claude-code · Weekly groceries wants to pay: …`), so you know which program
+  asks; a model provider's conversation says `built-in · Weekly groceries`.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
-  header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`),
-  and each use is a line marked `◆` (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`),
-  with `refused by its settings` when its settings said no. A page that steers the model can make
-  it use them, so allow only what you would allow it in a terminal.
+  header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)
+  and the transcript's `run started` line counts them (`its own tools: 27`); `Enter` on that line
+  in normal mode lists them all. Each use is a line marked `◆` with the tool and one argument,
+  cut to fit (`◆ claude-code ran its own tool: Bash "ls ~/Downloads"`), with
+  `refused by its settings` when its settings said no; `Enter` on it shows the tool's whole input.
+  When Claude Code refused a call because no rule of its settings allowed it, the line also says
+  what to add and where, so that allowing it is one edit: `refused by its settings; to allow it,`
+  `add "Bash(rm -f notes.txt)" to permissions.allow in ~/.claude/settings.json` (in
+  `$CLAUDE_CONFIG_DIR/settings.json` if you moved its folder). The rule allows only that call:
+  the exact command, the file, or the site. A shell command that names a file or folder outside
+  the run's folder (`ls ~/Downloads`) needs a rule for that path too, which depends on the
+  command, so its line names none. Vimma never changes the CLI's settings itself. A page that
+  steers the model can make it use its own tools, so allow only what you would allow it in a
+  terminal.
 - A message you send while it works is added to the running task, marked
   `(added during the task)`. A CLI that cannot take one mid-task (Codex) gets it as the next task
   once this one is done, marked `(sent after the running task)`; several such messages go as one
   task. When the running task is stopped, fails or meets a limit instead, they are not sent, and
   the transcript says so (`the message sent after the running task not sent: the task was
-stopped`): send it again if it still applies. `s` (or `:agent stop`,
-  `ctrl+b shift+a`) stops it: its access to the browser ends first, then the CLI gets 3 s to exit
-  before it is killed. A shell command it started may outlive the stop.
+stopped`): send it again if it still applies. `s` (or `:agent stop`) stops it: its access to the browser ends first, then the CLI gets 3 s to exit
+  before it is killed, and the task's last line says `stopped by you`. A shell command it started
+  may outlive the stop.
 
 **The CLI's own tools: web search and others.** Vimma runs the CLI without its terminal, in a
 mode where any tool of its own that was not allowed in advance is refused, since nobody is there
@@ -3020,7 +3249,7 @@ refusal, unless the CLI's settings allow that tool.
 - **Search and read through Vimma.** Each task tells the CLI that web searches and reading pages
   go through Vimma's tools in the agent workspace: it opens a search engine's results page with
   `vimma_open` and reads it with `vimma_read_page`. That way the steps stay under Vimma's questions
-  and grants, show in the transcript, and use the agent workspace's cookies, never yours. Ask for
+  and grants, show in the transcript, and use the conversation's own cookies, never yours. Ask for
   it in the task when it does not ("search the web in Vimma for …").
 - **Or allow the CLI's own tool, in the CLI's settings.** Vimma passes no setting of its own for
   it; the CLI reads its usual settings, and the form for each is under
@@ -3034,7 +3263,8 @@ refusal, unless the CLI's settings allow that tool.
   allow them only as you would in a terminal.
 
 **Budgets and cost.** `[agent] max_steps` counts the steps that reach the browser and
-`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long. The cost
+`max_tokens` the tokens the CLI reports; `max_minutes` stops a task that runs too long, leaving
+out the time a checkpoint waits for your answer. The cost
 runs on your own login or plan. A cost the CLI reports is its own estimate, at list prices even on
 a plan, so it is not a bill: the status bar shows it while the task runs (`≈ $0.41 (claude-code)`),
 and the task's last line keeps it once the task ends (`done · ≈ $0.41 (claude-code estimate)`).
@@ -3086,7 +3316,13 @@ again` (with your version manager's program and your CLI's name): Vimma 0.1.13 s
     `vimma-ctl` next to Vimma's binary are not checked, since they hold Vimma itself; its own file
     is.
 - `stopped: <cli> exited (<code>): <its last error line>`: the CLI stopped with that error, for
-  example when it is not logged in (see its entry under Supported CLIs).
+  example when it is not logged in (see its entry under Supported CLIs); the line under it then
+  gives the CLI's own way to log in, such as `run claude /login`.
+- `stopped by you`, `stopped: 30 minutes, the limit of max_minutes` or
+  `stopped: 100 steps, the limit of [agent] max_steps`: Vimma ended the CLI, for that reason.
+  Vimma names every stop it makes, so a line such as
+  `stopped: claude-code exited (143): ended by a signal Vimma did not send` means another program
+  (or the system, short of memory) ended the CLI.
 - `stopped: <cli> at <path> exited (<code>): <its last error line>`: the program exited before
   it printed anything, so it most likely did not start as the CLI at all; the line names the
   program that ran. Check that `<path>` is the CLI (`<path> --version`), or pick
@@ -3260,7 +3496,8 @@ never`) unless the server's `default_tools_approval_mode` is `"approve"`. `-c` s
   `--yolo`, searches live even when `"cached"` is set (checked with 0.163.0).
 - For a server not in your configuration, add `-c 'mcp_servers.vimma.command="vimma-ctl"'` and
   `-c 'mcp_servers.vimma.args=["mcp"]'`.
-- Codex gives up on a tool call after 60 s (`tool_timeout_sec`); if you raise `ask_timeout`, add
+- Codex gives up on a tool call after 300 s (`tool_timeout_sec`, in 0.172.0; 60 s in older versions); if you
+  raise `ask_timeout`, add
   `-c mcp_servers.vimma.tool_timeout_sec=320` ([Timeouts in agent tools](#timeouts-in-agent-tools)).
 - `--json` prints one JSON line for each event. A Vimma call is an `item.completed` event whose
   `item.type` is `mcp_tool_call`, with `status` (`completed` or `failed`), `result` and `error`.
@@ -3330,15 +3567,22 @@ A call waits for your answer up to `[mcp] ask_timeout` (50 s by default, 10 to 3
 `vimma-ctl mcp` itself gives up after 390 s (the longest `ask_timeout`, plus time for a page to
 load and for `vimma_keys` to run). The agent tool has its own limit on a call:
 
-| Tool        | Its limit on a tool call                                                                                                                                                                                                               | What to do                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code | `MCP_TOOL_TIMEOUT` (about 28 hours unless set), or a server's `timeout` in `.mcp.json` (milliseconds); a stdio server that sends nothing for 30 minutes is cut off. A call still running after two minutes moves to a background task. | Nothing: Vimma answers first.                                                                                                |
-| Codex CLI   | `tool_timeout_sec`, 60 s by default.                                                                                                                                                                                                   | If you raise `ask_timeout` past about 55 s, set `tool_timeout_sec` under `[mcp_servers.vimma]` above it (for example `320`). |
-| Copilot CLI | `copilot mcp add` takes `--timeout MS`.                                                                                                                                                                                                | If calls end before you can answer, add the server again with `--timeout` above `ask_timeout` (in milliseconds).             |
-| opencode    | 12 hours unless the server's `timeout` in `opencode.json` is set (milliseconds); set, it limits tool calls too. Starting the server and listing its tools have their own 30 s limit (checked with 2.0.32).                             | Nothing, unless you set `timeout`: then set it above `ask_timeout` (for example `320000`).                                   |
+| Tool        | Its limit on a tool call                                                                                                                                                                                                                                                                                                                                | What to do                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `MCP_TOOL_TIMEOUT` (about 28 hours unless set), or a server's `timeout` in `.mcp.json` (milliseconds); a call that gets no answer or progress for 30 minutes is aborted, unless the server's `timeout` or `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` says otherwise (checked with 2.1.332). A call still running after two minutes moves to a background task. | Nothing: Vimma answers first.                                                                                                |
+| Codex CLI   | `tool_timeout_sec`: 300 s by default in 0.172.0, 60 s in older versions.                                                                                                                                                                                                                                                                                | If you raise `ask_timeout` past about 55 s, set `tool_timeout_sec` under `[mcp_servers.vimma]` above it (for example `320`). |
+| Copilot CLI | `copilot mcp add` takes `--timeout MS`.                                                                                                                                                                                                                                                                                                                 | If calls end before you can answer, add the server again with `--timeout` above `ask_timeout` (in milliseconds).             |
+| opencode    | 12 hours unless the server's `timeout` in `opencode.json` is set (milliseconds); set, it limits tool calls too. Starting the server and listing its tools have their own 30 s limit (checked with 2.0.32).                                                                                                                                              | Nothing, unless you set `timeout`: then set it above `ask_timeout` (for example `320000`).                                   |
 
 When the agent tool gives up first, Vimma's question may still be on the line; answering it then
 does nothing the agent sees.
+
+**In Vimma's chat window** a checkpoint waits for your answer with no time limit
+([Vimma's own agent](#vimmas-own-agent)), so Vimma gives an agent CLI it runs a limit of about 23
+days on each call to Vimma (`timeout` for Claude Code and Gemini CLI, which otherwise give up
+after 30 and 10 minutes; `tool_timeout_sec` for Codex), and the `vimma-ctl mcp` it runs waits as
+long. Codex's model can still end its turn while a call waits: with 0.172.0 one ended after about
+9 minutes, and the task ends with it, its checkpoint withdrawn. Send the task again to go on.
 
 #### What Vimma protects, and what it does not
 
@@ -3405,8 +3649,9 @@ with the rest of your computer.
   itself, and answer `y` one at a time otherwise.
 - **The name is the agent's claim.** `claude-code` in the question is what the agent says it is.
   Grants belong to the connection, not the name, and `:mcp` shows the program that started it.
-  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`; an MCP agent that calls
-  itself that is shown with `(mcp)` after its name.
+  Only [Vimma's own agent](#vimmas-own-agent) is labelled `built-in`, and a conversation that runs
+  an agent CLI `claude-code · Weekly groceries`; an MCP agent that calls itself either is shown
+  with `(mcp)` after its name.
 - **Vimma's own agent sends what it reads to its model.** With a hosted model, page text, field
   values, screenshots and your messages go to that provider. A page can still steer the model
   (prompt injection), within the agent workspace and the checkpoints.
@@ -3553,15 +3798,15 @@ clickable element. The question names the tab and the element,
 `◇ claude-code wants vimma_activate: 2 "List · Example" example.com/list  sg button "Add to list"`,
 and on `y` the element is clicked in the background: the tab is not selected and nothing in it is
 focused. The agent gets the page after the click, whether a new page loaded, and any dialog the
-page opened. When no page loaded, it is told which parts of the page changed in place (the
-clicked element, other listed elements, the page's text, a dialog drawn by the page), or that
-nothing did, so that a button that updates a basket in place is not pressed twice. The answer
-comes as soon as the page has settled: a quarter of a second after its last change and once the
-requests the click started have answered, a little over a second when nothing changed, at most
-2 seconds. A click that loads a page answers once that page's content is in, without waiting
+page opened. When no page loaded, it is told which parts of the page changed in place (the clicked
+element, other listed elements, the page's text, a dialog drawn by the page, the tab's title, the
+page's address), or that nothing did, so that a button that updates a basket in place is not pressed
+twice. The answer comes as soon as the page has settled: a quarter of a second after its last change
+and once the requests the click started have answered, a little over a second when nothing changed,
+at most 2 seconds. A click that loads a page answers once that page's content is in, without waiting
 for its images; the result says it is still loading. It gets no page text this way: it calls
-`vimma_elements` to see what changed. Only the frame of the clicked element is compared, so a
-button inside an embedded frame that updates the page around it reads as no change.
+`vimma_elements` to see what changed. Only the frame of the clicked element is compared, so a button
+inside an embedded frame that updates the page around it reads as no change.
 
 - **A plain click, no user activation.** The page gets a plain click, never a mouse press from
   the system, and unlike your own `f` hints it does not count as your gesture. It therefore
@@ -3702,7 +3947,12 @@ agent gets, newest first:
 - what the page itself reported with `console.error` and `console.warn` (never `console.log` or
   `console.info`, which are mostly noise);
 - the tab's recent failed requests: an HTTP status of 400 or above, or a network error such as
-  an unknown host, with the method, address and type of each.
+  an unknown host, with the method, address and type of each. A request Firefox made early for a
+  resource the page names, such as a script, style sheet or image (a preload), is marked
+  `"preload": true`. Its failure is still the page's, and the page's own request of the same
+  address can follow as its own entry, so the agent can tell one missing file from two failures.
+  An image picked from `srcset` or `<picture>` is preloaded without the mark, because Firefox
+  gives that preload the image's own type.
 
 Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs failed
 requests of agent tabs only while MCP is on, the last 100 per tab, in memory; a tab's log goes
@@ -3770,6 +4020,10 @@ the OpenAPI description each one publishes and the one address its requests may 
 reads the description when an agent first uses it, gives the agent three tools to find an
 operation, call it and propose a service, and holds any token itself, so the agent never sees it.
 
+This feature is experimental and off by default while its file format settles: set
+`vimma.feature.agent_apis` to `true` in `about:config` to try it. While it is off, Vimma does not
+read `apis.toml`, `:api` does not exist, and agents' API tools are refused.
+
 ```toml
 [api.github]
 spec = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
@@ -3808,7 +4062,9 @@ and limited to the repositories or projects the agent works on. A token's reads 
 agent's reach for as long as you let it read, and what it reads can leave in the address of a
 page it opens later, as page text can. Then run `:api token github`: a masked field opens at
 the foot of the window, names the service, the origin the token is sent to (`https://api.github.com`)
-and the line of its entry, and takes the token. `Enter` stores it, encrypted, as Vimma's own
+and the line of its entry, and takes the token: type the command on its own and the token in
+the field, since the command line shows what you type (a token typed after the name is not
+used). `Enter` stores it, encrypted, as Vimma's own
 agent stores its keys; `Esc` cancels. The token is sent only to that origin: change `base` to
 another origin and the service has no token until you enter one again. No agent, page or
 `vimma-ctl` command opens the field or supplies a token, and a token is never shown in a
@@ -3834,7 +4090,8 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
   method, the whole address and each top-level field of the body, cut at 40 columns:
   `▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues
 title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. Press `:` and
-  run `:mcp request` to see the whole body, indented, every value uncut; `j`/`k` scroll it and
+  run `:mcp request` (in the chat window of Vimma's own agent, `:` alone) to see the whole body,
+  indented, every value uncut; `j`/`k` scroll it and
   `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
   `apis.toml` or the token changes while the question waits, nothing is sent.
 - An agent makes at most `[mcp] api_per_minute` calls a minute (30) and 30 finds.
@@ -3894,14 +4151,17 @@ on it.
 #### Ending an agent's access
 
 - `ctrl+b shift+a` with nothing waiting, or `:mcp revoke`: ends every grant now, without a
-  second question. The agents stay connected, and their next requests ask.
-- `x` on a question: denies everything that agent asked and ignores it until it reconnects.
+  second question. The agents stay connected, and their next requests ask. `ctrl+b shift+a`
+  also stops the running tasks of [Vimma's own agent](#vimmas-own-agent).
+- `x` on a question: denies everything that agent asked and ignores it until it reconnects. Its
+  calls are refused with a reply that says you muted it until it reconnects.
 - `:mcp off`: disconnects every MCP agent and ends their grants; `vimma-ctl mcp` then answers
   each call with `MCP is off in Vimma`. [Vimma's own agent](#vimmas-own-agent) keeps working:
-  `s` or `:agent stop` stops a conversation's task, and `ctrl+b shift+a` or `:mcp revoke` ends
-  its grants.
-- `:mcp forget`: deletes the agent workspace's cookies and site data, so any login an agent used
-  there is gone. `ctrl+b shift+d` in the workspace closes its tabs.
+  `s` or `:agent stop` stops a conversation's task, `ctrl+b shift+a` with no question waiting
+  stops every running task, and `:mcp revoke` ends the tasks' grants, so their later steps ask.
+- `:mcp forget`: deletes the agent workspace's cookies and site data, each conversation's
+  included, so any login an agent used there is gone. `ctrl+b shift+d` in the workspace closes
+  its tabs, the conversations' too.
 - Removing the server from your tool (`claude mcp remove vimma`, `codex mcp remove vimma`,
   `copilot mcp remove vimma`, or deleting the entry from `opencode.json`) stops it from starting.
 
@@ -3929,10 +4189,11 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready), so a key meant for something else cannot answer it. The second starts
-  again whenever the window comes to the front or goes to the back, and with every key you
-  press before it is over. A prompt, picker or the command line you open over the line gets
-  your keys; the question waits and comes back when it closes. Link hints, copy mode and
+  when it is ready, under the question in a window too narrow for both; while the line is open,
+  a notice shows above it, never over the hint), so a key meant for something else cannot
+  answer it. The second starts again whenever the window comes to the front or goes to the
+  back, and with every key you press before it is over. A prompt, picker or the command line
+  you open over the line gets your keys; the question waits and comes back when it closes. Link hints, copy mode and
   element mode keep their keys the same way (a hint label, `y` to copy): the line waits until
   `Esc` leaves them, also after `ctrl+b shift+a`.
 - **It never interrupts your typing.** It opens by itself only when the window is in front,
@@ -3940,9 +4201,11 @@ of agent tabs for the tab list.
   picker or panel is open, and you are not in link hints, copy mode or element mode. Otherwise it waits, and the status bar says `◇ agent 1?`; press
   `ctrl+b shift+a` to answer it then. It never takes focus: answer, and you carry on where you
   were. If you click into a text field while it shows, it goes back to waiting.
-- **One at a time**, oldest first. An agent may have 4 waiting, and all agents 16. With no
-  answer within 50 s (`[mcp] ask_timeout`) the request is denied (`agent request timed out
-(denied)`). Three noes in a row from one agent ignore it for a minute.
+- **One at a time**, oldest first, but a checkpoint of Vimma's own agent, which has no time
+  limit ([Vimma's own agent](#vimmas-own-agent)), comes after the questions that have
+  one. An agent may have 4 waiting, and all agents 16. With no answer within 50 s
+  (`[mcp] ask_timeout`) the request is denied (`agent request timed out (denied)`). Three noes in
+  a row from one agent ignore it for a minute.
 - **Not in front?** When Vimma's window is not the one you are using, it is marked urgent (on
   Hyprland, the workspace is highlighted) and a desktop notification says, for example,
   `claude-code asks to use Vimma's agent workspace (read a page)`. It carries no address or
@@ -4022,6 +4285,9 @@ grant it had:
   notice says `allowed "Lisää" on shop.example for this grant`, and `:mcp log` marks the row
   `allowed (checkpoint, for the grant)`. A payment never offers `a`, nor does a form with a value
   too long for Vimma to read whole (over 1024 characters) or one it did not read.
+
+- **A file Vimma's own agent saves** asks the same way, every time, with `y` and `n` only
+  ([A file the agent makes](#saving-to-a-file)).
 
 - **It stands out.** A checkpoint starts with `▲` instead of `◇`, and its `▲` and verb are in
   your theme's warning colour, so it is not taken for a routine question.
@@ -4446,8 +4712,7 @@ programs asked (through `/proc`, skipping openers such as `xdg-open` and `gio`) 
 A link carries up to eight program names, nearest first, shells included: `az login` run in a
 herdr pane in Ghostty carries `python3, zsh, herdr, zsh, ghostty`, so a rule can name whichever
 of them stands for the role, and the rule naming the nearest one wins. App rules need `vimma-open`,
-so they work only on Linux, and not in the Flatpak, whose desktop entry runs `vimma` itself
-([limits.md](limits.md#workspaces-by-design), [Flatpak](limits.md#platforms-and-packaging)).
+so they work only on Linux ([limits.md](limits.md#workspaces-by-design)).
 
 Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
 `BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
@@ -5255,8 +5520,8 @@ moment with no key pressed, as in Firefox's other dialogs ([Answering a dialog](
 or the file is named as malware, which can only be removed. A file your organization's scanner
 blocked as malware cannot be removed or deleted from the picker either.
 
-**Agent downloads.** A file the agent workspace downloaded is listed with `◇ agent` so you can
-find it, show it in its folder, copy its path or delete it, but Vimma never opens it, retries
+**Agent downloads.** A file the agent workspace downloaded, or one
+[Vimma's own agent](#vimmas-own-agent) saved, is listed with `◇ agent` so you can find it, show it in its folder, copy its path or delete it, but Vimma never opens it, retries
 it, allows it or opens the page it came from
 ([Downloads from the agent workspace](#downloads-from-the-agent-workspace)).
 
@@ -5435,6 +5700,7 @@ give the rest.
 | `:tabnew`, `:tabnew text`             | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
 | `:q`, `:quit`                         | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
 | `:map`, `:help`, `:h`                 | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
+| `:messages`, `:mes`                   | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
 | `:scroll_down`, `:tab.next`…          | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
 | `:tabrename [name]`                   | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
 | `:ls`                                 | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
@@ -5459,7 +5725,7 @@ give the rest.
 | `:source path`                        | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                             | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
 | `:mcp [on\|off\|revoke\|forget]`      | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
-| `:mcp log`, `:mcp request`            | The agents' last 100 calls; the waiting write through an API, whole ([APIs for agents](#apis-for-agents)).                                                                                                        |
+| `:mcp log`, `:mcp request`            | The agents' last 100 calls; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                                              |
 | `:api [refresh\|token] [name]`        | The [APIs for agents](#apis-for-agents) in `apis.toml`: list them, download a description again, or enter a service's token.                                                                                      |
 | `:control [on N\|off]`                | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                                                                                                |
 | `:theme [dark\|light\|system]`        | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                                                                                     |
@@ -5640,12 +5906,14 @@ font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS
 
 # toolbar, bookmarks_toolbar, pdf_outline and tabline apply at startup and when their line
 # changes, so ctrl+b u, ctrl+shift+b and :tabline last until then.
+# At notice_ms 1500 a notice stays 3 s to 10 s by its length, an error at least 6 s.
 [ui]
 toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidden" or "shown"
 # bookmarks_toolbar = "shown"  # "shown", "hidden" or "newtab"; unset, hidden until ctrl+shift+b
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
 tab = true    # false drops the status bar's tab number and title while the tab line shows them
@@ -5728,7 +5996,7 @@ ask_timeout = 50                # seconds a request waits for your answer, then 
 grant_minutes = 0               # a bare a: 0 grants until the agent quits, else that many minutes
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
-notify = true                   # a desktop notification when an agent asks while Vimma is hidden
+notify = true                   # notify of agents' questions and task ends while Vimma is hidden
 download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
@@ -5736,6 +6004,7 @@ open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
 api_per_minute = 30             # API calls (apis.toml) an agent may make a minute (1–600)
 api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis.toml
+save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
 # Vimma's own agent (ctrl+b i). A model you pick in its window is added here, never a key.
 # [agent]
@@ -5891,9 +6160,8 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   start.
 - **The first time a version is offered**, a message above the status bar says
   `Vimma 0.3.1 is available · :update shows the command` (or `fixes security issues` for a
-  security release) for a few seconds; in the Flatpak it names the command itself:
-  `Vimma 0.3.1 is available · run flatpak update dev.vimma.browser`. It takes no focus and no keys, and is not shown again for
-  that version, even after a restart.
+  security release) for a few seconds. It takes no focus and no keys, and is not shown again
+  for that version, even after a restart.
 - **A security release also asks**, once per session:
   `Vimma 0.3.1 fixes security issues. Show the update command? (y/N)`. `y` shows the update steps,
   as `:update` does; `n`, Esc or any other key dismisses it until the next start. The question
@@ -5945,19 +6213,18 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   and is checked against the SHA-512 the signed file gives for it (`sha512sum -c`) before
   anything is installed or replaced, so a file changed on the release page stops the command.
 
-  | Installed with            | `:update` shows                                                                                                                                                                                                                                                                                                  |
-  | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | The release's `PKGBUILD`  | `mkdir -p ~/.cache/vimma-build && cd ~/.cache/vimma-build && curl -fLO https://github.com/vimma-browser/vimma/releases/latest/download/PKGBUILD && makepkg -si`                                                                                                                                                  |
-  | AUR `vimma-bin`           | `yay -Syu vimma-bin` (or your AUR helper's equivalent); no such package exists yet ([Arch Linux](#arch-linux))                                                                                                                                                                                                   |
-  | `.deb`                    | download `vimma_X.Y.Z_amd64.deb`, check it, then `sudo apt install ./vimma_X.Y.Z_amd64.deb`; one line points at [the repository](#package-repositories)                                                                                                                                                          |
-  | `.rpm`                    | download `vimma-X.Y.Z-1.x86_64.rpm`, check it, then `sudo dnf install` it (Fedora), or download Vimma's package key, check it against the SHA-256 built into Vimma, import it with `sudo rpm --import` and `sudo zypper install` the file (openSUSE); one line points at [the repository](#package-repositories) |
-  | A package repository      | `sudo apt update && sudo apt upgrade`, `sudo dnf upgrade vimma`, `sudo zypper up vimma` or `sudo pacman -Syu` (on Omarchy, `omarchy update`)                                                                                                                                                                     |
-  | Tarball                   | nothing when it updates itself (above); otherwise quit Vimma, download the tarball, check it, then `tar -xJf` it into the install's parent directory                                                                                                                                                             |
-  | AppImage                  | nothing: it replaces its own file (above); if it cannot, download the new AppImage next to yours, check it, and rename it over yours                                                                                                                                                                             |
-  | Flatpak (once on Flathub) | `flatpak update dev.vimma.browser`, or your software centre; Flathub builds a release after it is published, so it can arrive some hours after the notice                                                                                                                                                        |
-  | Homebrew (macOS)          | `brew upgrade --cask vimma`                                                                                                                                                                                                                                                                                      |
-  | `.dmg` (macOS)            | no command: quit Vimma, download the new `.dmg` from the release page and drag Vimma over the copy in Applications; macOS asks again on [the first open](#macos)                                                                                                                                                 |
-  | A build from source       | nothing: source builds never check (pull and rebuild)                                                                                                                                                                                                                                                            |
+  | Installed with           | `:update` shows                                                                                                                                                                                                                                                                                                  |
+  | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | The release's `PKGBUILD` | `mkdir -p ~/.cache/vimma-build && cd ~/.cache/vimma-build && curl -fLO https://github.com/vimma-browser/vimma/releases/latest/download/PKGBUILD && makepkg -si`                                                                                                                                                  |
+  | AUR `vimma-bin`          | `yay -Syu vimma-bin` (or your AUR helper's equivalent); no such package exists yet ([Arch Linux](#arch-linux))                                                                                                                                                                                                   |
+  | `.deb`                   | download `vimma_X.Y.Z_amd64.deb`, check it, then `sudo apt install ./vimma_X.Y.Z_amd64.deb`; one line points at [the repository](#package-repositories)                                                                                                                                                          |
+  | `.rpm`                   | download `vimma-X.Y.Z-1.x86_64.rpm`, check it, then `sudo dnf install` it (Fedora), or download Vimma's package key, check it against the SHA-256 built into Vimma, import it with `sudo rpm --import` and `sudo zypper install` the file (openSUSE); one line points at [the repository](#package-repositories) |
+  | A package repository     | `sudo apt update && sudo apt upgrade`, `sudo dnf upgrade vimma`, `sudo zypper up vimma` or `sudo pacman -Syu` (on Omarchy, `omarchy update`)                                                                                                                                                                     |
+  | Tarball                  | nothing when it updates itself (above); otherwise quit Vimma, download the tarball, check it, then `tar -xJf` it into the install's parent directory                                                                                                                                                             |
+  | AppImage                 | nothing: it replaces its own file (above); if it cannot, download the new AppImage next to yours, check it, and rename it over yours                                                                                                                                                                             |
+  | Homebrew (macOS)         | `brew upgrade --cask vimma`                                                                                                                                                                                                                                                                                      |
+  | `.dmg` (macOS)           | no command: quit Vimma, download the new `.dmg` from the release page and drag Vimma over the copy in Applications; macOS asks again on [the first open](#macos)                                                                                                                                                 |
+  | A build from source      | nothing: source builds never check (pull and rebuild)                                                                                                                                                                                                                                                            |
 
   A `.deb` or `.rpm` installed from [Vimma's repository](#package-repositories) is the same
   file as the release's, so `:update` tells them apart by the repository's own setup file (`/etc/apt/sources.list.d/vimma.sources`
@@ -6265,8 +6532,8 @@ it does not help. Mozilla's tracking-protection lists update either way.
 
 **Does Vimma update itself?** The AppImage and the tarball do: the AppImage replaces its own
 file, and a tarball whose release lists `vimma-X.Y.Z-linux-x86_64.complete.mar` installs the
-update at its next start ([Updates](#updates)). The `.deb`, the `.rpm`, the Arch package, the
-Flatpak (once on Flathub) and macOS only notify: from 0.1.2 on, the status bar tells you when a release is out and
+update at its next start ([Updates](#updates)). The `.deb`, the `.rpm`, the Arch package and
+macOS only notify: from 0.1.2 on, the status bar tells you when a release is out and
 `:update` shows the command for your install ([Installing](#installing)). Vimma 0.1.1 shows no
 notice: update it once by hand. Every update is checked against a file signed with Vimma's own
 key from `updates.vimma.dev`; Vimma never asks Mozilla's update server (`aus5.mozilla.org`) for a
@@ -6342,8 +6609,8 @@ with:
 
 - the version: the Vimma, Firefox and Build ID lines of `about:vimma` (if Vimma no longer
   starts, the line `vimma --version` prints, `Vimma X.Y.Z · Firefox N`);
-- how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, Flatpak,
-  `.dmg` or Homebrew, or built from source);
+- how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, `.dmg` or
+  Homebrew, or built from source);
 - your system: the Linux distribution and desktop or window manager, or the macOS version;
 - what you were doing, and whether it happens again on the same page or with the same keys;
 - the backtrace, or at least the crash's signature: the signal or exception and the top few
@@ -6380,9 +6647,8 @@ coredumpctl debug PID                   # starts gdb on the core
 If your distribution runs a debuginfod server (Arch, Fedora, openSUSE and Ubuntu do, and set
 `DEBUGINFOD_URLS` for you), gdb offers to download symbols for system libraries such as glib or
 Mesa: answer `y`. Keep `-frame-arguments none` and never use `bt full`: without them gdb prints
-the values of arguments and local variables, which can include page text and file paths. A
-Flatpak's crash is read with `flatpak-coredumpctl dev.vimma.browser` instead, since gdb on the
-host cannot find the files inside the Flatpak. If `coredumpctl` is missing or lists nothing, your system handles crashes
+the values of arguments and local variables, which can include page text and file paths. If
+`coredumpctl` is missing or lists nothing, your system handles crashes
 another way: `cat /proc/sys/kernel/core_pattern` names the program that receives them.
 
 **macOS: the crash report.** macOS writes a report for each crash to

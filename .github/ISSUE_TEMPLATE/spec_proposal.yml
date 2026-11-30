@@ -1,14 +1,14 @@
 name: Spec proposal
 description: A larger feature, worked out as a full proposal that can become a spec.
 title: "spec proposal: "
-labels: [needs-triage, enhancement]
+labels: [needs-triage, enhancement, spec-proposal]
 body:
   - type: markdown
     attributes:
       value: |
-        A spec describes one feature before it is built: what the user sees, how it works, what it exposes, and the decisions with their reasons. Use this form for a larger feature, anything that touches an area [docs/security/](https://github.com/vimma-browser/vimma/tree/main/docs/security) covers, or a new `config.toml` section. A small idea fits the [feature request](https://github.com/vimma-browser/vimma/issues/new?template=feature_request.yml) form better.
+        A spec describes one feature before it is built: what the user sees, how it works, what it exposes, and the decisions with their reasons. Use this form for a larger feature, anything that touches an area [docs/security/](https://github.com/vimma-browser/vimma/tree/main/docs/security) covers, or a new `config.toml` section. A small idea fits the [feature request](https://github.com/vimma-browser/vimma/issues/new?template=feature_request.yml) form better, and an open-ended idea or a question fits [Discussions](https://github.com/vimma-browser/vimma/discussions).
 
-        The fields follow the template in [Writing a spec](https://github.com/vimma-browser/vimma/blob/main/docs/specs/README.md). Fill in what you know. After triage, an accepted proposal is turned into a draft spec under `docs/specs/` following that page, and you are thanked in [CONTRIBUTORS.md](https://github.com/vimma-browser/vimma/blob/main/CONTRIBUTORS.md).
+        The fields follow the template in [Writing a spec](https://github.com/vimma-browser/vimma/blob/main/docs/specs/README.md). Fill in what you know. The maintainer reads every proposal and decides whether it becomes a spec; an accepted proposal is turned into a draft spec under `docs/specs/` following that page, and you are thanked in [CONTRIBUTORS.md](https://github.com/vimma-browser/vimma/blob/main/CONTRIBUTORS.md).
 
         Search the [open issues](https://github.com/vimma-browser/vimma/issues) and the [specs](https://github.com/vimma-browser/vimma/tree/main/docs/specs) first. A security problem goes to a [private report](https://github.com/vimma-browser/vimma/security/advisories/new), never to a public issue.
   - type: textarea
@@ -64,10 +64,26 @@ body:
       label: Security and privacy
       description: >-
         What a web page, an extension or an agent could do with the feature, what data it stores
-        and where, and what stops misuse. "No new surface" with a sentence of reasoning is an
-        acceptable answer.
+        and where, and what stops misuse. [docs/security/](https://github.com/vimma-browser/vimma/tree/main/docs/security)
+        describes the areas that need care. "No new surface" with a sentence of reasoning is an
+        acceptable answer. A vulnerability goes to a [private report](https://github.com/vimma-browser/vimma/security/advisories/new),
+        not here.
     validations:
       required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+      description: >-
+        How each behaviour could be tested: a unit test, a browser test (mochitest) or an
+        end-to-end scenario driven over the control socket. Plain words are fine.
+  - type: textarea
+    id: platforms
+    attributes:
+      label: Platforms
+      description: >-
+        Anything that differs between Linux desktops (Wayland, X11, window managers) and macOS.
+        Vimma supports Linux first and macOS next; Windows is not a target.
   - type: textarea
     id: delivery
     attributes:
@@ -77,12 +93,14 @@ body:
     id: open-questions
     attributes:
       label: Open questions
-      description: Each question with its options, their trade-offs and your recommendation.
+      description: >-
+        Each question with its options, their trade-offs and your recommendation with its reason
+        ("X, because Y").
       placeholder: |
         1. Should X also apply to private windows?
            - Yes: ...
            - No: ...
-           Recommendation: ...
+           Recommendation: no, because ...
   - type: checkboxes
     id: checks
     attributes:

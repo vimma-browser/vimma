@@ -4,6 +4,8 @@ import { resolveEscape } from "../src/keys/escape.mjs";
 import {
   HINT_ACTIONS,
   HOVER_KINDS,
+  HOVER_REPLY_MAX_TEXT,
+  HOVER_TEXT_COLUMNS,
   hoverStatusText,
   innermostHover,
   parseHintReply,
@@ -201,5 +203,58 @@ describe("the status bar's hover segment (decision 8)", () => {
       "hovering Row one",
     );
     expect(statusAnnouncement(first.last, { mode: "normal", hover: null }).text).toBeNull();
+  });
+});
+
+describe("hover at its edges", () => {
+  test("a parent index past the list is no candidate", () => {
+    expect(innermostHover([{ kind: "listener", parent: 1 }])).toEqual([true]);
+  });
+
+  test("a loop that does not pass through a candidate still ends", () => {
+    // 0 is inside 1, and 1 and 2 claim each other: both hold 0, and each holds the other.
+    expect(
+      innermostHover([
+        { kind: "link", parent: 1 },
+        { kind: "block", parent: 2 },
+        { kind: "block", parent: 1 },
+      ]),
+    ).toEqual([true, false, false]);
+  });
+
+  test("any run of white space in the text is one space", () => {
+    expect(hoverStatusText("a \n\t b")).toBe("a b");
+  });
+
+  test("text exactly as wide as the bar's room is shown whole", () => {
+    const fits = "x".repeat(HOVER_TEXT_COLUMNS);
+    expect(hoverStatusText(fits)).toBe(fits);
+    expect(hoverStatusText(`${fits}y`)).toBe(`${"x".repeat(HOVER_TEXT_COLUMNS - 1)}…`);
+  });
+
+  test("a hover reply's text is taken up to the cap and refused past it", () => {
+    const at = parseHoverReply({ hovered: true, text: "x".repeat(HOVER_REPLY_MAX_TEXT) });
+    expect(at?.hovered).toBe(true);
+    expect(parseHoverReply({ hovered: true, text: "x".repeat(HOVER_REPLY_MAX_TEXT + 1) })).toBe(
+      null,
+    );
+  });
+
+  test("a hover target carries nothing but its kind: text, a description or a block refuse it", () => {
+    const hover = { id: 0, rect, kind: "hover", hoverKind: "link" };
+    for (const extra of [
+      { text: "x" },
+      { agent: {} },
+      { blockKind: "paragraph" },
+      { box: rect },
+      { href: "https://example.com/" },
+    ]) {
+      expect(
+        parseHintReply(reply([{ ...hover, ...extra }]), { hover: true }),
+        JSON.stringify(extra),
+      ).toBeNull();
+    }
+    // And no other target carries a hover kind.
+    expect(parseHintReply(reply([{ id: 0, rect, kind: "link", hoverKind: "link" }]))).toBeNull();
   });
 });

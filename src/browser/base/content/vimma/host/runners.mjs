@@ -305,6 +305,11 @@ export function hostRunners(host, page) {
       s.help.toggle();
     },
     "help.close": (/** @type {WindowState} */ s) => s.help.close(),
+    // `:messages` (issue #1686): the toast gives way to the list it is in.
+    "notice.messages": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      s.messages.open();
+    },
     // Run from a key, they wait for the page (`_runAfterPage`); from anywhere else (the `:` line)
     // there is no chord to fall back to.
     "page.suggestion_next": (/** @type {WindowState} */ s, a) =>
@@ -739,7 +744,7 @@ export function hostRunners(host, page) {
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
     // `:mcp [on|off|forget|log|request]` (docs/specs/vimma-mcp.md): agents and the agent
-    // workspace; `request` shows the waiting write through an API whole (agent-apis Delivery 8).
+    // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
       const said = McpHost.run(
@@ -748,15 +753,15 @@ export function hostRunners(host, page) {
         (t) => s.notice.show(t),
         () => s.mcpLog.open(),
         (view, waits) =>
-          s.apiRequest.open(view, waits, () =>
-            s.notice.show("mcp: that request is no longer waiting; nothing was sent"),
+          s.request.open(view, waits, () =>
+            s.notice.show("mcp: that question is no longer waiting"),
           ),
         s.private,
       );
       if (said) s.notice.show(said);
     },
     // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
-    // and 26).
+    // and 26), behind its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
       const said = runApi(
@@ -765,7 +770,7 @@ export function hostRunners(host, page) {
         (text, options) => s.notice.show(text, options),
         s.apiToken,
       );
-      if (said) s.notice.show(said.text, { error: said.error });
+      if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
     },
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.

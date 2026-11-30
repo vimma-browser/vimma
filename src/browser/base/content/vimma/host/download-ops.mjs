@@ -108,7 +108,8 @@ const abouts = new WeakMap();
 function workspaceOf(win, d) {
   const ucid = d.source?.userContextId;
   if (!ucid) return null;
-  const def = WorkspaceStore.definitions.workspaces.find((w) => w.userContextId === ucid);
+  // A conversation's container is the agent workspace's (docs/specs/agent-chat-v2.md V22).
+  const def = WorkspaceStore.workspaceOfContainer(ucid);
   if (!def) return null;
   return def.name === WindowWorkspaces.get(win)?.status()?.name ? null : def.name;
 }
@@ -578,10 +579,12 @@ function openReferrer(win, d, referrer) {
     openUrl(win, referrer, "tab");
     return;
   }
-  const agent = WorkspaceStore.agent?.userContextId;
   const own = d.source?.userContextId;
+  // A conversation's container counts as the agent workspace's (agent-chat-v2 V22).
   const userContextId =
-    own && own !== agent ? own : (WorkspaceStore.nonAgentUserContextId(win) ?? 0);
+    own && !WorkspaceStore.isAgentContainer(own)
+      ? own
+      : (WorkspaceStore.nonAgentUserContextId(win) ?? 0);
   win.openTrustedLinkIn(referrer, "tab", {
     userContextId,
     inBackground: false,

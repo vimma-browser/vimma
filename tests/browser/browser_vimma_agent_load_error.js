@@ -20,9 +20,8 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { builtinHello, forgetAgentConnection, runAgentCommand } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/ctl/agent-commands.mjs",
-);
+const { AgentTabOwners, builtinHello, forgetAgentConnection, runAgentCommand } =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/ctl/agent-commands.mjs");
 const { AgentAct } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/AgentAct.sys.mjs",
 );
@@ -36,9 +35,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const FAILING = "http://127.0.0.1:9/";
 
 /** The agent workspace, with its container (containers are on in the browser tests). */
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -72,6 +71,9 @@ add_task(async function test_builtin_open_names_the_error_page() {
   /** @type {Parameters<typeof builtinHello>[1]} */
   const state = {};
   builtinHello(conn, state, { client: "load error test" });
+  // A conversation's stored id names its container (agent-chat-v2 V22), as AgentChat sets it.
+  const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+  AgentTabOwners.storedId(conn, uid);
   AgentGate.grantConnection(conn);
   try {
     const r = await runAgentCommand(conn, state, "agent-open", { url: FAILING, elements: true });
@@ -103,6 +105,7 @@ add_task(async function test_builtin_open_names_the_error_page() {
   } finally {
     AgentGate.disconnect(conn);
     forgetAgentConnection(conn);
+    await WorkspaceStore.deleteConversationContainer(uid);
   }
 });
 

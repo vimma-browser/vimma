@@ -359,7 +359,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
 - F10. `apis.toml` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md), behaviours
   1 to 4 and 22 to 25) lists the services agents may call. It is read as `routes.toml` is (a
   regular file of up to 256 KiB, strict validation, every error at its line, a file with an
-  error keeping the last good services). Vimma
+  error keeping the last good services) and only while `vimma.feature.agent_apis` is on. Vimma
   writes it **only** after the user's yes to an agent's proposal (12-agents-mcp.md M73), and
   then appends exactly one table of five lines, `[api.<name>]`, `spec`, `base`, `write = false`
   and `proposed = true`: the name is 1 to 32 of `a`-`z`, `0`-`9` and `-` and is written as a bare

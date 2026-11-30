@@ -91,6 +91,22 @@
     grid-template-columns: 8ch 1fr max-content;
   }
 
+  /* `:messages` (issue #1686) as `:mcp log`, and each notice whole: it is there to be read
+     again, so a long one wraps instead of being cut. */
+  &#vimma-messages {
+    width: min(72rem, calc(100vw - 4rem));
+  }
+
+  &#vimma-messages .vimma-picker-row {
+    grid-template-columns: 8ch minmax(0, 1fr) max-content;
+    align-items: start;
+  }
+
+  &#vimma-messages .vimma-picker-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   /* The downloads picker (docs/specs/downloads.md): the state word first, then the file, then
      its size or progress, host, end time and workspace. */
   &#vimma-downloads-picker {

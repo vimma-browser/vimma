@@ -81,8 +81,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
  *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
  * @property {RoutesData} routes
- * @property {ApisData} apis  the services of apis.toml (docs/specs/agent-apis.md
- *   behaviour 26)
+ * @property {ApisData | null} apis  the services of apis.toml (docs/specs/agent-apis.md
+ *   behaviour 26); null while vimma.feature.agent_apis is off
  * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
  *   and how to update (docs/specs/m6a-updater.md)
  */
@@ -116,9 +116,10 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
 
 /**
  * @param {BrowserWindow} win
- * @returns {Promise<ApisData>}
+ * @returns {Promise<ApisData | null>}
  */
 async function apisOf(win) {
+  if (!ApiHost.enabled) return null;
   const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
   return {
     file: ApiHost.file,
@@ -140,7 +141,10 @@ function mcpOf() {
   if (ucid !== null) {
     for (const w of Services.wm.getEnumerator("navigator:browser")) {
       if (lazy.PrivateBrowsingUtils.isWindowPrivate(w)) continue;
-      tabs += [...(w.gBrowser?.tabs ?? [])].filter((t) => t.userContextId === ucid).length;
+      // Its conversations' containers count as its own (docs/specs/agent-chat-v2.md V22).
+      tabs += [...(w.gBrowser?.tabs ?? [])].filter(
+        (t) => WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === agent?.id,
+      ).length;
     }
   }
   return {
@@ -234,9 +238,7 @@ function routesOf(win, tabId) {
     host = uri.scheme;
   }
   const hit = WorkspaceRouter.matchTab(tab);
-  const inWs = WorkspaceStore.definitions.workspaces.find(
-    (d) => d.userContextId === tab.userContextId,
-  );
+  const inWs = WorkspaceStore.workspaceOfContainer(tab.userContextId);
   return {
     rules,
     file,

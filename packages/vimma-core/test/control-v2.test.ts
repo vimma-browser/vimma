@@ -94,6 +94,7 @@ describe("protocol 2 constants", () => {
       "agent-api-find",
       "agent-api-call",
       "agent-api-propose",
+      "agent-save",
     ]);
     expect(AGENT_COMMANDS.some((c) => CONTROL_COMMANDS.includes(c))).toBe(false);
     expect(ERROR_CODES).toContain("role-off");
@@ -106,6 +107,7 @@ describe("protocol 2 constants", () => {
       "changed",
       "cancelled",
       "in-use",
+      "ignored",
     ]);
   });
 });
@@ -898,7 +900,9 @@ describe("agent commands: results and errors", () => {
   test("agent-activate: what changed in place, from a fixed list", () => {
     const cmd = { command: "agent-activate" };
     const result = { url: "https://a/", title: "A", loading: false, navigated: false };
-    for (const changed of [[], ["element"], ["element", "elements", "text", "dialog"]]) {
+    // #1791: a new title or address the click set in place counts too.
+    const every = ["element", "elements", "text", "dialog", "title", "url"];
+    for (const changed of [[], ["element"], ["title"], ["url"], every]) {
       expect(errorsOf(ok({ ...result, changed }), cmd), JSON.stringify(changed)).toEqual([]);
     }
     for (const changed of ["text", ["price"], ["text", "text"], [1], { element: true }]) {
@@ -1020,7 +1024,7 @@ describe("agent commands: results and errors", () => {
     });
     for (const reason of DENY_REASONS) expect(errorsOf(denied(reason))).toEqual([]);
     expect(errorsOf(denied())).toEqual([
-      "error.reason must be one of user, timeout, busy, muted, changed, cancelled, in-use",
+      "error.reason must be one of user, timeout, busy, muted, changed, cancelled, in-use, ignored",
     ]);
     const other = { code: "failed", message: "m", reason: "user" };
     expect(errorsOf({ type: "response", id: 1, ok: false, error: other })).toEqual([

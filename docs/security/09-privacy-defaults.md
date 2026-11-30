@@ -88,8 +88,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - P12. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
   first used, again with its `ETag` at most once a day while it is used, and on
-  `:api refresh <name>`; **never** when the file is read, and nothing at all without
-  `apis.toml` ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
+  `:api refresh <name>`; **never** when the file is read, and nothing at all while
+  `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
   60 s, never carrying a service's token (M71), refused before any request when the address is
@@ -108,10 +108,10 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
   is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's; an index whose service leaves
-  `apis.toml` is deleted at the next read, and every index once `apis.toml` itself is gone.
+  `apis.toml` is deleted at the next read, and the whole folder when the feature turns off.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
-  [`without_apis_toml_nothing_is_in_force_or_downloaded`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
   [`apis_toml_is_read_and_an_error_keeps_the_last_good_services`](../../tests/browser/browser_vimma_agent_apis.js),
   [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),

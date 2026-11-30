@@ -224,7 +224,7 @@ export function closeWorkspace(win, text, ask, say, choose) {
     (d) => d.name !== WorkspaceStore.agentName,
   );
   if (!agent && others.length === 1) return "cannot close the last workspace";
-  const tabs = def.userContextId === null ? 0 : countTabs(def.userContextId);
+  const tabs = def.userContextId === null ? 0 : countTabs(def.id);
   if (agent && tabs === 0) {
     return `"${def.name}" has no tabs, and stays: it is the agent workspace ([mcp] workspace)`;
   }
@@ -364,16 +364,19 @@ function askBookmarks(def, folder, { unchanged, close, say, choose, noMove = fal
 }
 
 /**
- * Tabs in container `userContextId`, in every browser window.
- * @param {number} userContextId
+ * Tabs in workspace `id`'s containers, in every browser window: its own, and for the agent
+ * workspace its conversations' (docs/specs/agent-chat-v2.md V22).
+ * @param {string} id
  */
-function countTabs(userContextId) {
+function countTabs(id) {
   let n = 0;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
     const tabs = /** @type {{ userContextId: number, closing?: boolean }[]} */ (
       w.gBrowser?.tabs ?? []
     );
-    n += tabs.filter((t) => t.userContextId === userContextId && !t.closing).length;
+    n += tabs.filter(
+      (t) => !t.closing && WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === id,
+    ).length;
   }
   return n;
 }

@@ -421,27 +421,44 @@ function shownBrowsers(win) {
  * Resolves once `win`'s pages have painted at the size its window was just given, or after
  * `paintTimeout`. A remote page learns its new size only in the window's next refresh, after
  * the window's own paint (nsRefreshDriver::Tick, UpdateRemoteFrameEffects; ReflowFinished
- * leaves a remote frame that was sized before alone), so the pages are asked after that
- * refresh, over the channel that carried the size, and each answers once it has painted since
- * (VimmaChild, "Vimma:Painted"). Sending the size at once instead
- * (document.synchronouslyUpdateRemoteBrowserDimensions) was tried and rejected: recorded on
- * macOS, a private window was then shown with its page at the old size in 3 swaps out of 12.
+ * leaves a remote frame that was sized before alone), so the pages are asked in that refresh's
+ * frame callbacks, which run before UpdateRemoteFrameEffects: the question reaches each page
+ * over the channel that then carries the size, before it, and each answers once it has painted
+ * at the new size (VimmaChild, "Vimma:Painted"). Asked after the size instead, a page whose own
+ * refresh ran between the two had painted at the new size already, waited for one more paint
+ * that a still page never makes, and held the swap until the timeout (#1680). Sending the size
+ * at once instead (document.synchronouslyUpdateRemoteBrowserDimensions) was tried and rejected:
+ * recorded on macOS, a private window was then shown with its page at the old size in 3 swaps
+ * out of 12.
+ *
+ * Only a refresh during which the selected page is active counts (#1625, #1626): a refresh
+ * sends no size to an inactive page (Document::UpdateEffectsOnBrowsingContext), and the page
+ * of a window made active wakes only in the window's visibilitychange, a runnable of its own
+ * (nsDocShell::ActivenessMaybeChanged, Tabbrowser's on_visibilitychange), which a refresh can
+ * come before. Asked then, the page answered with the paint that waking it causes, still at
+ * the old size, and the window was shown before its page had the new one.
  * @param {BrowserWindow} win
  * @returns {Promise<void>}
  */
 function pagesPainted(win) {
   return new Promise((resolve) => {
-    const timer = lazy.setTimeout(resolve, paintTimeout);
+    let over = false;
     const finish = () => {
+      over = true;
       lazy.clearTimeout(timer);
       resolve();
     };
-    win.requestAnimationFrame(() =>
-      Services.tm.dispatchToMainThread(() => {
+    const timer = lazy.setTimeout(finish, paintTimeout);
+    const ask = () =>
+      win.requestAnimationFrame(() => {
+        if (over) return;
+        const selected = win.gBrowser?.selectedBrowser;
+        // Not awake yet: this refresh sends it no size, so the next one is waited for.
+        if (selected?.isRemoteBrowser && !selected.browsingContext?.isActive) return ask();
         if (win.closed) return finish();
         Promise.all(shownBrowsers(win).map((b) => lazy.VimmaActors.painted(b))).then(finish);
-      }),
-    );
+      });
+    ask();
   });
 }
 

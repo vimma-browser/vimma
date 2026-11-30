@@ -72,6 +72,19 @@ describe("chrome code", () => {
           !h.startsWith(`${CLAM}:`) && !h.startsWith(`${RESTART}:`) && !h.startsWith(`${CLI}:`),
       ),
     ).toEqual([]);
+    // endProcess signals a process its caller started, through the process's worker, and asks
+    // that worker for nothing but a kill.
+    const end = readFileSync(
+      join(ROOT, "src/browser/base/content/vimma/services/end-process.mjs"),
+      "utf8",
+    );
+    expect(end.match(/\bworker\s*\.\s*\w+\s*\(\s*[^,)]*/g)).toEqual(['worker.call("kill"']);
+    expect(end).not.toMatch(/\bworker\s*\[/);
+    // ChildProcess.kill leaves the worker's "Invalid process ID" uncaught (#1758): the scanners
+    // and the agent CLIs are ended with endProcess only.
+    for (const file of [CLAM, CLI]) {
+      expect(readFileSync(join(ROOT, file), "utf8")).not.toMatch(/\.kill\(/);
+    }
     const text = readFileSync(join(ROOT, CLAM), "utf8");
     // Every mention: the lazy getter's name and module, and one call.
     expect(text.match(/Subprocess\b/g)).toHaveLength(3);
@@ -189,7 +202,7 @@ describe("chrome code", () => {
     expect(text).not.toMatch(/Subprocess\s*\[|=\s*(lazy\.)?Subprocess\b|\}\s*=\s*lazy\b/);
     expect(text).not.toMatch(/lazy\s*\[|nsIProcess|\/bin\/sh|"sh"|"-c"/);
     expect(text).toContain(
-      "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note)));",
+      "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));",
     );
     const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.mjs"), "utf8");
     expect(core).toContain('versionArgs: Object.freeze(["--version"]),');

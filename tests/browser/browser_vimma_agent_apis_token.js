@@ -22,7 +22,7 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost } = ChromeUtils.importESModule(
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -78,8 +78,8 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
- * A throwaway config folder with config.toml and apis.toml, in force for `task`; the
- * cache, the stored tokens and the fixture's counters are emptied before and after.
+ * A throwaway config folder with config.toml and apis.toml, in force for `task` with the feature
+ * on; the cache, the stored tokens and the fixture's counters are emptied before and after.
  * @param {{ apis: string }} files
  * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
@@ -89,7 +89,10 @@ async function withApis({ apis }, task) {
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
-    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });
@@ -235,21 +238,39 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
   });
 });
 
-add_task(async function a_token_on_the_command_line_is_refused_and_not_kept() {
+/** Whether the notice is still up `ms` after now: what a user needs to read a sentence. */
+async function noticeStaysUp(ms = 2500) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  return !!document.getElementById(NOTICE_ID)?.matches(":popover-open");
+}
+
+add_task(async function a_token_on_the_command_line_is_not_kept_and_the_field_opens() {
   await withApis(
     { apis: tokenEntry("gh") + tokenEntry("open").replace('auth = "token"\n', "") },
     async () => {
+      // The user typed the token after the name: it is not used (the command line shows what is
+      // typed), and the masked field opens so that the token can still be stored.
       await runCommand(`api token gh ${TOKEN}`);
-      const error = () =>
-        document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
-      await until(() => noticeText() || error(), "refused");
-      const said = noticeText() || error();
-      Assert.stringContains(said, "the token goes in the masked field it opens");
-      Assert.ok(!holdsToken(said));
-      Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+      await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens anyway");
+      const said = fieldBox()?.textContent ?? "";
+      Assert.stringContains(said, "what followed the name was not used", "the field says so");
+      Assert.stringContains(said, "type the token here");
+      Assert.ok(!holdsToken(said), "the field never repeats it");
+      Assert.ok(!holdsToken(noticeText()), "nor does a notice");
+      Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored from the command line");
+      Assert.equal(document.activeElement, field(), "the field has the keys");
+      EventUtils.sendString(TOKEN);
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => noticeText().includes("token stored"), "stored from the field");
+      Assert.ok(await ApiHost.hasToken("gh"), "the field's token is stored");
+      await runCommand("api token gh");
+      await until(() => !fieldBox()?.hidden, "open again, on its own");
+      Assert.ok(!fieldBox()?.textContent?.includes("was not used"), "no note without words");
       EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => fieldBox()?.hidden, "closed");
       await runCommand("api token open");
       await until(() => noticeText().includes("takes no token"), "a service without auth = token");
+      Assert.ok(await noticeStaysUp(), "a refusal stays long enough to read");
       Assert.ok(fieldBox()?.hidden ?? true, "no field for it");
       // A token typed in place of the name is never repeated (a 32-digit hex key fits a name).
       const nameLike = "abcdef0123456789abcdef0123456789";
@@ -261,6 +282,32 @@ add_task(async function a_token_on_the_command_line_is_refused_and_not_kept() {
       Assert.ok(!noticeText().includes(nameLike), "nor here");
     },
   );
+});
+
+add_task(async function the_field_closing_on_a_focus_move_says_nothing_was_stored() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await runCommand("api token gh");
+    await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+    EventUtils.sendString(TOKEN);
+    // Focus moves elsewhere in the window (a click on the page): the field closes and empties,
+    // and the user is told, so that the rest of what they type is not taken for the token.
+    gBrowser.selectedBrowser.focus();
+    await until(() => fieldBox()?.hidden, "the field closes");
+    await until(() => noticeText().includes("nothing was stored"), "the notice says so");
+    Assert.stringContains(noticeText(), "api gh: the token field closed");
+    Assert.ok(!holdsToken(noticeText()));
+    Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+    Assert.ok(await noticeStaysUp(), "it stays long enough to read");
+    // An empty field closing that way says nothing: nothing was typed to lose.
+    const el = document.getElementById(NOTICE_ID);
+    if (el) el.textContent = "";
+    await runCommand("api token gh");
+    await until(() => !fieldBox()?.hidden, "open again");
+    gBrowser.selectedBrowser.focus();
+    await until(() => fieldBox()?.hidden, "closed again");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    Assert.ok(!noticeText().includes("token field closed"), "no notice for an empty field");
+  });
 });
 
 add_task(async function a_token_of_a_removed_entry_can_be_forgotten() {

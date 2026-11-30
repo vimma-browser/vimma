@@ -12,6 +12,8 @@
 // can spend time and money on its own tools without a step Vimma counts. The cost a CLI reports
 // is its own estimate at list prices, so it is shown and never stops the task.
 
+import { DOWNLOAD_TOOL } from "./agent-downloads.mjs";
+
 /** @typedef {{ maxSteps: number, maxTokens: number, maxCost: number }} Limits */
 /** @typedef {{ priceIn?: number, priceOut?: number }} Prices  per million tokens */
 /**
@@ -28,8 +30,16 @@ export const DEFAULT_LIMITS = Object.freeze({ maxSteps: 100, maxTokens: 2_000_00
 
 const MINUTE_MS = 60_000;
 
-/** Whole minutes since a CLI run's start. @param {{ start: number }} run @param {number} now */
-const minutesOf = (run, now) => Math.floor((now - run.start) / MINUTE_MS);
+/**
+ * The ms a CLI run has worked: since its start, less the time checkpoints waited
+ * (docs/specs/agent-chat-v2.md V3), a wait still going included.
+ * @param {{ start: number, waited: number, waitingSince: number | null }} run @param {number} now
+ */
+const workedMs = (run, now) =>
+  now - run.start - run.waited - (run.waitingSince === null ? 0 : now - run.waitingSince);
+
+/** Whole minutes a CLI run has worked. @param {Parameters<typeof workedMs>[0]} run @param {number} now */
+const minutesOf = (run, now) => Math.floor(workedMs(run, now) / MINUTE_MS);
 
 export class Budget {
   /** @param {Partial<Limits>} [limits] @param {Prices} [prices] @param {CliRun} [run] */
@@ -46,9 +56,19 @@ export class Budget {
     this.estimated = false;
     /** What was used before the last `renew`, so a continued task gets the same budget again. */
     this.base = { steps: 0, tokens: 0, cost: 0 };
-    /** An agent CLI's run: its name, its time limit and when it started. */
+    /**
+     * An agent CLI's run: its name, its time limit, when it started, the ms checkpoints waited,
+     * and since when one waits now.
+     */
     this.cli = run
-      ? { cli: run.cli, maxMinutes: run.maxMinutes, start: run.start ?? Date.now() }
+      ? {
+          cli: run.cli,
+          maxMinutes: run.maxMinutes,
+          start: run.start ?? Date.now(),
+          waited: 0,
+          /** @type {number | null} */
+          waitingSince: null,
+        }
       : null;
     /** Whether the CLI reported tokens; its last reported cost (a run's total so far). */
     this.tokensReported = false;
@@ -96,6 +116,33 @@ export class Budget {
   }
 
   /**
+   * A checkpoint of the task waits for the user (`on`), or none does any more: the time in
+   * between is left out of `max_minutes`, because a budget limits what the agent does, and
+   * while it waits it does nothing (docs/specs/agent-chat-v2.md Behaviour 5, V3).
+   * @param {boolean} on @param {number} now
+   */
+  waiting(on, now) {
+    const run = this.cli;
+    if (!run) return;
+    if (on && run.waitingSince === null) run.waitingSince = now;
+    else if (!on && run.waitingSince !== null) {
+      run.waited += now - run.waitingSince;
+      run.waitingSince = null;
+    }
+  }
+
+  /**
+   * The ms left before an agent CLI's run reaches `max_minutes` if it works on, 0 once it has;
+   * Infinity for a model's task.
+   * @param {number} now
+   */
+  msLeft(now) {
+    const run = this.cli;
+    if (!run) return Infinity;
+    return Math.max(0, run.maxMinutes * MINUTE_MS - workedMs(run, now));
+  }
+
+  /**
    * `!(used < max)`, not `used >= max`: a use that is NaN (totals that reached Infinity, less
    * the same after `renew`) is at its limit, never under it.
    * @param {number} [now] @returns {Exceeded | null}
@@ -135,7 +182,8 @@ export class Budget {
   status(now = Date.now()) {
     return {
       steps: this.steps,
-      maxSteps: this.limits.maxSteps,
+      // The counts go on after a continue, each limit given once more (agent-chat-v2 B13).
+      maxSteps: this.base.steps + this.limits.maxSteps,
       tokens: this.tokens,
       estimated: this.estimated,
       cost: this.cost(),
@@ -149,6 +197,22 @@ export class Budget {
         : {}),
     };
   }
+}
+
+/**
+ * Whether an agent CLI's clock stands (docs/specs/agent-chat-v2.md V3): while every call it has
+ * in flight waits on a checkpoint with no time limit, because then it does nothing. A call
+ * beside them runs, and a download's question holds no call of the CLI's.
+ * @param {readonly { conn: unknown, tool: string, deadline: number | null }[]} waiting  the
+ *   gate's questions
+ * @param {unknown} conn  the CLI's conversation's connection
+ * @param {number} inFlight  the CLI's calls running, those waiting on a question included
+ */
+export function cliClockPaused(waiting, conn, inFlight) {
+  const held = waiting.filter(
+    (q) => q.conn === conn && q.deadline === null && q.tool !== DOWNLOAD_TOOL,
+  ).length;
+  return held > 0 && held >= inFlight;
 }
 
 const KEYS = {

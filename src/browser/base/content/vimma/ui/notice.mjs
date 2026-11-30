@@ -10,15 +10,24 @@
 // visually hidden: a polite one, and an assertive one for errors. A region that appears with its
 // text (the popover) is not reliably announced, so the popover itself is aria-hidden. The same
 // text again while it is still shown is not announced again.
+//
+// How long it stays grows with its length, and each window keeps its last notices for
+// `:messages` (core notice.mjs; docs/specs/m2-tab-keys.md, Since changed; issue #1686).
+
+import { NOTICE_BASE_MS, noticeDuration, rememberNotice } from "../core/notice.mjs";
+
+/** @import { NoticeEntry } from "../core/notice.mjs" */
 
 export const NOTICE_ID = "vimma-notice";
 export const NOTICE_LIVE_ID = "vimma-notice-live";
 export const NOTICE_ALERT_ID = "vimma-notice-alert";
-export const NOTICE_MS = 1500;
 const STYLESHEET = "chrome://browser/skin/vimma/notice.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
 const styled = new WeakSet();
+
+/** `[ui] notice_ms` from config.toml, for every window; ConfigHost sets it. */
+export const NoticeConfig = { base: /** @type {number} */ (NOTICE_BASE_MS.default) };
 
 export class Notice {
   /** @param {BrowserWindow} win  a browser window */
@@ -34,20 +43,27 @@ export class Notice {
     this.timer = null;
     /** Shown until the next key (`untilKey`) rather than for a time. */
     this.untilKey = false;
+    /** How long the last notice was given, in ms (core noticeDuration). */
+    this.ms = 0;
+    /** @type {NoticeEntry[]} the window's last notices, oldest first, for `:messages` */
+    this.history = [];
   }
 
   /**
    * Shows `text`, except while a page is in DOM fullscreen (a video): the toast would sit over
    * it, and Firefox's own chrome is hidden there too (`inDOMFullscreen` on the root, set by
    * browser-fullScreenAndPointerLock.js).
+   * It goes into `:messages` either way: one that was not shown is the one to read there.
    * @param {string} text
    * @param {{ error?: boolean, ms?: number, untilKey?: boolean }} [options]  error: something was
-   *   refused or failed; said assertively. ms: how long it stays (NOTICE_MS unless given).
-   *   untilKey: it stays until the host sees the next key (`keyPressed`) instead, for a refusal
-   *   that says what to do and would be missed in 1.5 s (docs/specs/multiple-splits.md, 4)
+   *   refused or failed; said assertively, and it stays at least 6 s. ms: how long it stays when
+   *   that is longer than its reading time (core noticeDuration). untilKey: it stays until the
+   *   host sees the next key (`keyPressed`) instead, for a refusal that says what to do
+   *   (docs/specs/multiple-splits.md, 4)
    * @returns {boolean} whether it is shown
    */
-  show(text, { error = false, ms = NOTICE_MS, untilKey = false } = {}) {
+  show(text, { error = false, ms, untilKey = false } = {}) {
+    this.history = rememberNotice(this.history, { text, error, at: Date.now() });
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     const fresh = !this.el;
     const el = this.el ?? this.build();
@@ -61,7 +77,8 @@ export class Notice {
     el.textContent = text;
     if (!shown) el.showPopover();
     if (this.timer !== null) this.win.clearTimeout(this.timer);
-    this.timer = untilKey ? null : this.win.setTimeout(() => this.hide(), ms);
+    this.ms = noticeDuration(text, { base: NoticeConfig.base, error, ...(ms ? { ms } : {}) });
+    this.timer = untilKey ? null : this.win.setTimeout(() => this.hide(), this.ms);
     this.untilKey = untilKey;
     return true;
   }

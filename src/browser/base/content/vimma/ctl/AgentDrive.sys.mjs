@@ -30,7 +30,7 @@ import {
   labelsCurrent,
 } from "../core/agent-keys.mjs";
 import { AGENT_ELEMENTS } from "../core/agent-act.mjs";
-import { wrapUntrusted } from "../core/agent.mjs";
+import { isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
 import { isCaseSensitive } from "../core/find.mjs";
 import { urlRoot, urlUp } from "../core/pageurl.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
@@ -76,9 +76,10 @@ const FIND_WRAPPED = 2;
  *   `:mcp log`, and a grant's notice names its host (D14, M23)
  * @property {(step: AgentStep, index: number,
  *   found: { target: import("../actors/VimmaActors.sys.mjs").HintTarget, elements: boolean } | null,
- *   until: number) => Promise<string | null>} askPay  a step that acts (a follow, `gu`, `gU`,
- *   `H`, `L`) on a page where it may pay asks as a payment, under any grant
- *   (docs/specs/mcp-checkpoints.md C1, C6), withdrawn at `until`; null when it may run (no
+ *   until: number | undefined) => Promise<string | null>} askPay  a step that acts (a follow,
+ *   `gu`, `gU`, `H`, `L`) on a page where it may pay asks as a payment, under any grant
+ *   (docs/specs/mcp-checkpoints.md C1, C6), withdrawn at `until` when there is one (a
+ *   conversation's waits until answered, docs/specs/agent-chat-v2.md V1); null when it may run (no
  *   payment, or the user's yes), else the denial's reason. `found`: a follow's link and whether
  *   it is from a `vimma_elements` list
  * @property {() => boolean} canLoad  whether the load rate has a slot left, without taking it
@@ -99,6 +100,7 @@ const NOT_ALLOWED = /** @type {Record<string, string>} */ ({
   user: "the user did not allow loading",
   timeout: "no answer in Vimma to loading",
   muted: "this agent is muted in Vimma; it did not load",
+  ignored: "the user muted this agent in Vimma until it reconnects; it did not load",
   busy: "too many agent requests wait in Vimma; it did not load",
   cancelled: "the question was withdrawn; it did not load",
 });
@@ -108,6 +110,7 @@ const NOT_PAID = /** @type {Record<string, string>} */ ({
   user: "the user said no at the payment checkpoint; nothing was loaded",
   timeout: "no answer in Vimma at the payment checkpoint; nothing was loaded",
   muted: "this agent is muted in Vimma; nothing was loaded",
+  ignored: "the user muted this agent in Vimma until it reconnects; nothing was loaded",
   busy: "too many agent requests wait in Vimma; nothing was loaded",
   cancelled: "the payment question was withdrawn; nothing was loaded",
 });
@@ -389,10 +392,26 @@ export const AgentDrive = {
      *   | null} found @param {StepResult} result
      */
     const payStops = async (step, index, found, result) => {
-      const refused = await askPay(step, index, found, deadline);
+      // A conversation's checkpoint waits until it is answered (agent-chat-v2 V1): it is asked
+      // with no `until`, and the call's time limit moves on by the wait, which was the user's.
+      const untimed = isBuiltinConn(/** @type {import("../core/agent.mjs").ConnId} */ (conn));
+      const asked = Date.now();
+      // The history too: a step back or forward found its entry by index before the question.
+      const entries = () => {
+        const h = browser.browsingContext?.sessionHistory;
+        return h ? `${h.index}/${h.count}` : "";
+      };
+      const before = { ...pageMark(browser), entries: entries() };
+      const refused = await askPay(step, index, found, untimed ? undefined : deadline);
+      if (untimed) deadline += Date.now() - asked;
       if (refused === null) {
-        // The question took a while: the call may have run out, or the tab moved on.
-        const why = halt();
+        // The question took a while: the call may have run out, or the tab moved on. A step
+        // reuses what it found before the question (a history entry, a URL up), so the page
+        // must still be the one the question showed, however long the user took.
+        const now = pageMark(browser);
+        const moved =
+          now.doc !== before.doc || now.url !== before.url || entries() !== before.entries;
+        const why = moved ? "changed" : halt();
         if (!why) return false;
         Object.assign(result, { ok: false, note: "the call stopped while it was asked" });
         stopped = why;

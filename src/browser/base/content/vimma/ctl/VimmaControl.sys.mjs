@@ -124,11 +124,17 @@ let connectionIds = 0;
  * using it; `used` is set once one has; `session` is that connection's `vimma-ctl mcp` session
  * id, which only a reconnect of the same process knows. `onCommand` is the run's budget: told of
  * each command that reaches the gate, it returns why the command may not run, or null
- * (builtin-agent-cli C10).
+ * (builtin-agent-cli C10). `inFlight` counts its commands running, and `onCommandEnd` is told
+ * when one ends, so the run's clock can stand while every one waits on a checkpoint
+ * (docs/specs/agent-chat-v2.md V3). `onResult` is told of each command's result on its way to the CLI,
+ * for the page reads its next run is given (agent-chat-v2 Behaviour 24).
  * @typedef {{ ticket: string, id: string, conn: string,
  *   state: import("./agent-commands.mjs").AgentConn, label: string,
  *   live: Connection | null, used: boolean, session: string | null,
- *   onCommand: ((command: string) => string | null) | null }} Ticket
+ *   onCommand: ((command: string) => string | null) | null,
+ *   onCommandEnd: (() => void) | null, inFlight: number,
+ *   onResult: ((command: string, args: Record<string, unknown>, result: unknown) => void)
+ *     | null }} Ticket
  */
 /** Live tickets, by id (HMAC-SHA256(ticket, TICKET_CONTEXT)). @type {Map<string, Ticket>} */
 const tickets = new Map();
@@ -1001,15 +1007,30 @@ class Connection {
     // question beyond agent-cancel and the withdrawal when the connection drops.
     if (this.rids.has(id)) throw new AgentError("bad-request", `request id ${id} is in flight`);
     // The run's step budget is counted here, by what reaches the gate, so a CLI cannot
-    // under-report it (builtin-agent-cli C10).
-    const over = ticket.onCommand?.(command) ?? null;
+    // under-report it (builtin-agent-cli C10). `agent-ping` never reaches the gate: it is
+    // vimma-ctl's keep-alive, sent every 30 s while a checkpoint waits, which may be hours
+    // (agent-chat-v2 V3).
+    const over = command === "agent-ping" ? null : (ticket.onCommand?.(command) ?? null);
     if (over) throw new AgentError("failed", over);
     const rid = --ticketRids;
     this.rids.set(id, rid);
+    const counted = command !== "agent-ping";
+    if (counted) ticket.inFlight++;
     try {
-      return await runAgentCommand(ticket.conn, ticket.state, command, args, rid);
+      const result = await runAgentCommand(ticket.conn, ticket.state, command, args, rid);
+      // After revokeTicket nothing of the run is kept: a result that lands late is not.
+      if (tickets.get(ticket.id) === ticket) ticket.onResult?.(command, args, result);
+      return result;
     } finally {
       this.rids.delete(id);
+      if (counted) {
+        ticket.inFlight--;
+        try {
+          ticket.onCommandEnd?.();
+        } catch (e) {
+          console.error("vimma control: a ticket's command end", e);
+        }
+      }
     }
   }
 
@@ -1031,7 +1052,10 @@ class Connection {
     // Only the commands of the connection's role exist for it (security.md S7, S12): an agent
     // connection never reaches send-keys, state or open, and a full one no agent command.
     const agent = this.role === "agent";
-    if (agent !== AGENT_COMMANDS.includes(command)) {
+    // `agent-save` is Vimma's own agent's, run in this process (docs/specs/agent-export.md
+    // decisions 13 and 20): no socket connection has it, an agent CLI's ticket included, and it
+    // is refused before validation, so a client learns no more than of an unknown command.
+    if (agent !== AGENT_COMMANDS.includes(command) || command === "agent-save") {
       this.respond(id, {
         error: {
           code: "unknown-command",
@@ -1550,12 +1574,13 @@ export const VimmaControl = {
    * ticket goes only into the run's 0600 MCP configuration, for the CLI's `vimma-ctl mcp`
    * (security.md M53, M56): never a pref, a profile file, a log or a notice.
    * @param {{ conn: string, state: import("./agent-commands.mjs").AgentConn, label: string,
-   *   onCommand?: (command: string) => string | null }} binding
-   *   the conversation's connection and state, the CLI's name for a notice, and the run's
-   *   budget, told of each command before it reaches the gate
+   *   onCommand?: (command: string) => string | null, onCommandEnd?: () => void,
+   *   onResult?: (command: string, args: Record<string, unknown>, result: unknown) => void }}
+   *   binding  the conversation's connection and state, the CLI's name for a notice, the run's
+   *   budget, told of each command before it reaches the gate, and what is told of each result
    * @returns {Promise<{ ticket: string, port: number }>}
    */
-  async issueTicket({ conn, state, label, onCommand }) {
+  async issueTicket({ conn, state, label, onCommand, onCommandEnd, onResult }) {
     if (quitting) throw new Error("Vimma is shutting down");
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
@@ -1572,6 +1597,9 @@ export const VimmaControl = {
       used: false,
       session: null,
       onCommand: onCommand ?? null,
+      onCommandEnd: onCommandEnd ?? null,
+      inFlight: 0,
+      onResult: onResult ?? null,
     };
     tickets.set(id, t);
     await enqueue(startServer);
@@ -1580,6 +1608,16 @@ export const VimmaControl = {
       throw new Error("the control socket could not start for the agent CLI");
     }
     return { ticket, port: server.port };
+  },
+
+  /**
+   * The commands of `conn`'s tickets running now, pings aside (agent-chat-v2 V3).
+   * @param {string} conn
+   */
+  ticketInFlight(conn) {
+    let n = 0;
+    for (const t of tickets.values()) if (t.conn === conn) n += t.inFlight;
+    return n;
   },
 
   /** The run ended: its ticket and its connection go at once. @param {string} ticket */

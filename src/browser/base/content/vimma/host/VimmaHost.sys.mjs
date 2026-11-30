@@ -92,7 +92,7 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
-/** @import { ApiRequestView } from "../ui/api-request-view.mjs" */
+/** @import { RequestView } from "../ui/request-view.mjs" */
 /** @import { SidePanel } from "../ui/side-panel.mjs" */
 /** @import { BookmarksPanel } from "../ui/bookmarks-panel.mjs" */
 /** @import { OutlinePanel } from "../ui/pdf-outline.mjs" */
@@ -228,6 +228,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {GotoPicker} picker  the prefix+g overlay (m2-picker-rename)
  * @property {WorkspacePicker} wsPicker  the prefix+w overlay (m3-workspaces 5)
  * @property {GotoPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md D14)
+ * @property {GotoPicker} messages  `:messages`, the window's last notices (issue #1686)
  * @property {AddonPicker} addonPicker  the prefix+e overlay (docs/specs/addon-manager.md)
  * @property {PermissionPicker} permissionPicker  `:site` (docs/specs/site-permissions.md)
  * @property {PopupPicker} popups  the `:popups` overlay (docs/specs/popup-blocked.md)
@@ -239,8 +240,8 @@ const isRemoteBrowserTarget = (target) =>
  * @property {GrepSession} grep  prefix+f g, `:grep`, `]q`/`[q` (docs/specs/live-grep.md)
  * @property {RenamePrompt} rename  the prefix+shift+t prompt (m2-picker-rename)
  * @property {ApiTokenField} apiToken  `:api token`'s masked field (docs/specs/agent-apis.md)
- * @property {ApiRequestView} apiRequest  `:mcp request`, the waiting write through an API whole
- *   (docs/specs/agent-apis.md behaviour 17)
+ * @property {RequestView} request  `:mcp request`, the waiting question's text whole
+ *   (docs/specs/agent-export.md behaviour 7)
  * @property {AgentPrompt} agentPrompt  the agent question line (docs/specs/vimma-mcp.md)
  * @property {AgentPrompt} updatePrompt  the security update question
  *   (docs/specs/update-notices.md)
@@ -284,11 +285,12 @@ function vimmaSurfaceOpen(s) {
     s.bookmarkPicker.isOpen ||
     s.downloadPicker.isOpen ||
     s.mcpLog.isOpen ||
+    s.messages.isOpen ||
     s.grep.isOpen ||
     s.cmdline.focused ||
     s.rename.isOpen ||
     s.apiToken.isOpen ||
-    s.apiRequest.isOpen ||
+    s.request.isOpen ||
     s.panel.isOpen ||
     s.bookmarks.isOpen ||
     s.outline.isActive ||
@@ -770,6 +772,8 @@ export const VimmaHost = {
       chatFocused: () => state.agentChat.focused,
       slotChanged: () => state.agentChat.slotChanged(),
       focusChat: () => state.agentChat.normal(),
+      showRequest: (view, waits) => state.request.open(view, waits),
+      requestOpen: () => state.request.isOpen,
     });
     HostServices.agentChat.addListener(state.onAgentChat);
     // The update message and the security update question (docs/specs/update-notices.md): the
@@ -965,10 +969,11 @@ export const VimmaHost = {
     state.downloadPicker.destroy();
     state.downloadRows.close();
     state.mcpLog.destroy();
+    state.messages.destroy();
     state.grep.destroy();
     state.rename.destroy();
     state.apiToken.destroy();
-    state.apiRequest.destroy();
+    state.request.destroy();
     state.panel.destroy();
     state.bookmarks.destroy();
     state.outline.destroy();
@@ -1496,7 +1501,8 @@ export const VimmaHost = {
   _mode(state) {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
-    if (state.apiRequest.isOpen) return "help";
+    if (state.request.isOpen) return "help";
+    if (state.messages.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
     if (state.splitPicker.isOpen || state.bookmarkPicker.isOpen) return "help";
@@ -1655,9 +1661,10 @@ export const VimmaHost = {
       state.bookmarkPicker,
       state.downloadPicker,
       state.mcpLog,
+      state.messages,
       state.grep,
       // `:mcp request` reads only: its keys scroll and close it, and never reach the question.
-      state.apiRequest,
+      state.request,
     ].find((p) => p.isOpen);
     if (picker) {
       consume(e);

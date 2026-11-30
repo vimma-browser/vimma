@@ -92,6 +92,9 @@ export function orderScrollAreas(areas, viewport) {
   const shown = (r) => {
     const w = Math.min(r.x + r.width, viewport.width) - Math.max(r.x, 0);
     const h = Math.min(r.y + r.height, viewport.height) - Math.max(r.y, 0);
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: one side
+    // negative gives a negative product and a zero side gives 0, below any share; only both
+    // negative needs the check
     return w > 0 && h > 0 ? w * h : 0;
   };
   /** @type {{ rect: Rect, frame?: unknown }[]} */
@@ -107,6 +110,8 @@ export function orderScrollAreas(areas, viewport) {
         Math.abs(k.width - r.width) <= 1 &&
         Math.abs(k.height - r.height) <= 1,
     );
+    // Stryker disable next-line ConditionalExpression: `same` is computed before the push, so a
+    // copy kept twice changes nothing
     if (!same) kept.push(a);
     return !same;
   };
@@ -122,6 +127,8 @@ export function orderScrollAreas(areas, viewport) {
           Math.round(p.a.rect.x) - Math.round(q.a.rect.x) ||
           Math.round(p.a.rect.y) - Math.round(q.a.rect.y) ||
           q.a.rect.width * q.a.rect.height - p.a.rect.width * p.a.rect.height ||
+          // Stryker disable next-line ArithmeticOperator: the list is in index order, and the sort
+          // keeps the order of pairs it is told to keep
           p.i - q.i,
       )
       .map((p) => p.a)

@@ -8,7 +8,7 @@
 
 import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
-import { ACTIVATE_CHANGES } from "../core/control.mjs";
+import { FRAME_CHANGES } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
 import { NAME, actorFor } from "./actor-for.mjs";
 import {
@@ -19,6 +19,7 @@ import {
   noteSubmitting,
   saidSkipped,
   setMark,
+  stillEnding,
   whereOf,
 } from "./submit-marks.mjs";
 
@@ -28,6 +29,19 @@ import {
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
 );
+
+/**
+ * Waits, until `until` (ms since the epoch) at most, for a submission the blocker cancelled in
+ * `target`'s frame to have ended there (issue #1587): until then Firefox refuses another
+ * submission of the same form, so the asked one, sent earlier, would silently do nothing.
+ * @param {HintTarget} target @param {number} until
+ */
+async function afterCancelledSubmissions(target, until) {
+  const id = target.bc.top?.browserId;
+  while (id && stillEnding(id, target.bc) && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 export const AgentActors = {
   /**
@@ -84,6 +98,7 @@ export const AgentActors = {
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
   async agentActivate(target, { submit, href, until }) {
+    if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -410,8 +425,9 @@ export const AgentActors = {
 
   /**
    * Which parts of the page changed in place since the agent's last click on `target` (#510),
-   * in core's fixed words (ACTIVATE_CHANGES), checked like any reply from a content process;
-   * null when the frame has another document, did not watch that click, or answered wrongly.
+   * in core's fixed words (FRAME_CHANGES), checked like any reply from a content process; null
+   * when the frame has another document, did not watch that click, or answered wrongly. The
+   * title and the address are the parent's to compare (#1791): a frame naming them is malformed.
    * @param {HintTarget} target
    * @returns {Promise<string[] | null>}
    */
@@ -424,8 +440,8 @@ export const AgentActors = {
         id: target.id,
       });
       if (!Array.isArray(reply) || new Set(reply).size !== reply.length) return null;
-      if (!reply.every((w) => ACTIVATE_CHANGES.includes(w))) return null;
-      return ACTIVATE_CHANGES.filter((w) => reply.includes(w));
+      if (!reply.every((w) => FRAME_CHANGES.includes(w))) return null;
+      return FRAME_CHANGES.filter((w) => reply.includes(w));
     } catch {
       return null;
     }
@@ -512,6 +528,7 @@ export const AgentActors = {
    * @returns {Promise<"ok" | "gone" | "changed">}
    */
   async agentSubmit(target, { submit, until }) {
+    await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {

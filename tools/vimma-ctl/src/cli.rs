@@ -212,9 +212,10 @@ pub fn run_with_input(
             // restarted Vimma is found (decision 1). An agent CLI Vimma runs gets a one-time
             // ticket instead, and then the discovery file is never read, so that process never
             // holds the token (docs/specs/builtin-agent-cli.md C3).
-            let settings = crate::mcp_serve::Settings {
-                ticket: env.agent.is_some(),
-                ..crate::mcp_serve::Settings::default()
+            let settings = if env.agent.is_some() {
+                crate::mcp_serve::Settings::for_task()
+            } else {
+                crate::mcp_serve::Settings::default()
             };
             let env = env.clone();
             let find = move || match &env.agent {

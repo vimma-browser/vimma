@@ -9,6 +9,7 @@
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
@@ -47,7 +48,7 @@ import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { quarantineProblem, resolveDownloadDir } from "../agent/agent-downloads.mjs";
 import { resolveSearch, validateSearch } from "./search.mjs";
-import { checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,
@@ -57,6 +58,7 @@ import {
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
 import { API_RATE } from "../agent/agent.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
 /** @import { CloseLast } from "../workspaces/closelast.mjs" */
@@ -122,12 +124,13 @@ import { API_RATE } from "../agent/agent.mjs";
  * @property {McpConfig} mcp                             `[mcp]`, docs/specs/vimma-mcp.md
  * @property {{ toolbar: ToolbarSetting, toolbarSet: boolean,
  *   bookmarksToolbar: BookmarksToolbarSetting | null, pdfOutline: ToolbarSetting,
- *   tabline: TabLineSetting, tablineWidth: number }} ui
+ *   tabline: TabLineSetting, tablineWidth: number, noticeMs: number }} ui
  *   `[ui]`: toolbar-toggle; `toolbarSet`, the file has a `toolbar` line (bookmarks-toolbar-hidden
  *   decision 8, changed for issue #1399); `bookmarksToolbar` is null when unset
  *   (docs/specs/bookmarks-toolbar-hidden.md decision 3: Firefox's pref decides); `pdfOutline`,
  *   whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
- *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4)
+ *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
+ *   `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
  * @property {{ sleepAfter: number, sleepOnLowMemory: boolean, closeLast: CloseLast }} tabs
@@ -169,7 +172,8 @@ import { API_RATE } from "../agent/agent.mjs";
  * @typedef {{ enabled?: boolean, workspace: string, askTimeout: number, grantMinutes: number,
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
- *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off" }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off",
+ *   saveMaxChars?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -292,7 +296,14 @@ const PRIVATE_KEYS = ["placement"];
 export const TOOLBAR_SETTINGS = Object.freeze(
   /** @type {ToolbarSetting[]} */ (["shown", "hidden"]),
 );
-const UI_KEYS = ["toolbar", "bookmarks_toolbar", "pdf_outline", "tabline", "tabline_width"];
+const UI_KEYS = [
+  "toolbar",
+  "bookmarks_toolbar",
+  "pdf_outline",
+  "tabline",
+  "tabline_width",
+  "notice_ms",
+];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
 const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
@@ -317,6 +328,8 @@ const MCP_KEYS = [
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
   "api_propose",
+  // docs/specs/agent-export.md behaviour 9: the most characters of a vimma_save file.
+  "save_max_chars",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -330,6 +343,9 @@ export const MCP_BOUNDS = Object.freeze({
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
   // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
   apiPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
+  // held whole in memory and shown whole by `:mcp request`, near save_as's 5 MiB.
+  saveMaxChars: Object.freeze({ min: SAVE_MAX_CHARS.min, max: SAVE_MAX_CHARS.max }),
 });
 
 /**
@@ -381,7 +397,6 @@ const SECRET_IN_CONFIG =
 /** An unknown key of `[agent]`, a provider or `[mcp]` named like a credential (#1474). */
 const SECRET_LIKE = /key|token|secret|passw|auth|bearer|credential/i;
 const MAX_PROVIDER_NAME = 32;
-const MAX_PRICE = 1_000_000;
 
 /** The private workspace's name (privatews.mjs): never the agent workspace's. */
 const PRIVATE_WORKSPACE_NAME = "private";
@@ -800,6 +815,15 @@ function validate(raw, warnings = []) {
             `must be an integer between ${TABLINE_WIDTH.min} and ${TABLINE_WIDTH.max} (columns)`,
           );
         }
+      } else if (key === "notice_ms") {
+        // docs/specs/m2-tab-keys.md (Since changed): the base every notice time scales with.
+        if (typeof v !== "bigint") typeError(path, v, "an integer");
+        else if (v < BigInt(NOTICE_BASE_MS.min) || v > BigInt(NOTICE_BASE_MS.max)) {
+          fail(
+            path,
+            `must be an integer between ${NOTICE_BASE_MS.min} and ${NOTICE_BASE_MS.max} (milliseconds)`,
+          );
+        }
       } else if (typeof v !== "string") typeError(path, v, "a string");
       else if (key === "tabline") {
         if (!TABLINE_SETTINGS.includes(/** @type {TabLineSetting} */ (v))) {
@@ -1030,6 +1054,9 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (key === "save_max_chars") {
+      const { min, max: top } = MCP_BOUNDS.saveMaxChars;
+      integer(path, v, min, top, " (characters)");
     } else if (key === "api_propose") {
       if (typeof v !== "string") typeError(path, v, "a string");
       else if (v !== "ask" && v !== "off")
@@ -1328,6 +1355,7 @@ function resolveMcp(mcp) {
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
+    saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
   };
 }
 
@@ -1435,6 +1463,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       pdfOutline: user.ui?.pdf_outline ?? "shown",
       tabline: user.ui?.tabline ?? "auto",
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
+      noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
     statusbar: { tab: user.statusbar?.tab ?? true },
     tabs: {

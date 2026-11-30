@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The services agents may call, from apis.toml beside config.toml (docs/specs/agent-apis.md,
-// behaviours 1 and 26, decisions 9 and 18). ConfigHost reads
+// behaviours 1 and 26, decisions 9 and 18), behind vimma.feature.agent_apis. ConfigHost reads
 // the file on its poll, as it reads routes.toml, and hands the text here: a file with an error
 // keeps the last good services in force, and its errors go to the status bar with their line.
 //
@@ -48,14 +48,16 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
+/** Off until the feature's last pull request (agent-apis.md, Delivery; decision 18). */
+export const AGENT_APIS_PREF = "vimma.feature.agent_apis";
 const WORKER_URL = "chrome://browser/content/vimma/services/api-index-worker.mjs";
 /** The cache holds no secret, but it lists the services a user set up. */
 const FILE_MODE = 0o600;
 const DIR_MODE = 0o700;
 
 /**
- * apis.toml as ConfigHost read it.
- * @typedef {{ path: string } & ({ missing: true } | { text: string } | { problem: string })} ApisRead
+ * apis.toml as ConfigHost read it: null while the feature is off.
+ * @typedef {null | { path: string } & ({ missing: true } | { text: string } | { problem: string })} ApisRead
  */
 
 /**
@@ -148,6 +150,8 @@ async function cached(key, { keep = true } = {}) {
 
 /** @param {CacheEntry} entry */
 async function save(entry) {
+  // A job that ends after the feature turned off writes nothing.
+  if (!ApiHost.enabled) return;
   remember(entry.key, entry);
   try {
     await IOUtils.makeDirectory(cacheDir(), { createAncestors: true, permissions: DIR_MODE });
@@ -418,7 +422,8 @@ function sameService(now, asked) {
 /** @param {ApiService} service */
 const noToken = (service) =>
   `${service.name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${service.name}; nothing was sent`;
+  `:api token ${service.name} on its own and type the token in the masked field it opens; ` +
+  "nothing was sent";
 
 /**
  * Whether `url` is under the service's `base`: its origin, and a path that is `base`'s or starts
@@ -460,6 +465,11 @@ async function proposalIndex(spec) {
 }
 
 export const ApiHost = {
+  /** Whether the feature is on (decision 18): off, apis.toml is not read and `:api` is hidden. */
+  get enabled() {
+    return Services.prefs.getBoolPref(AGENT_APIS_PREF, false);
+  },
+
   /**
    * Test-only limits in place of the description's byte cap and the job's time, and of a reply's
    * byte cap and a call's time; read only in automation (`Cu.isInAutomation`).
@@ -494,10 +504,24 @@ export const ApiHost = {
   },
 
   /**
-   * apis.toml as ConfigHost read it on a poll or `:source` (behaviour 1).
+   * apis.toml as ConfigHost read it on a poll or `:source` (behaviour 1), or null while the
+   * feature is off, which forgets every service and index in memory.
    * @param {ApisRead} read
    */
   fileRead(read) {
+    if (read === null) {
+      services = [];
+      errors = [];
+      filePath = "";
+      memory.clear();
+      problems.clear();
+      running.clear();
+      // The cache lists the services the user set up: nothing of it stays once the feature is off.
+      IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true }).catch((e) =>
+        console.error("vimma: cannot remove the API index cache", e),
+      );
+      return;
+    }
     filePath = read.path;
     if ("missing" in read) {
       services = [];
@@ -543,6 +567,7 @@ export const ApiHost = {
    * @returns {Promise<{ operations: number } | { error: string }>}
    */
   async addProposed(p) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     if (!writer) return { error: `${APIS_FILE} cannot be written yet; nothing was written` };
     if (serviceNamed(p.name)) {
       return { error: `${APIS_FILE} has a service named ${p.name} now; nothing was written` };
@@ -559,6 +584,8 @@ export const ApiHost = {
     }
     const operations = index.operations.length;
     if (!operations) return { error: "the description has no operation; nothing was written" };
+    // The download may have waited: the feature may be off now.
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
     const written = await writer.append((text) => {
       hook?.();
@@ -588,7 +615,7 @@ export const ApiHost = {
    * @returns {ApiService | null}
    */
   service(name) {
-    return serviceNamed(name);
+    return ApiHost.enabled ? serviceNamed(name) : null;
   },
 
   /**
@@ -608,6 +635,8 @@ export const ApiHost = {
    *   was sent
    */
   async call(request, { asked, userContextId, fields, maxChars, serviceMax }) {
+    if (!ApiHost.enabled)
+      return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
     // What is asked is what is sent (decision 16): the entry the question was built from, and
     // only while it is still the one in force, checked again after every wait below.
     const still = () => sameService(serviceNamed(asked.name), asked);
@@ -779,7 +808,7 @@ export const ApiHost = {
     return errors;
   },
 
-  /** apis.toml's path at the last read, "" before the first. */
+  /** apis.toml's path at the last read, "" while the feature is off. */
   get file() {
     return filePath;
   },
@@ -797,6 +826,8 @@ export const ApiHost = {
    * @returns {Promise<IndexResult>}
    */
   async index(name, { force = false } = {}) {
+    // The pref may have turned off since the last poll, which is when the services are dropped.
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const service = serviceNamed(name);
     if (!service) return { error: noService(name) };
     const location = locate(service);
@@ -890,7 +921,7 @@ export const ApiHost = {
    */
   async cachedCount(name) {
     const s = serviceNamed(name);
-    if (!s) return null;
+    if (!s || !ApiHost.enabled) return null;
     const location = locate(s);
     if (location.kind === "error") return null;
     const entry = await cached(cacheKeySource(location), { keep: false });

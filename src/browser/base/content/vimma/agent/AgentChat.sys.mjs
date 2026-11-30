@@ -14,17 +14,26 @@
 // (ui/agent-chat.mjs) draws. Each conversation is also kept across restarts (B15, Behaviour
 // 19-23): its messages, the agent's replies and Vimma's own task summaries, never page text or
 // tool output, encrypted in its own file (AgentStore.sys.mjs). A reopened or cleared one sends the
-// model only those. Until the feature is finished its pref keeps it off.
+// model only those. Its tabs are in a container of its own inside the agent workspace, made with
+// its first tab and deleted with it (agent-chat-v2 Behaviours 36-41, WorkspaceStore). Until the feature is finished its pref keeps it off.
 
-import { Budget } from "../core/agent-budget.mjs";
-import { CLIS, DEFAULT_MAX_MINUTES, runStartedText } from "../core/agent-cli.mjs";
+import { Budget, cliClockPaused } from "../core/agent-budget.mjs";
+import { isContinue, lastTaskText } from "../core/agent-end.mjs";
+import { CLIS, DEFAULT_MAX_MINUTES, runStartedDetail, runStartedText } from "../core/agent-cli.mjs";
 import { Transcript, isLocalEndpoint, needsKey, noticeTarget } from "../core/agent-chat.mjs";
-import { startTask } from "../core/agent-loop.mjs";
+import { chatAskNotices, chatEndNotices } from "../core/agent-notices.mjs";
+import { isCheckpoint } from "../core/agent-prompt.mjs";
+import { releaseRefusal, releasedNotice } from "../core/agent-chat-tabs.mjs";
+import { sleepWith, startTask } from "../core/agent-loop.mjs";
 import { checkEndpoint } from "../core/agent-providers.mjs";
 import {
+  cutOff,
   expired,
   hostsOf,
+  addRecordLine,
   modelMessages,
+  recordEntries,
+  recordLine,
   restoredEntries,
   stoppedAtCheckpoint,
   storedRecord,
@@ -40,6 +49,7 @@ import {
   providerKey,
   unavailableText,
 } from "../core/agent-setup.mjs";
+import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { AGENT_INSTRUCTIONS, agentTools } from "../core/agent-tools.mjs";
 import { BUILTIN_CONN_PREFIX, builtinLabel } from "../core/agent.mjs";
 import { AGENT_DEFAULTS } from "../core/config.mjs";
@@ -54,8 +64,11 @@ import {
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { AgentUi } from "../host/agent-ui.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
+import { taskOfEntry } from "../core/agent-export.mjs";
 import { AgentCli, CLI_ENABLED_PREF } from "./AgentCli.sys.mjs";
+import { exportConversation } from "./AgentExport.sys.mjs";
 import { AgentKeys } from "./AgentKeys.sys.mjs";
 import { AgentStore } from "./AgentStore.sys.mjs";
 
@@ -83,9 +96,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   budget: Budget | null, done: Promise<TaskResult> | null,
  *   last: { outcome: string, error?: string } | null, transcript: Transcript,
  *   confirmed: string | null, granted: boolean, asking: boolean, uid: string, created: number,
- *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[],
+ *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[], record: string[],
+ *   generation: number, asked: Map<number, number>,
  *   cli: { model: string, tools: string[] | null } | null, costNoted: boolean,
- *   held: { text: string, ask: boolean }[] }} Conversation
+ *   held: { text: string, ask: boolean }[], storedWith: string | null }} Conversation
  *   `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
  *   machine the user answered y to (Behaviour 5); `cli`: what an agent CLI reported when its
  *   last run started, for the header (builtin-agent-cli C7); `costNoted`: the transcript said
@@ -96,7 +110,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   with ctrl+Enter, so the header says each step asks (Behaviour 6, 25); `uid`: its file's
  *   name; `stored`: what its file holds (B15);
  *   `taskStart`: where the running task's transcript entries begin; `urls`: the pages its task
- *   was asked about, for the summary's hosts
+ *   was asked about, for the summary's hosts; `record`: the running task's record lines
+ *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends; `generation`: how many
+ *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in;
+ *   `storedWith`: where its last save went, as its transcript was told (tellStored)
  * @typedef {import("../core/agent-store.mjs").StoredEntry} StoredEntry
  */
 
@@ -122,6 +139,14 @@ let restoring = null;
 let chosen = null;
 /** `[agent]`'s providers as last read, to tell a changed file from one read again. */
 let providersRead = "";
+/**
+ * The conversations read back from the store whose restored tabs have not been offered yet
+ * (agent-chat-v2 Behaviour 20), each with the tabs its open question counted: `y` gives those
+ * only, so a tab that came to qualify after the question (a restore later in the session, an
+ * undone close) is not given under a yes to fewer.
+ * @type {Map<number, WeakRef<MozTabbrowserTab>[]>}
+ */
+const tabsToOffer = new Map();
 /** `keep_days` runs at start and then once a day (Behaviour 20). */
 const PRUNE_EVERY_MS = 86_400_000;
 
@@ -158,6 +183,24 @@ function onGate(event) {
     const c = [...conversations.values()].find((x) => x.conn === q.conn);
     const what = q.what;
     if (c?.task) c.urls.push(what?.url, what?.current);
+    // agent-chat-v2 V13: Vimma's line for a checkpoint the user answered, written at once, so a
+    // payment answered before a crash is on disk. It belongs to the task the question was asked
+    // in: a download's question keeps waiting after its task ends, and may be answered then or
+    // while the next task runs.
+    if (c && event.kind === "asked") c.asked.set(event.question.id, c.generation);
+    if (c && (event.kind === "answered" || event.kind === "timeout")) {
+      const asked = c.asked.get(event.question.id) ?? c.generation;
+      c.asked.delete(event.question.id);
+      const line =
+        event.kind === "answered"
+          ? recordLine({ kind: "answered", tool: q.tool, what: q.what, answer: event.answer })
+          : null;
+      if (line) {
+        if (c.task && asked === c.generation) c.record.push(line);
+        else c.stored = [...addRecordLine(c.stored, line)];
+        persist(c);
+      }
+    }
     const e = {
       kind: event.kind,
       tool: q.tool,
@@ -167,10 +210,41 @@ function onGate(event) {
     // An agent CLI's steps are the gate's alone: no loop's call starts them (builtin-agent-cli C8).
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
+    if (c && event.kind === "asked" && isCheckpoint(q)) {
+      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q, c.provider));
+    }
   }
+  for (const c of conversations.values()) syncClock(c);
   changed();
 }
+
+/**
+ * A task's end, told outside its chat window (docs/specs/agent-chat-v2.md Behaviours 6-7) by
+ * its end line; a deleted conversation's task tells nothing.
+ * @param {Conversation} c
+ */
+function noticeEnd(c) {
+  if (!conversations.has(c.id)) return;
+  // The end line itself, not the hint under it (Behaviour 12).
+  const end = [...c.transcript.entries].reverse().find((e) => e.kind === "end")?.text ?? "";
+  const steps = c.budget?.steps ?? 0;
+  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, steps, c.provider);
+  AgentUi.chatNotice(c.conn, notices);
+}
 let gateListening = false;
+
+/**
+ * An agent CLI's max_minutes leaves out the time a checkpoint of its waits (agent-chat-v2
+ * Behaviour 5, V3): its clock stands while every call it has in flight waits on one. Looked at
+ * on every gate change and at the end of each of its calls; its next command or line of output
+ * starts the clock again at once (startCli, AgentCli's onCommand).
+ * @param {Conversation} c
+ */
+function syncClock(c) {
+  if (!c.task || !c.budget?.cli) return;
+  const inFlight = lazy.VimmaControl.ticketInFlight(c.conn);
+  c.budget.waiting(cliClockPaused(AgentGate.waiting, c.conn, inFlight), Date.now());
+}
 
 /** The parent process's fetch: requests from the system principal, with no page's cookies. */
 const parentFetch = (/** @type {string} */ url, /** @type {RequestInit} */ init) =>
@@ -199,20 +273,62 @@ function titleOf(text) {
 }
 
 /**
+ * Vimma's line in a conversation that is not kept with the system keyring (B15, Since changed,
+ * issue #1784), with the detail Enter shows: where it went, so that a conversation is never lost
+ * at quit without a word.
+ * @type {Record<"passwords" | "NotEncrypted" | "unwritten", [string, string]>}
+ */
+const STORED_LINES = {
+  passwords: [
+    "stored with the key of Firefox's saved passwords: the system keyring did not answer",
+    "It is protected as saved passwords are: by the primary password when one is set, " +
+      "otherwise readable by anything that can read the profile. The next save after the " +
+      "keyring answers stores it with the keyring again.",
+  ],
+  NotEncrypted: [
+    "not stored: kept only until Vimma quits, since nothing could encrypt it",
+    "The system keyring did not answer, and the key of Firefox's saved passwords stays " +
+      "locked until the primary password is entered, as Firefox asks for it when it fills or " +
+      "shows a saved password. A save never asks for it; the next save after it is entered " +
+      "stores the conversation.",
+  ],
+  unwritten: ["not stored: kept only until Vimma quits, since its file could not be written", ""],
+};
+
+/**
+ * Tells conversation `c` where its last save went, or where its file was read from, when that
+ * is not what it was last told: the keyring only when it was told otherwise before.
+ * @param {Conversation} c @param {"keyring" | keyof typeof STORED_LINES} where
+ */
+function tellStored(c, where) {
+  const before = c.storedWith;
+  if (before === where) return;
+  c.storedWith = where;
+  if (conversations.get(c.id) !== c || (where === "keyring" && before === null)) return;
+  const [text, detail] =
+    where === "keyring" ? ["stored with the system keyring again", ""] : STORED_LINES[where];
+  c.transcript.notice(text, detail);
+  changed();
+}
+
+/**
  * Writes conversation `c`'s file, encrypted, once it holds a message: what it stored, never its
- * tool results (B15). A save that fails (no keyring, a full disk) leaves it in memory only.
+ * tool results (B15). A save that fails (nothing to encrypt it with, a full disk) leaves it in
+ * memory only, and the conversation says so.
  * @param {Conversation} c
  */
 function persist(c) {
   // A deleted conversation's task may still end after its file went: nothing comes back.
   if (!c.stored.length || conversations.get(c.id) !== c) return;
-  const save = AgentStore.save(storedRecord(c)).catch((e) => {
-    // Only the error's name: its text could carry what was being written.
-    console.error(
-      "vimma agent: a conversation could not be stored",
-      /** @type {Thrown} */ (e)?.name,
-    );
-  });
+  const save = AgentStore.save(storedRecord(c)).then(
+    (where) => tellStored(c, where),
+    (e) => {
+      const name = /** @type {Thrown} */ (e)?.name;
+      // Only the error's name: its text could carry what was being written.
+      console.error("vimma agent: a conversation could not be stored", name);
+      tellStored(c, name === "NotEncrypted" ? "NotEncrypted" : "unwritten");
+    },
+  );
   saves.add(save);
   save.finally(() => saves.delete(save));
 }
@@ -254,9 +370,13 @@ function make(o) {
     stored,
     taskStart: 0,
     urls: [],
+    record: [],
+    generation: 0,
+    asked: new Map(),
     cli: null,
     costNoted: false,
     held: [],
+    storedWith: null,
   };
   for (const e of restoredEntries(stored)) {
     if (e.kind === "user") c.transcript.user(e.text);
@@ -268,27 +388,32 @@ function make(o) {
     AgentGate.addListener(onGate);
   }
   builtinHello(c.conn, c.state, {
-    client: builtinLabel(c.title || "New conversation"),
+    client: builtinLabel(c.title || "New conversation", c.provider),
     via: `${o.provider.name} · ${o.provider.model || o.provider.cli || ""}`,
   });
+  AgentTabOwners.storedId(c.conn, c.uid);
   conversations.set(id, c);
   return c;
 }
 
 /**
- * The conversation leaves memory with its connection, its grant and its claim on its tabs.
- * @param {Conversation} c
+ * The conversation leaves memory with its connection, its grant and its claim on its tabs, and
+ * its tabs lose their mark unless it leaves as a restart does (agent-chat-v2 V11).
+ * @param {Conversation} c @param {boolean} [restart]
  */
-function drop(c) {
+function drop(c, restart = false) {
   AgentChat.stop(c.id);
   AgentGate.disconnect(c.conn);
   forgetAgentConnection(c.conn);
-  AgentTabOwners.forget(c.conn);
+  AgentTabOwners.forget(c.conn, restart ? undefined : c.uid);
+  AgentCli.forgetReads(c.conn);
+  tabsToOffer.delete(c.id);
   conversations.delete(c.id);
 }
 
 /**
- * The summary Vimma stores for a task that ended (B15): outcome, counts and hosts.
+ * The summary Vimma stores for a task that ended (B15): outcome, counts and hosts, then the
+ * task's record lines (agent-chat-v2 Behaviour 22).
  * @param {Conversation} c @param {string} outcome
  */
 function summarize(c, outcome) {
@@ -301,9 +426,23 @@ function summarize(c, outcome) {
     estimated: status?.estimated ?? false,
     hosts: hostsOf(c.urls),
   });
-  c.stored.push({ kind: "summary", text });
+  c.stored.push({ kind: "summary", text }, ...recordEntries(c.record));
+  c.record = [];
   c.used = Date.now();
   persist(c);
+}
+
+/**
+ * Deletes conversation `uid`'s container with its tabs and site data (agent-chat-v2 Behaviour
+ * 40). A failure is logged: the next start's cleanup deletes what is left.
+ * @param {string} uid
+ */
+async function deleteContainer(uid) {
+  try {
+    await AgentTabOwners.deleteContainer(uid);
+  } catch (e) {
+    console.error("vimma agent: a conversation's container could not be deleted", e);
+  }
 }
 
 /** `keep_days` in force when it last ran, so a changed value runs it again. */
@@ -489,13 +628,22 @@ function startCli(c, text, budget) {
     // What is stored, never this session's tool results: the CLI keeps no session (C5).
     messages: modelMessages(c.stored.slice(0, -1)),
     budget,
+    onCommandEnd: () => syncClock(c),
     onEvent: (e) => {
+      // Its own work: the time from here counts toward max_minutes, even while a checkpoint
+      // of its waits (agent-chat-v2 V3). `tick` is Vimma's own clock.
+      if (e.type !== "tick") budget.waiting(false, Date.now());
       if (e.type === "init") {
         c.cli = { model: e.model, tools: e.tools };
-        if (cli) c.transcript.notice(runStartedText(cli, e.version, e.model, e.tools));
+        if (cli) {
+          c.transcript.notice(
+            runStartedText(cli, e.version, e.model, e.tools),
+            runStartedDetail(e.tools),
+          );
+        }
       } else if (e.type === "reply") c.transcript.task({ type: "reply", text: e.text });
-      else if (e.type === "own-tool") c.transcript.ownTool(e.id, e.text);
-      else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id);
+      else if (e.type === "own-tool") c.transcript.ownTool(e.id, e.text, e.detail);
+      else if (e.type === "own-tool-refused") c.transcript.ownToolRefused(e.id, e.allow);
       changed();
     },
   });
@@ -547,6 +695,7 @@ function view(/** @type {Conversation} */ c) {
     running: isRunning(c),
     granted: AgentGate.grants().some((g) => g.conn === c.conn),
     asking: c.asking,
+    waiting: AgentGate.waiting.some((q) => q.conn === c.conn),
     budget: c.budget?.status() ?? null,
     last: c.last,
     uid: c.uid,
@@ -597,7 +746,7 @@ export const AgentChat = {
     }
     if (!c.title) {
       c.title = titleOf(text);
-      AgentGate.relabel(c.conn, builtinLabel(c.title));
+      AgentGate.relabel(c.conn, builtinLabel(c.title, c.provider));
     }
     /** The send's effect on the grant: made by Enter, ended by ctrl+Enter (B18). */
     const applyGrant = () => {
@@ -664,21 +813,32 @@ export const AgentChat = {
     c.used = Date.now();
     c.taskStart = c.transcript.entries.length;
     c.urls = [];
+    c.record = [];
+    c.generation++;
+    // A question withdrawn, or released by a grant, has no answer event: only those still
+    // waiting are kept, so the map stays as small as the questions.
+    const waiting = new Set(AgentGate.waiting.map((q) => q.id));
+    for (const id of c.asked.keys()) if (!waiting.has(id)) c.asked.delete(id);
     persist(c);
     // Only now, so a send that starts no task leaves no grant behind.
     applyGrant();
     const limits = config() ?? AGENT_DEFAULTS;
     const isCli = c.provider.kind === "cli";
-    const budget = new Budget(
-      { maxSteps: limits.maxSteps, maxTokens: limits.maxTokens, maxCost: limits.maxCost },
-      c.provider,
-      isCli
-        ? {
-            cli: c.provider.cli ?? "",
-            maxMinutes: c.provider.maxMinutes ?? DEFAULT_MAX_MINUTES,
-          }
-        : undefined,
-    );
+    // `continue` right after a budget stop goes on with the same budget again (agent-chat-v2 V7).
+    const renewed = isContinue(text, c.last, c.provider.kind) ? c.budget : null;
+    renewed?.renew();
+    const budget =
+      renewed ??
+      new Budget(
+        { maxSteps: limits.maxSteps, maxTokens: limits.maxTokens, maxCost: limits.maxCost },
+        c.provider,
+        isCli
+          ? {
+              cli: c.provider.cli ?? "",
+              maxMinutes: c.provider.maxMinutes ?? DEFAULT_MAX_MINUTES,
+            }
+          : undefined,
+      );
     const handle = isCli
       ? startCli(c, text, budget)
       : startTask({
@@ -696,6 +856,8 @@ export const AgentChat = {
           keepResults: config()?.keepResults ?? null,
           // The lists a compact list would point at have left the model's context.
           onLeftOut: () => forgetListedSites(c.conn),
+          // This module's global has no timers for the loop's waits for the provider.
+          sleep: sleepWith(lazy.setTimeout, lazy.clearTimeout),
           onEvent: (e) => {
             c.transcript.task(e);
             changed();
@@ -705,12 +867,18 @@ export const AgentChat = {
     c.stopped = false;
     c.task = handle;
     c.budget = budget;
+    // Its checkpoints wait without a time limit (agent-chat-v2 V1). Set once the handle exists:
+    // no question can be asked before the task's first await.
+    AgentGate.task(c.conn, true);
+    // The header shows the new budget at once, a renewed one's limit included (agent-chat-v2 B13).
+    changed();
     // However the task ends, its grant ends with it (B18), so a grant shows only while an agent
     // works with the user's permission; the next Enter grants again.
     const ended = () => {
       if (c.task !== handle) return;
       c.task = null;
       AgentGate.endGrant(c.conn);
+      AgentGate.task(c.conn, false);
     };
     c.done = handle.done.then(
       (result) => {
@@ -722,6 +890,7 @@ export const AgentChat = {
         if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
         summarize(c, result.outcome);
         c.transcript.end(result);
+        noticeEnd(c);
         changed();
         releaseHeld(c, result.outcome);
         return result;
@@ -731,12 +900,21 @@ export const AgentChat = {
         c.last = { outcome: "error", error: String(e?.message ?? e) };
         summarize(c, "error");
         c.transcript.end(c.last);
+        noticeEnd(c);
         changed();
         releaseHeld(c, "error");
         throw e;
       },
     );
     return { started: true };
+  },
+
+  /**
+   * The text of the conversation's last task, for `r` (agent-chat-v2 Behaviour 14).
+   * @param {number} id
+   */
+  lastTask(id) {
+    return lastTaskText(conversation(id).stored);
   },
 
   /**
@@ -764,6 +942,7 @@ export const AgentChat = {
     lazy.VimmaControl.revokeTickets(c.conn);
     c.task?.stop();
     for (const withdraw of [...(c.state.cancels?.values() ?? [])]) withdraw();
+    AgentGate.withdraw(c.conn);
     AgentGate.endGrant(c.conn);
     changed();
   },
@@ -786,19 +965,23 @@ export const AgentChat = {
   },
 
   /**
-   * `d` (Behaviour 19): the conversation goes, with its file, its connection, its grant and its
-   * claim on its tabs.
+   * `d` (Behaviour 19): the conversation goes, with its file, its connection, its grant, its
+   * claim on its tabs, and its container with those tabs, its cookies and its site data
+   * (agent-chat-v2 Behaviour 40).
    * @param {number} id
-   * @returns {Promise<void>} settled once its file is removed
+   * @returns {Promise<void>} settled once its file and its container are removed
    */
-  delete(id) {
+  async delete(id) {
     const c = conversations.get(id);
-    if (!c) return Promise.resolve();
+    if (!c) return;
     drop(c);
     changed();
-    return AgentStore.remove(c.uid).catch((e) =>
+    // The file first, then the container (agent-chat-v2 V26): a crash between the two leaves a
+    // container without its conversation, which the next start deletes.
+    await AgentStore.remove(c.uid).catch((e) =>
       console.error("vimma agent: a conversation's file could not be removed", e?.name),
     );
+    await deleteContainer(c.uid);
   },
 
   /**
@@ -809,6 +992,27 @@ export const AgentChat = {
     for (const c of [...conversations.values()]) drop(c);
     changed();
     await AgentStore.removeAll();
+    // Every conversation's container goes too (agent-chat-v2 Behaviour 40), those of files it
+    // could not read included: none of them has a stored conversation now.
+    await AgentChat.cleanContainers();
+  },
+
+  /**
+   * The conversations' containers whose conversation is neither stored nor in memory are
+   * deleted, with their tabs and site data (agent-chat-v2 V26): at startup, and after
+   * `:agent forget all`. A file the keyring cannot read still keeps its container.
+   * @returns {Promise<void>}
+   */
+  async cleanContainers() {
+    try {
+      const stored = await AgentStore.ids();
+      // Read when the plan is made, after the workspaces are: a conversation that opened its
+      // first tab meanwhile keeps its container.
+      const keep = () => [...conversations.values()].map((c) => c.uid);
+      await AgentTabOwners.cleanContainers({ stored, keep });
+    } catch (e) {
+      console.error("vimma agent: the conversations' containers could not be checked", e);
+    }
   },
 
   /**
@@ -822,14 +1026,21 @@ export const AgentChat = {
         const known = new Set([...conversations.values()].map((c) => c.uid));
         for (const r of await AgentStore.loadAll()) {
           if (known.has(r.id)) continue;
-          make({
+          const stored = cutOff(r.entries);
+          const c = make({
             provider: /** @type {AgentProviderConfig} */ (r.provider),
             title: r.title,
             uid: r.id,
             created: r.created,
             used: r.used,
-            stored: r.entries,
+            stored,
           });
+          // The saved passwords' key is said again after a restart: lines are not stored.
+          const key = AgentStore.storedWith(r.id);
+          if (key) tellStored(c, key);
+          // A task that was running at quit is named in the file too (agent-chat-v2 V15).
+          if (stored !== r.entries) persist(c);
+          tabsToOffer.set(c.id, []);
         }
       } catch (e) {
         console.error("vimma agent: the stored conversations could not be read", e);
@@ -849,7 +1060,7 @@ export const AgentChat = {
    * again: every one is dropped, its file kept.
    */
   reset() {
-    for (const c of [...conversations.values()]) drop(c);
+    for (const c of [...conversations.values()]) drop(c, true);
     restoring = null;
     chosen = null;
     changed();
@@ -873,10 +1084,16 @@ export const AgentChat = {
       console.error("vimma agent: keep_days could not run", e);
       return;
     }
+    const running = new Set();
     for (const c of [...conversations.values()]) {
-      if (removed.has(c.uid) && !isRunning(c)) drop(c);
+      if (!removed.has(c.uid)) continue;
+      if (isRunning(c)) running.add(c.uid);
+      else drop(c);
     }
     if (removed.size) changed();
+    // Their containers go with them (agent-chat-v2 V26), read back or not; a running task keeps
+    // its own until it ends and its conversation is written again.
+    for (const uid of removed) if (!running.has(uid)) await deleteContainer(uid);
   },
 
   /** Settled once every save under way is written or has failed. */
@@ -911,7 +1128,8 @@ export const AgentChat = {
     if (refused) return refused;
     c.provider = provider;
     c.cli = null;
-    AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation"));
+    AgentCli.forgetReads(c.conn);
+    AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation", provider));
     c.transcript.notice(`model: ${provider.name} · ${provider.model || provider.cli || ""}`);
     persist(c);
     changed();
@@ -966,6 +1184,31 @@ export const AgentChat = {
   },
 
   /**
+   * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the conversation as it
+   * is stored, without a running task, or with `entry` (a transcript index) the final reply of
+   * the task it belongs to, written to the download folder.
+   * @param {number} id @param {{ entry?: number }} [opts]
+   * @returns {Promise<{ text: string, error?: true }>} the notice
+   */
+  async exportFile(id, { entry } = {}) {
+    const c = conversation(id);
+    const source = {
+      title: c.title,
+      model: `${c.provider.name} · ${c.provider.model || c.provider.cli || ""}`,
+      first: c.created,
+      last: c.used,
+      // What the file of the store holds, cut to its newest entries as there, so an export
+      // equals one after a restart.
+      entries: storedRecord(c).entries,
+      running: isRunning(c),
+    };
+    return exportConversation(
+      source,
+      entry === undefined ? undefined : taskOfEntry(c.transcript.entries, entry),
+    );
+  },
+
+  /**
    * `C`, `:agent clear` (Behaviour 22): the model is sent only the messages, replies and task
    * summaries from now on, not the pages read before, as a reopened conversation is. Refused
    * while a task runs.
@@ -977,6 +1220,7 @@ export const AgentChat = {
     if (isRunning(c)) return "a task is running; s stops it";
     c.messages = modelMessages(c.stored);
     forgetListedSites(c.conn);
+    AgentCli.forgetReads(c.conn);
     c.transcript.notice("context cleared: earlier page reads are no longer sent to the model");
     changed();
     return null;
@@ -998,12 +1242,98 @@ export const AgentChat = {
    * conversation's from now on, and the transcript says so.
    * @param {number} id @param {MozTabbrowserTab} tab  the tab in the agent workspace
    * @param {string} title  as the transcript names it
+   * @param {string} [line]  the transcript's line, for a tab the user opened (agent-chat-v2 B33)
    */
-  give(id, tab, title) {
+  give(id, tab, title, line = `you gave tab "${title}"`) {
     const c = conversation(id);
     AgentTabOwners.give(tab, c.conn);
-    c.transcript.notice(`you gave tab "${title}"`);
+    c.transcript.notice(line);
     changed();
+  },
+
+  /**
+   * How many restored tabs to offer conversation `id` (agent-chat-v2 Behaviour 20): the first
+   * time it is opened after a restart, those in the agent workspace that carry its stored id and
+   * belong to no conversation; 0 otherwise. With none yet it stays offered for a later open,
+   * since a session restored by hand brings its tabs after the window may have opened.
+   * @param {number} id
+   */
+  tabsToOffer(id) {
+    const c = conversations.get(id);
+    if (!c || !tabsToOffer.has(id)) return 0;
+    const tabs = AgentTabOwners.marked(c.uid);
+    tabsToOffer.set(
+      id,
+      tabs.map((t) => new WeakRef(t)),
+    );
+    return tabs.length;
+  },
+
+  /**
+   * The answer to that offer, which is not asked again: `y` makes the tabs that still qualify the
+   * conversation's (V12), anything else leaves them owned by none and removes their mark.
+   * @param {number} id @param {boolean} yes
+   */
+  takeTabs(id, yes) {
+    const c = conversations.get(id);
+    const asked = tabsToOffer.get(id);
+    if (!c || !asked) return;
+    tabsToOffer.delete(id);
+    if (!yes) {
+      AgentTabOwners.unmark(c.uid);
+      return;
+    }
+    // Those counted in the question that still qualify: still in the agent workspace, owned by
+    // none and carrying the conversation's id.
+    const still = new Set(AgentTabOwners.marked(c.uid));
+    for (const tab of asked.map((r) => r.deref())) {
+      if (tab && still.has(tab)) AgentChat.give(id, tab, transcriptTabTitle(tab.label));
+    }
+  },
+
+  /**
+   * `:agent release` (agent-chat-v2 Behaviour 18): conversation `id`'s tab goes to no one, and
+   * the transcript says so. Returns why not, or null.
+   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title  as the transcript names it
+   */
+  release(id, tab, title) {
+    const c = conversation(id);
+    const refused = AgentChat.releaseRefusal(id, tab, title);
+    if (refused) return refused;
+    if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
+    c.transcript.notice(releasedNotice(title));
+    changed();
+    return null;
+  },
+
+  /**
+   * Why `:agent release` of `tab` would be refused for conversation `id`, or null (Behaviour
+   * 18); nothing changes, so that the host can reopen the tab first (Behaviour 39).
+   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title
+   */
+  releaseRefusal(id, tab, title) {
+    const c = conversation(id);
+    const conn = AgentTabOwners.ownerOf(tab);
+    const owner = [...conversations.values()].find((o) => o.conn === conn);
+    const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
+    const ownerProvider = owner?.provider;
+    // Until the task has ended, not only been stopped: a step already running finishes (B16).
+    return releaseRefusal({ ...o, ownerProvider, running: c.task !== null || c.starting });
+  },
+
+  /**
+   * Conversation `id`'s own container (agent-chat-v2 V22), made now if it has none: where `P`
+   * reopens a tab and `gx` opens a link (Behaviours 36, 38).
+   * @param {number} id
+   * @returns {number}
+   */
+  container(id) {
+    return AgentTabOwners.container(conversation(id).conn);
+  },
+
+  /** The tab conversation `id`'s agent used last (Behaviour 17), or null. @param {number} id */
+  lastTab(id) {
+    return AgentTabOwners.lastTab(conversation(id).conn);
   },
 
   /**
@@ -1070,3 +1400,5 @@ export const AgentChat = {
 
 Services.obs.addObserver(onConfig, AGENT_CONFIG_TOPIC);
 if (McpHost.agentConfig) onConfig();
+// Once a start: containers a crash or a quit left without their conversation (V26).
+AgentChat.cleanContainers();

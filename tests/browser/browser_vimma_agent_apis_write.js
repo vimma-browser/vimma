@@ -17,7 +17,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost } = ChromeUtils.importESModule(
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -63,7 +63,7 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
- * A throwaway config folder with apis.toml `apis`, in force for `task`.
+ * A throwaway config folder with apis.toml `apis`, in force for `task` with the feature on.
  * @param {string} apis
  * @param {(paths: { apis: string }) => Promise<void>} task
  */
@@ -73,7 +73,10 @@ async function withApis(apis, task) {
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await IOUtils.writeUTF8(paths.apis, apis);
   await SpecialPowers.pushPrefEnv({
-    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      [AGENT_APIS_PREF, true],
+    ],
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });
@@ -332,17 +335,14 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
   const line = () =>
     /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
   const view = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-request"));
+    /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
   const viewOpen = () => view()?.hidden === false;
   await withApis(SERVICE_ENTRY, async () => {
     await focusContent(gBrowser.selectedBrowser);
     EventUtils.synthesizeKey(":", { shiftKey: true });
     EventUtils.sendString("mcp request");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(
-      () => noticeText() === "mcp: no request to a service's API is waiting",
-      "nothing waits yet",
-    );
+    await until(() => noticeText() === "mcp: no agent question is waiting", "nothing waits yet");
     const c = await agentClient();
     const note = "n".repeat(120);
     const body = { name: "Rex\u200b", note, tags: [{ id: 1, name: "dog" }] };
@@ -364,11 +364,11 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
     await until(viewOpen, "the request opens");
     const shown = /** @type {HTMLElement} */ (view());
     Assert.equal(
-      shown.querySelector(".vimma-api-request-title")?.textContent,
+      shown.querySelector(".vimma-request-view-title")?.textContent,
       `▲ api-agent wants to send a request: fixture → POST ${SERVICE_URL}`,
     );
     Assert.equal(
-      shown.querySelector(".vimma-api-request-body")?.textContent,
+      shown.querySelector(".vimma-request-view-body")?.textContent,
       [
         "{",
         '  "name": "Rex\\u200b",',
@@ -406,7 +406,7 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
 // a new question with other values never sits behind an old body. Not in a private window.
 add_task(async function the_request_view_follows_its_question_and_stays_out_of_private_windows() {
   const view = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-request"));
+    /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
   const viewOpen = () => view()?.hidden === false;
   /** @param {string} line @param {BrowserWindow} win */
   const run = async (line, win) => {
@@ -425,7 +425,7 @@ add_task(async function the_request_view_follows_its_question_and_stays_out_of_p
     await until(() => AgentGate.waiting.length === 2, "the write waits behind the read");
     await run("mcp request", window);
     await until(
-      () => noticeText() === "mcp: the waiting question is not a request to a service's API",
+      () => noticeText() === "mcp: the waiting question has no text to show",
       "only the question the line shows",
     );
     Assert.ok(!viewOpen());
@@ -441,7 +441,7 @@ add_task(async function the_request_view_follows_its_question_and_stays_out_of_p
           "mcp: agent requests are shown in a normal window",
         "refused in a private window",
       );
-      Assert.ok(priv.document.getElementById("vimma-api-request")?.hidden !== false);
+      Assert.ok(priv.document.getElementById("vimma-request-view")?.hidden !== false);
     } finally {
       await BrowserTestUtils.closeWindow(priv);
     }
@@ -450,10 +450,7 @@ add_task(async function the_request_view_follows_its_question_and_stays_out_of_p
     // Its question ends while the view is open, as a timeout or a withdrawn call would end it.
     AgentGate.answer(write.id, { kind: "deny" });
     await until(() => !viewOpen(), "the view closes with its question");
-    await until(
-      () => noticeText() === "mcp: that request is no longer waiting; nothing was sent",
-      "and says why",
-    );
+    await until(() => noticeText() === "mcp: that question is no longer waiting", "and says why");
     Assert.equal((await c.response(writeId)).error?.reason, "user");
     Assert.equal(await calls(), 0);
     c.close();

@@ -50,6 +50,9 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
 const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
+const { LoginTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/LoginTestUtils.sys.mjs",
+);
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -62,6 +65,8 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
+/** A shop whose basket buttons each send a product id and a quantity, a form a grant covers. */
+const BASKET = `${DIR}file_vimma_agent_basket_form.html`;
 /** Words of the page's text: the model reads them, the store must never hold them. */
 const PAGE_TEXT = "framework for serializing";
 const CONFIG_PATH_PREF = "vimma.config.path";
@@ -272,8 +277,12 @@ addTidyTask(async function test_stored_file_is_encrypted_and_holds_no_tool_outpu
 });
 
 addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encrypted() {
-  const encrypt = OSKeyStore.encrypt;
-  OSKeyStore.encrypt = () => Promise.reject(new Error("no keyring"));
+  // Neither key store can encrypt it: the keyring does not answer (OSKeyStore's NS_ERROR_ABORT),
+  // and the saved passwords' key waits for a primary password that a save must not ask for.
+  const encrypt = sinon
+    .stub(OSKeyStore, "encrypt")
+    .rejects(Object.assign(new Error("no keyring"), { result: Cr.NS_ERROR_ABORT }));
+  await LoginTestUtils.primaryPassword.enable();
   try {
     const c = AgentChat.create({ provider: PROVIDER });
     await AgentChat.send(c.id, script([{ reply: "Hello." }]));
@@ -281,8 +290,31 @@ addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encry
     await AgentChat.flush();
     Assert.deepEqual(await storedFiles(), [], "no file at all");
     Assert.equal(AgentChat.get(c.id).title.length > 0, true, "the conversation stays in memory");
+    const said = AgentChat.transcript(c.id)
+      .entries.filter((e) => e.kind === "notice")
+      .map((e) => e.text);
+    Assert.equal(
+      said.filter((t) => t.startsWith("not stored: kept only until Vimma quits")).length,
+      1,
+      `and says so once: ${said.join(" | ")}`,
+    );
+    // The user enters the primary password (as Firefox asks for it to fill a saved password):
+    // the next save stores the conversation, encrypted.
+    Assert.ok(
+      Cc["@mozilla.org/security/sdr;1"]
+        .getService(Ci.nsISecretDecoderRing)
+        .login(LoginTestUtils.primaryPassword.primaryPassword),
+      "the primary password is entered",
+    );
+    await AgentChat.send(c.id, script([{ reply: "Stored now." }]));
+    await AgentChat.done(c.id);
+    await AgentChat.flush();
+    const files = await storedFiles();
+    Assert.equal(files.length, 1, "the next save after it is entered stores it");
+    Assert.ok(!(await IOUtils.readUTF8(found(files[0]))).includes("Stored now"), "encrypted");
   } finally {
-    OSKeyStore.encrypt = encrypt;
+    encrypt.restore();
+    await LoginTestUtils.primaryPassword.disable();
   }
 });
 
@@ -296,6 +328,10 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.equal(c.title, before.title, "with its title");
   Assert.deepEqual(c.provider, before.provider, "and its provider and model");
   Assert.ok(!c.granted, "and no grant: a restart ends every connection");
+  Assert.ok(
+    AgentGate.connections.some((l) => l.client === `built-in · ${c.title}`),
+    "named as a model provider's conversation (builtin-agent Behaviour 31)",
+  );
   const entries = AgentChat.transcript(c.id).entries.map((e) => e.text);
   Assert.deepEqual(
     entries,
@@ -312,6 +348,188 @@ addTidyTask(async function test_reopened_conversation_starts_with_a_clean_contex
   Assert.ok(text.includes("It is about Serde."), "but the reply");
   // The scripted server reads the body as bytes, so only the ASCII around the dots is compared.
   Assert.ok(/\(Vimma: an earlier task: task done \S+ 2 steps/.test(text), "and Vimma's summary");
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 16, V15: a task that was running when Vimma quit is
+// named when its conversation is read back, in the transcript and in the file.
+addTidyTask(async function test_a_task_cut_off_by_a_quit_is_recorded() {
+  const task = script([{ hold: true }, { reply: "never" }]);
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  // A restart in the middle of the task: the file ends on the user's message.
+  AgentChat.reset();
+  for (const release of held.values()) release();
+  held.clear();
+  Assert.ok(!(await decrypted(uid)).plain.includes("cut off"), "nothing was written at quit");
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [task, "task cut off when Vimma quit"],
+    "the reopened conversation says what happened to the task",
+  );
+  await AgentChat.flush();
+  Assert.ok(
+    (await decrypted(uid)).plain.includes("task cut off when Vimma quit"),
+    "and its file now holds the summary",
+  );
+  Assert.equal(AgentChat.lastTask(back.id), task, "r would bring the task back");
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 21-23, V13 and V14: a task's record holds one line of
+// Vimma's for each checkpoint answered, stored next to its summary, shown under it when the
+// conversation is reopened and sent to the model with it; never the page's text or a field's
+// value.
+
+/**
+ * A form checkpoint as the agent commands ask it, with the page's words in it: its title, the
+ * button's text, the field's value in the address. The record must hold none of them.
+ */
+const FORM = {
+  label: "B7",
+  kind: "button",
+  text: "Search the catalogue",
+  title: "Click agent fixture",
+  submit: {
+    method: "get",
+    action: "https://example.com/search?q=cats&from=fixture",
+    host: "example.com",
+    fields: 2,
+  },
+};
+const FORM_TEXT = ["Search the catalogue", "Click agent fixture", "cats", "fixture", "B7"];
+
+/**
+ * A conversation sent with Enter whose task waits on the model while it sends a form, a
+ * checkpoint asked on the conversation's connection as the agent commands ask it (the page and
+ * the click are browser_vimma_agent_checkpoint_wait.js's); resolves with the conversation and
+ * its waiting question.
+ */
+async function formAsked() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  const task = script([{ hold: true, reply: "Sent the search." }]);
+  await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
+  const q = found(
+    await TestUtils.waitForCondition(
+      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_activate"),
+      "the form asks",
+    ),
+  );
+  return { c, q, task };
+}
+
+addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when_reopened() {
+  const { c, q, task } = await formAsked();
+  AgentGate.answer(q.id, { kind: "once" });
+  for (const release of held.values()) release();
+  held.clear();
+  const result = await AgentChat.done(c.id);
+  Assert.equal(result.outcome, "done", "the task ran to its reply");
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  const { plain } = await decrypted(uid);
+  /** @type {StoredRecord} */
+  const record = JSON.parse(plain);
+  Assert.deepEqual(
+    record.entries.map((e) => `${e.kind}: ${e.kind === "user" ? "…" : e.text}`),
+    [
+      "user: …",
+      "agent: Sent the search.",
+      "summary: task done · 0 steps · 110 tokens · no pages loaded",
+      "record: send a form on example.com: yes",
+    ],
+    "the record line follows the task's summary",
+  );
+  for (const words of FORM_TEXT) {
+    Assert.ok(!plain.includes(words), `the file holds none of the page's text: ${words}`);
+  }
+  AgentChat.reset();
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [
+      task,
+      "Sent the search.",
+      "task done · 0 steps · 110 tokens · no pages loaded",
+      "send a form on example.com: yes",
+    ],
+    "the reopened conversation shows the line under the summary",
+  );
+  requests.length = 0;
+  await AgentChat.send(back.id, script([{ reply: "Already sent." }]));
+  await AgentChat.done(back.id);
+  const text = JSON.stringify(found(requests[0].body).messages);
+  Assert.ok(
+    /\(Vimma: an earlier task: task done [^)]*\\nsend a form on example\.com: yes\)/.test(text),
+    `and the model receives it with the summary: ${text}`,
+  );
+});
+
+addTidyTask(async function test_a_record_is_written_when_answered_and_kept_after_a_quit() {
+  const { c, q, task } = await formAsked();
+  AgentGate.answer(q.id, { kind: "deny" });
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  Assert.ok(
+    (await decrypted(uid)).plain.includes("send a form on example.com: no"),
+    "the line is in the file while the task still runs",
+  );
+  // A restart in the middle of the task: the file ends on the record line.
+  AgentChat.reset();
+  for (const release of held.values()) release();
+  held.clear();
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [task, "task cut off when Vimma quit", "send a form on example.com: no"],
+    "the cut-off task keeps its record, under its summary",
+  );
+});
+
+// mcp-consequence K1: under the task's grant a form that sends only the page's own values runs
+// without a question. Its transcript line is the step's, run under the grant, and the task's
+// stored summary says it was done, not that it stopped at a checkpoint (issue #1783): the model
+// of a reopened conversation reads that summary.
+addTidyTask(async function test_a_form_run_under_the_grant_is_a_step_and_the_task_is_done() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(
+    c.id,
+    script([
+      { call: "vimma_open", args: { url: BASKET, elements: true } },
+      { call: "vimma_activate", args: { tab: "$tab", label: "$label:Lisää koriin" } },
+      { reply: "Added." },
+    ]),
+  );
+  const result = await AgentChat.done(c.id);
+  Assert.equal(result.outcome, "done", "the task ran to its reply");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  const steps = AgentChat.transcript(c.id).entries.filter(
+    (e) => e.kind === "step" || e.kind === "checkpoint",
+  );
+  Assert.deepEqual(
+    steps.map((e) => `${e.kind}: ${e.text} · ${e.outcome}`),
+    [
+      "step: opened example.com and listed the buttons and fields after it · ran under grant",
+      'step: clicked button "Lisää koriin" in "Tuotteet · Kauppa" and sent the form to ' +
+        "GET example.com · ran under grant",
+    ],
+    "the click is a step run under the grant, with no checkpoint line",
+  );
+  await AgentChat.flush();
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(c.uid)).plain);
+  Assert.deepEqual(
+    record.entries.filter((e) => e.kind !== "user").map((e) => `${e.kind}: ${e.text}`),
+    ["agent: Added.", "summary: task done · 2 steps · 330 tokens · hosts: example.com"],
+    "the stored summary says the task was done, and no checkpoint was answered",
+  );
 });
 
 addTidyTask(async function test_clear_context() {

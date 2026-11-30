@@ -29,6 +29,7 @@ export const PICKER_ID = "vimma-picker";
 export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
 export const ADDON_PICKER_ID = "vimma-addon-picker";
 export const MCP_LOG_ID = "vimma-mcp-log";
+export const MESSAGES_ID = "vimma-messages";
 export const PERMISSION_PICKER_ID = "vimma-permission-picker";
 export const POPUP_PICKER_ID = "vimma-popup-picker";
 export const DOWNLOAD_PICKER_ID = "vimma-downloads-picker";
@@ -194,6 +195,17 @@ export const MCP_LOG = {
   hint: "j/k move · / search · Esc close",
   cells: (/** @type {LogItem} */ item) => [item.time, item.outcome],
   empty: "No agent calls since :mcp on.",
+};
+
+/** @type {PickerLook} `:messages` (issue #1686): the window's last notices, newest first. */
+export const MESSAGES = {
+  id: MESSAGES_ID,
+  title: "Messages",
+  listLabel: "Notices, newest first",
+  hint: "j/k move · / search · Esc close",
+  cells: (/** @type {LogItem} */ item) => [item.time, item.outcome],
+  empty: "No notices in this window yet.",
+  rowClass: (/** @type {LogItem} */ item) => (item.outcome ? "vimma-picker-problem" : ""),
 };
 
 /** @type {PickerLook} docs/specs/popup-blocked.md: the pop-up blocked bar's options. */

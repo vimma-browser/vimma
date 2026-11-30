@@ -31,7 +31,14 @@
  * @property {() => void} stopAll
  * @property {() => { id: number, running: boolean, budget: BudgetStatus | null }[]} list
  * @property {(tab: MozTabbrowserTab) => number | null} ownerOf  the conversation that owns a tab, or null
- * @property {(id: number, tab: MozTabbrowserTab, title: string) => void} give
+ * @property {(id: number, tab: MozTabbrowserTab, title: string, line?: string) => void} give
+ * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} release
+ *   `:agent release`: why not, or null
+ * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} releaseRefusal
+ *   why `:agent release` would be refused, or null; nothing changes
+ * @property {(id: number) => number} container  the conversation's own container, made if it
+ *   has none yet, where a tab given to it is reopened (docs/specs/agent-chat-v2.md V22, V25)
+ * @property {(id: number) => MozTabbrowserTab | null} lastTab  the tab `gt` goes to, or null
  * @typedef {HostChatService & ChatConversations} AgentChatService
  */
 
@@ -39,7 +46,8 @@
  * @typedef {object} Services
  * @property {AgentChatService} agentChat  agent/AgentChat.sys.mjs's `AgentChat`, served as the
  *   members the host and the chat window use only
- * @property {(download: { source: { userContextId?: number, browsingContextId?: number },
+ * @property {(download: {
+ *   source: { url?: string, userContextId?: number, browsingContextId?: number },
  *   target: { path?: string, partFilePath?: string | null } }) => boolean} isAgentDownload
  *   ctl/AgentDownloads.sys.mjs's test (docs/security/12-agents-mcp.md M11): the downloads picker
  *   opens, retries, unblocks and follows none
@@ -126,6 +134,10 @@ const UNPROVIDED = Object.freeze({
     list: () => [],
     ownerOf: () => null,
     give: notStarted,
+    release: () => NOT_STARTED,
+    releaseRefusal: () => NOT_STARTED,
+    container: notStarted,
+    lastTab: () => null,
     // true: nothing to restore, so the window never waits for a restore that brings nothing.
     restored: true,
     chosen: null,
@@ -135,6 +147,8 @@ const UNPROVIDED = Object.freeze({
     send: async () => notStarted(),
     stop() {},
     clear: () => NOT_STARTED,
+    exportFile: async () => ({ text: "nothing to export" }),
+    lastTask: () => null,
     delete: async () => {},
     forgetAll: async () => {},
     transcript: notStarted,
@@ -142,6 +156,8 @@ const UNPROVIDED = Object.freeze({
     choose() {},
     needsNotice: () => true,
     confirm() {},
+    tabsToOffer: () => 0,
+    takeTabs() {},
     probe: async () => [],
     modelStates: async () => new Map(),
     prepareLocal: async () => notStarted(),

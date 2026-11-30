@@ -165,7 +165,8 @@ description of what the call touches, and `always` set for a submission or a pay
   notice and a log row. A harmless form is covered (`covered`); one that sends text, personal
   details, a secret or a file is covered only by an allowance an earlier `a` made for that button
   on that site; a payment never is.
-- It answers `deny` for a full queue (`busy`) or a connection muted after repeated denials.
+- It answers `deny` for a full queue (`busy`), a connection muted for a minute after three
+  denials in a row (`muted`), or one the user muted with `x` until it reconnects (`ignored`).
 - Otherwise the question waits, with a timer of `[mcp] ask_timeout` (50 s by default, 10 to
   300). Listeners hear an `asked` event: `host/agent-ui.mjs` draws the question line
   (`ui/agent-prompt.mjs`) or the status bar's `◇ agent 1?`, and passes the user's key to
@@ -176,7 +177,8 @@ makes no grant, and `a` makes an allowance for that button on that site for the 
 `settle` logs the call and resolves the waiting promise; a grant can release other waiting calls
 of the same connection, which run under it. A no, a timeout or a closed connection reach the
 command as an `AgentError` with code `denied` and a reason (`user`, `timeout`, `busy`, `muted`,
-`cancelled`). Tests: [agent-gate.test.ts](../../packages/vimma-core/test/agent-gate.test.ts),
+`ignored`, `cancelled`; a vimma-ctl older than Vimma is told `muted` for `ignored`). Tests:
+[agent-gate.test.ts](../../packages/vimma-core/test/agent-gate.test.ts),
 [agent-checkpoint.test.ts](../../packages/vimma-core/test/agent-checkpoint.test.ts),
 `test_denials_timeouts_queue_and_mute` and `test_one_grant_covers_every_tool_of_its_connection` in
 [browser_vimma_mcp_agent_grants.js](../../tests/browser/browser_vimma_mcp_agent_grants.js),
@@ -248,8 +250,9 @@ The built-in agent ([builtin-agent](../specs/builtin-agent.md),
 checks, gate, log and actors. Sending a task with Enter grants that connection through
 `AgentGate.grantConnection` until the task ends, with no question; submissions that M28 makes ask,
 payment steps, `vimma_show` and the downloads that always ask still ask under it (M37), and an MCP
-client cannot pass as the built-in agent: `mcpClientName` adds ` (mcp)` to any client name that
-starts with `built-in` (M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
+client cannot pass as a conversation: `mcpClientName` adds ` (mcp)` to any client name that
+starts with `built-in`, or as an agent CLI conversation's label does (`claude-code · …`)
+(M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
 [browser_vimma_agent_chat.js](../../tests/browser/browser_vimma_agent_chat.js).
 
 An agent CLI that the built-in agent runs ([builtin-agent-cli](../specs/builtin-agent-cli.md))

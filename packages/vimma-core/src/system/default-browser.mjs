@@ -57,6 +57,8 @@ const absolute = (dirs) =>
  */
 export function dataDirs({ home, dataHome, dataDirs: dirs }) {
   return absolute([
+    // Stryker disable next-line StringLiteral: absolute() drops any dir not starting with /, the
+    // mutant's text as well as ""
     dataHome || (home ? `${trimSlashes(home)}/.local/share` : ""),
     ...(dirs || "/usr/local/share:/usr/share").split(":"),
   ]);
@@ -72,6 +74,7 @@ export function dataDirs({ home, dataHome, dataDirs: dirs }) {
  */
 export function mimeappsLists({ home, configHome, configDirs, currentDesktop }) {
   const dirs = absolute([
+    // Stryker disable next-line StringLiteral: as for dataDirs, absolute() drops it either way
     configHome || (home ? `${trimSlashes(home)}/.config` : ""),
     ...(configDirs || "/etc/xdg").split(":"),
   ]);
@@ -155,6 +158,7 @@ export function routedBrowser(lists, mimeType, installed) {
  * @returns {string}
  */
 export function commandProgram(command) {
+  // Stryker disable next-line StringLiteral: split always gives at least one part
   return command.split(" ", 1)[0] ?? "";
 }
 
@@ -196,6 +200,7 @@ export function isDefaultThroughRouter({ defaultFor, lists, entryFor, resolves, 
       const program = exec === null ? "" : commandProgram(exec);
       programs.set(id, program && resolves(program) ? program : "");
     }
+    // Stryker disable next-line StringLiteral: the line above has just set the id
     return programs.get(id) ?? "";
   };
   return BROWSER_SCHEMES.every((scheme) => {

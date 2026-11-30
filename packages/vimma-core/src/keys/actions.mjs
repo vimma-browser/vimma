@@ -55,6 +55,8 @@ group("Help", [
   ["show_keybinds", "help.show", "Show all bindings (filter with /)"],
   ["help_close", "help.close", "Close the bindings overlay"],
   ["help_filter", "help.filter", "Filter the bindings overlay"],
+  // Issue #1686: no default key; `:messages`, as Vim's.
+  ["messages", "notice.messages", "List the window's last notices with their time (:messages)"],
 ]);
 
 group("Tabs", [
@@ -449,7 +451,7 @@ group("Agents", [
   ["mcp_command", "mcp.command", "Agents (MCP): :mcp on, off or forget"],
   ["agent_prompt", "mcp.answer", "Answer the waiting agent request (none: revoke grants)"],
   ["control_command", "control.command", "Full control for a while: :control on <minutes>, off"],
-  // docs/specs/agent-apis.md behaviour 26: no default key; `:api`.
+  // docs/specs/agent-apis.md behaviour 26: no default key; `:api`, behind its feature pref.
   ["api_command", "api.command", "APIs for agents: list the services (:api), :api refresh <name>"],
 ]);
 

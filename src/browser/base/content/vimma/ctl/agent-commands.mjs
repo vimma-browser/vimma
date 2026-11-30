@@ -67,6 +67,16 @@ import {
 import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
 import {
+  SAVES_PER_CONNECTION,
+  SAVE_MAX_CHARS,
+  SAVE_RATE,
+  SAVE_TOOL,
+  SaveError,
+  prepareSave,
+  saveWhat,
+} from "../core/agent-save.mjs";
+import { downloadSavedNotice } from "../core/agent-downloads.mjs";
+import {
   AGENT_COMMANDS,
   API_HINT_COMMANDS,
   MAX_LINE_LENGTH,
@@ -107,15 +117,22 @@ import {
   findAgentTab,
   forgetOwners,
   isAgentTab,
+  lastTabOf,
+  markedTabs,
   normalWindows,
   // Renamed: fill's handler has a local `own` (a form's own submit), which would shadow it.
   own as ownTab,
   ownerOf,
+  release as releaseTab,
+  sameAgentWorkspace,
+  setStoredId,
   siteOfTab,
   stillAsAsked,
   tabId,
   tabTitle,
   tabUrl,
+  unmark,
+  used as usedTab,
 } from "./agent-tabs.mjs";
 import {
   cut,
@@ -204,6 +221,14 @@ const apiFinds = new CallRate(API_FIND_RATE);
 const proposals = new CallRate(PROPOSE_RATE);
 /** @type {Map<ConnId, number>} each connection's proposals so far */
 const proposalCounts = new Map();
+/**
+ * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
+ * counted before anything is checked or asked, whether then answered yes or no
+ * (docs/specs/agent-export.md behaviour 12).
+ */
+const saves = new CallRate(SAVE_RATE);
+/** @type {Map<ConnId, number>} each connection's saves so far */
+const saveCounts = new Map();
 /**
  * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
  * that connection is not asked again at their first call. Forgotten with the connection.
@@ -307,7 +332,12 @@ async function ask(
       ...(grants ? { grants } : {}),
       onCancel,
     });
-    if (!outcome.allow) throw denied(outcome.reason);
+    if (!outcome.allow) {
+      // A vimma-ctl older than Vimma rejects a reason it does not know (issue #1786): it is told
+      // `muted`, as before `ignored` was told apart.
+      const older = outcome.reason === "ignored" && !currentCtl.has(conn) && !isBuiltinConn(conn);
+      throw denied(older ? "muted" : outcome.reason);
+    }
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
@@ -390,13 +420,8 @@ function takeListSlot(conn, tool, what) {
 async function stepList(conn, tool, what, agent, win, tab, ready, filters) {
   /** The tab's page now, after checking that it is still an agent tab; or the refusal. */
   const page = () => {
-    const now = WorkspaceStore.agent;
     const still =
-      !!now &&
-      now.id === agent.id &&
-      now.userContextId === agent.userContextId &&
-      !win.closed &&
-      isAgentTab(win, tab, agent, conn);
+      sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn);
     if (!still) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
       throw new AgentError("failed", "the tab left the agent workspace before its page was listed");
@@ -449,7 +474,7 @@ function raiseNamedTab(conn, id) {
   if (typeof id !== "string") return null;
   let found;
   try {
-    found = agentTabs(agentWorkspace(), conn).find(({ tab }) => tabId(tab) === id);
+    found = agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id);
   } catch {
     return null;
   }
@@ -481,6 +506,9 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
+/** The agent commands of the agent APIs, which exist only while their feature is on. */
+const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
+
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
@@ -489,7 +517,7 @@ const PROPOSE_OFF =
 /** @param {string} name  a service with `auth = "token"` and no token for its base */
 const noToken = (name) =>
   `${name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${name} (the user enters it; no agent can)`;
+  `:api token ${name} on its own and type the token in the masked field it opens (no agent can)`;
 
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
@@ -636,7 +664,9 @@ const COMMANDS = {
     // the one the request was built from, checked again after the token is read (M8).
     const sent = await ApiHost.call(request, {
       asked: service,
-      userContextId: agentWorkspace().userContextId,
+      // A conversation's call carries its own container (agent-chat-v2 V27), made if it has none
+      // yet, so that its connections are partitioned with its pages.
+      userContextId: agentWorkspace(conn, { create: true }).userContextId,
       fields: args.fields,
       maxChars,
       serviceMax: service.maxChars,
@@ -711,12 +741,84 @@ const COMMANDS = {
   },
 
   /**
+   * A file of the agent's content (docs/specs/agent-export.md behaviours 6 to 12; security.md
+   * M75): Vimma's own agent's only, refused before anything else for any other connection
+   * (runAgentCommand). Over the rates, a name or content the checks refuse, or a folder M12
+   * refuses, is refused before anything is asked. Asked every time, under any grant, the
+   * conversation's included, with y and n only (a checkpoint, decision 6), showing the name
+   * Vimma will use, the type, the size, the rows or lines and the folder; `:mcp request` shows
+   * the text whole from the gate's frozen copy, which is what the yes writes. After the yes the
+   * file is written and checked as M13 checks a download (AgentDownloads.writeSave).
+   * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-save"]} args
+   * @param {number | undefined} rid
+   */
+  async "agent-save"(conn, state, { name, content }, rid) {
+    const named = { name, detail: `"${name}"` };
+    if (!saves.take(conn, Date.now())) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw rateDenied(saves, conn, "vimma_save calls");
+    }
+    const made = saveCounts.get(conn) ?? 0;
+    if (made >= SAVES_PER_CONNECTION) {
+      AgentGate.note(conn, SAVE_TOOL, named, "busy");
+      throw new AgentError(
+        "denied",
+        `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
+        "busy",
+      );
+    }
+    saveCounts.set(conn, made + 1);
+    let file;
+    try {
+      file = prepareSave(name, content, {
+        maxChars: McpHost.config?.saveMaxChars ?? SAVE_MAX_CHARS.default,
+      });
+    } catch (e) {
+      if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
+      throw e;
+    }
+    const folder = await AgentDownloads.saveFolder();
+    if (folder.problem) {
+      const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+      AgentGate.note(conn, SAVE_TOOL, named, "failed");
+      AgentGate.notify(`refused saving "${name}": ${why}`);
+      throw new AgentError("failed", why);
+    }
+    const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
+    const what = saveWhat(file, { name: shownName, dir: folder.shown });
+    await ask(conn, "agent-save", what, state, rid, undefined, true);
+    let written;
+    try {
+      written = await AgentDownloads.writeSave(file, {
+        dir: folder.dir,
+        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
+        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
+      });
+    } catch (e) {
+      if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
+      AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
+      AgentGate.notify(`deleted "${shownName}": ${e.message}`);
+      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    }
+    AgentGate.notify(
+      downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+    );
+    return {
+      saved: written.saved,
+      rows: file.rows,
+      lines: file.lines,
+      bytes: file.bytes,
+      dir: folder.shown,
+    };
+  },
+
+  /**
    * The connection's first command (decision 4): labels for the question. Neither is proof.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-hello"]} args
    */
   "agent-hello"(conn, state, { client, via, ctl, session }) {
     state.agent = {
-      // No MCP client may pass as the built-in agent (docs/specs/builtin-agent.md Behaviour 31).
+      // No MCP client may pass as a conversation (docs/specs/builtin-agent.md Behaviour 31).
       client: mcpClientName(client.name),
       ...(client.version ? { version: client.version } : {}),
       ...(via ? { via } : {}),
@@ -760,10 +862,10 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-tabs"(conn, state, _args, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     await ask(conn, "agent-tabs", { count: agentTabs(agent, conn).length }, state, rid);
     // The list as it is now, checked again (decision 7).
-    const now = agentWorkspace();
+    const now = agentWorkspace(conn);
     if (now.id !== agent.id) throw denied("changed");
     return {
       tabs: agentTabs(now, conn, true).map(({ tab }) => ({
@@ -785,7 +887,7 @@ const COMMANDS = {
     // today, so that a script's read keeps its result.
     const parted =
       overview === true || section !== undefined || find !== undefined || offset !== undefined;
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-read", what, state, rid);
@@ -902,7 +1004,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-open"(conn, state, { url, tab: id, elements = false, query, kinds }, rid) {
-    const agent = agentWorkspace();
+    let agent = agentWorkspace(conn);
     const uri = agentUri(url);
     const into = id === undefined ? null : findAgentTab(agent, id, conn);
     const current = into ? describeTab(into.tab) : null;
@@ -925,7 +1027,6 @@ const COMMANDS = {
     if (!rate.take(conn, Date.now())) {
       throw rateDenied(rate, conn, calls);
     }
-    const principal = agentPrincipal(agent.userContextId);
     /**
      * The open's result: with `elements`, once the page it loaded is ready, its list too.
      * @param {Win} win @param {Tab} tab @param {number} before  the top document it replaces
@@ -972,12 +1073,15 @@ const COMMANDS = {
       const before = docOf(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: principal });
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
       return opened(win, tab, before, current.url);
     }
-    const now = WorkspaceStore.agent;
-    if (!now || now.id !== agent.id || now.userContextId !== agent.userContextId)
-      throw denied("changed");
+    if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
+    // A conversation deleted while the open was asked gets no tab, and no container made for it.
+    if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
+    // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
+    agent = agentWorkspace(conn, { create: true });
+    const principal = agentPrincipal(agent.userContextId);
     // The most recently focused normal window, in the background (decision 10): the agent's
     // container explicitly, so no routing rule moves it, and no workspace switch.
     const win =
@@ -993,8 +1097,10 @@ const COMMANDS = {
         skipAnimation: true,
       }),
     );
-    // Not for a conversation deleted while the open ran: its tab would belong to no one alive.
-    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) AgentTabOwners.give(tab, conn);
+    if (isBuiltinConn(conn)) {
+      AgentTabOwners.give(tab, conn);
+      usedTab(tab, conn);
+    }
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
     if (!elements) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.
@@ -1009,7 +1115,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-keys"(conn, state, { tab: id, keys }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const parsed = parseAgentKeys(keys);
     if (!parsed.ok) throw new AgentError("invalid-args", parsed.error);
     const asked = findAgentTab(agent, id, conn);
@@ -1118,16 +1224,8 @@ const COMMANDS = {
           }
         },
         canLoad: () => loads.can(conn, Date.now()),
-        stillAgent: () => {
-          const now = WorkspaceStore.agent;
-          return (
-            !!now &&
-            now.id === agent.id &&
-            now.userContextId === agent.userContextId &&
-            !win.closed &&
-            isAgentTab(win, tab, agent, conn)
-          );
-        },
+        stillAgent: () =>
+          sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn),
         load: (url) => {
           const uri = agentUri(url);
           if (!countLoad(uri.spec)) return false;
@@ -1152,7 +1250,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-show"(conn, state, { tab: id }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Counted when asked, before the question, so a refused show cannot loop (D7).
@@ -1202,7 +1300,7 @@ const COMMANDS = {
    */
   async "agent-bookmarklet"(conn, state, { tab: id, name }, rid) {
     if (bookmarkletsSetting() !== "agent") throw new AgentError("failed", AGENTS_OFF);
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const base = { ...describeTab(asked.tab), index: asked.index };
     /**
@@ -1267,7 +1365,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-elements"(conn, state, { tab: id, query, kinds, full = false }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Counted when asked, before the question, so a refused list cannot loop (F26).
@@ -1314,7 +1412,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-screenshot"(conn, state, { tab: id, labels = false, full = false }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Only a web page is captured (F18): refused before anything is asked or counted, and
@@ -1388,7 +1486,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-console"(conn, state, { tab: id, since = 0 }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Only a web page's (as F2): a privileged about: page, the start page or a local file moved
@@ -1439,7 +1537,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-activate"(conn, state, { tab: id, label, elements = false, query, kinds }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     const base = {
@@ -1613,7 +1711,7 @@ const COMMANDS = {
    */
   async "agent-hover"(conn, state, args, rid) {
     const { tab: id } = args;
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     if (args.release === true) {
@@ -1762,7 +1860,7 @@ const COMMANDS = {
     { tab: id, fields, submit: submitArg, elements = false, query, kinds },
     rid,
   ) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     const labels = fields.map((f) => f.label).join(" ");
@@ -1995,7 +2093,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-close"(conn, state, { tab: id }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-close", what, state, rid);
@@ -2035,6 +2133,8 @@ export function forgetAgentConnection(conn) {
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
   apiHinted.delete(conn);
+  saves.forget(conn);
+  saveCounts.delete(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -2042,23 +2142,25 @@ export function forgetAgentConnection(conn) {
 }
 
 // docs/specs/hover.md decision 9: an agent's hover ends when its tab leaves the agent workspace
-// (the workspace renamed away, deleted, or the agent workspace changed).
-Services.obs.addObserver(() => {
-  /** @type {AgentWorkspace | null} */
-  let agent = null;
-  try {
-    agent = agentWorkspace();
-  } catch {
-    // no agent workspace any more: every agent's hover ends
-  }
+// (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
+// reach (a tab released, agent-chat-v2 Behaviour 18).
+function recheckHovers() {
   HoverOps.recheckAgents((browser, conn) => {
+    /** @type {AgentWorkspace | null} */
+    let agent = null;
+    try {
+      agent = agentWorkspace(conn);
+    } catch {
+      // no agent workspace any more: every agent's hover ends
+    }
     const win = /** @type {Win | null} */ (
       /** @type {unknown} */ (browser.ownerDocument?.defaultView)
     );
     const tab = win?.gBrowser?.getTabForBrowser(browser);
     return !!agent && !!win && !!tab && !win.closed && isAgentTab(win, tab, agent, conn);
   });
-}, CHANGED_TOPIC);
+}
+Services.obs.addObserver(recheckHovers, CHANGED_TOPIC);
 
 /**
  * A built-in conversation's own hello (docs/specs/builtin-agent.md B4): the connection is
@@ -2076,22 +2178,100 @@ export function builtinHello(conn, state, label) {
 
 /**
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
- * and a deleted conversation's tabs going back to no one. It stays here, not in agent-tabs.mjs,
- * so that the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in
- * agent reaches ownership through these three calls only.
+ * releasing it and finding the one its agent used last (agent-chat-v2 Behaviours 17-18), a
+ * deleted conversation's tabs going back to no one, and the tabs a restart left marked with a
+ * conversation's stored id (Behaviour 20, V11). It stays here, not in agent-tabs.mjs, so that
+ * the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in agent
+ * reaches ownership through these calls only.
  */
 export const AgentTabOwners = {
   /** @param {Tab} tab @param {ConnId} conn */
   give(tab, conn) {
     ownTab(tab, conn);
+    // An MCP agent's hover on a tab it no longer sees ends, as on a tab leaving its reach.
+    recheckHovers();
   },
   /** @param {Tab} tab @returns {ConnId | null} */
   ownerOf(tab) {
     return ownerOf(tab);
   },
-  /** @param {ConnId} conn */
-  forget(conn) {
-    forgetOwners(conn);
+  /**
+   * @param {ConnId} conn
+   * @param {string} [uid]  a deleted conversation's stored id: its tabs lose their mark
+   */
+  forget(conn, uid) {
+    forgetOwners(conn, uid);
+  },
+  /** The stored id the tabs of conversation `conn` carry. @param {ConnId} conn @param {string} uid */
+  storedId(conn, uid) {
+    setStoredId(conn, uid);
+  },
+  /** The restored tabs owned by none that carry `uid`. @param {string} uid @returns {Tab[]} */
+  marked(uid) {
+    return markedTabs(uid);
+  },
+  /** @param {string} uid */
+  unmark(uid) {
+    unmark(uid);
+  },
+  /**
+   * Conversation `conn`'s tab goes to no one, so MCP connections see it; whether it was its.
+   * @param {Tab} tab @param {ConnId} conn
+   */
+  release(tab, conn) {
+    if (!releaseTab(tab, conn)) return false;
+    // The conversation's hover on that tab ends, as it does when a tab leaves its reach.
+    recheckHovers();
+    return true;
+  },
+  /**
+   * Conversation `conn`'s container (agent-chat-v2 V22), made now if it has none: where a tab
+   * given to it is reopened (V25). Throws when there is no agent workspace.
+   * @param {ConnId} conn @returns {number}
+   */
+  container(conn) {
+    return agentWorkspace(conn, { create: true }).userContextId;
+  },
+  /**
+   * Deletes the container of the conversation with stored id `uid`, with its tabs, cookies and
+   * site data (agent-chat-v2 Behaviour 40); whether there was one.
+   * @param {string} uid @returns {Promise<boolean>}
+   */
+  deleteContainer(uid) {
+    return WorkspaceStore.deleteConversationContainer(uid);
+  },
+  /**
+   * Deletes the conversations' containers whose stored id is in neither `stored` nor `keep`
+   * (agent-chat-v2 V26), once the workspaces are read.
+   * @param {{ stored: Iterable<string>, keep: () => Iterable<string> }} ids
+   * @returns {Promise<number[]>}
+   */
+  async cleanContainers(ids) {
+    await WorkspaceStore.init();
+    return WorkspaceStore.cleanConversationContainers(ids);
+  },
+  /** The conversation's agent tab it used last, or null. @param {ConnId} conn @returns {Tab | null} */
+  lastTab(conn) {
+    let agent;
+    try {
+      agent = agentWorkspace(conn);
+    } catch {
+      return null;
+    }
+    return lastTabOf(agent, conn);
+  },
+  /**
+   * The conversation's open agent tab with id `id`, or null: closed, moved out of the agent
+   * workspace, or no longer its own.
+   * @param {ConnId} conn @param {string} id
+   * @returns {Tab | null}
+   */
+  find(conn, id) {
+    try {
+      return findAgentTab(agentWorkspace(conn), id, conn).tab;
+    } catch {
+      return null;
+    }
   },
 };
 
@@ -2149,7 +2329,14 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  if (!AGENT_COMMANDS.includes(command)) {
+  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
+  // agent-export decision 13: `agent-save` is Vimma's own agent's; an MCP client has no such
+  // command, so a socket connection learns no more than of any unknown one.
+  if (
+    !AGENT_COMMANDS.includes(command) ||
+    (API_COMMANDS.includes(command) && !ApiHost.enabled) ||
+    (command === "agent-save" && !isBuiltinConn(conn))
+  ) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);

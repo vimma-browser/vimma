@@ -1,7 +1,7 @@
 // docs/specs/lean-page-reading.md, Design 1, 3 to 7 and 11: the parts of a page's extracted text
 // an agent reads instead of the whole text (the overview, a section, a find, a range).
 import { describe, expect, test } from "vitest";
-import { LINEAR_GROWTH, budget, growth } from "./budget.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 import {
   PAGE_PARTS,
   pageFind,
@@ -78,10 +78,8 @@ describe("page-parts", () => {
         (n: number) => "[a](x) ".repeat(n),
       ]) {
         const g = growth((size) => {
-          const input = make(size);
-          const start = performance.now();
-          pageText(input);
-          return performance.now() - start;
+          const input = flat(make(size));
+          return () => pageText(input);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       }
@@ -103,10 +101,8 @@ describe("page-parts", () => {
         [(n: number) => "a b\n".repeat(n / 4), "a b c"],
       ] as const) {
         const g = growth((size) => {
-          const input = make(size);
-          const start = performance.now();
-          pageFind(input, [], words);
-          return performance.now() - start;
+          const input = flat(make(size));
+          return () => pageFind(input, [], words);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       }
@@ -124,10 +120,8 @@ describe("page-parts", () => {
         (n: number) => `x${" #".repeat(n / 2)}y\nHeading`,
       ]) {
         const g = growth((size) => {
-          const input = make(size);
-          const start = performance.now();
-          pageSection(input, [{ level: 2, text: "Heading" }], 1);
-          return performance.now() - start;
+          const input = flat(make(size));
+          return () => pageSection(input, [{ level: 2, text: "Heading" }], 1);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
       }
@@ -297,6 +291,81 @@ describe("page-parts", () => {
     expect(pageSection(linked, head, 1, { links: true })?.text).toBe(
       "[Specs](https://a.example/s)\nThe specs.",
     );
+  });
+
+  // A heading Reader View dropped can still match a later line of the same words (on Wikipedia's
+  // Web browser article, the h1 matched a chart caption); taking that line would leave every
+  // heading between the two without a line, each section with length 0.
+  test("a heading found only past the lines of later headings leaves its section empty, not the ones after it", () => {
+    const wiki = [
+      "A web browser is an application for the World Wide Web.",
+      "Function",
+      "A browser retrieves pages.",
+      "History",
+      "WorldWideWeb was written in 1990.",
+      "Features",
+      "Browsers keep bookmarks.",
+      "Web browser",
+      "Market share, 2025.",
+    ].join("\n");
+    const outline = [
+      { level: 1, text: "Web browser" },
+      { level: 2, text: "Function" },
+      { level: 2, text: "History" },
+      { level: 2, text: "Features" },
+    ];
+    expect(pageOverview({ text: wiki, outline, forms: [], counts: {} }).outline).toEqual([
+      { n: 1, level: 1, heading: "Web browser", length: 0 },
+      { n: 2, level: 2, heading: "Function", length: 36 },
+      { n: 3, level: 2, heading: "History", length: 42 },
+      { n: 4, level: 2, heading: "Features", length: 65 },
+    ]);
+    expect(pageSection(wiki, outline, 3)?.text).toBe(
+      "History\nWorldWideWeb was written in 1990.\n",
+    );
+    expect(pageSection(wiki, outline, 4)?.text).toBe(
+      "Features\nBrowsers keep bookmarks.\nWeb browser\nMarket share, 2025.",
+    );
+
+    // A heading text that recurs: the first "Notes" (a sidebar Reader View dropped) is left
+    // empty, and the second, the article's own, gets the line.
+    const notes = "Overview\nWhat it is.\nDetails\nHow it works.\nNotes\nSee also.";
+    const recurring = [
+      { level: 2, text: "Notes" },
+      { level: 2, text: "Overview" },
+      { level: 2, text: "Details" },
+      { level: 2, text: "Notes" },
+    ];
+    expect(
+      pageOverview({ text: notes, outline: recurring, forms: [], counts: {} }).outline.map((e) =>
+        "length" in e ? e.length : null,
+      ),
+    ).toEqual([0, 21, 22, 15]);
+    expect(pageSection(notes, recurring, 4)?.text).toBe("Notes\nSee also.");
+
+    // A later heading's words on an earlier line too (a table of contents Reader View kept) do
+    // not make a heading skip its own line: the later heading has its line after it as well.
+    const contents = "Contents\nFeatures\nHistory\nBegun in 1990.\nFeatures\nBookmarks.";
+    const both = [
+      { level: 2, text: "History" },
+      { level: 2, text: "Features" },
+    ];
+    expect(pageSection(contents, both, 1)?.text).toBe("History\nBegun in 1990.\n");
+    expect(pageSection(contents, both, 2)?.text).toBe("Features\nBookmarks.");
+    // A later heading's words alone on an earlier line (a share label) while its own heading
+    // was dropped: taking History's line leaves only that one heading empty, as skipping
+    // History would, so History keeps its line and its text.
+    const share = "Share\nLead.\nHistory\nHist.\nUsage\nUse.\nLegacy\nOld.";
+    expect(
+      pageOverview({
+        text: share,
+        outline: ["History", "Share", "Usage", "Legacy"].map((text) => ({ level: 2, text })),
+        forms: [],
+        counts: {},
+      }).outline.map((e) => ("length" in e ? e.length : null)),
+    ).toEqual([14, 0, 11, 11]);
+    // Only a whole line is a heading's: "Web" is not found in "Web browser".
+    expect(pageSection(wiki, [{ level: 2, text: "Web" }], 1)?.length).toBe(0);
   });
 
   test("find returns at most 10 passages of at most 400 characters that hold every word", () => {

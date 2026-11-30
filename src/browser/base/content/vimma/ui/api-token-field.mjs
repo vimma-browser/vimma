@@ -24,8 +24,10 @@ const NO_REVEAL_SHEET =
 
 /**
  * What the field shows about where the token goes.
- * @typedef {{ name: string, origin: string, file: string, line: number, proposed: boolean }}
- *   TokenTarget
+ * `note`: a line of its own above the input (what followed the name on the command line was not
+ * used).
+ * @typedef {{ name: string, origin: string, file: string, line: number, proposed: boolean,
+ *   note?: string }} TokenTarget
  */
 
 export class ApiTokenField {
@@ -46,6 +48,8 @@ export class ApiTokenField {
     this.warn = null;
     /** @type {((token: string) => void) | null} Enter, while open */
     this.store = null;
+    /** @type {(() => void) | null} a focus move closed it with something typed, while open */
+    this.lost = null;
     /** @type {Element | null} focused before open */
     this.opener = null;
   }
@@ -56,11 +60,13 @@ export class ApiTokenField {
 
   /**
    * Opens the field for `target`; Enter hands what was typed to `store` once the field has
-   * closed and emptied.
+   * closed and emptied. `lost` is called when focus moving elsewhere closed it with something
+   * typed, so that the user is told nothing was stored.
    * @param {TokenTarget} target @param {(token: string) => void} store
+   * @param {() => void} [lost]
    * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
    */
-  open(target, store) {
+  open(target, store, lost) {
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.input) this.build();
     if (!this.isOpen) this.opener = Services.focus.focusedElement;
@@ -69,15 +75,20 @@ export class ApiTokenField {
     /** @type {HTMLInputElement} */ (this.input).replaceWith(input);
     this.input = input;
     this.store = store;
+    this.lost = lost ?? null;
     const where = `${target.file}:${target.line}`;
     /** @type {HTMLElement} */ (this.info).textContent =
       `token for ${target.name} · sent only to ${target.origin} · ${where} · Enter stores it, Esc cancels`;
     const warn = /** @type {HTMLElement} */ (this.warn);
     // agent-apis behaviour 25, decision 22: a look-alike host is caught here or not at all.
-    warn.textContent = target.proposed
-      ? `⚠ ${target.name} came from an agent's proposal: check that ${target.origin} is the service's own address before you enter a token`
-      : "";
-    warn.hidden = !target.proposed;
+    const lines = [
+      target.proposed
+        ? `⚠ ${target.name} came from an agent's proposal: check that ${target.origin} is the service's own address before you enter a token`
+        : "",
+      target.note ?? "",
+    ].filter(Boolean);
+    warn.textContent = lines.join(" · ");
+    warn.hidden = !lines.length;
     const label = `Token for ${target.name}, sent only to ${target.origin}`;
     input.setAttribute("aria-label", label);
     /** @type {HTMLElement} */ (this.el).setAttribute("aria-label", label);
@@ -96,6 +107,7 @@ export class ApiTokenField {
     const input = /** @type {HTMLInputElement} */ (this.input);
     input.value = "";
     this.store = null;
+    this.lost = null;
     const opener = this.opener;
     this.opener = null;
     /** @type {HTMLElement} */ (this.el).hidden = true;
@@ -128,8 +140,13 @@ export class ApiTokenField {
       const token = input.value;
       // Out of the field at once: it holds the token only while it is typed.
       input.value = "";
-      this.close();
-      store?.(token);
+      // The token goes to `store` even if closing throws (an opener gone mid-focus): a store
+      // skipped there would leave the user with nothing stored and nothing said.
+      try {
+        this.close();
+      } finally {
+        store?.(token);
+      }
     } else if (e.key === "Escape") {
       this.close();
     } else {
@@ -148,7 +165,9 @@ export class ApiTokenField {
     this.win.setTimeout(() => {
       const doc = this.win.document;
       if (this.isOpen && doc.activeElement !== this.input && doc.hasFocus()) {
+        const lost = this.input?.value ? this.lost : null;
         this.close({ restoreFocus: false });
+        lost?.();
       }
     }, 0);
   }
