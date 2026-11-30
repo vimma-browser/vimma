@@ -25,6 +25,8 @@ describe(":mcp words", () => {
     expect(parseMcpCommand("revoke")).toEqual({ kind: "revoke" });
     // docs/specs/mcp-drive.md D14: the last 100 agent calls.
     expect(parseMcpCommand("log")).toEqual({ kind: "log" });
+    // docs/specs/agent-apis.md Delivery 8: the waiting write through an API, whole.
+    expect(parseMcpCommand("request")).toEqual({ kind: "request" });
     expect(parseMcpCommand("maybe")).toEqual({
       kind: "refuse",
       text: ":mcp takes on, off, revoke, forget, log or request",

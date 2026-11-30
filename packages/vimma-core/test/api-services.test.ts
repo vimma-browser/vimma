@@ -59,14 +59,19 @@ describe("parseApiCommand: token", () => {
     expect(parseApiCommand("token github --forget")).toEqual({ kind: "forget", name: "github" });
   });
 
-  test("a word after the name is refused, and the refusal never repeats it", () => {
+  test("a word after the name still opens the field, and the result never holds the word", () => {
+    // A user who types the token after the name (`:api token github ghp_…`) gets the masked
+    // field anyway, told that what followed the name was not used: a refusal alone stored
+    // nothing and said so only in a notice that went before it could be read.
     const secret = "ghp_0123456789abcdef";
     const r = parseApiCommand(`token github ${secret}`);
-    expect(r.kind).toBe("refuse");
-    expect(r.kind === "refuse" && r.text).toBe(
-      ":api token takes a service name only: the token goes in the masked field it opens",
-    );
+    expect(r).toEqual({ kind: "token", name: "github", extra: true });
     expect(JSON.stringify(r)).not.toContain(secret);
+    expect(parseApiCommand(`token github ${secret} more`)).toEqual({
+      kind: "token",
+      name: "github",
+      extra: true,
+    });
     for (const text of ["token", "token Bad_Name", "token --forget", "token a --forget b"]) {
       const bad = parseApiCommand(text);
       expect(bad.kind, text).toBe("refuse");

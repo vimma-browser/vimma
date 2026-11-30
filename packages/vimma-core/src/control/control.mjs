@@ -1493,6 +1493,24 @@ function checkApiProposeResult(result, errors) {
 }
 
 /**
+ * The agent commands whose result shows a page, which may name the services whose `sites` hold
+ * the page's host (docs/specs/agent-apis.md behaviour 21).
+ */
+export const API_HINT_COMMANDS = Object.freeze([
+  "agent-read",
+  "agent-open",
+  "agent-keys",
+  "agent-elements",
+  "agent-activate",
+  "agent-fill",
+  "agent-hover",
+  "agent-screenshot",
+  "agent-console",
+]);
+/** The most services one hint names: apis.toml's limit (apis-file.mjs, MAX_SERVICES). */
+const MAX_API_HINT = 32;
+
+/**
  * `agent-save`'s result (agent-export behaviour 11): the name Vimma used, its rows (null for a
  * type that has none), lines and bytes and the folder as shown; nothing of the text.
  * @param {Obj} result @param {string[]} errors
@@ -1564,6 +1582,29 @@ function checkReadPart(part, errors) {
 
 /** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
 function checkAgentResult(result, command, errors) {
+  if ("api" in result) {
+    // Only service names of apis.toml, Vimma's own words: never a page's text.
+    const api = result.api;
+    if (!API_HINT_COMMANDS.includes(command ?? "")) {
+      errors.push("result.api is only for a result that shows a page");
+    } else if (
+      !Array.isArray(api) ||
+      api.length < 1 ||
+      api.length > MAX_API_HINT ||
+      !api.every(isApiService)
+    ) {
+      errors.push(`result.api must be a list of 1 to ${MAX_API_HINT} service names of apis.toml`);
+    }
+    const rest = { ...result };
+    delete rest.api;
+    checkPageResult(rest, command, errors);
+    return;
+  }
+  checkPageResult(result, command, errors);
+}
+
+/** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
+function checkPageResult(result, command, errors) {
   if (command === "agent-hello") {
     checkFields(result, "result", { strings: ["workspace"], flags: ["exists"] }, errors);
   } else if (command === "agent-tabs") {

@@ -23,6 +23,7 @@ import {
   parseControlCommand,
   promptKey,
   questionLine,
+  requestView,
   logRow,
   fillFits,
   ranNotice,
@@ -1795,7 +1796,7 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
       "▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues" +
         '  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"], + 1 more',
     );
-    expect(line.hint).toBe("y send it · n stop");
+    expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
     // y and n only: a, a count and x make no grant and no mute.
     expect(promptKey({ count: "" }, "a", { noGrant: noGrant(write) })).toEqual({ kind: "ignore" });
     expect(promptKey({ count: "" }, "5", { noGrant: noGrant(write) })).toEqual({ kind: "ignore" });
@@ -1803,6 +1804,41 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
       kind: "answer",
       answer: { kind: "deny" },
     });
+  });
+
+  // Delivery 8 (behaviour 17): `:mcp request` shows the waiting write whole, since the question
+  // line cuts each value at 40 columns; the hint says how to get there.
+  test("its hint names :mcp request, which shows the whole body", () => {
+    const whole = { ...write, what: { ...write.what, whole: '{\n  "title": "Crash on start"\n}' } };
+    expect(questionLine(whole, { grantMinutes: 0 }).hint).toBe(
+      "y send it · n stop · :mcp request shows it whole",
+    );
+    expect(requestView(whole)).toEqual({
+      title:
+        "▲ claude-code wants to send a request: github → POST " +
+        "https://api.github.com/repos/o/r/issues",
+      body: '{\n  "title": "Crash on start"\n}',
+    });
+    const token = { ...whole, what: { ...whole.what, token: true } };
+    expect(requestView(token)?.title).toBe(
+      "▲ claude-code wants to send a request with your token: github → POST " +
+        "https://api.github.com/repos/o/r/issues",
+    );
+    // Only a write has a request to show: a read, a proposal and a page step have none.
+    expect(requestView({ ...whole, what: { ...whole.what, write: undefined } })).toBeNull();
+    expect(requestView({ tool: "vimma_api_propose", label: { client: "x" }, what: {} })).toBeNull();
+    expect(requestView(read)).toBeNull();
+    // Isolation and control characters go as they do in the question line.
+    const odd = {
+      ...whole,
+      what: { ...whole.what, service: "git\u202ehub", url: "https://a.example/\u0007" },
+    };
+    const title = requestView(odd)?.title ?? "";
+    expect(title.includes("\u202e") || title.includes("\u0007")).toBe(false);
+    // The body is shown as a save's text is (agent-export behaviour 7): a format character,
+    // such as a bidi override that would make a value read otherwise, as its code point.
+    const bidi = { ...whole, what: { ...whole.what, whole: '{\n  "to": "evil\u202eelpmaxe"\n}' } };
+    expect(requestView(bidi)?.body).toBe('{\n  "to": "evil⟨U+202E⟩elpmaxe"\n}');
   });
 
   test("with the token, without a body, and the notices", () => {

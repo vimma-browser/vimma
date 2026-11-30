@@ -85,8 +85,9 @@ takes at least 294,996 characters, sent with every request to the model (Researc
 
 Terms: a **service** is one `[api.<name>]` table. An **operation** is one method on one path of
 the service's description. A **read** is an operation whose method is `GET` or `HEAD`, or that
-`read_ops` names; every other operation is a **write**. The whole feature is behind `vimma.feature.agent_apis` (default `false`) until its
-last pull request (Delivery).
+`read_ops` names; every other operation is a **write**. The whole feature was behind
+`vimma.feature.agent_apis` (default `false`) until its last pull request (Delivery 8), which
+removed the pref.
 
 (Since changed: a service is one file, `apis/<name>.toml`, and `apis.toml` is not read
 (behaviours 27 to 29, decision 27); a proposal can be tried before it is kept (behaviours 30 to
@@ -2321,9 +2322,11 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 5. **Tokens.** `ApiKeys`, `:api token`, the masked field, the service grant, the scrub. Built
    with these choices, each within behaviours 5 to 8 and 16: the field is a panel of its own at
    the window's foot, styled as the command line but not that line, because the line shows and
-   keeps what is typed; a word after `:api token <name>` is refused without being repeated, and
-   no `:api token` line is kept in the command history, because a token pasted after the name
-   or in its place must not come back with Up, and one can look like a name; a token is
+   keeps what is typed; a word after `:api token <name>` is refused without being repeated
+   (Since changed: the field now opens anyway and says above its input that what followed the
+   name was not used, because the refusal alone stored nothing and its notice went before it
+   could be read; the words are still never used or repeated), and no `:api token` line is
+   kept in the command history, because a token pasted after the name or in its place must not come back with Up, and one can look like a name; a token is
    printable ASCII of at most 4,096 characters, because it goes in a header and the scrub then
    covers every spelling a reply can echo; `:api token` on a service with `auth = "none"` is
    refused, because its token would never be sent; `a` on a token service's question makes the
@@ -2379,8 +2382,34 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    tool list, the `sites` hint, the guide, a view of a waiting write's whole request in `:mcp`
    (behaviour 17), removal of the feature pref. This one stops at
    ready, because it turns on a new capability. (Since changed: it keeps
-   `vimma.feature.agent_apis`, so that it merges without turning the feature on; the removal
-   moves to Delivery 15, decision 33.)
+   `vimma.feature.agent_apis`, default `false`, so that it merges without turning the feature
+   on: with the pref off the browser has no API commands, as before Delivery 8, so the built-in
+   agent lists no API tool (no service is in force) and `vimma-ctl mcp`, which lists the tools
+   whatever the browser (decision 11), answers a call with a result that says the feature is
+   off and sends the agent to the pages; the guide marks the feature experimental; the removal
+   moves to Delivery 15, decision 33.) Built with these choices, each within
+   behaviours 9 to 21 and decisions 11 and 23: the view is `:mcp request`, a panel at the
+   window's foot that shows the question the line shows, when it is a write, only in a normal
+   window and only while that question waits, because a view left open after its question timed
+   out would sit in front of the next question with other values; it shows the question's words
+   up to the address, then
+   its body made from the frozen request, JSON indented with every character outside printable
+   ASCII escaped and a form one escaped field a line, because a reader must see every value
+   whole and nothing invisible in it, and the question line cuts each at 40 columns; it takes
+   only keys that scroll and close it, so no key typed there answers the question; on a write's
+   question `:` opens the command line instead of being ignored, because the line otherwise
+   takes every key and `:mcp request` could not be typed while the question is shown, and `:`
+   answers no question; the write's hint names `:mcp request`. (Since changed: the view is the
+   one `:mcp request` shares with a save's question (agent-export behaviour 7), and in the chat
+   window of Vimma's own agent `:` opens it directly.) The `sites` hint is a list of
+   service names in a page tool's result (`api`), which the validator and both renderers accept
+   only as names of `apis.toml`, so no page text can reach the line; the host must equal a
+   `sites` entry, because a subdomain is another site; an open that waits for no page returns
+   only its tab, so its own address stands for the page. The built-in agent lists the three
+   tools only while a service is in force (decision 11); the agent bench keeps the page tools
+   only, so its measurements do not change. The three definitions together are 2,775
+   characters of JSON. A call denied as `changed` says that `apis.toml` or the token changed,
+   not a tab.
 9. **One file per service.** `config/apis-file.mjs` parses one service file (behaviour 28);
    `ConfigHost` and `ApiHost` read the folder `apis/` and keep each file's errors to its own
    service (behaviours 27 and 29); `:api` names each service's file; a kept proposal creates

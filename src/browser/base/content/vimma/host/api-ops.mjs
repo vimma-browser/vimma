@@ -26,28 +26,29 @@ ChromeUtils.defineESModuleGetters(lazy, {
  */
 const OUTCOME_MS = 5000;
 
-/** Whether `:api` exists now: the feature's pref. */
+/** Whether `:api` exists now: the feature's pref (decision 33). */
 export function apiCommandOn() {
   return ApiHost.enabled;
 }
 
 /**
- * `:api [refresh <name> | token <name> [--forget]]`.
+ * `:api [refresh <name> | token <name> [--forget]]`. Every notice it gives stays OUTCOME_MS: a
+ * refusal says what to do, and the default 1.5 s went before a sentence could be read.
  * @param {BrowserWindow} win
  * @param {string} text  the command's argument, "" without one
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say  the notice,
  *   for what is known only after the download or the store
  * @param {ApiTokenField} [field]  the window's masked token field
- * @returns {{ text: string, error: boolean } | null} the notice to show now, or null
+ * @returns {{ text: string, error: boolean, ms: number } | null} the notice to show now, or null
  */
 export function runApi(win, text, say, field) {
   // A key bound to api_command in config.toml reaches here while the command is hidden.
-  if (!ApiHost.enabled) return { text: 'not a command: "api"', error: true };
+  if (!ApiHost.enabled) return { text: 'not a command: "api"', error: true, ms: OUTCOME_MS };
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
-    return { text: "no APIs for agents in a private window", error: true };
+    return { text: "no APIs for agents in a private window", error: true, ms: OUTCOME_MS };
   }
   const command = parseApiCommand(text);
-  if (command.kind === "refuse") return { text: command.text, error: true };
+  if (command.kind === "refuse") return { text: command.text, error: true, ms: OUTCOME_MS };
   if (command.kind === "list") {
     openUrl(win, "about:vimma#apis", "tab");
     return null;
@@ -69,14 +70,22 @@ export function runApi(win, text, say, field) {
   if (!ApiHost.services.some((s) => s.name === name)) {
     // `:api token <x>`: x may be a token typed in place of the name, so it is not repeated.
     return command.kind === "token"
-      ? { text: "api token: no such service in apis.toml (:api lists them)", error: true }
-      : { text: `no service ${name} in apis.toml`, error: true };
+      ? {
+          text: "api token: no such service in apis.toml (:api lists them)",
+          error: true,
+          ms: OUTCOME_MS,
+        }
+      : { text: `no service ${name} in apis.toml`, error: true, ms: OUTCOME_MS };
   }
   if (command.kind === "token") {
     const target = ApiHost.tokenTarget(name);
-    if ("error" in target) return { text: `api ${name}: ${target.error}`, error: true };
+    if ("error" in target) {
+      return { text: `api ${name}: ${target.error}`, error: true, ms: OUTCOME_MS };
+    }
     const { service } = target;
-    if (!field) return { text: `api ${name}: no token field in this window`, error: true };
+    if (!field) {
+      return { text: `api ${name}: no token field in this window`, error: true, ms: OUTCOME_MS };
+    }
     const opened = field.open(
       {
         name,
@@ -84,6 +93,13 @@ export function runApi(win, text, say, field) {
         file: ApiHost.file || "apis.toml",
         line: service.line,
         proposed: service.proposed,
+        // Words after the name, most likely the token itself: never used or repeated, since the
+        // command line shows what is typed; the field says so and takes the token.
+        ...(command.extra
+          ? {
+              note: "what followed the name was not used (the command line shows it): type the token here",
+            }
+          : {}),
       },
       (token) => {
         ApiHost.storeToken(name, token, service.origin).then(
@@ -94,8 +110,22 @@ export function runApi(win, text, say, field) {
           },
         );
       },
+      // Focus moved off the field with something typed: it closed and emptied, and what the user
+      // types next is no longer the token.
+      () =>
+        say(`api ${name}: the token field closed when focus moved; nothing was stored`, {
+          error: true,
+          ms: OUTCOME_MS,
+        }),
     );
-    return opened ? null : { text: `api ${name}: leave fullscreen to enter a token`, error: true };
+    if (!opened) {
+      return {
+        text: `api ${name}: leave fullscreen to enter a token`,
+        error: true,
+        ms: OUTCOME_MS,
+      };
+    }
+    return null;
   }
   say(`api ${name}: downloading the description…`);
   ApiHost.refresh(name).then(

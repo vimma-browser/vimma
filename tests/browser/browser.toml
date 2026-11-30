@@ -420,6 +420,7 @@ support-files = ["file_vimma_agent_page.html", "head_vimma_control.js"]
 support-files = [
   "file_vimma_agent_apis.sjs",
   "file_vimma_agent_apis_service.sjs",
+  "file_vimma_agent_page.html",
   "head_vimma_control.js",
 ]
 

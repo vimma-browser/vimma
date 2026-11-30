@@ -198,6 +198,15 @@ the [user guide](guide.md); planned work is on the
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
+- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON
+  only, never YAML or Swagger 2.0; a service authenticates with no token or with one token in a
+  header, never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies
+  and streams are not supported. A `GET` that changes something on a service that misuses the
+  method runs as a read, under the agent's grant. What an agent reads with your token can leave
+  in the address of a page it opens later, as page text can. A write's question cuts each value
+  at 40 columns; `:mcp request` shows the whole body. `base` cannot be a local address or name,
+  so a service on your own network is reachable only through its pages, and the check of the
+  address a name resolves to does not see through a proxy.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).

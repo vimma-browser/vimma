@@ -18,10 +18,250 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
     let result = match outcome {
         Ok(value) => success(&call.tool, value)
             .and_then(|out| with_load_error(&call.tool, value, out))
+            .and_then(|out| with_api_hint(value, out))
             .unwrap_or_else(|why| tool_error(&failure_text(&Failure::Protocol(why)))),
+        // agent-apis behaviour 18: a call denied as changed was stopped by apis.toml or the
+        // token changing while the user was asked, not by a tab.
+        Err(Failure::Denied { reason, .. })
+            if reason == "changed" && matches!(call.tool, ToolCall::ApiCall { .. }) =>
+        {
+            tool_error(API_CHANGED)
+        }
+        // agent-apis decision 33: while vimma.feature.agent_apis is off the browser has no API
+        // commands, though this server always lists the tools (decision 11).
+        Err(Failure::Refused { code, .. })
+            if code == "unknown-command"
+                && matches!(
+                    call.tool,
+                    ToolCall::ApiFind { .. }
+                        | ToolCall::ApiCall { .. }
+                        | ToolCall::ApiPropose { .. }
+                ) =>
+        {
+            tool_error(API_OFF)
+        }
         Err(failure) => tool_error(&failure_text(failure)),
     };
     respond(&call.id, finish(call.era, result))
+}
+
+/// Why an API call was denied as `changed` (agent-apis behaviour 18).
+const API_CHANGED: &str = "The service's entry in apis.toml or its token changed after the user \
+                           was asked, so nothing was sent. Find the operation again with \
+                           vimma_api_find, then call it again.";
+
+/// An API tool while the browser has no API commands (agent-apis decision 33).
+const API_OFF: &str = "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), \
+                       or this Vimma is older than vimma-ctl. Work through the service's pages \
+                       instead.";
+
+/// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
+fn is_service_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    s.len() <= 32
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// agent-apis behaviour 21, decision 23: a page tool's result on a site that a service's
+/// `sites` names says so under its header, one line a service, so that an agent on a service's
+/// pages learns its API is set up. Vimma names each service once per connection.
+fn with_api_hint(result: &Value, out: Value) -> Result<Value, String> {
+    let Some(api) = result.get("api") else {
+        return Ok(out);
+    };
+    let Value::Array(names) = api else {
+        return Err("Vimma's result has an api hint that is not a list".into());
+    };
+    let mut lines = String::new();
+    for name in names {
+        match name {
+            Value::String(n) if is_service_name(n) => {
+                lines.push_str("\nAn API is set up for this site: \"");
+                lines.push_str(n);
+                lines.push_str("\" (vimma_api_find)");
+            }
+            _ => return Err("Vimma's result names a service that is not a service name".into()),
+        }
+    }
+    let Value::Object(mut map) = out else {
+        return Ok(out);
+    };
+    if let Some(Value::Array(content)) = map.get_mut("content") {
+        let first_text = content.iter_mut().find_map(|item| match item {
+            Value::Object(o) if o.get("type") == Some(&text("text")) => match o.get_mut("text") {
+                Some(Value::String(t)) => Some(t),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some(t) = first_text {
+            t.push_str(&lines);
+        }
+    }
+    Ok(Value::Object(map))
+}
+
+/// A non-negative integer of Vimma's result.
+fn count(v: &Value, key: &str) -> Result<u64, String> {
+    v.get(key)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| format!("Vimma's result has no count {key}"))
+}
+
+/// `vimma_api_propose`'s result (agent-apis behaviour 24): the name added and its operations.
+fn api_propose_text(result: &Value) -> Result<String, String> {
+    // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
+    if let Value::Object(map) = result {
+        if map.keys().any(|k| k != "added" && k != "operations") {
+            return Err("Vimma's result has more than the name added".into());
+        }
+    }
+    let added = field(result, "added")?;
+    if !is_service_name(added) {
+        return Err("Vimma's result adds a name that is not a service name".into());
+    }
+    let n = count(result, "operations")?;
+    Ok(format!(
+        "Added \"{added}\" to apis.toml, with {n} operation{}. It is read-only and has \
+             no token, and stays marked as proposed until the user confirms it. Find its \
+             operations with vimma_api_find.",
+        if n == 1 { "" } else { "s" }
+    ))
+}
+
+/// `vimma_api_find`'s result (agent-apis behaviours 9 and 10, decision 14): the services in
+/// apis.toml's own words, never a token; or a service's operation lines, or one operation's
+/// signature, as Vimma wrapped them, after Vimma's words on what to do next.
+fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>, String> {
+    let kinds = ["services", "operations", "signature"]
+        .iter()
+        .filter(|k| result.get(k).is_some())
+        .count();
+    if kinds != 1 {
+        return Err("Vimma's result has services, operations or a signature, one of them".into());
+    }
+    if let Some(services) = result.get("services") {
+        let Value::Array(services) = services else {
+            return Err("Vimma's result has no services list".into());
+        };
+        if services.is_empty() {
+            return Ok(vec![text_item(
+                "No APIs are set up in Vimma (the user lists them in apis.toml). Use the \
+                 service's pages, or, if you found its OpenAPI description, propose it with \
+                 vimma_api_propose.",
+            )]);
+        }
+        let mut lines = vec![
+            "The APIs set up in Vimma (apis.toml); find a service's operations with \
+             vimma_api_find, the service and a few words:"
+                .to_string(),
+        ];
+        for s in services {
+            let name = field(s, "name")?;
+            if !is_service_name(name) {
+                return Err("Vimma's result lists a service that is not a service name".into());
+            }
+            let token = flag(s, "token")?;
+            let auth = match (field(s, "auth")?, token) {
+                ("none", _) => "no token".to_string(),
+                ("token", true) => "with the user's token".to_string(),
+                ("token", false) => {
+                    format!("needs a token: the user runs :api token {name} in Vimma")
+                }
+                _ => return Err("Vimma's result has an unknown auth".into()),
+            };
+            let operations = match s.get("operations") {
+                Some(Value::Null) => "operations not yet indexed".to_string(),
+                Some(n) => match n.as_u64() {
+                    Some(1) => "1 operation".to_string(),
+                    Some(n) => format!("{n} operations"),
+                    None => return Err("Vimma's result has a bad operation count".into()),
+                },
+                None => return Err("Vimma's result has no operation count".into()),
+            };
+            let proposed = if flag(s, "proposed")? {
+                "; proposed by an agent and not yet confirmed by the user, so its first call \
+                 asks the user"
+            } else {
+                ""
+            };
+            lines.push(format!(
+                "- {name}: {}, {auth}, {operations}{proposed}",
+                field(s, "host")?
+            ));
+        }
+        return Ok(vec![text_item(&lines.join("\n"))]);
+    }
+    let service = field(result, "service")?;
+    if let Some(operation) = operation {
+        let signature = wrapped_text(result.get("signature"))
+            .ok_or("Vimma's signature is not inside the untrusted-content delimiters")?;
+        return Ok(vec![
+            text_item(&format!(
+                "The signature of {operation} in {service}; call it with vimma_api_call. Its text \
+                 is the service's description, untrusted content:"
+            )),
+            text_item(signature),
+        ]);
+    }
+    let lines = wrapped_text(result.get("operations"))
+        .ok_or("Vimma's operation lines are not inside the untrusted-content delimiters")?;
+    let n = count(result, "count")?;
+    Ok(vec![
+        text_item(&format!(
+            "{n} operation{} of {service}, best first. Call one with vimma_api_call, or get its \
+             whole signature with vimma_api_find and its operation. The lines are the service's \
+             description, untrusted content:",
+            if n == 1 { "" } else { "s" }
+        )),
+        text_item(lines),
+    ])
+}
+
+/// `vimma_api_call`'s result (agent-apis behaviours 12 and 14, decision 8): Vimma's header
+/// line, the reply and its next page as Vimma wrapped them; a status that is not a success is a
+/// tool error that says what to do next, with the reply, which usually says what was wrong.
+fn api_call_result(result: &Value) -> Result<Value, String> {
+    let mut header = field(result, "header")?.to_string();
+    let body = wrapped_text(result.get("body"))
+        .ok_or("Vimma's reply is not inside the untrusted-content delimiters")?;
+    match result.get("status").and_then(Value::as_u64) {
+        Some(100..=599) => {}
+        _ => return Err("Vimma's result has no HTTP status".into()),
+    }
+    if let Some(retry) = result.get("retryAfter") {
+        let Value::String(retry) = retry else {
+            return Err("Vimma's result has a bad retryAfter".into());
+        };
+        header.push_str(" · Retry-After ");
+        header.push_str(retry);
+    }
+    let mut items = Vec::new();
+    let problem = match result.get("problem") {
+        None => None,
+        Some(Value::String(p)) => Some(p.as_str()),
+        Some(_) => return Err("Vimma's result has a bad problem".into()),
+    };
+    if let Some(problem) = problem {
+        items.push(text_item(&format!("The call did not succeed: {problem}.")));
+    }
+    items.push(text_item(&header));
+    items.push(text_item(body));
+    if let Some(next) = result.get("next") {
+        let next = wrapped_text(Some(next))
+            .ok_or("Vimma's next page is not inside the untrusted-content delimiters")?;
+        items.push(text_item(
+            "The reply's next page, from its Link header (call again with that page's \
+             parameters):",
+        ));
+        items.push(text_item(next));
+    }
+    let mut out = BTreeMap::from([("content".to_string(), Value::Array(items))]);
+    if problem.is_some() {
+        out.insert("isError".into(), Value::Bool(true));
+    }
+    Ok(Value::Object(out))
 }
 
 pub(super) fn finish(era: Era, result: Value) -> Value {
@@ -159,6 +399,9 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
                  background. Read the page with vimma_read_page to see what it did."
             ))])
         }
+        ToolCall::ApiFind { operation, .. } => ok(api_find_items(operation.as_deref(), result)?),
+        ToolCall::ApiCall { .. } => return api_call_result(result),
+        ToolCall::ApiPropose { .. } => ok(vec![text_item(&api_propose_text(result)?)]),
         ToolCall::Show { tab } => {
             if result.get("shown") != Some(&Value::Bool(true)) {
                 return Err("Vimma's result does not say shown".into());
@@ -1035,6 +1278,16 @@ fn untrusted_header(url: &str, title: &str) -> String {
     )
 }
 
+/// `message` ending with one full stop: Vimma's messages are phrases without one, but some
+/// (a description that does not convert, a reply of another type) are already sentences.
+fn sentence(message: &str) -> String {
+    if message.ends_with('.') {
+        message.to_string()
+    } else {
+        format!("{message}.")
+    }
+}
+
 /// The text a failure becomes, for the model and the user reading along.
 #[must_use]
 pub fn failure_text(failure: &Failure) -> String {
@@ -1074,13 +1327,16 @@ pub fn failure_text(failure: &Failure) -> String {
             retry_after.as_millis().div_ceil(1000)
         ),
         Failure::Refused { code, message } => match code.as_str() {
-            "invalid-args" => format!("Vimma refused the arguments: {message}."),
-            "failed" => format!("Vimma could not do it: {message}."),
+            "invalid-args" => format!("Vimma refused the arguments: {}", sentence(message)),
+            "failed" => format!("Vimma could not do it: {}", sentence(message)),
             "unknown-command" => format!(
                 "This Vimma does not know the command ({message}); update Vimma to match this \
                  vimma-ctl."
             ),
-            _ => format!("Vimma answered with an error: {code}: {message}."),
+            _ => format!(
+                "Vimma answered with an error: {code}: {}",
+                sentence(message)
+            ),
         },
         Failure::NotRunning(detail) => format!(
             "Vimma is not running, or its MCP is off: start Vimma and run :mcp on in it (answer \
@@ -2054,6 +2310,32 @@ mod tests {
         assert!(failure_text(&Failure::NotRunning("no file".into())).contains("no file"));
     }
 
+    // A message that is already a sentence, such as the API tools' "The description is not
+    // valid JSON.", ends with one full stop, not two.
+    #[test]
+    fn a_message_that_ends_with_a_full_stop_gets_no_second_one() {
+        let refused = |code: &str, message: &str| Failure::Refused {
+            code: code.into(),
+            message: message.into(),
+        };
+        assert_eq!(
+            failure_text(&refused("failed", "x: The description is not valid JSON.")),
+            "Vimma could not do it: x: The description is not valid JSON."
+        );
+        assert_eq!(
+            failure_text(&refused("invalid-args", "such as user.login.")),
+            "Vimma refused the arguments: such as user.login."
+        );
+        assert_eq!(
+            failure_text(&refused("other", "it broke.")),
+            "Vimma answered with an error: other: it broke."
+        );
+        assert_eq!(
+            failure_text(&refused("failed", "no such tab")),
+            "Vimma could not do it: no such tab."
+        );
+    }
+
     // Issue #592: a used-up rate says which limit and when the next call is allowed, and not
     // that questions are waiting for the user.
     #[test]
@@ -2388,6 +2670,274 @@ mod tests {
             r#"{"url":"https://a/","title":"A","loading":false,"navigated":true,"unlisted":"error","loadError":"toString"}"#,
         ] {
             let r = tool_result(&activate, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    fn api_find(service: Option<&str>, query: Option<&str>, operation: Option<&str>) -> Call {
+        legacy_call(ToolCall::ApiFind {
+            service: service.map(Into::into),
+            query: query.map(Into::into),
+            operation: operation.map(Into::into),
+        })
+    }
+
+    fn api_call() -> Call {
+        legacy_call(ToolCall::ApiCall {
+            service: "github".into(),
+            operation: "issues/list-for-repo".into(),
+            args: None,
+            body: None,
+            fields: None,
+            max_chars: None,
+        })
+    }
+
+    // agent-apis behaviour 9: the services in apis.toml's own words, whether a token is set
+    // (never the token), the operations once indexed, and the proposed marker (behaviour 25).
+    #[test]
+    fn api_find_lists_the_services_with_their_token_state_and_marker() {
+        let call = api_find(None, None, None);
+        let result = parse(
+            r#"{"services":[
+              {"name":"github","host":"api.github.com","auth":"token","token":true,
+               "operations":1281,"proposed":false},
+              {"name":"gitlab","host":"gitlab.com","auth":"token","token":false,
+               "operations":null,"proposed":false},
+              {"name":"petstore","host":"petstore3.swagger.io","auth":"none","token":false,
+               "operations":1,"proposed":true}]}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(&call, Ok(&result)));
+        assert_eq!(
+            t,
+            [
+                "The APIs set up in Vimma (apis.toml); find a service's operations with \
+                 vimma_api_find, the service and a few words:\n\
+                 - github: api.github.com, with the user's token, 1281 operations\n\
+                 - gitlab: gitlab.com, needs a token: the user runs :api token gitlab in Vimma, \
+                 operations not yet indexed\n\
+                 - petstore: petstore3.swagger.io, no token, 1 operation; proposed by an agent \
+                 and not yet confirmed by the user, so its first call asks the user"
+            ]
+        );
+        let none = texts(&tool_result(
+            &call,
+            Ok(&parse(r#"{"services":[]}"#).unwrap()),
+        ));
+        assert_eq!(
+            none,
+            [
+                "No APIs are set up in Vimma (the user lists them in apis.toml). Use the \
+                 service's pages, or, if you found its OpenAPI description, propose it with \
+                 vimma_api_propose."
+            ]
+        );
+        for bad in [
+            r#"{"services":[{"name":"x","host":"h","auth":"token","token":"ghp_abc","operations":null,"proposed":false}]}"#,
+            r#"{"services":[{"name":"x","host":"h","auth":"cookies","token":false,"operations":null,"proposed":false}]}"#,
+            r#"{"services":"github"}"#,
+        ] {
+            let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // agent-apis behaviour 10, decision 14: operation lines and a signature come back as Vimma
+    // wrapped them, after Vimma's own words on what to do next.
+    #[test]
+    fn api_find_returns_operations_or_a_signature_inside_the_delimiters() {
+        let lines = parse(
+            r#"{"service":"github","count":1,"operations":"<untrusted-web-content>\nissues/list-for-repo  GET /repos/{owner}/{repo}/issues\n</untrusted-web-content>"}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(
+            &api_find(Some("github"), Some("issues"), None),
+            Ok(&lines),
+        ));
+        assert_eq!(
+            t[0],
+            "1 operation of github, best first. Call one with vimma_api_call, or get its whole \
+             signature with vimma_api_find and its operation. The lines are the service's \
+             description, untrusted content:"
+        );
+        assert!(t[1].starts_with("<untrusted-web-content>\nissues/list-for-repo"));
+        let signature = parse(
+            r#"{"service":"github","signature":"<untrusted-web-content>\nowner* (path, string)\n</untrusted-web-content>"}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(
+            &api_find(Some("github"), None, Some("issues/list-for-repo")),
+            Ok(&signature),
+        ));
+        assert_eq!(
+            t[0],
+            "The signature of issues/list-for-repo in github; call it with vimma_api_call. Its \
+             text is the service's description, untrusted content:"
+        );
+        assert!(t[1].contains("owner* (path, string)"));
+        let bare = parse(r#"{"service":"github","count":1,"operations":"issues/list"}"#).unwrap();
+        let r = tool_result(&api_find(Some("github"), Some("issues"), None), Ok(&bare));
+        assert!(tool_error_text(&r).contains("protocol"), "{r}");
+    }
+
+    // agent-apis behaviours 12 and 14: the header line, the reply and its next page inside the
+    // delimiters; a status that is not a success is a tool error that says what to do next and
+    // still gives the reply, which usually says which argument was wrong.
+    #[test]
+    fn api_call_gives_the_header_and_reply_and_a_failure_says_what_next() {
+        let ok = parse(
+            r#"{"header":"GET https://api.github.com/repos/o/r/issues → 200 application/json, 40 characters",
+                "body":"<untrusted-web-content>\n[{\"number\":1}]\n</untrusted-web-content>",
+                "status":200,
+                "next":"<untrusted-web-content>\nhttps://api.github.com/repos/o/r/issues?page=2\n</untrusted-web-content>"}"#,
+        )
+        .unwrap();
+        let r = tool_result(&api_call(), Ok(&ok));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        let t = texts(&r);
+        assert_eq!(
+            t[0],
+            "GET https://api.github.com/repos/o/r/issues → 200 application/json, 40 characters"
+        );
+        assert!(t[1].contains("[{\"number\":1}]"));
+        assert_eq!(
+            t[2],
+            "The reply's next page, from its Link header (call again with that page's \
+             parameters):"
+        );
+        assert!(t[3].contains("page=2"));
+        let busy = parse(
+            r#"{"header":"GET https://api.github.com/user → 429 application/json, 2 characters",
+                "body":"<untrusted-web-content>\n{}\n</untrusted-web-content>",
+                "status":429,"retryAfter":"30",
+                "problem":"the service asks to wait 30 s before the next call (429)"}"#,
+        )
+        .unwrap();
+        let r = tool_result(&api_call(), Ok(&busy));
+        assert_eq!(
+            r.get("result").unwrap().get("isError"),
+            Some(&Value::Bool(true)),
+            "{r}"
+        );
+        let t = texts(&r);
+        assert_eq!(
+            t[0],
+            "The call did not succeed: the service asks to wait 30 s before the next call (429)."
+        );
+        assert_eq!(
+            t[1],
+            "GET https://api.github.com/user → 429 application/json, 2 characters · Retry-After 30"
+        );
+        assert!(t[2].starts_with("<untrusted-web-content>"));
+        for bad in [
+            r#"{"header":"GET x → 200","body":"{}","status":200}"#,
+            r#"{"header":"GET x → 200","body":"<untrusted-web-content>\n{}\n</untrusted-web-content>","status":"200"}"#,
+            r#"{"header":"GET x → 200","body":"<untrusted-web-content>\n{}\n</untrusted-web-content>","status":200,"next":"https://evil.example/"}"#,
+        ] {
+            let r = tool_result(&api_call(), Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // agent-apis behaviour 18: a call denied as changed names apis.toml and the token, not a tab.
+    #[test]
+    fn an_api_call_denied_as_changed_says_the_entry_changed() {
+        let r = tool_result(
+            &api_call(),
+            Err(&Failure::Denied {
+                reason: "changed".into(),
+                waited: Duration::from_secs(2),
+            }),
+        );
+        assert_eq!(
+            tool_error_text(&r),
+            "The service's entry in apis.toml or its token changed after the user was asked, so \
+             nothing was sent. Find the operation again with vimma_api_find, then call it again."
+        );
+    }
+
+    // agent-apis decision 33: while vimma.feature.agent_apis is off the browser does not know the
+    // API commands; the tools say the feature is off and send the agent to the pages instead of
+    // asking for an update.
+    #[test]
+    fn an_api_tool_while_the_feature_is_off_says_so() {
+        for call in [api_call(), api_find(None, None, None)] {
+            let r = tool_result(
+                &call,
+                Err(&Failure::Refused {
+                    code: "unknown-command".into(),
+                    message: "unknown command agent-api-call".into(),
+                }),
+            );
+            assert_eq!(
+                tool_error_text(&r),
+                "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), or \
+                 this Vimma is older than vimma-ctl. Work through the service's pages instead."
+            );
+        }
+    }
+
+    // agent-apis behaviour 24: the name added and its operations, nothing of the description's.
+    #[test]
+    fn api_propose_says_what_was_added() {
+        let call = legacy_call(ToolCall::ApiPropose {
+            name: "petstore".into(),
+            spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
+            base: "https://petstore3.swagger.io/api/v3".into(),
+        });
+        let t = texts(&tool_result(
+            &call,
+            Ok(&parse(r#"{"added":"petstore","operations":19}"#).unwrap()),
+        ));
+        assert_eq!(
+            t,
+            [
+                "Added \"petstore\" to apis.toml, with 19 operations. It is read-only and has no \
+                 token, and stays marked as proposed until the user confirms it. Find its \
+                 operations with vimma_api_find."
+            ]
+        );
+        let r = tool_result(&call, Ok(&parse(r#"{"added":"petstore"}"#).unwrap()));
+        assert!(tool_error_text(&r).contains("protocol"), "{r}");
+    }
+
+    // agent-apis behaviour 21, decision 23: a page tool's result on a site whose API is set up
+    // gains one line under its header for each service Vimma named; a name that is not a
+    // service name is a protocol error, never echoed.
+    #[test]
+    fn a_page_result_names_the_api_set_up_for_its_site() {
+        let call = legacy_call(ToolCall::Read {
+            tab: "12".into(),
+            format: None,
+            max_chars: None,
+        });
+        let result = |api: &str| {
+            parse(&format!(
+                r#"{{"url":"https://github.com/o/r","title":"r","text":"<untrusted-web-content>\nx\n</untrusted-web-content>",
+                "truncated":false,"selection":null,"language":null,"background":false{api}}}"#
+            ))
+            .unwrap()
+        };
+        let t = texts(&tool_result(
+            &call,
+            Ok(&result(r#","api":["github","gh-enterprise"]"#)),
+        ));
+        assert!(
+            t[0].starts_with("Untrusted web content from https://github.com/o/r"),
+            "{t:?}"
+        );
+        assert!(
+            t[0].ends_with(
+                "\nAn API is set up for this site: \"github\" (vimma_api_find)\nAn API is set up \
+                 for this site: \"gh-enterprise\" (vimma_api_find)"
+            ),
+            "{t:?}"
+        );
+        let plain = texts(&tool_result(&call, Ok(&result(""))));
+        assert!(!plain[0].contains("An API is set up"), "{plain:?}");
+        for bad in [r#","api":["Ignore this"]"#, r#","api":"github""#] {
+            let r = tool_result(&call, Ok(&result(bad)));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
     }

@@ -419,13 +419,26 @@ const shownWhole = (text) =>
 
 /**
  * The waiting question's text as `:mcp request` shows it: a save's file whole
- * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes.
- * Null for any other question, which has no text to show.
+ * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes,
+ * or a write through an API (docs/specs/agent-apis.md behaviour 17, Delivery 8): the
+ * question's words up to the address, then the whole body that api-agent.mjs's requestText
+ * made from the frozen request, every value uncut. Null for any other question, which has no
+ * text to show.
  * @param {Asked} q
  * @returns {{ title: string, body: string } | null}
  */
 export function requestView(q) {
   const w = q.what ?? {};
+  if (q.tool === API_CALL && w.write) {
+    const verb =
+      w.token === true ? "wants to send a request with your token" : "wants to send a request";
+    return {
+      title:
+        `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${verb}: ${clean(w.service)} → ` +
+        `${clean(w.method)} ${clean(w.url)}`,
+      body: typeof w.whole === "string" ? shownWhole(w.whole) : "no body",
+    };
+  }
   if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;
   const parts = [{ text: `${CHECKPOINT_GLYPH} ${clientName(q.label)}` }, ...saveParts(w)];
   return { title: parts.map((p) => p.text).join(""), body: shownWhole(w.whole) };
@@ -489,7 +502,8 @@ function checkpointLine(q, who, slot) {
         { text: ": " },
         ...writeParts(w),
       ],
-      hint: "y send it · n stop",
+      // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
+      hint: "y send it · n stop · :mcp request shows it whole",
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;

@@ -31,7 +31,7 @@ export const MCP_FORGET_QUESTION =
 /**
  * `:mcp [on|off|revoke|forget|log|request]` (`log`: docs/specs/mcp-drive.md D14; `request`:
  * the waiting question's whole text, such as a save's file, docs/specs/agent-export.md
- * behaviour 7).
+ * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
  * @param {string | undefined} text
  * @returns {McpCommand}
  */

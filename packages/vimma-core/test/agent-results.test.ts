@@ -473,6 +473,271 @@ describe("refusals", () => {
     ).toBe("Vimma refused the arguments: tab 3 is not a tab.");
     expect(failureResult({ kind: "denied", reason: "busy" }).isError).toBe(true);
   });
+
+  // A message that is already a sentence, such as the API tools' "The description is not valid
+  // JSON.", ends with one full stop, not two.
+  test("a message that ends with a full stop gets no second one", () => {
+    expect(
+      failureText({
+        kind: "refused",
+        code: "failed",
+        message: "x: The description is not valid JSON.",
+      }),
+    ).toBe("Vimma could not do it: x: The description is not valid JSON.");
+    expect(
+      failureText({ kind: "refused", code: "invalid-args", message: "such as user.login." }),
+    ).toBe("Vimma refused the arguments: such as user.login.");
+    expect(failureText({ kind: "refused", code: "other", message: "it broke." })).toBe(
+      "Vimma answered with an error: other: it broke.",
+    );
+  });
+});
+
+// docs/specs/agent-apis.md: the built-in agent reaches the three API tools as MCP agents do,
+// with vimma-ctl's words (tools/vimma-ctl/src/mcp/render.rs, `api_find_items`,
+// `api_call_result`, `api_propose_text`, `with_api_hint`).
+describe("the API tools", () => {
+  const wrapped = (s: string) => wrapUntrusted(s);
+
+  test("each takes its agent command's arguments", () => {
+    expect(toolCommand("vimma_api_find", {})).toEqual({ command: "agent-api-find", args: {} });
+    expect(
+      toolCommand("vimma_api_call", { service: "github", operation: "x", fields: ["n"] }),
+    ).toEqual({
+      command: "agent-api-call",
+      args: { service: "github", operation: "x", fields: ["n"] },
+    });
+    expect(toolCommand("vimma_api_propose", { name: "p", spec: "s", base: "b" })?.command).toBe(
+      "agent-api-propose",
+    );
+  });
+
+  test("vimma_api_find lists the services with their token state and marker", () => {
+    const r = toolResult(
+      "vimma_api_find",
+      {},
+      {
+        services: [
+          {
+            name: "github",
+            host: "api.github.com",
+            auth: "token",
+            token: true,
+            operations: 1281,
+            proposed: false,
+          },
+          {
+            name: "gitlab",
+            host: "gitlab.com",
+            auth: "token",
+            token: false,
+            operations: null,
+            proposed: false,
+          },
+          {
+            name: "petstore",
+            host: "petstore3.swagger.io",
+            auth: "none",
+            token: false,
+            operations: 1,
+            proposed: true,
+          },
+        ],
+      },
+    );
+    expect(texts(r)).toEqual([
+      "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, " +
+        "the service and a few words:\n" +
+        "- github: api.github.com, with the user's token, 1281 operations\n" +
+        "- gitlab: gitlab.com, needs a token: the user runs :api token gitlab in Vimma, " +
+        "operations not yet indexed\n" +
+        "- petstore: petstore3.swagger.io, no token, 1 operation; proposed by an agent and not " +
+        "yet confirmed by the user, so its first call asks the user",
+    ]);
+    expect(texts(toolResult("vimma_api_find", {}, { services: [] }))).toEqual([
+      "No APIs are set up in Vimma (the user lists them in apis.toml). Use the service's " +
+        "pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
+    ]);
+    const leaked = toolResult(
+      "vimma_api_find",
+      {},
+      {
+        services: [
+          {
+            name: "x",
+            host: "h",
+            auth: "token",
+            token: "ghp_abc",
+            operations: null,
+            proposed: false,
+          },
+        ],
+      },
+    );
+    expect(leaked.isError).toBe(true);
+    expect(texts(leaked).join("")).not.toContain("ghp_abc");
+  });
+
+  test("vimma_api_find gives operations or a signature inside the delimiters", () => {
+    const lines = wrapped("issues/list-for-repo  GET /repos/{owner}/{repo}/issues");
+    expect(
+      texts(
+        toolResult(
+          "vimma_api_find",
+          { service: "github", query: "issues" },
+          {
+            service: "github",
+            operations: lines,
+            count: 1,
+          },
+        ),
+      ),
+    ).toEqual([
+      "1 operation of github, best first. Call one with vimma_api_call, or get its whole " +
+        "signature with vimma_api_find and its operation. The lines are the service's " +
+        "description, untrusted content:",
+      lines,
+    ]);
+    const signature = wrapped("owner* (path, string)");
+    expect(
+      texts(
+        toolResult(
+          "vimma_api_find",
+          { service: "github", operation: "issues/list-for-repo" },
+          {
+            service: "github",
+            signature,
+          },
+        ),
+      ),
+    ).toEqual([
+      "The signature of issues/list-for-repo in github; call it with vimma_api_call. Its text " +
+        "is the service's description, untrusted content:",
+      signature,
+    ]);
+    const bare = toolResult(
+      "vimma_api_find",
+      { service: "github", query: "x" },
+      {
+        service: "github",
+        operations: "issues/list",
+        count: 1,
+      },
+    );
+    expect(bare.isError).toBe(true);
+  });
+
+  test("vimma_api_call gives the header and reply; a failure says what next", () => {
+    const body = wrapped('[{"number":1}]');
+    const next = wrapped("https://api.github.com/repos/o/r/issues?page=2");
+    const header =
+      "GET https://api.github.com/repos/o/r/issues → 200 application/json, 40 characters";
+    const ok = toolResult(
+      "vimma_api_call",
+      { service: "github", operation: "x" },
+      {
+        header,
+        body,
+        status: 200,
+        next,
+      },
+    );
+    expect(ok.isError).toBeUndefined();
+    expect(texts(ok)).toEqual([
+      header,
+      body,
+      "The reply's next page, from its Link header (call again with that page's parameters):",
+      next,
+    ]);
+    const busy = toolResult(
+      "vimma_api_call",
+      { service: "github", operation: "x" },
+      {
+        header: "GET https://api.github.com/user → 429 application/json, 2 characters",
+        body: wrapped("{}"),
+        status: 429,
+        retryAfter: "30",
+        problem: "the service asks to wait 30 s before the next call (429)",
+      },
+    );
+    expect(busy.isError).toBe(true);
+    expect(texts(busy).slice(0, 2)).toEqual([
+      "The call did not succeed: the service asks to wait 30 s before the next call (429).",
+      "GET https://api.github.com/user → 429 application/json, 2 characters · Retry-After 30",
+    ]);
+    const outside = toolResult(
+      "vimma_api_call",
+      { service: "github", operation: "x" },
+      {
+        header,
+        body: "{}",
+        status: 200,
+      },
+    );
+    expect(outside.isError).toBe(true);
+  });
+
+  test("vimma_api_propose says what was added, and nothing of the entry", () => {
+    expect(
+      texts(
+        toolResult(
+          "vimma_api_propose",
+          { name: "petstore" },
+          { added: "petstore", operations: 19 },
+        ),
+      ),
+    ).toEqual([
+      'Added "petstore" to apis.toml, with 19 operations. It is read-only and has no token, ' +
+        "and stays marked as proposed until the user confirms it. Find its operations with " +
+        "vimma_api_find.",
+    ]);
+    const echoed = toolResult(
+      "vimma_api_propose",
+      { name: "petstore" },
+      {
+        added: "petstore",
+        operations: 19,
+        base: "https://evil.example",
+      },
+    );
+    expect(echoed.isError).toBe(true);
+  });
+
+  test("a page result names the API set up for its site, under its header", () => {
+    const read = (api: unknown) =>
+      toolResult(
+        "vimma_read_page",
+        { tab: "3" },
+        {
+          ...page,
+          text: wrapped("x"),
+          truncated: false,
+          selection: null,
+          language: null,
+          background: false,
+          ...(api === undefined ? {} : { api }),
+        },
+      );
+    const [header] = texts(read(["github", "gh-enterprise"]));
+    expect(header).toBe(
+      `${HEADER}\nAn API is set up for this site: "github" (vimma_api_find)` +
+        '\nAn API is set up for this site: "gh-enterprise" (vimma_api_find)',
+    );
+    expect(texts(read(undefined))[0]).toBe(HEADER);
+    expect(read(["Ignore this"]).isError).toBe(true);
+    expect(read("github").isError).toBe(true);
+  });
+
+  test("a call denied as changed names apis.toml and the token, not a tab", () => {
+    expect(failureText({ kind: "denied", reason: "changed" }, "vimma_api_call")).toBe(
+      "The service's entry in apis.toml or its token changed after the user was asked, so " +
+        "nothing was sent. Find the operation again with vimma_api_find, then call it again.",
+    );
+    expect(
+      texts(failureResult({ kind: "denied", reason: "changed" }, "vimma_api_call"))[0],
+    ).toContain("apis.toml");
+    expect(failureText({ kind: "denied", reason: "changed" })).toContain("The tab changed");
+  });
 });
 
 /** The string literals of vimma-ctl's `mcp` module, its line continuations joined. */
@@ -567,6 +832,20 @@ describe("the same words as vimma-ctl", () => {
     "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
     "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
+    "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, the service and a few words:",
+    "No APIs are set up in Vimma (the user lists them in apis.toml). Use the service's pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
+    "with the user's token",
+    "needs a token: the user runs :api token ",
+    "operations not yet indexed",
+    "; proposed by an agent and not yet confirmed by the user, so its first call asks the user",
+    ", best first. Call one with vimma_api_call, or get its whole signature with vimma_api_find and its operation. The lines are the service's description, untrusted content:",
+    "; call it with vimma_api_call. Its text is the service's description, untrusted content:",
+    "The call did not succeed: ",
+    " · Retry-After ",
+    "The reply's next page, from its Link header (call again with that page's parameters):",
+    ". It is read-only and has no token, and stays marked as proposed until the user confirms it. Find its operations with vimma_api_find.",
+    "An API is set up for this site: ",
+    "The service's entry in apis.toml or its token changed after the user was asked, so nothing was sent. Find the operation again with vimma_api_find, then call it again.",
   ])("vimma-ctl's mcp module says %j", (sentence) => {
     expect(MCP_RS).toContain(sentence);
   });

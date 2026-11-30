@@ -42,7 +42,9 @@ import {
   callWhat,
   findResult,
   findWhat,
+  requestText,
   serviceRow,
+  siteServices,
 } from "../core/api-agent.mjs";
 import {
   ApiProposeError,
@@ -76,6 +78,7 @@ import {
 import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import {
   AGENT_COMMANDS,
+  API_HINT_COMMANDS,
   MAX_LINE_LENGTH,
   MAX_READ_CHARS,
   parseAgentRequest,
@@ -232,6 +235,12 @@ const saveCounts = new Map();
  * @type {Map<ConnId, Set<string>>}
  */
 const proposedHere = new Map();
+/**
+ * The services each connection's page tools have named (agent-apis behaviour 21): a page on a
+ * host a service's `sites` holds names it once per connection. Forgotten with the connection.
+ * @type {Map<ConnId, Set<string>>}
+ */
+const apiHinted = new Map();
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -508,7 +517,7 @@ const PROPOSE_OFF =
 /** @param {string} name  a service with `auth = "token"` and no token for its base */
 const noToken = (name) =>
   `${name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${name} (the user enters it; no agent can)`;
+  `:api token ${name} on its own and type the token in the masked field it opens (no agent can)`;
 
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
@@ -623,6 +632,9 @@ const COMMANDS = {
         token: withToken,
         ...(service.proposed ? { proposed: service.base } : {}),
       });
+      // Delivery 8: `:mcp request` shows a waiting write's whole body, made from the same frozen
+      // request, since its question cuts each value at 40 columns (behaviour 17).
+      if (!request.read) what = { ...what, whole: requestText(request) };
     } catch (e) {
       // A write whose question could not show every field of its body (behaviour 17).
       if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
@@ -2120,6 +2132,7 @@ export function forgetAgentConnection(conn) {
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
+  apiHinted.delete(conn);
   saves.forget(conn);
   saveCounts.delete(conn);
   currentCtl.delete(conn);
@@ -2335,8 +2348,29 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   const tab = "tab" in request.args ? request.args.tab : undefined;
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
   try {
-    return await start(request, conn, state, rid);
+    return withApiHint(conn, request, await start(request, conn, state, rid));
   } finally {
     release?.();
   }
+}
+
+/**
+ * docs/specs/agent-apis.md behaviour 21, decision 23: a page tool's result for a page whose
+ * host a service's `sites` holds names that service, once per service and connection, so an
+ * agent working on a service's pages learns its API is set up. Only names from apis.toml go in.
+ * An open that waits for no page returns only its tab, so its own address stands for the page.
+ * @template T
+ * @param {ConnId} conn @param {{ command: string, args: object }} request @param {T} result
+ * @returns {T}
+ */
+function withApiHint(conn, request, result) {
+  if (!API_HINT_COMMANDS.includes(request.command)) return result;
+  const shown = /** @type {{ url?: unknown } | null} */ (result)?.url;
+  const opened = /** @type {{ url?: unknown }} */ (request.args).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  if (typeof url !== "string" || !ApiHost.services.length) return result;
+  let told = apiHinted.get(conn);
+  if (!told) apiHinted.set(conn, (told = new Set()));
+  const api = siteServices(ApiHost.services, url, told);
+  return api.length ? { ...result, api } : result;
 }

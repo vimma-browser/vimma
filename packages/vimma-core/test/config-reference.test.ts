@@ -96,6 +96,8 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "mcp.clamav_max_age_days",
         "mcp.open_per_minute",
         "mcp.load_per_minute",
+        "mcp.api_per_minute",
+        "mcp.api_propose",
         "mcp.save_max_chars",
         "agent.default",
         "agent.local_only",

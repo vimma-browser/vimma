@@ -61,6 +61,67 @@ fn hover_command(tab: &str, label: Option<&str>, elements: bool, filters: &ListF
     Value::Object(args)
 }
 
+/// The API commands' arguments (agent-apis behaviours 9 to 11 and 22), under
+/// the tools' own names, leaving out what was not given.
+fn api_command(tool: &ToolCall) -> (&'static str, Value) {
+    let mut out = BTreeMap::new();
+    let mut put = |key: &str, value: Value| {
+        out.insert(key.to_string(), value);
+    };
+    match tool {
+        ToolCall::ApiFind {
+            service,
+            query,
+            operation,
+        } => {
+            for (key, value) in [
+                ("service", service),
+                ("query", query),
+                ("operation", operation),
+            ] {
+                if let Some(value) = value {
+                    put(key, text(value));
+                }
+            }
+            ("agent-api-find", Value::Object(out))
+        }
+        ToolCall::ApiCall {
+            service,
+            operation,
+            args,
+            body,
+            fields,
+            max_chars,
+        } => {
+            put("service", text(service));
+            put("operation", text(operation));
+            if let Some(args) = args {
+                put("args", Value::Object(args.0.clone()));
+            }
+            if let Some(body) = body {
+                put("body", Value::Object(body.0.clone()));
+            }
+            if let Some(fields) = fields {
+                put(
+                    "fields",
+                    Value::Array(fields.iter().map(|f| text(f)).collect()),
+                );
+            }
+            if let Some(max_chars) = max_chars {
+                put("max_chars", Value::Number(exact_f64(*max_chars)));
+            }
+            ("agent-api-call", Value::Object(out))
+        }
+        ToolCall::ApiPropose { name, spec, base } => {
+            put("name", text(name));
+            put("spec", text(spec));
+            put("base", text(base));
+            ("agent-api-propose", Value::Object(out))
+        }
+        _ => ("agent-api-find", Value::Object(out)),
+    }
+}
+
 impl ToolCall {
     /// The MCP tool's name.
     #[must_use]
@@ -79,6 +140,9 @@ impl ToolCall {
             ToolCall::Console { .. } => "vimma_console",
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
+            ToolCall::ApiFind { .. } => "vimma_api_find",
+            ToolCall::ApiCall { .. } => "vimma_api_call",
+            ToolCall::ApiPropose { .. } => "vimma_api_propose",
         }
     }
 
@@ -194,6 +258,9 @@ impl ToolCall {
                 "agent-hover",
                 hover_command(tab, label.as_deref(), *elements, filters),
             ),
+            ToolCall::ApiFind { .. } | ToolCall::ApiCall { .. } | ToolCall::ApiPropose { .. } => {
+                api_command(self)
+            }
         }
     }
 }
@@ -638,6 +705,10 @@ mod tests {
             ("agent-screenshot", "vimma_screenshot"),
             ("agent-console", "vimma_console"),
             ("agent-hover", "vimma_hover"),
+            // docs/specs/agent-apis.md behaviours 10, 11 and 22.
+            ("agent-api-find", "vimma_api_find"),
+            ("agent-api-call", "vimma_api_call"),
+            ("agent-api-propose", "vimma_api_propose"),
         ] {
             let request = v2_fixture(&format!("request-{command}.valid.json"));
             let message = request.get("message").unwrap();
@@ -674,6 +745,11 @@ mod tests {
             ("agent-open-filters", "vimma_open", false),
             // docs/specs/hover.md decision 9: a release, and whether there was a hover to end.
             ("agent-hover-release", "vimma_hover", true),
+            // agent-apis behaviours 9 and 10: the services, and one operation's signature.
+            ("agent-api-find-list", "vimma_api_find", true),
+            ("agent-api-find-signature", "vimma_api_find", true),
+            // agent-apis behaviour 21: a page tool's result naming the API set up for its site.
+            ("agent-read-api", "vimma_read_page", true),
         ] {
             let request = v2_fixture(&format!("request-{name}.valid.json"));
             let message = request.get("message").unwrap();
@@ -754,6 +830,24 @@ mod tests {
             ),
             ("agent-hover", "agent-hover", "vimma_hover"),
             ("agent-hover-release", "agent-hover-release", "vimma_hover"),
+            ("agent-api-find", "agent-api-find", "vimma_api_find"),
+            (
+                "agent-api-find-list",
+                "agent-api-find-list",
+                "vimma_api_find",
+            ),
+            (
+                "agent-api-find-signature",
+                "agent-api-find-signature",
+                "vimma_api_find",
+            ),
+            ("agent-api-call", "agent-api-call", "vimma_api_call"),
+            (
+                "agent-api-propose",
+                "agent-api-propose",
+                "vimma_api_propose",
+            ),
+            ("agent-read-api", "agent-read-api", "vimma_read_page"),
         ] {
             let request = v2_fixture(&format!("request-{request}.valid.json"));
             let args = request.get("message").unwrap().get("args").unwrap();

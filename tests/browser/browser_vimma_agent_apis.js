@@ -9,7 +9,9 @@
 // compiled index in the profile, keyed by the spec address and the converter's version. The
 // download is https only, follows no redirect, stops at a byte limit and a time limit, and
 // refuses a local address before any request. With the feature off nothing is read or
-// downloaded and `:api` does not exist.
+// downloaded and `:api` does not exist; without apis.toml nothing is downloaded.
+//
+// Delivery 8: a page tool on a service's site names its API (behaviour 21).
 //
 // Delivery 4 (reads without a token): the agent commands `agent-api-find` and `agent-api-call`
 // over the control socket's agent role, asked through the gate and run under a grant, rated,
@@ -144,6 +146,25 @@ async function withApis({ apis = null, on = true, config = "" }, task) {
   }
 }
 
+// Behaviour 1, decision 9: without apis.toml no service is in force and nothing is downloaded;
+// `:api` lists nothing.
+add_task(async function without_apis_toml_nothing_is_in_force_or_downloaded() {
+  await withApis({}, async () => {
+    Assert.deepEqual(ApiHost.services, [], "no service without apis.toml");
+    Assert.deepEqual(ApiHost.errors, [], "and no error: the file is optional");
+    Assert.equal((await ApiHost.refresh("pets")).text, "no service pets in apis.toml");
+    const tabs = gBrowser.tabs.length;
+    await runCommand("api");
+    await until(() => gBrowser.tabs.length === tabs + 1, ":api opens about:vimma");
+    const tab = gBrowser.selectedTab;
+    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:vimma#apis").catch(
+      () => {},
+    );
+    BrowserTestUtils.removeTab(tab);
+    Assert.equal((await served()).count, 0, "no description was downloaded");
+  });
+});
+
 add_task(async function the_feature_off_has_no_command_and_makes_no_request() {
   await withApis({ apis: entry("pets", `${SJS}?ok`), on: false }, async () => {
     Assert.deepEqual(ApiHost.services, [], "apis.toml is not read while the feature is off");
@@ -155,7 +176,7 @@ add_task(async function the_feature_off_has_no_command_and_makes_no_request() {
     EventUtils.synthesizeKey("KEY_Escape");
     Assert.deepEqual(
       runApi(window, "", () => {}),
-      { text: 'not a command: "api"', error: true },
+      { text: 'not a command: "api"', error: true, ms: 5000 },
       "the action refuses too, bound to a key",
     );
     Assert.equal(gBrowser.tabs.length, 1, "no about:vimma tab opened");
@@ -450,9 +471,25 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
     );
     const [kept] = await IOUtils.getChildren(ApiHost.cacheDir);
     Assert.ok((await IOUtils.readJSON(kept)).key.endsWith(`${SJS}?ok`), "the other one stays");
+    // P12: with apis.toml gone, no index of the services it listed stays.
+    await IOUtils.remove(apis);
+    await ConfigHost.reload();
+    await until(
+      async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 0,
+      "a removed apis.toml leaves no cached index",
+    );
+  });
+});
 
+// Decision 18: turning the feature off forgets the services and removes the cache.
+add_task(async function turning_the_feature_off_empties_the_cache() {
+  await withApis({ apis: entry("pets", `${SJS}?ok`) }, async () => {
+    await ConfigHost.reload();
+    Assert.ok("index" in (await ApiHost.index("pets")), "indexed with the feature on");
+    Assert.ok(await IOUtils.exists(ApiHost.cacheDir), "and cached");
     await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
     await ConfigHost.reload();
+    Assert.deepEqual(ApiHost.services, [], "no service in force");
     Assert.deepEqual(
       await ApiHost.index("pets"),
       { error: "agent APIs are off (vimma.feature.agent_apis)" },
@@ -569,6 +606,53 @@ const validResult = ({ r }, command) => validateMessage(r, { kind: "response", c
 async function resetService() {
   await fetch(`${SERVICE}?reset`, { cache: "no-store" });
 }
+
+/** The services a page tool's result names (behaviour 21). @param {unknown} result */
+const apiOf = (result) => /** @type {{ api?: string[] }} */ (result ?? {}).api;
+
+// Behaviour 21, decision 23: a page tool's result for a page whose host a service's `sites`
+// holds names that service, once per service and connection; another host names none.
+add_task(async function a_page_tool_names_the_api_of_its_site_once() {
+  await withApis({ apis: `${SERVICE_ENTRY}sites = ["example.com"]\n` }, async () => {
+    const page = `${DIR}file_vimma_agent_page.html`;
+    const other = page.replace("https://example.com", "http://mochi.test:8888");
+    try {
+      const c = await agentClient();
+      // With elements, the open waits for the page and its result names the page's address.
+      const id = c.request("agent-open", { url: page, elements: true });
+      AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+      const opened = await c.response(id);
+      Assert.deepEqual(apiOf(opened.result), ["fixture"], "the open names the site's API");
+      Assert.deepEqual(validResult({ r: opened }, "agent-open"), []);
+      const tab = String(opened.result?.tab);
+      const read = await c.call("agent-read", { tab });
+      Assert.equal(read.result?.url, page);
+      Assert.equal(apiOf(read.result), undefined, "named once a connection");
+      const elsewhere = await c.call("agent-open", { url: other });
+      Assert.equal(apiOf(elsewhere.result), undefined, "another host names no API");
+      c.close();
+      AgentGate.revoke();
+      // A new connection is told again, also by an open that waits for no page.
+      const d = await agentClient();
+      const again = d.request("agent-open", { url: page });
+      AgentGate.answer((await question()).id, { kind: "once" });
+      Assert.deepEqual(
+        apiOf((await d.response(again)).result),
+        ["fixture"],
+        "a new connection is told again",
+      );
+      d.close();
+      Assert.equal(await calls(), 0, "the hint makes no request");
+    } finally {
+      for (const t of [...gBrowser.tabs]) {
+        const url = t.linkedBrowser.currentURI.spec;
+        if (url === page || url === other || url === "about:blank") {
+          if (gBrowser.tabs.length > 1 && t !== gBrowser.tabs[0]) BrowserTestUtils.removeTab(t);
+        }
+      }
+    }
+  });
+});
 
 add_task(async function the_feature_off_has_no_agent_command() {
   await withApis({ apis: SERVICE_ENTRY, on: false }, async () => {

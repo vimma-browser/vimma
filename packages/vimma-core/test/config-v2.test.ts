@@ -815,6 +815,9 @@ describe("[mcp]", () => {
       clamav_max_age_days: 7,
       open_per_minute: 15,
       load_per_minute: 60,
+      // docs/specs/agent-apis.md decision 17 and behaviour 22.
+      api_per_minute: 30,
+      api_propose: "ask",
       save_max_chars: 500000,
     });
     const text = formatDefaultsToml();
@@ -830,6 +833,7 @@ describe("[mcp]", () => {
     expect(text).toMatch(
       /^clamav_max_age_days = 7(?: +#.*)?\nopen_per_minute = 15(?: +#.*)?\nload_per_minute = 60(?: +#.*)?$/m,
     );
+    expect(text).toMatch(/^api_per_minute = 30(?: +#.*)?\napi_propose = "ask"(?: +#.*)?$/m);
   });
 
   test("every key as written; enabled only when the file sets it", () => {

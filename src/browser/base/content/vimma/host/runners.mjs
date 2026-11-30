@@ -770,7 +770,7 @@ export function hostRunners(host, page) {
         (text, options) => s.notice.show(text, options),
         s.apiToken,
       );
-      if (said) s.notice.show(said.text, { error: said.error });
+      if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
     },
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.

@@ -63,6 +63,7 @@ import {
   runAgentCommand,
 } from "../ctl/agent-commands.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { AgentUi } from "../host/agent-ui.mjs";
 import { AGENT_CONFIG_TOPIC, McpHost } from "../host/mcp-ops.mjs";
 import { taskOfEntry } from "../core/agent-export.mjs";
@@ -516,7 +517,7 @@ async function runTool(c, name, args, { signal }) {
     if (!signal.aborted) failure = await runOnce(c, name, args, mapped, nextRid++, signal);
     if ("content" in failure) return failure;
   }
-  return failureResult(failure);
+  return failureResult(failure, name);
 }
 
 /**
@@ -846,7 +847,8 @@ export const AgentChat = {
           fetch: parentFetch,
           key,
           system: AGENT_INSTRUCTIONS,
-          tools: agentTools({ vision: c.provider.vision }),
+          // docs/specs/agent-apis.md decision 11: the API tools only while a service is in force.
+          tools: agentTools({ vision: c.provider.vision, apis: ApiHost.services.length > 0 }),
           messages: [...c.messages, { role: "user", text }],
           runTool: (name, args, opts) => runTool(c, name, args, opts),
           budget,

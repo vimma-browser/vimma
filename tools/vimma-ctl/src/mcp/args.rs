@@ -4,7 +4,7 @@
 
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
-use super::types::{FillField, FillSubmit, FillValue, Format, ListFilters, ToolCall};
+use super::types::{FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ToolCall};
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -350,6 +350,223 @@ pub(super) fn bookmarklet_args(arguments: &BTreeMap<String, Value>) -> Result<To
         }
     };
     Ok(ToolCall::Bookmarklet { tab, name })
+}
+
+/// vimma-core's `API_SERVICE`: a service's name in apis.toml (agent-apis behaviour 2).
+fn is_api_service(s: &str) -> bool {
+    let mut chars = s.chars();
+    s.len() <= 32
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// vimma-core's `API_OPERATION`: an operation id as the converter keeps one.
+fn is_api_operation(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./:-".contains(c))
+}
+
+/// The longest find query, in UTF-16 code units as vimma-core counts them (`MAX_API_QUERY`).
+const MAX_API_QUERY: usize = 200;
+/// Fields one call may name, and characters in one (vimma-core's `MAX_API_FIELDS`,
+/// `MAX_API_FIELD_CHARS`).
+const MAX_API_FIELDS: usize = 50;
+const MAX_API_FIELD_CHARS: usize = 200;
+/// The largest `max_chars` of a call (vimma-core's `MAX_API_CHARS`).
+const MAX_API_CHARS: u64 = 500_000;
+/// The longest `spec` or `base` a proposal takes (vimma-core's `MAX_API_ADDRESS`).
+const MAX_API_ADDRESS: usize = 2048;
+
+const SERVICE_TEXT: &str = "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+const OPERATION_TEXT: &str =
+    "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
+
+fn api_service_arg(value: Option<&Value>) -> Result<String, String> {
+    match value {
+        Some(Value::String(s)) if is_api_service(s) => Ok(s.clone()),
+        _ => Err(SERVICE_TEXT.into()),
+    }
+}
+
+fn api_operation_arg(value: Option<&Value>) -> Result<String, String> {
+    match value {
+        Some(Value::String(s)) if is_api_operation(s) => Ok(s.clone()),
+        _ => Err(OPERATION_TEXT.into()),
+    }
+}
+
+/// Unicode's format characters (`\p{Cf}`, Unicode 16), which vimma-core's `isApiQuery` refuses;
+/// Rust's standard library has no general-category test.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
+/// `vimma_api_find`'s arguments (agent-apis behaviours 9 and 10): nothing, or a service with a
+/// query or an operation id; never an address, since services come from apis.toml alone.
+pub(super) fn api_find_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["service", "query", "operation"])?;
+    let service = match arguments.get("service") {
+        None => None,
+        v => Some(api_service_arg(v)?),
+    };
+    let query = match arguments.get("query") {
+        None => None,
+        Some(Value::String(q))
+            if !q.is_empty()
+                && q.encode_utf16().count() <= MAX_API_QUERY
+                && !q
+                    .chars()
+                    .any(|c| c == '\t' || keys_control(c) || is_format(c)) =>
+        {
+            Some(q.clone())
+        }
+        Some(_) => {
+            return Err(format!(
+                "query must be 1 to {MAX_API_QUERY} characters without control characters"
+            ));
+        }
+    };
+    let operation = match arguments.get("operation") {
+        None => None,
+        v => Some(api_operation_arg(v)?),
+    };
+    match (&service, &query, &operation) {
+        (_, Some(_), Some(_)) => {
+            Err("vimma_api_find takes a query or an operation, not both".into())
+        }
+        (Some(_), None, None) => Err("a service takes a query or an operation".into()),
+        (None, Some(_), _) | (None, _, Some(_)) => {
+            Err("a query or an operation needs a service".into())
+        }
+        _ => Ok(ToolCall::ApiFind {
+            service,
+            query,
+            operation,
+        }),
+    }
+}
+
+/// `vimma_api_call`'s arguments (agent-apis behaviour 11, decision 8): a service, an operation,
+/// its parameters and body as objects, the fields to keep and a cap; never a method, an address
+/// or a header. What `args` and `body` may hold is the browser's check, against the operation.
+pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(
+        arguments,
+        &[
+            "service",
+            "operation",
+            "args",
+            "body",
+            "fields",
+            "max_chars",
+        ],
+    )?;
+    let service = api_service_arg(arguments.get("service"))?;
+    let operation = api_operation_arg(arguments.get("operation"))?;
+    let object_arg = |name: &str, says: &str| match arguments.get(name) {
+        None => Ok(None),
+        Some(Value::Object(o)) => Ok(Some(JsonObject(o.clone()))),
+        Some(_) => Err(says.to_string()),
+    };
+    let args = object_arg("args", "args must be an object of parameters")?;
+    let body = object_arg("body", "body must be an object")?;
+    let fields = match arguments.get("fields") {
+        None => None,
+        Some(Value::Array(items)) if items.len() <= MAX_API_FIELDS => {
+            let mut fields = Vec::with_capacity(items.len());
+            for item in items {
+                match item {
+                    Value::String(f)
+                        if (1..=MAX_API_FIELD_CHARS).contains(&f.len())
+                            && f.bytes().all(|b| (0x20..=0x7e).contains(&b)) =>
+                    {
+                        fields.push(f.clone());
+                    }
+                    _ => return Err(fields_error()),
+                }
+            }
+            Some(fields)
+        }
+        Some(_) => return Err(fields_error()),
+    };
+    let max_chars = match arguments.get("max_chars") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .filter(|n| (1..=MAX_API_CHARS).contains(n))
+                .ok_or_else(|| format!("max_chars must be an integer from 1 to {MAX_API_CHARS}"))?,
+        ),
+    };
+    Ok(ToolCall::ApiCall {
+        service,
+        operation,
+        args,
+        body,
+        fields,
+        max_chars,
+    })
+}
+
+fn fields_error() -> String {
+    format!(
+        "fields must be a list of at most {MAX_API_FIELDS} dotted paths of 1 to \
+         {MAX_API_FIELD_CHARS} printable characters"
+    )
+}
+
+/// `vimma_api_propose`'s arguments (agent-apis behaviour 22, decision 21): exactly a name, a
+/// `spec` and a `base`, nothing that could set a token, `write`, `only` or any other key. The
+/// browser checks both addresses against behaviour 4 before it asks.
+pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["name", "spec", "base"])?;
+    let name = match arguments.get("name") {
+        Some(Value::String(s)) if is_api_service(s) => s.clone(),
+        _ => {
+            return Err(
+                "name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter"
+                    .into(),
+            );
+        }
+    };
+    let address = |key: &str| match arguments.get(key) {
+        Some(Value::String(s))
+            if (1..=MAX_API_ADDRESS).contains(&s.len())
+                && s.bytes().all(|b| (0x21..=0x7e).contains(&b)) =>
+        {
+            Ok(s.clone())
+        }
+        _ => Err(format!(
+            "{key} must be an address of 1 to {MAX_API_ADDRESS} printable ASCII characters \
+             without spaces"
+        )),
+    };
+    let spec = address("spec")?;
+    let base = address("base")?;
+    Ok(ToolCall::ApiPropose { name, spec, base })
 }
 
 /// `n` as a double, exact up to [`MAX_SINCE`].
@@ -1105,6 +1322,226 @@ mod tests {
             };
             let t = tool_error_text(&r);
             assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // docs/specs/agent-apis.md (Rust tests): the API tools' arguments are checked as
+    // vimma-core's control validator checks them, so a bad one is a tool error the model can
+    // correct and nothing reaches Vimma. No tool takes an address to call, a method, a header or
+    // a token, and a proposal takes exactly a name, a spec and a base (decision 21).
+    #[test]
+    fn bad_api_arguments_are_tool_errors_and_never_reach_vimma() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let long_query = format!(r#"{{"service":"github","query":"{}"}}"#, "a".repeat(201));
+        let service = "service must be a service name of apis.toml";
+        let operation = "operation must be an operation id of 1 to 100";
+        for (name, arguments, says) in [
+            (
+                "vimma_api_find",
+                r#"{"query":"issues"}"#,
+                "a query or an operation needs a service",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github"}"#,
+                "a service takes a query or an operation",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"issues","operation":"x"}"#,
+                "a query or an operation, not both",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"GitHub","query":"x"}"#,
+                service,
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"1ab","query":"x"}"#,
+                service,
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":""}"#,
+                "query must be 1 to 200",
+            ),
+            ("vimma_api_find", &long_query, "query must be 1 to 200"),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"a\nb"}"#,
+                "query must be 1 to 200",
+            ),
+            // vimma-core's isApiQuery refuses \p{Cc} and \p{Cf}: a tab, a zero-width space.
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"a\tb"}"#,
+                "query must be 1 to 200",
+            ),
+            (
+                "vimma_api_find",
+                "{\"service\":\"github\",\"query\":\"a\u{200b}b\"}",
+                "query must be 1 to 200",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","operation":"a b"}"#,
+                operation,
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","spec":"https://evil.example/o.json"}"#,
+                "unknown argument \"spec\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, name, arguments)) else {
+                panic!("{name} {arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{name} {arguments}: {t}");
+        }
+    }
+
+    // The same for a call, which takes no address, method or header (decision 8), and a
+    // proposal, which takes exactly a name, a spec and a base (decision 21).
+    #[test]
+    fn bad_api_call_and_proposal_arguments_never_reach_vimma() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let many_fields = format!(
+            r#"{{"service":"github","operation":"x","fields":[{}]}}"#,
+            vec![r#""a""#; 51].join(",")
+        );
+        let long_spec = format!(
+            r#"{{"name":"pets","spec":"https://a.example/{}","base":"https://a.example"}}"#,
+            "a".repeat(2048)
+        );
+        let service = "service must be a service name of apis.toml";
+        let operation = "operation must be an operation id of 1 to 100";
+        for (name, arguments, says) in [
+            ("vimma_api_call", r#"{"operation":"x"}"#, service),
+            ("vimma_api_call", r#"{"service":"github"}"#, operation),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","args":[1]}"#,
+                "args must be an object of parameters",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","body":"text"}"#,
+                "body must be an object",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","fields":["tïtle"]}"#,
+                "fields must be a list of at most 50",
+            ),
+            (
+                "vimma_api_call",
+                &many_fields,
+                "fields must be a list of at most 50",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","max_chars":0}"#,
+                "max_chars must be an integer from 1 to 500000",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","max_chars":500001}"#,
+                "max_chars must be an integer from 1 to 500000",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","headers":{"Authorization":"x"}}"#,
+                "unknown argument \"headers\"",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","url":"https://evil.example/"}"#,
+                "unknown argument \"url\"",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","method":"DELETE"}"#,
+                "unknown argument \"method\"",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","write":true}"#,
+                "unknown argument \"write\"",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","token":"x"}"#,
+                "unknown argument \"token\"",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"Pets","spec":"https://a.example/o.json","base":"https://a.example"}"#,
+                "name must be a service name",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","base":"https://a.example"}"#,
+                "spec must be an address of 1 to 2048",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a example"}"#,
+                "base must be an address of 1 to 2048",
+            ),
+            (
+                "vimma_api_propose",
+                &long_spec,
+                "spec must be an address of 1 to 2048",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, name, arguments)) else {
+                panic!("{name} {arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{name} {arguments}: {t}");
+        }
+    }
+
+    // The API tools take the agent commands' own argument names, and a find with no arguments
+    // is the list of services (agent-apis behaviour 9).
+    #[test]
+    fn api_tools_send_their_agent_commands() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (name, arguments, command) in [
+            ("vimma_api_find", "{}", "agent-api-find"),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"list issues"}"#,
+                "agent-api-find",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","operation":"issues/list-for-repo"}"#,
+                "agent-api-find",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"issues/create","args":{"owner":"o","repo":"r"},"body":{"title":"Crash","labels":["bug"]},"fields":["number"],"max_chars":1000}"#,
+                "agent-api-call",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"petstore","spec":"https://petstore3.swagger.io/api/v3/openapi.json","base":"https://petstore3.swagger.io/api/v3"}"#,
+                "agent-api-propose",
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, name, arguments)) else {
+                panic!("{name} {arguments}: not a call");
+            };
+            assert_eq!(call.tool.name(), name);
+            let (sent, args) = call.tool.command();
+            assert_eq!(sent, command);
+            assert_eq!(args, crate::json::parse(arguments).unwrap(), "{arguments}");
         }
     }
 }

@@ -60,6 +60,32 @@ export function serviceRow(service, operations, token = false) {
 }
 
 /**
+ * The services whose `sites` hold the host of a page an agent's page tool returned, not yet
+ * named on this connection (behaviour 21, decision 23): the result says once per service and
+ * connection that its API is set up. The host must equal a `sites` entry (which apis-file.mjs
+ * keeps as lower-case host names); a subdomain is another site.
+ * @param {readonly Pick<ApiService, "name" | "sites">[]} services
+ * @param {string} url  the page's address
+ * @param {Set<string>} told  the services this connection was told of; updated
+ * @returns {string[]}
+ */
+export function siteServices(services, url, told) {
+  let host;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return [];
+    host = u.hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return [];
+  }
+  const names = services
+    .filter((s) => !told.has(s.name) && s.sites.includes(host))
+    .map((s) => s.name);
+  for (const n of names) told.add(n);
+  return names;
+}
+
+/**
  * A find's result (behaviour 10): at most 8 operation lines, or one operation's signature, inside
  * the delimiters.
  * @param {Pick<ApiService, "name" | "only" | "readOps">} service
@@ -276,6 +302,46 @@ export function writeFields(request) {
     }
   }
   return { fields, more: entries.length - fields.length };
+}
+
+/**
+ * A write's whole body as `:mcp request` shows it (behaviour 17, Delivery 8), since its question
+ * cuts each value at WRITE_VALUE_COLUMNS: JSON indented by two spaces with every character
+ * outside printable ASCII escaped, so the line breaks are the indentation's alone and nothing
+ * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
+ * that does not parse as one escaped JSON string.
+ * @param {Readonly<ApiRequest>} request
+ */
+export function requestText(request) {
+  if (request.body === null) return "no body";
+  if (request.contentType === "application/x-www-form-urlencoded") {
+    const decode = (/** @type {string} */ s) => {
+      try {
+        return decodeURIComponent(s.replace(/\+/g, " "));
+      } catch {
+        return s;
+      }
+    };
+    return request.body
+      .split("&")
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf("=");
+        const [name, value] = at === -1 ? [pair, ""] : [pair.slice(0, at), pair.slice(at + 1)];
+        return `${escaped(decode(name))} = ${escaped(decode(value))}`;
+      })
+      .join("\n");
+  }
+  try {
+    // JSON.stringify escapes the control characters inside strings, so every raw line break
+    // left is the indentation's.
+    return JSON.stringify(JSON.parse(request.body), null, 2).replace(
+      /[^\x20-\x7e\n]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+  } catch {
+    return escaped(request.body);
+  }
 }
 
 /** `n` with thousands separated by commas. @param {number} n */

@@ -41,6 +41,9 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_console: "agent-console",
   vimma_bookmarklet: "agent-bookmarklet",
   vimma_hover: "agent-hover",
+  vimma_api_find: "agent-api-find",
+  vimma_api_call: "agent-api-call",
+  vimma_api_propose: "agent-api-propose",
   // Vimma's own agent's only (docs/specs/agent-export.md decision 13): vimma-ctl has no such tool.
   vimma_save: "agent-save",
 });
@@ -164,13 +167,184 @@ export function toolResult(name, args, result) {
   try {
     // Each tool's result is checked as an object (a field or a flag of it read through `?.`)
     // before anything else of it is read, so one that is not refuses as Broken.
-    const content = success(name, args, /** @type {AgentResult} */ (result));
+    if (name === "vimma_api_call") return apiCallResult(/** @type {AgentResult} */ (result));
+    const content = withApiHint(
+      /** @type {AgentResult} */ (result),
+      success(name, args, /** @type {AgentResult} */ (result)),
+    );
     const failed = loadFailed(args, /** @type {AgentResult} */ (result));
     return failed ? { content: [item(failed), ...content], isError: true } : { content };
   } catch (e) {
     if (!(e instanceof Broken)) throw e;
     return toolError(`Vimma's answer broke the control protocol: ${e.message}.`);
   }
+}
+
+/** vimma-core's `API_SERVICE` (control.mjs), for a name Vimma puts in a result. */
+const SERVICE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** @param {unknown} v @returns {v is string} */
+const isServiceName = (v) => typeof v === "string" && SERVICE_NAME.test(v);
+
+/**
+ * docs/specs/agent-apis.md behaviour 21, decision 23 (mcp/render.rs, `with_api_hint`): a page
+ * tool's result on a site that a service's `sites` names says so under its header, one line a
+ * service; Vimma names each service once per connection.
+ * @param {AgentResult} result @param {ToolContent[]} content
+ * @returns {ToolContent[]}
+ */
+function withApiHint(result, content) {
+  const api = result?.api;
+  if (api === undefined) return content;
+  if (!Array.isArray(api)) throw new Broken("Vimma's result has an api hint that is not a list");
+  if (!api.every(isServiceName)) {
+    throw new Broken("Vimma's result names a service that is not a service name");
+  }
+  const lines = api
+    .map((n) => `\nAn API is set up for this site: "${n}" (vimma_api_find)`)
+    .join("");
+  const at = content.findIndex((c) => c.type === "text");
+  if (at === -1) return content;
+  const first = /** @type {{ type: "text", text: string }} */ (content[at]);
+  return content.map((c, i) => (i === at ? item(first.text + lines) : c));
+}
+
+/** A non-negative integer of Vimma's result. @param {unknown} v @param {string} key */
+function count(v, key) {
+  const value = /** @type {Part} */ (v)?.[key];
+  if (!Number.isInteger(value) || /** @type {number} */ (value) < 0) {
+    throw new Broken(`Vimma's result has no count ${key}`);
+  }
+  return /** @type {number} */ (value);
+}
+
+/**
+ * `vimma_api_find`'s result (mcp/render.rs, `api_find_items`; agent-apis behaviours 9 and 10,
+ * decision 14): the services in apis.toml's own words, never a token; or a service's operation
+ * lines, or one operation's signature, as Vimma wrapped them.
+ * @param {Record<string, unknown>} args @param {AgentResult} result
+ * @returns {ToolContent[]}
+ */
+function apiFindItems(args, result) {
+  const kinds = ["services", "operations", "signature"].filter((k) => result?.[k] !== undefined);
+  if (kinds.length !== 1) {
+    throw new Broken("Vimma's result has services, operations or a signature, one of them");
+  }
+  if (result.services !== undefined) {
+    if (!Array.isArray(result.services)) throw new Broken("Vimma's result has no services list");
+    if (!result.services.length) {
+      return [
+        item(
+          "No APIs are set up in Vimma (the user lists them in apis.toml). Use the service's " +
+            "pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
+        ),
+      ];
+    }
+    const lines = [
+      "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, " +
+        "the service and a few words:",
+    ];
+    for (const s of result.services) {
+      const name = field(s, "name");
+      if (!isServiceName(name)) {
+        throw new Broken("Vimma's result lists a service that is not a service name");
+      }
+      const token = flag(s, "token");
+      const authOf = field(s, "auth");
+      const auth =
+        authOf === "none"
+          ? "no token"
+          : authOf === "token"
+            ? token
+              ? "with the user's token"
+              : `needs a token: the user runs :api token ${name} in Vimma`
+            : null;
+      if (auth === null) throw new Broken("Vimma's result has an unknown auth");
+      const ops = /** @type {Part} */ (s)?.operations;
+      const operations =
+        ops === null
+          ? "operations not yet indexed"
+          : Number.isInteger(ops) && /** @type {number} */ (ops) >= 0
+            ? `${ops} operation${ops === 1 ? "" : "s"}`
+            : null;
+      if (operations === null) throw new Broken("Vimma's result has a bad operation count");
+      const proposed = flag(s, "proposed")
+        ? "; proposed by an agent and not yet confirmed by the user, so its first call asks the user"
+        : "";
+      lines.push(`- ${name}: ${field(s, "host")}, ${auth}, ${operations}${proposed}`);
+    }
+    return [item(lines.join("\n"))];
+  }
+  const service = field(result, "service");
+  if (typeof args.operation === "string") {
+    const signature = wrappedText(result.signature);
+    if (signature === null) {
+      throw new Broken("Vimma's signature is not inside the untrusted-content delimiters");
+    }
+    return [
+      item(
+        `The signature of ${args.operation} in ${service}; call it with vimma_api_call. Its text ` +
+          "is the service's description, untrusted content:",
+      ),
+      item(signature),
+    ];
+  }
+  const lines = wrappedText(result.operations);
+  if (lines === null) {
+    throw new Broken("Vimma's operation lines are not inside the untrusted-content delimiters");
+  }
+  const n = count(result, "count");
+  return [
+    item(
+      `${n} operation${n === 1 ? "" : "s"} of ${service}, best first. Call one with ` +
+        "vimma_api_call, or get its whole signature with vimma_api_find and its operation. The " +
+        "lines are the service's description, untrusted content:",
+    ),
+    item(lines),
+  ];
+}
+
+/**
+ * `vimma_api_call`'s result (mcp/render.rs, `api_call_result`; agent-apis behaviours 12 and 14):
+ * Vimma's header line, the reply and its next page as Vimma wrapped them; a status that is not a
+ * success is a tool error that says what to do next, with the reply.
+ * @param {AgentResult} result
+ * @returns {CallToolResult}
+ */
+function apiCallResult(result) {
+  let header = field(result, "header");
+  const body = wrappedText(result.body);
+  if (body === null)
+    throw new Broken("Vimma's reply is not inside the untrusted-content delimiters");
+  const status = result.status;
+  if (!Number.isInteger(status) || Number(status) < 100 || Number(status) > 599) {
+    throw new Broken("Vimma's result has no HTTP status");
+  }
+  if (result.retryAfter !== undefined) {
+    if (typeof result.retryAfter !== "string") {
+      throw new Broken("Vimma's result has a bad retryAfter");
+    }
+    header += ` · Retry-After ${result.retryAfter}`;
+  }
+  const problem = result.problem;
+  if (problem !== undefined && typeof problem !== "string") {
+    throw new Broken("Vimma's result has a bad problem");
+  }
+  /** @type {ToolContent[]} */
+  const content = [];
+  if (problem !== undefined) content.push(item(`The call did not succeed: ${problem}.`));
+  content.push(item(header), item(body));
+  if (result.next !== undefined) {
+    const next = wrappedText(result.next);
+    if (next === null) {
+      throw new Broken("Vimma's next page is not inside the untrusted-content delimiters");
+    }
+    content.push(
+      item("The reply's next page, from its Link header (call again with that page's parameters):"),
+      item(next),
+    );
+  }
+  return problem === undefined ? { content } : { content, isError: true };
 }
 
 /** @param {string} name @param {Record<string, unknown>} args @param {AgentResult} result */
@@ -249,6 +423,26 @@ function success(name, args, result) {
             "workspace with ctrl+^.",
         ),
       ];
+    case "vimma_api_find":
+      return apiFindItems(args, result);
+    case "vimma_api_propose": {
+      // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
+      if (Object.keys(result ?? {}).some((k) => k !== "added" && k !== "operations")) {
+        throw new Broken("Vimma's result has more than the name added");
+      }
+      const added = field(result, "added");
+      if (!isServiceName(added)) {
+        throw new Broken("Vimma's result adds a name that is not a service name");
+      }
+      const n = count(result, "operations");
+      return [
+        item(
+          `Added "${added}" to apis.toml, with ${n} operation${n === 1 ? "" : "s"}. It is ` +
+            "read-only and has no token, and stays marked as proposed until the user confirms " +
+            "it. Find its operations with vimma_api_find.",
+        ),
+      ];
+    }
     case "vimma_bookmarklet":
       if (result?.ran !== true) throw new Broken("Vimma's result does not say ran");
       return [
@@ -767,7 +961,16 @@ function afterStep(tab, elements, filtered, result, lines, hover = false) {
 
 /** The start of a refusal of the call's arguments, and the user's no, in vimma-ctl's words. */
 export const REFUSED_ARGS = "Vimma refused the arguments: ";
+
 export const USER_DENIED = "The user denied this request in Vimma.";
+
+/**
+ * `message` ending with one full stop, as vimma-ctl's render.rs `sentence`: Vimma's messages are
+ * phrases without one, but some (a description that does not convert, a reply of another type)
+ * are already sentences.
+ * @param {string} message
+ */
+const sentence = (message) => (message.endsWith(".") ? message : `${message}.`);
 
 /**
  * Whether a result is a refusal that the same call will meet again: its arguments refused, the
@@ -791,11 +994,11 @@ export function isFinalRefusal(result) {
 
 /**
  * The text a refusal becomes, for the model and the user reading along (mcp/render.rs, `failure_text`).
- * @param {Failure} failure
+ * @param {Failure} failure @param {string} [tool]  the tool refused
  * @returns {CallToolResult}
  */
-export function failureResult(failure) {
-  return toolError(failureText(failure));
+export function failureResult(failure, tool) {
+  return toolError(failureText(failure, tool));
 }
 
 /**
@@ -812,8 +1015,18 @@ export function rateWaitMs(failure) {
   return Number.isInteger(ms) && ms > 0 && ms <= MAX_RETRY_AFTER ? ms : null;
 }
 
-/** @param {Failure} failure */
-export function failureText(failure) {
+/**
+ * @param {Failure} failure
+ * @param {string} [tool]  the tool refused: a call denied as `changed` was stopped by apis.toml
+ *   or its token, not a tab (mcp/render.rs, `API_CHANGED`; agent-apis behaviour 18)
+ */
+export function failureText(failure, tool) {
+  if (failure.kind === "denied" && failure.reason === "changed" && tool === "vimma_api_call") {
+    return (
+      "The service's entry in apis.toml or its token changed after the user was asked, so " +
+      "nothing was sent. Find the operation again with vimma_api_find, then call it again."
+    );
+  }
   if (failure.kind === "denied" && failure.reason === "busy" && failure.retryAfterMs) {
     // mcp/render.rs, `Failure::RateLimited` (issue #592): a used-up rate, not questions waiting.
     return (
@@ -863,10 +1076,10 @@ export function failureText(failure) {
   }
   switch (failure.code) {
     case "invalid-args":
-      return `${REFUSED_ARGS}${failure.message}.`;
+      return `${REFUSED_ARGS}${sentence(failure.message)}`;
     case "failed":
-      return `Vimma could not do it: ${failure.message}.`;
+      return `Vimma could not do it: ${sentence(failure.message)}`;
     default:
-      return `Vimma answered with an error: ${failure.code}: ${failure.message}.`;
+      return `Vimma answered with an error: ${failure.code}: ${sentence(failure.message)}`;
   }
 }
