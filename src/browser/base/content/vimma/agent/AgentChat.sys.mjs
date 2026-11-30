@@ -173,7 +173,7 @@ function onGate(event) {
     if (c?.provider.kind === "cli") c.transcript.cliGate(e);
     else c?.transcript.gate(e);
     if (c && event.kind === "asked" && isCheckpoint(q)) {
-      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q));
+      AgentUi.chatNotice(c.conn, chatAskNotices(c.title, q, c.provider));
     }
   }
   for (const c of conversations.values()) syncClock(c);
@@ -188,7 +188,8 @@ function onGate(event) {
 function noticeEnd(c) {
   if (!conversations.has(c.id)) return;
   const end = c.transcript.entries.at(-1)?.text ?? "";
-  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, c.budget?.steps ?? 0);
+  const steps = c.budget?.steps ?? 0;
+  const notices = chatEndNotices(c.title, c.last?.outcome ?? "error", end, steps, c.provider);
   AgentUi.chatNotice(c.conn, notices);
 }
 let gateListening = false;
@@ -302,7 +303,7 @@ function make(o) {
     AgentGate.addListener(onGate);
   }
   builtinHello(c.conn, c.state, {
-    client: builtinLabel(c.title || "New conversation"),
+    client: builtinLabel(c.title || "New conversation", c.provider),
     via: `${o.provider.name} · ${o.provider.model || o.provider.cli || ""}`,
   });
   conversations.set(id, c);
@@ -591,6 +592,7 @@ function view(/** @type {Conversation} */ c) {
     running: isRunning(c),
     granted: AgentGate.grants().some((g) => g.conn === c.conn),
     asking: c.asking,
+    waiting: AgentGate.waiting.some((q) => q.conn === c.conn),
     budget: c.budget?.status() ?? null,
     last: c.last,
     uid: c.uid,
@@ -641,7 +643,7 @@ export const AgentChat = {
     }
     if (!c.title) {
       c.title = titleOf(text);
-      AgentGate.relabel(c.conn, builtinLabel(c.title));
+      AgentGate.relabel(c.conn, builtinLabel(c.title, c.provider));
     }
     /** The send's effect on the grant: made by Enter, ended by ctrl+Enter (B18). */
     const applyGrant = () => {
@@ -964,7 +966,7 @@ export const AgentChat = {
     c.provider = provider;
     c.cli = null;
     AgentCli.forgetReads(c.conn);
-    AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation"));
+    AgentGate.relabel(c.conn, builtinLabel(c.title || "New conversation", provider));
     c.transcript.notice(`model: ${provider.name} · ${provider.model || provider.cli || ""}`);
     persist(c);
     changed();
@@ -1096,8 +1098,9 @@ export const AgentChat = {
     const conn = AgentTabOwners.ownerOf(tab);
     const owner = [...conversations.values()].find((o) => o.conn === conn);
     const o = { id, owner: owner?.id ?? null, ownerTitle: owner?.title ?? "", title };
+    const ownerProvider = owner?.provider;
     // Until the task has ended, not only been stopped: a step already running finishes (B16).
-    const refused = releaseRefusal({ ...o, running: c.task !== null || c.starting });
+    const refused = releaseRefusal({ ...o, ownerProvider, running: c.task !== null || c.starting });
     if (refused) return refused;
     if (!AgentTabOwners.release(tab, c.conn)) return "that tab is no conversation's";
     c.transcript.notice(releasedNotice(title));

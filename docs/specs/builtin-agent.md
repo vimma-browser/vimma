@@ -267,6 +267,9 @@ first, so that what the guide says a model can do is what the bench measured.
     title (the first line of the first message, cut at 40 columns), provider, model and last
     use, with a marker on those running. `j`/`k` move, `Enter` opens, `d` deletes after
     `Delete "Weekly groceries"? y/N`, `n` starts a new one, `/` filters by title.
+    (Since changed: the marker is `●`, and a running conversation's row shows its steps against
+    the limit, its cost when one is known and `asks` while a question of it waits, in place of
+    its last use, and changes while the list is open; agent-chat-v2 Behaviour 34.)
 20. **Kept across restarts, without page text.** For each conversation Vimma stores the user's
     messages, the agent's replies, a summary per task, the provider and model, and nothing else:
     no page text, tool results, element lists, screenshots or transcript step lines. A task's
@@ -349,6 +352,10 @@ first, so that what the guide says a model can do is what the bench measured.
     (Since changed: the desktop notification for a conversation's checkpoint names no
     conversation and says `Vimma's agent: asks to pay`, since it shows outside Vimma;
     agent-chat-v2 V5.)
+    (Since changed: a conversation that runs an agent CLI is named after the CLI's id instead,
+    `claude-code · Weekly groceries`, because the program that asks to pay is the CLI, and an
+    MCP client's name that starts as such a label does (a CLI's id, then any character but a
+    letter, digit, `-` or `_`) also gets ` (mcp)`, issue #1743.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most

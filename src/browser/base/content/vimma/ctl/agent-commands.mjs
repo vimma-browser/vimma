@@ -800,7 +800,7 @@ const COMMANDS = {
    */
   "agent-hello"(conn, state, { client, via, ctl, session }) {
     state.agent = {
-      // No MCP client may pass as the built-in agent (docs/specs/builtin-agent.md Behaviour 31).
+      // No MCP client may pass as a conversation (docs/specs/builtin-agent.md Behaviour 31).
       client: mcpClientName(client.name),
       ...(client.version ? { version: client.version } : {}),
       ...(via ? { via } : {}),
