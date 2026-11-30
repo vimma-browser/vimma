@@ -711,6 +711,10 @@ add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
     r = await running;
     Assert.equal(r.why, "ClamAV took too long", "the limit ran first: the window was hit");
     Assert.ok(!r.ok, "no deletes it");
+    Assert.ok(
+      !(await names(quarantine)).some((n) => n.startsWith("late")),
+      "gone from the quarantine",
+    );
     await SpecialPowers.popPrefEnv();
   }
   BrowserTestUtils.removeTab(tab);

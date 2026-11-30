@@ -65,24 +65,26 @@ describe("chrome code", () => {
   test("never starts a process, but ClamAV, an AppImage's restart and an agent CLI", () => {
     const CLAM = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
     const RESTART = "src/browser/base/content/vimma/host/restart.mjs";
-    // Ends the processes ClamAV's and the agent CLIs' callers started; it names Subprocess in
-    // its comments only, and imports nothing but the timer.
-    const END = "src/browser/base/content/vimma/services/end-process.mjs";
     const all = hits(/Subprocess|nsIProcess|@mozilla\.org\/process\/|\.launch\(\)|\.reveal\(\)/);
     expect(
       all.filter(
         (h) =>
-          !h.startsWith(`${CLAM}:`) &&
-          !h.startsWith(`${RESTART}:`) &&
-          !h.startsWith(`${CLI}:`) &&
-          !(h.startsWith(`${END}:`) && /^[^:]+:\d+: (\/\/|\*)/.test(h)),
+          !h.startsWith(`${CLAM}:`) && !h.startsWith(`${RESTART}:`) && !h.startsWith(`${CLI}:`),
       ),
     ).toEqual([]);
-    const end = readFileSync(join(ROOT, END), "utf8");
-    expect([...end.matchAll(/"(?:resource|chrome):\/\/[^"]*"/g)].map((m) => m[0])).toEqual([
-      '"resource://gre/modules/Timer.sys.mjs"',
-    ]);
-    expect(end).not.toMatch(/^\s*import\b/m);
+    // endProcess signals a process its caller started, through the process's worker, and asks
+    // that worker for nothing but a kill.
+    const end = readFileSync(
+      join(ROOT, "src/browser/base/content/vimma/services/end-process.mjs"),
+      "utf8",
+    );
+    expect(end.match(/\bworker\s*\.\s*\w+\s*\(\s*[^,)]*/g)).toEqual(['worker.call("kill"']);
+    expect(end).not.toMatch(/\bworker\s*\[/);
+    // ChildProcess.kill leaves the worker's "Invalid process ID" uncaught (#1758): the scanners
+    // and the agent CLIs are ended with endProcess only.
+    for (const file of [CLAM, CLI]) {
+      expect(readFileSync(join(ROOT, file), "utf8")).not.toMatch(/\.kill\(/);
+    }
     const text = readFileSync(join(ROOT, CLAM), "utf8");
     // Every mention: the lazy getter's name and module, and one call.
     expect(text.match(/Subprocess\b/g)).toHaveLength(3);

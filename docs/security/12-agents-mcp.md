@@ -560,9 +560,10 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   (`--alert-encrypted=yes --alert-exceeds-max=yes`), and deleted when ClamAV flags it; when
   ClamAV fails, takes over five minutes, or could not look inside (encrypted, over its limits),
   keeping the file unscanned is asked (y/N, no grant), and a no deletes it. A scanner past its
-  time limit, or whose output could not be read, is ended (SIGTERM, then SIGKILL 300 ms later)
-  and never outlives its answer. The notice says scanned, not fully scanned or not scanned. A clean scan by definitions older than
-  `[mcp] clamav_max_age_days` (7 days by default), or with no date in `--version`, is **never**
+  time limit, or whose output could not be read, is ended as its answer is given (SIGTERM, then
+  SIGKILL 300 ms later if it still runs). The notice says scanned, not fully scanned or not
+  scanned. A clean scan by definitions older than `[mcp] clamav_max_age_days` (7 days by
+  default), or with no date in `--version`, is **never**
   reported clean: keeping the file is asked the same way, and a yes says "scanned with outdated
   definitions". `clamdscan` is used only when it passes clamscan's checks, the system's
   clamd.conf passes them too and sets a local socket, no TCP socket and both alerts, and the

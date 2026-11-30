@@ -770,7 +770,8 @@ async function runProgram(program, args) {
     return null;
   } finally {
     lazy.clearTimeout(timer);
-    // Late or failed, a scanner never outlives its answer; one that has exited is left alone.
+    // Late or failed, a scanner is ended as its answer is given; one that has exited is left
+    // alone.
     if (started) endProcess(started);
   }
 }
