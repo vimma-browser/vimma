@@ -1434,9 +1434,10 @@ no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, t
 whatever your layout types `?` with): the overlay is the one place that lists them.
 
 **Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
-of the window, just above the status bar, and screen readers announce it. A notice stays long
-enough to read: 3 seconds for a few words, longer for a sentence (1.5 s plus 50 ms a
-character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
+of the window, just above the status bar (above the command line or a question while one is
+open, so it never covers what you type or the keys a question names), and screen readers
+announce it. A notice stays long enough to read: 3 seconds for a few words, longer for a
+sentence (1.5 s plus 50 ms a character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
 what to do stays until your next key. `:messages` lists the window's last 50 notices with their
 time, so one that went by can be read again. `[ui] notice_ms` in `config.toml` makes every
 notice stay longer or shorter: `3000` doubles these times.
@@ -4031,11 +4032,11 @@ of agent tabs for the tab list.
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears
-  when it is ready; while the line is open, a notice shows above it, never over the hint), so a
-  key meant for something else cannot answer it. The second starts
-  again whenever the window comes to the front or goes to the back, and with every key you
-  press before it is over. A prompt, picker or the command line you open over the line gets
-  your keys; the question waits and comes back when it closes. Link hints, copy mode and
+  when it is ready, under the question in a window too narrow for both; while the line is open,
+  a notice shows above it, never over the hint), so a key meant for something else cannot
+  answer it. The second starts again whenever the window comes to the front or goes to the
+  back, and with every key you press before it is over. A prompt, picker or the command line
+  you open over the line gets your keys; the question waits and comes back when it closes. Link hints, copy mode and
   element mode keep their keys the same way (a hint label, `y` to copy): the line waits until
   `Esc` leaves them, also after `ctrl+b shift+a`.
 - **It never interrupts your typing.** It opens by itself only when the window is in front,

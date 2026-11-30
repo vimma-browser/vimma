@@ -179,7 +179,7 @@ export class AgentPrompt {
     container.setAttribute("role", "alertdialog");
     container.setAttribute("aria-live", "assertive");
     const panel = el("div", "vimma-cmdline-panel");
-    const row = el("div", "vimma-cmdline-row");
+    const row = el("div", "vimma-cmdline-row vimma-agent-prompt-row");
     const text = el("span", "vimma-cmdline-prompt vimma-agent-prompt-text");
     text.style.color = this.color;
     const count = el("span", "vimma-agent-prompt-count");

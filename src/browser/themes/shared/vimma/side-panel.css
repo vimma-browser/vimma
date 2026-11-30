@@ -638,21 +638,11 @@
       white-space: normal;
     }
 
-    /* The slot is narrow: a hint too long to share the row with the question goes under it,
-       instead of squeezing the question to a column of single letters. */
-    & .vimma-cmdline-row {
-      flex-wrap: wrap;
-    }
-
+    /* The slot is narrow: a hint too long to share the row with the question goes under it and
+       wraps (cmdline.css, issues #1788, #1813). Here the question fills the row, so a hint
+       beside it sits at the border's right. */
     & .vimma-agent-prompt-text {
-      flex: 1 1 12rem;
-    }
-
-    /* On its own row, a hint wider than the slot wraps between its words instead of running
-       past the border (issue #1788): the line's `flex: none` (cmdline.css) keeps it whole. */
-    & .vimma-agent-prompt-hint {
-      flex: 0 1 auto;
-      min-width: 0;
+      max-width: none;
     }
   }
 
