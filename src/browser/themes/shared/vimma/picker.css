@@ -117,6 +117,22 @@
     grid-template-columns: 9ch minmax(0, 1fr) minmax(0, 28rem);
   }
 
+  /* `:api list` (docs/specs/agent-apis.md decision 60): the state word, the service's name, then
+     its base, token, write, operations and file on one line, cut at the end when narrow. */
+  &#vimma-api-list {
+    width: min(80rem, calc(100vw - 4rem));
+  }
+
+  &#vimma-api-list .vimma-picker-row {
+    grid-template-columns: 9ch minmax(0, 16rem) minmax(0, 1fr);
+  }
+
+  /* A file with an error: its first error and line in the error colour, as its state word
+     (behaviour 68), so that a file that failed to load stands out in the list. */
+  &#vimma-api-list .vimma-picker-problem .vimma-picker-host {
+    color: var(--vimma-text-error, var(--vimma-text-accent, AccentColor));
+  }
+
   /* The split picker (docs/specs/multiple-splits.md decision 12): a swatch in the split's colour
      before its label, which says the same for readers who cannot tell the colours apart. */
   &#vimma-split-picker .vimma-picker-row {

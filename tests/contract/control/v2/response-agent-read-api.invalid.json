@@ -1,5 +1,5 @@
 {
-  "description": "A service hint that is not a service name of apis.toml",
+  "description": "A service hint that is not a service name",
   "kind": "response",
   "command": "agent-read",
   "message": {

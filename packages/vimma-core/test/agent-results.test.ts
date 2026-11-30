@@ -546,7 +546,7 @@ describe("the API tools", () => {
       },
     );
     expect(texts(r)).toEqual([
-      "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, " +
+      "The APIs set up in Vimma; find a service's operations with vimma_api_find, " +
         "the service and a few words:\n" +
         "- github: api.github.com, with the user's token, 1281 operations\n" +
         "- gitlab: gitlab.com, needs a token: the user runs :api token gitlab in Vimma, " +
@@ -555,7 +555,7 @@ describe("the API tools", () => {
         "yet confirmed by the user, so its first call asks the user",
     ]);
     expect(texts(toolResult("vimma_api_find", {}, { services: [] }))).toEqual([
-      "No APIs are set up in Vimma (the user lists them in apis.toml). Use the service's " +
+      "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's " +
         "pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
     ]);
     const leaked = toolResult(
@@ -687,7 +687,7 @@ describe("the API tools", () => {
         ),
       ),
     ).toEqual([
-      'Added "petstore" to apis.toml, with 19 operations. It is read-only and has no token, ' +
+      'Added "petstore" to the APIs in Vimma, with 19 operations. It is read-only and has no token, ' +
         "and stays marked as proposed until the user confirms it. Find its operations with " +
         "vimma_api_find.",
     ]);
@@ -728,14 +728,14 @@ describe("the API tools", () => {
     expect(read("github").isError).toBe(true);
   });
 
-  test("a call denied as changed names apis.toml and the token, not a tab", () => {
+  test("a call denied as changed names the file and the token, not a tab", () => {
     expect(failureText({ kind: "denied", reason: "changed" }, "vimma_api_call")).toBe(
-      "The service's entry in apis.toml or its token changed after the user was asked, so " +
+      "The service's file or its token changed after the user was asked, so " +
         "nothing was sent. Find the operation again with vimma_api_find, then call it again.",
     );
     expect(
       texts(failureResult({ kind: "denied", reason: "changed" }, "vimma_api_call"))[0],
-    ).toContain("apis.toml");
+    ).toContain("file");
     expect(failureText({ kind: "denied", reason: "changed" })).toContain("The tab changed");
   });
 });
@@ -832,8 +832,8 @@ describe("the same words as vimma-ctl", () => {
     "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what they want.",
     "The tab changed after the user was asked (it navigated, closed or moved), so nothing was done. List the tabs again with vimma_tabs.",
     "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
-    "The APIs set up in Vimma (apis.toml); find a service's operations with vimma_api_find, the service and a few words:",
-    "No APIs are set up in Vimma (the user lists them in apis.toml). Use the service's pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
+    "The APIs set up in Vimma; find a service's operations with vimma_api_find, the service and a few words:",
+    "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
     "with the user's token",
     "needs a token: the user runs :api token ",
     "operations not yet indexed",
@@ -845,7 +845,7 @@ describe("the same words as vimma-ctl", () => {
     "The reply's next page, from its Link header (call again with that page's parameters):",
     ". It is read-only and has no token, and stays marked as proposed until the user confirms it. Find its operations with vimma_api_find.",
     "An API is set up for this site: ",
-    "The service's entry in apis.toml or its token changed after the user was asked, so nothing was sent. Find the operation again with vimma_api_find, then call it again.",
+    "The service's file or its token changed after the user was asked, so nothing was sent. Find the operation again with vimma_api_find, then call it again.",
   ])("vimma-ctl's mcp module says %j", (sentence) => {
     expect(MCP_RS).toContain(sentence);
   });

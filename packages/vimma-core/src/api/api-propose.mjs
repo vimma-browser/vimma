@@ -6,21 +6,20 @@
  * The pure part of `agent-api-propose` (docs/specs/agent-apis.md, behaviours 22 to 24, decision
  * 21, "A service entry made by an agent"): an agent's name, `spec` and `base` checked to a fixed
  * shape before anything is asked, what the question shows, whether the description names
- * `base`'s origin, and the five lines appended to apis.toml.
+ * `base`'s origin, and the four lines of the service file it creates in `apis/` (decision 27).
  *
  * The three values come from an agent a page may have steered, so they are the one text of an
  * agent's that reaches a configuration file (docs/security/08-config-toml.md F1). Each is held to
  * a form with nothing to escape or reinterpret (a name of `a`-`z`, `0`-`9` and `-`; two https
  * addresses that pass behaviour 4 and are written as checkBase writes them), and the entry is
- * written only when the file reads back with it as exactly that read-only, proposed service and
- * with every other entry as it was. Pure: ApiHost downloads, ConfigHost writes.
+ * written only when it reads back as exactly that read-only, proposed service, and only as a new
+ * file: no file is ever replaced or edited. Pure: ApiHost downloads, ConfigHost writes.
  */
 import { DEFAULT_MAX_CHARS } from "./api-reply.mjs";
-import { APIS_FILE, checkBase, parseApisFile } from "../config/apis-file.mjs";
+import { APIS_DIR, checkBase, parseServiceFile, serviceFileName } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
 
 /** Proposals of one connection in any minute (behaviour 22). */
 export const PROPOSE_RATE = Object.freeze({ max: 3, ms: 60_000 });
@@ -29,7 +28,7 @@ export const PROPOSALS_PER_CONNECTION = 10;
 
 /**
  * The longest `spec` or `base` a proposal takes: the question shows both whole, and two
- * addresses of apis.toml's 2,048 would push the name out of a small window's view. Real
+ * addresses of a service file's 2,048 would push the name out of a small window's view. Real
  * descriptions' addresses are far shorter (GitHub's is 129 characters).
  */
 export const MAX_PROPOSED_ADDRESS = 256;
@@ -73,7 +72,8 @@ function address(key, raw) {
  * The three values of a proposal, checked (behaviour 22): a name of a-z, 0-9 and - not in
  * `taken`, and `spec` and `base` that pass behaviour 4, each in its one written form.
  * @param {{ name: unknown, spec: unknown, base: unknown }} given
- * @param {{ taken: readonly string[] }} options  the names in apis.toml now
+ * @param {{ taken: readonly string[] }} options  the services' names in `apis/` now, files with
+ *   an error included
  * @returns {Proposal}
  * @throws {ApiProposeError}
  */
@@ -85,12 +85,12 @@ export function checkProposal({ name, spec, base }, { taken }) {
   }
   if (taken.includes(name)) {
     throw new ApiProposeError(
-      `${APIS_FILE} already has a service named ${name}: propose another name, or use that one ` +
+      `Vimma already has a service named ${name}: propose another name, or use that one ` +
         "(vimma_api_find)",
     );
   }
   const s = address("spec", spec);
-  // A description is a file: an origin alone is no description's address, and apis.toml would
+  // A description is a file: an origin alone is no description's address, and a service file would
   // read it back with a slash added.
   if (s.base === s.origin) {
     throw new ApiProposeError("spec must be the description's own address, with a path");
@@ -134,14 +134,12 @@ export function namesBase(index, p) {
 }
 
 /**
- * The entry a proposal appends (behaviour 24): five lines and nothing else. The name is a bare
- * key, and both addresses TOML strings serialised here, though checkProposal left nothing in them
- * to escape.
+ * The service file a proposal writes (behaviour 24, decision 27): `spec`, `base`, `write = false`
+ * and `proposed = true`, and nothing else.
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
  */
-export function proposalEntry(p) {
+export function proposalFileText(p) {
   return [
-    `[api.${p.name}]`,
     `spec = ${tomlLiteral(p.spec)}`,
     `base = ${tomlLiteral(p.base)}`,
     "write = false",
@@ -150,22 +148,17 @@ export function proposalEntry(p) {
   ].join("\n");
 }
 
-/** A service as compared across a write: every key but its line. @param {ApiService} s */
-const withoutLine = (s) => JSON.stringify({ ...s, line: 0 });
-
 /**
- * apis.toml's text with the proposal's entry appended (behaviour 24), or why nothing is written:
- * the file has an error, already has the name, or would not read back with the entry as exactly
- * the service proposed, read-only and marked, and every other entry as it was. `text` is null
- * when the file does not exist; the text before is kept byte for byte. The proposal is checked
- * again here, so that no caller can hand in values checkProposal did not accept. The refusal
- * reaches the agent, so it is in fixed words: never the parser's message, which can quote the
- * user's file.
- * @param {string | null} text
+ * The text of the new file `apis/<name>.toml` for a proposal (behaviours 24 and 27), or why
+ * nothing is written: a file of that name exists (`existing` is not null; Vimma never replaces a
+ * file), or the text would not read back as exactly the service proposed, read-only and marked.
+ * The proposal is checked again here, so that no caller can hand in values checkProposal did not
+ * accept. The refusal reaches the agent, so it is in fixed words.
+ * @param {string | null} existing  the file's text when one is there, else null
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
  * @returns {{ text: string } | { error: string }}
  */
-export function appendProposal(text, p) {
+export function proposalFile(existing, p) {
   const nothing = "; nothing was written";
   try {
     const again = checkProposal(p, { taken: [] });
@@ -173,27 +166,16 @@ export function appendProposal(text, p) {
   } catch {
     return { error: `the proposal is not one Vimma checked${nothing}` };
   }
-  const now = parseApisFile(text ?? "");
-  if (!now.services) {
-    const e = now.errors[0];
-    const at = e?.line ? ` at line ${e.line}` : "";
-    return { error: `${APIS_FILE} has an error${at}${nothing}` };
+  const fileName = serviceFileName(p.name);
+  if (existing !== null) {
+    return { error: `${APIS_DIR}/${fileName} exists now${nothing}` };
   }
-  if (now.services.some((s) => s.name === p.name)) {
-    return { error: `${APIS_FILE} has a service named ${p.name} now${nothing}` };
-  }
-  const before = text ?? "";
-  const gap = before === "" ? "" : before.endsWith("\n") ? "\n" : "\n\n";
-  const next = `${before}${gap}${proposalEntry(p)}`;
-  const read = parseApisFile(next);
-  if (!read.services) {
-    return { error: `${APIS_FILE} would not read with the entry${nothing}` };
-  }
-  const added = read.services.filter((s) => s.name === p.name);
-  const others = read.services.filter((s) => s.name !== p.name).map(withoutLine);
+  const text = proposalFileText(p);
+  const read = parseServiceFile(fileName, text);
   const expected = {
     name: p.name,
-    line: added[0]?.line ?? 0,
+    file: `${APIS_DIR}/${fileName}`,
+    line: 1,
     spec: p.spec,
     specIsUrl: true,
     base: p.base,
@@ -206,13 +188,10 @@ export function appendProposal(text, p) {
     maxChars: DEFAULT_MAX_CHARS,
     sites: [],
     proposed: true,
+    purpose: null,
   };
-  if (
-    added.length !== 1 ||
-    JSON.stringify(added[0]) !== JSON.stringify(expected) ||
-    JSON.stringify(others) !== JSON.stringify(now.services.map(withoutLine))
-  ) {
-    return { error: `${APIS_FILE} would not read back with the entry as proposed${nothing}` };
+  if (JSON.stringify(read.service) !== JSON.stringify(expected)) {
+    return { error: `the service file would not read back as proposed${nothing}` };
   }
-  return { text: next };
+  return { text };
 }

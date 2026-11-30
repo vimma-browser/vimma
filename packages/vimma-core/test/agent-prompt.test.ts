@@ -1213,7 +1213,7 @@ describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
     );
     // An entry that changed after the yes is not a tab that changed (behaviour 18).
     expect(logRow({ ...e, outcome: "changed" })).toMatch(
-      / · denied \(apis\.toml or the token changed\)$/,
+      / · denied \(its file or the token changed\)$/,
     );
   });
   test("a write's value keeps its runs of spaces, as it is sent", () => {
@@ -1891,7 +1891,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(noGrant(proposal)).toBe(true);
     const line = questionLine(proposal, { grantMinutes: 0 });
     expect(text(line)).toBe(
-      '▲ claude-code proposes an API for apis.toml: "petstore" → requests go to ' +
+      '▲ claude-code proposes an API for apis/: "petstore" → requests go to ' +
         "https://petstore3.swagger.io/api/v3 · description " +
         "https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until " +
         "you remove it",
@@ -1901,13 +1901,13 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(promptKey({ count: "" }, "a", { noGrant: noGrant(proposal) })).toEqual({
       kind: "ignore",
     });
-    expect(checkpointNotice(proposal)).toBe('allowed adding "petstore" to apis.toml');
+    expect(checkpointNotice(proposal)).toBe('allowed adding "petstore" to apis/');
     expect(deniedNotice(proposal, "user")).toBe('stopped claude-code\'s proposal of "petstore"');
     expect(checkpointText(proposal)).toBe(
-      '▲ asked to add "petstore" (petstore3.swagger.io) to apis.toml',
+      '▲ asked to add "petstore" (petstore3.swagger.io) to apis/',
     );
-    expect(agentAlertText(proposal)).toBe("claude-code asks to add a service's API to apis.toml");
-    expect(stepText(proposal)).toBe('proposed "petstore" for apis.toml');
+    expect(agentAlertText(proposal)).toBe("claude-code asks to add a service's API to apis/");
+    expect(stepText(proposal)).toBe('proposed "petstore" for apis/');
   });
 
   test("a long address is shown whole, never cut", () => {

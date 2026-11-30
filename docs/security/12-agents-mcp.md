@@ -174,13 +174,13 @@ dangerous or unscanned files) without asking until it ends. An open can carry in
 agent read, so a grant is a grant to fetch any http or https address from the agent workspace. What
 limits it: the agent workspace's container holds none of your other logins (vimma-mcp decision 7),
 so what an agent can read is what the agent workspace holds, and, with
-[agent-apis](../specs/agent-apis.md), what each `apis.toml` service with a token can read once
+[agent-apis](../specs/agent-apis.md), what each service of `apis/` with a token can read once
 the user answered that service's own question on that connection (M71); every call under a grant shows a notice
 (an open names its host) and is a `:mcp log` row with its whole URL (M23); at most 15 new tabs and 60
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
-through an `apis.toml` service (M72), a show, a file Vimma's own agent saves (M75), a
+through a service of `apis/` (M72), a show, a file Vimma's own agent saves (M75), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
 M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
@@ -386,7 +386,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   hello or closed after `:mcp off`, until MCP is on again. `:mcp revoke`, `ctrl+b shift+a` and
   `:mcp off` **must** end such a waiting grant too. Every other effect of an agent ends with its
   grant or its connection, with one exception: the entry a yes to an agent's proposal appends to
-  `apis.toml`, read-only, without a token and marked `proposed` (M73).
+  `apis/`, read-only, without a token and marked `proposed` (M73).
   [`a muted connection's grant is not kept for a reconnect`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`while MCP is off no session is taken or parked, until it is on again`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`keeps its grant within RECONNECT_MS`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -1850,7 +1850,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
   `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
   imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
-  `apis.toml` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
+  `apis/` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
   the service's index and confined to `base` (origin and path, each path argument one encoded
   segment; M8's re-check: the entry must still be the one the request was built from after
   the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
@@ -1929,7 +1929,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   sent. A call needs the service's index to build its request and its question,
   so it downloads a description not yet cached before it asks, from the `spec` address the user
   set (P12); a find asks first. Before the question an agent can therefore learn which names
-  `apis.toml` holds, which use a token, and a service's operations, which a find would tell it
+  `apis/` holds, which use a token, and a service's operations, which a find would tell it
   after a yes. More than `[mcp] api_per_minute` calls (default 30, 1 to 600) or 30
   finds of one connection a minute **must** be denied as `busy` before anything is checked or
   asked, so that a call counts whether it was asked, ran under a grant or was refused. The
@@ -1946,11 +1946,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   with its type and length. The MCP tools `vimma_api_find`, `vimma_api_call` and
   `vimma_api_propose` of `vimma-ctl mcp` and the built-in agent check their arguments as the
   socket's validator does and pass on nothing else: no tool takes an address to call, a method,
-  a header or a token. The built-in agent offers the three only while `apis.toml` holds a
+  a header or a token. The built-in agent offers the three only while `apis/` holds a
   service; `vimma-ctl mcp` lists them always, since it answers `tools/list` without a running
   Vimma. A page tool's result for a page whose host a service's `sites` holds gains one line
   naming that service, once per service and connection (behaviour 21); the line holds only a
-  service name of `apis.toml`, never the page's text, and the validator and both renderers
+  service name of `apis/`, never the page's text, and the validator and both renderers
   refuse any other value, so a page cannot write it.
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_page_tool_names_the_api_of_its_site_once`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -1972,15 +1972,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`any reply comes out with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/api-reply.test.ts),
   [`agent-api-call: a header line, the reply inside the delimiters and its status`](../../packages/vimma-core/test/control-v2.test.ts),
   [`vimma_api_call and vimma_api_find: the service and the address in the question`](../../packages/vimma-core/test/agent-prompt.test.ts)
-- M71. A token of an `apis.toml` service ([agent-apis](../specs/agent-apis.md) behaviours 5 to 9
+- M71. A token of a service of `apis/` ([agent-apis](../specs/agent-apis.md) behaviours 5 to 9
   and 16, decisions 6, 7, 20 and 22) **must** be entered only by the user, in the masked field
   that `:api token <name>` opens in Vimma's own window: no agent command, page or control-socket
   command opens the field or supplies its value, and no agent command has a token parameter,
   within what `:control on` grants (full control's `send-keys` presses trusted keys, so it can
   type the command and a token of its own, as it can any command: S13).
   The field is a password input that never reveals what it holds (no eye button, copy, cut,
-  drag or context menu), names the service, the origin the token will be sent to and the file
-  and line of the entry, and on an entry marked `proposed` warns that it came from an agent's
+  drag or context menu), names the service, the origin the token will be sent to and the
+  service's file, and on an entry marked `proposed` warns that it came from an agent's
   proposal and asks the user to check that origin; it is emptied by Enter, Esc and focus
   moving elsewhere in the window (the window losing focus keeps it, so a user who switches
   windows to copy the token can paste it; a focus move that closes it with something typed
@@ -1989,11 +1989,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `:api token <name>` are never used or repeated: the field opens and says they were not used.
   The `:api token` notices never repeat a name that is not a service in force (a token typed
   in place of the name may fit one), and no `:api token` line is kept in the command history.
-  `--forget` removes the token of any name, in force or not. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  `--forget` removes the token of any name, in force or not, and `:api remove <name>` removes the
+  service's token with its file (08-config-toml.md F10); a question that asks to remove one never
+  decrypts it, so it never asks for the primary password first. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
   stored only as a `chrome://vimma-api` login holding the token and the origin of the
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
-  desktop keyring); never in a pref, `apis.toml` or another file of Vimma's.
+  desktop keyring); never in a pref, a service file or another file of Vimma's.
   `services/ApiKeys.sys.mjs` reads and writes these logins, and only `ApiHost` imports it
   (`RESTRICTED` in `tools/layering/layers.ts`). `ApiHost` **must** attach a token only to a
   request of M69 for its own service, only when the request's address is under the service's
@@ -2054,7 +2056,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
-- M72. A write through an `apis.toml` service ([agent-apis](../specs/agent-apis.md) behaviours
+- M72. A write through a service of `apis/` ([agent-apis](../specs/agent-apis.md) behaviours
   17 to 19, decisions 15, 16 and 25), any operation that is not a read, **must** ask every time,
   under any grant (the built-in agent's conversation grant and a token service's cover of M71
   included), as a checkpoint does (M28): `▲`, the service, the method, the whole address with
@@ -2072,7 +2074,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   asked. Vimma builds the request before the question; the question and the `:mcp log` row are
   made from that frozen request, and the gate keeps its own frozen copy (M62). After the yes,
   `ApiHost` sends that same frozen request, byte for byte, only while the service's entry in
-  `apis.toml` is still the one it was built from (every key but its line, `write` included),
+  `apis/` is still the one it was built from (every key but its line, `write` included),
   checked again after the token is read and after the name is looked up (M69), and with the
   token bound to the origin of that entry's `base`: an entry changed, a token removed or bound
   elsewhere meanwhile sends nothing (M8). The `:mcp log` row has the method, the whole address
@@ -2115,13 +2117,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   socket's validator refuses any other argument. It is refused before anything is asked while
   `[mcp] api_propose` is `"off"` (default `"ask"`), after 3 proposals of one connection in a
   minute or 10 on one connection (counted before any check, so a refused one counts), for a name
-  that is not 1 to 32 of `a`-`z`, `0`-`9` and `-` or is already in force in `apis.toml`, and for a
+  that is not 1 to 32 of `a`-`z`, `0`-`9` and `-` or that a file of `apis/` already has (a file
+  with an error included), and for a
   `spec` or `base` that fails behaviour 4 (`checkBase`: `https`, a host that is not a local
   address or name, no user name, query, fragment, `%`, double quote, backslash, space or control) or is
   not written as `checkBase` writes it, so the question shows what the file will hold and no
   address can be read as another, or is longer than 256 characters, so that the question shown
   whole stays readable. As M70 says of a call, the refusal of a taken name tells an
-  agent, unasked, that the name is in `apis.toml`. It **must** ask every time, under any grant
+  agent, unasked, that a service file has that name. It **must** ask every time, under any grant
   (the built-in agent's conversation grant included), as a checkpoint does (M28): `▲`, the name,
   `base` whole with its host in bold and `spec` whole, never cut, and that the entry is read-only,
   without a token and kept until the user removes it; only `y` adds it: `a` or a count is no
@@ -2131,22 +2134,25 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   downloads the description as M69 says (no cookie, no redirect, the byte cap, the local-address
   checks), and nothing is written unless an absolute `servers` address of the description has
   `base`'s origin, or the description names none and `spec` has it, and the description has an
-  operation; `[mcp] api_propose` is read again after the question. The entry is then written
-  through `ConfigHost`'s one edit queue and atomic writer (08-config-toml.md F10), which
-  `ConfigHost` hands `ApiHost` once at load, refusing a second writer: exactly
-  `[api.<name>]`, `spec`, `base`, `write = false` and `proposed = true`, appended, never on a
-  file with an error, a name taken meanwhile or a file changed meanwhile, and only when the file
-  reads back with that entry as exactly the service proposed and every other entry as it was;
-  `appendProposal` checks the three values again itself. A refusal after the yes is in fixed
-  words: it names the file `apis.toml`, never its path, and never quotes the parser's message,
-  which could carry the user's text. An
+  operation; `[mcp] api_propose` is read again after the question. The service is then written
+  through `ConfigHost`'s one edit queue (08-config-toml.md F10), whose writer `ConfigHost` hands
+  `ApiHost` once at load, refusing a second writer: a new file `apis/<name>.toml` of exactly
+  `spec`, `base`, `write = false` and `proposed = true`, created only when no file has that name,
+  never over a file made meanwhile, never when the folder holds 32 service files, and only when
+  the text reads back as exactly the service proposed; `proposalFile` checks the three values
+  again itself. A refusal after the yes is in fixed words: it names `apis/<name>.toml`, never its
+  path, and never quotes the parser's message, which could carry the user's text. An
   entry marked `proposed = true` **must** be listed as proposed by `vimma_api_find` and `:api`,
   and its first read on each connection other than the one whose proposal wrote it **must** ask
   even under a grant, once, naming it as proposed and showing `base` whole; `a` there covers that
   service at the origin of its `base` for the rest of the grant, with the same key as M71's
   cover, so a proposed token service asks once. The marker stays until the user deletes the line
-  by hand; Vimma never removes it, and no agent command edits `apis.toml` other than by appending
-  a new table. A proposal comes only from an agent connection, whose questions are asked only in
+  by hand; Vimma never removes it, and no agent command writes in `apis/` other than by creating
+  a new file. Removing a service (`:api remove`, `d` in `:api list`) and restoring it are the
+  user's alone (08-config-toml.md F10): no agent command or page reaches them, within what
+  `:control on` grants (S13). When a service leaves the services in force, by a removal, a file
+  deleted by hand or an error, every connection's allowance for it and each connection's record
+  of its proposal end, so a service added again under that name asks as a new one. A proposal comes only from an agent connection, whose questions are asked only in
   a normal window, so no proposal is written from a private window. Not covered: one yes, given
   without reading the question, makes a steered agent's entry last across sessions under a name
   chosen to look trusted and with a `base` that may be the attacker's; within its session it adds
@@ -2157,9 +2163,12 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_proposal_asks_and_fetches_nothing_before_the_yes`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_base_the_description_does_not_name_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_file_with_an_error_or_changed_meanwhile_is_not_written`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+  [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+  [`a removed service's allowance ends on every connection; the grant stays`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
@@ -2168,8 +2177,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),
   [`base's origin must be an absolute server's, or spec's when the description names none`](../../packages/vimma-core/test/api-propose.test.ts),
-  [`the entry a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
-  [`a proposal's entry holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+  [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`a proposal's file holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
   [`a proposed entry's first call asks under a grant, except on the connection that proposed it`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`its question is a checkpoint with the name, base whole and spec whole`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`agent-api-propose: a name, a spec and a base, and nothing else`](../../packages/vimma-core/test/control-v2.test.ts)

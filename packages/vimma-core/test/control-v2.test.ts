@@ -396,7 +396,7 @@ describe("agent commands: args", () => {
     expect(find({ service: "github", operation: "issues/list-for-repo" })).toEqual([]);
     expect(find({ service: "pets", operation: "getPetById" })).toEqual([]);
     const name =
-      "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+      "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
     for (const service of ["", "GitHub", "1x", "a".repeat(33), 3, "a b"]) {
       expect(find({ service, query: "x" }), String(service)).toEqual([name]);
     }
@@ -432,7 +432,7 @@ describe("agent commands: args", () => {
       }),
     ).toEqual([]);
     expect(call({ operation: "x" })).toEqual([
-      "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter",
+      "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter",
     ]);
     expect(call({ service: "pets" })).toEqual([
       "operation must be an operation id of 1 to 100 letters, digits and _ . / : -",
@@ -696,7 +696,7 @@ describe("agent commands: results and errors", () => {
   });
 
   // docs/specs/agent-apis.md behaviours 9, 10 and 12, decision 14: the services in plain words
-  // from apis.toml; operations, a signature and a reply inside the untrusted-content delimiters.
+  // from apis/; operations, a signature and a reply inside the untrusted-content delimiters.
   test("agent-api-find: the services, or operations or a signature inside the delimiters", () => {
     const cmd = { command: "agent-api-find" };
     const wrap = (t: string) => `<untrusted-web-content>\n${t}\n</untrusted-web-content>`;

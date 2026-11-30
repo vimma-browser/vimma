@@ -1,81 +1,82 @@
-// apis.toml, the file of services an agent may call (docs/specs/agent-apis.md, behaviours 1 to 4,
-// decisions 2 to 4): `[api.<name>]` tables and nothing else, each checked strictly, with every
-// error at its line, and a `base` that can only be an https origin that is not local.
+// The services an agent may call, one file each in `apis/` beside config.toml
+// (docs/specs/agent-apis.md, behaviours 2 to 4 and 27 to 29, decisions 2 to 4 and 27): a file's
+// keys sit at its top level, the service's name is the file's name, each value is checked strictly
+// with every error at its line, and a `base` can only be an https origin that is not local.
 import { describe, expect, test } from "vitest";
 import {
-  APIS_FILE,
-  MAX_APIS_FILE_BYTES,
+  MAX_PURPOSE_CHARS,
+  MAX_SERVICE_FILE_BYTES,
   MAX_SERVICES,
   checkBase,
   isLocalHost,
-  parseApisFile,
+  newestRemoved,
+  overError,
+  parseServiceFile,
+  removedName,
+  removedStems,
+  serviceFiles,
+  serviceStem,
 } from "../src/config/apis-file.mjs";
+import { proposalFile, proposalFileText } from "../src/api/api-propose.mjs";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 
-const SAMPLE = [
-  "[api.github]",
+const GITHUB = [
+  "# ~/.config/vimma/apis/github.toml",
   'spec = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"',
   'base = "https://api.github.com"',
   'auth = "token"',
-  'only = ["issues", "pulls", "/repos/"]',
+  'purpose = "triage the open issues of my repositories"',
+  'only = ["issues", "/repos/{owner}/{repo}/labels"]',
   'sites = ["github.com"]',
-  "",
-  "[api.petstore]",
-  'spec = "petstore.json"          # a file beside apis.toml',
-  'base = "https://petstore3.swagger.io/api/v3"',
   "",
 ].join("\n");
 
+/** One service file's parse, as `s.toml`. */
+const parseOne = (text: string, fileName = "s.toml") => parseServiceFile(fileName, text);
+
 /** The errors of a file as `line path: message`, for compact expectations. */
-const errorsOf = (text: string) =>
-  parseApisFile(text).errors.map((e) => `${e.line ?? "-"} ${e.path}: ${e.message}`);
+const errorsOf = (text: string, fileName = "s.toml") =>
+  parseOne(text, fileName).errors.map((e) => `${e.line ?? "-"} ${e.path}: ${e.message}`);
 
-/** The one error of a single service with `key = value` added to a valid entry. */
+/** A valid service file's first line with `lines` after it. */
 const oneEntry = (lines: string[]) =>
-  ["[api.s]", 'spec = "https://example.com/openapi.json"', ...lines].join("\n");
+  ['spec = "https://example.com/openapi.json"', ...lines].join("\n");
 
-describe("parseApisFile", () => {
-  test("reads [api.<name>] tables and nothing else", () => {
-    const r = parseApisFile(SAMPLE);
+describe("parseServiceFile", () => {
+  test("a service file holds the keys at its top level and nothing else", () => {
+    const r = parseOne(GITHUB, "github.toml");
     expect(r.errors).toEqual([]);
-    expect(r.services).toEqual([
-      {
-        name: "github",
-        line: 1,
-        spec: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
-        specIsUrl: true,
-        base: "https://api.github.com",
-        origin: "https://api.github.com",
-        auth: "token",
-        tokenHeader: null,
-        only: ["issues", "pulls", "/repos/"],
-        readOps: [],
-        write: true,
-        maxChars: DEFAULT_MAX_CHARS,
-        sites: ["github.com"],
-        proposed: false,
-      },
-      {
-        name: "petstore",
-        line: 8,
-        spec: "petstore.json",
-        specIsUrl: false,
-        base: "https://petstore3.swagger.io/api/v3",
-        origin: "https://petstore3.swagger.io",
-        auth: "none",
-        tokenHeader: null,
-        only: [],
-        readOps: [],
-        write: true,
-        maxChars: DEFAULT_MAX_CHARS,
-        sites: [],
-        proposed: false,
-      },
+    expect(r.service).toEqual({
+      name: "github",
+      file: "apis/github.toml",
+      line: 1,
+      spec: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
+      specIsUrl: true,
+      base: "https://api.github.com",
+      origin: "https://api.github.com",
+      auth: "token",
+      tokenHeader: null,
+      only: ["issues", "/repos/{owner}/{repo}/labels"],
+      readOps: [],
+      write: true,
+      maxChars: DEFAULT_MAX_CHARS,
+      sites: ["github.com"],
+      proposed: false,
+      purpose: "triage the open issues of my repositories",
+    });
+    // A table, the old `[api.<name>]` form included, is an error at its line.
+    expect(errorsOf('[api.s]\nspec = "x.json"\nbase = "https://a.example"\n')).toEqual([
+      "1 api: a service file holds keys at its top level, and no table",
+      "- : spec is required: the address or file of the service's OpenAPI description",
+      "- : base is required: the https address requests go to",
+    ]);
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "[headers]", 'X = "y"']))).toEqual([
+      "3 headers: a service file holds keys at its top level, and no table",
     ]);
   });
 
   test("every key of a service is read", () => {
-    const r = parseApisFile(
+    const r = parseOne(
       oneEntry([
         'base = "https://api.example.com/v1/"',
         'auth = "token"',
@@ -89,7 +90,7 @@ describe("parseApisFile", () => {
       ]),
     );
     expect(r.errors).toEqual([]);
-    expect(r.services?.[0]).toMatchObject({
+    expect(r.service).toMatchObject({
       base: "https://api.example.com/v1",
       tokenHeader: "X-Api-Key",
       only: ["/v1/items"],
@@ -98,21 +99,94 @@ describe("parseApisFile", () => {
       maxChars: 1000,
       sites: ["example.com", "www.example.com"],
       proposed: true,
+      purpose: null,
     });
   });
 
-  test("an empty file holds no service; a file without [api] tables too", () => {
-    expect(parseApisFile("")).toEqual({ services: [], errors: [] });
-    expect(parseApisFile("# nothing yet\n")).toEqual({ services: [], errors: [] });
+  test("the service's name is the file's name, and a bad file name is an error", () => {
+    const body = 'spec = "x.json"\nbase = "https://a.example"\n';
+    expect(parseOne(body, "petstore.toml").service?.name).toBe("petstore");
+    expect(parseOne(body, `${"a".repeat(32)}.toml`).errors).toEqual([]);
+    for (const name of ["GitHub", "1api", "-x", "a_b", "a.b", "a".repeat(33), "ä", "My API"]) {
+      expect(errorsOf(body, `${name}.toml`), name).toEqual([
+        "- : a service file is named <name>.toml, where the name is 1 to 32 characters of a-z, " +
+          "0-9 and -, starting with a letter",
+      ]);
+    }
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
+      "3 bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites, proposed and purpose",
+    ]);
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
+      expect.stringMatching(/^3 __proto__: unknown key/),
+    ]);
+  });
+
+  test("purpose is 1 to 120 printable characters on one line", () => {
+    for (const purpose of ["x", "list the pets that are sold", "ä".repeat(MAX_PURPOSE_CHARS)]) {
+      const r = parseOne(
+        oneEntry(['base = "https://a.example"', `purpose = ${JSON.stringify(purpose)}`]),
+      );
+      expect(r.errors, purpose).toEqual([]);
+      expect(r.service?.purpose).toBe(purpose);
+    }
+    for (const purpose of [
+      "",
+      "   ",
+      "a\nb",
+      "a\u0000",
+      "a\u202eb",
+      "x".repeat(MAX_PURPOSE_CHARS + 1),
+    ]) {
+      expect(
+        errorsOf(oneEntry(['base = "https://a.example"', `purpose = ${JSON.stringify(purpose)}`])),
+        JSON.stringify(purpose),
+      ).toEqual([
+        `3 purpose: purpose is 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the service is for`,
+      ]);
+    }
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "purpose = 1"]))).toHaveLength(1);
+  });
+
+  test("the file a proposal or a keep writes reads back as the same service", () => {
+    const p = {
+      name: "petstore",
+      spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+      base: "https://petstore3.swagger.io/api/v3",
+    };
+    expect(proposalFileText(p)).toBe(
+      [
+        'spec = "https://petstore3.swagger.io/api/v3/openapi.json"',
+        'base = "https://petstore3.swagger.io/api/v3"',
+        "write = false",
+        "proposed = true",
+        "",
+      ].join("\n"),
+    );
+    const r = proposalFile(null, p);
+    expect(r).toEqual({ text: proposalFileText(p) });
+    expect(parseOne(proposalFileText(p), "petstore.toml").service).toMatchObject({
+      name: "petstore",
+      file: "apis/petstore.toml",
+      write: false,
+      proposed: true,
+      auth: "none",
+    });
+    // Vimma never replaces a file: one of that name, whatever it holds, refuses the write.
+    expect(proposalFile("", p)).toEqual({
+      error: "apis/petstore.toml exists now; nothing was written",
+    });
+    expect(proposalFile(null, { ...p, base: 'https://a.example"\nwrite = true\n#' })).toEqual({
+      error: "the proposal is not one Vimma checked; nothing was written",
+    });
   });
 
   test("spec is an https address or a file path", () => {
     for (const spec of ["/etc/apis/x.json", "~/apis/x.json", "sub/x.json", "./x.json"]) {
-      const r = parseApisFile(
+      const r = parseOne(
         oneEntry(['base = "https://a.example"']).replace(/spec = .*/, `spec = "${spec}"`),
       );
       expect(r.errors).toEqual([]);
-      expect(r.services?.[0]).toMatchObject({ spec, specIsUrl: false });
+      expect(r.service).toMatchObject({ spec, specIsUrl: false });
     }
     for (const spec of [
       "http://example.com/openapi.json",
@@ -129,49 +203,14 @@ describe("parseApisFile", () => {
         /spec = .*/,
         `spec = ${JSON.stringify(spec)}`,
       );
-      expect(errorsOf(text), spec).toEqual([expect.stringMatching(/^2 api\.s\.spec: /)]);
+      expect(errorsOf(text), spec).toEqual([expect.stringMatching(/^1 spec: /)]);
     }
   });
 
   test("spec and base are required", () => {
-    expect(errorsOf("[api.s]\n")).toEqual([
-      "1 api.s: spec is required: the address or file of the service's OpenAPI description",
-      "1 api.s: base is required: the https address requests go to",
-    ]);
-  });
-
-  test("more than 32 services, a bad name and an unknown key are errors with their line", () => {
-    const many = Array.from(
-      { length: MAX_SERVICES + 1 },
-      (_, i) => `[api.s${i}]\nspec = "x.json"\nbase = "https://a.example"\n`,
-    ).join("");
-    expect(errorsOf(many)).toEqual([
-      `${MAX_SERVICES * 3 + 1} api.s${MAX_SERVICES}: more than ${MAX_SERVICES} services; this one is not read`,
-    ]);
-
-    for (const name of ["GitHub", "1api", "-x", "a_b", "a.b", "a".repeat(33), "ä", ""]) {
-      const text = `[api.${JSON.stringify(name)}]\nspec = "x.json"\nbase = "https://a.example"\n`;
-      expect(errorsOf(text), name).toEqual([
-        expect.stringMatching(/^1 api\..*: a service's name is 1 to 32 characters/),
-      ]);
-    }
-    expect(
-      errorsOf(`[api.${"a".repeat(32)}]\nspec = "x.json"\nbase = "https://a.example"\n`),
-    ).toEqual([]);
-
-    expect(errorsOf('schema = 1\n[api.s]\nspec = "x.json"\nbase = "https://a.example"\n')).toEqual([
-      "1 schema: apis.toml holds only [api.<name>] tables",
-    ]);
-    expect(errorsOf("[mcp]\nx = 1\n")).toEqual(["1 mcp: apis.toml holds only [api.<name>] tables"]);
-    expect(errorsOf('api = "x"\n')).toEqual(["1 api: apis.toml holds only [api.<name>] tables"]);
-    expect(errorsOf("[api]\ns = 1\n")).toEqual([
-      "2 api.s: a service is a table: [api.s] with spec and base",
-    ]);
-    expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "4 api.s.bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites and proposed",
-    ]);
-    expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
-      expect.stringMatching(/^4 api\.s\.__proto__: unknown key/),
+    expect(errorsOf("")).toEqual([
+      "- : spec is required: the address or file of the service's OpenAPI description",
+      "- : base is required: the https address requests go to",
     ]);
   });
 
@@ -209,14 +248,14 @@ describe("parseApisFile", () => {
       ['token_header = "Range"', /token_header cannot be Range/],
     ];
     for (const [line, message] of bad) {
-      const errors = parseApisFile(oneEntry(['base = "https://a.example"', line])).errors;
+      const errors = parseOne(oneEntry(['base = "https://a.example"', line])).errors;
       expect(errors, line).toHaveLength(1);
-      expect(errors[0]?.line, line).toBe(4);
+      expect(errors[0]?.line, line).toBe(3);
       expect(errors[0]?.message, line).toMatch(message);
     }
     const tooMany = `only = [${Array.from({ length: 101 }, (_, i) => `"t${i}"`).join(", ")}]`;
     expect(errorsOf(oneEntry(['base = "https://a.example"', tooMany]))).toEqual([
-      expect.stringMatching(/^4 api\.s\.only: only is a list of strings .*at most 100/),
+      expect.stringMatching(/^3 only: only is a list of strings .*at most 100/),
     ]);
   });
 
@@ -237,10 +276,10 @@ describe("parseApisFile", () => {
       ['only = ["/repos\\\\x"]', none],
     ];
     for (const [line, message] of bad) {
-      const errors = parseApisFile(oneEntry(['base = "https://a.example"', line])).errors;
+      const errors = parseOne(oneEntry(['base = "https://a.example"', line])).errors;
       expect(errors, line).toHaveLength(1);
-      expect(errors[0]?.line, line).toBe(4);
-      expect(errors[0]?.path, line).toBe("api.s.only");
+      expect(errors[0]?.line, line).toBe(3);
+      expect(errors[0]?.path, line).toBe("only");
       expect(errors[0]?.message, line).toMatch(message);
     }
     for (const line of [
@@ -449,55 +488,105 @@ describe("parseApisFile", () => {
     expect(checkBase("https://0x08080808/")).toEqual({ ok: false, message: expect.any(String) });
   });
 
-  test("errors name the file and their line; a file with an error keeps no service", () => {
-    const text = [
-      "[api.ok]",
-      'spec = "x.json"',
-      'base = "https://a.example"',
-      "",
-      "[api.bad]",
-      'spec = "x.json"',
-      'base = "http://a.example"',
-      "max_chars = 5",
-    ].join("\n");
-    const r = parseApisFile(text);
-    expect(r.services).toBeNull();
+  test("errors name the file and their line; a file with an error holds no service", () => {
+    const r = parseOne(
+      ['spec = "x.json"', 'base = "http://a.example"', "max_chars = 5"].join("\n"),
+      "bad.toml",
+    );
+    expect(r.service).toBeNull();
     expect(r.errors).toEqual([
       {
-        file: APIS_FILE,
-        line: 7,
-        path: "api.bad.base",
+        file: "apis/bad.toml",
+        line: 2,
+        path: "base",
         message: "base must start with https:// (in lower case)",
       },
       {
-        file: APIS_FILE,
-        line: 8,
-        path: "api.bad.max_chars",
+        file: "apis/bad.toml",
+        line: 3,
+        path: "max_chars",
         message: "max_chars is an integer from 1000 to 500000",
       },
     ]);
   });
 
   test("a file that is not TOML gives the parser's error with its line", () => {
-    const r = parseApisFile('[api.s]\nspec = "x.json\n');
-    expect(r.services).toBeNull();
-    expect(r.errors).toEqual([expect.objectContaining({ file: APIS_FILE, line: 2 })]);
+    const r = parseOne('base = "https://a.example"\nspec = "x.json\n');
+    expect(r.service).toBeNull();
+    expect(r.errors).toEqual([expect.objectContaining({ file: "apis/s.toml", line: 2 })]);
   });
 
   test("a file larger than its limit is not read", () => {
-    const r = parseApisFile(`# ${"x".repeat(MAX_APIS_FILE_BYTES)}\n`);
-    expect(r.services).toBeNull();
+    const r = parseOne(`# ${"x".repeat(MAX_SERVICE_FILE_BYTES)}\n`);
+    expect(r.service).toBeNull();
     expect(r.errors).toEqual([
-      { file: APIS_FILE, path: "", message: "larger than 256 KiB; not read" },
+      { file: "apis/s.toml", path: "", message: "larger than 64 KiB; not read" },
     ]);
   });
 
   test("a value is never read from the prototype", () => {
-    const r = parseApisFile(
-      '[api.s]\nspec = "x.json"\nbase = "https://a.example"\n[api.__proto__]\nspec = "x.json"\nbase = "https://a.example"\n',
-    );
-    expect(r.services).toBeNull();
-    expect(r.errors).toEqual([expect.objectContaining({ line: 4, path: "api.__proto__" })]);
+    const r = parseOne('base = "https://a.example"\n[__proto__]\nspec = "x.json"\n');
+    expect(r.service).toBeNull();
+    expect(r.errors[0]).toEqual(expect.objectContaining({ line: 2, path: "__proto__" }));
     expect(({} as Record<string, unknown>).spec).toBeUndefined();
+  });
+});
+
+describe("the folder", () => {
+  test("each .toml file is a service file; descriptions and removed copies are not", () => {
+    expect(serviceStem("github.toml")).toBe("github");
+    expect(serviceStem("My API.toml")).toBe("My API");
+    for (const f of [
+      "github.json",
+      "github.toml.removed",
+      "github.toml.removed.2",
+      ".toml",
+      ".x.toml",
+      "apis.toml~",
+    ]) {
+      expect(serviceStem(f), f).toBeNull();
+    }
+    expect(serviceFiles(["b.toml", "a.json", "a.toml", "c.toml.removed"])).toEqual({
+      read: ["a.toml", "b.toml"],
+      over: [],
+    });
+  });
+
+  test("at most 32 service files are read, in name order; the rest are errors", () => {
+    const names = Array.from(
+      { length: MAX_SERVICES + 2 },
+      (_, i) => `s${String(i).padStart(2, "0")}.toml`,
+    );
+    const r = serviceFiles([...names].reverse());
+    expect(r.read).toEqual(names.slice(0, MAX_SERVICES));
+    expect(r.over).toEqual(names.slice(MAX_SERVICES));
+    expect(overError("s33.toml")).toEqual({
+      file: "apis/s33.toml",
+      path: "",
+      message: "more than 32 service files; this one is not read (files are read in name order)",
+    });
+  });
+
+  test("a removed copy never takes the name of an earlier one, and restore takes the newest", () => {
+    expect(removedName("github.toml", ["github.toml"])).toEqual({
+      name: "github.toml.removed",
+      n: 1,
+    });
+    const present = ["github.toml", "github.toml.removed", "github.toml.removed.2"];
+    expect(removedName("github.toml", present)).toEqual({ name: "github.toml.removed.3", n: 3 });
+    expect(removedName("github.json", present, 3)).toEqual({ name: "github.json.removed.3", n: 3 });
+    const full = [
+      "x.toml.removed",
+      ...Array.from({ length: 19 }, (_, i) => `x.toml.removed.${i + 2}`),
+    ];
+    expect(removedName("x.toml", full)).toBeNull();
+    expect(newestRemoved("github.toml", present)).toEqual({ name: "github.toml.removed.2", n: 2 });
+    expect(
+      newestRemoved("github.toml", ["github.toml.removed.x", "github.toml.removed.21"]),
+    ).toBeNull();
+    expect(newestRemoved("git.toml", present)).toBeNull();
+    expect(
+      removedStems([...present, "My API.toml.removed", "a.json.removed", ".h.toml.removed"]),
+    ).toEqual(["My API", "github"]);
   });
 });

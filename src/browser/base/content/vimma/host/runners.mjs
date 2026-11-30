@@ -760,16 +760,15 @@ export function hostRunners(host, page) {
       );
       if (said) s.notice.show(said);
     },
-    // `:api [refresh <name> | token <name> [--forget]]` (docs/specs/agent-apis.md behaviours 5
-    // and 26), behind its feature pref.
+    // `:api [list | refresh <name> | token <name> [--forget] | remove <name> | restore <name>]`
+    // (docs/specs/agent-apis.md behaviours 5 and 26, decisions 59 and 60), behind its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
-      const said = runApi(
-        s.win,
-        t ?? "",
-        (text, options) => s.notice.show(text, options),
-        s.apiToken,
-      );
+      const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {
+        field: s.apiToken,
+        openList: () => s.apiList.open(),
+        ask: (question, yes, no) => s.rename.ask(question, yes, no),
+      });
       if (said) s.notice.show(said.text, { error: said.error, ms: said.ms });
     },
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
