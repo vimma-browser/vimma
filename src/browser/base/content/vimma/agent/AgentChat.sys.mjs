@@ -30,6 +30,8 @@ import {
   expired,
   hostsOf,
   modelMessages,
+  recordEntries,
+  recordLine,
   restoredEntries,
   stoppedAtCheckpoint,
   storedRecord,
@@ -91,7 +93,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   budget: Budget | null, done: Promise<TaskResult> | null,
  *   last: { outcome: string, error?: string } | null, transcript: Transcript,
  *   confirmed: string | null, granted: boolean, asking: boolean, uid: string, created: number,
- *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[],
+ *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[], record: string[],
  *   cli: { model: string, tools: string[] | null } | null, costNoted: boolean,
  *   held: { text: string, ask: boolean }[] }} Conversation
  *   `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
@@ -104,7 +106,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   with ctrl+Enter, so the header says each step asks (Behaviour 6, 25); `uid`: its file's
  *   name; `stored`: what its file holds (B15);
  *   `taskStart`: where the running task's transcript entries begin; `urls`: the pages its task
- *   was asked about, for the summary's hosts
+ *   was asked about, for the summary's hosts; `record`: the running task's record lines
+ *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends
  * @typedef {import("../core/agent-store.mjs").StoredEntry} StoredEntry
  */
 
@@ -174,6 +177,16 @@ function onGate(event) {
     const c = [...conversations.values()].find((x) => x.conn === q.conn);
     const what = q.what;
     if (c?.task) c.urls.push(what?.url, what?.current);
+    // agent-chat-v2 V13: Vimma's line for a checkpoint the user answered, written at once, so a
+    // payment answered before a crash is on disk.
+    const line =
+      c?.task && event.kind === "answered"
+        ? recordLine({ kind: "answered", tool: q.tool, what: q.what, answer: event.answer })
+        : null;
+    if (c && line) {
+      c.record.push(line);
+      persist(c);
+    }
     const e = {
       kind: event.kind,
       tool: q.tool,
@@ -301,6 +314,7 @@ function make(o) {
     stored,
     taskStart: 0,
     urls: [],
+    record: [],
     cli: null,
     costNoted: false,
     held: [],
@@ -339,7 +353,8 @@ function drop(c, restart = false) {
 }
 
 /**
- * The summary Vimma stores for a task that ended (B15): outcome, counts and hosts.
+ * The summary Vimma stores for a task that ended (B15): outcome, counts and hosts, then the
+ * task's record lines (agent-chat-v2 Behaviour 22).
  * @param {Conversation} c @param {string} outcome
  */
 function summarize(c, outcome) {
@@ -352,7 +367,8 @@ function summarize(c, outcome) {
     estimated: status?.estimated ?? false,
     hosts: hostsOf(c.urls),
   });
-  c.stored.push({ kind: "summary", text });
+  c.stored.push({ kind: "summary", text }, ...recordEntries(c.record));
+  c.record = [];
   c.used = Date.now();
   persist(c);
 }
@@ -725,6 +741,7 @@ export const AgentChat = {
     c.used = Date.now();
     c.taskStart = c.transcript.entries.length;
     c.urls = [];
+    c.record = [];
     persist(c);
     // Only now, so a send that starts no task leaves no grant behind.
     applyGrant();

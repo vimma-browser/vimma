@@ -277,9 +277,13 @@ first, so that what the guide says a model can do is what the bench measured.
     summary is written by Vimma, not the model: its outcome (`done`, `stopped`,
     `stopped at its budget`, `stopped at a checkpoint`), its step and token counts, and the hosts it loaded.
     The files are encrypted (B15). `[agent] keep_days` deletes conversations not used for that
-    many days, at start and once a day; without it they stay until deleted.
+    many days, at start and once a day; without it they stay until deleted. (Since changed: each
+    task also stores Vimma's record lines, one for each checkpoint the user answered, after its
+    summary; agent-chat-v2 Behaviours 21-23. Issue #1703.)
 21. **A reopened conversation starts with a clean context.** Opening a stored conversation gives
     the model the stored messages, replies and summaries, not the pages it read before.
+    (Since changed: the model receives each task's record lines with its summary; agent-chat-v2
+    V14.)
 22. **Clearing the context.** `C` (or `:agent clear`) keeps the conversation, its messages,
     replies and summaries, and drops the earlier page reads and tool results from what the model
     is sent next, as a reopened conversation does. The transcript marks the place

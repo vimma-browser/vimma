@@ -262,7 +262,8 @@ export class Transcript {
           ? "waiting for you"
           : e.kind === "timeout"
             ? "→ no answer, stopped"
-            : e.answer === "once" || e.answer === "grant"
+            : // `here`: `a` on a form checkpoint, which allows it (mcp-consequence K5).
+              e.answer === "once" || e.answer === "grant" || e.answer === "here"
               ? "→ you said yes"
               : "→ you said no";
     } else {

@@ -5,13 +5,15 @@
 // The built-in agent's stored conversations, pure (docs/specs/builtin-agent.md B15, Behaviour
 // 19-23): what a conversation's file holds, what a reopened one sends the model, Vimma's own
 // task summaries, and when `keep_days` deletes one. A record holds the user's messages, the
-// agent's replies and the summaries, with the title, the provider and two times; never a tool
-// result, an element list, a screenshot or a transcript step line, so no page text a site wrote
-// is kept except as the agent chose to quote it in a reply. The browser's AgentStore.sys.mjs
-// encrypts each record with OSKeyStore before it is written.
+// agent's replies, the summaries and each task's record lines (agent-chat-v2 Behaviours 21-23),
+// with the title, the provider and two times; never a tool result, an element list, a screenshot
+// or a transcript step line, so no page text a site wrote is kept except as the agent chose to
+// quote it in a reply. The browser's AgentStore.sys.mjs encrypts each record with OSKeyStore
+// before it is written.
 
 /**
- * @typedef {{ kind: "user" | "agent" | "summary", text: string }} StoredEntry
+ * @typedef {{ kind: "user" | "agent" | "summary" | "record", text: string }} StoredEntry
+ *   `record`: one of Vimma's lines about what a task did that cannot be undone (recordLine)
  * @typedef {{ name: string, kind: "openai" | "anthropic" | "cli", endpoint: string,
  *   model: string, vision: boolean, priceIn?: number, priceOut?: number, cli?: string }}
  *   StoredProvider
@@ -21,11 +23,18 @@
  */
 
 import { CLI_IDS } from "./agent-cli.mjs";
+import { DOWNLOAD_TOOL } from "./agent-downloads.mjs";
+import { SAVE_TOOL, saveNameProblem } from "./agent-save.mjs";
 
-/** The record's format; a file of another version is not read. */
+/**
+ * The record's format; a file of another version is not read. The `record` entry kind
+ * (agent-chat-v2 Behaviour 21) kept it at 1: a file written before it is read as it was, and a
+ * Vimma older than the kind skips a file that holds one, as it would a file of version 2, and
+ * leaves it on disk.
+ */
 export const STORE_VERSION = 1;
 
-const ENTRY_KINDS = new Set(["user", "agent", "summary"]);
+const ENTRY_KINDS = new Set(["user", "agent", "summary", "record"]);
 /** A record's id is a file name too: only a UUID. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Hosts a summary names before `and N more`. */
@@ -94,11 +103,13 @@ const isEntry = (e) =>
 
 /**
  * What is written of a conversation: its id, title, times, provider, and its stored entries
- * (messages, replies, summaries). Everything else it holds in memory (the model's messages with
- * their tool results, the transcript's step lines, its gate state) is left out by construction.
- * A conversation longer than MAX_RECORD_BYTES keeps its newest entries.
+ * (messages, replies, summaries, record lines), then the running task's record lines, so a
+ * payment answered before a crash is on disk (agent-chat-v2 V13). Everything else it holds in
+ * memory (the model's messages with their tool results, the transcript's step lines, its gate
+ * state) is left out by construction. A conversation longer than MAX_RECORD_BYTES keeps its
+ * newest entries.
  * @param {{ uid: string, title: string, created: number, used: number, provider: unknown,
- *   stored: unknown[] }} c
+ *   stored: unknown[], record?: string[] }} c  `record`: the running task's lines
  * @returns {StoredRecord}
  */
 export function storedRecord(c) {
@@ -111,7 +122,9 @@ export function storedRecord(c) {
     created: c.created,
     used: c.used,
     provider,
-    entries: c.stored.filter(isEntry).map((e) => ({ kind: e.kind, text: e.text })),
+    entries: [...c.stored, ...recordEntries(c.record ?? [])]
+      .filter(isEntry)
+      .map((e) => ({ kind: e.kind, text: e.text })),
   };
   const size = (/** @type {unknown} */ v) => new TextEncoder().encode(JSON.stringify(v)).length;
   let over = size(record) - MAX_RECORD_BYTES;
@@ -156,29 +169,175 @@ export function readRecord(v) {
 /**
  * What a reopened or cleared conversation sends the model (Behaviour 21-22): the user's
  * messages, the agent's replies and Vimma's summaries, which go as the user's notes so that a
- * model never reads them as its own words.
+ * model never reads them as its own words. A task's record lines go in its summary's note, one
+ * a line (agent-chat-v2 V14), so that a model knows what was paid or sent before it does it
+ * again.
  * @param {StoredEntry[]} entries
  * @returns {ChatMessage[]}
  */
 export function modelMessages(entries) {
-  return entries.map((e) =>
-    e.kind === "agent"
-      ? { role: "assistant", text: e.text, toolCalls: [] }
-      : {
-          role: "user",
-          text: e.kind === "summary" ? `(Vimma: an earlier task: ${e.text})` : e.text,
-        },
-  );
+  /** @type {ChatMessage[]} */
+  const out = [];
+  /** The lines of the last note, while the record lines that follow it join it. */
+  let note = null;
+  for (const e of entries) {
+    if (e.kind === "agent") {
+      out.push({ role: "assistant", text: e.text, toolCalls: [] });
+      note = null;
+    } else if (e.kind === "user") {
+      out.push({ role: "user", text: e.text });
+      note = null;
+    } else if (e.kind === "record" && note) {
+      note.lines.push(e.text);
+      note.message.text = `(Vimma: an earlier task: ${note.lines.join("\n")})`;
+    } else {
+      // A summary, or a record line whose summary was cut with the oldest entries.
+      const message = { role: /** @type {const} */ ("user"), text: "" };
+      note = e.kind === "summary" ? { lines: [e.text], message } : null;
+      message.text = `(Vimma: an earlier task: ${e.text})`;
+      out.push(message);
+    }
+  }
+  return out;
 }
 
 /**
  * A reopened conversation's transcript: its messages and replies, and each task's summary as
- * one of Vimma's lines in place of the steps, which are not kept.
+ * one of Vimma's lines in place of the steps, which are not kept, with its record lines under
+ * it (agent-chat-v2 Behaviour 22).
  * @param {StoredEntry[]} entries
  * @returns {{ kind: "user" | "agent" | "notice", text: string }[]}
  */
 export function restoredEntries(entries) {
-  return entries.map((e) => ({ kind: e.kind === "summary" ? "notice" : e.kind, text: e.text }));
+  return entries.map((e) => ({
+    kind: e.kind === "user" || e.kind === "agent" ? e.kind : "notice",
+    text: e.text,
+  }));
+}
+
+/** Record lines a task keeps (agent-chat-v2 Behaviour 23); a last line counts the rest. */
+export const RECORD_LINES = 50;
+
+/**
+ * A task's record lines as stored: the first RECORD_LINES, then `and N more`.
+ * @param {readonly string[]} lines
+ * @returns {StoredEntry[]}
+ */
+export function recordEntries(lines) {
+  const kept = lines.slice(0, RECORD_LINES).map((text) => ({ kind: "record", text }));
+  const more = lines.length - RECORD_LINES;
+  return /** @type {StoredEntry[]} */ (
+    more > 0 ? [...kept, { kind: "record", text: `and ${more} more` }] : kept
+  );
+}
+
+/**
+ * A host as the URL parser writes one: labels of letters, digits and dashes (punycode for any
+ * other letter), or an IPv6 literal, then a port.
+ */
+const HOST = /^(?:[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*\.?|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+/** The longest host name a DNS name can be, a port left out (RFC 1035). */
+const MAX_HOST = 253;
+/** Characters of an API write's path a line keeps. */
+const MAX_PATH = 200;
+/** An HTTP method: a token of letters (RFC 9110 allows more; no API description uses them). */
+const METHOD = /^[A-Za-z]{1,16}$/;
+
+/**
+ * `value` when it is a host the URL parser could have written, else null, so that no text a
+ * page put where a host belongs reaches the record. @param {unknown} value
+ */
+function hostOf(value) {
+  if (typeof value !== "string" || !HOST.test(value)) return null;
+  return value.replace(/:\d+$/, "").length <= MAX_HOST ? value : null;
+}
+
+/** ` on host`, or nothing without one. @param {unknown} host */
+const on = (host) => (hostOf(host) ? ` on ${host}` : "");
+
+/**
+ * An API write's method, host and path: no query or fragment, which carry search words and
+ * sometimes tokens (agent-chat-v2 V13), no user or password, a long path cut.
+ * @param {unknown} method @param {unknown} url
+ * @returns {string | null}
+ */
+function apiTarget(method, url) {
+  if (typeof method !== "string" || !METHOD.test(method) || typeof url !== "string") return null;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (!hostOf(parsed.host)) return null;
+  const path = [...parsed.pathname];
+  const shown = path.length > MAX_PATH ? `${path.slice(0, MAX_PATH - 1).join("")}…` : path.join("");
+  return `${method.toUpperCase()} ${parsed.host}${shown}`;
+}
+
+/**
+ * @typedef {{ kind: "answered", tool: string, what?: Record<string, unknown>, answer: string }
+ *   | { kind: "asked" | "ran" | "timeout", tool: string, what?: Record<string, unknown> }
+ *   | { kind: "api-write", method: string, url: string, status: number | null }} RecordEvent
+ *   `answered` and the others: the gate's events about a conversation's connection, its `answer`
+ *   the gate's (`once`, `grant`, `here` allow; anything else denies); `api-write`: a write an
+ *   agent API call sent (agent-apis behaviour 17), its `status` null when no reply came
+ */
+
+/**
+ * A task's record line (agent-chat-v2 Behaviour 21, V13), or null for an event that makes none.
+ * Written by Vimma from the event's kind, hosts and answer only, so that no page text, quoted
+ * total, field value, request body or model output reaches the file. The one exception is a
+ * save's file name (agent-export behaviour 11): the user read it in the question they answered.
+ * A checkpoint (paying, sending a form, a save, a proposal for apis.toml, an API write answered
+ * no) and a download the user answered make one; an API write the user allowed makes its line
+ * when its reply comes, with the status.
+ * @param {RecordEvent} e
+ * @returns {string | null}
+ */
+export function recordLine(e) {
+  if (e.kind === "api-write") {
+    const target = apiTarget(e.method, e.url);
+    if (!target) return null;
+    if (e.status === null) return `${target} → no reply`;
+    if (!Number.isInteger(e.status) || e.status < 100 || e.status > 599) return null;
+    return `${target} → ${e.status}`;
+  }
+  if (e.kind !== "answered") return null;
+  const w = e.what ?? {};
+  const yes = e.answer === "once" || e.answer === "grant" || e.answer === "here" ? "yes" : "no";
+  if (e.tool === "vimma_api_call" && w.write) {
+    // A yes is recorded with the status the write got; a no is the user's answer alone.
+    if (yes === "yes") return null;
+    const target = apiTarget(w.method, w.url);
+    return target ? `${target}: no` : `an API write${on(w.host)}: no`;
+  }
+  if (e.tool === "vimma_api_propose") return `add an API${on(w.host)} to apis.toml: ${yes}`;
+  if (e.tool === SAVE_TOOL) {
+    const name = saveNameProblem(w.name) === null ? `"${w.name}"` : null;
+    if (w.unscanned) return `keep unscanned ${name ?? "a file"}: ${yes}`;
+    return `save ${name ?? "a file"}: ${yes}`;
+  }
+  if (e.tool === DOWNLOAD_TOOL) {
+    const from = hostOf(w.host) ? ` from ${w.host}` : "";
+    // The file's name is the page's choice (Content-Disposition), so it is left out.
+    return w.unscanned ? `keep an unscanned download${from}: ${yes}` : `download${from}: ${yes}`;
+  }
+  const pay =
+    w.pay && typeof w.pay === "object" ? /** @type {Record<string, unknown>} */ (w.pay) : null;
+  if (pay) {
+    // A hosted payment frame of another site: the shop the user is on, after who takes the
+    // money, as the question names them.
+    const top = hostOf(pay.site) && hostOf(pay.top) ? ` (in ${pay.top})` : "";
+    return `pay${on(pay.site)}${top}: ${yes}`;
+  }
+  const submit =
+    w.submit && typeof w.submit === "object"
+      ? /** @type {Record<string, unknown>} */ (w.submit)
+      : null;
+  if (submit) return `send a form${on(submit.host)}: ${yes}`;
+  return null;
 }
 
 /** The summary of a task that was running when Vimma quit or crashed (agent-chat-v2 B16). */
@@ -187,14 +346,17 @@ export const CUT_OFF = "task cut off when Vimma quit";
 /**
  * A record read back that ends on the user's message, with no reply or summary after it, gains
  * the cut-off summary (agent-chat-v2 V15): written at the next start rather than at quit, so a
- * crash or a kill, where no code runs at the end, is covered too. Any other record is returned
- * as it is.
+ * crash or a kill, where no code runs at the end, is covered too. Record lines the task wrote
+ * before it was cut off stay after the summary, as a finished task's do (Behaviour 22). Any
+ * other record is returned as it is.
  * @param {StoredEntry[]} entries
  * @returns {StoredEntry[]}
  */
 export function cutOff(entries) {
-  return entries.at(-1)?.kind === "user"
-    ? [...entries, { kind: "summary", text: CUT_OFF }]
+  let end = entries.length;
+  while (entries[end - 1]?.kind === "record") end--;
+  return entries[end - 1]?.kind === "user"
+    ? [...entries.slice(0, end), { kind: "summary", text: CUT_OFF }, ...entries.slice(end)]
     : entries;
 }
 

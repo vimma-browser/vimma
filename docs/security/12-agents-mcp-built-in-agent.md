@@ -44,8 +44,14 @@ a desktop keyring (12-agents-mcp.md M71).
 
 **Stored conversations.** Each conversation is one file in `<profile>/vimma/agent/`, named by a
 random UUID, holding the user's messages, each task's final reply, the conversation's title, provider
-and model, and a summary per task that Vimma writes (outcome, step and token counts, the hosts
-the task was asked about), encrypted with the same OSKeyStore secret as the keys. They hold no
+and model, a summary per task that Vimma writes (outcome, step and token counts, the hosts
+the task was asked about), and the task's record lines, also Vimma's: one per checkpoint the
+user answered, naming its kind, its host and the answer (`pay on shop.example: yes`), and one
+per API write, naming its method, host, path without the query and status; at most 50 a task.
+A record line names the file of a save, which the model chose and the user read in the
+question; a path can name a resource (an issue number). The files are encrypted with the same
+OSKeyStore secret as the keys. A reopened conversation's model reads the record lines with the
+summary, so that it does not pay or send twice. They hold no
 page text, tool result, element list, screenshot or step line, and not the text that comes with
 the model's tool calls, which most often restates the page. A final reply may still quote what a
 page said, an injection included: a reopened or cleared conversation sends it to the model again
@@ -425,9 +431,10 @@ for the user.
   [`test_a_key_asked_by_a_send_says_nothing_of_an_unchanged_model`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`test_a_refused_add_provider_leaves_a_waiting_pick_alone`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`an endpoint with a query or a fragment is refused`](../../packages/vimma-core/test/agent-providers.test.ts)
-- M47. A stored conversation **must** hold only the user's messages, each task's final reply and
-  Vimma's own task summaries (with its title, provider, model and times), never a tool result,
-  page text, an element list, a screenshot, a step line or an API key, and **must** be written
+- M47. A stored conversation **must** hold only the user's messages, each task's final reply,
+  Vimma's own task summaries and record lines (with its title, provider, model and times), never
+  a tool result, page text, an element list, a screenshot, a step line or an API key, and
+  **must** be written
   only encrypted with OSKeyStore, as a 0600 file in a 0700 folder: a record that cannot be
   encrypted stays in memory and nothing is written; the folder is set to 0700 at every save, and a
   record over 400,000 bytes keeps its newest entries, so OSKeyStore can decrypt it. A record
@@ -447,6 +454,22 @@ for the user.
   [`refuses another version, a bad provider or an unknown entry`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a task summary names outcome, counts and hosts, and no page text`](../../packages/vimma-core/test/agent-store.test.ts),
   [`http and https hosts only, once each, in order`](../../packages/vimma-core/test/agent-store.test.ts)
+- M79. A task's record line (agent-chat-v2 Behaviours 21-23) **must** be written by Vimma from
+  the gate's event alone: for a checkpoint answered (paying, sending a form, a save, a proposal
+  for `apis.toml`, an API write answered no) or a download answered, its kind, a host only when
+  it has a host's shape, and `yes` or `no`; for an API write, its method, its host and its path
+  cut at 200 characters, without the query, the fragment or a user name, and its status. It
+  **must not** hold page text, the page's total, a button's text, a field's name or value, a
+  download's name, a request body or text the model wrote, except a save's file name that
+  passed `vimma_save`'s name check. A task keeps at most 50 lines, then `and N more`; a line is
+  stored when the user answers, so it survives a crash, and a reopened conversation shows it
+  under the task's summary and sends it to the model in the summary's note.
+  [`a checkpoint answered names its kind, its host and the answer, never the page`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`a host that is not one is left out rather than quoted`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`an API write names its method, host, path and status, never the query or the body`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js)
 - M48. `d` in the conversation list (after a `y`) **must** remove that conversation's file;
   `:agent forget all` (after a `y` naming the count) **must** stop running tasks and remove every
   file of the store, those it cannot read and a save's temporary files included; `[agent] keep_days` **must** remove the files

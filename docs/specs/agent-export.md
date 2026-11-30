@@ -2,8 +2,9 @@
 
 Status: accepted (Delivery 1, the user's export, implemented in
 [#1720](https://github.com/vimma-browser/vimma/issues/1720); Delivery 2, `vimma_save`,
-implemented in [#1721](https://github.com/vimma-browser/vimma/issues/1721), without the task's
-record line of a save, which follows agent-chat-v2 Behaviour 21; Deliveries 3 and 4 to come) ·
+implemented in [#1721](https://github.com/vimma-browser/vimma/issues/1721), and the task's
+record line of a save with agent-chat-v2 Behaviour 21 in
+[#1703](https://github.com/vimma-browser/vimma/issues/1703); Deliveries 3 and 4 to come) ·
 Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and `:agent export`; new
 `agent-export.mjs`: the Markdown of a conversation and its file names; `agent-save.mjs`:

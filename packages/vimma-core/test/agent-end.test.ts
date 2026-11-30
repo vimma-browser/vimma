@@ -71,6 +71,19 @@ describe("the task r brings back (Behaviour 14)", () => {
     ).toBe("second task");
   });
 
+  test("record lines after the last summary belong to that task", () => {
+    expect(
+      lastTaskText([
+        { kind: "user", text: "first task" },
+        { kind: "summary", text: "task done" },
+        { kind: "record", text: "pay on shop.example: yes" },
+        { kind: "user", text: "second task" },
+        { kind: "summary", text: "task done" },
+        { kind: "record", text: "send a form on shop.example: yes" },
+      ]),
+    ).toBe("second task");
+  });
+
   test("a task without a summary yet, and none at all", () => {
     expect(lastTaskText([{ kind: "user", text: "only" }])).toBe("only");
     expect(lastTaskText([])).toBe(null);
