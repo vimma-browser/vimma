@@ -544,6 +544,13 @@ export class WindowWorkspacesImpl {
     const id = this.#idOf(tab);
     const from = workspaceOfTab(model, id);
     if (!from) return "this tab is in no workspace";
+    // Only a container of the target's: its own, or one of the agent workspace's conversations'.
+    if (
+      container !== undefined &&
+      WorkspaceStore.workspaceOfContainer(container)?.id !== target.id
+    ) {
+      return `that container is not "${target.name}"'s`;
+    }
     const userContextId = container ?? Number(target.container);
     const within = from.id === target.id && !this.#foreign.has(id);
     if (within && tab.userContextId === userContextId) return `already in "${target.name}"`;
@@ -1394,7 +1401,8 @@ export class WindowWorkspacesImpl {
           for (const id of w.tabs) {
             const ucid = this.#tab(id)?.userContextId;
             // A conversation's container is the agent workspace's too (agent-chat-v2 V22).
-            if (String(ucid) !== container && !WorkspaceStore.isConversationContainer(ucid)) {
+            const conversation = d.id === agentId && WorkspaceStore.isConversationContainer(ucid);
+            if (String(ucid) !== container && !conversation) {
               this.#foreign.add(id);
             }
           }

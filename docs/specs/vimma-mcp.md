@@ -389,7 +389,11 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      loses a workspace. `:mcp forget` asks
      `Delete the agent workspace's cookies and site data (its logins)? y/N`, then clears its
      container through the same path as a runtime workspace's delete
-     (`clear-origin-attributes-data`). The workspace stays, logged out.
+     (`clear-origin-attributes-data`). The workspace stays, logged out. (Since changed: closing
+     it closes its conversations' tabs too, and `:mcp forget` asks
+     `Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N`
+     and clears every conversation's container as well; [agent-chat-v2](agent-chat-v2.md)
+     Behaviour 40. Issue #1727.)
    - Changing `[mcp] workspace` to another name makes that workspace the agent's; the old one
      becomes an ordinary runtime workspace.
    - **Never the last workspace.** With `main` and `agent` only, `main` cannot be closed, so the

@@ -2444,7 +2444,8 @@ you, and `a` lets it work without asking until it quits, except where
   `:ws 1`…`:ws N` keep their places.
 - **Emptied, never deleted.** `ctrl+b shift+d` in it asks
   `Close the 2 tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`:
-  its tabs close and its container stays. It never counts as the last workspace, so `main` (or
+  its tabs close, the conversations' included, and its containers stay. It never counts as the
+  last workspace, so `main` (or
   your last other one) stays too. Renaming it is refused
   (`its name is [mcp] workspace in config.toml`); to use another name, set `[mcp] workspace`.
   The old one then becomes an ordinary workspace.
@@ -2691,7 +2692,9 @@ time a task needs an account, sign in on the conversation's tab yourself (`gt` g
 login lasts as long as the conversation is kept. `C` keeps it. Deleting the conversation closes
 its tabs and deletes its cookies and site data with it, and so do `:agent forget all` and
 `[agent] keep_days`; `:mcp forget` deletes the site data of the agent workspace and of every
-conversation, and keeps the conversations. Up to `[agent] max_running` (3) run at once. A task stops
+conversation, and keeps the conversations. Firefox's container menus and Settings list these
+containers as `vimma agent …`: do not open your own pages in one, since a login you make there
+is that conversation's. Up to `[agent] max_running` (3) run at once. A task stops
 at `max_steps` (100) tool calls, `max_tokens` (2,000,000) tokens, or, for a provider with
 `price_in` and `price_out` set, `max_cost`, and the transcript names the limit.
 
@@ -3207,7 +3210,7 @@ refusal, unless the CLI's settings allow that tool.
 - **Search and read through Vimma.** Each task tells the CLI that web searches and reading pages
   go through Vimma's tools in the agent workspace: it opens a search engine's results page with
   `vimma_open` and reads it with `vimma_read_page`. That way the steps stay under Vimma's questions
-  and grants, show in the transcript, and use the agent workspace's cookies, never yours. Ask for
+  and grants, show in the transcript, and use the conversation's own cookies, never yours. Ask for
   it in the task when it does not ("search the web in Vimma for …").
 - **Or allow the CLI's own tool, in the CLI's settings.** Vimma passes no setting of its own for
   it; the CLI reads its usual settings, and the form for each is under
@@ -3982,8 +3985,9 @@ on it.
   each call with `MCP is off in Vimma`. [Vimma's own agent](#vimmas-own-agent) keeps working:
   `s` or `:agent stop` stops a conversation's task, and `ctrl+b shift+a` or `:mcp revoke` ends
   its grants.
-- `:mcp forget`: deletes the agent workspace's cookies and site data, so any login an agent used
-  there is gone. `ctrl+b shift+d` in the workspace closes its tabs.
+- `:mcp forget`: deletes the agent workspace's cookies and site data, each conversation's
+  included, so any login an agent used there is gone. `ctrl+b shift+d` in the workspace closes
+  its tabs, the conversations' too.
 - Removing the server from your tool (`claude mcp remove vimma`, `codex mcp remove vimma`,
   `copilot mcp remove vimma`, or deleting the entry from `opencode.json`) stops it from starting.
 

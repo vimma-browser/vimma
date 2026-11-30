@@ -545,10 +545,13 @@ export class WorkspaceStoreImpl {
     if (!agent && others.length === 1) {
       throw storeError("last-workspace", "cannot close the last workspace");
     }
-    // Never 0: that would close every container tab in every window.
+    // Never 0: that would close every container tab in every window. Emptying the agent
+    // workspace closes its conversations' tabs too, whose containers and logins stay with the
+    // conversations (docs/specs/agent-chat-v2.md V22).
     const ucid = /** @type {WorkspaceDefinition} */ (w).userContextId;
-    if (ucid !== null && ucid > 0) {
-      await lazy.ContextualIdentityService.closeContainerTabs(ucid);
+    const ucids = [ucid, ...(agent ? this.conversationContainers() : [])];
+    for (const c of ucids) {
+      if (c !== null && c > 0) await lazy.ContextualIdentityService.closeContainerTabs(c);
     }
     return { cleared: false };
   }
@@ -815,13 +818,25 @@ export class WorkspaceStoreImpl {
     // Never 0: closeContainerTabs(0) closes every container tab in every window.
     if (ucid === null || ucid <= 0) return false;
     const CIS = lazy.ContextualIdentityService;
+    // A window whose every tab is in it would close with them: it keeps a new tab of its own.
+    for (const win of Services.wm.getEnumerator("navigator:browser")) {
+      const tabs = /** @type {MozTabbrowserTab[]} */ (win.closed ? [] : (win.gBrowser?.tabs ?? []));
+      const live = tabs.filter((t) => !t.closing);
+      if (live.length && live.every((t) => t.userContextId === ucid)) {
+        const b = /** @type {BrowserWindow} */ (win);
+        b.gBrowser.addTrustedTab(b.BROWSER_NEW_TAB_URL, {
+          userContextId: this.nonAgentUserContextId(b) ?? 0,
+        });
+      }
+    }
+    await CIS.closeContainerTabs(ucid);
+    // Checked again after the wait: it is removed only while it still has its name.
+    if (this.conversationOf(ucid) !== uid) return true;
     // A tab session restore brings back in it later (a start's cleanup can run before the
     // restore ends) is closed by its window, and its data deleted once more when it closes, as
     // for a temporary container the startup cleanup deleted (temporary-containers decision 18).
     this.#purged.add(ucid);
-    await CIS.closeContainerTabs(ucid);
-    // Checked again after the wait: it is removed only while it still has its name.
-    if (this.conversationOf(ucid) === uid) CIS.remove(ucid);
+    CIS.remove(ucid);
     return true;
   }
 
@@ -840,7 +855,8 @@ export class WorkspaceStoreImpl {
    * The startup cleanup of the conversations' containers (agent-chat-v2 V26): each whose
    * conversation is neither stored (`stored`, the store's file names) nor in memory (`keep`) is
    * deleted with its site data, its tabs closed first. Returns the containers deleted.
-   * @param {{ stored: Iterable<string>, keep: Iterable<string> }} ids
+   * @param {{ stored: Iterable<string>, keep: () => Iterable<string> }} ids  `keep` is read
+   *   when the plan is made, so a conversation that made its container meanwhile keeps it
    * @returns {Promise<number[]>}
    */
   async cleanConversationContainers({ stored, keep }) {
@@ -848,7 +864,7 @@ export class WorkspaceStoreImpl {
     const CIS = lazy.ContextualIdentityService;
     const doomed = planConversationCleanup(CIS.getPublicIdentities(), {
       stored,
-      keep,
+      keep: keep(),
       workspaceContainers: this.#workspaceContainers(),
     });
     for (const ucid of doomed) {

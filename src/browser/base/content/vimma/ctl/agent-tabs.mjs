@@ -211,13 +211,17 @@ export function agentWorkspace(conn, { create = false } = {}) {
 
 /**
  * Whether the agent workspace is still the one `asked` was taken from, as connection `conn`
- * sees it: the same workspace and the same container for `conn` (decision 19).
+ * sees it: the same workspace and the same container for `conn` (decision 19). A conversation
+ * asked before it had a container may find the one another of its steps made meanwhile, as when
+ * an agent CLI sends its first two opens at once: that container is its own by its name.
  * @param {AgentWorkspace} asked @param {ConnId} conn
  */
 export function sameAgentWorkspace(asked, conn) {
   const now = WorkspaceStore.agent;
   if (!now || now.id !== asked.id || now.userContextId === null) return false;
-  return containerOf(conn, now.userContextId) === asked.userContextId;
+  const container = containerOf(conn, now.userContextId);
+  if (container === asked.userContextId) return true;
+  return isBuiltinConn(conn) && asked.userContextId === NO_CONTAINER;
 }
 
 /** Normal browser windows: never a private one (decision 7). */

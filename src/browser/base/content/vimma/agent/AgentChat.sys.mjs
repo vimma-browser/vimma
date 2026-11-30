@@ -925,7 +925,9 @@ export const AgentChat = {
   async cleanContainers() {
     try {
       const stored = await AgentStore.ids();
-      const keep = [...conversations.values()].map((c) => c.uid);
+      // Read when the plan is made, after the workspaces are: a conversation that opened its
+      // first tab meanwhile keeps its container.
+      const keep = () => [...conversations.values()].map((c) => c.uid);
       await AgentTabOwners.cleanContainers({ stored, keep });
     } catch (e) {
       console.error("vimma agent: the conversations' containers could not be checked", e);

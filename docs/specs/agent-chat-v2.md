@@ -835,7 +835,12 @@ other, and after #1696.
     because no container may be made for a conversation that is gone; and a tab a conversation
     owned before this delivery, which carries its mark in the shared container, is not offered
     back after a restart, because giving it there would put a conversation's tab in the MCP
-    agents' container.
+    agents' container. V26's "not shown among the containers a user can pick" holds for Vimma's
+    own pickers only: the container is an ordinary public one, as a temporary container is, so
+    Firefox's container menus and Settings list it, and the guide asks the user not to open
+    their own pages in it. Emptying the agent workspace (`ctrl+b shift+d`) closes the
+    conversations' tabs too and keeps their containers, because closing a workspace closes all its tabs,
+    and the logins belong to the conversations.
 15. A refused own tool names the settings line that would allow it (Behaviour 42; V29-V31).
     [#1728](https://github.com/vimma-browser/vimma/issues/1728)
 

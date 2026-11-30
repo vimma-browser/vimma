@@ -1010,7 +1010,6 @@ const COMMANDS = {
     if (!rate.take(conn, Date.now())) {
       throw rateDenied(rate, conn, calls);
     }
-    let principal = agentPrincipal(agent.userContextId);
     /**
      * The open's result: with `elements`, once the page it loaded is ready, its list too.
      * @param {Win} win @param {Tab} tab @param {number} before  the top document it replaces
@@ -1057,7 +1056,7 @@ const COMMANDS = {
       const before = docOf(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: principal });
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
       return opened(win, tab, before, current.url);
     }
     if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
@@ -1065,7 +1064,7 @@ const COMMANDS = {
     if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
     // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
     agent = agentWorkspace(conn, { create: true });
-    principal = agentPrincipal(agent.userContextId);
+    const principal = agentPrincipal(agent.userContextId);
     // The most recently focused normal window, in the background (decision 10): the agent's
     // container explicitly, so no routing rule moves it, and no workspace switch.
     const win =
@@ -2226,7 +2225,7 @@ export const AgentTabOwners = {
   /**
    * Deletes the conversations' containers whose stored id is in neither `stored` nor `keep`
    * (agent-chat-v2 V26), once the workspaces are read.
-   * @param {{ stored: Iterable<string>, keep: Iterable<string> }} ids
+   * @param {{ stored: Iterable<string>, keep: () => Iterable<string> }} ids
    * @returns {Promise<number[]>}
    */
   async cleanContainers(ids) {

@@ -101,7 +101,8 @@ deletes it.
 - M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
   conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
   restored tabs stay owned by none, and, being in the conversation's container, reach no agent
-  at all until then (M79). An owned tab
+  at all until then (M79). A tab marked before conversations had containers, in the agent
+  workspace's own container, is not offered and stays the MCP agents', as M36 has it. An owned tab
   carries only its conversation's stored id, a random string, in the session's custom tab value
   `vimma-agent-conversation` (V11); no page data and nothing about tabs **must** go into the
   conversation's file. The offer **must** be answered once per restart, at an open of the
@@ -503,8 +504,11 @@ for the user.
   logins look orphaned. `:mcp forget` **must** delete the site data of every conversation's
   container with the agent workspace's, and keep the containers. Vimma **must** delete only a
   container that still has the name it gave and that no workspace owns, never container 0.
-  The containers are ordinary public containers, as temporary ones are: Firefox's Settings
-  lists them, an extension with the `contextualIdentities` permission can see, rename or remove
+  Emptying the agent workspace (`ctrl+b shift+d`) closes its conversations' tabs and keeps
+  their containers. The containers are ordinary public containers, as temporary ones are:
+  Firefox's Settings and its container menus list them, so the user can open a page of their
+  own in one, which no agent reaches (owned by none) but whose login is then the
+  conversation's; the guide says not to. Settings lists them, an extension with the `contextualIdentities` permission can see, rename or remove
   them (a removed one's tabs then belong to no workspace, a renamed one is no conversation's),
   and one could give a container a stored conversation's name; such an extension already runs
   with the user's rights.
