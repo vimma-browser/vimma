@@ -168,11 +168,14 @@ export class Transcript {
     });
   }
 
-  /** The CLI's own settings refused that step. @param {string} id */
-  ownToolRefused(id) {
+  /**
+   * The CLI's own settings refused that step.
+   * @param {string} id @param {string | null} [allow]  agent-cli.mjs's claudeAllowText (#1728)
+   */
+  ownToolRefused(id, allow = null) {
     const entry = [...this.entries].reverse().find((e) => e.kind === "own" && e.id === id);
     if (!entry) return;
-    entry.outcome = "refused by its settings";
+    entry.outcome = `refused by its settings${allow ? `; to allow it, ${chatText(allow)}` : ""}`;
     this.version++;
   }
 
@@ -637,17 +640,21 @@ const WORDS = Object.freeze([
   "list",
   "clear",
   "give",
+  "tab",
+  "release",
   "forget all",
   "export",
   "export reply",
 ]);
 
 /**
- * `:agent [stop | new | model | list | clear | give | forget all | export | export reply]`
- * (Behaviour 14; agent-export behaviour 1); without a word it opens the window.
+ * `:agent [stop | new | model | list | clear | give | tab | release | forget all | export |
+ * export reply]` (Behaviour 14; agent-chat-v2 Behaviours 17-18; agent-export behaviour 1);
+ * without a word it opens the window.
  * @param {string | undefined} text
- * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "forget"
- *   | "export" | "export-reply" } | { kind: "refuse", text: string }}
+ * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+ *   | "release" | "forget" | "export" | "export-reply" }
+ *   | { kind: "refuse", text: string }}
  */
 export function parseAgentCommand(text) {
   // trim() and \s know the same white space, so no word is empty unless the text is.
@@ -656,9 +663,9 @@ export function parseAgentCommand(text) {
   if (words === "forget all") return { kind: "forget" };
   if (words === "export reply") return { kind: "export-reply" };
   if (WORDS.includes(words)) {
-    return /** @type {{ kind: "stop" | "new" | "model" | "list" | "clear" | "give" | "export" }} */ ({
-      kind: words,
-    });
+    const kind = /** @type {"stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
+      | "release" | "export"} */ (words);
+    return { kind };
   }
   const refusal = `:agent takes ${WORDS.map((w) => `"${w}"`).join(", ")} or nothing`;
   const near = closest(words, [...WORDS]);
@@ -684,6 +691,10 @@ const NORMAL = Object.freeze({
   P: "give",
   "shift+p": "give",
   y: "yank",
+  // agent-chat-v2 Behaviours 30, 32: find, and the task's final reply.
+  "/": "find",
+  Y: "yank-reply",
+  "shift+y": "yank-reply",
   // agent-export behaviour 1: e the selected entry's task's reply, E the conversation, as y and
   // Y copy (decision 3).
   e: "export-reply",
@@ -695,18 +706,34 @@ const NORMAL = Object.freeze({
   enter: "detail",
 });
 
+/** While a find is active (agent-chat-v2 Behaviour 30, V18): `n` is "new" again after it. */
+const FINDING = Object.freeze({
+  n: "find-next",
+  N: "find-previous",
+  "shift+n": "find-previous",
+  esc: "find-end",
+});
+
 /**
- * What a key does in the window's normal mode; `g` waits for a second `g`.
+ * What a key does in the window's normal mode; `g` waits for a second key: `gg` goes to the
+ * top, `gt` to the conversation's tab (agent-chat-v2 Behaviour 17), `gx` follows a reply's link
+ * (Behaviour 33).
  * @param {string} pending  `g` after a first g, else ""
  * @param {string} key  core formatKey
+ * @param {{ finding?: boolean }} [opts]  `finding`: a find is active
  * @returns {{ kind: "do", what: string } | { kind: "pending", pending: string } | { kind: "none" }}
  */
-export function chatKey(pending, key) {
-  if (pending === "g") return key === "g" ? { kind: "do", what: "top" } : { kind: "none" };
+export function chatKey(pending, key, { finding = false } = {}) {
+  if (pending === "g") {
+    if (key === "g") return { kind: "do", what: "top" };
+    if (key === "t") return { kind: "do", what: "tab" };
+    return key === "x" ? { kind: "do", what: "link" } : { kind: "none" };
+  }
   if (key === "g") return { kind: "pending", pending: "g" };
+  const table = finding && Object.hasOwn(FINDING, key) ? FINDING : NORMAL;
   // Own keys only: "toString" is no key of the window.
-  const what = Object.hasOwn(NORMAL, key)
-    ? /** @type {Record<string, string>} */ (NORMAL)[key]
+  const what = Object.hasOwn(table, key)
+    ? /** @type {Record<string, string>} */ (table)[key]
     : undefined;
   return what ? { kind: "do", what } : { kind: "none" };
 }
