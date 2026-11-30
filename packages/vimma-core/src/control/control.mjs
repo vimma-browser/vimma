@@ -102,7 +102,9 @@ export const ACTIVATE_CHANGES = Object.freeze([...FRAME_CHANGES, "title", "url"]
 export const STEP_UNLISTED = Object.freeze(["loading", "changed", "failed", "error"]);
 /**
  * Why an agent request was `denied` (vimma-mcp decision 4). `in-use`: the user is typing in that
- * tab, or a key sequence or hint mode is under way there (mcp-drive D13).
+ * tab, or a key sequence or hint mode is under way there (mcp-drive D13). `muted`: three noes in
+ * a row, for a minute; `ignored`: the user's `x`, until the agent reconnects (issue #1786), sent
+ * only to a vimma-ctl at least as new as Vimma (an older one is told `muted`).
  */
 export const DENY_REASONS = Object.freeze([
   "user",
@@ -112,6 +114,7 @@ export const DENY_REASONS = Object.freeze([
   "changed",
   "cancelled",
   "in-use",
+  "ignored",
 ]);
 /**
  * The longest `retryAfter` of a `busy` denial, in ms: every per-connection rate is a sliding

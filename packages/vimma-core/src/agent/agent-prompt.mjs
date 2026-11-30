@@ -1042,6 +1042,7 @@ const OUTCOMES = Object.freeze({
   timeout: "no answer (denied)",
   busy: "denied (busy)",
   muted: "denied (muted)",
+  ignored: "denied (muted until it reconnects)",
   cancelled: "cancelled",
   "in-use": "denied (the user was using the tab)",
   changed: "denied (the tab changed)",

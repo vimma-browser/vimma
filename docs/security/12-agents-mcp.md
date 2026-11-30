@@ -313,9 +313,12 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   loads into its existing agent tabs in a minute than `[mcp] load_per_minute` (60 by default;
   a `vimma_open` with `tab`, and a page that a click, fill, hover, follow, `gu`, `gU` or history
   step loads), grants and Vimma's own agent included, and a muted connection (three noes in a
-  row, for 60 s; `x`, until it reconnects) **must** deny. The two rates count apart (vimma-mcp
-  decision 46, issue #1561): a new tab adds a tab the agent workspace keeps awake, while a load
-  replaces a page and only sends a request. Each **must** stay on: its key is an integer from 1
+  row, for 60 s; `x`, until it reconnects) **must** deny. The denial names which mute it is
+  (`muted` for the minute, `ignored` for `x`; a vimma-ctl older than Vimma, whose parser rejects
+  a reason it does not know, is told `muted`), so an agent on a current vimma-ctl is never told
+  that waiting out a minute lifts a mute only a reconnect ends (issue #1786). The two rates count
+  apart (vimma-mcp decision 46, issue #1561): a new tab adds a tab the agent workspace keeps
+  awake, while a load replaces a page and only sends a request. Each **must** stay on: its key is an integer from 1
   to 600, and anything else is a config error that keeps the config in force (F2), because
   nothing else stops a granted agent that calls in a loop. Each is read from the config in force
   at every call, so a change holds from the next call; calls already in the window stay counted.
@@ -327,6 +330,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_a_used_up_open_rate_refuses_before_asking`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`two connections sending 5 each: 4 of each wait in order, the 5th of each is busy`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`three denials in a row mute a connection for 60 s, without asking`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`x denies, denies everything queued from that connection, and mutes it`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`x on a connection the three noes muted mutes it until it reconnects`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`no sequence of events breaks the queue's limits or resolves a request twice`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`test_grants_cannot_flood`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
   [`at most OPEN_RATE.max opens of a new tab per connection in any OPEN_RATE.ms window`](../../packages/vimma-core/test/agent-gate.test.ts),

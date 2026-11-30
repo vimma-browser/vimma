@@ -1052,6 +1052,9 @@ pub fn failure_text(failure: &Failure) -> String {
             "muted" => "Vimma has muted this agent after repeated denials (for a minute, or until \
                         it reconnects). Stop, and ask the user what they want."
                 .to_string(),
+            "ignored" => "The user muted this agent in Vimma until it reconnects. Stop, and ask \
+                          the user what they want."
+                .to_string(),
             "changed" => "The tab changed after the user was asked (it navigated, closed or \
                           moved), so nothing was done. List the tabs again with vimma_tabs."
                 .to_string(),
@@ -2001,7 +2004,17 @@ mod tests {
                 "No answer in Vimma within 50 s; treated as denied. Ask the user before trying again.",
             ),
             (denied("busy", 0), "Too many"),
-            (denied("muted", 0), "muted"),
+            (
+                denied("muted", 0),
+                "Vimma has muted this agent after repeated denials (for a minute, or until it \
+                 reconnects). Stop, and ask the user what they want.",
+            ),
+            // Issue #1786: `x` mutes until the agent reconnects, not for a minute.
+            (
+                denied("ignored", 0),
+                "The user muted this agent in Vimma until it reconnects. Stop, and ask the user \
+                 what they want.",
+            ),
             (denied("changed", 1), "changed"),
             (denied("in-use", 0), "The user is using this tab in Vimma"),
             (Failure::McpOff, "MCP is off in Vimma: run :mcp on"),
