@@ -784,6 +784,25 @@ describe("the transcript's edges", () => {
     expect(stoppedAtCheckpoint(cli.entries)).toBe(false);
   });
 
+  // mcp-drive D14, mcp-checkpoints C6: `vimma_keys` under the grant asks before a key that may
+  // pay, then announces the link it followed as a step run under the grant. The answered
+  // checkpoint keeps its line, and the task did not stop at it.
+  test("a step run under the grant after a checkpoint of the same call leaves its line", () => {
+    const pay = { title: "Kassa · Kauppa", pay: { site: "pay.example" } };
+    const t = new Transcript();
+    t.task({ type: "call", call: call("vimma_keys") });
+    t.gate({ kind: "asked", tool: "vimma_keys", what: pay });
+    t.gate({ kind: "answered", tool: "vimma_keys", what: pay, answer: "once" });
+    t.gate({
+      kind: "ran",
+      tool: "vimma_keys",
+      what: { title: "Kassa · Kauppa", followed: "pay.example" },
+    });
+    t.task({ type: "result", call: call("vimma_keys"), result: ok });
+    expect(texts(t)).toEqual(["checkpoint: ▲ asked to pay on pay.example · → you said yes"]);
+    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
+  });
+
   test("an answer the window does not know is a denial", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_tabs") });

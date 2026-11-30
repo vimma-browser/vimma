@@ -773,6 +773,7 @@ own process, not a process group.
   [`mcp__vimma tool calls in the stream are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`text is passed as written, and the window renders it as text`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`each gate event of the conversation is a step, asked or run under the grant`](../../packages/vimma-core/test/agent-chat.test.ts),
+  [`a form that ran under the grant is a step run under the grant, not a checkpoint`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`an own-tool line is marked, muted, and says when the cli's settings refused it`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`mcp tool calls of vimma's server are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_codexs_own_commands_and_files_are_its_own_lines`](../../tests/browser/browser_vimma_agent_cli_codex.js),

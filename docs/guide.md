@@ -2599,10 +2599,11 @@ of `:mcp log`, and the model is not told. The file is plain text, readable by yo
 
 **What the transcript shows.** Your messages, the agent's replies under an `agent` label, one line
 for every step it takes with how it ran (`ran under grant`, `asked → yes`, `denied`), and each
-checkpoint and your answer. A form the task's grant covers, such as a basket's add button, was
-not asked, so its line is a step's, `clicked button "Add to basket" in "Oat drink" and sent the
-form to POST shop.example`, run under the grant; it does not count as a checkpoint in the task's
-summary. Page text appears only where the agent quotes it.
+checkpoint and your answer. A form the task's grant covers, such as a basket's add button, is
+not asked, so it shows as an ordinary step,
+`clicked button "Add to basket" in "Oat drink" and sent the form to POST shop.example — ran under grant`,
+and the task's summary does not count it as a checkpoint. Page text appears only where the agent
+quotes it.
 
 **Replies read as formatted text.** Models answer in Markdown, and the window draws the common
 parts of it: paragraphs, **bold**, _italic_, `code`, code blocks, bullet and numbered lists,
