@@ -2670,6 +2670,16 @@ again after 2 and 10 seconds (`waiting 10 s (network error)`). A wait spends no 
 cost, and `s` stops the task during it. The task ends when the provider asks for more than
 120 seconds, after a fourth rate limit in a row, or after a third failed connection in a row.
 
+**Knowing when a task ends or asks.** You need not keep the window open to see a task through.
+When a task ends or stops at a checkpoint, and the window is not open on that conversation with
+focus, the browser window shows a notice such as `built-in · Weekly groceries: done · 31 steps`,
+`built-in · Weekly groceries: stopped: 100 steps, the limit of [agent] max_steps` or
+`built-in · Weekly groceries asks to pay on shop.example`; `:messages` keeps it. When Vimma's
+window is not the one you are using, a desktop notification says `Vimma's agent: task done` (or
+`task stopped`, `task failed`, `asks to pay`), without the conversation's title, a site or an
+address, since it can show on a lock screen or a shared screen. `[mcp] notify = false` turns the
+desktop notification off, as it does for MCP agents' questions.
+
 **What is kept.** Conversations survive a restart: your messages, the agent's replies, a short
 summary of each task (its outcome, steps, tokens and the sites it loaded), the provider and the
 model, encrypted with your system keyring when you have one (otherwise as Firefox's saved
@@ -5725,7 +5735,7 @@ ask_timeout = 50                # seconds a request waits for your answer, then 
 grant_minutes = 0               # a bare a: 0 grants until the agent quits, else that many minutes
 grant_max_minutes = 480         # the longest grant a count before a gives, in minutes (1–1440)
 max_read_chars = 200000         # the most text one page read returns, in characters (1000–500000)
-notify = true                   # a desktop notification when an agent asks while Vimma is hidden
+notify = true                   # notify of agents' questions and task ends while Vimma is hidden
 download_dir = "~/Downloads/vimma-agent"  # where agent downloads are saved; never opened
 download_max_mb = 200           # agent downloads larger than this are refused, in MB (1–4096)
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)

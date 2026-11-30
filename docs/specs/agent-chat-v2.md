@@ -1,10 +1,10 @@
 # Spec: agent-chat-v2
 
 Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
-that wait; Delivery 5, `gt`, `:agent tab`, `:agent release` and the owner in refusals; Delivery
-9, prices in the `add:` flow and the header; Delivery 11, the empty transcript and setup's line;
-and Delivery 12, find, input history, `Y` and links, implemented; the other deliveries not yet
-built) · Area:
+that wait; Delivery 3, the notices when a task ends or asks; Delivery 5, `gt`, `:agent tab`,
+`:agent release` and the owner in refusals; Delivery 9, prices in the `add:` flow and the header;
+Delivery 11, the empty transcript and setup's line; and Delivery 12, find, input history, `Y` and
+links, implemented; the other deliveries not yet built) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
