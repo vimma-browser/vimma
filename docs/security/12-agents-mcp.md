@@ -2213,7 +2213,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   plain no). `:mcp request` (in the chat window, `:`) shows the whole text from the gate's frozen
   copy (M62) while that question waits, each format and separator character spelt out as
   `⟨U+202E⟩` so the view cannot read otherwise than the file, and closes when the question no
-  longer waits; what is written is that text. After the yes the text is written to a hidden
+  longer waits; what is written is that text. While the view is open a notice sits above it, so
+  none covers the end of the text a yes acts on or its keys row. After the yes the text is written to a hidden
   `.part` in the folder with an exclusive create, chmod 0600 and checked, then through M13 as a
   download's `.part`: dangerous first bytes (`#!`, a program, an archive) refuse it with no key
   to allow it, ClamAV flags delete it, and a file ClamAV could not scan asks again (y/N, no
@@ -2246,6 +2247,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`saves_over_the_rate_are_busy_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
   [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.js),
   [`mcp_request_shows_the_text_whole_while_the_question_waits`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_notice_sits_above_the_mcp_request_view`](../../tests/browser/browser_vimma_agent_save.js),
   [`an_mcp_client_has_no_agent_save`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_folder_changed_while_the_question_waits_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_dangling_link_at_the_name_is_never_followed`](../../tests/browser/browser_vimma_agent_save.js),

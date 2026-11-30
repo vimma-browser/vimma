@@ -1441,8 +1441,9 @@ no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, t
 whatever your layout types `?` with): the overlay is the one place that lists them.
 
 **Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
-of the window, just above the status bar (above the command line or a question while one is
-open, so it never covers what you type or the keys a question names), and screen readers
+of the window, just above the status bar (above the command line, a question, `:mcp request`
+or `:api token` while one is open, so it never covers what you type, the text a question acts
+on or the keys it names), and screen readers
 announce it. A notice stays long enough to read: 3 seconds for a few words, longer for a
 sentence (1.5 s plus 50 ms a character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
 what to do stays until your next key. `:messages` lists the window's last 50 notices with their
