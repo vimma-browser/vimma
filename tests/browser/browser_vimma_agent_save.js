@@ -43,6 +43,9 @@ const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+const { DownloadHistory } = ChromeUtils.importESModule(
+  "resource://gre/modules/DownloadHistory.sys.mjs",
+);
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
@@ -132,6 +135,8 @@ add_task(async function setup() {
     await VimmaControl.settled();
     const list = await Downloads.getList(Downloads.ALL);
     for (const d of await list.getAll()) await list.remove(d);
+    // Each save is in history too, which would outlast this file in later tests' lists.
+    await PlacesUtils.history.clear();
     for (const dir of [quarantine, clamDir]) {
       await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     }
@@ -276,6 +281,77 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
       await IOUtils.remove(other, { recursive: true });
     }
   });
+});
+
+// A restart keeps no finished download in the session's list (DownloadIntegration.sys.mjs,
+// shouldPersistDownload): the downloads picker then lists it from history, as it lists a page's.
+add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart() {
+  await emptyFolder();
+  await withConversation(async (conn, state) => {
+    const pending = save(conn, state, { name: "kept.json", content: { kept: true } });
+    AgentGate.answer((await question()).id, { kind: "once" });
+    Assert.equal((await pending).error, null, "the save ran");
+  });
+  const path = PathUtils.join(quarantine, "kept.json");
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  const listed = (await list.getAll()).find((d) => d.target.path === path);
+  if (!listed) throw new Error("the save is not listed in this session");
+  await list.remove(listed);
+  const history = await DownloadHistory.getList({
+    type: Downloads.PUBLIC,
+    maxHistoryResults: 100,
+  });
+  /** @type {DownloadListEntry | undefined} */
+  let kept;
+  await until(async () => {
+    kept = (await history.getAll()).find((d) => d.target.path === path);
+    return !!kept;
+  }, "the save is in the list that a restart leaves");
+  if (!kept) throw new Error("unreachable: the wait found it");
+  Assert.ok(kept.succeeded, "as a finished download");
+  Assert.ok(AgentDownloads.isAgentDownload(kept), "with the agent mark");
+  Assert.ok(
+    /^urn:uuid:[0-9a-f-]{36}$/.test(kept.source.url),
+    `its source is an inert urn:uuid, not the file's address: ${kept.source.url}`,
+  );
+  // What a real restart reads back: the page's annotations, not this session's cache.
+  const page = await PlacesUtils.history.fetch(kept.source.url, { includeAnnotations: true });
+  Assert.equal(
+    page?.annotations.get("downloads/destinationFileURI"),
+    PathUtils.toFileURI(path),
+    "history keeps the file's path",
+  );
+  Assert.equal(
+    JSON.parse(page?.annotations.get("downloads/metaData") ?? "{}").state,
+    1,
+    "and its finished state",
+  );
+  // Firefox's Library and panel open a history entry through a Download made for it
+  // (DownloadsCommon.openDownload, from the entry's own fields), which the agent downloads'
+  // launchDownload refuses.
+  const rebuilt = await Downloads.createDownload({
+    source: kept.source.url,
+    target: path,
+    succeeded: true,
+  });
+  await Assert.rejects(
+    /** @type {{ launch(): Promise<void> }} */ (/** @type {unknown} */ (rebuilt)).launch(),
+    /never opened/,
+    "it is never opened",
+  );
+  // The mark must not depend on the folder alone: [mcp] download_dir may change later.
+  const other = await IOUtils.createUniqueDirectory(
+    Services.dirsvc.get("Home", Ci.nsIFile).path,
+    "vimma-test-save-moved",
+  );
+  try {
+    configure({ downloadDir: other });
+    Assert.ok(AgentDownloads.isAgentDownload(kept), "with the mark after the folder changed too");
+  } finally {
+    configure();
+    await IOUtils.remove(other, { recursive: true, ignoreAbsent: true });
+  }
+  await PlacesUtils.history.clear();
 });
 
 add_task(async function a_no_writes_nothing() {

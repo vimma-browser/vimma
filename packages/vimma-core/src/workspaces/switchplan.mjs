@@ -55,6 +55,8 @@ export function planWorkspaceSwitch(model, to, tabsState) {
   /** @type {Map<string, TabInfo[]>} */
   const groups = new Map();
   for (const t of tabsState.tabs) {
+    // Stryker disable next-line ConditionalExpression: the loop below reads groups only for a
+    // tab with a group, so an entry under null is never read.
     if (t.group !== null) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
   }
 

@@ -959,3 +959,70 @@ describe("pane edges", () => {
     expect(focus(s, "up").focus).toBe("p3");
   });
 });
+
+describe("pane edges: the MIN_RATIO tolerance and the neighbour search", () => {
+  // MIN_RATIO less the tolerance, exactly: the smallest share the model still accepts.
+  const edge = MIN_RATIO - 1e-9;
+  const leaf = (pane: string, tab: string): Leaf => ({ type: "leaf", pane, tab });
+
+  test("a same-axis child is flattened when its smallest share is MIN_RATIO within rounding", () => {
+    const r0 = 2 * edge; // × 0.5 below is edge, exactly
+    const inner = makeSplit("x", [leaf("p2", "b"), leaf("p3", "c")], [r0, 1 - r0]);
+    const node = makeSplit("x", [leaf("p1", "a"), inner], [0.5, 0.5]);
+    expect(childrenOf(node)?.length).toBe(3);
+  });
+
+  test("an adopted row keeps a share at MIN_RATIO within rounding, and lifts one below it", () => {
+    expect(createRow(["a", "b"], { ratios: [edge, 1 - edge] }).root).toMatchObject({
+      ratios: [edge, 1 - edge],
+    });
+    const above = MIN_RATIO + 5e-10;
+    expect(ratiosOf(createRow(["a", "b"], { ratios: [above, 1 - above] }).root)).toEqual([
+      above,
+      1 - above,
+    ]);
+  });
+
+  test("an adopted row's shares are its ratios over their sum, exactly", () => {
+    expect(ratiosOf(createRow(["a", "b", "c", "d"], { ratios: [3, 3, 3, 1] }).root)).toEqual([
+      0.3, 0.3, 0.3, 0.1,
+    ]);
+  });
+
+  test("a split that halves a pane to MIN_RATIO within rounding is allowed", () => {
+    const s = createRow(["a", "b"], { ratios: [2 * edge, 1 - 2 * edge] });
+    expect(splitRefusal(s, "p1", "vertical")).toBeNull();
+  });
+
+  test("a split deep in the tree joins its own parent, not an ancestor on the same axis", () => {
+    let s = createPanes("a");
+    s = split(s, "p1", "vertical", "b");
+    s = split(s, "p2", "horizontal", "c");
+    s = split(s, "p3", "vertical", "d");
+    s = split(s, "p4", "horizontal", "e");
+    expect(shape(s.root)).toBe("x[p1,y[p2,x[p3,y[p4,p5]]]]");
+    expect(shape(split(s, "p5", "horizontal", "f").root)).toBe("x[p1,y[p2,x[p3,y[p4,p5,p6]]]]");
+  });
+
+  test("up goes to the pane above, even when one below was focused more recently", () => {
+    let s = createPanes("a");
+    s = split(s, "p1", "horizontal", "b");
+    s = split(s, "p2", "horizontal", "c");
+    s = focusPane(s, "p2");
+    expect(s.mru).toEqual(["p2", "p3", "p1"]);
+    expect(focus(s, "up").focus).toBe("p1");
+  });
+
+  test("growing never takes from a pane already under MIN_RATIO (a restored tree)", () => {
+    const root = makeSplit(
+      "x",
+      [leaf("p1", "a"), leaf("p2", "b"), leaf("p3", "c")],
+      [0.05, 0.5, 0.45],
+    );
+    const s: Panes = { root, focus: "p2", mru: ["p2", "p1", "p3"], zoom: null, next: 4 };
+    const grown = ratiosOf(resize(s, "wider", 0.4).root) as number[];
+    expect(grown[0]).toBe(0.05);
+    expect(grown[1]).toBeCloseTo(0.85, 12);
+    expect(grown[2]).toBeCloseTo(MIN_RATIO, 12);
+  });
+});
