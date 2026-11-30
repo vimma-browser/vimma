@@ -3,8 +3,8 @@
 Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
 that wait; Delivery 5, `gt`, `:agent tab`, `:agent release` and the owner in refusals; Delivery
 9, prices in the `add:` flow and the header; Delivery 11, the empty transcript and setup's line;
-and Delivery 15, the settings line for a refused own tool, implemented; the other deliveries not
-yet built) · Area:
+Delivery 12, find, input history, `Y` and links; and Delivery 15, the settings line for a
+refused own tool, implemented; the other deliveries not yet built) · Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`,
 `agent-budget.mjs`, `agent-owners.mjs`, `agent-store.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
 `agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
@@ -272,7 +272,12 @@ Each item names what happens today, with the file that does it.
     holds several. The URL is shown in full before it opens, and it opens as a tab of the
     conversation in the agent workspace. This behaviour depends on replies being rendered with
     their links ([#1696](https://github.com/vimma-browser/vimma/issues/1696)) and is built
-    after it.
+    after it. Only an absolute `http` or `https` URL without a user name or password opens,
+    because those are the addresses an agent's own `vimma_open` may load; any other scheme, and
+    a relative link, which has no page to resolve against, and one over 2,048 characters, which
+    the question could not show in a few lines, is refused with a notice. The tab is shown
+    after it opens, because `gx` and the `y` after it are a request to see that page. A link
+    is a Markdown link or autolink of a reply; an address in plain text is not followed.
 34. **The conversation list shows progress.** Each running conversation's row in the list
     (`c`) adds its steps against the limit, its cost when one is known, and `asks` while a
     question of it waits: `● Weekly groceries · claude · opus · 14/100 · ≈ $0.41 · asks`.

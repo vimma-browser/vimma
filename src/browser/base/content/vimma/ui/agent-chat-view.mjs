@@ -22,6 +22,7 @@ import { emptyTranscript } from "../core/agent-chat-intro.mjs";
 import { parseMarkdown } from "../core/agent-markdown.mjs";
 import { noPricesNote } from "../core/agent-setup.mjs";
 import { keyField } from "./agent-chat-key.mjs";
+import { hintEntry, modeHint } from "./agent-chat-nav.mjs";
 import { blockNodes } from "./agent-chat-markdown.mjs";
 import { buildPanelBox } from "./side-panel.mjs";
 
@@ -144,11 +145,15 @@ export function render(chat) {
       log.replaceChildren(
         ...(t.entries.length
           ? t.entries.map((entry, i) =>
-              entryNode(
-                doc,
-                entry,
-                i === selected || (selected === -1 && i === t.entries.length - 1),
-                chat.shown.has(entry),
+              hintEntry(
+                chat,
+                i,
+                entryNode(
+                  doc,
+                  entry,
+                  i === selected || (selected === -1 && i === t.entries.length - 1),
+                  chat.shown.has(entry),
+                ),
               ),
             )
           : introNodes(doc)),
@@ -161,7 +166,7 @@ export function render(chat) {
   /** @type {HTMLElement} */ (chat.hint).textContent = chat.slot.isOpen
     ? SLOT_HINT
     : focusedLog(chat)
-      ? NORMAL_HINT
+      ? (modeHint(chat) ?? NORMAL_HINT)
       : INSERT_HINT;
 }
 

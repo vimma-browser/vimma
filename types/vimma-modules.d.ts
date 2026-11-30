@@ -38,6 +38,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-act.mjs": typeof import("../src/browser/base/content/vimma/core/agent-act.mjs");
   "chrome://browser/content/vimma/core/agent-budget.mjs": typeof import("../src/browser/base/content/vimma/core/agent-budget.mjs");
   "chrome://browser/content/vimma/core/agent-chat-intro.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-intro.mjs");
+  "chrome://browser/content/vimma/core/agent-chat-links.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-links.mjs");
+  "chrome://browser/content/vimma/core/agent-chat-nav.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-nav.mjs");
   "chrome://browser/content/vimma/core/agent-chat-tabs.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat-tabs.mjs");
   "chrome://browser/content/vimma/core/agent-chat.mjs": typeof import("../src/browser/base/content/vimma/core/agent-chat.mjs");
   "chrome://browser/content/vimma/core/agent-checkpoint.mjs": typeof import("../src/browser/base/content/vimma/core/agent-checkpoint.mjs");
@@ -233,6 +235,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/agent-chat-key.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-key.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-markdown.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-markdown.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-models.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-models.mjs");
+  "chrome://browser/content/vimma/ui/agent-chat-nav.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-nav.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-view.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-view.mjs");
   "chrome://browser/content/vimma/ui/agent-chat.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat.mjs");
   "chrome://browser/content/vimma/ui/agent-prompt.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-prompt.mjs");
