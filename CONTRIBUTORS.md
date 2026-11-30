@@ -21,5 +21,3 @@ People are added here by hand for reporting issues, proposing features or contri
   - Command line: moving through it with the down arrow (#1222).
   - Workspaces and packaging: containers interfering with an extension's sign-in (#1221), and
     broken automated Homebrew updates (#1063).
-- [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on
-  digit keys, which still started a count, and tested the fix (#1612).
