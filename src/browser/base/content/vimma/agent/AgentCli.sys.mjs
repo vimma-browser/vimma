@@ -28,6 +28,8 @@ import {
   cliEnvironment,
   dispatcherOf,
   dispatcherProblem,
+  cliEndText,
+  cliLoginHint,
   exitText,
   geminiLeftover,
   geminiProjects,
@@ -697,6 +699,21 @@ async function findVimmaCtl(binDir = binaryDir()) {
   return { problem: "vimma-ctl is not next to Vimma" };
 }
 
+/**
+ * A run that failed with `error`, and the CLI's login command when the error says it is not
+ * logged in (agent-chat-v2 Behaviour 12).
+ * @param {import("../core/agent-cli.mjs").CliInfo} cli @param {string} error
+ */
+function failed(cli, error) {
+  const login = cliLoginHint(cli, error);
+  return {
+    outcome: /** @type {const} */ ("error"),
+    error,
+    messages: [],
+    ...(login ? { login } : {}),
+  };
+}
+
 export const AgentCli = {
   /**
    * `C`, a change of model and a deleted conversation drop its kept page reads (agent-chat-v2
@@ -975,7 +992,7 @@ export const AgentCli = {
       }
       const ctl = await findVimmaCtl();
       if ("problem" in ctl) return { outcome: "error", error: ctl.problem, messages: [] };
-      if (stopped) return { outcome: "stopped", messages: [] };
+      if (stopped) return { outcome: "stopped", by: "you", messages: [] };
       const dir = await IOUtils.createUniqueDirectory(await runBase(), "vimma-agent-cli", 0o700);
       /** @type {number | null} */
       let tick = null;
@@ -1009,7 +1026,7 @@ export const AgentCli = {
           }
           others = parsed;
         }
-        if (stopped) return { outcome: "stopped", messages: [] };
+        if (stopped) return { outcome: "stopped", by: "you", messages: [] };
         const issued = await lazy.VimmaControl.issueTicket({
           conn: o.conn,
           state: o.state,
@@ -1040,7 +1057,7 @@ export const AgentCli = {
           },
         });
         ticket = issued.ticket;
-        if (stopped) return { outcome: "stopped", messages: [] };
+        if (stopped) return { outcome: "stopped", by: "you", messages: [] };
         const config = cli.mcpConfig({
           vimmaCtl: ctl.path,
           ticket: issued.ticket,
@@ -1168,7 +1185,9 @@ export const AgentCli = {
         // (waitpid) and ends a live one, and the run, and its ticket, end with it.
         await Promise.race([reading, exited, finished]);
         const quit = await Promise.race([exited, delay(EXIT_GRACE_MS).then(() => null)]);
-        if (!quit) {
+        // Noted before the signal, so its exit code is not read as another program's (V8).
+        const lingered = !quit;
+        if (lingered) {
           if (ticket) lazy.VimmaControl.revokeTicket(ticket);
           endProcess(proc, KILL_GRACE_MS);
         }
@@ -1181,16 +1200,17 @@ export const AgentCli = {
         const errText = await Promise.race([stderr, delay(EXIT_GRACE_MS).then(() => "")]);
         const r = /** @type {Extract<CliEvent, { type: "result" }> | null} */ (result);
         if (exceeded) return { outcome: "budget", exceeded, messages: [] };
-        if (stopped) return { outcome: "stopped", messages: [] };
-        if (failure) return { outcome: "error", error: failure, messages: [] };
-        if (r?.ok && exitCode === 0) {
+        if (stopped) return { outcome: "stopped", by: "you", messages: [] };
+        if (failure) return failed(cli, failure);
+        // A CLI that reported its result and only lingered did its task.
+        if (r?.ok && (exitCode === 0 || lingered)) {
           return { outcome: "done", reply: reply || "", messages: [] };
         }
-        return {
-          outcome: "error",
-          error: exitText(cli, exitCode, errText, r?.error ?? "", printed ? "" : checked.path),
-          messages: [],
-        };
+        if (lingered) return failed(cli, cliEndText(cli, { by: "lingered" }));
+        return failed(
+          cli,
+          exitText(cli, exitCode, errText, r?.error ?? "", printed ? "" : checked.path),
+        );
       } finally {
         lazy.clearTimeout(limit);
         lazy.clearInterval(tick);
@@ -1212,7 +1232,7 @@ export const AgentCli = {
       if (ticket) lazy.VimmaControl.revokeTicket(ticket);
       if (proc) endProcess(proc, KILL_GRACE_MS);
       // A stop while the task was being written closes the input under the write.
-      if (stopped) return { outcome: /** @type {const} */ ("stopped"), messages: [] };
+      if (stopped) return { outcome: /** @type {const} */ ("stopped"), by: "you", messages: [] };
       return {
         outcome: /** @type {const} */ ("error"),
         error: `${cli?.id ?? "the CLI"} could not run: ${e?.message ?? e}`,

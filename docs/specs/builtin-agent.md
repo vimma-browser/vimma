@@ -229,7 +229,8 @@ first, so that what the guide says a model can do is what the bench measured.
     agent CLI's full list of its own tools on the run-started line, and the whole input of one of
     its own tool steps (builtin-agent-cli Behaviour 5 and 9). `Enter` already opens a list's row
     in the window, and the window's keys are its own, so the keymap is unchanged. `y` copies the
-    entry with its detail. Issue #1696.)
+    entry with its detail. Issue #1696.) (Since changed: `r` puts the last task's text back in
+    the input without sending it, agent-chat-v2 Behaviour 14 and V6. Issue #1701.)
     `:agent stop`, `:agent new`, `:agent model`, `:agent list`, `:agent clear`, `:agent give`
     and `:agent forget all` do the same from the command line. (Since changed: `gt` and
     `:agent tab` go to the conversation's tab, and `:agent release` hands a tab back, without a
@@ -374,7 +375,9 @@ first, so that what the guide says a model can do is what the bench measured.
     `max_tokens` tokens (input and output, summed over its requests, as the provider reports
     them), or, for a provider with prices, `max_cost`. The transcript names the limit
     (`stopped: 60 steps, the limit of [agent] max_steps`) and `continue` gives the task the
-    same budget again.
+    same budget again. (Since changed: `continue` did not renew the budget until agent-chat-v2
+    Behaviour 13; it now does only as the next message after a budget stop, and the counts go
+    on, `114/200 steps`. Issue #1701.)
 35. **The status bar shows progress.** While one task runs, the agent segment reads
     `◇ built-in 14/60 · 212k tok` (steps, tokens), with `· 0.41` for cost when prices are set;
     while several run, `◇ 2 agents`. With the window closed, the segment is the only sign of a

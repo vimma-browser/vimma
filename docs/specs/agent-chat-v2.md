@@ -1,7 +1,8 @@
 # Spec: agent-chat-v2
 
 Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
-that wait; Delivery 3, the notices when a task ends or asks; Delivery 5, `gt`, `:agent tab`,
+that wait; Delivery 3, the notices when a task ends or asks; Delivery 4, the end-line hints,
+`continue`, `r`, named CLI stops and the cut-off summary; Delivery 5, `gt`, `:agent tab`,
 `:agent release` and the owner in refusals; Delivery 7, tabs offered back after a restart;
 Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in the `add:` flow
 and the header; Delivery 10, progress in the conversation list; Delivery 11, the empty
@@ -498,7 +499,10 @@ against an account.
    new process with its own counts (builtin-agent-cli C5).
 8. **V8. Vimma records why it ended a CLI.** `AgentCli.sys.mjs` notes the reason before it
    sends a signal, and the end line is written from the note, so that an exit code in the
-   transcript always means the process ended by itself or by another program's signal.
+   transcript always means the process ended by itself or by another program's signal. A CLI
+   that is still running 2 s after its output ended is ended by Vimma too: it ends as done when
+   it had reported its result, because its task was finished, and otherwise as
+   `stopped: claude-code did not exit after its output ended`, because Vimma sent that signal.
 9. **V9. `gt` and `:agent release` are window keys and a command, not keymap actions.** They
    join the window's fixed table (`NORMAL`) and `:agent`'s words, because the window's keys are
    fixed like a picker's (builtin-agent Behaviour 14) and none of them is a default of the
