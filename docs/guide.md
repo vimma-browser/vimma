@@ -4015,7 +4015,8 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
   method, the whole address and each top-level field of the body, cut at 40 columns:
   `▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues
 title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. Press `:` and
-  run `:mcp request` to see the whole body, indented, every value uncut; `j`/`k` scroll it and
+  run `:mcp request` (in the chat window of Vimma's own agent, `:` alone) to see the whole body,
+  indented, every value uncut; `j`/`k` scroll it and
   `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
   the service's file or the token changes while the question waits, nothing is sent.
 - An agent makes at most `[mcp] api_per_minute` calls a minute (30) and 30 finds.
@@ -5657,7 +5658,7 @@ give the rest.
 | `:source path`                                        | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                                             | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
 | `:mcp [on\|off\|revoke\|forget]`                      | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
-| `:mcp log`, `:mcp request`                            | The agents' last 100 calls; the waiting write through an API, whole ([APIs for agents](#apis-for-agents)).                                                                                                        |
+| `:mcp log`, `:mcp request`                            | The agents' last 100 calls; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                                              |
 | `:api [list\|refresh\|token\|remove\|restore] [name]` | The [APIs for agents](#apis-for-agents) in `apis/`: list them, download a description again, enter a service's token, remove a service or restore it.                                                             |
 | `:control [on N\|off]`                                | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                                                                                                |
 | `:theme [dark\|light\|system]`                        | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                                                                                     |
