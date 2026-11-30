@@ -1,7 +1,7 @@
 // docs/specs/lean-page-reading.md, Design 1, 3 to 7 and 11: the parts of a page's extracted text
 // an agent reads instead of the whole text (the overview, a section, a find, a range).
 import { describe, expect, test } from "vitest";
-import { LINEAR_GROWTH, budget, growth } from "./budget.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 import {
   PAGE_PARTS,
   pageFind,
@@ -78,7 +78,7 @@ describe("page-parts", () => {
         (n: number) => "[a](x) ".repeat(n),
       ]) {
         const g = growth((size) => {
-          const input = make(size);
+          const input = flat(make(size));
           return () => pageText(input);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -101,7 +101,7 @@ describe("page-parts", () => {
         [(n: number) => "a b\n".repeat(n / 4), "a b c"],
       ] as const) {
         const g = growth((size) => {
-          const input = make(size);
+          const input = flat(make(size));
           return () => pageFind(input, [], words);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -120,7 +120,7 @@ describe("page-parts", () => {
         (n: number) => `x${" #".repeat(n / 2)}y\nHeading`,
       ]) {
         const g = growth((size) => {
-          const input = make(size);
+          const input = flat(make(size));
           return () => pageSection(input, [{ level: 2, text: "Heading" }], 1);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
