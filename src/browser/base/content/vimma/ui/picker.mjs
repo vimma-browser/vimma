@@ -222,7 +222,7 @@ const APIS = {
   id: API_LIST_ID,
   title: "APIs for agents",
   listLabel: "Service files in apis/ and tried services, by name",
-  hint: "j/k move · / search · d remove · :api restore <name> brings one back · Esc close",
+  hint: "j/k move · / search · Enter view · d remove · :api restore <name> brings one back · Esc close",
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
   rowClass: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) =>
@@ -864,7 +864,10 @@ export class DownloadPicker extends AddonPicker {
 }
 
 /** The hint of a service's view (docs/specs/agent-apis.md behaviour 60). */
-export const API_VIEW_HINT = "Esc or q back to the list";
+export const API_VIEW_HINT = "j/k scroll · Esc or q back to the list";
+
+/** How far `j` and `k` scroll a service's view, in CSS pixels: about one line. */
+const VIEW_STEP_PX = 24;
 
 /**
  * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files, read when it
@@ -893,8 +896,11 @@ export class ApiListPicker extends AddonPicker {
   /** @param {string} key */
   key(key) {
     if (this.viewing !== null) {
-      // The view's keys of decision 53 come with the list's; until then it reads only.
+      // The view's keys of decision 53 come with the list's; until then it reads only, and j/k
+      // scroll it, since a small window may not show its last line.
       if (key === "esc" || key === "q") this.showList();
+      else if (key === "j" || key === "down") this.dialog?.scrollBy({ top: VIEW_STEP_PX });
+      else if (key === "k" || key === "up") this.dialog?.scrollBy({ top: -VIEW_STEP_PX });
       return;
     }
     super.key(key);
@@ -954,6 +960,10 @@ export class ApiListPicker extends AddonPicker {
     );
     this.viewing = id;
     this.heading(view.title, API_VIEW_HINT);
+    // A search's query line is the list's, and hides the hint while it shows.
+    const query = /** @type {HTMLElement} */ (this.query);
+    query.hidden = true;
+    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = false;
     /** @type {HTMLElement} */ (this.list).hidden = true;
     lines.hidden = false;
     lines.scrollTop = 0;
@@ -969,7 +979,14 @@ export class ApiListPicker extends AddonPicker {
     if (this.viewList) this.viewList.hidden = true;
     const list = /** @type {HTMLElement} */ (this.list);
     list.hidden = false;
+    // Drawn again from the list's own state: its query, the hint, the selected row.
+    if (this.state) this.setItems([...this.state.items]);
     list.focus();
+  }
+
+  destroy() {
+    super.destroy();
+    this.viewList = null;
   }
 
   /**

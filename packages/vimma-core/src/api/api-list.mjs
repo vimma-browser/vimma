@@ -388,21 +388,19 @@ export function serviceView(v, today) {
 
   // Behaviour 66: the service's pause for every agent, then each agent's own.
   if (v.pause) line("paused", `until ${clockTime(v.pause.until)} (${shownName(v.pause.cause)})`);
+  // A fixed word: an agent's name is its own choice, and must not pass for one of the view's.
   for (const loop of v.loops) {
-    line(
-      shownName(loop.agent || "an agent"),
-      `paused until ${clockTime(loop.until)}: ${loop.rule}`,
-    );
+    const agent = shownName(loop.agent || "an agent");
+    line("loop", `${agent} paused until ${clockTime(loop.until)}: ${loop.rule}`);
   }
 
   const call = v.lastCall;
   if (call) {
     const day = localDay(new Date(call.at));
     const when = day === today ? clockTime(call.at) : `${day} ${clockTime(call.at)}`;
-    line(
-      "last call",
-      `${when} ${shownName(call.agent || "an agent")} ${shownName(call.method)} ${shownName(call.status)}`,
-    );
+    // The agent's name last, after `by`, so that a name with spaces cannot pass for the status.
+    const agent = shownName(call.agent || "an agent");
+    line("last call", `${when} ${shownName(call.method)} ${shownName(call.status)}, by ${agent}`);
   } else line("last call", "none since Vimma started");
 
   line(

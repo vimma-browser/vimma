@@ -4231,7 +4231,8 @@ and the dates it was entered and expires (never the token), its purpose, its ope
 a pause with the time it ends, each agent paused for a loop
 (`claude-code paused until 14:06: the same read four times`), the last call with its time,
 agent, method and status, and the file; a file with an error shows what could still be read,
-then the error with its line. `Esc` or `q` returns to the list. `d` removes the selected service: it asks once, naming the
+then the error with its line. `j` and `k` scroll it, and `Esc` or `q` returns to the list. `d`
+removes the selected service: it asks once, naming the
 files, then moves `github.toml` (and `github.json` when that is its description) aside to
 `github.toml.removed`, forgets its token, and ends any agent's allowance for it.
 `:api remove github` does the same from the command line, and `:api restore github` brings the

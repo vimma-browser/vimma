@@ -893,6 +893,13 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
  * connections. agent-commands counts and checks; `call` records a reply's back-off.
  */
 const rates = new ApiRates();
+/** What the last call's line says when no status came back (behaviour 60). */
+const SENT_WORDS = /** @type {Record<string, string>} */ ({
+  timeout: "timeout",
+  "too-large": "reply too large",
+  local: "local address",
+  error: "network error",
+});
 
 export const ApiHost = {
   rates,
@@ -1680,6 +1687,13 @@ export const ApiHost = {
       maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
+    });
+    // Behaviour 60: the service's view shows its last call, recorded here where the request went
+    // out, so that a call refused before it was sent (a write to a local name above) is none.
+    rates.called(owner ?? "", service, {
+      at: Date.now(),
+      method: request.method,
+      status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
     });
     const shaped = ApiHost.shaped(request, net, {
       fields,

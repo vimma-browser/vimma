@@ -458,7 +458,10 @@ export function newWindowState(host, win, keymap, env) {
       api: (key, id) => {
         // Behaviour 60: Enter shows the row's view in place of the list.
         if (key === "enter") {
-          state.apiList.openView(id).catch((e) => console.error("vimma: api view", e));
+          state.apiList.openView(id).catch((e) => {
+            console.error("vimma: api view", e);
+            state.notice.show("the service's view could not be read", { error: true });
+          });
           return;
         }
         if (key !== "d") return;

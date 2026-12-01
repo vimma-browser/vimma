@@ -2512,10 +2512,11 @@ With Delivery 14:
   `a kept service: every line, the token never, only its dates`,
   `a tried service: who tried it, reads only, its token held, and no file` and
   `a file with an error: what could be read, then the error with its line`
-- `api-rate.test.ts` (behaviour 60): `the service's loop pauses name each agent, the time they
-end and the rule` and `the last call of a service`
-- `apis-file.test.ts` (behaviour 60): `a file with an error keeps the values that passed their
-own checks`
+- `api-rate.test.ts` (behaviour 60):
+  `the service's loop pauses name each agent, the time they end and the rule` and
+  `the last call of a service`
+- `apis-file.test.ts` (behaviour 60):
+  `a file with an error keeps the values that passed their own checks`
 - `agent-gate.test.ts`:
   `keeps the last 500 API rows beside the last 100 others, both in one list by time`
   (behaviour 74)
@@ -2558,6 +2559,7 @@ own checks`
   - `a_paused_service_shows_a_notice_and_its_row_says_paused`
   - `the_loop_breakers_pause_is_in_the_service_view`
   - `a_tried_service_has_a_view`
+  - `the_view_makes_no_request_and_decrypts_nothing`
   - `new_operations_under_only_show_a_notice` (with Delivery 14's count)
 - `browser_vimma_about.js`:
   - `the_apis_section_counts_services_and_names_none`
@@ -2909,13 +2911,20 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     a token, so that opening it makes no request and never asks for the primary password or a
     keyring. A pause and each agent the loop breaker holds off the service have a line only
     while they last, because a line that says nothing is paused is one more to read past; the
-    service's pause comes first, then each agent's, named as its hello named it
-    (`claude-code paused until 14:06: the same read four times`), as `:mcp log` names it, and
-    the name goes with the connection. The last call is the last request sent to the service by
-    any agent, a call refused before it was sent being no call to the service; its status is
+    service's pause comes first, then each agent's under the word `loop`, named as its hello
+    named it (`loop claude-code paused until 14:06: the same read four times`), as `:mcp log`
+    names it, because an agent's name is its own choice and must never stand where the view's
+    own words stand; the connection's name is forgotten with the connection. The last call is
+    the last request sent to the service by any agent, recorded where Vimma sends it, so that a
+    call refused before it was sent (a pause, a write to a name that resolves to a local
+    address) is no call to the service; it reads `14:02 GET 429, by claude-code`, the agent's
+    name last so that a name with spaces cannot pass for the method or the status; its status is
     the reply's or why none came (`timeout`), its time `HH:MM`, with the date before it when it
     was not today, and it is held in memory by the service's name and its base's origin, as a
-    pause is, so that a call to another origin is not shown for the new one. A tried service
+    pause is, so that a call to another origin is not shown for the new one. A service without
+    `auth = "token"` reads `token none`, which is behaviour 60's `no token` in the view's word
+    and value. `j` and `k` scroll the view, since a small window may not show its last line, and
+    the list's hint names `Enter`. A tried service
     has a view too, which says who tried it, `write off: a try reads only` and that it has no
     file. A file with an error shows each value that passed its own check and `not read` for
     the others, because an error at one key leaves the other lines of the file meaningful; a
@@ -2988,7 +2997,8 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 **Managing services from Vimma** (behaviours 57 to 67, decisions 50 to 58) is built in
 Delivery 10, after Delivery 9's picker, as pull requests of their own: the forms of `:api set`
 with `off` and `on`; `:api remove` for a try; the service's view (Delivery 10's fourth pull
-request), then the row keys and the log filter in one of their own; the token's date, its refusal and the tokens without a service; and the refresh
+request), then the row keys and the log filter in one of their own; the token's date, its
+refusal and the tokens without a service; and the refresh
 results with the "APIs" section of `about:vimma`. Two parts come with other pull requests: the
 pause's notice, the row's `paused` and the loop breaker's line in the view come with Delivery
 10's pull request for the rates, which makes the pauses, and the notice for new operations

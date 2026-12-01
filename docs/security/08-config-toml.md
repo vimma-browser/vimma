@@ -369,7 +369,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   on: the first 32 `.toml` files in name order, each as `routes.toml` is (a regular file of up
   to 64 KiB, strict validation, every error at its line), and a file with an error puts only
   its own service out of force. `apis.toml` is not read. Any other file of the folder is read
-  only when a service's `spec` names it.
+  only when a service's `spec` names it. The view of `:api` (behaviour 60) shows the values of a
+  file with an error that passed their own checks, escaped, for the user to read; none of them
+  is in force.
+  [`a file with an error keeps the values that passed their own checks`](../../packages/vimma-core/test/apis-file.test.ts)
   - **A proposal's file.** Vimma creates a file there **only** after the user's `k` to an
     agent's proposal (12-agents-mcp.md M73) or the user's `:api keep <name>` of a service tried
     from one (no second question, because the user typed it; its notice names the `base` it

@@ -443,8 +443,8 @@ describe("the service's view", () => {
       "only | 87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)",
       "write | on",
       "paused | until 14:05 (429)",
-      "claude-code | paused until 14:06: the same read four times",
-      "last call | 14:02 claude-code GET 429",
+      "loop | claude-code paused until 14:06: the same read four times",
+      "last call | 14:02 GET 429, by claude-code",
       "file | ~/.config/vimma/apis/github.toml",
     ]);
   });
@@ -523,7 +523,7 @@ describe("the service's view", () => {
         ...VIEW,
         lastCall: { at: yesterday, agent: "codex", method: "POST", status: "201" },
       }),
-    ).toContain("last call | 2026-11-30 09:07 codex POST 201");
+    ).toContain("last call | 2026-11-30 09:07 POST 201, by codex");
   });
 
   test("a tried service: who tried it, reads only, its token held, and no file", () => {
@@ -590,8 +590,17 @@ describe("the service's view", () => {
       lastCall: { at: at(14, 2), agent: "a\nb", method: "GET", status: "200" },
       error: "apis/x.toml:1: \u202E",
     });
-    expect(shown).toContain("evil\\u202eedoc | paused until 14:06: five failures in a row");
-    expect(shown).toContain("last call | 14:02 a\\u000ab GET 200");
+    expect(shown).toContain("loop | evil\\u202eedoc paused until 14:06: five failures in a row");
+    expect(shown).toContain("last call | 14:02 GET 200, by a\\u000ab");
     expect(shown.at(-1)).toBe("error | apis/x.toml:1: \\u202e !");
+    // An agent named like one of the view's words is never a label of its own.
+    const named = lines({
+      ...VIEW,
+      loops: [{ agent: "write", until: at(14, 6), rule: "five failures in a row" }],
+      lastCall: { at: at(14, 2), agent: "x POST 201", method: "GET", status: "500" },
+    });
+    expect(named).toContain("loop | write paused until 14:06: five failures in a row");
+    expect(named.filter((l) => l.startsWith("write | "))).toEqual(["write | on"]);
+    expect(named).toContain("last call | 14:02 GET 500, by x POST 201");
   });
 });

@@ -41,6 +41,9 @@ const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
 );
+const { ApiKeys } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiKeys.sys.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -228,7 +231,7 @@ add_task(
         Assert.equal(list()?.getAttribute("aria-label"), "API gh");
         Assert.equal(
           list()?.querySelector(".vimma-picker-hint")?.textContent,
-          "Esc or q back to the list",
+          "j/k scroll · Esc or q back to the list",
         );
         Assert.equal(view()?.getAttribute("role"), "list", "a list of lines, nothing selected");
         Assert.ok(!shown(list()?.querySelector('[role="listbox"]')), "in place of the list");
@@ -284,20 +287,26 @@ add_task(async function the_loop_breakers_pause_is_in_the_service_view() {
     for (let i = 0; i < 3; i++) Assert.equal(await read(a, { as: "same" }), 200);
     Assert.equal(await read(a, { as: "same" }), "busy", "the fourth identical read is refused");
     Assert.equal(await read(b, { case: "status", code: 429 }), 429, "b's read pauses the service");
+    // A call refused before it was sent is no call to the service: the 429 stays the last.
+    Assert.equal(await read(a, { as: "other" }), "busy", "a is held off");
+    Assert.equal(await read(b, { as: "later" }), "busy", "b waits for the pause");
 
     await openList("fixture");
     const lines = await enterView();
     const at = (/** @type {string} */ label) =>
       lines.find((l) => l.startsWith(`${label} | `))?.slice(label.length + 3) ?? "";
     Assert.stringMatches(at("paused"), /^until \d\d:\d\d \(429\)$/, "the service's pause");
-    const loop = /^paused until (\d\d:\d\d): the same read four times$/.exec(at("agent-a"));
-    Assert.ok(loop, "agent-a's pause, its end and the rule");
-    Assert.ok(!lines.some((l) => l.startsWith("agent-b | ")), "b is not held off");
-    const call = /^(\d\d:\d\d) agent-b GET 429$/.exec(at("last call"));
-    Assert.ok(call, "the last call: its time, agent, method and status");
+    Assert.stringMatches(
+      at("loop"),
+      /^agent-a paused until \d\d:\d\d: the same read four times$/,
+      "agent-a's pause, its end and the rule",
+    );
+    Assert.equal(lines.filter((l) => l.startsWith("loop | ")).length, 1, "b is not held off");
+    const call = /^(\d\d:\d\d) GET 429, by agent-b$/.exec(at("last call"));
+    Assert.ok(call, "the last call: its time, method, status and agent");
     Assert.stringMatches(call?.[1] ?? "", CLOCK);
     Assert.ok(
-      lines.indexOf(`paused | ${at("paused")}`) < lines.findIndex((l) => l.startsWith("agent-a")),
+      lines.indexOf(`paused | ${at("paused")}`) < lines.findIndex((l) => l.startsWith("loop |")),
       "the service's pause comes first",
     );
     EventUtils.synthesizeKey("KEY_Escape");
@@ -342,4 +351,45 @@ add_task(async function a_tried_service_has_a_view() {
     ApiHost.forgetTriesForTests();
     await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
   });
+});
+
+// Behaviour 60, docs/security/12-agents-mcp.md M82: opening the view of a token service whose
+// description is not indexed downloads nothing and decrypts nothing; it says `not indexed yet`.
+add_task(async function the_view_makes_no_request_and_decrypts_nothing() {
+  await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
+  const counted = `[api.counted]\nspec = "${ADD_SPEC}"\nbase = "${SERVICE_BASE}"\nauth = "token"\n`;
+  await withApis(counted, {}, async () => {
+    const s = /** @type {{ origin: string }} */ (ApiHost.service("counted"));
+    Assert.ok(!(await ApiHost.storeToken("counted", TOKEN, s.origin)).error, "a token is stored");
+    const fetched = async () =>
+      /** @type {{ count: number }} */ (
+        await (await fetch(`${ADD_SPEC}?count`, { cache: "no-store" })).json()
+      ).count;
+    const before = await fetched();
+    const get = ApiKeys.get;
+    let decrypted = 0;
+    ApiKeys.get = async (...args) => {
+      decrypted++;
+      return get.apply(ApiKeys, args);
+    };
+    try {
+      await openList("counted");
+      const lines = await enterView();
+      Assert.ok(lines.includes("only | none: every operation (not indexed yet)"), lines.join("\n"));
+      Assert.stringMatches(
+        lines.find((l) => l.startsWith("token | ")) ?? "",
+        /^token \| entered \d{4}-\d\d-\d\d$/,
+      );
+      Assert.ok(!list()?.textContent?.includes(TOKEN), "the token is never shown");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !shown(view()), "Esc returns to the list");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !list()?.open, "the list closes");
+    } finally {
+      ApiKeys.get = get;
+    }
+    Assert.equal(await fetched(), before, "the description was not downloaded");
+    Assert.equal(decrypted, 0, "no token was decrypted");
+  });
+  await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
 });

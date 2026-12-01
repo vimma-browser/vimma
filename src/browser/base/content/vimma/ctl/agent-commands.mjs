@@ -847,14 +847,6 @@ const COMMANDS = {
       throw e;
     }
     if (NOT_SENT.has(sent.net)) same?.release();
-    // Behaviour 60: the last call the service's view shows is one that went out to it.
-    else {
-      apiRates.called(conn, service, {
-        at: Date.now(),
-        method: request.method,
-        status: sent.status === undefined ? stopWhy(sent.net) : String(sent.status),
-      });
-    }
     if (sent.net === "paused" && "error" in sent) {
       throw busy(
         apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
