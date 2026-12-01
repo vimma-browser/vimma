@@ -155,6 +155,8 @@ export const PROFILE_PREFS: ReadonlyArray<Pref> = Object.freeze([
   ["dom.push.connection.enabled", false],
   ["geo.provider.network.url", ""],
   ["signon.rememberSignons", false],
+  // Firefox's own notification windows, never the desktop's notification server (issue #1837).
+  ["alerts.useSystemBackend", false],
   // stable pixels for screenshots
   ["ui.prefersReducedMotion", 1],
   ["gfx.webrender.software", true],
@@ -338,6 +340,10 @@ export function browserEnv(
   env.TZ = "UTC";
   env.GTK_THEME = "Adwaita";
   env.MOZ_CRASHREPORTER_DISABLE = "1";
+  // No session bus, so nothing reaches the developer's desktop over D-Bus (issue #1837). Unset is
+  // not enough: GLib then uses $XDG_RUNTIME_DIR/bus, the desktop's bus. A scenario with
+  // `sessionBus` replaces this with its own private bus.
+  env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
   if (fontconfig) env.FONTCONFIG_FILE = fontconfig;
   if (headless) env.MOZ_HEADLESS = "1";
   if (display) {
@@ -803,7 +809,7 @@ export async function quitBrowser({
  * `external` step's vimma-open) forwards its command line over reaches the browser under test,
  * never the developer's own Vimma.
  */
-export type Bus = { address: string; stop: () => Promise<void> };
+export type Bus = { address: string; pid: number | undefined; stop: () => Promise<void> };
 
 /**
  * A session bus configuration with no service directories, so nothing is activated on it (a
@@ -871,6 +877,7 @@ export async function startSessionBus(
     });
     return {
       address: address as string,
+      pid: child.pid,
       stop: () => killTree(child, { graceMs: 1000 }),
     };
   } catch (e) {

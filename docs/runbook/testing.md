@@ -44,6 +44,33 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
+### Test browsers stay off the desktop's D-Bus
+
+A test browser on a Linux desktop would otherwise send its system notifications to the
+developer's own desktop over the D-Bus session bus, and store the tests' secrets in the
+developer's own keyring (issue #1837). The runners keep it off that bus by default:
+
+- `npm run mochitest` (and `npm run lane:setup`, which runs one through it) passes
+  `--setpref=alerts.useSystemBackend=false` and gives the browser a session bus of its own
+  (`tools/mochitest-bus.ts`): a `dbus-daemon` with no service folders, so nothing is activated on
+  it, and on it a throwaway `gnome-keyring-daemon` whose home, keyring and runtime folders live in
+  the run's folder under `/tmp`, unlocked from the start. Both stop, and the folder goes, when
+  mach exits, also after ctrl+c. Firefox's OSKeyStore uses libsecret wherever the library is
+  installed, so the tests that store through it (`browser_vimma_agent_store_keyring.js`
+  among them) need a Secret Service; this one answers them. Without `gnome-keyring-daemon` the run
+  says so and those tests fail on a machine with libsecret; without `dbus-daemon` the browser gets
+  `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
+- The e2e harness (`npm run e2e`, and `npm run sites`, the promo recorder and the agent bench,
+  which use its launcher) writes the same pref into each throwaway profile and gives the browser
+  `DBUS_SESSION_BUS_ADDRESS=disabled:`. A scenario with an `external` step (the D-Bus remote of
+  `issue-635-app-routes`) gets a private bus of its own instead, as before.
+
+The address is always set, never just removed: without one, GLib uses `$XDG_RUNTIME_DIR/bus`, the
+desktop's bus. With the pref, Firefox shows its own notification windows; the tests that check
+notifications replace `nsIAlertsService`. `npm run mochitest -- --desktop-dbus` keeps the caller's
+bus (notifications stay off), for a run that needs the desktop's own services; the keyring tests
+then write entries under a random `test-` label into the desktop's keyring and remove them.
+
 ### The control socket (spec m0-control-server)
 
 `tests/browser/browser_vimma_control.js` drives the server with a raw socket client, and its last

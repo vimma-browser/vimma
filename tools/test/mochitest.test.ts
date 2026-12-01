@@ -5,12 +5,16 @@ const ENGINE = "/repo/engine/";
 const TESTS = "browser/base/zen-components/tests/browser/";
 /** These expectations are Linux's; macOS adds a sandbox flag (below). */
 const LINUX = { platform: "linux" };
+/** Firefox's own notifications instead of the desktop's (issue #1837). */
+const NO_ALERTS = "--setpref=alerts.useSystemBackend=false";
+/** No D-Bus session bus for the test browser (issue #1837). */
+const NO_BUS = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 
 describe("mochitestCommand", () => {
   it("runs the whole suite headless by default, against the full build", () => {
     const { args, env } = mochitestCommand([], ENGINE, undefined, LINUX);
-    expect(args).toEqual(["mochitest", "--headless", TESTS]);
-    expect(env).toEqual({});
+    expect(args).toEqual(["mochitest", "--headless", NO_ALERTS, TESTS]);
+    expect(env).toEqual(NO_BUS);
   });
 
   it("maps repo paths under the engine's symlinked tests/", () => {
@@ -30,7 +34,7 @@ describe("mochitestCommand", () => {
       undefined,
       LINUX,
     );
-    expect(args).toEqual(["mochitest", "--verbose", TESTS]);
+    expect(args).toEqual(["mochitest", NO_ALERTS, "--verbose", TESTS]);
   });
 
   it("with --artifact uses the artifact mozconfig and our application.ini (ADR-010)", () => {
@@ -40,10 +44,11 @@ describe("mochitestCommand", () => {
       undefined,
       LINUX,
     );
-    expect(env).toEqual({ MOZCONFIG: "/repo/engine/mozconfig.artifact" });
+    expect(env).toEqual({ MOZCONFIG: "/repo/engine/mozconfig.artifact", ...NO_BUS });
     expect(args).toEqual([
       "mochitest",
       "--headless",
+      NO_ALERTS,
       "--setenv=XUL_APP_FILE=/repo/engine/obj-artifact/dist/bin/browser/application.ini",
       TESTS,
     ]);
@@ -53,12 +58,50 @@ describe("mochitestCommand", () => {
     expect(mochitestCommand([], ENGINE, true, LINUX).args).toEqual([
       "mochitest",
       "--headless",
+      NO_ALERTS,
       "--setenv=VIMMA_EXPECT_SAFEBROWSING_KEY=1",
       TESTS,
     ]);
     expect(mochitestCommand(["--artifact"], ENGINE, false, LINUX).args).toContain(
       "--setenv=VIMMA_EXPECT_SAFEBROWSING_KEY=0",
     );
+  });
+});
+
+// Issue #1837: a test run's notifications reached the developer's desktop over its session bus.
+describe("mochitestCommand and the desktop's D-Bus", () => {
+  it("keeps the test browser off the desktop's session bus and its notifications", () => {
+    for (const argv of [[], ["--artifact"], ["--headed", "tests/browser/"]]) {
+      const { args, env } = mochitestCommand(argv, ENGINE, undefined, LINUX);
+      expect(args).toContain(NO_ALERTS);
+      expect(env).toMatchObject(NO_BUS);
+    }
+  });
+
+  it("with --desktop-dbus keeps the caller's bus (the keyring test's Secret Service)", () => {
+    const { args, env } = mochitestCommand(
+      ["--desktop-dbus", "tests/browser/browser_vimma_agent_store_keyring.js"],
+      ENGINE,
+      undefined,
+      LINUX,
+    );
+    expect(env).toEqual({});
+    expect(args).not.toContain("--desktop-dbus");
+    // Notifications stay off: no test needs the desktop's.
+    expect(args).toEqual([
+      "mochitest",
+      "--headless",
+      NO_ALERTS,
+      `${TESTS}browser_vimma_agent_store_keyring.js`,
+    ]);
+    const kept = childEnv({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1/bus" }, env);
+    expect(kept.DBUS_SESSION_BUS_ADDRESS).toBe("unix:path=/run/user/1/bus");
+  });
+
+  it("replaces the caller's bus address in the browser's environment", () => {
+    const { env } = mochitestCommand([], ENGINE, undefined, LINUX);
+    const out = childEnv({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1/bus" }, env);
+    expect(out.DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
   });
 });
 
@@ -70,6 +113,7 @@ describe("mochitestCommand on macOS", () => {
     expect(args).toEqual([
       "mochitest",
       "--headless",
+      NO_ALERTS,
       "--sandbox-read-whitelist=/Users/u/vimma/src",
       TESTS,
     ]);
@@ -82,7 +126,7 @@ describe("mochitestCommand on macOS", () => {
 
   it("adds nothing on Linux, whose runs already pass without it", () => {
     const { args } = mochitestCommand([], ENGINE, undefined, { platform: "linux", src: SRC });
-    expect(args).toEqual(["mochitest", "--headless", TESTS]);
+    expect(args).toEqual(["mochitest", "--headless", NO_ALERTS, TESTS]);
   });
 });
 
