@@ -1,7 +1,7 @@
 // growth() in budget.ts: the measurement the core's linear-time tests rest on (#1672).
 import { getHeapStatistics } from "node:v8";
 import { describe, expect, test } from "vitest";
-import { LINEAR_GROWTH, collector, growth } from "./budget.ts";
+import { LINEAR_GROWTH, allocated, collector, growth } from "./budget.ts";
 
 const MIB = 1024 * 1024;
 
@@ -42,5 +42,37 @@ describe("growth()", () => {
     }, 800_000);
     expect(held.length).toBe(1_000_000);
     expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+  });
+
+  // On a busy machine the scheduler takes the CPU away from a run that outlasts its time slice:
+  // a large run of a few milliseconds waits for another process's slice (10 ms on macOS) while a
+  // small run of half a millisecond finishes first (#1844). Here the large run alone sleeps, as
+  // a run that was preempted waits.
+  test("leaves out the time a run waits off the CPU, which only the large run may wait", () => {
+    const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    const g = growth((size) => {
+      const items = Array.from({ length: size }, (_, i) => i);
+      return () => {
+        let sum = 0;
+        for (const i of items) sum += i % 7;
+        if (size > 100_000) Atomics.wait(sleeper, 0, 0, 30);
+        return sum;
+      };
+    }, 800_000);
+    expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+  });
+});
+
+describe("allocated()", () => {
+  // 200,000 objects of a few dozen bytes each overflow the young generation several times, so
+  // most of them are collected before the run ends; what the collector freed still counts.
+  test("counts what a run allocates, also what the collector freed during it", () => {
+    const bytes = allocated(() => {
+      let last;
+      for (let i = 0; i < 200_000; i++) last = { i, name: `item ${i}` };
+      return last;
+    });
+    expect(bytes / MIB).toBeGreaterThan(8);
+    expect(allocated(() => 1 + 1) / MIB).toBeLessThan(0.1);
   });
 });

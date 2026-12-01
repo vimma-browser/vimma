@@ -13,7 +13,7 @@ import {
   type Inline,
 } from "../src/agent/agent-markdown.mjs";
 import { chatText } from "../src/agent/agent-chat.mjs";
-import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
+import { INSTRUMENTED, LINEAR_GROWTH, allocated, budget, flat, growth } from "./budget.ts";
 
 const text = (t: string): Inline => ({ type: "text", text: t });
 const p = (...children: Inline[]): Block => ({ type: "p", children });
@@ -294,15 +294,15 @@ describe("hostile replies (security.md M42)", () => {
   // backtick runs of every length, each a kind of its own. The output stays one text node: a
   // reply of matched marks builds a tree as large as itself, whose collection, not the parse,
   // then leads the time.
+  const units = ["**a ", "_a ", "~~a ", "*a ", "[a](", "<http", "![a]"];
+  const ticks = (size: number) => {
+    let md = "";
+    for (let n = 1; md.length < size; n++) md += `a${"`".repeat(n)}`;
+    return md;
+  };
   test(
     "unmatched marks parse in linear time, up to 3,200,000 characters",
     () => {
-      const ticks = (size: number) => {
-        let md = "";
-        for (let n = 1; md.length < size; n++) md += `a${"`".repeat(n)}`;
-        return md;
-      };
-      const units = ["**a ", "_a ", "~~a ", "*a ", "[a](", "<http", "![a]"];
       const inputs = [...units.map((u) => (size: number) => u.repeat(size / u.length)), ticks];
       for (const make of inputs) {
         const g = growth((size) => {
@@ -335,6 +335,30 @@ describe("hostile replies (security.md M42)", () => {
       }
     },
     budget(120_000),
+  );
+  // A reply of marks that stay text builds no tree, so its parse has nothing to allocate: garbage
+  // made per mark (a match object, a key string, a regex literal) was 5 to 40 MB for 400,000
+  // characters. It overflowed V8's young generation in the large runs of the tests above alone,
+  // which then paid page faults for its growth that the small runs never took (#1844, budget.ts).
+  // Stryker's instrumentation calls a coverage counter at every statement, whose allocations are
+  // not the parser's, so the test is left out under Stryker.
+  test(
+    "a reply of marks that stay text parses without garbage per mark",
+    { skip: INSTRUMENTED },
+    () => {
+      const inputs = [
+        ...units.map((u) => u.repeat(400_000 / u.length)),
+        ticks(400_000),
+        `${"[a]".repeat(400_000 / 3)}(x)`,
+        `${"[]]]]]]]".repeat(400_000 / 8)}](x)`,
+      ].map(flat);
+      const over = inputs.flatMap((md) => {
+        parseMarkdown(md);
+        const bytes = allocated(() => parseMarkdown(md));
+        return bytes < md.length ? [] : [`${md.slice(0, 8)}: ${bytes} bytes`];
+      });
+      expect(over).toEqual([]);
+    },
   );
 
   test("a reply of many full tables draws at most MAX_CELLS cells; the rest stays text", () => {
