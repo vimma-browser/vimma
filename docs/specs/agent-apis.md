@@ -18,7 +18,10 @@ trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and th
 `:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36), and its second
 `:api confirm`, `:api set <name> write`, the token step that sets `auth`, a token held in
 memory for a try of `:api add` and the description's `securitySchemes` in `:api add`'s question
-(behaviours 43 to 46, decision 38); Deliveries 10 to 15
+(behaviours 43 to 46, decision 38), and its third the rates by kind of call, the back-off a
+service asks for with its notice and `:api`'s `paused`, and the loop breaker (behaviours 47 to
+49 and 66, decisions 39 to 41 and 57; the loop breaker's line in the service's view comes with
+the view); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2830,6 +2833,50 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     The first usable scheme is taken from `securitySchemes` in the order the description gives,
     without reading which of them its `security` requirements name; the question shows the one
     taken, and the user answers on it.
+
+    The third pull request builds the rates, the back-off and the loop breaker of decisions 39
+    to 41 (behaviours 47 to 49), with the pause's notice and the row's `paused` of behaviour 66,
+    with these choices, each within those behaviours. Each row of behaviour 47's table is a
+    count of its own, so a read of a proposed service does not spend the reads of a confirmed
+    one; each is counted for the connection and for the service, a service being its name and
+    its base's origin, as a cover is, because a service of that name at another origin is
+    another quota. A call is counted as a read once its service is found and as a write instead
+    once the index shows that it is one, because the index can need a download that must count
+    too, and a call to a service there is not counts towards the connection's reads, so a loop of
+    them is bounded as before. A find that names a service counts towards that service as well.
+    The pause holds for `vimma_api_call` only: a find looks in a local index and sends nothing to
+    the service. The rate headers read are `RateLimit` in both of the IETF draft's forms
+    (`remaining=0, reset=25` and `"default";r=0;t=25`), `RateLimit-Remaining` with
+    `RateLimit-Reset`, and `X-RateLimit-Remaining` with `X-RateLimit-Reset`, whose reset is a
+    time in seconds since 1970 when it is 10^9 or more (GitHub's) and a count of seconds
+    otherwise, until Delivery 14 measures which services send which. A reply other than a 429
+    whose headers say nothing is left but name no reset pauses nothing, because the service named
+    no time and the minute's default is the 429's, and a wait of 0 or a time already past pauses
+    nothing, since the service named it. Each header family is read on its own, and of a
+    `RateLimit` field with several policies the first `r` and `t` are read, until the measurement
+    shows which policies services send. `Retry-After` is read as a count of seconds or
+    an IMF-fixdate; its obsolete date forms are read as absent. A pause in force is only
+    lengthened, never shortened, and the notice is said when a pause starts, not when one is
+    lengthened, so that replies to calls already in flight do not repeat it. The refusal's text
+    says the whole wait, and its `retryAfter` is held to the protocol's minute
+    (`MAX_RETRY_AFTER`), because that bound is part of control protocol 2, which both validators
+    and `vimma-ctl` hold to, and because Vimma's own agent waits out a `retryAfter` inside the
+    call, which decision 40 rejects for minutes; an agent that calls back after a minute is told
+    the rest. An identical read is the
+    same method, address and body; it counts from when it passes the check, so that four
+    identical reads sent at once still meet the rule, and is taken back when it is not sent (a
+    no, a changed entry), and kept as its length and a digest, not its text, since a read's body
+    can be a MiB. A pause is checked again after the yes and right before the request is sent,
+    so that one that began while a question waited holds for that call (security review). A
+    reply of 400 or above counts towards the run of failures also when the agent's result
+    refuses its body. Vimma's own agent does not wait out a loop breaker's refusal and run the
+    call again, as it does a spent rate (agent-speed S7), because the request would go out again
+    once the pause ended, unread by the model. The five failures' pause starts at the call it refuses, and the run then
+    starts again from none; a timeout or a network error is not a reply and neither lengthens nor
+    ends a run. Counts, pauses and loop records are held in memory; a closed connection's counts
+    and records go with it, and the service's stay. `vimma-ctl` and the built-in agent change
+    nothing, since a refusal is a `busy` denial they already render. The loop breaker's line in
+    the service's view waits for the view (behaviour 60), which is not built yet.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in

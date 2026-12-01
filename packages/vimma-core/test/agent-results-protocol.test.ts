@@ -791,6 +791,13 @@ describe("a wait for a used-up rate", () => {
     expect(rateWaitMs({ ...rate, retryAfterMs: -5 })).toBeNull();
   });
 
+  test("is not taken for a refusal Vimma marks not to wait out (agent-apis decision 41)", () => {
+    expect(rateWaitMs({ ...rate, retryAfterMs: 60_000, noRetry: true })).toBeNull();
+    expect(failureText({ ...rate, retryAfterMs: 60_000, noRetry: true })).toContain(
+      "The next call is allowed in 60 s.",
+    );
+  });
+
   test("is never taken from another denial or a refusal", () => {
     expect(rateWaitMs({ kind: "denied", reason: "user", retryAfterMs: 1000 })).toBeNull();
     expect(

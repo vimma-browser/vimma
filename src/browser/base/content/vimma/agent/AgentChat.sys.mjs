@@ -543,6 +543,7 @@ async function runOnce(c, name, args, mapped, rid, signal) {
           waitedS: (Date.now() - asked) / 1000,
           message: e.message,
           ...(e.retryAfter ? { retryAfterMs: e.retryAfter } : {}),
+          ...(e.noRetry ? { noRetry: true } : {}),
         }
       : { kind: "refused", code: e.code, message: e.message };
   } finally {

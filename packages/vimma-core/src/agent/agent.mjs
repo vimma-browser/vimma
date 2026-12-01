@@ -263,15 +263,11 @@ export const SCREENSHOT_RATE = Object.freeze({ max: 12, ms: 60_000 });
 export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /**
- * `agent-api-call` requests per connection in any window of `ms` (docs/specs/agent-apis.md
- * behaviour 20, decision 17), counted before anything is asked, whether the call is then asked,
- * runs under a grant or is refused: a granted agent in a loop would otherwise spend the user's
- * quota with the service. `[mcp] api_per_minute` sets `max`.
+ * `[mcp] api_per_minute`'s default and bounds' window: the reads a minute of a service the user
+ * looked at or named (docs/specs/agent-apis.md behaviour 47, decision 39). The other limits of the
+ * API tools, and how each is counted, are api/api-rate.mjs's.
  */
-export const API_RATE = Object.freeze({ max: 30, ms: 60_000, key: "api_per_minute" });
-
-/** `agent-api-find` requests per connection in any window of `ms` (agent-apis behaviour 20). */
-export const API_FIND_RATE = Object.freeze({ max: 30, ms: 60_000 });
+export const API_RATE = Object.freeze({ max: 120, ms: 60_000, key: "api_per_minute" });
 
 /** A sliding window of each connection's calls of one kind, at most `max` in any `ms`. */
 export class CallRate {

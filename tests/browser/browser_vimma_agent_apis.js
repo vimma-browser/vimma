@@ -772,13 +772,6 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
     Assert.equal(bad.result.status, 400, "a 4xx comes back as a result");
     Assert.stringContains(bad.result.body, "status must be available or sold");
     Assert.equal(bad.result.problem, "the service refused the arguments (400): its reply says why");
-    const busy = await callAsked(c, {
-      service: "fixture",
-      operation: "listPets",
-      args: { case: "status", code: 429 },
-    });
-    Assert.equal(busy.result.problem, "the service asks to wait 30 s before the next call (429)");
-
     const png = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
@@ -786,6 +779,14 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
     });
     Assert.equal(png.r.error?.code, "failed");
     Assert.stringContains(png.r.error?.message ?? "", "JSON and text replies only");
+
+    // Last: a 429 pauses the service (behaviour 48, browser_vimma_agent_apis_rate.js).
+    const busy = await callAsked(c, {
+      service: "fixture",
+      operation: "listPets",
+      args: { case: "status", code: 429 },
+    });
+    Assert.equal(busy.result.problem, "the service asks to wait 30 s before the next call (429)");
 
     const rows = AgentGate.log.filter((/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call");
     Assert.ok(
@@ -1052,12 +1053,12 @@ add_task(async function a_grant_covers_reads_and_the_rate_holds() {
     Assert.equal(third.error?.reason, "busy");
     Assert.stringContains(third.error?.message ?? "", "[mcp] api_per_minute");
     Assert.equal(await calls(), 2, "the third was not sent");
-    // Finds have their own 30 a minute.
-    for (let i = 0; i < 30; i++) {
+    // Finds have their own 120 a minute (behaviour 47).
+    for (let i = 0; i < 120; i++) {
       Assert.ok((await c.call("agent-api-find", {})).result, `find ${i + 1} runs under the grant`);
     }
     const over = await c.call("agent-api-find", {});
-    Assert.equal(over.error?.reason, "busy", "the 31st find in a minute is refused");
+    Assert.equal(over.error?.reason, "busy", "the 121st find in a minute is refused");
     c.close();
   });
 });

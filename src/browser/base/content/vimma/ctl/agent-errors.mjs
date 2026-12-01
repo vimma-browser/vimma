@@ -20,6 +20,12 @@ export class AgentError extends Error {
     this.code = code;
     this.reason = reason;
     this.retryAfter = retryAfter;
+    /**
+     * A `busy` denial Vimma's own agent does not wait out and run again, so that the model gets
+     * its text (the API loop breaker, agent-apis decision 41).
+     * @type {boolean}
+     */
+    this.noRetry = false;
   }
 }
 
