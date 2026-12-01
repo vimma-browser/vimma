@@ -4,7 +4,8 @@ Status: accepted (Delivery 1, the user's export, implemented in
 [#1720](https://github.com/vimma-browser/vimma/issues/1720); Delivery 2, `vimma_save`,
 implemented in [#1721](https://github.com/vimma-browser/vimma/issues/1721), and the task's
 record line of a save with agent-chat-v2 Behaviour 21 in
-[#1703](https://github.com/vimma-browser/vimma/issues/1703); Deliveries 3 and 4 to come) ·
+[#1703](https://github.com/vimma-browser/vimma/issues/1703); Delivery 3, `save_as`, implemented
+in [#1722](https://github.com/vimma-browser/vimma/issues/1722); Delivery 4 to come) ·
 Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and `:agent export`; new
 `agent-export.mjs`: the Markdown of a conversation and its file names; `agent-save.mjs`:
@@ -494,6 +495,26 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     its conversation's `builtin:` connection. Rejected: refusing a name that differs from the
     one the question showed, because two saves of one name asked together would then fail for
     no fault of either; the notice and the result name the file written.
+
+22. **What Delivery 3 settles.** A read with `save_as` whose reply is not a success (a status
+    other than 2xx, or a redirect) is returned as it would be without `save_as`, with nothing
+    saved or asked, because such a reply says what was wrong with the call (agent-apis behaviour
+    14), and a file of an error is no export. The token is scrubbed from each string of the reply
+    after JSON has undone its escapes, rather than from its text, and a string that still spells
+    the token once folded (NFKC) is folded too, because folding the whole reply would change
+    every full-width letter the user keeps, and folding the text before it is parsed could turn a
+    full-width quote into one that ends a string. The written text is then checked for the token
+    in every spelling the scrub knows, as written and folded, and refused if any is there, because
+    a `.csv` row joins cells (`1` and `2` read `1,2`) and a number is no string. The file is
+    capped at four times the 5 MiB reply limit, measured before it is built, and a reply nested
+    deeper than 64 levels is refused, because a `.json` file's indents and a `.csv` file's quotes
+    grow a reply, and the text is held whole while its question waits and shown whole by
+    `:mcp request`. An empty list is refused for `.csv`, because without `fields` it names no
+    columns. The agent download folder is checked before the read is sent too, so that a folder
+    M12 refuses costs no request. A no is a tool error, `the user declined to save the reply`,
+    rather than the denial of the call, because the read was allowed and sent. Rejected: saving
+    a reply that is text or of another type, because `.csv` and `.json` are written from values
+    (decision 8).
 
 ## Security and privacy
 

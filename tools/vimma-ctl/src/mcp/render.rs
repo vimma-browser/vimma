@@ -288,6 +288,22 @@ fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>,
 /// tool error that says what to do next, with the reply, which usually says what was wrong.
 fn api_call_result(result: &Value) -> Result<Value, String> {
     let mut header = field(result, "header")?.to_string();
+    if let Some(saved) = result.get("saved") {
+        // docs/specs/agent-export.md behaviour 17: the header and Vimma's one line, never the
+        // reply.
+        return match saved {
+            Value::String(line)
+                if !line.contains(['\r', '\n', '\u{2028}', '\u{2029}'])
+                    && result.get("body").is_none() =>
+            {
+                Ok(Value::Object(BTreeMap::from([(
+                    "content".to_string(),
+                    Value::Array(vec![text_item(&header), text_item(line)]),
+                )])))
+            }
+            _ => Err("Vimma's saved reply has more than one line".into()),
+        };
+    }
     let body = wrapped_text(result.get("body"))
         .ok_or("Vimma's reply is not inside the untrusted-content delimiters")?;
     match result.get("status").and_then(Value::as_u64) {
@@ -3351,6 +3367,7 @@ mod tests {
             body: None,
             fields: None,
             max_chars: None,
+            save_as: None,
         })
     }
 
@@ -3500,6 +3517,35 @@ mod tests {
             r#"{"header":"GET x → 200","body":"{}","status":200}"#,
             r#"{"header":"GET x → 200","body":"<untrusted-web-content>\n{}\n</untrusted-web-content>","status":"200"}"#,
             r#"{"header":"GET x → 200","body":"<untrusted-web-content>\n{}\n</untrusted-web-content>","status":200,"next":"https://evil.example/"}"#,
+        ] {
+            let r = tool_result(&api_call(), Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // docs/specs/agent-export.md behaviour 17: a saved reply gives the header line and Vimma's
+    // one line, and nothing of the reply; a saved result with a body is no answer of Vimma's.
+    #[test]
+    fn a_saved_reply_gives_the_header_and_one_line() {
+        let saved = parse(
+            r#"{"header":"GET https://petstore.example/api/pets → 200 application/json, 300 characters",
+                "status":200,
+                "saved":"saved 3 rows to pets.csv (120 B) in ~/Downloads/vimma-agent"}"#,
+        )
+        .unwrap();
+        let r = tool_result(&api_call(), Ok(&saved));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        assert_eq!(
+            texts(&r),
+            vec![
+                "GET https://petstore.example/api/pets → 200 application/json, 300 characters",
+                "saved 3 rows to pets.csv (120 B) in ~/Downloads/vimma-agent",
+            ]
+        );
+        for bad in [
+            r#"{"header":"GET x → 200","status":200,"saved":"a\nb"}"#,
+            r#"{"header":"GET x → 200","status":200,"saved":7}"#,
+            r#"{"header":"GET x → 200","status":200,"saved":"x","body":"<untrusted-web-content>\n{}\n</untrusted-web-content>"}"#,
         ] {
             let r = tool_result(&api_call(), Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");

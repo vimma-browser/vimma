@@ -908,6 +908,13 @@ fn api_call_tool() -> Value {
                 ("calls", calls),
                 ("fields", fields),
                 (
+                    "save_as",
+                    string_property(
+                        "A .csv or .json file name for a read: Vimma asks the user, then saves the \
+                         whole reply (after fields) and returns one line instead of the reply.",
+                    ),
+                ),
+                (
                     "max_chars",
                     object([
                         ("type", text("integer")),
@@ -1216,6 +1223,22 @@ mod tests {
             hints("vimma_api_propose").get("destructiveHint"),
             Some(&Value::Bool(false))
         );
+        // docs/specs/agent-export.md behaviour 13: save_as is an argument of the call, inside
+        // the budget above, and says that the user is asked and the reply is not returned.
+        let save_as = match api
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_api_call".into())))
+            .and_then(|t| t.get("inputSchema"))
+            .and_then(|s| s.get("properties"))
+            .and_then(|p| p.get("save_as"))
+            .and_then(|s| s.get("description"))
+        {
+            Some(Value::String(d)) => d.clone(),
+            _ => panic!("vimma_api_call has no save_as"),
+        };
+        for says in [".csv or .json", "asks the user", "instead of the reply"] {
+            assert!(save_as.contains(says), "{says}: {save_as}");
+        }
         // agent-apis "The page or the API": what a call costs and saves, and that a change asks.
         let call = description_of("vimma_api_call");
         for says in [

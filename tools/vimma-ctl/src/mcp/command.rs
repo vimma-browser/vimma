@@ -92,6 +92,7 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
             body,
             fields,
             max_chars,
+            save_as,
         } => {
             put("service", text(service));
             put("operation", text(operation));
@@ -101,15 +102,10 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
             if let Some(body) = body {
                 put("body", Value::Object(body.0.clone()));
             }
-            if let Some(fields) = fields {
-                put(
-                    "fields",
-                    Value::Array(fields.iter().map(|f| text(f)).collect()),
-                );
+            if let Some(save_as) = save_as {
+                put("save_as", text(save_as));
             }
-            if let Some(max_chars) = max_chars {
-                put("max_chars", Value::Number(exact_f64(*max_chars)));
-            }
+            put_shape(&mut out, fields.as_ref(), *max_chars);
             ("agent-api-call", Value::Object(out))
         }
         // agent-apis behaviour 38: the batch's items, in order, each as a single call's.
@@ -134,15 +130,7 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
                 })
                 .collect();
             put("calls", Value::Array(items));
-            if let Some(fields) = fields {
-                put(
-                    "fields",
-                    Value::Array(fields.iter().map(|f| text(f)).collect()),
-                );
-            }
-            if let Some(max_chars) = max_chars {
-                put("max_chars", Value::Number(exact_f64(*max_chars)));
-            }
+            put_shape(&mut out, fields.as_ref(), *max_chars);
             ("agent-api-call", Value::Object(out))
         }
         ToolCall::ApiPropose {
@@ -162,6 +150,21 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
             ("agent-api-propose", Value::Object(out))
         }
         _ => ("agent-api-find", Value::Object(out)),
+    }
+}
+
+/// The reply's `fields` and `max_chars`, which a call and a batch take alike.
+fn put_shape(
+    out: &mut BTreeMap<String, Value>,
+    fields: Option<&Vec<String>>,
+    max_chars: Option<u64>,
+) {
+    if let Some(fields) = fields {
+        let list = fields.iter().map(|f| text(f)).collect();
+        out.insert("fields".into(), Value::Array(list));
+    }
+    if let Some(max_chars) = max_chars {
+        out.insert("max_chars".into(), Value::Number(exact_f64(max_chars)));
     }
 }
 

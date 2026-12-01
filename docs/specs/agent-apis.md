@@ -233,7 +233,10 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `args` holds the path and query parameters by name; `body` is the request body as an object
     (sent as JSON, or form-encoded when the operation says `application/x-www-form-urlencoded`);
     `fields` is a list of dotted paths to keep in a JSON reply, such as `number`, `title` and
-    `user.login`, applied to every element of an array. The agent sets no header.
+    `user.login`, applied to every element of an array. The agent sets no header. (Since
+    changed: `save_as`, a `.csv` or `.json` file name, saves a read's whole reply to the agent
+    download folder after a question, in place of returning it, as
+    [agent-export](agent-export.md) behaviours 13 to 18 describe; issue #1722.)
 12. The result is a header line and the reply inside the untrusted-content delimiters (M7):
 
     ```text

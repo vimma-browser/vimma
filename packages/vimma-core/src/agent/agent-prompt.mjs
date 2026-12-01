@@ -515,19 +515,21 @@ function sentParts(sent, lead) {
 }
 
 /**
- * A save's question after `▲` and the agent's name (docs/specs/agent-export.md behaviour 7):
- * the name Vimma will use, the type, the size, the rows or lines and the folder. Never the
- * text, which `:mcp request` shows whole.
+ * A save's question after `▲` and the agent's name (docs/specs/agent-export.md behaviours 7 and
+ * 14): the service whose reply `save_as` saves, the name Vimma will use, the type, the size, the
+ * rows or lines and the folder. Never the text, which `:mcp request` shows whole.
  * @param {What} w
  * @returns {Part[]}
  */
 function saveParts(w) {
   const ext = clean(w.ext);
+  // `save_as` on vimma_api_call (agent-export behaviour 14): the reply of the service named.
+  const reply = typeof w.service === "string";
   return [
     { text: " " },
     // The verb in the warning colour, as every checkpoint's (mcp-checkpoints C3; issue #1789).
-    { text: "wants to save a file", warn: true },
-    { text: ': "' },
+    { text: reply ? "wants to save an API reply" : "wants to save a file", warn: true },
+    { text: reply ? `: ${clean(w.service)} → "` : ': "' },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
     { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}, to ` },
@@ -1295,7 +1297,11 @@ export function askedText(q) {
       ? "asks to try more of a service's API"
       : "asks to try or keep a service's API";
   }
-  if (q.tool === SAVE_TOOL) return "asks to save a file";
+  if (q.tool === SAVE_TOOL) {
+    return typeof q.what?.service === "string"
+      ? "asks to save an API reply"
+      : "asks to save a file";
+  }
   const asks = /** @type {Record<string, string>} */ (ASKS);
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
   return `asks to use Vimma's agent workspace (${what})`;

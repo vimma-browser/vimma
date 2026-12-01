@@ -214,7 +214,11 @@ the [user guide](guide.md); planned work is on the
   memory only; older rows are gone. The rates of API calls, a service's pause after it asks
   Vimma to wait (at most 5 minutes) and the loop breaker's pause are held in memory: a restart
   forgets them, and an agent that reconnects starts with fresh rates of its own, while each
-  service's rates hold across agents.
+  service's rates hold across agents. `save_as` saves one JSON reply of at most 5 MiB, into a
+  file of at most 20,971,520 characters, and does not follow a `Link` header to the next page; a
+  reply nested deeper than 64 levels is refused. A `.csv` file saved without `fields` has the
+  first object's keys as its columns, so a key that only later objects have is left out: name the
+  columns with `fields`, or save `.json`.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).

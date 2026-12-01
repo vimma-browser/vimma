@@ -17,6 +17,7 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.mjs";
+import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
 import { nfkc } from "../text/strings.mjs";
 
 /** The cap of a reply when neither the service nor the agent sets one (decision 13). */
@@ -26,6 +27,13 @@ export const MIN_MAX_CHARS = 1_000;
 export const MAX_MAX_CHARS = 500_000;
 /** The largest reply read (behaviour 14); the host stops the download there. */
 export const MAX_REPLY_BYTES = 5 * 1024 * 1024;
+/**
+ * The most characters of a file `save_as` writes (docs/specs/agent-export.md behaviour 15): the
+ * reply is at most MAX_REPLY_BYTES, and a `.csv` file's quotes or a `.json` file's indents may
+ * grow it; four times that keeps a file within reach of `:mcp request`, which shows it whole, and
+ * of memory, which holds it whole while its question waits.
+ */
+export const SAVE_AS_MAX_CHARS = 4 * MAX_REPLY_BYTES;
 /** What every occurrence of the token becomes (behaviour 8). */
 export const TOKEN_MARK = "[token]";
 /** Fields one call may name, segments in one field and characters in one field. */
@@ -375,4 +383,192 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
   }
   header = scrub(nfkc(header).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " "), token);
   return { header, body: wrapUntrusted(out) };
+}
+
+/**
+ * Keys as a result line lists them, outside the delimiters (docs/specs/agent-export.md
+ * behaviour 17): those the header would show, at most SHAPE_KEYS, the rest counted, so that a
+ * key a service made up carries none of its words to the model.
+ * @param {readonly string[]} keys
+ */
+export function shownKeys(keys) {
+  const shown = keys.filter((k) => SHOWN_KEY.test(k)).slice(0, SHAPE_KEYS);
+  const hidden = keys.length - shown.length;
+  return `${shown.join(", ")}${hidden ? `${shown.length ? ", " : ""}+${fmt(hidden)} more` : ""}`;
+}
+
+/**
+ * Whether `value` nests deeper than MAX_DEPTH, walked without recursion, so that a reply of a
+ * million brackets cannot exhaust the stack of the walks below.
+ * @param {unknown} value
+ */
+function tooDeep(value) {
+  /** @type {[unknown, number][]} */
+  const stack = [[value, 0]];
+  while (stack.length) {
+    const [v, depth] = /** @type {[unknown, number]} */ (stack.pop());
+    if (depth > MAX_DEPTH) return true;
+    if (Array.isArray(v)) for (const x of v) stack.push([x, depth + 1]);
+    else if (isObj(v)) for (const x of Object.values(v)) stack.push([x, depth + 1]);
+  }
+  return false;
+}
+
+/**
+ * `value` with every string, keys included, scrubbed of `token` (behaviour 8): the same
+ * spellings as the agent's result, matched in each string after JSON has undone its escapes. A
+ * string that still spells the token once folded (NFKC) is folded and scrubbed again, so that
+ * only such a string is changed by the fold, not every full-width letter of the reply.
+ * @param {unknown} value  at most MAX_DEPTH deep @param {string} token
+ * @returns {unknown}
+ */
+function scrubValue(value, token) {
+  const pattern = spellingPattern(token);
+  /** @param {string} s */
+  const clean = (s) => {
+    const once = scrub(s, token);
+    pattern.lastIndex = 0;
+    return pattern.test(nfkc(once)) ? scrub(nfkc(s), token) : once;
+  };
+  /** @param {unknown} v @returns {unknown} */
+  const walk = (v) => {
+    if (typeof v === "string") return clean(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (!isObj(v)) return v;
+    const out = {};
+    for (const [k, x] of Object.entries(v)) define(out, clean(k), walk(x));
+    return out;
+  };
+  return walk(value);
+}
+
+/**
+ * The value at `path` in `row`, a path running on into each element of an array as `fields`
+ * does (behaviour 11); undefined when the row has none.
+ * @param {unknown} row @param {readonly string[]} path
+ * @returns {unknown}
+ */
+function valueAt(row, path) {
+  if (path.length === 0) return row;
+  if (Array.isArray(row)) return row.map((v) => valueAt(v, path) ?? null);
+  if (!isObj(row)) return undefined;
+  const [key = "", ...rest] = path;
+  return Object.hasOwn(row, key) ? valueAt(row[key], rest) : undefined;
+}
+
+/** A `.csv` cell from a reply's value: a scalar as itself, anything else as JSON text. */
+const cellOf = (/** @type {unknown} */ v) =>
+  v === undefined ? null : v === null || typeof v !== "object" ? v : JSON.stringify(v);
+
+/**
+ * The file `save_as` writes from one reply (docs/specs/agent-export.md behaviours 13, 15 and
+ * 16; decision 8), and the call's header line (behaviour 17). The reply must be JSON; after
+ * `fields`, `.json` holds it with two-space indents and `.csv` needs a list of objects, one row
+ * each, with a column for each path of `fields` in the order given, or without `fields` for each
+ * key of the first object, a nested value as JSON text in its cell. Every string is scrubbed of
+ * the token before the file is written, and a file that would still spell it, as a `.csv` row
+ * joining two cells could, is refused. The text then passes `vimma_save`'s checks (behaviours 9
+ * and 10), capped at SAVE_AS_MAX_CHARS in place of `[mcp] save_max_chars` (decision 17).
+ * `max_chars` does not apply, and nothing is cut.
+ * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
+ *   fields?: unknown, token?: string, name: unknown }} reply  as shapeReply takes it, with
+ *   `name`, the agent's `save_as`
+ * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
+ *   columns: string[] | null }}  `columns`: the keys written, when `fields` did not name them
+ * @throws {ApiReplyError}
+ */
+export function shapeSave({ method, url, status, contentType, text, fields, token, name }) {
+  const problem = saveAsProblem(name);
+  if (problem) throw new ApiReplyError(problem);
+  const file = /** @type {string} */ (name);
+  const csv = file.endsWith(".csv");
+  const paths = parseFields(fields);
+  const media = mediaType(contentType);
+  if (text.length > MAX_REPLY_BYTES) {
+    throw new ApiReplyError(`The reply is over 5 MiB (${fmt(text.length)} characters).`);
+  }
+  const notJson = (/** @type {string} */ what) =>
+    new ApiReplyError(`save_as needs a JSON reply, and this one ${what}: call without save_as`);
+  if (!isJson(media)) {
+    throw notJson(`is ${media ? shownMedia(media) || "of another type" : "of no stated type"}`);
+  }
+  /** @type {unknown} */
+  let selected;
+  /** @type {string | undefined} */
+  let compact;
+  try {
+    selected = selectFields(JSON.parse(text), paths);
+    compact = JSON.stringify(selected);
+  } catch {
+    // Not JSON, or nested past the engine's limits.
+  }
+  if (typeof compact !== "string") throw notJson("does not parse");
+  if (tooDeep(selected)) {
+    throw new ApiReplyError(
+      `the reply nests deeper than ${MAX_DEPTH} levels: name what to keep with fields`,
+    );
+  }
+  const value = token ? scrubValue(selected, token) : selected;
+  /** @type {string[] | null} */
+  let columns = null;
+  /** @type {unknown} */
+  let content = value;
+  const rows = Array.isArray(value) ? value.length : null;
+  if (csv) {
+    if (Array.isArray(value) && value.length === 0) {
+      throw new ApiReplyError("the reply is an empty list: there is nothing to save");
+    }
+    if (!Array.isArray(value) || !value.every(isObj)) {
+      throw new ApiReplyError(
+        "save_as .csv needs a reply that is a list of objects after fields: use .json",
+      );
+    }
+    const records = /** @type {Record<string, unknown>[]} */ (value);
+    const header = paths
+      ? paths.map((p) => p.join("."))
+      : Object.keys(/** @type {Record<string, unknown>} */ (records[0]));
+    if (!paths) columns = header;
+    // Arrays, not objects: an object would list a key such as `2024` before the others.
+    content = [
+      header,
+      ...records.map((r) =>
+        paths
+          ? paths.map((p) => cellOf(valueAt(r, p)))
+          : header.map((k) => cellOf(valueAt(r, [k]))),
+      ),
+    ];
+  } else if (!paths) {
+    const first = Array.isArray(value) ? value.find(isObj) : value;
+    if (isObj(first)) columns = Object.keys(first);
+  }
+  /** @type {import("../agent/agent-save.mjs").PreparedSave} */
+  let prepared;
+  try {
+    prepared = prepareSave(file, content, {
+      maxChars: SAVE_AS_MAX_CHARS,
+      limit: "a saved reply may hold",
+    });
+  } catch (e) {
+    if (!(e instanceof SaveError)) throw e;
+    const escape = csv && /control character|valid Unicode/.test(e.message);
+    throw new ApiReplyError(`${e.message}${escape ? ": .json escapes it" : ""}`);
+  }
+  if (token) {
+    const spelt = (/** @type {string} */ t) => spellingPattern(token).test(t);
+    if (spelt(prepared.text) || spelt(nfkc(prepared.text))) {
+      throw new ApiReplyError(
+        "the file would hold the service's token, which Vimma never writes: nothing was saved",
+      );
+    }
+  }
+  const shown = shownMedia(media);
+  let header = `${method} ${url} → ${status}${shown ? ` ${shown}` : ""}, ${fmt(text.length)} characters`;
+  if (paths) header += `, ${fmt(compact.length)} after fields`;
+  header = scrub(nfkc(header).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " "), token);
+  return {
+    header,
+    // A list's elements, not a `.csv` file's header or a `.json` file's lines.
+    file: { ...prepared, rows },
+    columns,
+  };
 }

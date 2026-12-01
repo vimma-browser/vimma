@@ -544,6 +544,11 @@ export const AGENT_TOOL_LIST = [
         },
         max_chars: { description: "The most characters of the reply (20000).", type: "integer" },
         operation: { description: "The operation id, from vimma_api_find.", type: "string" },
+        save_as: {
+          description:
+            "A .csv or .json file name for a read: Vimma asks the user, then saves the whole reply (after fields) and returns one line instead of the reply.",
+          type: "string",
+        },
         service: { description: "The service, from vimma_api_find.", type: "string" },
       },
       required: ["service"],

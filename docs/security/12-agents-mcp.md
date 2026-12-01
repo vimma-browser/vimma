@@ -2747,6 +2747,27 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   their choosing. A spreadsheet that reads a formula from a character this list lacks, a `.tsv`
   file opened with `;` as a separator, or Microsoft Excel's handling of a file it saved and
   reopened, is outside what the quoting and the `'` guard.
+  A read's reply saved whole with `save_as` on `vimma_api_call` ([agent-export](../specs/agent-export.md)
+  behaviours 13 to 18, decision 22), which every agent has, is a file of this rule too, written,
+  checked and listed as above. Its name is checked as above and **must** end in `.csv` or `.json`;
+  `save_as` on a write, with `calls`, or while M12 refuses the folder is refused before anything
+  is asked or sent. The read is asked, granted, counted and sent as any read (M70, M71). Only a
+  reply of 2xx is saved; any other is returned as it would be without `save_as`, with nothing
+  asked or written. Once the reply has arrived, the save **must** ask every time, under any grant,
+  as a `vimma_save` does, naming the service, and `:mcp request` shows the file's text whole.
+  The file **must** be made from the reply after the token scrub of M71: the reply after
+  `fields`, each of its strings and keys scrubbed in every spelling M71 names once JSON has undone
+  its escapes, a string that still spells the token once folded folded and scrubbed again; the
+  written text is then checked for the token again, as written and folded, and refused if it holds
+  it, as a `.csv` row joining two cells could. It holds the whole reply, which `max_chars` does
+  not cut, up to the 5 MiB of a reply (M69) and 20,971,520 characters in place of
+  `save_max_chars`, measured before it is built; a reply nested deeper than 64 levels is refused.
+  The agent **must** receive only the call's header line and one line with the name used, the
+  rows or lines, the size, the folder and, without `fields`, the keys the header would show
+  (printable, at most 24 characters each, the rest counted), never a value of the reply; a no
+  writes nothing and returns `the user declined to save the reply` and none of the reply. The
+  call's `:mcp log` row gains the file's name and size. A `Link` header is not followed, so one
+  call saves one reply.
   [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
@@ -2777,4 +2798,18 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`text with a NUL or a control character is refused`](../../packages/vimma-core/test/agent-save.test.ts),
   [`a save asks under a grant and its yes makes none: a checkpoint with y and n only`](../../packages/vimma-core/test/agent-save-gate.test.ts),
   [`a save's question takes only y and n`](../../packages/vimma-core/test/agent-save-gate.test.ts),
-  [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts)
+  [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`a_read_with_save_as_asks_after_the_reply_and_writes_the_csv`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_no_writes_nothing_and_returns_no_part_of_the_reply`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_token_echoed_in_the_reply_is_not_in_the_file`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_write_with_save_as_is_refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_failed_read_is_returned_as_without_save_as_and_nothing_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a saved reply is scrubbed before it is serialised`](../../packages/vimma-core/test/api-save.test.ts),
+  [`a file that would spell the token once written is refused, never written`](../../packages/vimma-core/test/api-save.test.ts),
+  [`a file over the limit of a saved reply is refused before it is built`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the result line holds no value of the reply`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the protocol's result of a save: the header, the status and the line, no body`](../../packages/vimma-core/test/api-save.test.ts),
+  [`save_as with calls is refused before anything is asked (decision 12)`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the save asks every time with y and n only, naming the service`](../../packages/vimma-core/test/api-save.test.ts),
+  [`api_call_takes_save_as_a_csv_or_json_name_never_with_calls`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_saved_reply_gives_the_header_and_one_line`](../../tools/vimma-ctl/src/mcp/render.rs)
