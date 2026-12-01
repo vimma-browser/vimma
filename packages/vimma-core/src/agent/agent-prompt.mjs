@@ -55,7 +55,7 @@ const MAX_COUNT_DIGITS = 4;
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
- *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown,
+ *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
  *   widen?: unknown, access?: unknown, only?: unknown, added?: unknown, cut?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
@@ -311,6 +311,36 @@ function writeParts(w) {
 }
 
 /**
+ * A batch's verb (agent-apis behaviour 38): how many requests, and whether the user's token goes
+ * with them.
+ * @param {What} w
+ */
+const batchVerb = (w) => {
+  const n = Array.isArray(w.batch) ? w.batch.length : 0;
+  return `wants to send ${n} requests${w.token === true ? " with your token" : ""}`;
+};
+
+/**
+ * A batch as its question shows it (agent-apis behaviour 38): the service, then every request
+ * numbered, each as a single write's question shows it (writeParts), however long the line: it
+ * wraps, and `:mcp request` opens with the question with every body whole.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function batchParts(w) {
+  const items = Array.isArray(w.batch) ? w.batch : [];
+  /** @type {Part[]} */
+  const parts = [{ text: clean(w.service), isolate: "auto" }, { text: " → " }];
+  for (const [i, item] of items.entries()) {
+    const one = item && typeof item === "object" ? item : {};
+    // writeParts starts with the service and its arrow, said once for the batch.
+    const shown = writeParts({ ...one, service: w.service }).slice(2);
+    parts.push(...(i ? [{ text: " · " }] : []), { text: `${i + 1}. ` }, ...shown);
+  }
+  return parts;
+}
+
+/**
  * A form submission as the question shows it (docs/specs/mcp-forms.md F15): its method and the
  * host of its destination in bold, and how many fields it sends when the fields themselves are
  * not known (`counted`; mcp-checkpoints Behaviour 4 lists them after).
@@ -458,6 +488,13 @@ const shownWhole = (text) =>
  */
 export function requestView(q) {
   const w = q.what ?? {};
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    // agent-apis behaviour 38: every request of the batch, numbered, with its body whole.
+    return {
+      title: `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${batchVerb(w)}: ${clean(w.service)}`,
+      body: typeof w.whole === "string" ? shownWhole(w.whole) : "",
+    };
+  }
   if (q.tool === API_CALL && w.write) {
     const verb =
       w.token === true ? "wants to send a request with your token" : "wants to send a request";
@@ -487,6 +524,14 @@ export function requestView(q) {
   const parts = [{ text: `${CHECKPOINT_GLYPH} ${clientName(q.label)}` }, ...saveParts(w)];
   return { title: parts.map((p) => p.text).join(""), body: shownWhole(w.whole) };
 }
+
+/**
+ * Whether `:mcp request`'s list opens with the question (agent-apis behaviour 51, decision 44): a
+ * batch's, whose numbered lines a window may cut, so that no request waits behind a cut line.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const opensRequestList = (q) =>
+  q.tool === API_CALL && !!q.what?.write && Array.isArray(q.what?.batch);
 
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;
@@ -538,6 +583,23 @@ function checkpointLine(q, who, slot) {
       hint:
         `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}` +
         `${w.widen === true ? "" : " · k keep"} · n no${w.cut === true ? ` · ${show}` : ""}`,
+    };
+  }
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    const n = w.batch.length;
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        { text: who, isolate: "auto" },
+        { text: " " },
+        { text: batchVerb(w), warn: true },
+        { text: ": " },
+        ...batchParts(w),
+      ],
+      // agent-apis behaviour 38: one yes sends them all, in order; `:mcp request` shows each
+      // body whole, and opens with the question (decision 44).
+      hint: `y send all ${n} · n stop · ${slot ? ": shows" : ":mcp request shows"} them whole`,
     };
   }
   if (q.tool === API_CALL && w.write) {
@@ -1013,6 +1075,9 @@ export function checkpointAction(q) {
   if (q.tool === SAVE_TOOL)
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
+  if (w.write && Array.isArray(w.batch)) {
+    return `send ${w.batch.length} requests to ${clean(w.host)}`;
+  }
   if (w.write) return `send a request to ${clean(w.host)}`;
   if (w.proposal) {
     return `${w.widen === true ? "widen" : "add"} the API "${clean(w.name)}" (${clean(w.host)})`;
@@ -1066,6 +1131,9 @@ export function deniedNotice(q, why) {
   // mcp-checkpoints Behaviour 5: a no stops that step only, and `x` is a plain no there.
   if (w.pay) return `stopped ${who}'s payment on ${paySite(w.pay)}`;
   if (w.submit) return `stopped ${who}'s form to ${clean(w.submit.host)}`;
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    return `stopped ${who}'s ${w.batch.length} requests to ${clean(w.host)}`;
+  }
   if (q.tool === API_CALL && w.write) return `stopped ${who}'s request to ${clean(w.host)}`;
   if (isProposal(q)) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
   if (q.tool === SAVE_TOOL) return `stopped ${who}'s save of "${cutTitle(w.name)}"`;
@@ -1094,6 +1162,9 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
     return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for this grant`;
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    return `allowed sending the ${w.batch.length} requests to ${clean(w.host)}, one a second`;
+  }
   if (q.tool === API_CALL && w.write) {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }

@@ -25,6 +25,7 @@ import {
   questionLine,
   RAN_MS,
   ranNotice,
+  opensRequestList,
   requestView,
   triesEnded,
 } from "../core/agent-prompt.mjs";
@@ -183,6 +184,12 @@ function open(win, q, slot = false) {
   if (!shown) return false;
   current = { id: q.id, win, count: "", question: q, slot };
   if (slot) w.slotChanged?.();
+  // agent-apis behaviour 51, decision 44: a batch's list of every request opens with its
+  // question, each time the question shows, in this window or another, so that no request
+  // waits behind a line the window cut; `q` closes it and the question is answered after, as
+  // from `:mcp request`.
+  const view = opensRequestList(q) ? requestView(q) : null;
+  if (view) w.showRequest?.(view, () => AgentGate.waiting.some((x) => x.id === q.id));
   return true;
 }
 
