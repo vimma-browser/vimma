@@ -518,7 +518,10 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
     Assert.ok(list()?.open, "the list stays open");
 
     EventUtils.synthesizeKey("r");
-    await until(() => /^api gh: .*operations/.test(noticeText()), "r refreshes the description");
+    await until(
+      () => /^gh: (\d+ operations?|unchanged|\d+ new|\d+ gone)/.test(noticeText()),
+      "r refreshes the description",
+    );
 
     EventUtils.synthesizeKey("y");
     await until(() => SpecialPowers.getClipboardData("text/plain") === "gh", "y copies the name");

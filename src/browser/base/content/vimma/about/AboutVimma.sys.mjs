@@ -24,6 +24,7 @@ import { ControlHost } from "../host/control-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { apiCounts, apiCountsText } from "../core/api-list.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
@@ -81,8 +82,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
  *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
  * @property {RoutesData} routes
- * @property {ApisData | null} apis  the service files of apis/ (docs/specs/agent-apis.md
- *   behaviour 26); null while vimma.feature.agent_apis is off
+ * @property {ApisData | null} apis  how many APIs are in use (docs/specs/agent-apis.md
+ *   behaviour 67); null while vimma.feature.agent_apis is off
  * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
  *   and how to update (docs/specs/m6a-updater.md)
  */
@@ -105,12 +106,12 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  */
 
 /**
- * `:api`'s list (docs/specs/agent-apis.md behaviour 26): the services in force, the file's
- * errors, and none in a private window, which has no agent workspace (decision 18).
+ * The "APIs" section (docs/specs/agent-apis.md behaviour 67, decision 58): counts only, because
+ * the services a person set up say which services they use and the report is pasted into public
+ * issues; none in a private window, which has no APIs (decision 18).
  * @typedef {object} ApisData
- * @property {string} file  the folder apis/'s path
- * @property {boolean} private  the page is in a private window: nothing is listed
- * @property {Awaited<ReturnType<typeof ApiHost.list>>} services
+ * @property {boolean} private  the page is in a private window: nothing is counted
+ * @property {ReturnType<typeof apiCounts> | null} counts  null in a private window
  */
 
 /**
@@ -119,12 +120,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  */
 async function apisOf(win) {
   if (!ApiHost.enabled) return null;
-  const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
-  return {
-    file: ApiHost.file,
-    private: isPrivate,
-    services: isPrivate ? [] : await ApiHost.list(),
-  };
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return { private: true, counts: null };
+  return { private: false, counts: apiCounts(await ApiHost.list()) };
 }
 
 /**
@@ -305,6 +302,15 @@ function updatesLine(u) {
   );
 }
 
+/**
+ * The report's line of the "APIs" section: the page's own words, which name no service.
+ * @param {ApisData | null} apis
+ */
+function apisLine(apis) {
+  if (!apis) return "off (vimma.feature.agent_apis)";
+  return apis.counts ? apiCountsText(apis.counts) : "not used in a private window";
+}
+
 export const AboutVimma = {
   /** Once per process (vimma.js): about:vimma resolves from then on. */
   register() {
@@ -447,6 +453,7 @@ export const AboutVimma = {
       `Control socket: ${data.control.enabled ? `enabled, port ${data.control.port ?? "-"}` : "off"}`,
       `Agents (MCP): ${data.mcp.enabled ? "on" : "off"} (${data.mcp.from}), workspace ` +
         `${data.mcp.workspace ?? "none"}${data.mcp.adopted ? " (adopted)" : ""}, ${data.mcp.tabs}t`,
+      `APIs: ${apisLine(data.apis)}`,
       `Window manager: ${data.windowManager}`,
       `Firefox shortcuts on: ${data.firefoxKeys.on.map((k) => k.chord).join(" ") || "none"}`,
     ];
