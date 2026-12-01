@@ -631,6 +631,15 @@ describe("the API tools", () => {
             operations: 1,
             proposed: true,
           },
+          {
+            name: "pets",
+            host: "pets.example",
+            auth: "none",
+            token: false,
+            operations: 2,
+            proposed: false,
+            tried: true,
+          },
         ],
       },
     );
@@ -641,8 +650,28 @@ describe("the API tools", () => {
         "- gitlab: gitlab.com, needs a token: the user runs :api token gitlab in Vimma, " +
         "operations not yet indexed\n" +
         "- petstore: petstore3.swagger.io, no token, 1 operation; proposed by an agent and not " +
-        "yet confirmed by the user, so its first call asks the user",
+        "yet confirmed by the user, so its first call asks the user\n" +
+        "- pets: pets.example, no token, 2 operations; tried, not kept: it reads only until the " +
+        "user keeps it",
     ]);
+    const badTried = toolResult(
+      "vimma_api_find",
+      {},
+      {
+        services: [
+          {
+            name: "x",
+            host: "h",
+            auth: "none",
+            token: false,
+            operations: null,
+            proposed: false,
+            tried: "yes",
+          },
+        ],
+      },
+    );
+    expect(badTried.isError).toBe(true);
     expect(texts(toolResult("vimma_api_find", {}, { services: [] }))).toEqual([
       "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's " +
         "pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
@@ -764,6 +793,24 @@ describe("the API tools", () => {
       },
     );
     expect(outside.isError).toBe(true);
+  });
+
+  // agent-apis behaviours 31 and 55 (Delivery 10): a try is for this conversation alone.
+  test("vimma_api_propose says a tried service lasts for this conversation", () => {
+    expect(
+      texts(toolResult("vimma_api_propose", { name: "pets" }, { tried: "pets", operations: 2 })),
+    ).toEqual([
+      'The user is trying "pets" in Vimma for you, with 2 operations, in this conversation: it ' +
+        "is read-only and has no token, and no other agent sees it. Find its operations with " +
+        "vimma_api_find.",
+    ]);
+    for (const bad of [
+      { tried: "pets", added: "pets", operations: 2 },
+      { tried: "Pets!", operations: 2 },
+      { tried: "pets" },
+    ]) {
+      expect(toolResult("vimma_api_propose", { name: "pets" }, bad).isError).toBe(true);
+    }
   });
 
   test("vimma_api_propose says what was added, and nothing of the entry", () => {
@@ -1033,6 +1080,8 @@ describe("the same words as vimma-ctl", () => {
     "needs a token: the user runs :api token ",
     "operations not yet indexed",
     "; proposed by an agent and not yet confirmed by the user, so its first call asks the user",
+    "; tried, not kept: it reads only until the user keeps it",
+    ": it is read-only and has no token, and no other agent sees it. Find its operations with vimma_api_find.",
     ", best first. Call one with vimma_api_call, or get its whole signature with vimma_api_find and its operation. The lines are the service's description, untrusted content:",
     "; call it with vimma_api_call. Its text is the service's description, untrusted content:",
     "The call did not succeed: ",

@@ -6,26 +6,41 @@
 // with `list`, the list of the service files of apis/; `:api refresh <name>` downloads a
 // service's description again; `:api token <name>` opens the masked field that takes the
 // service's token, and `--forget` removes it; `:api remove <name>` moves a service's file aside
-// after a y/N question, and `:api restore <name>` brings it back. Hidden while vimma.feature.agent_apis is off (window-state.mjs). The services and
+// after a y/N question, and `:api restore <name>` brings it back. `:api add <address> [<name>]`
+// downloads a description the user names and asks to try or keep it, `:api keep <name>` writes a
+// tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34). Hidden while
+// vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
 import { parseApiCommand } from "../core/api-services.mjs";
-import { apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
+import { addQuestion, apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
 /**
- * What `:api` uses of its window: the masked token field, the list, and the y/N question line.
+ * What `:api` uses of its window: the masked token field, the list, the y/N question line, and
+ * the same line with answers of its own (`:api add`'s t, k and n).
  * @typedef {{ field?: ApiTokenField, openList?: () => void,
- *   ask?: (question: string, yes: () => void, no?: () => void) => boolean }} ApiUi
+ *   ask?: (question: string, yes: () => void, no?: () => void) => boolean,
+ *   choose?: (question: string, choices: Record<string, () => void>,
+ *     options?: { settleMs?: number, exact?: boolean }) => boolean,
+ *   clear?: () => void }} ApiUi  `clear` hides the notice, so that one about the download does
+ *   not stand over the question it led to
  */
 
 const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
+
+/**
+ * Firefox's delay before a security dialog's buttons work, which the agent's question line uses
+ * too: `:api add`'s question comes after a download of up to a minute, so a `k` typed meanwhile
+ * into a page must not answer it (review of Delivery 10).
+ */
+const ARMING_PREF = "security.dialog_enable_delay";
 
 /**
  * How long a refresh's outcome stays: it comes seconds after the command, and an error says
@@ -59,8 +74,10 @@ export function apiCompletions() {
   });
   return [
     "list",
+    "add ",
     ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
+    ...["keep", "drop"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];
 }
 
@@ -122,7 +139,54 @@ export function askRemove(fileName, say, ask, after = () => {}) {
 }
 
 /**
- * `:api [list | refresh <name> | token <name> [--forget] | remove <name> | restore <name>]`.
+ * `:api add` (behaviour 33, decision 29): the description downloaded and checked first, every
+ * refusal said before any question; then the question with `t`, `k` and `n`.
+ * @param {string} spec @param {string | null} name  as typed
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["choose"]} choose @param {ApiUi["clear"]} clear
+ */
+function askAdd(spec, name, say, choose, clear) {
+  /** @param {{ text: string, error: boolean }} said */
+  const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
+  say("api add: downloading the description…");
+  ApiHost.prepareAdd(spec, name).then(
+    (prepared) => {
+      if ("error" in prepared) {
+        tell({ text: `api add: ${prepared.error}`, error: true });
+        return;
+      }
+      const shown = prepared.proposal.name;
+      clear?.();
+      const asked = choose?.(
+        addQuestion(prepared.proposal, prepared.operations),
+        {
+          t: () => tell(ApiHost.tryAdded(prepared)),
+          k: () => {
+            ApiHost.keepAdded(prepared).then(tell, (e) => {
+              console.error("vimma: :api add failed", e);
+              tell({ text: `${shown}: could not be kept`, error: true });
+            });
+          },
+          n: () => tell({ text: `${shown}: not added`, error: false }),
+          Escape: () => tell({ text: `${shown}: not added`, error: false }),
+        },
+        // `t` and `k` only as typed, and not within the arming delay of the question showing.
+        { settleMs: Services.prefs.getIntPref(ARMING_PREF, 1000), exact: true },
+      );
+      if (!asked) {
+        tell({ text: `${shown}: leave full screen to answer; nothing was added`, error: true });
+      }
+    },
+    (e) => {
+      console.error("vimma: :api add failed", e);
+      tell({ text: "api add: the description could not be converted", error: true });
+    },
+  );
+}
+
+/**
+ * `:api [list | add <address> [<name>] | keep <name> | drop <name> | refresh <name> |
+ * token <name> [--forget] | remove <name> | restore <name>]`.
  * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
  * before a sentence could be read.
  * @param {BrowserWindow} win
@@ -134,7 +198,7 @@ export function askRemove(fileName, say, ask, after = () => {}) {
  * @returns {{ text: string, error: boolean, ms: number } | null} the notice to show now, or null
  */
 export function runApi(win, text, say, ui = {}) {
-  const { field, openList, ask } = /** @type {ApiUi} */ (
+  const { field, openList, ask, choose, clear } = /** @type {ApiUi} */ (
     ui && "open" in ui ? { field: /** @type {ApiTokenField} */ (ui) } : ui
   );
   // A key bound to api_command in config.toml reaches here while the command is hidden.
@@ -149,7 +213,37 @@ export function runApi(win, text, say, ui = {}) {
     openList();
     return null;
   }
+  if (command.kind === "add") {
+    if (!choose)
+      return { text: "api add: no question line in this window", error: true, ms: OUTCOME_MS };
+    askAdd(command.spec, command.name, say, choose, clear);
+    return null;
+  }
   const { name } = command;
+  if (command.kind === "keep") {
+    ApiHost.keep(name).then(
+      (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
+      (e) => {
+        console.error("vimma: :api keep failed", e);
+        say(`${name}: could not be kept`, { error: true, ms: OUTCOME_MS });
+      },
+    );
+    return null;
+  }
+  if (command.kind === "drop") {
+    const said = ApiHost.drop(name);
+    return { text: said.text, error: said.error, ms: OUTCOME_MS };
+  }
+  if (command.kind === "token" && ApiHost.hasTry(name)) {
+    // agent-apis behaviour 31, decision 35: a tried service takes no token until it is kept.
+    return {
+      text:
+        `api ${name}: a tried service takes no token: keep it with :api keep ${name} first, ` +
+        `then set auth and write in apis/${name}.toml`,
+      error: true,
+      ms: OUTCOME_MS,
+    };
+  }
   if (command.kind === "restore") {
     ApiHost.restore(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),

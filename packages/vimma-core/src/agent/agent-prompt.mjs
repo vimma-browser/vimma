@@ -54,7 +54,7 @@ const MAX_COUNT_DIGITS = 4;
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
- *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown,
+ *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
  *   whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
@@ -65,10 +65,11 @@ const MAX_COUNT_DIGITS = 4;
  *   `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  *   for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
  *   theme's warning colour (docs/specs/mcp-checkpoints.md C3)
- * @typedef {{ kind: "once" } | { kind: "deny" } | { kind: "mute" }
+ * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number | null }
  *   | { kind: "here" }} PromptAnswer  `here`: `a` on a form checkpoint that offers it
- *   (docs/specs/mcp-consequence.md K5)
+ *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question
+ *   (docs/specs/agent-apis.md behaviour 30)
  */
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
@@ -223,10 +224,10 @@ export const isCheckpoint = (q) =>
   q.tool === SAVE_TOOL;
 
 /**
- * A proposal as its question shows it (docs/specs/agent-apis.md behaviour 23): the name, `base`
- * whole with its host in bold, `spec` whole, and what the entry is and how long it lasts. Both
- * addresses are shown however long, the line wrapping: an address cut short could hide the part
- * that makes it another service's.
+ * A proposal as its question shows it (docs/specs/agent-apis.md behaviours 23 and 30): the name,
+ * `base` whole with its host in bold, `spec` whole, and what the service may do. Both addresses
+ * are shown however long, the line wrapping: an address cut short could hide the part that makes
+ * it another service's. How long it lasts is the answer's, so the hint says it (behaviour 55).
  * @param {What} w
  * @returns {Part[]}
  */
@@ -238,7 +239,7 @@ function proposalParts(w) {
     ...urlParts(exact(w.base), clean(w.host)),
     { text: " · description " },
     { text: exact(w.spec), isolate: "ltr" },
-    { text: " · reads only, no token, kept until you remove it" },
+    { text: " · reads only, no token" },
   ];
 }
 
@@ -482,11 +483,14 @@ function checkpointLine(q, who, slot) {
         { text: " " },
         { text: who, isolate: "auto" },
         { text: " " },
-        { text: "proposes an API for apis/", warn: true },
+        { text: "proposes an API", warn: true },
         { text: ": " },
         ...proposalParts(w),
       ],
-      hint: "y add it · n stop",
+      // docs/specs/agent-apis.md behaviours 30 and 55: `t` or `k`, each naming how long the
+      // service lasts, since `y` would hide which of the two was picked. A conversation of Vimma's
+      // own agent keeps its try for the conversation; an MCP client's lasts its connection.
+      hint: `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"} · k keep · n no`,
     };
   }
   if (q.tool === API_CALL && w.write) {
@@ -765,24 +769,32 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * Backspace takes a digit back. Any other key neither allows nor denies. Full control's
  * question (`full`) and a page's download (`noGrant`) have no count or grant, and their `x` is a
  * plain no. A dangerous download (`dangerous`, decision 31 d) is allowed only by `!`, for that
- * one file: `y`, `a` and counts do nothing there.
+ * one file: `y`, `a` and counts do nothing there. A proposal of a service (`propose`,
+ * docs/specs/agent-apis.md behaviour 30) takes `t` to try it and `k` to keep it, and `x` is a
+ * plain no there: `y`, `a` and a count would hide which lifetime was picked.
  * @param {{ count: string }} state  the digits typed so far
  * @param {string} key  core formatKey of the keydown
  * `here`: a form checkpoint that offers `a` for the rest of the grant (mcp-consequence K5); a
  * count before it means nothing there.
- * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean }} [options]
+ * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean,
+ *   propose?: boolean }} [options]
  * @returns {{ kind: "answer", answer: PromptAnswer } | { kind: "count", count: string }
  *   | { kind: "ignore" }}
  */
 export function promptKey(
   { count },
   key,
-  { full = false, noGrant = false, dangerous = false, here = false } = {},
+  { full = false, noGrant = false, dangerous = false, here = false, propose = false } = {},
 ) {
   /** @param {PromptAnswer} answer */
   const say = (answer) => ({ kind: /** @type {const} */ ("answer"), answer });
   const plain = full || noGrant;
   if (key === "n" || key === "N" || key === "esc" || key === "enter") return say({ kind: "deny" });
+  if (propose) {
+    if (key === "t") return say({ kind: "once", choice: "try" });
+    if (key === "k") return say({ kind: "once", choice: "keep" });
+    return key === "x" ? say({ kind: "deny" }) : { kind: "ignore" };
+  }
   if (key === "x") return say(plain ? { kind: "deny" } : { kind: "mute" });
   if (dangerous) return key === "!" ? say({ kind: "once" }) : { kind: "ignore" };
   if (key === "y" || key === "Y" || key === "shift+y") return say({ kind: "once" });
@@ -795,6 +807,16 @@ export function promptKey(
   }
   if (key === "backspace" && count) return { kind: "count", count: count.slice(0, -1) };
   return { kind: "ignore" };
+}
+
+/**
+ * What `:mcp revoke`'s notice adds for the tried APIs it ended (docs/specs/agent-apis.md
+ * decision 36): how many, and that `:api keep` still keeps each until Vimma quits.
+ * @param {number} n
+ */
+export function triesEnded(n) {
+  if (!n) return "";
+  return ` and ${n} tried API${n === 1 ? "" : "s"} (:api keep <name> still keeps ${n === 1 ? "it" : "one"} until Vimma quits)`;
 }
 
 /**
@@ -885,7 +907,7 @@ export function stepText(q) {
                             : q.tool === "vimma_api_call"
                               ? `called the ${clean(w.service)} API at ${clean(w.host)}`
                               : q.tool === API_PROPOSE
-                                ? `proposed "${clean(w.name)}" for apis/`
+                                ? `proposed the API "${clean(w.name)}"`
                                 : q.tool === SAVE_TOOL
                                   ? `saved "${cutTitle(w.name)}"`
                                   : q.tool === "vimma_api_find"
@@ -923,7 +945,7 @@ export function checkpointAction(q) {
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
   if (w.write) return `send a request to ${clean(w.host)}`;
-  if (w.proposal) return `add "${clean(w.name)}" (${clean(w.host)}) to apis/`;
+  if (w.proposal) return `add the API "${clean(w.name)}" (${clean(w.host)})`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `send a form to ${to}`;
 }
@@ -993,9 +1015,10 @@ const paySite = (pay) => `${clean(pay.site)}${clean(pay.top) ? ` (in ${clean(pay
  * allowed, where the form goes or where the payment is made. It shows at the answer, before the
  * step runs, so it says what was allowed, not what happened. `here`: the answer was `a`, which
  * allows that button on that site for the rest of the grant (mcp-consequence Behaviour 4).
- * @param {Asked} q @param {boolean} [here]
+ * `choice`: `t` or `k` on a proposal (docs/specs/agent-apis.md behaviour 30).
+ * @param {Asked} q @param {boolean} [here] @param {"try" | "keep"} [choice]
  */
-export function checkpointNotice(q, here = false) {
+export function checkpointNotice(q, here = false, choice = "keep") {
   const w = q.what ?? {};
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
@@ -1003,7 +1026,11 @@ export function checkpointNotice(q, here = false) {
   if (q.tool === API_CALL && w.write) {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }
-  if (q.tool === API_PROPOSE) return `allowed adding "${clean(w.name)}" to apis/`;
+  if (q.tool === API_PROPOSE) {
+    return choice === "try"
+      ? `allowed trying "${clean(w.name)}", read-only, for ${clientName(q.label)} (:api keep ${clean(w.name)} keeps it)`
+      : `allowed keeping "${clean(w.name)}" in apis/`;
+  }
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
@@ -1026,7 +1053,7 @@ const ASKS = Object.freeze({
   vimma_console: "read a page's errors and failed requests",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
-  [API_PROPOSE]: "add a service's API to apis/",
+  [API_PROPOSE]: "add a service's API",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
 });
@@ -1041,7 +1068,7 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
-  if (q.tool === API_PROPOSE) return "asks to add a service's API to apis/";
+  if (q.tool === API_PROPOSE) return "asks to try or keep a service's API";
   if (q.tool === SAVE_TOOL) return "asks to save a file";
   const asks = /** @type {Record<string, string>} */ (ASKS);
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
@@ -1074,6 +1101,7 @@ const OUTCOMES = Object.freeze({
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
   added: "added to apis/",
+  tried: "tried, not kept",
   failed: "failed",
 });
 

@@ -451,6 +451,14 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_apis_try.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_apis_write.js"]
 support-files = [
   "file_vimma_agent_apis_service.sjs",

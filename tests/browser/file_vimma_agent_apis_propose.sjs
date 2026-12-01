@@ -6,9 +6,10 @@
 // from an address without a query, since a proposal's spec may not have one (agent-apis
 // behaviours 4 and 22). Its one operation is file_vimma_agent_apis_service.sjs's listPets, on
 // that file's path under this folder, so the entry a proposal writes can be called. What it says
-// of its servers is set by a request with a query: `servers=<url>` names one, `servers=` none.
-// `count` answers with how many times the description was fetched, `reset` zeroes it and names
-// no server.
+// of its servers is set by a request with a query: `servers=<url>` names one, `servers=` none;
+// `writes` adds that file's addPet, a POST, for the tests of a tried service, which reads only.
+// `count` answers with how many times the description was fetched, `reset` zeroes it, names no
+// server and takes addPet out again.
 
 const DESCRIPTION = {
   openapi: "3.0.3",
@@ -42,6 +43,12 @@ function handleRequest(request, response) {
   if (query === "reset") {
     setState("count", "0");
     setState("servers", "");
+    setState("writes", "");
+    json(response, {});
+    return;
+  }
+  if (query === "writes") {
+    setState("writes", "1");
     json(response, {});
     return;
   }
@@ -52,5 +59,18 @@ function handleRequest(request, response) {
   }
   setState("count", String(Number(getState("count") || 0) + 1));
   const server = getState("servers");
-  json(response, server ? { ...DESCRIPTION, servers: [{ url: server }] } : DESCRIPTION);
+  const path = DESCRIPTION.paths["/file_vimma_agent_apis_service.sjs"];
+  const paths = getState("writes")
+    ? {
+        "/file_vimma_agent_apis_service.sjs": {
+          ...path,
+          post: { operationId: "addPet", summary: "Add a pet", tags: ["pet"] },
+        },
+      }
+    : DESCRIPTION.paths;
+  json(response, {
+    ...DESCRIPTION,
+    paths,
+    ...(server ? { servers: [{ url: server }] } : {}),
+  });
 }

@@ -12,7 +12,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   setup, `:siteunbind --save` / `:sitebind --delete`, the bookmarks write-back into
   config.toml's inline `[bookmarks.<name>]` tables (F7), the user's yes to an agent's proposal
   of a service, which creates one new file `apis/<name>.toml` (F10; the one entry of this list
-  whose values come from an agent), and the user's `:api remove` (or `d` in `:api list`) and
+  whose values come from an agent), the user's `:api keep` of a tried service and `k` on
+  `:api add`'s question, which create one such file the same way (F10), and the user's
+  `:api remove` (or `d` in `:api list`) and
   `:api restore`, which move one service's files aside and back within `apis/` (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
@@ -365,9 +367,23 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   to 64 KiB, strict validation, every error at its line), and a file with an error puts only
   its own service out of force. `apis.toml` is not read. Any other file of the folder is read
   only when a service's `spec` names it.
-  - **A proposal's file.** Vimma creates a file there **only** after the user's yes to an
-    agent's proposal (12-agents-mcp.md M73): `apis/<name>.toml` of exactly four lines, `spec`,
-    `base`, `write = false` and `proposed = true`. The name is 1 to 32 of `a`-`z`, `0`-`9` and
+  - **A proposal's file.** Vimma creates a file there **only** after the user's `k` to an
+    agent's proposal (12-agents-mcp.md M73) or the user's `:api keep <name>` of a service tried
+    from one (no second question, because the user typed it; its notice names the `base` it
+    wrote): `apis/<name>.toml` of exactly four lines, `spec`, `base`, `write = false` and
+    `proposed = true`; or after the user's `k` on the question of `:api add <address>`: the
+    same lines without `proposed`, since the address came from the user (Delivery 10,
+    behaviours 32 and 33). A `t` writes nothing: the tried service lives in memory only, and so
+    does its index; and no `k` or `:api keep` writes a file while another try of that name
+    runs. `:api add` holds its address to a proposal's `spec` rules and takes `base` from the
+    first absolute `https` server of the description that passes `checkBase`, or, when the
+    description names no absolute server, from its own origin with a relative server's path;
+    when every absolute server fails it refuses rather than fall back to the description's
+    origin. It asks with both shown whole before anything is written or sent, and takes no key
+    within Firefox's dialog delay (`security.dialog_enable_delay`) of the question showing, nor
+    `T` or `K` for `t` or `k`, since the question follows a download during which the user may
+    type elsewhere. No agent command or page reaches `:api add` or `:api keep`, within what
+    `:control on` grants (S13). The name is 1 to 32 of `a`-`z`, `0`-`9` and
     `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
     addresses that pass `checkBase` (no local host, no user name, query, fragment, `%`, double
     quote, backslash, space or control) in the form it writes them, serialised by Vimma as TOML
@@ -422,6 +438,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
     [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
     [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`api_keep_writes_the_tried_service_after_the_try_ended`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`api_add_downloads_derives_base_and_name_and_asks`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`api_add_refuses_a_local_base_and_a_taken_name_without_asking`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`base comes from the first public https server, or from the description's own origin`](../../packages/vimma-core/test/api-propose.test.ts),
     [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.js),
     [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.js),
     [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),

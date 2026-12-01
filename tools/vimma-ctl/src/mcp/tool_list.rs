@@ -902,7 +902,8 @@ fn api_propose_tool() -> Value {
         "Vimma: propose an API",
         "Ask the user to add an API you found to Vimma: a name, the https address of its \
          OpenAPI 3 description in JSON, and the https base its requests go to. Vimma asks the \
-         user every time; the entry is read-only, without a token.",
+         user every time, who may try it for you alone or keep it; it is read-only, without a \
+         token.",
         schema(
             object([
                 (

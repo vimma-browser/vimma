@@ -118,13 +118,14 @@
   }
 
   /* `:api list` (docs/specs/agent-apis.md decision 60): the state word, the service's name, then
-     its base, token, write, operations and file on one line, cut at the end when narrow. */
+     its base, token, write, operations and file on one line, cut at the end when narrow. The
+     state column fits `tried, ended` (behaviour 34) on one line. */
   &#vimma-api-list {
     width: min(80rem, calc(100vw - 4rem));
   }
 
   &#vimma-api-list .vimma-picker-row {
-    grid-template-columns: 9ch minmax(0, 16rem) minmax(0, 1fr);
+    grid-template-columns: 13ch minmax(0, 16rem) minmax(0, 1fr);
   }
 
   /* A file with an error: its first error and line in the error colour, as its state word

@@ -3,20 +3,22 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 68 and 69, decision 60): the
- * service files of the folder `apis/` as picker rows, one line each, and the question `d` and
- * `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the folder.
+ * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 68 and 69, decision 60): the
+ * service files of the folder `apis/` and the services tried in memory as picker rows, one line
+ * each, and the question `d` and `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the
+ * folder and holds the tries.
  */
 import { isServiceName } from "../config/apis-file.mjs";
 
 /**
- * One service file as ApiHost lists it.
+ * One service file, or one tried service (behaviour 34), as ApiHost lists it.
  * @typedef {object} ApiListRow
- * @property {string} fileName
+ * @property {string} fileName      "" for a tried service, which has no file
  * @property {string} name          the file's name without `.toml`
  * @property {string} file          its path, `~/…` under the home folder
  * @property {string | null} description  its own `<name>.json` beside it, when its spec names it
- * @property {"kept" | "proposed" | "error"} state
+ * @property {"kept" | "proposed" | "error" | "tried" | "tried, ended"} state
+ * @property {string} [by]          a tried service's agent, or `:api add`
  * @property {string | null} error  a file's error with its line, or a download's failure
  * @property {string | null} base
  * @property {string | null} auth
@@ -30,15 +32,18 @@ import { isServiceName } from "../config/apis-file.mjs";
  * @typedef {object} ApiItem
  * @property {"api"} kind
  * @property {string} apiId     the file's name: `d` acts on the file, so a file whose name is
- *   not a valid service name can still be removed
+ *   not a valid service name can still be removed; `tried:<name>` for a tried service
  * @property {string} display   the service's name
- * @property {"kept" | "proposed" | "error"} state
+ * @property {ApiListRow["state"]} state
  * @property {string} detail
  * @property {boolean} active   never
  */
 
 /** The list's keys on a row in browse mode; the others of decision 53 come later. */
 export const API_LIST_KEYS = Object.freeze(["d"]);
+
+/** The start of a tried service's row id, which no file name has (a file's ends in `.toml`). */
+export const TRIED_ID = "tried:";
 
 /**
  * A file name from the folder as Vimma's interface shows it: controls, format and bidi characters
@@ -69,7 +74,20 @@ export function apiItems(rows) {
       /** @type {string[]} */
       let parts;
       if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
-      else {
+      else if (r.state === "tried" || r.state === "tried, ended") {
+        // Behaviour 34: who tried it, that it reads only, and the command that keeps it, which
+        // after the try ended still works until Vimma quits (behaviour 32).
+        parts = [
+          r.base ?? "",
+          `by ${shownName(r.by ?? "an agent")}`,
+          "reads only, no token",
+          r.operations ?? "not indexed yet",
+          ...(r.error ? [r.error] : []),
+          r.state === "tried"
+            ? `:api keep ${r.name} keeps it, :api drop ${r.name} ends it`
+            : `:api keep ${r.name} keeps it until Vimma quits`,
+        ];
+      } else {
         const token =
           r.auth === "token"
             ? r.token
@@ -87,7 +105,8 @@ export function apiItems(rows) {
       }
       return {
         kind: /** @type {const} */ ("api"),
-        apiId: r.fileName,
+        apiId:
+          r.state === "tried" || r.state === "tried, ended" ? `${TRIED_ID}${r.name}` : r.fileName,
         display: shownName(r.name),
         state: r.state,
         detail: parts.join(" · "),
@@ -115,4 +134,19 @@ export function removeQuestion(name, files, token) {
     ? "; its token is forgotten and must be entered again after a restore"
     : "";
   return `remove API ${name}? ${listed} ${back}${forgotten} y/N`;
+}
+
+/**
+ * `:api add`'s question (behaviour 33, decisions 29 and 48): the name, `base` and the
+ * description's address whole, so the user checks where requests will go before any is sent,
+ * every operation counted, and the three answers, `t` naming how long the try lasts.
+ * @param {{ name: string, spec: string, base: string }} p  as checkProposal accepted them
+ * @param {number} operations
+ */
+export function addQuestion(p, operations) {
+  const count = `${operations} operation${operations === 1 ? "" : "s"}`;
+  return (
+    `add API "${p.name}": requests go to ${p.base} · description ${p.spec} · ${count} · ` +
+    "reads only, no token? t try until Vimma quits · k keep · n no"
+  );
 }

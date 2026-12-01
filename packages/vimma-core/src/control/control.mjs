@@ -1434,11 +1434,16 @@ function checkApiFindResult(result, errors) {
       }
       noExtraFields(
         s,
-        ["name", "host", "auth", "token", "operations", "proposed"],
+        ["name", "host", "auth", "token", "operations", "proposed", "tried"],
         errors,
         `${at}.`,
       );
       checkFields(s, at, { strings: ["name", "host"], flags: ["token", "proposed"] }, errors);
+      // agent-apis behaviour 55: a tried service carries the marker, and only as true.
+      if ("tried" in s && s.tried !== true) errors.push(`${at}.tried must be true when present`);
+      if (s.tried === true && s.proposed === true) {
+        errors.push(`${at} cannot be both tried and proposed`);
+      }
       if (s.auth !== "none" && s.auth !== "token")
         errors.push(`${at}.auth must be "none" or "token"`);
       if (s.operations !== null && !isCount(s.operations)) {
@@ -1491,13 +1496,14 @@ function checkApiCallResult(result, errors) {
 }
 
 /**
- * `agent-api-propose`'s result (agent-apis behaviour 24): the name added to apis/ and its
- * operations, nothing of the description's.
+ * `agent-api-propose`'s result (agent-apis behaviours 24 and 31): the name added to apis/, or
+ * tried in memory for this agent alone, and its operations, nothing of the description's.
  * @param {Obj} result @param {string[]} errors
  */
 function checkApiProposeResult(result, errors) {
-  noExtraFields(result, ["added", "operations"], errors, "result.");
-  checkFields(result, "result", { strings: ["added"] }, errors);
+  const key = "tried" in result ? "tried" : "added";
+  noExtraFields(result, [key, "operations"], errors, "result.");
+  checkFields(result, "result", { strings: [key] }, errors);
   if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
 }
 
