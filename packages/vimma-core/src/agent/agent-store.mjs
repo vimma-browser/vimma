@@ -300,7 +300,9 @@ function apiTarget(method, url) {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  if (!hostOf(parsed.host)) return null;
+  // A host the URL parser takes but a line does not show as is (an underscore, a name over 253
+  // characters) still names the write, without it or its path.
+  if (!hostOf(parsed.host)) return `${method.toUpperCase()} to a host not shown`;
   // The parser leaves `(`, `)`, `'`, `:`, `@` and others as they are: encoded here, so that a
   // path the model or an API description chose cannot close Vimma's note or read as words.
   const path = [
@@ -344,7 +346,10 @@ export function recordLine(e) {
     const target = apiTarget(e.method, e.url);
     if (!target) return null;
     if (e.status === null) return `${target} → no reply`;
-    if (!Number.isInteger(e.status) || e.status < 100 || e.status > 599) return null;
+    // Firefox reads any three digits as the status, 000 to 999 (nsHttpResponseHead's
+    // ParseStatusLine_locked): a write that went out is not left out because its service
+    // answered with one outside HTTP's range.
+    if (!Number.isInteger(e.status) || e.status < 0 || e.status > 999) return null;
     return `${target} → ${e.status}`;
   }
   if (e.kind !== "answered") return null;
@@ -358,7 +363,13 @@ export function recordLine(e) {
     const target = apiTarget(w.method, w.url);
     return target ? `${target}: no` : `an API write${on(w.host)}: no`;
   }
-  if (e.tool === "vimma_api_propose") return `add an API${on(w.host)} to apis/: ${yes}`;
+  if (e.tool === "vimma_api_propose") {
+    // docs/specs/agent-apis.md decision 31: an agent without a grant is asked before the
+    // description is read, and then about the proposal itself.
+    return w.proposal === true
+      ? `add an API${on(w.host)} to apis/: ${yes}`
+      : `read an API's description${on(w.specHost)}: ${yes}`;
+  }
   if (e.tool === SAVE_TOOL) {
     // The type, never the name, which the model wrote and a page can steer (V13).
     const type = SAVE_EXTENSIONS.includes(`.${w.ext}`) ? `.${w.ext} ` : "";

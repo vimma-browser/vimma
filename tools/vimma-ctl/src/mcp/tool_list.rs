@@ -930,13 +930,24 @@ fn api_call_tool() -> Value {
 }
 
 fn api_propose_tool() -> Value {
+    let only = object([
+        ("type", text("array")),
+        ("items", object([("type", text("string"))])),
+        (
+            "description",
+            text(
+                "At most 16 tags, or paths starting with /, to keep; needed above 100 \
+                 operations, and a refusal lists the tags.",
+            ),
+        ),
+    ]);
     tool(
         "vimma_api_propose",
         "Vimma: propose an API",
         "Ask the user to add an API you found to Vimma: a name, the https address of its \
-         OpenAPI 3 description in JSON, and the https base its requests go to. Vimma asks the \
-         user every time, who may try it for you alone or keep it; it is read-only, without a \
-         token.",
+         OpenAPI 3 description in JSON, the https base its requests go to, and your purpose. \
+         Vimma asks the user every time, who may try it for you alone or keep it; it is \
+         read-only, without a token.",
         schema(
             object([
                 (
@@ -948,8 +959,15 @@ fn api_propose_tool() -> Value {
                     "base",
                     string_property("The address every request starts with."),
                 ),
+                (
+                    "purpose",
+                    string_property(
+                        "What you will do with it, one line of at most 120 characters.",
+                    ),
+                ),
+                ("only", only),
             ]),
-            &["name", "spec", "base"],
+            &["name", "spec", "base", "purpose"],
         ),
         hints([
             ("readOnlyHint", false),

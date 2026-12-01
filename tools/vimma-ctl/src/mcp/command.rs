@@ -145,10 +145,20 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
             }
             ("agent-api-call", Value::Object(out))
         }
-        ToolCall::ApiPropose { name, spec, base } => {
+        ToolCall::ApiPropose {
+            name,
+            spec,
+            base,
+            purpose,
+            only,
+        } => {
             put("name", text(name));
             put("spec", text(spec));
             put("base", text(base));
+            put("purpose", text(purpose));
+            if let Some(only) = only {
+                put("only", Value::Array(only.iter().map(|e| text(e)).collect()));
+            }
             ("agent-api-propose", Value::Object(out))
         }
         _ => ("agent-api-find", Value::Object(out)),

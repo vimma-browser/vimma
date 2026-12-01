@@ -164,6 +164,8 @@ pub enum ToolCall {
         name: String,
         spec: String,
         base: String,
+        purpose: String,
+        only: Option<Vec<String>>,
     },
 }
 

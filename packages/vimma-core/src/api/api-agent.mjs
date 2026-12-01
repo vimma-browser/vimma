@@ -536,3 +536,25 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     ...(problem ? { problem } : {}),
   };
 }
+
+/**
+ * A write's entry for the stored record (docs/specs/agent-chat-v2.md Behaviour 21, V13), as
+ * agent-store's `recordLine` takes it: its method, its address and its reply's status, null when
+ * none came. `sent` only when ApiHost.call says the request reached the network, so that a write
+ * stopped before it (the entry changed, no token, a pause, an address check that refused the
+ * name) never reads as one that may have gone out; it then makes no line. Null for a read.
+ * @param {Pick<ApiRequest, "read" | "method" | "url">} request  as asked and sent
+ * @param {{ net: string, status?: number, sent?: boolean } | undefined} outcome  ApiHost.call's
+ *   answer, undefined when it threw
+ * @returns {{ method: string, url: string, status: number | null, sent: boolean } | null}
+ */
+export function writeRecord(request, outcome) {
+  if (request.read) return null;
+  const sent = outcome?.sent === true;
+  return {
+    method: request.method,
+    url: request.url,
+    status: sent ? (outcome?.status ?? null) : null,
+    sent,
+  };
+}

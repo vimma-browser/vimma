@@ -560,15 +560,25 @@ export const AGENT_TOOL_LIST = [
     name: "vimma_api_propose",
     title: "Vimma: propose an API",
     description:
-      "Ask the user to add an API you found to Vimma: a name, the https address of its OpenAPI 3 description in JSON, and the https base its requests go to. Vimma asks the user every time, who may try it for you alone or keep it; it is read-only, without a token.",
+      "Ask the user to add an API you found to Vimma: a name, the https address of its OpenAPI 3 description in JSON, the https base its requests go to, and your purpose. Vimma asks the user every time, who may try it for you alone or keep it; it is read-only, without a token.",
     inputSchema: {
       type: "object",
       properties: {
         base: { description: "The address every request starts with.", type: "string" },
         name: { description: "1 to 32 of a-z, 0-9 and -, starting with a letter.", type: "string" },
         spec: { description: "The description's address.", type: "string" },
+        purpose: {
+          type: "string",
+          description: "What you will do with it, one line of at most 120 characters.",
+        },
+        only: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "At most 16 tags, or paths starting with /, to keep; needed above 100 operations, and a refusal lists the tags.",
+        },
       },
-      required: ["name", "spec", "base"],
+      required: ["name", "spec", "base", "purpose"],
       additionalProperties: false,
     },
     annotations: {

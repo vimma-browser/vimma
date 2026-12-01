@@ -2768,10 +2768,14 @@ Linux system without libsecret it lives in the profile, protected as saved passw
 
 - **The task's record.** Under each summary, one line for each checkpoint you answered, such as
   `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
-  or `save a .csv file: yes`. It is written when you answer, so it survives a crash too, and
-  keeps at most 50 lines a task (`and 12 more`). The model reads it with the summary, so a
-  conversation you reopen knows that an order was already paid. A form sent under the task's
-  grant without a question has no line.
+  or `save a .csv file: yes`, and one for each [API](#apis-for-agents) write the agent sent with
+  your yes, with the service's answer: `POST api.github.com/repos/o/r/issues/12/labels → 200`
+  (`→ no reply` when none came). A write's line names its method, host and path, never the
+  query or what it sent; a write that never left Vimma has none. A checkpoint's line is written
+  when you answer, so it survives a crash too, and a write's when its call ends; a task keeps at
+  most 50 lines (`and 12 more`). The model reads it with the summary, so a conversation you
+  reopen knows that an order was already paid. A form sent under the task's grant without a
+  question has no line.
 - **Never stored:** page text, totals, the values of fields, element lists, screenshots and step
   lines. A reopened conversation starts without the pages it read before; `C` drops them from
   the open one between tasks. A reply may still quote a page, since the agent writes it from
@@ -4076,6 +4080,8 @@ base = "https://petstore3.swagger.io/api/v3"
   told once that the API is set up.
 
 - **`purpose`** says in a line what the service is for (up to 120 characters).
+- **`enabled = false`** turns the service off for a while without removing it (the default is
+  `true`); `:api set <name> off` writes it.
 
 A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
 are read, in name order. A file with an error puts only its own service out of force: the status
@@ -4119,10 +4125,12 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                 |
 | `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                |
 | `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.                    |
-| `:api drop <name>`            | Ends a try at once.                                                                                    |
+| `:api drop <name>`            | Ends a try at once; `:api remove <name>` does the same for a try.                                      |
 | `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
 | `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                         |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.        |
+| `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
+| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only` or `base` (below).                           |
+| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                             |
@@ -4170,10 +4178,21 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   tells it to change the request or use the service's pages. Other agents carry on. The
   service's view in `:api` shows which agent is paused, until when and why.
 
-**Proposals.** An agent that finds a service's description can propose it:
-`▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token   t try until this agent quits · k keep · n no`.
-It asks every time, and Vimma fetches nothing before your answer, which picks how long the
-service lasts:
+**Proposals.** An agent that finds a service's description can propose it, saying what it means
+to do with it:
+`▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no`.
+Vimma reads the description before it asks, so the question counts the operations the agent
+would reach and is never asked about a description that does not name that `base` as its
+server. An agent you have not allowed is first asked, as for any step, whether it may have
+Vimma read the description at its address. A large service is proposed for a part of it: the
+agent names the tags or paths it needs, each of which must keep an operation of the
+description, and the question shows what they keep, such as
+`87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`. A proposal of more than 100
+operations is refused before you are asked, and the agent is told the description's tags so it
+can choose fewer. The purpose comes last on the line, in quotes, after what Vimma itself checked,
+so that the agent's words cannot pass for the address or the count. The purpose is shown only to
+you, in the question and in `:api`, and never goes back to an agent. The proposal asks every
+time, and your answer picks how long the service lasts:
 
 - **`t` tries it** for that agent alone, while you see whether it helps: the service is held in
   memory, read-only and without a token, and nothing is written. The try lasts until the agent
@@ -4182,12 +4201,12 @@ service lasts:
   earlier with `:mcp revoke`, `:api drop petstore` or a restart. No other agent sees it. A call
   that would change something is refused before anything is asked, and `:api token petstore`
   is refused until you keep it.
-- **`k` keeps it**: Vimma creates `apis/petstore.toml` with four lines, `spec`, `base`,
-  `write = false` and `proposed = true`, and never replaces a file of that name.
+- **`k` keeps it**: Vimma creates `apis/petstore.toml` with `spec`, `base`, the `purpose`, the
+  `only` list when the agent named one, `write = false` and `proposed = true`, and never
+  replaces a file of that name. Its description is cached only then.
 - **`n`**, `Esc` or `x` refuses it. `y`, `a` and a count are no answer, so a key pressed by habit
   never picks a lifetime for you.
 
-Either way, Vimma uses the service only when the description names that `base` as its server.
 `:api keep petstore` keeps a tried service later, without a new question: while the try runs,
 and after it ended, until Vimma quits, so you can decide once the task is done.
 
@@ -4231,23 +4250,47 @@ proposes a service it found instead, and that proposal keeps its `proposed` line
 **The list and removing a service.** `:api` (or `:api list`) opens the list of the APIs added,
 one line for each file of the folder and each service tried, by name: whether it is kept,
 proposed, has an error (with the error and its line), is `tried` (by which agent, or
-`:api add`) or `tried, ended`, its base, whether a token is set, whether writes are on, its
-operation count once its description is downloaded, and the file; a tried service's line says
-how to keep it. `j` and `k` move, `/`
-searches, and `Esc` or `q` closes. `Enter` opens the selected service's view in place of the
-list, one line each: its state, its base and description address whole, how the token is sent
-and the dates it was entered and expires (never the token), its purpose, its operations under
-`only` (`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`), whether writes are on,
-a pause with the time it ends, each agent paused for a loop
+`:api add`) or `tried, ended`, its base, its purpose, whether a token is set, whether writes are
+on, its operation count once its description is downloaded, and the file; a tried service's line
+says how to keep it. `j` and `k` move, `/` searches, and `Esc` or `q` closes. `Enter` opens the
+selected service's view in place of the list, one line each: its state, its base and
+description address whole, how the token is sent and the dates it was entered and expires
+(never the token), its purpose, its operations under `only`
+(`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`), whether writes are on, a
+pause with the time it ends, each agent paused for a loop
 (`claude-code paused until 14:06: the same read four times`), the last call with its time,
 agent, method and status, and the file; a file with an error shows what could still be read,
 then the error with its line. `j` and `k` scroll it, and `Esc` or `q` returns to the list. `d`
-removes the selected service: it asks once, naming the
-files, then moves `github.toml` (and `github.json` when that is its description) aside to
-`github.toml.removed`, forgets its token, and ends any agent's allowance for it.
+removes the selected service: it asks once, naming the files, then moves `github.toml` (and
+`github.json` when that is its description) aside to `github.toml.removed`, forgets its token,
+and ends any agent's allowance for it.
 `:api remove github` does the same from the command line, and `:api restore github` brings the
 file back; enter its token again then. Vimma moves only that service's files, never another
 file of the folder.
+
+**Changing a service from the command line.** Each of these rewrites or adds one line of the
+service's file, keeps your comments and every other line, and says the new value in a notice:
+
+- `:api set github purpose triage my open issues` sets the purpose (up to 120 characters).
+- `:api set github sites github.com gist.github.com` sets the hosts of its pages; with no host
+  the line goes, and no page names the API.
+- `:api set github max_chars 50000` caps a reply (1,000 to 500,000).
+- `:api set github only +pulls` adds a tag or path to `only` and `only -pulls` removes one; the
+  notice gives the operations before and after (`github: only +pulls, 87 → 111 operations`).
+  The last entry is never removed, because a file without `only` keeps every operation: remove
+  the line by hand when you mean that.
+- `:api set github base https://api.github.example` asks first, showing both addresses whole.
+  When the origin changes, your token stays bound to the old one, so the service has no token
+  until you run `:api token github` again.
+
+`:api set github off` turns a service off without removing it, for a task that should go
+through the pages or a quota nearly spent: agents no longer see it in their list, a call that
+names it is refused before anything is asked or sent, with a message that tells the agent to use
+the service's pages, its description is not downloaded, and its pages no longer name it. Its
+token, its cached operations and what you allowed agents stay; `:api` marks it `off`, and
+`:api set github on` turns it back on. `:api set` refuses a tried service until you keep it with
+`:api keep`, a file with an error, and a private window. `spec`, `auth`, `token_header` and
+`read_ops` stay edits of the file.
 
 **Renaming a service.** `:api rename github gh` moves `github.toml` to `gh.toml` and its token
 with it, so you need not enter the token again, as you would after renaming the file by hand. It

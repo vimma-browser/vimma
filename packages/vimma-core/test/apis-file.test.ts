@@ -10,6 +10,7 @@ import {
   checkBase,
   editServiceFile,
   isLocalHost,
+  onlyAfter,
   newestRemoved,
   overError,
   parseServiceFile,
@@ -64,6 +65,7 @@ describe("parseServiceFile", () => {
       sites: ["github.com"],
       proposed: false,
       purpose: "triage the open issues of my repositories",
+      enabled: true,
     });
     // A table, the old `[api.<name>]` form included, is an error at its line.
     expect(errorsOf('[api.s]\nspec = "x.json"\nbase = "https://a.example"\n')).toEqual([
@@ -115,7 +117,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites, proposed and purpose",
+      "3 bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites, proposed, purpose and enabled",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -153,6 +155,8 @@ describe("parseServiceFile", () => {
       name: "petstore",
       spec: "https://petstore3.swagger.io/api/v3/openapi.json",
       base: "https://petstore3.swagger.io/api/v3",
+      purpose: null,
+      only: [],
     };
     expect(proposalFileText(p)).toBe(
       [
@@ -716,7 +720,7 @@ describe("editServiceFile", () => {
     expect(edit(FILE.replace("proposed = true", "proposed = true; x"), [])).toEqual({
       error: "apis/pets.toml has an error (:api lists it); nothing was written",
     });
-    for (const key of ["base", "spec", "only", "purpose"]) {
+    for (const key of ["spec", "read_ops"]) {
       expect(edit(FILE, [{ key: key as "write", value: "x" }]), key).toEqual({
         error: `apis/pets.toml: ${key} is not set by a command; change it in the file`,
       });
@@ -727,6 +731,119 @@ describe("editServiceFile", () => {
     });
     expect(edit(FILE, [{ key: "token_header", value: "Cookie" }])).toEqual({
       error: "apis/pets.toml would not read as a service with that change; nothing was written",
+    });
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 58, decision 51: `enabled` turns a service off and on.
+describe("enabled", () => {
+  const FILE = 'spec = "https://pets.example/openapi.json"\nbase = "https://pets.example"\n';
+  test("enabled is a boolean that defaults to true", () => {
+    expect(parseServiceFile("pets.toml", FILE).service?.enabled).toBe(true);
+    expect(parseServiceFile("pets.toml", `${FILE}enabled = false\n`).service?.enabled).toBe(false);
+    expect(parseServiceFile("pets.toml", `${FILE}enabled = true\n`).service?.enabled).toBe(true);
+    expect(parseServiceFile("pets.toml", `${FILE}enabled = "no"\n`).errors).toEqual([
+      { file: "apis/pets.toml", line: 3, path: "enabled", message: "enabled is true or false" },
+    ]);
+  });
+});
+
+// Behaviour 57, decision 50: `:api set`'s forms each rewrite or add one line.
+describe("editServiceFile: the forms of :api set", () => {
+  const FILE = [
+    "# kept",
+    'spec = "https://pets.example/openapi.json"',
+    'base = "https://pets.example/v1" # the API',
+    'only = ["pets", "/stores"]   # what the agent needs',
+    'sites = ["pets.example"]',
+    "max_chars = 20000",
+    'purpose = "list the pets"',
+    "",
+  ].join("\n");
+  const edit = (text: string, edits: Parameters<typeof editServiceFile>[2]) =>
+    editServiceFile("pets.toml", text, edits);
+  const textOf = (r: ReturnType<typeof editServiceFile>) => {
+    if ("error" in r) throw new Error(r.error);
+    return r.text;
+  };
+
+  test("each form of set rewrites one line and keeps the rest", () => {
+    expect(textOf(edit(FILE, [{ key: "purpose", value: 'triage "my" pets' }]))).toBe(
+      FILE.replace('purpose = "list the pets"', 'purpose = "triage \\"my\\" pets"'),
+    );
+    expect(textOf(edit(FILE, [{ key: "sites", value: ["pets.example", "shop.example"] }]))).toBe(
+      FILE.replace('sites = ["pets.example"]', 'sites = ["pets.example", "shop.example"]'),
+    );
+    // No host: the line goes.
+    expect(textOf(edit(FILE, [{ key: "sites", value: null }]))).toBe(
+      FILE.replace('sites = ["pets.example"]\n', ""),
+    );
+    expect(textOf(edit(FILE, [{ key: "max_chars", value: 50000n }]))).toBe(
+      FILE.replace("max_chars = 20000", "max_chars = 50000"),
+    );
+    // A one-line array is rewritten in place, its comment kept.
+    expect(textOf(edit(FILE, [{ key: "only", value: ["pets", "/stores", "users"] }]))).toBe(
+      FILE.replace('only = ["pets", "/stores"]', 'only = ["pets", "/stores", "users"]'),
+    );
+    expect(textOf(edit(FILE, [{ key: "base", value: "https://pets.example/v2" }]))).toBe(
+      FILE.replace('"https://pets.example/v1"', '"https://pets.example/v2"'),
+    );
+    expect(textOf(edit(FILE, [{ key: "enabled", value: false }]))).toBe(`${FILE}enabled = false\n`);
+    // A key the file lacks is added at its end, an array as one line.
+    const bare = 'spec = "https://pets.example/openapi.json"\nbase = "https://pets.example"\n';
+    expect(textOf(edit(bare, [{ key: "only", value: ["a b", "/x"] }]))).toBe(
+      `${bare}only = ["a b", "/x"]\n`,
+    );
+    expect(textOf(edit(bare, [{ key: "max_chars", value: 1000n }]))).toBe(
+      `${bare}max_chars = 1000\n`,
+    );
+    // An array with a ] inside a string is read to its real end.
+    const tricky = `${bare}only = ["a]b", '/c']\n`;
+    expect(textOf(edit(tricky, [{ key: "only", value: ["a]b"] }]))).toBe(`${bare}only = ["a]b"]\n`);
+  });
+
+  test("an array over several lines, and a value the rules refuse, are never written", () => {
+    const multi = FILE.replace(
+      'only = ["pets", "/stores"]',
+      'only = [\n  "pets",\n  "/stores",\n]',
+    );
+    expect(edit(multi, [{ key: "only", value: ["pets"] }])).toEqual({
+      error: "apis/pets.toml: only is not a plain only = … line; change it in the file",
+    });
+    expect(edit(FILE, [{ key: "max_chars", value: 10n }])).toEqual({
+      error: "apis/pets.toml would not read as a service with that change; nothing was written",
+    });
+    expect(edit(FILE, [{ key: "base", value: "https://localhost" }])).toEqual({
+      error: "apis/pets.toml would not read as a service with that change; nothing was written",
+    });
+  });
+});
+
+describe("onlyAfter", () => {
+  test("set only removes or adds one entry and refuses to remove the last", () => {
+    expect(onlyAfter(["issues"], true, "pulls", "github.toml")).toEqual({
+      only: ["issues", "pulls"],
+    });
+    // A file without only keeps every operation: adding narrows it to that entry.
+    expect(onlyAfter([], true, "pulls", "github.toml")).toEqual({ only: ["pulls"] });
+    expect(onlyAfter(["issues", "pulls"], false, "issues", "github.toml")).toEqual({
+      only: ["pulls"],
+    });
+    expect(onlyAfter(["issues"], true, "issues", "github.toml")).toEqual({
+      same: "only has issues already",
+    });
+    expect(onlyAfter(["issues", "pulls"], false, "labels", "github.toml")).toEqual({
+      error: "only has no entry labels; it has issues, pulls",
+    });
+    expect(onlyAfter([], false, "labels", "github.toml")).toEqual({
+      error: "only is not set: every operation is kept already",
+    });
+    // Removing the last entry would keep every operation: a command that reads as narrowing must
+    // not widen.
+    expect(onlyAfter(["issues"], false, "issues", "github.toml")).toEqual({
+      error:
+        "issues is only's one entry, and a file without only keeps every operation: add " +
+        "another entry first, or remove only in apis/github.toml",
     });
   });
 });

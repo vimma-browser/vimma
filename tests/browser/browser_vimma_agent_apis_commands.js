@@ -15,7 +15,7 @@
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
-/* global apisFolder, writeApis -- from head_vimma_apis.js */
+/* global apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
@@ -56,7 +56,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
-const PROPOSAL = { name: "pets", spec: SPEC, base: BASE };
+const PROPOSAL = { name: "pets", spec: SPEC, base: BASE, purpose: "list the pets" };
 const TOKEN = "vimma_Test0Token1_for/commands=";
 const NOTICE_ID = "vimma-notice";
 /** A kept file as an agent's proposal writes it, with a comment the edits must keep. */
@@ -288,7 +288,7 @@ add_task(async function api_set_write_rewrites_one_line_and_is_refused_before_co
     Assert.equal(await mineFile(), `${mine}write = true\n`);
 
     // Another key is an edit of the file.
-    await runCommand("api set mine only pets");
+    await runCommand("api set mine spec https://example.org/x.json");
     await until(() => noticeText().includes("change other keys in apis/mine.toml"), "other keys");
 
     await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
@@ -465,7 +465,8 @@ add_task(async function a_service_tried_from_a_proposal_still_refuses_the_token_
   await withApis({}, async () => {
     const c = await agentClient();
     const id = c.request("agent-api-propose", PROPOSAL);
-    AgentGate.answer((await question()).id, { kind: "once", choice: "try" });
+    const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    AgentGate.answer(asked.id, { kind: "once", choice: "try" });
     Assert.equal((await c.response(id)).result?.tried, "pets");
     await runCommand("api token pets");
     await until(() => noticeText().includes("api pets:"), "refused");
@@ -511,7 +512,7 @@ add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it(
     // An agent's proposal of the same description is read-only and without a token.
     const c = await agentClient();
     const id = c.request("agent-api-propose", { ...PROPOSAL, name: "proposed" });
-    const q = await question();
+    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     await c.response(id);
     const file = await IOUtils.readUTF8(PathUtils.join(folder, "proposed.toml"));
@@ -541,6 +542,8 @@ add_task(async function no_agent_command_runs_confirm_set_or_keep() {
     for (const keys of [
       ":api confirm pets<CR>",
       ":api set pets write on<CR>",
+      ":api set pets off<CR>",
+      ":api set pets base https://example.org<CR>",
       ":api keep pets<CR>",
       ":",
     ]) {

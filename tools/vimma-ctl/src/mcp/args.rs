@@ -400,6 +400,20 @@ const MAX_API_FIELD_CHARS: usize = 200;
 const MAX_API_CHARS: u64 = 500_000;
 /// The longest `spec` or `base` a proposal takes (vimma-core's `MAX_API_ADDRESS`).
 const MAX_API_ADDRESS: usize = 2048;
+/// A proposal's longest `purpose` in characters, its most `only` entries and the longest entry
+/// in UTF-16 code units (vimma-core's `MAX_API_PURPOSE`, `MAX_API_ONLY`, `MAX_API_ONLY_CHARS`).
+const MAX_API_PURPOSE: usize = 120;
+const MAX_API_ONLY: usize = 16;
+const MAX_API_ONLY_CHARS: usize = 200;
+
+/// vimma-core's `PRINTABLE_LINE`: no tab or other control, format character, line or paragraph
+/// separator, so the text stays one line wherever Vimma shows it.
+fn is_printable_line(s: &str) -> bool {
+    !s.is_empty()
+        && !s
+            .chars()
+            .any(|c| c == '\t' || keys_control(c) || is_format(c))
+}
 
 const SERVICE_TEXT: &str =
     "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
@@ -649,11 +663,12 @@ fn fields_error() -> String {
     )
 }
 
-/// `vimma_api_propose`'s arguments (agent-apis behaviour 22, decision 21): exactly a name, a
-/// `spec` and a `base`, nothing that could set a token, `write`, `only` or any other key. The
-/// browser checks both addresses against behaviour 4 before it asks.
+/// `vimma_api_propose`'s arguments (agent-apis behaviours 22 and 35, decisions 21 and 30): a
+/// name, a `spec`, a `base`, a `purpose` and an optional `only`, nothing that could set a
+/// token, `write`, `read_ops` or any other key. The browser checks both addresses against
+/// behaviour 4 and `only` against decision 26 before it asks.
 pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["name", "spec", "base"])?;
+    only(arguments, &["name", "spec", "base", "purpose", "only"])?;
     let name = match arguments.get("name") {
         Some(Value::String(s)) if is_api_service(s) => s.clone(),
         _ => {
@@ -677,7 +692,52 @@ pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<To
     };
     let spec = address("spec")?;
     let base = address("base")?;
-    Ok(ToolCall::ApiPropose { name, spec, base })
+    let purpose = match arguments.get("purpose") {
+        Some(Value::String(s))
+            if !s.trim().is_empty()
+                && s.chars().count() <= MAX_API_PURPOSE
+                && is_printable_line(s) =>
+        {
+            s.clone()
+        }
+        _ => {
+            return Err(format!(
+                "purpose must be 1 to {MAX_API_PURPOSE} printable characters on one line: what \
+                 you mean to do with the service"
+            ));
+        }
+    };
+    let only_error = || {
+        format!(
+            "only must be a list of at most {MAX_API_ONLY} tags or paths of 1 to \
+             {MAX_API_ONLY_CHARS} printable characters"
+        )
+    };
+    let only_list = match arguments.get("only") {
+        None => None,
+        Some(Value::Array(entries)) if entries.len() <= MAX_API_ONLY => Some(
+            entries
+                .iter()
+                .map(|e| match e {
+                    Value::String(s)
+                        if s.encode_utf16().count() <= MAX_API_ONLY_CHARS
+                            && is_printable_line(s) =>
+                    {
+                        Ok(s.clone())
+                    }
+                    _ => Err(only_error()),
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        Some(_) => return Err(only_error()),
+    };
+    Ok(ToolCall::ApiPropose {
+        name,
+        spec,
+        base,
+        purpose,
+        only: only_list,
+    })
 }
 
 /// `n` as a double, exact up to [`MAX_SINCE`].
@@ -1948,27 +2008,27 @@ mod tests {
             ),
             (
                 "vimma_api_propose",
-                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","write":true}"#,
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","purpose":"p","write":true}"#,
                 "unknown argument \"write\"",
             ),
             (
                 "vimma_api_propose",
-                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","token":"x"}"#,
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","purpose":"p","token":"x"}"#,
                 "unknown argument \"token\"",
             ),
             (
                 "vimma_api_propose",
-                r#"{"name":"Pets","spec":"https://a.example/o.json","base":"https://a.example"}"#,
+                r#"{"name":"Pets","spec":"https://a.example/o.json","base":"https://a.example","purpose":"p"}"#,
                 "name must be a service name",
             ),
             (
                 "vimma_api_propose",
-                r#"{"name":"pets","base":"https://a.example"}"#,
+                r#"{"name":"pets","base":"https://a.example","purpose":"p"}"#,
                 "spec must be an address of 1 to 2048",
             ),
             (
                 "vimma_api_propose",
-                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a example"}"#,
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a example","purpose":"p"}"#,
                 "base must be an address of 1 to 2048",
             ),
             (
@@ -2072,6 +2132,72 @@ mod tests {
         }
     }
 
+    /// docs/specs/agent-apis.md behaviour 35: a proposal says what the agent means to do with the
+    /// service, in one printable line of at most 120 characters, and may cut it to at most 16
+    /// tags or paths; the browser checks both again before it asks.
+    #[test]
+    fn api_propose_takes_a_purpose_and_an_optional_only() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let head = r#""name":"pets","spec":"https://a.example/o.json","base":"https://a.example""#;
+        let purpose = "purpose must be 1 to 120 printable characters on one line";
+        let only =
+            "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
+        let long_purpose = format!("{{{head},\"purpose\":\"{}\"}}", "x".repeat(121));
+        let wide_purpose = format!("{{{head},\"purpose\":\"{}\"}}", "ä".repeat(120));
+        let seventeen: Vec<String> = (0..17).map(|i| format!("\"t{i}\"")).collect();
+        let many = format!(
+            "{{{head},\"purpose\":\"p\",\"only\":[{}]}}",
+            seventeen.join(",")
+        );
+        let sixteen = format!(
+            "{{{head},\"purpose\":\"p\",\"only\":[{}]}}",
+            seventeen[..16].join(",")
+        );
+        let long_entry = format!(
+            "{{{head},\"purpose\":\"p\",\"only\":[\"{}\"]}}",
+            "x".repeat(201)
+        );
+        for (arguments, says) in [
+            (format!("{{{head}}}"), purpose),
+            (format!(r#"{{{head},"purpose":""}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"   "}}"#), purpose),
+            (format!(r#"{{{head},"purpose":1}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"a\nb"}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"a\u202eb"}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"a\u2028b"}}"#), purpose),
+            (long_purpose, purpose),
+            (format!(r#"{{{head},"purpose":"p","only":"issues"}}"#), only),
+            (format!(r#"{{{head},"purpose":"p","only":[""]}}"#), only),
+            (format!(r#"{{{head},"purpose":"p","only":[1]}}"#), only),
+            (format!(r#"{{{head},"purpose":"p","only":["a\tb"]}}"#), only),
+            (many, only),
+            (long_entry, only),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_api_propose", &arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+        for arguments in [
+            format!(r#"{{{head},"purpose":"list the pets"}}"#),
+            wide_purpose,
+            format!(r#"{{{head},"purpose":"p","only":[]}}"#),
+            format!(r#"{{{head},"purpose":"p","only":["pet","/store/{{id}}"]}}"#),
+            sixteen,
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_api_propose", &arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            let (sent, args) = call.tool.command();
+            assert_eq!(sent, "agent-api-propose");
+            assert_eq!(args, crate::json::parse(&arguments).unwrap(), "{arguments}");
+        }
+    }
+
     // The API tools take the agent commands' own argument names, and a find with no arguments
     // is the list of services (agent-apis behaviour 9).
     #[test]
@@ -2097,7 +2223,7 @@ mod tests {
             ),
             (
                 "vimma_api_propose",
-                r#"{"name":"petstore","spec":"https://petstore3.swagger.io/api/v3/openapi.json","base":"https://petstore3.swagger.io/api/v3"}"#,
+                r#"{"name":"petstore","spec":"https://petstore3.swagger.io/api/v3/openapi.json","base":"https://petstore3.swagger.io/api/v3","purpose":"list the pets that are sold","only":["pet"]}"#,
                 "agent-api-propose",
             ),
         ] {

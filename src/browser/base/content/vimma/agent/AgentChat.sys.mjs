@@ -97,7 +97,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   last: { outcome: string, error?: string } | null, transcript: Transcript,
  *   confirmed: string | null, granted: boolean, asking: boolean, uid: string, created: number,
  *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[], record: string[],
- *   generation: number, asked: Map<number, number>,
+ *   generation: number, asked: Map<number, number>, open: Set<number>,
+ *   late: Map<number, string[]>, writes: { method: string, url: string, generation: number }[],
  *   cli: { model: string, tools: string[] | null } | null, costNoted: boolean,
  *   held: { text: string, ask: boolean }[], storedWith: string | null }} Conversation
  *   `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
@@ -113,6 +114,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   was asked about, for the summary's hosts; `record`: the running task's record lines
  *   (agent-chat-v2 Behaviour 21), stored after its summary when it ends; `generation`: how many
  *   tasks it has started; `asked`: each waiting question's id and the generation it was asked in;
+ *   `open`: the generations of tasks not yet summarized; `late`: the record lines of a stopped
+ *   task that ends after the next one began, for its summary; `writes`: API writes allowed and
+ *   not yet ended, with the generation each was asked in (agent-chat-v2 Behaviour 21);
  *   `storedWith`: where its last save went, as its transcript was told (tellStored)
  * @typedef {import("../core/agent-store.mjs").StoredEntry} StoredEntry
  */
@@ -173,12 +177,53 @@ function changed() {
 }
 
 /**
+ * What conversation `c`'s file holds: with the record lines of a stopped task still finishing,
+ * oldest first, before the running task's, so that a line on disk stays there until its task's
+ * summary takes it (M79).
+ * @param {Conversation} c
+ */
+function fileOf(c) {
+  const late = [...c.late.keys()].sort((a, b) => a - b).flatMap((g) => c.late.get(g) ?? []);
+  return storedRecord({ ...c, record: [...late, ...c.record] });
+}
+
+/** @param {{ tool: string, what?: Record<string, unknown> }} q */
+const isApiWrite = (q) => q.tool === "vimma_api_call" && !!q.what?.write;
+
+/**
+ * Record line `line` of the task of `generation` (agent-chat-v2 Behaviour 21, M79): with the
+ * running task's lines while that task runs, kept for its summary while a stopped task still
+ * finishes after the next one began, else after the summary of the last task that ended. Saved
+ * at once, so a line of a running task survives a crash.
+ * @param {Conversation} c @param {number} generation @param {string} line
+ */
+function addLine(c, generation, line) {
+  if (!c.open.has(generation)) c.stored = [...addRecordLine(c.stored, line)];
+  else if (generation === c.generation) c.record.push(line);
+  else c.late.set(generation, [...(c.late.get(generation) ?? []), line]);
+  persist(c);
+}
+
+/**
  * The gate's events about a conversation's connection go into its transcript (a step's words
  * and outcome, a checkpoint); every gate change may end or make a grant, so the window redraws.
  * @param {import("../host/AgentGate.sys.mjs").GateEvent} [event]
  */
 function onGate(event) {
-  if (event && event.kind !== "notice") {
+  if (event?.kind === "wrote") {
+    // agent-chat-v2 Behaviour 21: Vimma's line for an API write, made when the call ended, in
+    // the task that asked it: the first write of the same request its yes left waiting. A write
+    // that was not sent only leaves that list.
+    const c = [...conversations.values()].find((x) => x.conn === event.conn);
+    const { method, url, status, sent } = event;
+    if (c) {
+      const at = c.writes.findIndex((w) => w.method === method && w.url === url);
+      const [asked] = at < 0 ? [] : c.writes.splice(at, 1);
+      const generation = asked?.generation ?? c.generation;
+      const line = sent ? recordLine({ kind: "api-write", method, url, status }) : null;
+      if (line) addLine(c, generation, line);
+    }
+  } else if (event && event.kind !== "notice") {
     const q = event.kind === "ran" ? event : event.question;
     const c = [...conversations.values()].find((x) => x.conn === q.conn);
     const what = q.what;
@@ -195,10 +240,14 @@ function onGate(event) {
         event.kind === "answered"
           ? recordLine({ kind: "answered", tool: q.tool, what: q.what, answer: event.answer })
           : null;
-      if (line) {
-        if (c.task && asked === c.generation) c.record.push(line);
-        else c.stored = [...addRecordLine(c.stored, line)];
-        persist(c);
+      if (line) addLine(c, asked, line);
+      // An API write's yes makes its line when the call ends, with its status (wrote above).
+      if (event.kind === "answered" && event.answer === "once" && isApiWrite(q)) {
+        c.writes.push({
+          method: String(q.what.method),
+          url: String(q.what.url),
+          generation: asked,
+        });
       }
     }
     const e = {
@@ -320,7 +369,7 @@ function tellStored(c, where) {
 function persist(c) {
   // A deleted conversation's task may still end after its file went: nothing comes back.
   if (!c.stored.length || conversations.get(c.id) !== c) return;
-  const save = AgentStore.save(storedRecord(c)).then(
+  const save = AgentStore.save(fileOf(c)).then(
     (where) => tellStored(c, where),
     (e) => {
       const name = /** @type {Thrown} */ (e)?.name;
@@ -373,6 +422,9 @@ function make(o) {
     record: [],
     generation: 0,
     asked: new Map(),
+    open: new Set(),
+    late: new Map(),
+    writes: [],
     cli: null,
     costNoted: false,
     held: [],
@@ -415,8 +467,9 @@ function drop(c, restart = false) {
  * The summary Vimma stores for a task that ended (B15): outcome, counts and hosts, then the
  * task's record lines (agent-chat-v2 Behaviour 22).
  * @param {Conversation} c @param {string} outcome
+ * @param {number} generation  the task's: a stopped task may end after the next one began
  */
-function summarize(c, outcome) {
+function summarize(c, outcome, generation) {
   const status = c.budget?.status();
   const text = taskSummary({
     outcome,
@@ -426,8 +479,12 @@ function summarize(c, outcome) {
     estimated: status?.estimated ?? false,
     hosts: hostsOf(c.urls),
   });
-  c.stored.push({ kind: "summary", text }, ...recordEntries(c.record));
-  c.record = [];
+  const current = generation === c.generation;
+  const lines = current ? c.record : (c.late.get(generation) ?? []);
+  c.stored.push({ kind: "summary", text }, ...recordEntries(lines));
+  if (current) c.record = [];
+  c.late.delete(generation);
+  c.open.delete(generation);
   c.used = Date.now();
   persist(c);
 }
@@ -814,8 +871,12 @@ export const AgentChat = {
     c.used = Date.now();
     c.taskStart = c.transcript.entries.length;
     c.urls = [];
+    // A stopped task still finishing keeps its lines for its own summary.
+    if (c.open.has(c.generation)) c.late.set(c.generation, c.record);
     c.record = [];
     c.generation++;
+    c.open.add(c.generation);
+    const generation = c.generation;
     // A question withdrawn, or released by a grant, has no answer event: only those still
     // waiting are kept, so the map stays as small as the questions.
     const waiting = new Set(AgentGate.waiting.map((q) => q.id));
@@ -893,7 +954,7 @@ export const AgentChat = {
         // Only the task's final reply is kept, not the text that came with its tool calls,
         // which most often restates the page it was reading.
         if (result.reply) c.stored.push({ kind: "agent", text: result.reply });
-        summarize(c, result.outcome);
+        summarize(c, result.outcome, generation);
         c.transcript.end(result);
         noticeEnd(c);
         changed();
@@ -903,7 +964,7 @@ export const AgentChat = {
       (e) => {
         ended();
         c.last = { outcome: "error", error: String(e?.message ?? e) };
-        summarize(c, "error");
+        summarize(c, "error", generation);
         c.transcript.end(c.last);
         noticeEnd(c);
         changed();
@@ -1204,7 +1265,7 @@ export const AgentChat = {
       last: c.used,
       // What the file of the store holds, cut to its newest entries as there, so an export
       // equals one after a restart.
-      entries: storedRecord(c).entries,
+      entries: fileOf(c).entries,
       running: isRunning(c),
     };
     return exportConversation(

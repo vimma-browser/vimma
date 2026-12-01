@@ -38,6 +38,8 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {boolean} write
  * @property {string | null} operations  the count when its index is cached
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
+ * @property {string | null} [purpose]  what it was set up for (behaviours 34 and 36)
+ * @property {boolean} [off]  the user turned it off (behaviour 58)
  */
 
 /**
@@ -88,7 +90,13 @@ export function apiItems(rows, today = "") {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((r) => {
       const file = shownName(r.description ? `${r.file}, ${baseName(r.description)}` : r.file);
-      const paused = r.paused ? [pausedText(r.paused)] : [];
+      const after = r.paused ? [pausedText(r.paused)] : [];
+      // Behaviours 34 and 36: the purpose as an escaped string, as the question showed it, in a
+      // first-strong isolate (U+2068 to U+2069), so that right-to-left letters in it do not
+      // reorder the row's other fields.
+      if (typeof r.purpose === "string") {
+        after.push(`for \u2068${JSON.stringify(r.purpose)}\u2069`);
+      }
       /** @type {string[]} */
       let parts;
       if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
@@ -104,7 +112,7 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
-          ...paused,
+          ...after,
           `by ${shownName(r.by ?? "an agent")}`,
           `reads only, ${token}`,
           r.operations ?? "not indexed yet",
@@ -122,7 +130,10 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
-          ...paused,
+          // Behaviour 58: next to base, where an eye looking for why an agent cannot reach the
+          // service starts, with the command that undoes it.
+          ...(r.off ? [`off (:api set ${r.name} on)`] : []),
+          ...after,
           token,
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",
@@ -247,6 +258,37 @@ export function confirmQuestion(s) {
 }
 
 /**
+ * `:api set <name> only +<entry>` or `-<entry>`'s notice (behaviour 57): the entry, escaped as
+ * every name is, and the operations in force before and after, counted from the cached index;
+ * null when no index is cached, since a command that edits a line downloads nothing.
+ * @param {string} name @param {boolean} add @param {string} entry
+ * @param {{ before: number, after: number } | null} counts
+ */
+export function onlyNotice(name, add, entry, counts) {
+  const what = `${name}: only ${add ? "+" : "-"}${shownName(entry)}`;
+  if (!counts) return `${what} (operations are counted once its description is downloaded)`;
+  const { before, after } = counts;
+  return `${what}, ${before} → ${after} operation${after === 1 ? "" : "s"}`;
+}
+
+/**
+ * `:api set <name> base`'s y/N question (behaviour 57, decision 50): both addresses whole,
+ * because the address is what a look-alike host would change, and, when the origin moves for a
+ * service with a token, that the token stays bound to the old origin (decision 6).
+ * @param {{ name: string, from: string, to: string, token: string | null }} b  `token`: the
+ *   origin the stored token stays bound to, when the new address leaves it behind
+ */
+export function baseQuestion(b) {
+  const token = b.token
+    ? `the token stays bound to ${b.token}: ${b.name} has no token until :api token ${b.name} · `
+    : "";
+  return (
+    `change the base of API ${b.name}? ${b.from} → ${b.to} · ${token}` +
+    `y writes base in ${APIS_DIR}/${serviceFileName(b.name)} y/N`
+  );
+}
+
+/**
  * A token's state in the service's view (behaviours 60 and 76): `none` for a service without
  * `auth = "token"`, `missing`, `held` for a try's token in memory, `unknown` for one stored
  * before Vimma kept its dates, the dates of one entered since, or null when the file's `base` or
@@ -262,6 +304,7 @@ export function confirmQuestion(s) {
  * @property {string} name
  * @property {"kept" | "error" | "tried" | "tried, ended"} state
  * @property {boolean} proposed
+ * @property {boolean} [off]  the user turned it off (behaviour 58)
  * @property {string} [by]  a try's: `agent <name>` or `you (:api add)`, from Vimma's own record
  * @property {string | undefined} base
  * @property {string | undefined} spec
@@ -325,7 +368,7 @@ export function serviceView(v, today) {
   const state =
     v.state === "error"
       ? "error, not in force"
-      : [v.state, ...(v.proposed ? ["proposed"] : [])].join(", ");
+      : [v.state, ...(v.proposed ? ["proposed"] : []), ...(v.off ? ["off"] : [])].join(", ");
   line("state", v.by ? `${state} · by ${shownName(v.by)}` : state);
   line("base", read(v.base));
   line("spec", read(v.spec));
