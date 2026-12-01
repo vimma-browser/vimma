@@ -147,6 +147,15 @@ describe(":api add's question", () => {
     expect(
       addQuestion({ name: "a", spec: "https://a.example/x.json", base: "https://a.example" }, 1),
     ).toContain(" · 1 operation · ");
+    // Behaviour 54: those its servers place elsewhere than base are counted after the rest.
+    expect(
+      addQuestion(
+        { name: "a", spec: "https://a.example/x.json", base: "https://a.example" },
+        2,
+        "no token",
+        3,
+      ),
+    ).toContain(" · 2 operations, 3 left out: on another server than base · ");
   });
 });
 

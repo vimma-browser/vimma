@@ -12,6 +12,7 @@ import {
   MAX_OPERATIONS,
   OpenApiError,
   SIGNATURE_CHARS,
+  atBase,
   buildIndex,
   findOperations,
   indexDescription,
@@ -27,6 +28,7 @@ const fixture = (name: string) =>
 const GITHUB = fixture("github");
 const STRIPE = fixture("stripe");
 const PETSTORE = fixture("petstore");
+const PETSTORE_SPEC = "https://petstore3.swagger.io/api/v3/openapi.json";
 
 type Index = ReturnType<typeof buildIndex>;
 type Operation = Index["operations"][number];
@@ -622,6 +624,106 @@ describe("hostile descriptions", () => {
       ),
     );
     expect(index.servers).toEqual(["/api/v3", "https://api.example/v1", "http://plain.example"]);
+  });
+});
+
+// agent-apis behaviour 54, decision 47: the converter reads only the description's top-level
+// servers and every request goes to base and the operation's path, so an operation whose own
+// servers, or its path's, name another address would be sent where it does not exist.
+describe("operations and base", () => {
+  const SPEC = "https://api.example.com/openapi.json";
+  const BASE = "https://api.example.com/v1";
+  const description = doc(
+    {
+      "/inherits": { get: { operationId: "inherits" } },
+      "/uploads": {
+        post: { operationId: "upload", servers: [{ url: "https://uploads.example.com" }] },
+      },
+      "/path-level": {
+        servers: [{ url: "https://api.example.com/v1/" }],
+        get: { operationId: "pathLevel" },
+      },
+      "/overridden": {
+        servers: [{ url: "https://elsewhere.example" }],
+        get: { operationId: "overridden", servers: [{ url: "https://api.example.com/v1" }] },
+        put: { operationId: "pathElsewhere" },
+      },
+      "/root": { get: { operationId: "root", servers: [{ url: "https://api.example.com" }] } },
+      "/deeper": {
+        get: { operationId: "deeper", servers: [{ url: "https://api.example.com/v1/beta" }] },
+      },
+      "/relative": { get: { operationId: "relative", servers: [{ url: "/v1" }] } },
+      "/empty": { get: { operationId: "empty", servers: [] } },
+      "/regional": {
+        get: {
+          operationId: "regional",
+          servers: [
+            {
+              url: "https://{region}.api.example.com/{version}",
+              variables: { region: { enum: ["eu", "us"] }, version: { default: "v1" } },
+            },
+          ],
+        },
+      },
+      "/either": {
+        get: {
+          operationId: "either",
+          servers: [{ url: "https://sandbox.example.com" }, { url: "https://api.example.com/v1" }],
+        },
+      },
+    },
+    { servers: [{ url: BASE }] },
+  );
+
+  test("an operation whose servers are not under base is left out and counted", () => {
+    const index = buildIndex(description);
+    // The index keeps every operation: base is the service's, and one description may serve two.
+    expect(index.operations).toHaveLength(11);
+    const at = atBase(index, BASE, SPEC);
+    expect(ids(at)).toEqual(["inherits", "pathLevel", "overridden", "relative", "empty", "either"]);
+    expect(at.outside).toBe(5);
+    // A template counts when base fits it, each variable one value of its enum, or, without
+    // one, one label or path segment.
+    const eu = atBase(index, "https://eu.api.example.com/v2", SPEC);
+    expect(ids(eu)).toContain("regional");
+    expect(ids(eu)).toContain("inherits");
+    for (const other of [
+      "https://fr.api.example.com/v2",
+      "https://eu.api.example.com/v1/x",
+      "https://eu.eu.api.example.com/v1",
+    ]) {
+      expect(ids(atBase(index, other, SPEC)), other).not.toContain("regional");
+    }
+    // `only` applies after: a left-out operation stays out whatever `only` names.
+    expect(ids(selectOperations(at, ["/uploads", "/inherits"]))).toEqual(["inherits"]);
+    // The index survives JSON with its servers, as the cache needs, and leaves nothing out of
+    // a description whose operations name none.
+    expect(JSON.parse(JSON.stringify(index))).toEqual(index);
+    const plain = indexDescription(PETSTORE);
+    const all = atBase(plain, "https://petstore3.swagger.io/api/v3", PETSTORE_SPEC);
+    expect(all.operations).toHaveLength(plain.operations.length);
+    expect(all.outside).toBe(0);
+  });
+
+  test("an operation's servers are kept bounded, as the description's own are", () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ url: `https://s${i}.example` }));
+    const index = buildIndex(
+      doc({
+        "/a": {
+          get: {
+            operationId: "a",
+            servers: [
+              { url: "javascript:alert(1)" },
+              { url: `https://${"x".repeat(400)}.example` },
+              ...many,
+              { url: "https://api.example.com/v1" },
+            ],
+          },
+        },
+      }),
+    );
+    // Past the limit an operation's list is cut, so the address it names last is not read.
+    expect(atBase(index, BASE, SPEC).outside).toBe(1);
   });
 });
 

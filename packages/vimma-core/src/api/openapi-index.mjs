@@ -25,7 +25,7 @@
  */
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 4;
+export const INDEX_VERSION = 5;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -108,14 +108,17 @@ export class OpenApiError extends Error {
  *   fields: Field[], moreFields: number }} Body
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
  *   tags: string[], params: Param[], body: Body | null, signature: string,
- *   idempotencyKey?: true }} Operation  `idempotencyKey`: it declares an `Idempotency-Key`
- *   header, which Vimma sends (behaviour 51)
+ *   idempotencyKey?: true, servers?: ServerTemplate[] }} Operation  `idempotencyKey`: it
+ *   declares an `Idempotency-Key` header, which Vimma sends (behaviour 51); `servers`: the
+ *   addresses its own `servers`, or its path's, name in place of the description's (behaviour
+ *   54), absolute or a path on the description's origin, each with its variables (none for a
+ *   plain address); absent when it names none
  * @typedef {{ kind: "bearer" | "header" | "query" | "basic" | "oauth" | "other", name: string }}
  *   Scheme  one of the description's securitySchemes: how a request signs in, and the header's or
  *   the query parameter's name ("" for any other kind, or a name that is not kept)
  * @typedef {{ url: string, variables: Record<string, string[] | null> }} ServerTemplate
- *   an absolute server address with `{variables}` (agent-apis behaviour 54): each variable's
- *   `enum` values that can stand in a host, or null for a variable without an `enum`
+ *   a server address with `{variables}` (agent-apis behaviour 54): each variable's `enum`
+ *   values that can stand in a host, or null for a variable without an `enum`
  * @typedef {{ version: number, openapi: string, title: string, servers: string[],
  *   templates: ServerTemplate[], schemes: Scheme[], operations: Operation[], dropped: number,
  *   truncated: boolean }} ApiIndex
@@ -684,6 +687,7 @@ function indexPaths(doc, version, paths) {
         ...(declaresIdempotencyKey(doc, own(item, "parameters"), own(op, "parameters"))
           ? { idempotencyKey: /** @type {const} */ (true) }
           : {}),
+        ...servedFrom(own(op, "servers"), own(item, "servers")),
       };
       size += JSON.stringify(entry).length + 2 * MAX_ID + 32;
       if (size > MAX_INDEX_CHARS) {
@@ -746,6 +750,65 @@ function indexPaths(doc, version, paths) {
 }
 
 /**
+ * A server's variables (behaviour 54): each name in `url`'s braces with its `enum` values that
+ * can stand in a host (HOST_VALUE), or null where it has no `enum`; null for a server with more
+ * than MAX_VARIABLES of them.
+ * @param {string} url @param {unknown} declared  the server's `variables`
+ * @returns {Record<string, string[] | null> | null}
+ */
+function variablesOf(url, declared) {
+  const names = [...url.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
+  if (names.length > MAX_VARIABLES) return null;
+  // fromEntries defines each name as an own property, so a name such as __proto__ sets no
+  // prototype.
+  return Object.fromEntries(
+    names.map((name) => {
+      const values = own(own(declared, name), "enum");
+      return [
+        name,
+        Array.isArray(values)
+          ? values
+              .slice(0, MAX_VARIABLE_VALUES)
+              .filter((v) => typeof v === "string" && HOST_VALUE.test(v))
+              .map((v) => /** @type {string} */ (v).toLowerCase())
+          : null,
+      ];
+    }),
+  );
+}
+
+/**
+ * An operation's own `servers`, or else its path's (agent-apis behaviour 54, decision 47), as
+ * `{ servers }` to spread into it, or nothing when neither names any, since it then has the
+ * description's. Bounded as the description's own list is; a list whose every entry is unusable
+ * is kept empty, because it still says the operation is not at the description's servers.
+ * @param {unknown} ofOperation @param {unknown} ofPath
+ * @returns {{ servers: ServerTemplate[] } | {}}
+ */
+function servedFrom(ofOperation, ofPath) {
+  const raw =
+    Array.isArray(ofOperation) && ofOperation.length
+      ? ofOperation
+      : Array.isArray(ofPath) && ofPath.length
+        ? ofPath
+        : null;
+  if (!raw) return {};
+  /** @type {ServerTemplate[]} */
+  const servers = [];
+  for (const s of raw.slice(0, 50)) {
+    const url = own(s, "url");
+    // As the description's own: an absolute address or a path on the description's origin.
+    if (!short(url, MAX_SERVER, NAME) || !/^(?:https?:\/\/[^/?#]|\/(?!\/))/i.test(String(url))) {
+      continue;
+    }
+    const variables = variablesOf(String(url), own(s, "variables"));
+    if (variables) servers.push({ url: String(url), variables });
+    if (servers.length >= MAX_SERVERS) break;
+  }
+  return { servers };
+}
+
+/**
  * The description's absolute server addresses with `{variables}` (agent-apis behaviour 54,
  * decision 47), with each variable's `enum` values that can stand in a host (HOST_VALUE), or
  * null where it has no `enum`. A proposal's `base` may fit one; what may stand for a variable
@@ -761,25 +824,8 @@ function serverTemplates(raw) {
     const url = own(s, "url");
     if (!short(url, MAX_SERVER, NAME) || !/^https?:\/\/[^/?#]/i.test(String(url))) continue;
     if (!String(url).includes("{")) continue;
-    const declared = own(s, "variables");
-    const names = [...String(url).matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
-    if (names.length > MAX_VARIABLES) continue;
-    // fromEntries defines each name as an own property, so a name such as __proto__ sets no
-    // prototype.
-    const variables = Object.fromEntries(
-      names.map((name) => {
-        const values = own(own(declared, name), "enum");
-        return [
-          name,
-          Array.isArray(values)
-            ? values
-                .slice(0, MAX_VARIABLE_VALUES)
-                .filter((v) => typeof v === "string" && HOST_VALUE.test(v))
-                .map((v) => /** @type {string} */ (v).toLowerCase())
-            : null,
-        ];
-      }),
-    );
+    const variables = variablesOf(String(url), own(s, "variables"));
+    if (!variables) continue;
     out.push({ url: /** @type {string} */ (url), variables });
     if (out.length >= MAX_SERVERS) break;
   }
@@ -872,6 +918,114 @@ export function selectOperations(index, only) {
     (o) => o.tags.some((t) => only.includes(t)) || under(o.path),
   );
   return { ...index, operations };
+}
+
+/** One DNS label, and one path segment, that a variable without an `enum` stands for. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const SEGMENT = /^[\w.~-]{1,100}$/;
+
+/**
+ * Whether one host label or path segment of a server template fits `actual`: equal when it has no
+ * variable; with one, its text around the variable equal and the variable one of its `enum`
+ * values or, without one, `free`; never with two.
+ * @param {string} piece  as the template spells it, folded as `actual` is
+ * @param {string} actual @param {Record<string, string[] | null>} variables @param {RegExp} free
+ */
+function pieceFits(piece, actual, variables, free) {
+  const parts = piece.split(/\{([^{}]*)\}/);
+  if (parts.length === 1) return piece === actual;
+  if (parts.length !== 3) return false;
+  const [head = "", name = "", tail = ""] = parts;
+  if (/[{}]/.test(head + tail) || actual.length <= head.length + tail.length) return false;
+  if (!actual.startsWith(head) || !actual.endsWith(tail)) return false;
+  const value = actual.slice(head.length, actual.length - tail.length);
+  const allowed = Object.hasOwn(variables, name) ? variables[name] : null;
+  return allowed ? allowed.includes(value) : free.test(value);
+}
+
+/** A path without its trailing `/`, as checkBase writes base's. @param {string} path */
+const trimmed = (path) => path.replace(/\/+$/, "");
+
+/**
+ * Whether an operation's server is the service's `base` (behaviour 54): the same origin and path,
+ * a trailing `/` aside, or a template that base fits label by label and segment by segment. Equal,
+ * not merely under it: a request goes to base and the operation's path, so a server deeper than
+ * base would still send the operation where it does not exist. No regular expression is built from
+ * the template, so no description can make the check slow.
+ * @param {ServerTemplate} server @param {URL} base
+ * @param {string} origin  the origin a server that is a path stands on
+ */
+function serverIsBase(server, base, origin) {
+  const url = server.url.startsWith("/") ? `${origin}${server.url}` : server.url;
+  if (!url.includes("{")) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return false;
+    }
+    return (
+      u.origin === base.origin &&
+      !u.search &&
+      !u.hash &&
+      trimmed(u.pathname) === trimmed(base.pathname)
+    );
+  }
+  const m = /^https:\/\/([^/?#]*)(\/[^?#]*)?$/i.exec(url);
+  const authority = m?.[1];
+  if (authority === undefined || /[@[\]\\%]/.test(authority)) return false;
+  const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
+  const portT = portMatch?.[1] ?? "443";
+  if (!pieceFits(portT, base.port || "443", server.variables, /^$/)) return false;
+  const labels = authority.slice(0, portMatch ? portMatch.index : undefined).split(".");
+  const hostLabels = base.hostname.split(".");
+  if (labels.length !== hostLabels.length) return false;
+  if (
+    !labels.every((l, i) =>
+      pieceFits(l.toLowerCase(), hostLabels[i] ?? "", server.variables, LABEL),
+    )
+  ) {
+    return false;
+  }
+  const segments = trimmed(m?.[2] ?? "")
+    .split("/")
+    .slice(1);
+  const baseSegments = trimmed(base.pathname).split("/").slice(1);
+  return (
+    segments.length === baseSegments.length &&
+    segments.every((s, i) => pieceFits(s, baseSegments[i] ?? "", server.variables, SEGMENT))
+  );
+}
+
+/**
+ * The index a service with `base` reaches (behaviour 54, decision 47): without the operations
+ * whose own servers, or their path's, name no address that is base, since the converter reads
+ * only the description's top-level `servers` and every request goes to base; `outside` counts
+ * them for `:api` and vimma_api_find's list. `only` applies after (selectOperations).
+ * @param {ApiIndex} index
+ * @param {string} base  the service's, as checkBase wrote it
+ * @param {string} spec  the description's address, on whose origin a server that is a path
+ *   stands; a description file has none, and such a server stands on base's origin
+ * @returns {ApiIndex & { outside: number }}
+ */
+export function atBase(index, base, spec) {
+  let at;
+  try {
+    at = new URL(base);
+  } catch {
+    return { ...index, operations: [], outside: index.operations.length };
+  }
+  let origin = at.origin;
+  try {
+    const s = new URL(spec);
+    if (s.protocol === "https:" || s.protocol === "http:") origin = s.origin;
+  } catch {
+    // A file beside the service file: base's origin.
+  }
+  const operations = index.operations.filter(
+    (o) => !o.servers || o.servers.some((s) => serverIsBase(s, at, origin)),
+  );
+  return { ...index, operations, outside: index.operations.length - operations.length };
 }
 
 /** Methods `read_ops` never makes a read: they change or remove what they name. */

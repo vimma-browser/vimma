@@ -2362,6 +2362,19 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   instead. A tab the user moves out of the agent workspace (`:wsmove`, `m` in the picker) is
   reopened in the user's container and then counts as the user's choice, by that act.
   [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+  `:api add` takes `base` from the description only when its servers name one usable address:
+  several, or a template, are refused with the addresses listed and nothing asked, because
+  taking the first (production or a sandbox, one region of several) would bind a token the user
+  then types to an origin the user did not choose. A `base` the user types after the address or
+  the name is held to `checkBase` (behaviour 4) as a file's is, and the question shows it whole.
+  An operation whose own `servers`, or its path's, name no address that is `base` is left out of
+  what the service reaches, for every service of that description, and counted in the question,
+  `:api` and `vimma_api_find`'s list (`left_out`): a request goes only to `base` and the
+  operation's path (behaviour 13), so such an operation would be sent, with the token, to an
+  address the description does not give it.
+  [`api_add_lists_several_servers_and_takes_a_base`](../../tests/browser/browser_vimma_agent_apis_try.js),
+  [`several servers or a template are listed for the user, and a base given is held to behaviour 4`](../../packages/vimma-core/test/api-propose.test.ts),
+  [`an operation whose servers are not under base is left out and counted`](../../packages/vimma-core/test/openapi-index.test.ts)
   The description
   is downloaded as M69 says (no cookie, no redirect, the byte cap, the local-address
   checks), and nothing is asked unless an absolute `servers` address of the description has

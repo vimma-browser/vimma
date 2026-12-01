@@ -16,10 +16,11 @@
 // proposal's `only` and its refusal above 100 operations (behaviour 35); `empty` serves a
 // description without an operation, which does not index.
 // `templates=<JSON>` serves that list as the description's servers, for a base that fits a
-// server template (behaviour 54).
+// server template and for `:api add` with several servers (behaviour 54); `outside` adds
+// uploadPets, whose own servers name another host, for the operations left out for them.
 // `count` answers with how many times the description was fetched, `reset` zeroes it, names no
-// server, takes addPet, the scheme and the large or empty description out again and serves JSON
-// again.
+// server, takes addPet, uploadPets, the scheme and the large or empty description out again and
+// serves JSON again.
 
 const DESCRIPTION = {
   openapi: "3.0.3",
@@ -67,6 +68,7 @@ function handleRequest(request, response) {
     setState("security", "");
     setState("size", "");
     setState("templates", "");
+    setState("outside", "");
     json(response, {});
     return;
   }
@@ -87,6 +89,11 @@ function handleRequest(request, response) {
   }
   if (query.startsWith("type=")) {
     setState("type", decodeURIComponent(query.slice("type=".length)));
+    json(response, {});
+    return;
+  }
+  if (query === "outside") {
+    setState("outside", "1");
     json(response, {});
     return;
   }
@@ -112,6 +119,16 @@ function handleRequest(request, response) {
         },
       }
     : { ...DESCRIPTION.paths };
+  if (getState("outside")) {
+    paths["/uploads"] = {
+      get: {
+        operationId: "uploadPets",
+        summary: "Upload pets",
+        tags: ["pet"],
+        servers: [{ url: "https://test2.example.com" }],
+      },
+    };
+  }
   if (getState("size") === "empty") {
     json(response, { ...DESCRIPTION, paths: {} });
     return;

@@ -250,18 +250,19 @@ function tabSpec(win) {
 }
 
 /**
- * `:api add` (behaviour 33, decision 29): the description downloaded and checked first, every
- * refusal said before any question; then the question with `t`, `k` and `n`.
+ * `:api add` (behaviours 33 and 54, decisions 29 and 47): the description downloaded and checked
+ * first, every refusal said before any question; then the question with `t`, `k` and `n`.
  * @param {string} spec @param {string | null} name  as typed, the address maybe the tab's
+ * @param {string | null} base  as typed
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
  * @param {ApiUi["choose"]} choose @param {ApiUi["clear"]} clear
  * @param {boolean} fromTab  whether the address is the selected tab's (behaviour 77)
  */
-function askAdd(spec, name, say, choose, clear, fromTab) {
+function askAdd(spec, name, base, say, choose, clear, fromTab) {
   /** @param {{ text: string, error: boolean }} said */
   const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
   say("api add: downloading the description…");
-  ApiHost.prepareAdd(spec, name, { fromTab }).then(
+  ApiHost.prepareAdd(spec, name, { fromTab, base }).then(
     (prepared) => {
       if ("error" in prepared) {
         tell({ text: `api add: ${prepared.error}`, error: true });
@@ -270,7 +271,7 @@ function askAdd(spec, name, say, choose, clear, fromTab) {
       const shown = prepared.proposal.name;
       clear?.();
       const asked = choose?.(
-        addQuestion(prepared.proposal, prepared.operations, prepared.signIn.text),
+        addQuestion(prepared.proposal, prepared.operations, prepared.signIn.text, prepared.outside),
         {
           t: () => tell(ApiHost.tryAdded(prepared)),
           k: () => {
@@ -456,7 +457,7 @@ export function runApi(win, text, say, ui = {}) {
       if ("refuse" in taken) return { text: taken.refuse, error: true, ms: OUTCOME_MS };
       spec = taken.spec;
     }
-    askAdd(spec, command.name, say, choose, clear, command.spec === null);
+    askAdd(spec, command.name, command.base, say, choose, clear, command.spec === null);
     return null;
   }
   if (command.kind === "refresh" && command.name === null) return refreshAll(say);

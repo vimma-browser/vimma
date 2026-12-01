@@ -52,10 +52,16 @@ const hostOf = (base) => new URL(base).host;
  * @param {Pick<ApiService, "name" | "base" | "auth" | "proposed">} service
  * @param {number | null} operations  after `only`; null before the description was indexed
  * @param {boolean} [token]  whether a token is stored for the origin of its base
- * @param {{ tried?: boolean }} [options]  a service tried in memory (behaviours 31 and 55): marked
- *   tried, and not proposed, since no file of it carries the marker yet
+ * @param {{ tried?: boolean, leftOut?: number }} [options]  a service tried in memory
+ *   (behaviours 31 and 55): marked tried, and not proposed, since no file of it carries the marker
+ *   yet; `leftOut`: operations left out for their servers (behaviour 54), said only when some were
  */
-export function serviceRow(service, operations, token = false, { tried = false } = {}) {
+export function serviceRow(
+  service,
+  operations,
+  token = false,
+  { tried = false, leftOut = 0 } = {},
+) {
   return {
     name: service.name,
     host: hostOf(service.base),
@@ -64,6 +70,7 @@ export function serviceRow(service, operations, token = false, { tried = false }
     operations,
     proposed: tried ? false : service.proposed,
     ...(tried ? { tried: true } : {}),
+    ...(leftOut > 0 ? { left_out: leftOut } : {}),
   };
 }
 

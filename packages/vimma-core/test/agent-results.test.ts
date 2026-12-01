@@ -640,6 +640,15 @@ describe("the API tools", () => {
             proposed: false,
             tried: true,
           },
+          {
+            name: "uploads",
+            host: "api.example.com",
+            auth: "none",
+            token: false,
+            operations: 4,
+            proposed: false,
+            left_out: 2,
+          },
         ],
       },
     );
@@ -652,8 +661,30 @@ describe("the API tools", () => {
         "- petstore: petstore3.swagger.io, no token, 1 operation; proposed by an agent and not " +
         "yet confirmed by the user, so its first call asks the user\n" +
         "- pets: pets.example, no token, 2 operations; tried, not kept: it reads only until the " +
-        "user keeps it",
+        "user keeps it\n" +
+        "- uploads: api.example.com, no token, 4 operations; 2 more are left out because the " +
+        "description puts them on another server: use the service's pages for those",
     ]);
+    for (const leftOut of [0, "2", -1]) {
+      const bad = toolResult(
+        "vimma_api_find",
+        {},
+        {
+          services: [
+            {
+              name: "x",
+              host: "h",
+              auth: "none",
+              token: false,
+              operations: 1,
+              proposed: false,
+              left_out: leftOut,
+            },
+          ],
+        },
+      );
+      expect(bad.isError, String(leftOut)).toBe(true);
+    }
     const badTried = toolResult(
       "vimma_api_find",
       {},

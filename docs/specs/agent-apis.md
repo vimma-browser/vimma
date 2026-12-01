@@ -39,7 +39,9 @@ a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's 
 request builds batches of writes under one question (behaviour 38, decision 34) with decision
 44's pace, `outcome unknown` and the list that opens with the question, and its second
 builds the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
-body; Deliveries 10 to 15
+body; Delivery 14 builds `:api add` with several `servers`, which lists them and takes a `base`,
+and the operations left out for their own servers (behaviour 54's `:api add` half, decision 47);
+Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -3389,7 +3391,21 @@ a forgotten token cannot be restored y/N`, and on `y` forgets the token only whi
     with several `servers` and the operations left out (behaviour 54), the count of new
     operations (behaviour 56), the default rates if the measurement moves them, and YAML and
     the Swagger 2.0 lift when the measurement calls for them, the first with its dependency's
-    licence check. Tests: those under "With Delivery 14".
+    licence check. Tests: those under "With Delivery 14". The pull request of behaviour 54 is
+    built with these choices, each within that behaviour and decision 47: a `base` may also come
+    second, in place of the name, because a name holds no `:` or `/` and a user who picks a
+    server should not have to invent a name first; a template is refused with its addresses
+    listed even when its `enum` gives one, because its variables are the user's to choose, and a
+    variable without an `enum` is listed as the template; several relative servers are choices
+    on the description's origin as one is; an operation's server counts as `base` only when it
+    is `base` itself (a trailing `/` aside), or a template `base` fits label by label and
+    segment by segment, not a deeper path, because a request goes to `base` and the operation's
+    path, so a deeper server would still send the operation where it does not exist; a server
+    that is a path stands on the description's origin, or on `base`'s for a description file;
+    the index keeps each operation's servers and takes the left-out ones away for each service
+    when it is read (`INDEX_VERSION` 5), because one cached description may serve two services
+    with different bases; and `vimma_api_find`'s list carries `left_out` only when operations
+    were left out, so that a list without any reads as before.
 15. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because

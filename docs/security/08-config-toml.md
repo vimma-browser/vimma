@@ -391,10 +391,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     (`proposalFile` refuses `auth` with `proposed`). A `t` writes nothing: the tried service lives in memory only, and so
     does its index; and no `k` or `:api keep` writes a file while another try of that name
     runs. `:api add` holds its address to a proposal's `spec` rules and takes `base` from the
-    first absolute `https` server of the description that passes `checkBase`, or, when the
+    one absolute `https` server of the description that passes `checkBase`, or, when the
     description names no absolute server, from its own origin with a relative server's path;
     when every absolute server fails it refuses rather than fall back to the description's
-    origin. It asks with both shown whole before anything is written or sent, and takes no key
+    origin, and when the servers name several addresses or a template it lists them and takes
+    none, so that the user types the one meant after the address, held to `checkBase` too. It asks with both shown whole before anything is written or sent, and takes no key
     within Firefox's dialog delay (`security.dialog_enable_delay`) of the question showing, nor
     `T` or `K` for `t` or `k`, since the question follows a download during which the user may
     type elsewhere. `:api add` with no address (behaviour 77) takes the selected tab's address,
