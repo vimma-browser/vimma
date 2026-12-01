@@ -976,7 +976,11 @@ export class ApiListPicker extends AddonPicker {
     this.viewing = null;
     this.viewAsks++;
     this.heading(this.look.title, this.look.hint);
-    if (this.viewList) this.viewList.hidden = true;
+    // Emptied, not only hidden: its lines would otherwise be rows of the dialog beside the list's.
+    if (this.viewList) {
+      this.viewList.hidden = true;
+      this.viewList.replaceChildren();
+    }
     const list = /** @type {HTMLElement} */ (this.list);
     list.hidden = false;
     // Drawn again from the list's own state: its query, the hint, the selected row.

@@ -248,6 +248,13 @@ add_task(
         Assert.ok(list()?.open, "the list stays open");
         Assert.equal(list()?.querySelector("h1")?.textContent, "APIs for agents");
         Assert.equal(list()?.querySelector(".vimma-picker-hint")?.textContent, listHint);
+        // The view's lines go with it, so that the list's rows are the only rows in the dialog.
+        Assert.equal(viewLines().length, 0, "no line of the view stays behind");
+        Assert.equal(
+          list()?.querySelectorAll(".vimma-picker-row").length,
+          2,
+          "the list's two rows",
+        );
         const selected = list()?.querySelector('[aria-selected="true"] .vimma-picker-title');
         Assert.equal(selected?.textContent, "gh", "the same row is selected");
 
