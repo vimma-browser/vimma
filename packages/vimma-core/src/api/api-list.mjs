@@ -3,11 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 60, 61, 68 and 69, decisions
- * 53 and 60): the service files of the folder `apis/` and the services tried in memory as picker
- * rows, one line each, the view of one service that `Enter` opens, what the row keys do, and the
- * question `d` and `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the folder and holds
- * the tries.
+ * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 60, 61, 63, 64, 68 and 69,
+ * decisions 53, 55 and 60): the service files of the folder `apis/` and the services tried in
+ * memory as picker rows, one line each, then the stored tokens that no service uses, the view of
+ * one service that `Enter` opens, what the row keys do, and the questions `d` and `:api remove`
+ * ask. Pure: services/ApiHost.sys.mjs reads the folder, the tokens' record and holds the tries.
  */
 import {
   APIS_DIR,
@@ -36,6 +36,8 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {string | null} auth
  * @property {boolean} token        a token is stored for it
  * @property {string | null} [expires]  the expiry date typed with it (behaviour 76)
+ * @property {number | null} [refused]  when a 401 last refused its token, while the mark holds
+ *   (behaviour 63)
  * @property {boolean} write
  * @property {string | null} operations  the count when its index is cached
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
@@ -53,11 +55,14 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @typedef {object} ApiItem
  * @property {"api"} kind
  * @property {string} apiId     the file's name: `d` acts on the file, so a file whose name is
- *   not a valid service name can still be removed; `tried:<name>` for a tried service
+ *   not a valid service name can still be removed; `tried:<name>` for a tried service;
+ *   `token:<name>` for a token without a service
  * @property {string} display   the service's name
- * @property {ApiListRow["state"]} state
+ * @property {ApiListRow["state"] | "token"} state
  * @property {string} detail
  * @property {boolean} active   never
+ * @property {"tokens"} [section]  the section of the tokens without a service (behaviour 64);
+ *   the services' rows have none
  */
 
 /**
@@ -75,6 +80,12 @@ export const API_LIST_KEYS = Object.freeze(["d", ...API_VIEW_KEYS]);
 
 /** The start of a tried service's row id, which no file name has (a file's ends in `.toml`). */
 export const TRIED_ID = "tried:";
+
+/**
+ * The start of the row id of a token without a service (behaviour 64): with a `/`, which no file
+ * name of the folder has, since a login's name, unlike a service's, may end in `.toml`.
+ */
+export const TOKEN_ID = "token:/";
 
 /**
  * A file name from the folder as Vimma's interface shows it: controls, format and bidi characters
@@ -101,6 +112,13 @@ function when(ms, today) {
 
 /** @param {string} path */
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * A refused token's words on a row (behaviour 63): when, and the command that enters it again.
+ * @param {string} name  @param {number} at  @param {string} today
+ */
+const refusedText = (name, at, today) =>
+  `token refused ${when(at, today || localDay(new Date(at)))} (:api token ${name})`;
 
 /**
  * The list's rows, sorted by name.
@@ -133,7 +151,9 @@ export function apiItems(rows, today = "") {
         const token =
           r.auth === "token"
             ? r.token
-              ? `token held until the try ends (:api keep ${r.name} stores it)`
+              ? r.refused
+                ? refusedText(r.name, r.refused, today)
+                : `token held until the try ends (:api keep ${r.name} stores it)`
               : `token not set (:api token ${r.name})`
             : "no token";
         parts = [
@@ -151,7 +171,9 @@ export function apiItems(rows, today = "") {
         const token =
           r.auth === "token"
             ? r.token
-              ? tokenSetText(r.name, r.expires ?? null, today)
+              ? r.refused
+                ? refusedText(r.name, r.refused, today)
+                : tokenSetText(r.name, r.expires ?? null, today)
               : `token not set (:api token ${r.name})`
             : "no token";
         // Behaviour 55, decision 48: a widening is tried in memory until `:api keep` writes it.
@@ -452,6 +474,8 @@ export function baseQuestion(b) {
  * @property {"none" | "token" | undefined} auth
  * @property {string | null | undefined} tokenHeader  null: `Authorization: Bearer`
  * @property {ViewToken} token
+ * @property {number | null} [refused]  when a 401 last refused its token, while the mark holds
+ *   (behaviour 63)
  * @property {string | null | undefined} purpose
  * @property {readonly string[] | undefined} only
  * @property {{ kept: number, total: number, truncated: boolean } | null} operations  when its
@@ -537,21 +561,32 @@ export function serviceView(v, today) {
   line("auth", auth);
 
   let token = notRead;
+  // Behaviour 63: a refusal comes first, with the dates still shown, since the date entered is
+  // what the user compares with the service's own, and the command once at the end.
+  const refused = v.refused && v.token && v.token !== "none" && v.token !== "missing";
+  const command = ` (:api token ${name})`;
   if (v.token === "none") token = "none";
-  else if (v.token === "missing") token = `not set (:api token ${name})`;
-  else if (v.token === "held") token = `held until the try ends (:api keep ${name} stores it)`;
-  else if (v.token === "unknown") token = "set, date not known";
+  else if (v.token === "missing") token = `not set${command}`;
+  else if (v.token === "held") {
+    token = refused
+      ? "held until the try ends"
+      : `held until the try ends (:api keep ${name} stores it)`;
+  } else if (v.token === "unknown") token = refused ? "date not known" : "set, date not known";
   else if (v.token) {
     const { entered, expires } = v.token;
+    const expired = !!expires && expiryStage(expires, today).stage === "expired";
     token = `entered ${entered}`;
-    if (expires) {
-      token +=
-        expiryStage(expires, today).stage === "expired"
-          ? `, expired ${expires} (:api token ${name})`
-          : `, expires ${expires}`;
-    }
+    if (expires) token += expired ? `, expired ${expires}` : `, expires ${expires}`;
+    if (expired && !refused) token += command;
   }
-  line("token", token);
+  if (refused) {
+    const at = /** @type {number} */ (v.refused);
+    lines.push({
+      label: "token",
+      text: `refused ${when(at, today)}, ${token}${command}`,
+      problem: true,
+    });
+  } else line("token", token);
 
   // Behaviour 36's form, as a proposal's question showed the purpose and the operations.
   line(
@@ -605,4 +640,102 @@ export function serviceView(v, today) {
   );
   if (v.error) lines.push({ label: "error", text: shownName(v.error), problem: true });
   return { title: `API ${name}`, lines };
+}
+
+/**
+ * A stored token that no service uses (behaviour 64), as the record beside it says, never the
+ * token.
+ * @typedef {object} UnusedToken
+ * @property {string} name
+ * @property {string | null} origin   the origin it is bound to; null for a token stored before
+ *   Vimma kept its record, whose origin is only inside the encrypted value
+ * @property {string | null} entered  the local date it was entered
+ * @property {string | null} now      the origin its service's `base` names now, when a service of
+ *   that name is in force; null when no file has its name
+ */
+
+/**
+ * The stored tokens that no service uses (behaviour 64, decision 55), by name: a token whose name
+ * has no service file and no try, and one bound to another origin than its service's `base` now
+ * names. Read from the record of each token's origin and date and from the logins' names, so that
+ * nothing is decrypted. A token without a record is listed only when no file has its name, since
+ * its origin cannot be read without decrypting it.
+ * @param {{ records: ReadonlyMap<string, { origin: string, entered: string }>,
+ *   logins: { has(name: string): boolean, keys(): Iterable<string> } | null,
+ *   services: ReadonlyMap<string, string>,
+ *   files: ReadonlySet<string>, tries: ReadonlySet<string> }} stored
+ *   `logins`: the name of each stored login, null while login storage is locked;
+ *   `services`: the origin of each token service in force, by name; `files`: the name of every
+ *   service file, one with an error included; `tries`: every try's name, running or ended
+ * @returns {{ unused: UnusedToken[], gone: string[] }}  `gone`: records whose login is gone
+ */
+export function unusedTokens({ records, logins, services, files, tries }) {
+  /** @type {UnusedToken[]} */
+  const unused = [];
+  /** @type {string[]} */
+  const gone = [];
+  const names = new Set([...records.keys(), ...(logins?.keys() ?? [])]);
+  for (const name of [...names].sort()) {
+    const record = records.get(name) ?? null;
+    if (logins && !logins.has(name)) {
+      gone.push(name);
+      continue;
+    }
+    if (tries.has(name)) continue;
+    if (files.has(name)) {
+      // A file of that name with a token service in force: listed only when the record says the
+      // token is bound elsewhere. A file with an error, or one without `auth = "token"`, is the
+      // user's to fix, and its token may be the right one.
+      const now = services.get(name);
+      if (now !== undefined && record && record.origin !== now) {
+        unused.push({ name, origin: record.origin, entered: record.entered, now });
+      }
+      continue;
+    }
+    unused.push({
+      name,
+      origin: record?.origin ?? null,
+      entered: record?.entered ?? null,
+      now: null,
+    });
+  }
+  return { unused, gone };
+}
+
+/**
+ * The rows of the section "Tokens without a service" (behaviour 64), after the services': the
+ * name, the origin the token is bound to, the date it was entered and why no service uses it.
+ * @param {readonly UnusedToken[]} tokens
+ * @returns {ApiItem[]}
+ */
+export function tokenItems(tokens) {
+  return tokens.map((t) => {
+    const bound =
+      t.origin === null
+        ? ["origin not known (stored before Vimma kept its date)"]
+        : [`bound to ${shownName(t.origin)}`, `entered ${t.entered ?? "date not known"}`];
+    const why = t.now === null ? "no service file" : `its base is on ${shownName(t.now)} now`;
+    return {
+      kind: /** @type {const} */ ("api"),
+      apiId: `${TOKEN_ID}${t.name}`,
+      display: shownName(t.name),
+      state: /** @type {const} */ ("token"),
+      detail: [...bound, why, "d forgets it"].join(" · "),
+      active: false,
+      section: /** @type {const} */ ("tokens"),
+    };
+  });
+}
+
+/**
+ * The y/N question of `d` on a token without a service (behaviour 64): its name, its origin and
+ * date, and that it cannot be brought back, as a removed file can.
+ * @param {UnusedToken} t
+ */
+export function forgetTokenQuestion(t) {
+  const bound =
+    t.origin === null
+      ? "origin not known"
+      : `bound to ${shownName(t.origin)}, entered ${t.entered ?? "date not known"}`;
+  return `forget the token stored under ${shownName(t.name)} (${bound})? a forgotten token cannot be restored y/N`;
 }

@@ -33,8 +33,15 @@ import {
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
-import { apiCompletions, apiListRows, apiView, askRemove, runApiRowKey } from "./api-ops.mjs";
-import { TRIED_ID } from "../core/api-list.mjs";
+import {
+  apiCompletions,
+  apiListRows,
+  apiView,
+  askForgetUnused,
+  askRemove,
+  runApiRowKey,
+} from "./api-ops.mjs";
+import { TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
@@ -457,6 +464,29 @@ export function newWindowState(host, win, keymap, env) {
       select: () => {},
       notice: (text) => state.notice.show(text, { error: true }),
       api: (key, id) => {
+        // Behaviour 64: a token without a service has no view, and `d` forgets it. Its id starts
+        // with `token:/`, which no file name does.
+        if (id.startsWith(TOKEN_ID)) {
+          const name = id.slice(TOKEN_ID.length);
+          if (key !== "d") {
+            // The row keys of behaviour 61 act on a service, which this row has none of.
+            state.notice.show(
+              key === "enter"
+                ? `${shownName(name)}: a token without a service has no view; d forgets it`
+                : `${shownName(name)}: a token without a service; only d applies, and forgets it`,
+              { error: true },
+            );
+            return;
+          }
+          state.apiList.close();
+          askForgetUnused(
+            name,
+            (text, options) => state.notice.show(text, options),
+            (question, yes, no) => state.rename.ask(question, yes, no),
+            () => state.apiList.open(),
+          ).catch((e) => console.error("vimma: api forget", e));
+          return;
+        }
         // Behaviour 60: Enter shows the row's view in place of the list.
         if (key === "enter") {
           state.apiList.openView(id).catch((e) => {

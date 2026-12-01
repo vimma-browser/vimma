@@ -225,9 +225,12 @@ const APIS = {
   listLabel: "Service files in apis/ and tried services, by name",
   hint:
     "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
-    "o file · y name · Y path · d remove · Esc close",
+    "o file · y name · Y path · d remove (a token: forget) · Esc close",
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
+  // Behaviour 64: the stored tokens that no service uses, after the services, under a heading.
+  heading: (/** @type {import("../core/api-list.mjs").ApiItem} */ item, count) =>
+    item.section === "tokens" ? `Tokens without a service · ${count}` : "",
   rowClass: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) =>
     item.state === "error" ? "vimma-picker-problem" : "",
 };
@@ -505,15 +508,15 @@ export class GotoPicker {
       if (grouped && sectionOf(m.item) !== section) {
         section = sectionOf(m.item);
         const count = sizes.get(section) ?? 0;
-        const heading = el(
-          "li",
-          "vimma-picker-heading",
-          this.look.heading
-            ? this.look.heading(m.item, count)
-            : sectionHeading(/** @type {PickerItem} */ (m.item), count),
-        );
-        heading.setAttribute("role", "presentation");
-        nodes.push(heading);
+        const text = this.look.heading
+          ? this.look.heading(m.item, count)
+          : sectionHeading(/** @type {PickerItem} */ (m.item), count);
+        // An empty heading is none: `:api`'s services have none above them (agent-apis 64).
+        if (text) {
+          const heading = el("li", "vimma-picker-heading", text);
+          heading.setAttribute("role", "presentation");
+          nodes.push(heading);
+        }
       }
       const row = el("li", "vimma-picker-row");
       row.id = `${this.look.id}-${i}`;

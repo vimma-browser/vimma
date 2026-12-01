@@ -25,20 +25,21 @@ service asks for with its notice and `:api`'s `paused`, and the loop breaker (be
 from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
 53), its fifth the forms of `:api set` with `off` and `on`, and `:api remove` for a try
 (behaviours 57 to 59, decisions 50 to 52; the form for `write_allowance` comes with Delivery
-13, which adds that key), and its sixth the row keys `t w c r l o y Y` in the list and the
-view, `:mcp log <text>` and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54), and another the refresh results, `:api refresh`
-with no name and the "APIs" section of `about:vimma` with the report's counts (behaviours 65
-and 67, decisions 56 and 58; the notice of new operations under `only` comes with Delivery
-14's count of behaviour 56);
-Delivery 11's first pull request builds a proposal's `purpose` and
-`only`, the description read before the question, the refusal with the description's tags and
-the count in the question (behaviours 35 and 36, decisions 30 and 31), and its second the
-widening, a try that `:api keep` writes (behaviours 37 and 55, decision 48), and a proposal's
-`base` that fits a `servers` template (behaviour 54's proposal half, decision 47); Delivery
-12's first pull request builds batches of writes under one question
-(behaviour 38, decision 34) with decision 44's pace, `outcome unknown` and the list that opens
-with the question, and its second is to build the summary, the wait after a 429, the
-idempotency key and behaviour 56's line for a long body; Deliveries 10 to 15
+13, which adds that key), its sixth the row keys `t w c r l o y Y` in the list and the view,
+`:mcp log <text>` and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54), another
+the refresh results, `:api refresh` with no name and the "APIs" section of `about:vimma` with
+the report's counts (behaviours 65 and 67, decisions 56 and 58; the notice of new operations
+under `only` comes with Delivery 14's count of behaviour 56), and another the token's refusal
+after a 401 and the section "Tokens without a service" of `:api`'s list (behaviours 63 and 64,
+decision 55); Delivery 11's first pull request builds a proposal's `purpose` and `only`, the
+description read before the question, the refusal with the description's tags and the count in
+the question (behaviours 35 and 36, decisions 30 and 31), and its second the widening, a try
+that `:api keep` writes (behaviours 37 and 55, decision 48), and a proposal's `base` that fits
+a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's first pull
+request builds batches of writes under one question (behaviour 38, decision 34) with decision
+44's pace, `outcome unknown` and the list that opens with the question, and its second is to
+build the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
+body; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2558,6 +2559,10 @@ With Delivery 14:
   `a tried service: the token and write run their commands; no file, refresh or confirm` and
   `a file with an error: the file opens and copies, the log opens, the rest says why`; and
   `the view takes the row keys but d, which removes only from the list`
+- `api-services.test.ts` (behaviour 63): `tokenRefusedNotice`
+- `api-list.test.ts` (behaviours 63 and 64): `a refused token` and `tokens without a service`
+- `browser_vimma_agent_apis_batch.js` (behaviour 63):
+  `a_401_in_a_batch_marks_the_token_refused_with_its_notice`
 - `api-list.test.ts` (behaviour 60): `the service's view`, with
   `a kept service: every line, the token never, only its dates`,
   `a tried service: who tried it, reads only, its token held, and no file` and
@@ -3144,6 +3149,56 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     decrypts a token. The report's line is the same text after `APIs: `, `APIs: off
 (vimma.feature.agent_apis)` while the feature is off and `APIs: not used in a private window`
     from a private window, as the page says there.
+
+    The pull request for the token's refusal and the tokens without a service builds behaviours
+    63 and 64 with decision 55, with these choices, each within them. The mark is set by a 401
+    to any request that carried the token, a try's token held in memory included, because the
+    try sends it as a kept service does; it is held by the service's name and its `base`'s
+    origin, as a pause is, so that a `base` moved to another origin shows no mark of the old
+    one, and a try's token apart from a kept service's of the same name, so that a try's
+    refusal never shows on a stored token. Only a 401 sets it, because a 403 is as often a
+    scope, a rate or a resource the token may not reach as a token the service no longer takes;
+    other failures leave it as it is. Each token has a generation, changed when it is entered,
+    forgotten, moved or ends, and a reply to a request sent with an earlier token neither sets
+    nor clears the mark, so that a late 401 never marks a token just entered. The time shown is
+    the last 401's, so that a row read later shows the token still refused; the notice is said
+    once for each token entered, not each time the mark is set, because an agent could
+    otherwise make Vimma repeat it by clearing the mark with a call that does not check the
+    token. The time reads `HH:MM`, with the date before it when it was not today, as the last
+    call does. On the row the refusal takes the place of the
+    token's dates (`token refused 14:02 (:api token github)`), because a row has room for one
+    state; in the view it comes first, then the dates, then the command once, in the error
+    colour (`refused 14:02, entered 2026-11-29, expires 2027-02-27 (:api token github)`),
+    because the date entered is what the user compares with the service's own. `:api rename`
+    moves the mark with the token, `:api keep` keeps a try's, since it stores the same token,
+    and a try's end clears it with the try's token.
+
+    The section "Tokens without a service" has a heading, `Tokens without a service · 3`, only
+    in the list without a search, as the downloads picker's sections; the services have no
+    heading above them, so the list looks as before when every token has a service. Each row's
+    first cell says `token`, then the name, `bound to <origin> · entered <date>`, why no service
+    uses it (`no service file`, or `its base is on <origin> now`) and `d forgets it`. The names
+    come from the record beside the tokens (behaviour 76) and the logins' names; the logins are
+    searched only while login storage is unlocked, and OSKeyStore is never called, so the list
+    never asks for the primary password or a keyring. A token stored before the record existed
+    is listed only when no file has its name, as `origin not known (stored before Vimma kept its
+date)`, because its origin is inside the encrypted value; while login storage is locked only
+    tokens with a record are listed. A name with a file that has an error, or with a service
+    without `auth = "token"`, is not listed, because its token may be the right one once the
+    file is fixed. A record whose login is found gone is dropped, as the expiry check drops it.
+    `Enter` on such a row says that it has no view and that `d` forgets it. `d` asks
+    `forget the token stored under old (bound to https://api.old.example, entered 2026-10-02)?
+a forgotten token cannot be restored y/N`, and on `y` forgets the token only while it is
+    still unused with the record the question showed and its login has the id and the change
+    time it had when listed, so that a token entered or synchronised while the question waited
+    is never the one forgotten; the notice is `api old: token forgotten`. A row whose record
+    names another origin than `base` has its token decrypted once after the yes, and the token
+    is kept when it is in fact bound to `base`'s origin, because a record whose write failed
+    when the token was entered again is out of date; its record is then dropped. A token that
+    cannot be read then (a keyring refused) is kept, because a forgotten token cannot be restored and Vimma could not check that this
+    one is unused. The row's id starts with `token:/`, which no file name has, because a login's name may end in `.toml`.
+    The list's hint says `d remove (a token: forget)`, and the row keys of behaviour 61 say on
+    such a row that only `d` applies, since they act on a service.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
