@@ -34,6 +34,7 @@ import {
   PAGE_CLIENT,
   SHOW_TOOL,
   isCheckpoint,
+  logPlace,
 } from "../core/agent-prompt.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
@@ -127,6 +128,8 @@ function record(conn, tool, what, outcome, why) {
     detail: w.elements === true ? `${detail}, then vimma_elements` : detail,
     outcome,
     ...(why ? { why } : {}),
+    // What `:mcp log <text>` filters by (agent-apis behaviour 62).
+    ...logPlace(w),
   });
 }
 

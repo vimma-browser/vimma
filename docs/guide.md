@@ -2471,6 +2471,8 @@ you, and `a` lets it work without asking until it quits, except where
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
 
+- `:mcp log github` lists only the rows whose service, agent or host contains `github`, in any
+  case; `:api log github` lists the calls of that one service.
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
   `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
 - `:mcp on|off` is remembered in the pref `vimma.mcp.enabled`. `[mcp] enabled` in `config.toml`
@@ -4128,6 +4130,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                       |
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).        |
 | `:api token <name> --forget`  | Removes the service's token.                                                                     |
+| `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                |
 | `:mcp request`                | Shows the waiting write through an API whole: its address and every field of its body.           |
 
 **What asks.**
@@ -4135,7 +4138,8 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 - Finding operations and reading run under the agent's grant, as a page read does, and are in
   `:mcp log` with the address. The log keeps the last 500 requests of the API tools (finding,
   calls and proposals) apart from the last 100 other agent requests, so a long task's browsing
-  does not push a service's calls out.
+  does not push a service's calls out. `:api log github`, or `l` in the list, shows that
+  service's rows alone.
 - The first read with your token on a connection asks even under a grant:
   `◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a`
   there covers that service until the grant ends.
@@ -4231,7 +4235,24 @@ and the dates it was entered and expires (never the token), its purpose, its ope
 a pause with the time it ends, each agent paused for a loop
 (`claude-code paused until 14:06: the same read four times`), the last call with its time,
 agent, method and status, and the file; a file with an error shows what could still be read,
-then the error with its line. `j` and `k` scroll it, and `Esc` or `q` returns to the list. `d`
+then the error with its line. `j` and `k` scroll it, and `Esc` or `q` returns to the list.
+
+These keys act on the selected service, in the list and in its view, so you need not type its
+name; each does what its command does, with the same question and notice, and a key that does
+not apply says why:
+
+| Key | What it does                                                                         |
+| --- | ------------------------------------------------------------------------------------ |
+| `t` | Opens the masked field for the service's token (`:api token`).                       |
+| `w` | Turns its writes on or off (`:api set <name> write`).                                |
+| `c` | Asks `:api confirm`'s question for a service an agent proposed.                      |
+| `r` | Downloads its description again (`:api refresh`).                                    |
+| `l` | Opens `:mcp log` with this service's calls only (`:api log`).                        |
+| `o` | Opens its file in a tab, read-only, as `:config` does; not from the agent workspace. |
+| `y` | Copies its name.                                                                     |
+| `Y` | Copies its file's path.                                                              |
+
+`d`, in the list only,
 removes the selected service: it asks once, naming the
 files, then moves `github.toml` (and `github.json` when that is its description) aside to
 `github.toml.removed`, forgets its token, and ends any agent's allowance for it.

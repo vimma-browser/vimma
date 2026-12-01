@@ -2,12 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-apis.md, Delivery 10, "Managing services from Vimma", behaviour 60 and
-// decision 53. `Enter` on a row of `:api` shows that service's view in place of the list, one line
-// each: its state, `base` and `spec` whole, where the token goes and the dates it was entered and
-// expires (never the token), the purpose, the operations under `only`, a pause, each agent the
-// loop breaker holds off it, the last call, and its file; a file with an error shows what could
-// still be read, then its error. `Esc` or `q` returns to the list.
+// Spec: docs/specs/agent-apis.md, Delivery 10, "Managing services from Vimma", behaviours 60 to
+// 62 and decisions 53 and 54. `Enter` on a row of `:api` shows that service's view in place of
+// the list, one line each: its state, `base` and `spec` whole, where the token goes and the dates
+// it was entered and expires (never the token), the purpose, the operations under `only`, a
+// pause, each agent the loop breaker holds off it, the last call, and its file; a file with an
+// error shows what could still be read, then its error. `Esc` or `q` returns to the list. The row
+// keys `t w c r l o y Y` run their commands from the list and the view, and `:mcp log <text>`,
+// `:api log <name>` and `l` list only the matching rows of `:mcp log`.
 
 "use strict";
 
@@ -44,6 +46,12 @@ const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
 const { ApiKeys } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiKeys.sys.mjs",
 );
+const { apiCompletions, runApiRowKey } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/api-ops.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -55,6 +63,10 @@ const SERVICE_BASE = DIR.replace(/\/$/, "");
 const ADD_SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const TOKEN = "ghp_Vimma0View1Token2/+=~xyz";
 const LIST_ID = "vimma-api-list";
+const LOG_ID = "vimma-mcp-log";
+const VIEW_HINT =
+  "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
+  "Esc or q back to the list";
 const CLOCK = /^\d\d:\d\d$/;
 
 add_setup(async () => {
@@ -144,8 +156,15 @@ function viewLines() {
 /** Opens `:api` and waits for the row of `name`, then selects it with `j`. */
 async function openList(/** @type {string} */ name) {
   await runCommand("api");
+  await selectRow(name);
+}
+
+/** In the open list, waits for the row of `name` and selects it with `j`. */
+async function selectRow(/** @type {string} */ name) {
   await until(() => list()?.open && list()?.textContent?.includes(name), ":api lists the service");
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
+  // From the first row, since the list may have opened again.
+  for (let i = 0; i < rows().length; i++) EventUtils.synthesizeKey("k");
   for (let i = 0; i < rows().length; i++) {
     const selected = rows().find((r) => r.getAttribute("aria-selected") === "true");
     if (selected?.querySelector(".vimma-picker-title")?.textContent === name) return;
@@ -160,6 +179,21 @@ async function enterView() {
   await until(() => shown(view()), "Enter shows the service's view");
   return viewLines();
 }
+
+const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
+/** The question line's text while it is shown, else "". */
+const promptText = () => {
+  const el = document.getElementById("vimma-rename");
+  return el && !el.hidden ? (el.textContent ?? "") : "";
+};
+const tokenField = () =>
+  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
+const logPicker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LOG_ID));
+/** The rows `:mcp log` shows, as their middle cell's text. */
+const logRows = () =>
+  [...(logPicker()?.querySelectorAll('[role="option"] .vimma-picker-title') ?? [])].map(
+    (t) => t.textContent ?? "",
+  );
 
 /**
  * An agent connection after its hello, with MCP on, and a grant made on a find answered `a`, so
@@ -229,10 +263,7 @@ add_task(
         ]);
         Assert.equal(list()?.querySelector("h1")?.textContent, "API gh", "the heading names it");
         Assert.equal(list()?.getAttribute("aria-label"), "API gh");
-        Assert.equal(
-          list()?.querySelector(".vimma-picker-hint")?.textContent,
-          "j/k scroll · Esc or q back to the list",
-        );
+        Assert.equal(list()?.querySelector(".vimma-picker-hint")?.textContent, VIEW_HINT);
         Assert.equal(view()?.getAttribute("role"), "list", "a list of lines, nothing selected");
         Assert.ok(!shown(list()?.querySelector('[role="listbox"]')), "in place of the list");
         Assert.equal(document.activeElement, view(), "the view has focus");
@@ -426,4 +457,228 @@ add_task(async function the_view_makes_no_request_and_decrypts_nothing() {
     Assert.equal(decrypted, 0, "no token was decrypted");
   });
   await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
+});
+
+// Behaviour 61, decision 53: each row key does what its command does, with the same question,
+// refusals and notice, from the list and from the view; a key that does not apply says why in
+// the notice line and leaves the list open.
+add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply() {
+  const gh =
+    `[api.gh]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\nauth = "token"\n` +
+    "write = false\nproposed = true\n";
+  const broken = 'spec = "https://example.com/openapi.json"\nbase = "http://a.example"\n';
+  await withApis(gh, { "broken.toml": broken }, async () => {
+    Assert.ok(!("error" in (await ApiHost.index("gh"))), "the description is indexed");
+    await openList("gh");
+    Assert.equal(
+      list()?.querySelector(".vimma-picker-hint")?.textContent,
+      "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
+        "o file · y name · Y path · d remove · Esc close",
+      "the hint names the keys",
+    );
+
+    // w on a proposed service: the command's refusal, and the list stays open.
+    EventUtils.synthesizeKey("w");
+    await until(() => noticeText().includes(":api confirm gh"), "w waits for :api confirm");
+    Assert.ok(list()?.open, "the list stays open");
+    Assert.equal(ApiHost.service("gh")?.write, false, "write is still off");
+
+    // c asks :api confirm's question with the list closed; y confirms, and the list comes back.
+    EventUtils.synthesizeKey("c");
+    await until(() => promptText().includes("confirm API gh?"), "c asks the question");
+    Assert.ok(!list()?.open, "the list closed for the question");
+    EventUtils.synthesizeKey("y");
+    await until(() => noticeText().includes("gh: confirmed"), "y confirms");
+    await until(() => list()?.open, "the list opens again");
+    Assert.equal(ApiHost.service("gh")?.proposed, false, "the marker is gone");
+
+    // Now c does not apply: said, nothing asked, the list open.
+    await selectRow("gh");
+    EventUtils.synthesizeKey("c");
+    await until(() => noticeText().includes("nothing to confirm"), "c says why");
+    Assert.ok(list()?.open && !promptText(), "nothing asked; the list stays");
+
+    EventUtils.synthesizeKey("w");
+    await until(() => ApiHost.service("gh")?.write === true, "w turns writes on");
+    await until(() => noticeText().includes("gh: write on"), "with the command's notice");
+    Assert.ok(list()?.open, "the list stays open");
+
+    EventUtils.synthesizeKey("r");
+    await until(() => /^api gh: .*operations/.test(noticeText()), "r refreshes the description");
+
+    EventUtils.synthesizeKey("y");
+    await until(() => SpecialPowers.getClipboardData("text/plain") === "gh", "y copies the name");
+    Assert.equal(noticeText(), "copied the name gh");
+    const path = PathUtils.join(
+      apisFolder(PathUtils.parent(ConfigHost.path ?? "") ?? ""),
+      "gh.toml",
+    );
+    EventUtils.synthesizeKey("Y", { shiftKey: true });
+    await until(() => SpecialPowers.getClipboardData("text/plain") === path, "Y copies the path");
+    Assert.stringContains(noticeText(), "copied the path ");
+
+    // The same keys in the view, which is read again after a key that changes the service.
+    const lines = await enterView();
+    Assert.ok(lines.includes("write | on"), lines.join("\n"));
+    EventUtils.synthesizeKey("w");
+    await until(() => viewLines().includes("write | off"), "w in the view turns writes off");
+    Assert.equal(ApiHost.service("gh")?.write, false);
+    Assert.ok(shown(view()), "the view stays");
+    // d removes only from the list.
+    EventUtils.synthesizeKey("d");
+    Assert.ok(shown(view()) && !promptText(), "d in the view asks nothing");
+
+    // t opens the token field in place of the list; Esc leaves it with nothing stored.
+    EventUtils.synthesizeKey("t");
+    await until(() => shown(tokenField()), "t opens the token field");
+    Assert.ok(!list()?.open, "the list closed for the field");
+    Assert.stringContains(tokenField()?.textContent ?? "", "token for gh");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(tokenField()), "Esc closes the field");
+
+    // A file with an error: the keys that act on the service say why.
+    await openList("broken");
+    for (const key of ["t", "w", "c", "r"]) {
+      EventUtils.synthesizeKey(key);
+      await until(
+        () =>
+          noticeText() ===
+          "broken: apis/broken.toml has an error (Enter shows it); nothing was done",
+        `${key} on a broken file says why`,
+      );
+      Assert.ok(list()?.open, `${key} leaves the list open`);
+    }
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !list()?.open, "the list closes");
+  });
+});
+
+// Behaviour 61, decision 53: o opens the service's file in a tab as a read-only view, as `:config`
+// does; never in the agent workspace, where an agent could read it.
+add_task(async function o_opens_the_service_file_as_a_read_only_view() {
+  const gh = `[api.gh]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+  await withApis(gh, {}, async () => {
+    const path = PathUtils.join(
+      apisFolder(PathUtils.parent(ConfigHost.path ?? "") ?? ""),
+      "gh.toml",
+    );
+    const url = `view-source:${PathUtils.toFileURI(path)}`;
+    await openList("gh");
+    const opened = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
+    EventUtils.synthesizeKey("o");
+    const tab = await opened;
+    Assert.ok(!list()?.open, "the list closed");
+    const text = await SpecialPowers.spawn(
+      tab.linkedBrowser,
+      [],
+      () => content.document.body.textContent,
+    );
+    Assert.stringContains(text, `base = "${SERVICE_BASE}"`, "the file's text");
+    BrowserTestUtils.removeTab(tab);
+
+    Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+    await VimmaControl.settled();
+    const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+    const agentTab = BrowserTestUtils.addTab(gBrowser, "about:blank", {
+      userContextId: agent.userContextId,
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    });
+    const before = gBrowser.selectedTab;
+    gBrowser.selectedTab = agentTab;
+    /** @type {string[]} */
+    const said = [];
+    const tabs = gBrowser.tabs.length;
+    runApiRowKey(window, "o", "gh.toml", { say: (t) => said.push(t), close: () => {} });
+    Assert.equal(gBrowser.tabs.length, tabs, "no tab opens in the agent workspace");
+    Assert.deepEqual(said, [
+      "gh: o opens the file outside the agent workspace; switch workspace first",
+    ]);
+    gBrowser.selectedTab = before;
+    BrowserTestUtils.removeTab(agentTab);
+    Services.prefs.setBoolPref(MCP_ENABLED_PREF, false);
+    await VimmaControl.settled();
+  });
+});
+
+// Behaviour 62, decision 54: one log, filtered: `:mcp log <text>` by service, agent or host
+// without regard to case, `:api log <name>` and `l` by one service.
+add_task(async function mcp_log_with_text_and_api_log_list_only_matching_rows() {
+  const two =
+    `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n` +
+    `[api.other]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+  await withApis(two, {}, async () => {
+    const a = await grantedClient("agent-a");
+    const b = await grantedClient("Bot-B");
+    Assert.equal(await read(a), 200);
+    const r = await b.call("agent-api-call", { service: "other", operation: "listPets", args: {} });
+    Assert.ok(!r.error, "b reads the other service");
+
+    /** @param {string} line @param {string} title */
+    const logOf = async (line, title) => {
+      await runCommand(line);
+      await until(() => logPicker()?.open, `${line} opens the log`);
+      Assert.equal(logPicker()?.querySelector("h1")?.textContent, title, `${line}: its heading`);
+      const rows = logRows();
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !logPicker()?.open, "the log closes");
+      return rows;
+    };
+    const all = await logOf("mcp log", "Agent calls");
+    Assert.ok(all.some((t) => t.includes("fixture")) && all.some((t) => t.includes("other")));
+
+    const fixture = await logOf("mcp log FIXTURE", 'Agent calls with "FIXTURE"');
+    Assert.ok(fixture.length > 0, "the service's rows");
+    Assert.ok(
+      fixture.every((t) => t.includes("fixture") && !t.includes("other")),
+      fixture.join("\n"),
+    );
+
+    const bot = await logOf("mcp log bot-b", 'Agent calls with "bot-b"');
+    Assert.ok(bot.length >= 2 && bot.every((t) => t.startsWith("\u2068Bot-B")), bot.join("\n"));
+
+    const host = new URL(SERVICE_BASE).host;
+    const byHost = await logOf(`mcp log ${host}`, `Agent calls with "${host}"`);
+    Assert.ok(byHost.some((t) => t.includes("fixture")) && byHost.some((t) => t.includes("other")));
+    Assert.ok(
+      !byHost.some((t) => t.includes("the list of APIs")),
+      "a find of no service has no host",
+    );
+
+    // `:api log ` completes each service's name.
+    Assert.ok(
+      ["log fixture", "log other"].every((c) => apiCompletions().includes(c)),
+      "the names complete",
+    );
+    const api = await logOf("api log other", "Agent calls of API other");
+    Assert.ok(api.length > 0 && api.every((t) => t.includes("other")), api.join("\n"));
+
+    await runCommand("mcp log nothing-matches");
+    await until(() => logPicker()?.open, "the log opens with no row");
+    Assert.deepEqual(logRows(), [], "no row");
+    Assert.equal(
+      logPicker()?.querySelector(".vimma-picker-empty")?.textContent,
+      'No agent calls with "nothing-matches" since :mcp on.',
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !logPicker()?.open, "the log closes");
+
+    // l on a row of :api, and in its view, opens the same filtered log.
+    await openList("other");
+    EventUtils.synthesizeKey("l");
+    await until(() => logPicker()?.open, "l opens the log");
+    Assert.ok(!list()?.open, "the list closed");
+    Assert.equal(logPicker()?.querySelector("h1")?.textContent, "Agent calls of API other");
+    Assert.deepEqual(logRows(), api);
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !logPicker()?.open, "the log closes");
+    await openList("other");
+    await enterView();
+    EventUtils.synthesizeKey("l");
+    await until(() => logPicker()?.open, "l in the view opens the log");
+    Assert.deepEqual(logRows(), api);
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !logPicker()?.open, "the log closes");
+    a.close();
+    b.close();
+  });
 });

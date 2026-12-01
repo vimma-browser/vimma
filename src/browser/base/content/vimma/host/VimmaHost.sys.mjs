@@ -56,9 +56,10 @@ import { privateStatus, privateTabCount } from "./private-ops.mjs";
 import { restartAsking, restartOrSay, tabsKeptBy } from "./restart.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
-import { logCells } from "../core/agent-prompt.mjs";
+import { logCells, logMatches } from "../core/agent-prompt.mjs";
 import { PromptKeys } from "./prompt-keys.mjs";
-import { GotoPicker, MCP_LOG } from "../ui/picker.mjs";
+import { McpLogPicker } from "../ui/picker.mjs";
+/** @import { GotoPicker } from "../ui/picker.mjs" */
 import { UrlbarCommands } from "./urlbar-commands.mjs";
 import { UrlbarQueries } from "./urlbar-queries.mjs";
 import { newWindowState } from "./window-state.mjs";
@@ -227,7 +228,8 @@ const isRemoteBrowserTarget = (target) =>
  *   show: every key is theirs (docs/specs/tab-line.md decision 12)
  * @property {GotoPicker} picker  the prefix+g overlay (m2-picker-rename)
  * @property {WorkspacePicker} wsPicker  the prefix+w overlay (m3-workspaces 5)
- * @property {GotoPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md D14)
+ * @property {McpLogPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md
+ *   D14), all or a filter's (docs/specs/agent-apis.md behaviour 62)
  * @property {GotoPicker} messages  `:messages`, the window's last notices (issue #1686)
  * @property {AddonPicker} addonPicker  the prefix+e overlay (docs/specs/addon-manager.md)
  * @property {PermissionPicker} permissionPicker  `:site` (docs/specs/site-permissions.md)
@@ -726,26 +728,27 @@ export const VimmaHost = {
     if (states.has(win)) return;
     const keymap = settings.keymap ?? compileKeymap({}, { mac: MAC });
     // `:mcp log` (docs/specs/mcp-drive.md D14), built here beside the gate's import.
-    const mcpLog = new GotoPicker(
-      win,
-      {
-        items: () =>
-          AgentGate.log.map((e, i) => {
-            const { time, text, outcome } = logCells(e);
-            return {
+    // Filtered by `:mcp log <text>`, `:api log <name>` and `l` (agent-apis behaviour 62): the row
+    // keeps its index in the whole log as its id.
+    const mcpLog = new McpLogPicker(win, {
+      items: (filter) =>
+        AgentGate.log.flatMap((e, i) => {
+          if (filter && !logMatches(e, filter)) return [];
+          const { time, text, outcome } = logCells(e);
+          return [
+            {
               kind: /** @type {const} */ ("log"),
               logId: String(i),
               display: text,
               time,
               outcome,
               active: false,
-            };
-          }),
-        activeId: () => null,
-        select: () => {},
-      },
-      MCP_LOG,
-    );
+            },
+          ];
+        }),
+      activeId: () => null,
+      select: () => {},
+    });
     const state = newWindowState(this, win, keymap, {
       runnable: RUNNABLE,
       setBrowserMode: setBrowserModeByUser,

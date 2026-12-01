@@ -23,8 +23,8 @@ memory for a try of `:api add` and the description's `securitySchemes` in `:api 
 service asks for with its notice and `:api`'s `paused`, and the loop breaker (behaviours 47 to
 49 and 66, decisions 39 to 41 and 57), and its fourth the service's view that `Enter` opens
 from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
-53; the row keys and the log filter of behaviours 61 and 62 follow in a pull request of their
-own); Deliveries 10 to 15
+53), and its fifth the row keys `t w c r l o y Y` in the list and the view, `:mcp log <text>`
+and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2510,7 +2510,16 @@ With Delivery 14:
   - `set only removes or adds one entry and refuses to remove the last`
   - `set base holds the new address to the rules of base`
 - `api-services.test.ts`: `a service that is off is left out of the list and refused by name`
-- `agent.test.ts`: `the log filter matches a row's service, agent or host without case`
+- `agent.test.ts`: `the log filter matches a row's service, agent or host without case`,
+  `:api log <name> lists the rows of that service alone` and
+  `a row's service and host come from what its question showed` (behaviour 62)
+- `api-services.test.ts`: `log <name>` (behaviour 62)
+- `api-list.test.ts` (behaviour 61): `apiRowKey`, with
+  `a kept service: each key runs its command, opens the file, opens the log or copies`,
+  `a proposed service is confirmed with c; w still runs the command, which waits for it`,
+  `a tried service: the token and write run their commands; no file, refresh or confirm` and
+  `a file with an error: the file opens and copies, the log opens, the rest says why`; and
+  `the view takes the row keys but d, which removes only from the list`
 - `api-list.test.ts` (behaviour 60): `the service's view`, with
   `a kept service: every line, the token never, only its dates`,
   `a tried service: who tried it, reads only, its token held, and no file` and
@@ -2942,6 +2951,45 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     of behaviour 61 are built, so that `d` there never removes a service the user is only
     reading about.
 
+    The fifth pull request builds the row keys and the log filter of behaviours 61 and 62, with
+    these choices. The keys are the list's own, fixed as in the other pickers, and not actions
+    of `actions.mjs`, so no binding, bindings page or help overlay changes. They act on the
+    selected row and, in the view, on the service shown; `d` stays a key of the list only,
+    because a service is then never removed by a stray key while the user reads about it, and
+    `Esc` then `d` removes it. Each key runs its command through the same code as the command
+    line, so the question, the refusals and the notice are the command's. A key that cannot
+    apply to the row says why before anything closes, so that the list never closes for a
+    question that does not come: `t`, `w`, `c` and `r` on a file with an error
+    (`broken: apis/broken.toml has an error (Enter shows it); nothing was done`), `c` on a
+    service no agent proposed or on a try, with `:api confirm`'s own words, `r` on a try, which
+    keeps the description it was tried with until `:api keep`, and `o` and `Y` on a try, which
+    has no file. `w` writes the other value, `off` when writes are on and `on` when they are
+    off, so that one key both allows and stops writes; on a proposed service `:api set`'s
+    refusal names `:api confirm`. `t` and `c` close the list first, because the token field and
+    the question line take the keys; `c` opens the list again once answered, as `d` does, so
+    that the user sees the row without `proposed`, and `t` leaves the field in its place, as
+    `:api token` does, since the field can be left with `Esc` without a word back. After `w`
+    and `r` the list, or the view, is read again, so that it shows the new value. `o` opens the
+    file as `view-source:` in a new tab, as `:config` opens `config.toml`, and is refused while
+    the selected tab is in the agent workspace, because the tab would open there, where an
+    agent can read it. `y` copies the name and `Y` the file's absolute path, as the downloads
+    picker's `Y` copies a file's path, the notice showing it as the list does (`~/…`). `l`
+    closes the list and opens `:mcp log` for that service. The list's hint names every key and
+    no longer names `:api restore`, which the question of `d` and its notice name. `:mcp log
+<text>` takes the rest of the line as typed and matches a row's service, its agent as the
+    log names it (`an agent` when it gave no name) and its host, and nothing else, because
+    behaviour 62 names those three, and a row's keys, title and address hold page text whose
+    words would match unrelated rows. A row's service and host are what its question named:
+    an API call's service and the host of its address, a find's service, a proposal's name and
+    the host of its `base`, a page step's tab address; a find of the list of APIs has neither.
+    `:api log <name>` and `l` match the service's whole name, not a part of it, so that `git`
+    does not list `github`'s rows, and `:api log` takes any service's name, one that no file has
+    now included, because the log keeps the rows of a service removed, renamed or dropped, and
+    those are the rows a user looks for after removing one. The log's heading and its empty row
+    say the filter (`Agent calls with "github"`, `Agent calls of API github`), so that a short
+    list is not taken for the whole log. `:api log ` completes each service's and each try's
+    name. Tests: the row keys and the log filter under "Managing services from Vimma".
+
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
     tool list, the download before the question, the refusal with the description's tags, the
@@ -3003,7 +3051,8 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 **Managing services from Vimma** (behaviours 57 to 67, decisions 50 to 58) is built in
 Delivery 10, after Delivery 9's picker, as pull requests of their own: the forms of `:api set`
 with `off` and `on`; `:api remove` for a try; the service's view (Delivery 10's fourth pull
-request), then the row keys and the log filter in one of their own; the token's date, its
+request), then the row keys and the log filter in one of their own (its fifth); the token's
+date, its
 refusal and the tokens without a service; and the refresh
 results with the "APIs" section of `about:vimma`. Two parts come with other pull requests: the
 pause's notice, the row's `paused` and the loop breaker's line in the view come with Delivery

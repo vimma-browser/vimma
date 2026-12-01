@@ -20,8 +20,10 @@
 
 import { checkExpiry, checkToken, parseApiCommand, tabAddSpec } from "../core/api-services.mjs";
 import {
+  TRIED_ID,
   addQuestion,
   apiItems,
+  apiRowKey,
   confirmQuestion,
   removeQuestion,
   serviceView,
@@ -30,12 +32,14 @@ import {
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { openUrl } from "./tab-ops.mjs";
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
 /**
  * What `:api` uses of its window: the masked token field, the list, the y/N question line, and
  * the same line with answers of its own (`:api add`'s t, k and n).
  * @typedef {{ field?: ApiTokenField, openList?: () => void,
+ *   openLog?: (service: string) => void,
  *   ask?: (question: string, yes: () => void, no?: () => void) => boolean,
  *   choose?: (question: string, choices: Record<string, () => void>,
  *     options?: { settleMs?: number, exact?: boolean }) => boolean,
@@ -98,6 +102,8 @@ export function apiCompletions() {
     "list",
     "add ",
     ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
+    // Behaviour 62: a try's calls are in the log as a kept service's are.
+    ...[...new Set([...names, ...ApiHost.triedNames])].map((n) => `log ${n}`),
     // A kept service's name alone: a file with an error is refused.
     ...ApiHost.services.map((s) => `rename ${s.name} `),
     ...ApiHost.services.filter((s) => s.proposed).map((s) => `confirm ${s.name}`),
@@ -329,7 +335,7 @@ function askConfirm(name, say, ask) {
  * @returns {{ text: string, error: boolean, ms: number } | null} the notice to show now, or null
  */
 export function runApi(win, text, say, ui = {}) {
-  const { field, openList, ask, choose, clear } = /** @type {ApiUi} */ (
+  const { field, openList, openLog, ask, choose, clear } = /** @type {ApiUi} */ (
     ui && "open" in ui ? { field: /** @type {ApiTokenField} */ (ui) } : ui
   );
   // A key bound to api_command in config.toml reaches here while the command is hidden.
@@ -357,6 +363,12 @@ export function runApi(win, text, say, ui = {}) {
     return null;
   }
   const { name } = command;
+  if (command.kind === "log") {
+    // Behaviour 62: any service's name, since the log keeps the rows of one removed or dropped.
+    if (!openLog) return { text: "api log: no log in this window", error: true, ms: OUTCOME_MS };
+    openLog(name);
+    return null;
+  }
   if (command.kind === "keep") {
     ApiHost.keep(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
@@ -504,4 +516,115 @@ export function runApi(win, text, say, ui = {}) {
     },
   );
   return null;
+}
+
+/**
+ * A row of the list as behaviour 61's keys need it, read from the folder and the tries as they
+ * are now, or null when it is gone.
+ * @param {string} id  the row's ApiItem.apiId
+ * @returns {import("../core/api-list.mjs").ApiKeyRow | null}
+ */
+function keyRow(id) {
+  if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
+    const name = id.slice(TRIED_ID.length);
+    if (!ApiHost.hasTry(name)) return null;
+    return { fileName: "", name, state: "tried", write: false, path: null, file: "" };
+  }
+  const row = ApiHost.rows.find((r) => r.fileName === id);
+  if (!row) return null;
+  const s = row.service;
+  const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
+  return {
+    fileName: row.fileName,
+    name: serviceStem(row.fileName) ?? row.fileName,
+    state: !s ? "error" : s.proposed ? "proposed" : "kept",
+    write: s?.write ?? false,
+    path: row.path,
+    file: row.path.startsWith(`${home}/`) ? `~${row.path.slice(home.length)}` : row.path,
+  };
+}
+
+/** @param {string} text */
+function copy(text) {
+  Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+}
+
+/**
+ * What the keys of `:api`'s list use of its window (behaviour 61).
+ * @typedef {object} ApiKeyUi
+ * @property {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @property {() => void} close  closes the list, for a field, a question, a tab or the log
+ * @property {() => void} [reopen]  opens the list again, read again
+ * @property {() => void} [reread]  reads the open list, or its view, again
+ * @property {(service: string) => void} [openLog]  `:mcp log` for one service
+ * @property {ApiTokenField} [field]
+ * @property {ApiUi["ask"]} [ask]
+ */
+
+/**
+ * A key of behaviour 61 on the list's row `id`, or on the service its view shows (decision 53):
+ * each does what its command does, through runApi, with the same question, refusals and
+ * notice. A key that does not apply says why and leaves the list open. The token field and the
+ * question line take the keys, so `t` and `c` close the list first; `c` opens it again once
+ * answered, as `d` does, and a command that refused at once opens it again too.
+ * @param {BrowserWindow} win @param {string} key  as formatKey writes it @param {string} id
+ * @param {ApiKeyUi} ui
+ */
+export function runApiRowKey(win, key, id, ui) {
+  /** @param {string} text @param {boolean} [error] */
+  const tell = (text, error = false) => ui.say(text, { error, ms: OUTCOME_MS });
+  if (!ApiHost.enabled) {
+    tell('not a command: "api"', true);
+    return;
+  }
+  const row = keyRow(id);
+  if (!row) {
+    tell("that service is no longer listed; the list is read again", true);
+    ui.reread?.();
+    return;
+  }
+  const plan = apiRowKey(key, row);
+  if (!plan) return;
+  if ("refuse" in plan) {
+    tell(plan.refuse, true);
+    return;
+  }
+  if ("copy" in plan) {
+    copy(plan.copy);
+    tell(plan.said);
+    return;
+  }
+  if ("open" in plan) {
+    // A tab opens in the workspace shown, and a tab of the agent workspace is one an agent can
+    // read (docs/security/12-agents-mcp.md).
+    if (WorkspaceStore.isAgentContainer(win.gBrowser?.selectedTab?.userContextId)) {
+      tell(
+        `${shownName(row.name)}: o opens the file outside the agent workspace; switch workspace first`,
+        true,
+      );
+      return;
+    }
+    ui.close();
+    // Read-only, as `:config` opens config.toml: Vimma has no editor of its own.
+    openUrl(win, `view-source:${PathUtils.toFileURI(plan.open)}`, "tab");
+    return;
+  }
+  if ("log" in plan) {
+    ui.close();
+    ui.openLog?.(plan.log);
+    return;
+  }
+  const closes = !!plan.closes;
+  if (closes) ui.close();
+  /** @type {ApiKeyUi["say"]} */
+  const said = (text, options) => {
+    ui.say(text, options);
+    if (key === "c") ui.reopen?.();
+    else if (!closes) ui.reread?.();
+  };
+  const now = runApi(win, plan.command, said, { field: ui.field, ask: ui.ask });
+  if (now) {
+    ui.say(now.text, { error: now.error, ms: now.ms });
+    if (closes) ui.reopen?.();
+  }
 }

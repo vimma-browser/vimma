@@ -11,6 +11,7 @@
 import { focusOpener } from "./toolbar.mjs";
 import { addonRowText } from "../core/addons.mjs";
 import { AGENT_GLYPH } from "../core/agent.mjs";
+import { API_VIEW_KEYS, shownName } from "../core/api-list.mjs";
 import { itemId, openPicker, pickerKey, sectionOf, setPickerItems } from "../core/picker.mjs";
 import { accessibleName, countText, rowRange, sectionHeading } from "../core/tabsearch.mjs";
 import { LAST_TAB_TITLE } from "../core/closelast.mjs";
@@ -215,14 +216,16 @@ export const MESSAGES = {
 /**
  * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files of apis/, by
  * name, one line each; a file with an error in the error colour. Its keys follow the downloads
- * picker: j/k move, `/` searches, letters act.
+ * picker: j/k move, `/` searches, letters act (behaviour 61).
  * @type {PickerLook}
  */
 const APIS = {
   id: API_LIST_ID,
   title: "APIs for agents",
   listLabel: "Service files in apis/ and tried services, by name",
-  hint: "j/k move · / search · Enter view · d remove · :api restore <name> brings one back · Esc close",
+  hint:
+    "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
+    "o file · y name · Y path · d remove · Esc close",
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
   rowClass: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) =>
@@ -863,8 +866,10 @@ export class DownloadPicker extends AddonPicker {
   }
 }
 
-/** The hint of a service's view (docs/specs/agent-apis.md behaviour 60). */
-export const API_VIEW_HINT = "j/k scroll · Esc or q back to the list";
+/** The hint of a service's view (docs/specs/agent-apis.md behaviours 60 and 61). */
+export const API_VIEW_HINT =
+  "j/k scroll · t token · w write · c confirm · r refresh · l log · o file · y name · Y path · " +
+  "Esc or q back to the list";
 
 /** How far `j` and `k` scroll a service's view, in CSS pixels: about one line. */
 const VIEW_STEP_PX = 24;
@@ -896,14 +901,25 @@ export class ApiListPicker extends AddonPicker {
   /** @param {string} key */
   key(key) {
     if (this.viewing !== null) {
-      // The view's keys of decision 53 come with the list's; until then it reads only, and j/k
-      // scroll it, since a small window may not show its last line.
+      // j/k scroll, since a small window may not show the last line; behaviour 61's keys act on
+      // the service shown, and every other key, `d` among them, does nothing here.
       if (key === "esc" || key === "q") this.showList();
       else if (key === "j" || key === "down") this.dialog?.scrollBy({ top: VIEW_STEP_PX });
       else if (key === "k" || key === "up") this.dialog?.scrollBy({ top: -VIEW_STEP_PX });
+      else if (API_VIEW_KEYS.includes(key)) this.host.api?.(key, this.viewing);
       return;
     }
     super.key(key);
+  }
+
+  /**
+   * Reads the rows again, and the view when one is shown, after a key that changed the service.
+   * @returns {Promise<void>}
+   */
+  async reread() {
+    if (!this.isOpen) return;
+    if (this.viewing !== null) await this.openView(this.viewing);
+    else await this.refresh();
   }
 
   /**
@@ -1010,6 +1026,51 @@ export class ApiListPicker extends AddonPicker {
     this.viewAsks++;
     this.showList();
     super.close(options);
+  }
+}
+
+/**
+ * `:mcp log` (docs/specs/mcp-drive.md D14), and its rows for a filter (docs/specs/agent-apis.md
+ * behaviour 62, decision 54): `:mcp log <text>`, `:api log <name>` and `l` in `:api`. The
+ * heading and the empty row say the filter, so that a short list is not taken for the whole log.
+ */
+export class McpLogPicker extends GotoPicker {
+  /**
+   * @param {BrowserWindow} win  a browser window
+   * @param {Omit<PickerHost, "items"> & {
+   *   items: (filter: import("../core/agent-prompt.mjs").LogFilter | null) => AnyItem[] }} host
+   *   items: the log's rows under the filter, newest first
+   */
+  constructor(win, host) {
+    /** @type {import("../core/agent-prompt.mjs").LogFilter | null} */
+    let filter = null;
+    super(win, { ...host, items: () => host.items(filter) }, MCP_LOG);
+    /** @param {import("../core/agent-prompt.mjs").LogFilter | null} next */
+    this.setFilter = (next) => {
+      filter = next;
+    };
+  }
+
+  /**
+   * Opens the log, the rows of `filter` only when one is given.
+   * @param {import("../core/agent-prompt.mjs").LogFilter | null} [filter]
+   */
+  openWith(filter = null) {
+    if (this.isOpen) return;
+    this.setFilter(filter);
+    const what = !filter
+      ? ""
+      : "service" in filter
+        ? ` of API ${shownName(filter.service)}`
+        : ` with "${shownName(filter.text)}"`;
+    // The look is read as the dialog is built and as each row is drawn: set before opening.
+    this.look = what
+      ? { ...MCP_LOG, title: `Agent calls${what}`, empty: `No agent calls${what} since :mcp on.` }
+      : MCP_LOG;
+    this.open();
+    const h1 = this.dialog?.querySelector("h1");
+    if (h1) h1.textContent = this.look.title;
+    this.dialog?.setAttribute("aria-label", this.look.title);
   }
 }
 

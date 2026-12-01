@@ -24,24 +24,28 @@ export const MCP_FORGET_QUESTION =
 
 /**
  * @typedef {{ kind: "status" } | { kind: "on" } | { kind: "off" } | { kind: "forget" }
- *   | { kind: "revoke" } | { kind: "log" } | { kind: "request" }
+ *   | { kind: "revoke" } | { kind: "log", filter?: string } | { kind: "request" }
  *   | { kind: "refuse", text: string }} McpCommand
  */
 
 /**
- * `:mcp [on|off|revoke|forget|log|request]` (`log`: docs/specs/mcp-drive.md D14; `request`:
+ * `:mcp [on|off|revoke|forget|log [<text>]|request]` (`log`: docs/specs/mcp-drive.md D14, its
+ * filter docs/specs/agent-apis.md behaviour 62; `request`:
  * the waiting question's whole text, such as a save's file, docs/specs/agent-export.md
  * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
  * @param {string | undefined} text
  * @returns {McpCommand}
  */
 export function parseMcpCommand(text) {
-  const word = (text ?? "").trim().toLowerCase();
+  const [first = "", ...rest] = (text ?? "").trim().split(/\s+/);
+  const word = first.toLowerCase();
   if (!word) return { kind: "status" };
-  if (["on", "off", "forget", "revoke", "log", "request"].includes(word)) {
+  // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
+  if (word === "log" && rest.length) return { kind: "log", filter: rest.join(" ") };
+  if (!rest.length && ["on", "off", "forget", "revoke", "log", "request"].includes(word)) {
     return /** @type {McpCommand} */ ({ kind: word });
   }
-  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget, log or request" };
+  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget, log [<text>] or request" };
 }
 
 /**
@@ -401,8 +405,9 @@ const API_LOG_TOOLS = new Set([
  *   the status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to
  *   apis/ (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
- *   outcome: LogOutcome, why?: string }} LogEntry  `detail`: the keys or URL, as the question
- *   showed them
+ *   outcome: LogOutcome, why?: string, service?: string, host?: string }} LogEntry  `detail`:
+ *   the keys or URL, as the question showed them; `service` and `host`: what `:mcp log <text>`
+ *   filters by (docs/specs/agent-apis.md behaviour 62), from the question's `what` (logPlace)
  */
 
 /** How deep `frozenCopy` goes before it refuses: far more than any request's shape. */

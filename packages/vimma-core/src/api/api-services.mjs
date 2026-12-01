@@ -33,7 +33,7 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
   "drop <name>, confirm <name>, set <name> write on|off, refresh <name>, " +
-  "token <name> [--forget], remove <name>, restore <name> or rename <name> <new name>";
+  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name> or log <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -48,8 +48,9 @@ export const MAX_TOKEN_CHARS = 4096;
  * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
  * address, its `spec` null, takes the selected tab's (behaviour 77): a word of a name's form is a
  * name, since an address starts with https://. `confirm <name>` and `set <name> write on|off` are
- * behaviours 43 and 44; every other key of `set` is an edit of the file (decision 38).
- * @returns {{ kind: "list" } | { kind: "refresh", name: string }
+ * behaviours 43 and 44; every other key of `set` is an edit of the file (decision 38). `log
+ * <name>` is behaviour 62: the rows of `:mcp log` for that service.
+ * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "log", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
@@ -89,7 +90,8 @@ export function parseApiCommand(text) {
     verb === "restore" ||
     verb === "keep" ||
     verb === "drop" ||
-    verb === "confirm"
+    verb === "confirm" ||
+    verb === "log"
   ) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
@@ -152,6 +154,7 @@ export function parseApiCommand(text) {
     "remove",
     "restore",
     "rename",
+    "log",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
