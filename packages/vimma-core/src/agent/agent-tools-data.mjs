@@ -569,7 +569,7 @@ export const AGENT_TOOL_LIST = [
           type: "array",
           items: { type: "string" },
           description:
-            "At most 16 tags, or paths starting with /, to keep; needed above 100 operations, and a refusal lists the tags.",
+            "At most 16 tags, or paths starting with /, to keep; needed above 100 operations, and a refusal lists the tags. To widen a service you have, propose it again with the same spec and base and the tags or paths to add.",
         },
       },
       required: ["name", "spec", "base", "purpose"],

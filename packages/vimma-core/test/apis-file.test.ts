@@ -705,6 +705,50 @@ describe("editServiceFile", () => {
     expect(textOf(edit(confirmed, [{ key: "proposed", value: null }]))).toBe(confirmed);
   });
 
+  // Behaviour 55, decision 48: `:api keep` writes a widening by rewriting the `only` and
+  // `purpose` lines of any service file, its own or the user's, and no other line.
+  test("a widening's keep rewrites only and purpose and keeps every other line", () => {
+    const widen = (text: string) =>
+      edit(text, [
+        { key: "only", value: ["issues", "pulls"] },
+        { key: "purpose", value: 'label "stale" pulls' },
+      ]);
+    const without = FILE.replace('purpose = "list the pets"\n', "");
+    // Neither line yet: both are added at the end.
+    expect(textOf(widen(without))).toBe(
+      `${without}only = ["issues", "pulls"]\npurpose = "label \\"stale\\" pulls"\n`,
+    );
+    // In place, comments kept.
+    const placed = FILE.replace("proposed = true", 'only = [ "issues" ]  # mine\nproposed = true');
+    expect(textOf(widen(placed))).toBe(
+      placed
+        .replace('only = [ "issues" ]  # mine', 'only = ["issues", "pulls"]  # mine')
+        .replace('purpose = "list the pets"', 'purpose = "label \\"stale\\" pulls"'),
+    );
+    // A list over several lines, with comments and a ] inside a string, becomes one line.
+    const lines = FILE.replace(
+      "proposed = true",
+      'only = [\n  "issues", # the bugs\n  "/a]b",\n]\nproposed = true',
+    );
+    const out = textOf(widen(lines));
+    expect(out).toContain('only = ["issues", "pulls"]\nproposed = true');
+    expect(out).not.toContain("/a]b");
+    expect(parseServiceFile("pets.toml", out).service).toMatchObject({
+      only: ["issues", "pulls"],
+      purpose: 'label "stale" pulls',
+      proposed: true,
+      write: false,
+    });
+    // A list the scan cannot read is refused, never half rewritten.
+    expect(
+      edit(FILE.replace("proposed = true", "only = [\n'''x'''\n]"), [
+        { key: "only", value: ["pulls"] },
+      ]),
+    ).toEqual({
+      error: "apis/pets.toml: only is not a plain only = … line; change it in the file",
+    });
+  });
+
   test("a line the edit cannot rewrite safely, a broken file and other keys are refused", () => {
     // Fixed words naming the file: the text of the user's file is never quoted.
     expect(
@@ -718,7 +762,8 @@ describe("editServiceFile", () => {
     expect(edit(FILE.replace("proposed = true", "proposed = true; x"), [])).toEqual({
       error: "apis/pets.toml has an error (:api lists it); nothing was written",
     });
-    for (const key of ["base", "spec", "only", "purpose"]) {
+    // `only` and `purpose` are a widening's (behaviour 55); `base` and `spec` no command sets.
+    for (const key of ["base", "spec", "read_ops", "sites"]) {
       expect(edit(FILE, [{ key: key as "write", value: "x" }]), key).toEqual({
         error: `apis/pets.toml: ${key} is not set by a command; change it in the file`,
       });

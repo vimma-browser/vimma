@@ -39,6 +39,9 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {string | null} operations  the count when its index is cached
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
  * @property {string | null} [purpose]  what it was set up for (behaviours 34 and 36)
+ * @property {{ by: string, ended: boolean, operations: string } | null} [widened]  a kept
+ *   service an agent widened (behaviour 55): who, whether that widening ended, and the operations
+ *   it holds
  */
 
 /**
@@ -127,6 +130,19 @@ export function apiItems(rows, today = "") {
               ? tokenSetText(r.name, r.expires ?? null, today)
               : `token not set (:api token ${r.name})`
             : "no token";
+        // Behaviour 55, decision 48: a widening is tried in memory until `:api keep` writes it.
+        const w = r.widened;
+        const widened = !w
+          ? []
+          : w.ended
+            ? [
+                `widening by ${shownName(w.by)} ended (:api keep ${r.name} writes it until ` +
+                  "Vimma quits)",
+              ]
+            : [
+                `widened by ${shownName(w.by)}${w.operations ? ` to ${w.operations}` : ""} ` +
+                  `(:api keep ${r.name} writes it)`,
+              ];
         parts = [
           r.base ?? "",
           ...after,
@@ -134,6 +150,7 @@ export function apiItems(rows, today = "") {
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",
           ...(r.error ? [r.error] : []),
+          ...widened,
           file,
         ];
       }

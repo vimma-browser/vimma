@@ -26,8 +26,9 @@ from `:api`'s list, with the token's dates and the loop breaker's line (behaviou
 53; the row keys and the log filter of behaviours 61 and 62 follow in a pull request of their
 own); Delivery 11's first pull request builds a proposal's `purpose` and `only`, the
 description read before the question, the refusal with the description's tags and the count in
-the question (behaviours 35 and 36, decisions 30 and 31), and its second is to build the
-widening and the proposal's half of behaviour 54; Deliveries 10 to 15
+the question (behaviours 35 and 36, decisions 30 and 31), and its second the widening, a try
+that `:api keep` writes (behaviours 37 and 55, decision 48), and a proposal's `base` that fits
+a `servers` template (behaviour 54's proposal half, decision 47); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2394,8 +2395,8 @@ and operations`, `d on a row removes it; j/k move, / searches, Esc and q close`,
   - `a_base_the_description_does_not_name_is_refused_without_a_question`
   - `a_large_service_without_only_is_refused_before_asking`
   - `the_kept_file_records_purpose_and_only`
-  - `a_widening_asks_and_rewrites_only_only_and_purpose_of_a_proposed_file`
-  - `a_widening_of_a_hand_written_file_offers_only_a_try`
+  - the widening's tests, as decision 48 changed it, are those under "With Delivery 11" in
+    "Decisions 38 to 49"
   - `purpose_is_in_no_tool_result`
 
 - `browser_vimma_agent_apis_batch.js`:
@@ -2457,11 +2458,20 @@ With Delivery 10:
 
 With Delivery 11:
 
-- `api-propose.test.ts`: `a base fits a servers template only within its registrable domain`
+- `api-propose.test.ts`: `a base fits a servers template only within its registrable domain`,
+  `a widening counts only the operations it adds`,
+  `another spec or base, or an only that adds nothing, is refused as taken`,
+  `the widened list is held to 100 operations, and each new entry keeps one`
+- `apis-file.test.ts`: `a widening's keep rewrites only and purpose and keeps every other line`
+- `agent-prompt.test.ts`:
+  `a widening offers only a try, and says what it adds and what the service may do`,
+  `:mcp request shows the whole only list, and a widening's added entries`
 - `browser_vimma_agent_apis_purpose.js`:
   - `a_widening_offers_only_a_try_for_every_file`
   - `api_keep_writes_a_widening_to_a_hand_written_file`
+  - `a_widened_try_is_kept_with_its_widened_list`
   - `the_hint_names_the_lifetime_of_the_try`
+  - `a_base_may_fit_a_servers_template_within_its_registrable_domain`
 
 With Delivery 12:
 
@@ -2983,7 +2993,38 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     is held in memory until the answer, used by a try and cached only after `k`, so that a proposal
     reads the description once; and `[mcp] api_propose` and `vimma.feature.agent_apis` are read
     again after the download, as after the question, because the user may turn either off while it
-    runs.
+    runs. The second is built with these choices: a service in force is one the proposing agent
+    sees, a kept service or its own try, and a try of `:api add` cannot be widened, since it holds
+    every operation already; another `spec` or `base` is refused as taken before anything is
+    asked, and the index is the service's own, never a download of the proposal's address,
+    because the `spec` is the service's; the widened list is the list in force with the new
+    entries after it, in the order given, so that the file shows the user's list unchanged with
+    the additions at its end; a widened kept service keeps every other value of its file, its
+    token and writes included, each write still asked, because the try then holds exactly what
+    `:api keep` writes, as a try holds what its kept file would read (behaviour 32), and its
+    question says what the service may do (`reads only` or `writes asked each time`, `no token`
+    or `with your token`) where a proposal's says `reads only, no token`; an agent's own try is
+    widened in place and `:api keep` writes its file with the widened values, because a try has
+    no file to rewrite; a widening of a file is in force only while the file reads as it did when
+    the user answered, because the widened service is that file's values with a longer list, so an
+    edit of the file ends it and `:api keep` then refuses; one agent's widening of a file at a
+    time, another's refused until it ends, because `:api keep` writes one; `:api`'s row of a kept
+    service says `widened by agent <name> to N of M operations (:api keep <name> writes it)`, or
+    that the widening ended, because a widening has no row of its own; a list in `only` written
+    over several lines becomes one line when kept, and one the scan cannot read is refused with
+    the line to set by hand, because the result must parse as the old file with that change; the
+    tool's result is `{ widened, operations }`, which `vimma-ctl` and Vimma's own agent say is
+    the agent's alone, and the description of `only` says how to widen, since an agent cannot
+    otherwise know that a second proposal widens (the three tools take about 3,200 of the 4,500
+    characters); `:mcp request` shows a proposal's whole `only` list, a widening's with its new
+    entries marked, and the hint names it when the question cut the list, because the question
+    cuts the entries at 80 columns (the review of the first pull request). A `base` fits a
+    template's origin with each variable replaced by an `enum` value made of letters, digits,
+    `-` and `.` (at most 63 characters, so that no value carries a `/`, `@` or `:`), or by one
+    DNS label for a variable without an `enum` or not declared, an `enum` with no such value
+    matching nothing; the registrable domain is the public suffix list's (`Services.eTLD`), so
+    that `{tenant}.github.io` fixes no domain; the index keeps the templates, and its version goes
+    to 4, so each cached index is built again once.
 12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
     (within decision 11's budget), the regenerated built-in tool list, the batch's question,
     `:mcp request` for every body, the re-check before each request, the stop at the first

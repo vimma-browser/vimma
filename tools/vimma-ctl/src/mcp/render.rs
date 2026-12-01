@@ -109,16 +109,36 @@ fn count(v: &Value, key: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("Vimma's result has no count {key}"))
 }
 
-/// `vimma_api_propose`'s result (agent-apis behaviours 24 and 31): the name added, or tried in
-/// memory for this connection alone, and its operations.
+/// `vimma_api_propose`'s result (agent-apis behaviours 24, 31 and 55): the name added, tried in
+/// memory for this connection alone, or widened for it, and its operations.
 fn api_propose_text(result: &Value) -> Result<String, String> {
     // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
     let tried = result.get("tried").is_some();
-    let name_key = if tried { "tried" } else { "added" };
+    let widened = result.get("widened").is_some();
+    let name_key = if tried {
+        "tried"
+    } else if widened {
+        "widened"
+    } else {
+        "added"
+    };
     if let Value::Object(map) = result {
         if map.keys().any(|k| k != name_key && k != "operations") {
             return Err("Vimma's result has more than the name added".into());
         }
+    }
+    if widened {
+        let name = field(result, "widened")?;
+        if !is_service_name(name) {
+            return Err("Vimma's result widens a name that is not a service name".into());
+        }
+        let n = count(result, "operations")?;
+        return Ok(format!(
+            "The user is trying a wider \"{name}\" in Vimma for you, with {n} operation{}, until \
+             you disconnect; no other agent sees the operations it adds. Find them with \
+             vimma_api_find.",
+            if n == 1 { "" } else { "s" }
+        ));
     }
     if tried {
         let name = field(result, "tried")?;
@@ -3527,6 +3547,39 @@ mod tests {
             r#"{"tried":"petstore","added":"petstore","operations":1}"#,
             r#"{"tried":"Pet Store","operations":1}"#,
             r#"{"tried":"petstore"}"#,
+        ] {
+            let r = tool_result(&call, Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // agent-apis behaviour 55 (Delivery 11): a widening is this connection's alone, as a try is,
+    // and keeps what the service may do.
+    #[test]
+    fn api_propose_says_a_widened_service_is_this_agents_alone() {
+        let call = legacy_call(ToolCall::ApiPropose {
+            name: "petstore".into(),
+            spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
+            base: "https://petstore3.swagger.io/api/v3".into(),
+            purpose: "list the stores too".into(),
+            only: Some(vec!["store".into()]),
+        });
+        let t = texts(&tool_result(
+            &call,
+            Ok(&parse(r#"{"widened":"petstore","operations":21}"#).unwrap()),
+        ));
+        assert_eq!(
+            t,
+            [
+                "The user is trying a wider \"petstore\" in Vimma for you, with 21 operations, \
+                 until you disconnect; no other agent sees the operations it adds. Find them with \
+                 vimma_api_find."
+            ]
+        );
+        for bad in [
+            r#"{"widened":"petstore","tried":"petstore","operations":1}"#,
+            r#"{"widened":"Pet Store","operations":1}"#,
+            r#"{"widened":"petstore"}"#,
         ] {
             let r = tool_result(&call, Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");

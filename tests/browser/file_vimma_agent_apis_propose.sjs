@@ -15,6 +15,8 @@
 // `large` adds 150 operations under the tags issues (60), repos (70) and pulls (20), for a
 // proposal's `only` and its refusal above 100 operations (behaviour 35); `empty` serves a
 // description without an operation, which does not index.
+// `templates=<JSON>` serves that list as the description's servers, for a base that fits a
+// server template (behaviour 54).
 // `count` answers with how many times the description was fetched, `reset` zeroes it, names no
 // server, takes addPet, the scheme and the large or empty description out again and serves JSON
 // again.
@@ -64,6 +66,12 @@ function handleRequest(request, response) {
     setState("type", "");
     setState("security", "");
     setState("size", "");
+    setState("templates", "");
+    json(response, {});
+    return;
+  }
+  if (query.startsWith("templates=")) {
+    setState("templates", decodeURIComponent(query.slice("templates=".length)));
     json(response, {});
     return;
   }
@@ -126,6 +134,7 @@ function handleRequest(request, response) {
       ...DESCRIPTION,
       paths,
       ...(server ? { servers: [{ url: server }] } : {}),
+      ...(getState("templates") ? { servers: JSON.parse(getState("templates")) } : {}),
       ...(scheme ? { components: { securitySchemes: { auth: scheme } } } : {}),
     },
     getState("type") || "application/json",

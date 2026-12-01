@@ -18,7 +18,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   `:api restore`, which move one service's files aside and back within `apis/` (F10), and the
   user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), and the
   user's `:api confirm`, `:api set <name> write` and `:api token` on a service without
-  `auth = "token"`, which each rewrite one line of a service's file in place (F10), each run
+  `auth = "token"`, which each rewrite one line of a service's file in place, and the user's
+  `:api keep` of a widening, which rewrites its `only` and `purpose` lines (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
@@ -485,11 +486,20 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     line that shows `base` and `spec` whole), `:api set <name> write on|off`, and the masked
     field of `:api token <name>` on a kept service without `auth = "token"` (once a token is
     entered) each rewrite one line of that service's file: `proposed` removed, `write` set, or
-    `auth = "token"` added (behaviours 43 to 45, decision 38). They are the user's, typed on the
+    `auth = "token"` added (behaviours 43 to 45, decision 38). `:api keep <name>` of a widening
+    an agent tried (Delivery 11, behaviour 55, decision 48) rewrites the `only` and `purpose`
+    lines of any service file, one the user wrote included, with the values the widening's
+    question showed: the list in force with the new entries after it, each a tag or path of the
+    description (12-agents-mcp.md M73), and the new purpose held to its fixed shape; a list
+    written over several lines becomes one line, and one the scan cannot read (a multi-line
+    string in it) is refused with the line to set by hand. No answer to an agent's question
+    rewrites a file: a widening's question offers `t` and `n` alone, and the gate refuses `k`
+    on it. They are the user's, typed on the
     command line or answered in Vimma's own interface, which agent keys and pages do not reach
     (mcp-drive D9), within what `:control on` grants (S13); no agent command or question leads
-    to one. `editServiceFile` changes only these four keys (`proposed`, `write`, `auth`,
-    `token_header`), each on a plain `key = value` line it rewrites in place with its comment,
+    to one. `editServiceFile` changes only these six keys (`proposed`, `write`, `auth`,
+    `token_header`, `only`, `purpose`), each on a plain `key = value` line (for `only`, a list
+    of strings that may span lines) it rewrites in place with its comment,
     removes whole, or adds at the file's end; the result is parsed again and must equal the old
     file with that change and read as a service, or nothing is written. The write runs in the
     one queue through `writeFileNow` (the file's mode kept, a symlink's target replaced through
@@ -504,7 +514,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.js),
     [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.js),
     [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)
+    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`a widening's keep rewrites only and purpose and keeps every other line`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said

@@ -1980,6 +1980,79 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(stepText(before)).toBe('read the description of the API "petstore"');
   });
 
+  // Behaviours 37 and 55, decision 48 (Delivery 11): a widening is always a try, so its question
+  // offers t and n alone, and says what the service may do as its file has it.
+  test("a widening offers only a try, and says what it adds and what the service may do", () => {
+    const widen = {
+      ...proposal,
+      what: {
+        ...proposal.what,
+        widen: true,
+        purpose: "label the stale pulls",
+        operations: 'adds 24 operations ("pulls") to the 63 in force',
+        access: "writes asked each time, with your token",
+        only: ["issues", "labels", "pulls"],
+        added: ["pulls"],
+      },
+    };
+    expect(isCheckpoint(widen)).toBe(true);
+    const line = questionLine(widen, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
+        'https://petstore3.swagger.io/api/v3 · adds 24 operations ("pulls") to the 63 in force · ' +
+        "description https://petstore3.swagger.io/api/v3/openapi.json · writes asked each time, " +
+        'with your token · purpose "label the stale pulls"',
+    );
+    expect(line.hint).toBe("t try until this agent quits · n no");
+    const chat = { ...widen, what: { ...widen.what, lifetime: "conversation" } };
+    expect(questionLine(chat, { grantMinutes: 0 }).hint).toBe("t try in this conversation · n no");
+    // `k` answers nothing there: only `:api keep` writes a widening.
+    expect(promptKey({ count: "" }, "k", { propose: true, tryOnly: true })).toEqual({
+      kind: "ignore",
+    });
+    expect(promptKey({ count: "" }, "t", { propose: true, tryOnly: true })).toEqual({
+      kind: "answer",
+      answer: { kind: "once", choice: "try" },
+    });
+    expect(checkpointNotice(widen, false, "try")).toBe(
+      'allowed widening "petstore" for claude-code (:api keep petstore writes it to its file)',
+    );
+    expect(checkpointText(widen)).toBe(
+      '▲ asked to widen the API "petstore" (petstore3.swagger.io)',
+    );
+    expect(agentAlertText(widen)).toBe("claude-code asks to try more of a service's API");
+    expect(stepText(widen)).toBe('proposed to widen the API "petstore"');
+  });
+
+  // Review of Delivery 11's first pull request: the question cuts the entries of only at 80
+  // columns, and `:mcp request` shows the whole list.
+  test(":mcp request shows the whole only list, and a widening's added entries", () => {
+    const only = Array.from({ length: 6 }, (_, i) => `/repos/{owner}/{repo}/part${i}`);
+    const scoped = {
+      ...proposal,
+      what: { ...proposal.what, operations: "6 of 900 operations (…)", only, cut: true },
+    };
+    expect(requestView(scoped)).toEqual({
+      title:
+        '▲ claude-code proposes an API: "petstore" → requests go to ' +
+        "https://petstore3.swagger.io/api/v3",
+      body: `only:\n${only.map((e) => JSON.stringify(e)).join("\n")}`,
+    });
+    expect(questionLine(scoped, { grantMinutes: 0 }).hint).toBe(
+      "t try until this agent quits · k keep · n no · :mcp request shows the list",
+    );
+    const widen = {
+      ...proposal,
+      what: { ...proposal.what, widen: true, only: ["issues", "pu‮lls"], added: ["pu‮lls"] },
+    };
+    expect(requestView(widen)).toEqual({
+      title:
+        '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
+        "https://petstore3.swagger.io/api/v3",
+      body: 'only, widened:\n"issues"\n"pu⟨U+202E⟩lls" (added)',
+    });
+  });
+
   test("a long address is shown whole, never cut", () => {
     const spec = `https://petstore3.swagger.io/${"a/".repeat(100)}openapi.json`;
     const long = { ...proposal, what: { ...proposal.what, spec } };

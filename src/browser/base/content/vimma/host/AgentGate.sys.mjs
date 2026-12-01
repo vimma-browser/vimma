@@ -432,6 +432,8 @@ export const AgentGate = {
     // Decision 31: the question before a proposal's description is read asks as any command.
     const proposal = !!question && isProposal(question);
     if (proposal && answer.kind === "once" && choice !== "try" && choice !== "keep") return null;
+    // Decision 48: a widening is only tried; `:api keep`, which the user types, writes it.
+    if (proposal && choice === "keep" && question?.what?.widen === true) return null;
     if (choice !== undefined && !proposal) return null;
     /** @type {Answer} */
     let final = choice ? { kind: "once" } : /** @type {Answer} */ (answer);

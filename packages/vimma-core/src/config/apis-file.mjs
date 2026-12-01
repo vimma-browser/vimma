@@ -722,14 +722,53 @@ export function removedStems(present) {
   return [...stems].sort();
 }
 
-/** The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45). */
-const EDITABLE = new Set(["proposed", "write", "auth", "token_header"]);
+/**
+ * The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45, and
+ * 55 for `only` and `purpose`, which `:api keep` rewrites after a widening).
+ */
+const EDITABLE = new Set(["proposed", "write", "auth", "token_header", "only", "purpose"]);
 
 /**
  * One line of a service file set or removed by a command: `value` null removes the key's line.
- * @typedef {{ key: "proposed" | "write" | "auth" | "token_header",
- *   value: string | boolean | null }} ServiceLineEdit
+ * @typedef {{ key: "proposed" | "write" | "auth" | "token_header" | "only" | "purpose",
+ *   value: string | boolean | readonly string[] | null }} ServiceLineEdit
  */
+
+/** @param {string | boolean | readonly string[]} value */
+const literalOf = (value) =>
+  Array.isArray(value)
+    ? `[${value.map((v) => tomlLiteral(v)).join(", ")}]`
+    : tomlLiteral(/** @type {string | boolean} */ (value));
+
+/**
+ * Where the array that starts at `text[i]` (a `[`) ends, just after its `]`, over as many lines
+ * as it takes, for a list of strings with comments between them (`only` as a person writes it);
+ * -1 for anything else (a multi-line string, a nested table or array, no end), which the caller
+ * refuses rather than guess.
+ * @param {string} text @param {number} i
+ */
+function arrayEnd(text, i) {
+  for (let k = i + 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === "]") return k + 1;
+    if (c === "[" || c === "{") return -1;
+    if (c === "#") {
+      const eol = text.indexOf("\n", k);
+      if (eol < 0) return -1;
+      k = eol;
+    } else if (c === '"' || c === "'") {
+      if (text.startsWith(c.repeat(3), k)) return -1;
+      // A string ends on its own line; a basic string's backslash escapes the next character.
+      let e = k + 1;
+      while (e < text.length && text[e] !== c && text[e] !== "\n") {
+        e += c === '"' && text[e] === "\\" ? 2 : 1;
+      }
+      if (text[e] !== c) return -1;
+      k = e;
+    }
+  }
+  return -1;
+}
 
 /**
  * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
@@ -764,19 +803,30 @@ export function editServiceFile(fileName, text, edits) {
       const at = line - 1;
       const current = /** @type {string} */ (lines[at]);
       const m = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*`).exec(current);
-      const stop = m ? valueEnd(current, m[0].length) : -1;
-      if (!m || stop < 0) {
-        return { error: `${file}: ${key} is not a plain ${key} = … line; change it in the file` };
+      const plain = {
+        error: `${file}: ${key} is not a plain ${key} = … line; change it in the file`,
+      };
+      if (m && current[m[0].length] === "[" && Array.isArray(value)) {
+        // A list, maybe over several lines: it becomes one line, and what followed its `]` stays.
+        const start = lines.slice(0, at).join("\n").length + (at ? 1 : 0);
+        const open = start + m[0].length;
+        const end = arrayEnd(out, open);
+        if (end < 0) return plain;
+        out = `${out.slice(0, open)}${literalOf(value)}${out.slice(end)}`;
+        want[key] = value;
+        continue;
       }
+      const stop = m ? valueEnd(current, m[0].length) : -1;
+      if (!m || stop < 0) return plain;
       if (value === null) {
         lines.splice(at, 1);
         // The last line had no line end: the one before it now ends the file, without its own.
         if (at === lines.length && at > 0) lines[at - 1] = (lines[at - 1] ?? "").replace(/\r$/, "");
-      } else lines[at] = `${m[0]}${tomlLiteral(value)}${current.slice(stop)}`;
+      } else lines[at] = `${m[0]}${literalOf(value)}${current.slice(stop)}`;
       out = lines.join("\n");
     } else if (value !== null) {
       const ended = out === "" || out.endsWith("\n");
-      out = `${out}${ended ? "" : eol}${key} = ${tomlLiteral(value)}${eol}`;
+      out = `${out}${ended ? "" : eol}${key} = ${literalOf(value)}${eol}`;
     }
     if (value === null) delete want[key];
     else want[key] = value;
