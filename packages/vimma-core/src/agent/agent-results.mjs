@@ -77,10 +77,14 @@ export function toolCommand(name, args) {
   // lean-page-reading Design 12: an element list without its links' hrefs unless the model asks,
   // which the socket's list gives only when asked (mcp/types.rs, `ListFilters::insert_into`). A
   // model's own hrefs goes on as given, for the command's validator to check.
-  const listed = command === "agent-elements" || args.elements === true;
+  const listed =
+    command === "agent-elements" || (LIST_STEPS.has(command) && args.elements === true);
   if (listed && !Object.hasOwn(args, "hrefs")) out.hrefs = false;
   return { command, args: out };
 }
+
+/** The steps that return an element list with `elements: true` (issue #584). */
+const LIST_STEPS = new Set(["agent-open", "agent-activate", "agent-fill", "agent-hover"]);
 
 /** The arguments of a read that ask for something other than the overview. */
 const READ_WHOLE_OR_PART = ["section", "find", "offset", "format"];

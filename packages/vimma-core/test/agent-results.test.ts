@@ -112,6 +112,14 @@ describe("tool calls as agent commands", () => {
       tab: "3",
       release: true,
     });
+    // A tool with no list gets no hrefs, whatever the model passes: its refusal names only what
+    // the model sent, as vimma-ctl's does.
+    for (const name of ["vimma_screenshot", "vimma_show", "vimma_keys", "vimma_console"]) {
+      expect(toolCommand(name, { tab: "3", elements: true })?.args, name).toEqual({
+        tab: "3",
+        elements: true,
+      });
+    }
   });
 
   test("a false flag is left out, as vimma-ctl leaves it", () => {

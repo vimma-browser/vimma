@@ -203,26 +203,27 @@ function linkWhere(browser, href) {
 
 /**
  * What an element list says of where a link goes without its href (lean-page-reading Design 12):
- * the host of a link to another site, the scheme of one that is no web page, or nothing for a
- * link of the page's own site, as F10 decides it (`linkWhere`), so that the list tells the agent
- * which links `vimma_activate` refuses. The host is the ASCII one, so that a name spelled in
- * look-alike letters reads as what it is.
+ * the host of a link to another site, the scheme of one that is no web page, `invalid:` for an
+ * href that is no URL, or nothing for a link of the page's own site, as F10 decides it
+ * (`linkWhere`), so that the list tells the agent which links `vimma_activate` refuses. The host
+ * is the ASCII one, so that a name spelled in look-alike letters reads as what it is; the scheme
+ * is the parsed URL's, never words of the page's href.
  * @param {MozTabBrowser} browser @param {string | undefined} href
  * @returns {string | undefined}
  */
 function linkSite(browser, href) {
   if (href === undefined) return undefined;
   const { crossSite, otherScheme } = linkWhere(browser, href);
-  if (crossSite) {
-    try {
-      return Services.io.newURI(href).asciiHost;
-    } catch {
-      return undefined;
-    }
+  if (!crossSite && !otherScheme) return undefined;
+  /** @type {nsIURI} */
+  let uri;
+  try {
+    uri = Services.io.newURI(href);
+  } catch {
+    // linkWhere refuses it as no web page; a scheme read off it would pass for one.
+    return "invalid:";
   }
-  // An href the child resolved against its page always has a scheme.
-  if (otherScheme) return /^[a-z][a-z0-9+.-]*:/i.exec(href)?.[0].toLowerCase();
-  return undefined;
+  return crossSite ? uri.asciiHost : `${uri.scheme}:`;
 }
 
 /**
@@ -1034,11 +1035,9 @@ export const AgentAct = {
     const items = targets.map((hint) => {
       const principal = hint.wg?.documentPrincipal;
       const frame = hint.wg !== top && siteOf(principal) !== site ? hostOf(principal) : "";
-      const leaves = hrefs ? undefined : linkSite(browser, hint.href);
       return {
         rect: hint.rect,
         href: hint.href,
-        ...(leaves ? { site: leaves } : {}),
         info: /** @type {NonNullable<HintTarget["info"]>} */ (hint.info),
         form: hint.form,
         ...(frame ? { frame } : {}),
@@ -1047,6 +1046,13 @@ export const AgentAct = {
     });
     const labelled = labelAgentElements(items);
     const elements = filterAgentElements(labelled.elements, { query, kinds });
+    // Only for the elements the list keeps: a page may have thousands of links.
+    if (!hrefs) {
+      for (const { target } of elements) {
+        const site = linkSite(browser, target.href);
+        if (site) Object.assign(target, { site });
+      }
+    }
     // The origin, not the site: a list of another host of the same site may differ entirely.
     const origin = String(top?.documentPrincipal?.originNoSuffix ?? "");
     const listedAs = /^https?:\/\//.test(origin) ? origin : "";

@@ -601,6 +601,16 @@ addTidyTask(async function test_elements_without_hrefs_name_the_site_a_link_leav
     add("mailto:help@example.com", "Write to us");
     add("javascript:void 0", "Script link");
     add("#plans", "Down the page");
+    // A host in look-alike letters (a Cyrillic а), and an href the URL parser cannot read.
+    add("https://ex\u0430mple.org/", "Look-alike");
+    add("https://ex%ample.com/", "Broken");
+  });
+  // A link in the frame of another site, to that frame's own site.
+  await SpecialPowers.spawn(contextOf(tab.linkedBrowser).children[0], [], () => {
+    const a = content.document.createElement("a");
+    a.href = "https://example.org/inside";
+    a.textContent = "Inside the frame";
+    content.document.body.prepend(a);
   });
   const c = await agentClient();
   const lean = await elements(c, tab, { kind: "grant", minutes: 12 }, { hrefs: false });
@@ -615,6 +625,18 @@ addTidyTask(async function test_elements_without_hrefs_name_the_site_a_link_leav
     "a link to another site names its host",
   );
   Assert.equal(link("Write to us").site, "mailto:", "a link that is no web page names its scheme");
+  Assert.equal(
+    link("Look-alike").site,
+    "xn--exmple-4nf.org",
+    "a look-alike host reads as punycode",
+  );
+  Assert.equal(link("Broken").site, "invalid:", "an href that is no URL says so, not a scheme");
+  const inside = link("Inside the frame");
+  Assert.deepEqual(
+    [inside.site, inside.frame],
+    ["example.org", "example.org"],
+    "a link in a frame of another site names the site it leaves the page for, and its frame",
+  );
   for (const text of ["Same site", "Script link", "Down the page", "Plans"]) {
     Assert.ok(!("site" in link(text)), `${text}: a link of the page's own site names none`);
   }

@@ -1535,9 +1535,11 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   `hrefs: true`, **must** write no link's href: a link's line holds its label, kind and text,
   and a `site` only for a link the parent finds leaves the page's site as a click decides it
   (M29, `linkWhere`): the link's ASCII host, so a host in look-alike letters reads as its
-  punycode, or the scheme of a link that is no web page. Both come from the href the list would
-  otherwise write, are cleaned and cut as page text (253 characters) inside the delimiters, and
-  a form keeps its action, so a list without hrefs returns less than one with them, never more.
+  punycode, the scheme of a link that is no web page, or the fixed `invalid:` for an href the URL
+  parser refuses. Each is derived from the link's href as F10 parses it (a host or a scheme,
+  never a user name, password, path or query), cleaned and cut as page text (253 characters)
+  inside the delimiters, and a form keeps its action, so a list without hrefs returns less than
+  one with them, never more.
   The socket's list asked without `hrefs` writes them as before. A line with an href and one
   without differ, so a compact list never leaves out a line the agent was given in the other
   form. `hrefs` is a boolean, on a step only with `elements: true`; the validator and

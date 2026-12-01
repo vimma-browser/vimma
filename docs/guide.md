@@ -3794,8 +3794,9 @@ focus and hint mode.
 - **Links without their addresses.** An agent follows a link by its label, so the list gives a
   link without its address, which was the largest part of a list: about half the tokens of a
   list on the pages measured. A link to another site names that site (`"site":"example.org"`),
-  and a link that is no web page its scheme (`"site":"mailto:"`), since `vimma_activate` follows
-  neither and the agent uses `vimma_keys` for the first. `hrefs: true`, on `vimma_elements` or
+  a link that is no web page its scheme (`"site":"mailto:"`), and an address that is no URL
+  says `"site":"invalid:"`, because `vimma_activate` clicks none of these; the agent follows a
+  link to another site with `vimma_keys`. `hrefs: true`, on `vimma_elements` or
   with `elements` on a step, gives every link's address. A script that sends `agent-elements`
   over the control socket gets the addresses as before, unless it sends `hrefs: false`.
 
