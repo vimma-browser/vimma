@@ -50,6 +50,7 @@ import {
 import { checkRename, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
+import { ApiRates, backOffOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
@@ -84,6 +85,7 @@ import {
 /** @typedef {ReturnType<typeof callResult>} CallResult */
 /** @import { ApiListRow } from "../core/api-list.mjs" */
 /** @import { ConnId } from "../core/agent.mjs" */
+/** @import { ServicePause } from "../core/api-rate.mjs" */
 
 const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -942,7 +944,16 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   return { text: `${from} → ${to}: renamed`, error: false };
 }
 
+/**
+ * Every connection's API rates, each service's pause and the loop breaker's records
+ * (behaviours 47 to 49): one for the process, since a service's counts and pause hold across
+ * connections. agent-commands counts and checks; `call` records a reply's back-off.
+ */
+const rates = new ApiRates();
+
 export const ApiHost = {
+  rates,
+
   /** Whether the feature is on (decision 18): off, apis/ is not read and `:api` is hidden. */
   get enabled() {
     return Services.prefs.getBoolPref(AGENT_APIS_PREF, false);
@@ -1679,9 +1690,11 @@ export const ApiHost = {
    *   maxChars?: number, serviceMax?: number }} options  `asked`: the entry the request and its
    *   question were built from; `owner`: the connection that calls, which sees its own tries;
    *   the rest as callResult takes them
-   * @returns {Promise<{ net: string, result: CallResult } | { net: string, error: string }>}
-   *   `net`: what the network answered (NetResult's kind), or `no-token` and `off` when nothing
-   *   was sent
+   * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
+   *   & { pause?: ServicePause, status?: number }>}
+   *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
+   *   nothing was sent; `pause`: the pause the reply started (behaviours 48 and 66), to be said;
+   *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures)
    */
   async call(request, { asked, owner = null, userContextId, fields, maxChars, serviceMax }) {
     if (!ApiHost.enabled)
@@ -1732,6 +1745,10 @@ export const ApiHost = {
       if (!still()) return { net: "changed", error: changed(service) };
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
     }
+    // Behaviour 48: a pause that began during the waits above holds for this request too.
+    if (rates.servicePause(service, Date.now())) {
+      return { net: "paused", error: `${service.name} asked Vimma to wait; nothing was sent` };
+    }
     const net = await ApiNet.send({
       url: request.url,
       method: request.method,
@@ -1742,12 +1759,28 @@ export const ApiHost = {
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
     });
-    return ApiHost.shaped(request, net, {
+    const shaped = ApiHost.shaped(request, net, {
       fields,
       maxChars,
       serviceMax,
       token: token ?? undefined,
     });
+    if (net.kind === "redirect") return { ...shaped, status: net.status };
+    // Behaviour 48: the back-off the service asks for holds for every connection. Its headers
+    // can only pause calls to the service that sent them, at most 5 minutes.
+    if (net.kind !== "reply") return shaped;
+    const now = Date.now();
+    const backOff = backOffOf(
+      {
+        status: net.status,
+        headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
+      },
+      now,
+    );
+    const replied = { ...shaped, status: net.status };
+    if (!backOff || !rates.pause(service, backOff, now)) return replied;
+    const pause = rates.servicePause(service, now);
+    return pause ? { ...replied, pause } : replied;
   },
 
   /**
@@ -2170,6 +2203,7 @@ export const ApiHost = {
                 total: t.entry.index.operations.length,
                 truncated: t.entry.index.truncated,
               }),
+              paused: rates.servicePause(t.service, Date.now()),
             },
           ],
     );
@@ -2224,6 +2258,8 @@ export const ApiHost = {
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
           write: s.write,
           operations,
+          // Behaviours 48 and 66: a paused service, with the time it resumes.
+          paused: rates.servicePause(s, Date.now()),
         };
       }),
     );
@@ -2301,10 +2337,12 @@ export const ApiHost = {
     memory.clear();
   },
 
-  /** Tests: the cache, the memory and the failures emptied. */
+  /** Tests: the cache, the memory, the failures and the rates and pauses emptied. */
   async clearCacheForTests() {
     memory.clear();
     problems.clear();
+    // A pause or a loop record would otherwise carry from one test's service into the next's.
+    rates.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
   },
 };

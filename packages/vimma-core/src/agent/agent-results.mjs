@@ -22,7 +22,7 @@ import { saveResultLine } from "./agent-save.mjs";
  *   result of another shape is refused as a broken control protocol (mcp/render.rs does the
  *   same).
  * @typedef {{ kind: "denied", reason: string, waitedS?: number, message?: string,
- *   retryAfterMs?: number }
+ *   retryAfterMs?: number, noRetry?: boolean }
  *   | { kind: "refused", code: string, message: string }} Failure
  */
 
@@ -1258,6 +1258,9 @@ export function failureResult(failure, tool) {
  */
 export function rateWaitMs(failure) {
   if (failure.kind !== "denied" || failure.reason !== "busy") return null;
+  // The API loop breaker's refusal is for the model to read (agent-apis decision 41): waited out
+  // and run again, the same request would go out once its pause ended.
+  if (failure.noRetry) return null;
   // No wait at all is 0, which is no wait to take.
   const ms = failure.retryAfterMs ?? 0;
   return Number.isInteger(ms) && ms > 0 && ms <= MAX_RETRY_AFTER ? ms : null;

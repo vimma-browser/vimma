@@ -18,7 +18,6 @@
 import {
   ACT_RATE,
   AGENT_TOOLS,
-  API_FIND_RATE,
   API_RATE,
   BOOKMARKLET_RATE,
   CallRate,
@@ -57,6 +56,7 @@ import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { pauseNotice } from "../core/api-rate.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -82,6 +82,7 @@ import {
   API_HINT_COMMANDS,
   MAX_LINE_LENGTH,
   MAX_READ_CHARS,
+  MAX_RETRY_AFTER,
   parseAgentRequest,
 } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
@@ -208,12 +209,30 @@ const shotCalls = new CallRate(SCREENSHOT_RATE);
 /** Each connection's `agent-console`: at most CONSOLE_RATE a minute, counted when asked (F26). */
 const consoleCalls = new CallRate(CONSOLE_RATE);
 /**
- * Each connection's `agent-api-call`, at most `[mcp] api_per_minute` a minute, and its
- * `agent-api-find`, at most API_FIND_RATE: counted before anything is checked or asked, so a
- * call counts whether it was asked, ran under a grant or was refused (agent-apis behaviour 20).
+ * The API tools' rates, each service's pause and the loop breaker (agent-apis behaviours 47 to 49):
+ * ApiHost's one instance, since a service's counts and pause hold across connections.
  */
-const apiCalls = new CallRate(API_RATE, () => McpHost.config?.apiPerMinute ?? API_RATE.max);
-const apiFinds = new CallRate(API_FIND_RATE);
+const apiRates = ApiHost.rates;
+/** `[mcp] api_per_minute` in force, read at every call. */
+const apiPerMinute = () => McpHost.config?.apiPerMinute ?? API_RATE.max;
+
+/**
+ * The `busy` denial of an API rate, a service's pause or the loop breaker (agent-apis behaviours
+ * 47 to 49). The message says the whole wait; `retryAfter` is held to the protocol's minute, so
+ * an agent told to wait longer is told again when it calls back.
+ * @param {ConnId} conn @param {import("../core/api-rate.mjs").ApiRefusal} refusal
+ */
+function apiBusy(conn, { message, retryAfter, loop }) {
+  const wait = Math.min(MAX_RETRY_AFTER, Math.max(1, Math.ceil(retryAfter)));
+  const e = new AgentError(
+    "denied",
+    message,
+    "busy",
+    currentCtl.has(conn) || isBuiltinConn(conn) ? wait : undefined,
+  );
+  e.noRetry = !!loop;
+  return e;
+}
 /**
  * Each connection's `agent-api-propose`, at most PROPOSE_RATE a minute and
  * PROPOSALS_PER_CONNECTION in all, counted before anything is checked or asked (agent-apis
@@ -616,6 +635,9 @@ const stopWhy = (kind) =>
     "no-token": "no token",
   })[kind] ?? "failed";
 
+/** What ApiHost.call answers when no request went out: such a read is not counted as sent. */
+const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused"]);
+
 const COMMANDS = {
   /**
    * The services of apis/, a service's operations, or one operation's signature
@@ -629,9 +651,13 @@ const COMMANDS = {
   async "agent-api-find"(conn, state, args, rid) {
     const tool = "vimma_api_find";
     const what = findWhat(args);
-    if (!apiFinds.take(conn, Date.now())) {
+    // agent-apis behaviour 47: counted for the connection and for the service it names, before
+    // anything is asked, so a find counts whether it was asked, ran under a grant or was refused.
+    const named = args.service === undefined ? null : ApiHost.serviceFor(args.service, conn);
+    const taken = apiRates.take("find", conn, named, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) {
       AgentGate.note(conn, tool, what, "busy");
-      throw rateDenied(apiFinds, conn, "vimma_api_find calls");
+      throw apiBusy(conn, taken);
     }
     if (args.service === undefined) {
       await ask(conn, "agent-api-find", what, state, rid);
@@ -680,12 +706,27 @@ const COMMANDS = {
    */
   async "agent-api-call"(conn, state, args, rid) {
     const tool = "vimma_api_call";
-    if (!apiCalls.take(conn, Date.now())) {
+    const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
       AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
-      throw rateDenied(apiCalls, conn, "vimma_api_call calls");
-    }
+      return apiBusy(conn, refusal);
+    };
     const service = ApiHost.serviceFor(args.service, conn);
-    if (!service) throw new AgentError("failed", noApi(args.service));
+    if (!service) {
+      // Counted for the connection, so that even a loop of calls to no service is bounded.
+      const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
+      if (!("slot" in taken)) throw busy(taken);
+      throw new AgentError("failed", noApi(args.service));
+    }
+    // agent-apis behaviours 48 and 49: a service that asked Vimma to wait, and a connection the
+    // loop breaker paused, are refused before anything is counted, asked or sent.
+    const paused = apiRates.paused(conn, service, Date.now());
+    if (paused) throw busy(paused);
+    // Behaviour 47: a call is counted as a read until the index says it is a write, so that a call
+    // that fails before then (a description that does not download) still counts. A read of a
+    // service an agent proposed (tried, or kept and still marked) has the lower rate.
+    const readKind = service.proposed ? "proposed-read" : "read";
+    let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) throw busy(taken);
     const tried = ApiHost.isTried(service.name, conn);
     const withToken = service.auth === "token";
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
@@ -705,17 +746,21 @@ const COMMANDS = {
     }
     const indexed = await ApiHost.index(service.name, { owner: conn });
     if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    const op = indexed.index.operations.find((o) => o.id === args.operation);
+    if (op && !isRead(op, service.readOps)) {
+      // A write has its own count (behaviour 47), and no longer counts towards api_per_minute.
+      apiRates.release(taken.slot);
+      taken = apiRates.take("write", conn, service, Date.now(), apiPerMinute());
+      if (!("slot" in taken)) throw busy(taken);
+    }
     // agent-apis behaviour 31, decision 35: a tried service reads only; a write to it is refused
     // before anything is asked, with what the user does to give it writes.
-    if (tried) {
-      const op = indexed.index.operations.find((o) => o.id === args.operation);
-      if (op && !isRead(op, service.readOps)) {
-        throw new AgentError(
-          "invalid-args",
-          `${service.name} is tried and reads only: ${op.id} changes something. Tell the user ` +
-            `to keep it with :api keep ${service.name} and turn on its writes, if they want this`,
-        );
-      }
+    if (tried && op && !isRead(op, service.readOps)) {
+      throw new AgentError(
+        "invalid-args",
+        `${service.name} is tried and reads only: ${op.id} changes something. Tell the user ` +
+          `to keep it with :api keep ${service.name} and turn on its writes, if they want this`,
+      );
     }
     /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
     let request;
@@ -753,29 +798,64 @@ const COMMANDS = {
     // the key is the service's name and its base's origin, so a cover is never another
     // service's, nor this one's after its base moved to another origin.
     const how = callAsk(service, request, { proposedHere: here });
-    await ask(
-      conn,
-      "agent-api-call",
-      what,
-      state,
-      rid,
-      undefined,
-      how.always ?? false,
-      how.covered,
-      how.grants ?? false,
-    );
-    // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
-    // the one the request was built from, checked again after the token is read (M8).
-    const sent = await ApiHost.call(request, {
-      asked: service,
-      owner: conn,
-      // A conversation's call carries its own container (agent-chat-v2 V27), made if it has none
-      // yet, so that its connections are partitioned with its pages.
-      userContextId: agentWorkspace(conn, { create: true }).userContextId,
-      fields: args.fields,
-      maxChars,
-      serviceMax: service.maxChars,
-    });
+    // Behaviour 49: the fourth read of the same bytes in a minute is refused before it is asked,
+    // and pauses this connection's calls to the service. A read that is then not sent (a no, a
+    // changed entry) is taken back, since only reads sent count.
+    const same = request.read
+      ? apiRates.sameRead(
+          conn,
+          service,
+          `${request.method} ${request.url}\n${request.body ?? ""}`,
+          Date.now(),
+        )
+      : null;
+    if (same && !("release" in same)) throw busy(same);
+    /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
+    let sent;
+    try {
+      await ask(
+        conn,
+        "agent-api-call",
+        what,
+        state,
+        rid,
+        undefined,
+        how.always ?? false,
+        how.covered,
+        how.grants ?? false,
+      );
+      // Behaviours 48 and 49: a pause that began while the question waited holds for this call
+      // too; ApiHost checks the service's once more right before it sends.
+      const late = apiRates.paused(conn, service, Date.now());
+      if (late) throw busy(late);
+      // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
+      // the one the request was built from, checked again after the token is read (M8).
+      sent = await ApiHost.call(request, {
+        asked: service,
+        owner: conn,
+        // A conversation's call carries its own container (agent-chat-v2 V27), made if it has
+        // none yet, so that its connections are partitioned with its pages.
+        userContextId: agentWorkspace(conn, { create: true }).userContextId,
+        fields: args.fields,
+        maxChars,
+        serviceMax: service.maxChars,
+      });
+    } catch (e) {
+      same?.release();
+      throw e;
+    }
+    if (NOT_SENT.has(sent.net)) same?.release();
+    if (sent.net === "paused" && "error" in sent) {
+      throw busy(
+        apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+      );
+    }
+    // Behaviour 49: a reply of 400 or above lengthens this connection's run of failures on the
+    // service, and any other reply ends it, also one whose body the result refused. Behaviour 66:
+    // a pause the reply started is said, with the service's name, the time it resumes and the
+    // cause, never an address or a token.
+    if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
+    if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
     if ("error" in sent && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       throw new AgentError("denied", sent.error, "changed");
@@ -2329,8 +2409,7 @@ export function forgetAgentConnection(conn) {
   actCalls.forget(conn);
   shotCalls.forget(conn);
   consoleCalls.forget(conn);
-  apiCalls.forget(conn);
-  apiFinds.forget(conn);
+  apiRates.forget(conn);
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);

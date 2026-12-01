@@ -1992,11 +1992,28 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   so it downloads a description not yet cached before it asks, from the `spec` address the user
   set (P12); a find asks first. Before the question an agent can therefore learn which names
   `apis/` holds, which use a token, and a service's operations, which a find would tell it
-  after a yes. More than `[mcp] api_per_minute` calls (default 30, 1 to 600) or 30
-  finds of one connection a minute **must** be denied as `busy` before anything is checked or
-  asked, so that a call counts whether it was asked, ran under a grant or was refused. The
-  rates are per connection, as M3's are: a client that reconnects with the same session id
-  keeps its grant (mcp-session-grants S3) and starts with fresh rates. Every
+  after a yes. Calls are rated by kind (behaviour 47, decision 39), each limit counted for the
+  connection across services and for the service across connections (a service being its name
+  and its base's origin), and a call over either count **must** be denied as `busy`, with the
+  wait, before anything is asked: 120 finds a minute; `[mcp] api_per_minute` reads a minute
+  (default 120, 1 to 600) and 30 in any 10 seconds of a service the user looked at (kept without
+  `proposed`) or named (tried after `:api add`); 60 reads a minute, or `api_per_minute` when
+  lower, of a service an agent proposed (tried, or kept and still `proposed`), because its
+  `base` is an origin the agent chose and a read's query can carry what the agent read
+  elsewhere, the channel page loads are rated for; and 30 writes a minute (M72), which do not
+  count towards `api_per_minute`. A call counts whether it was then asked, ran under a grant or
+  was refused: it is counted as a read once its service is found, before its index is fetched,
+  and as a write instead once the index shows that it is one, so a call that fails before then
+  (a description that does not download) still counts; a call to a service there is not counts
+  towards the connection's reads. A service's counts hold across connections because they draw
+  on one quota, the user's, with the service. The connection's counts are per connection, as
+  M3's are: a client that reconnects with the same session id keeps its grant
+  (mcp-session-grants S3) and starts with fresh counts of its own, not of the service's. Not
+  covered: because a service's counts are shared, one granted agent can spend them and have every
+  other agent's calls to that service refused for up to a minute, Vimma's own agent included,
+  and a call refused before anything is sent (an argument the operation does not declare, a
+  write to a service with `write = false`) still spends them; the user's pages are unaffected,
+  and `ctrl+b shift+a` ends the agent's grant. Every
   call **must** be in `:mcp log` with its service, method and whole address, its answer, and a
   row with the reply's status or why it stopped. What comes from the network, a reply, its next
   page's address, a redirect's target, and the summaries and signatures of a description,
@@ -2026,7 +2043,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`fields_cut_the_reply`](../../tests/browser/browser_vimma_agent_apis.js),
   [`bad_arguments_and_token_services_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_grant_covers_reads_and_the_rate_holds`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`at most api_per_minute calls per connection in any minute`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`finds, reads and writes each have their own count`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a read is limited to api_per_minute a minute and 30 in any 10 seconds`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a read of a service an agent proposed is limited to 60, or less with api_per_minute`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`each limit holds for one connection and for one service across connections`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`two_connections_share_the_rate_of_a_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
   [`the description's text cannot close the delimiters early`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a reply is a header line and the body inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the question and the log show the body's size and its top-level fields`](../../packages/vimma-core/test/api-agent.test.ts),
@@ -2339,6 +2360,52 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a proposed entry's first call asks under a grant, except on the connection that proposed it`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`its question is a checkpoint with the name, base whole and spec whole`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`agent-api-propose: a name, a spec and a base, and nothing else`](../../packages/vimma-core/test/control-v2.test.ts)
+- M81. A service's back-off ([agent-apis](../specs/agent-apis.md) behaviours 48 and 66,
+  decisions 40 and 57): after a reply with status 429, a reply with status 403 or 503 that
+  carries `Retry-After`, or a reply whose rate headers (`RateLimit`, `RateLimit-Remaining` and
+  `RateLimit-Reset`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`) say no request is left,
+  every `agent-api-call` to that service (its name and its base's origin), from every
+  connection, **must** be refused as `busy` before anything is asked and without a request,
+  until the time the service named: `Retry-After` as a count of seconds or an IMF-fixdate, the
+  headers' reset (a count of seconds, or a time in seconds since 1970 at or above 10^9, as
+  GitHub sends it), or 60 seconds for a 429 that names neither; a wait of 0 or a time already past
+  pauses nothing. A pause **must** never be longer than 5 minutes, and a value of another form is
+  read as absent. A call asked before a pause began is checked again after the yes and once more
+  right before it is sent, so a pause that began while its question waited holds for it too. The headers come from the
+  service and are untrusted: they can only pause calls to the service that sent them, for at
+  most 5 minutes; they never shorten a pause in force, start a request, change what is sent or
+  reach another service, and the agent's result still carries only the reply's `Retry-After`
+  (behaviour 14). The refusal says the whole wait in its text; its `retryAfter` is held to the
+  protocol's minute (`MAX_RETRY_AFTER`), so an agent told to wait longer is told again. When a
+  pause starts, a notice says `<name> paused until HH:MM (<cause>)`, the cause being the status
+  or `rate headers`, with no address and no token, and `:api` marks the service's row. Finds are
+  not paused, since they send nothing to the service. Not covered: a service can keep itself
+  paused by answering 429 at the end of every pause, which denies agents only that service; its
+  pages are unaffected. Pauses are held in memory, so a restart ends them.
+  [`a 429, a 403 or 503 with Retry-After, and a spent rate header pause the service`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a pause is never longer than 5 minutes, and a malformed wait is read as absent`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a_paused_service_sends_nothing_and_says_how_long`](../../tests/browser/browser_vimma_agent_apis_rate.js),
+  [`api_lists_a_paused_service`](../../tests/browser/browser_vimma_agent_apis_rate.js)
+- M82. The loop breaker ([agent-apis](../specs/agent-apis.md) behaviour 49, decision 41): on one
+  connection and one service, a read whose method, address and body are byte for byte those of
+  three reads sent in the last minute, and a call after five replies in a row with a status of
+  400 or above, **must** be refused as `busy` before anything is asked, and that connection's
+  calls to that service refused for one minute, with a message that says which rule stopped it
+  and to change the request, wait or use the service's pages. Another connection on the same
+  service is not paused. A read that was not sent (refused by the user, or stopped because the
+  entry changed) does not count; a reply of 400 or above counts also when its body is one the
+  agent's result refuses, a reply below 400 ends a run of failures, and a timeout or a network
+  error neither lengthens nor ends it. A read is recorded as its length and a digest, never its
+  body, and every record older than a minute goes at the next call. A pause that began while a
+  call's question waited holds for that call after the yes. The pause has no notice, and Vimma's
+  own agent does not wait it out and run the call again, as it does a spent rate, so that the
+  model reads the refusal. It is a guard against a
+  model that has lost its way, not against an agent that means harm: closing the connection
+  forgets its records, as it does its rates (M70), so a reconnecting agent starts anew, while
+  the service's counts of M70 still hold across connections.
+  [`the fourth identical read in a minute and a call after five failures are refused`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a reply below 400 ends a run of failures`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a_looping_agent_is_paused_and_another_agent_is_not`](../../tests/browser/browser_vimma_agent_apis_rate.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again

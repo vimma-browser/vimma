@@ -10,7 +10,10 @@
 // - `headers`: what came with the request (a cookie, an Authorization or Origin header) as JSON;
 // - `redirect`: 302 to another origin;
 // - `big`: 100 KiB of JSON; `bomb`: 1 KiB of gzip that unpacks to 1 MiB;
-// - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After;
+// - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After
+//   (an image with `as=png`);
+// - `spent`: three pets, with rate headers that say no request is left for 45 s
+//   (browser_vimma_agent_apis_rate.js);
 // - `forged`: a reply that tries to close the untrusted-content delimiters;
 // - `png`: an image;
 // - `echo`: the request's Authorization and X-Api-Key headers back, plain and percent-encoded, in
@@ -211,10 +214,22 @@ function handleRequest(request, response) {
     );
     return;
   }
+  if (kind === "spent") {
+    response.setHeader("X-RateLimit-Remaining", "0", false);
+    response.setHeader("X-RateLimit-Reset", "45", false);
+    json(response, PETS);
+    return;
+  }
   if (kind === "status") {
     const code = Number(params.get("code") || 500);
     response.setStatusLine(request.httpVersion, code, "Fixture");
     response.setHeader("Retry-After", "30", false);
+    if (params.get("as") === "png") {
+      // A failure whose body is not JSON or text, which the agent's result refuses.
+      response.setHeader("Content-Type", "image/png", false);
+      response.write("PNG");
+      return;
+    }
     json(response, { message: `fixture status ${code}: status must be available or sold` });
     return;
   }

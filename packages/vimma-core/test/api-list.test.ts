@@ -223,6 +223,34 @@ describe("apiItems", () => {
   });
 });
 
+// Behaviours 48 and 66 (Delivery 10): a service the back-off paused says so on its row, with the
+// local time it resumes and what the service sent.
+describe("a paused service's row", () => {
+  test("says paused, the time it resumes and the cause, after base", () => {
+    const until = new Date(2026, 11, 1, 14, 5).getTime();
+    const [kept] = apiItems([{ ...KEPT, paused: { until, cause: "429" } }]);
+    expect(kept?.detail).toBe(
+      "https://api.github.com · paused until 14:05 (429) · token set · write off · " +
+        "87 of 1,281 operations · ~/.config/vimma/apis/github.toml",
+    );
+    const [tried] = apiItems([
+      {
+        ...PROPOSED,
+        fileName: "",
+        file: "",
+        description: null,
+        state: "tried" as const,
+        by: "claude-code",
+        paused: { until, cause: "rate headers" },
+      },
+    ]);
+    expect(tried?.detail).toMatch(
+      /^https:\/\/petstore3\.swagger\.io\/api\/v3 · paused until 14:05 \(rate headers\) · by /,
+    );
+    expect(apiItems([{ ...KEPT, paused: null }])[0]?.detail).not.toContain("paused");
+  });
+});
+
 describe("a token's expiry date on its row (behaviour 76)", () => {
   const row = (expires: string | null, today: string, token = true) =>
     apiItems([{ ...KEPT, token, expires }], today)[0]?.detail ?? "";

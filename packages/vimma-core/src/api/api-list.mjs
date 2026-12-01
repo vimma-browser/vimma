@@ -17,6 +17,9 @@ import {
   serviceStem,
 } from "../config/apis-file.mjs";
 import { tokenSetText } from "./api-services.mjs";
+import { pausedText } from "./api-rate.mjs";
+
+/** @import { ServicePause } from "./api-rate.mjs" */
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -34,6 +37,7 @@ import { tokenSetText } from "./api-services.mjs";
  * @property {string | null} [expires]  the expiry date typed with it (behaviour 76)
  * @property {boolean} write
  * @property {string | null} operations  the count when its index is cached
+ * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
  */
 
 /**
@@ -81,6 +85,7 @@ export function apiItems(rows, today = "") {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((r) => {
       const file = shownName(r.description ? `${r.file}, ${baseName(r.description)}` : r.file);
+      const paused = r.paused ? [pausedText(r.paused)] : [];
       /** @type {string[]} */
       let parts;
       if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
@@ -96,6 +101,7 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
+          ...paused,
           `by ${shownName(r.by ?? "an agent")}`,
           `reads only, ${token}`,
           r.operations ?? "not indexed yet",
@@ -113,6 +119,7 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
+          ...paused,
           token,
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",
