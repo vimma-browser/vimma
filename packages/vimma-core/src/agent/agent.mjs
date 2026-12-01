@@ -613,7 +613,8 @@ export function mcpClientName(name) {
  *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
  *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
- *   allowed?: Set<string>, writes?: Map<string, { used: number, data: unknown }>, task?: true }}
+ *   allowed?: Set<string>, writes?: Map<string, { used: number, data: unknown, gen: number }>,
+ *   task?: true }}
  *   ConnState  `task`: a conversation's task runs, so its
  *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
@@ -685,6 +686,8 @@ export class AgentQueue {
     /** False from `:mcp off` until MCP is on again: no session is taken or parked meanwhile. */
     this.sessions = true;
     this.nextId = 1;
+    /** Each write allowance's own number, so a count is given back only to its own. */
+    this.writeGen = 1;
   }
 
   /**
@@ -866,7 +869,11 @@ export class AgentQueue {
       c.denials = 0;
       if (c.grant && c.grant <= now) setGrant(c, 0);
       if (c.grant && c.mutedUntil <= now) {
-        (c.writes ??= new Map()).set(answer.key, { used: 0, data: answer.data });
+        (c.writes ??= new Map()).set(answer.key, {
+          used: 0,
+          data: answer.data,
+          gen: this.writeGen++,
+        });
       }
       return { resolved: [{ id, allow: true }] };
     }
@@ -1033,8 +1040,9 @@ export class AgentQueue {
    * WRITE_ALLOWANCE times; after the last it covers nothing. The caller has checked that the
    * write is shaped like the one asked (decision 42) before it takes one.
    * @param {ConnId} conn @param {string} key @param {number} now
-   * @returns {{ used: number, of: number, data: unknown } | null}  `used`: which of the
-   *   allowance's writes this is; null: none covers it, so the write asks
+   * @returns {{ used: number, of: number, data: unknown, gen: number } | null}  `used`: which of
+   *   the allowance's writes this is; `gen`: the allowance's number, for returnWrite; null: none
+   *   covers it, so the write asks
    */
   takeWrite(conn, key, now) {
     const c = this.conns.get(conn);
@@ -1045,18 +1053,19 @@ export class AgentQueue {
     a.used++;
     // Kept while spent, so that a write a pause then stopped can give its count back
     // (returnWrite); a spent one is listed nowhere and covers nothing.
-    return { used: a.used, of: WRITE_ALLOWANCE, data: a.data };
+    return { used: a.used, of: WRITE_ALLOWANCE, data: a.data, gen: a.gen };
   }
 
   /**
    * Gives back the count of a covered write that was never sent: a pause the service asked for
    * stopped it (behaviour 50: a `busy` refusal leaves the allowance as it was).
-   * @param {ConnId} conn @param {string} key
+   * Only to the allowance it was taken from: one `m` made again meanwhile starts its own count.
+   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
    * @returns {boolean} whether a count was given back
    */
-  returnWrite(conn, key) {
+  returnWrite(conn, key, gen) {
     const a = this.conns.get(conn)?.writes?.get(key);
-    if (!a || a.used <= 0) return false;
+    if (!a || a.gen !== gen || a.used <= 0) return false;
     a.used--;
     return true;
   }

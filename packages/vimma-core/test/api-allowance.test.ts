@@ -358,7 +358,7 @@ describe("the keys (decision 43)", () => {
     expect(q.answer(more.id, { kind: "more", key, data: { op: "x" } }, 2000).resolved).toEqual([
       { id: more.id, allow: true },
     ]);
-    expect(q.takeWrite(1, key, 3000)).toEqual({ used: 1, of: 10, data: { op: "x" } });
+    expect(q.takeWrite(1, key, 3000)).toEqual({ used: 1, of: 10, data: { op: "x" }, gen: 1 });
   });
 });
 
@@ -673,11 +673,52 @@ describe("the review's findings", () => {
     const q = granted();
     more(q, 1000);
     expect(q.takeWrite(1, KEY, 1000)?.used).toBe(1);
-    expect(q.returnWrite(1, KEY)).toBe(true);
+    expect(q.returnWrite(1, KEY, 1)).toBe(true);
     expect(q.writeAllowances(1000)).toEqual([{ conn: 1, key: KEY, left: 10, data: { key: KEY } }]);
     // Never past a fresh count, and not for an allowance that is gone.
-    expect(q.returnWrite(1, KEY)).toBe(false);
+    expect(q.returnWrite(1, KEY, 1)).toBe(false);
     q.endWrite(1, KEY);
-    expect(q.returnWrite(1, KEY)).toBe(false);
+    expect(q.returnWrite(1, KEY, 1)).toBe(false);
+  });
+});
+
+describe("the review's second reading", () => {
+  test("a count given back goes only to the allowance it was taken from", () => {
+    const q = granted();
+    more(q, 1000);
+    const taken = q.takeWrite(1, KEY, 1000);
+    if (!taken) throw new Error("not taken");
+    // `m` again while that write is in flight: a new count of 10.
+    more(q, 1100);
+    const next = q.takeWrite(1, KEY, 1200);
+    if (!next) throw new Error("not taken");
+    expect(q.returnWrite(1, KEY, taken.gen)).toBe(false);
+    expect(q.writeAllowances(1200)).toEqual([{ conn: 1, key: KEY, left: 9, data: { key: KEY } }]);
+    expect(q.returnWrite(1, KEY, next.gen)).toBe(true);
+    expect(q.writeAllowances(1300)).toEqual([{ conn: 1, key: KEY, left: 10, data: { key: KEY } }]);
+  });
+
+  test("a path segment with two arguments offers no m, since its split is a guess", () => {
+    const two = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x", version: "1" },
+      paths: {
+        "/files/{a}.{b}/{c}": {
+          post: {
+            operationId: "putFile",
+            summary: "Put a file",
+            parameters: pathParams("a", "b", "c"),
+            requestBody: jsonBody,
+          },
+        },
+      },
+    });
+    const op = two.operations.find((o) => o.id === "putFile");
+    if (!op) throw new Error("no operation");
+    const r = buildRequest(gh, two, "putFile", {
+      args: { a: "x", b: "y.z", c: "1" },
+      body: { v: 1 },
+    });
+    expect(allowanceOffer(gh, op, r, { granted: true, tried: false, batch: false })).toBeNull();
   });
 });

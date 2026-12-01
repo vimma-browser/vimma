@@ -203,8 +203,11 @@ export function writeShape(op, request, service) {
   );
   const m = pattern.exec(url.pathname);
   const args = names.map((name, i) => ({ name, value: m?.[i + 1] ?? "" }));
+  // Two arguments in one segment (`/{a}.{b}`) split where the pattern guesses, so which value
+  // is fixed would be a guess too (second review of Delivery 13): such a path is never covered.
+  const guessed = op.path.split("/").some((segment) => (segment.match(/\{/g) ?? []).length > 1);
   return {
-    matched: !!m,
+    matched: !!m && !guessed,
     key: writeKey(service, op.id),
     service: service.name,
     op: op.id,

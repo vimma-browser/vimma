@@ -605,7 +605,7 @@ export const AgentGate = {
    * null when none does: `conn`'s grant ended, it holds none under `key`, or its 10 are spent.
    * The caller has checked the write's shape and its service's file and token first.
    * @param {ConnId} conn @param {string} key
-   * @returns {{ used: number, of: number, data: unknown } | null}
+   * @returns {{ used: number, of: number, data: unknown, gen: number } | null}
    */
   takeWrite(conn, key) {
     const taken = queue.takeWrite(conn, key, Date.now());
@@ -629,10 +629,10 @@ export const AgentGate = {
 
   /**
    * Gives back the count of a covered write a pause stopped before it was sent (behaviour 50).
-   * @param {ConnId} conn @param {string} key
+   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
    */
-  returnWrite(conn, key) {
-    if (queue.returnWrite(conn, key)) changed();
+  returnWrite(conn, key, gen) {
+    if (queue.returnWrite(conn, key, gen)) changed();
   },
 
   /**

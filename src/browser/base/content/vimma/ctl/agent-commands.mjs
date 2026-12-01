@@ -1268,7 +1268,7 @@ const COMMANDS = {
     // has writes left under the grant; any other asks, and the allowance stays for those that
     // fit. A write that asks under a grant may offer `m`.
     const key = op && !request.read ? writeKey(service, op.id) : null;
-    /** @type {{ used: number, of: number } | null} */
+    /** @type {{ used: number, of: number, gen: number } | null} */
     let covered = null;
     if (op && key) {
       const held = AgentGate.writeAllowances().find((a) => a.conn === conn && a.key === key);
@@ -1321,6 +1321,10 @@ const COMMANDS = {
     };
     try {
       if (covered && op) {
+        // A pause is checked before the write is said to run, so that no row says `allowed`
+        // for a write that was not sent (second review of Delivery 13).
+        const pause = apiRates.paused(conn, service, Date.now());
+        if (pause) throw busy(pause);
         // Behaviour 42: shown as it happens, a log row, a notice, a transcript line.
         AgentGate.allowed(
           conn,
@@ -1366,7 +1370,7 @@ const COMMANDS = {
       told(undefined);
       // Behaviour 50: a `busy` refusal sends nothing and leaves the allowance as it was.
       if (covered && key && e instanceof AgentError && e.reason === "busy") {
-        AgentGate.returnWrite(conn, key);
+        AgentGate.returnWrite(conn, key, covered.gen);
       } else if (covered && key) {
         AgentGate.endWrite(conn, key);
       }
@@ -1376,7 +1380,7 @@ const COMMANDS = {
     // Behaviour 41: a covered write that fails (a status of 400 or above, a timeout, a refusal)
     // ends the allowance, so that the next write asks with the failure in view; a pause the
     // service asked for sent nothing, and leaves it.
-    if (covered && key && sent.net === "paused") AgentGate.returnWrite(conn, key);
+    if (covered && key && sent.net === "paused") AgentGate.returnWrite(conn, key, covered.gen);
     else if (covered && key) {
       const fine = "result" in sent && sent.status !== undefined && sent.status < 400;
       if (!fine) AgentGate.endWrite(conn, key);

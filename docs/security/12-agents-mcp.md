@@ -2699,7 +2699,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service has no writes, M73) and no longer marked `proposed` (its description, which names the
   operations the word list reads, is the agent's until `:api confirm`); its file does not set
   `write_allowance = false`; the request's address fits the operation's path, with its literal
-  parts as the request builder encodes them, so that every path argument is read from it; the method is not
+  parts as the request builder encodes them, so that every path argument is read from it, and
+  no segment of the path holds two arguments (`/{a}.{b}`), whose split would be a guess; the method is not
   `DELETE`; the operation's id, path and summary, split into words at every character that is
   not a letter and at every change of case, hold none of the payment phrases of
   [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 and none of the words delete, remove,
@@ -2775,6 +2776,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service an agent proposed offers no m until the user confirms it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a held allowance covers a write only while the service is as it was and still offers it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
