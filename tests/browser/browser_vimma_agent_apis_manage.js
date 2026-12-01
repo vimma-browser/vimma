@@ -491,9 +491,13 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
     await until(() => noticeText().includes("gh: confirmed"), "y confirms");
     await until(() => list()?.open, "the list opens again");
     Assert.equal(ApiHost.service("gh")?.proposed, false, "the marker is gone");
+    await until(
+      () =>
+        list()?.querySelector('[aria-selected="true"] .vimma-picker-title')?.textContent === "gh",
+      "with the same row selected",
+    );
 
     // Now c does not apply: said, nothing asked, the list open.
-    await selectRow("gh");
     EventUtils.synthesizeKey("c");
     await until(() => noticeText().includes("nothing to confirm"), "c says why");
     Assert.ok(list()?.open && !promptText(), "nothing asked; the list stays");

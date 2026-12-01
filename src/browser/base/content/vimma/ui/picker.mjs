@@ -896,6 +896,25 @@ export class ApiListPicker extends AddonPicker {
     this.viewAsks = 0;
     /** @type {HTMLElement | null} */
     this.viewList = null;
+    /** @type {string | null} the row openAt selects as the list opens */
+    this.selectOnOpen = null;
+  }
+
+  /**
+   * Opens the list with row `id` selected, as it was before a key closed it for a question
+   * (behaviour 61); the first row when that row is gone.
+   * @param {string} id
+   */
+  openAt(id) {
+    this.selectOnOpen = id;
+    this.open();
+  }
+
+  /** @returns {string | null} */
+  openingId() {
+    const id = this.selectOnOpen;
+    this.selectOnOpen = null;
+    return id;
   }
 
   /** @param {string} key */

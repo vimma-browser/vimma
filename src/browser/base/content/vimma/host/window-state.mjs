@@ -470,7 +470,7 @@ export function newWindowState(host, win, keymap, env) {
           runApiRowKey(win, key, id, {
             say: (text, options) => state.notice.show(text, options),
             close: () => state.apiList.close(),
-            reopen: () => state.apiList.open(),
+            reopen: () => state.apiList.openAt(id),
             reread: () => {
               state.apiList.reread().catch((e) => console.error("vimma: api list", e));
             },
