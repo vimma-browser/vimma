@@ -99,6 +99,9 @@ async function withApis(apis, task) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      // The tasks read the folder with ConfigHost.reload(); a poll between a test's write and
+      // the rename would put the changed file in force before the rename checks it (#1827).
+      ["vimma.config.pollMs", 600000],
       [AGENT_APIS_PREF, true],
     ],
   });
