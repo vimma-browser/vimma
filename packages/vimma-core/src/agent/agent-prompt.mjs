@@ -55,7 +55,8 @@ const MAX_COUNT_DIGITS = 4;
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
- *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown }} What
+ *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
+ *   widen?: unknown, access?: unknown, only?: unknown, added?: unknown, cut?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -232,6 +233,12 @@ export const isCheckpoint = (q) =>
 export const isProposal = (q) => q.tool === API_PROPOSE && q.what?.proposal === true;
 
 /**
+ * The verb of a proposal's question: a widening of a service in force says so (behaviour 37).
+ * @param {What} w
+ */
+const proposeVerb = (w) => (w.widen === true ? "proposes to widen an API" : "proposes an API");
+
+/**
  * A proposal as its question shows it (docs/specs/agent-apis.md behaviours 23 and 30): the name,
  * `base` whole with its host in bold, `spec` whole, and what the service may do. Both addresses
  * are shown however long, the line wrapping: an address cut short could hide the part that makes
@@ -251,7 +258,9 @@ function proposalParts(w) {
     ...(operations ? [{ text: ` · ${operations}` }] : []),
     { text: " · description " },
     { text: exact(w.spec), isolate: "ltr" },
-    { text: " · reads only, no token" },
+    // A widening says what the service in force may do, its file's token and writes included
+    // (behaviour 55); a new service always reads only, without a token.
+    { text: ` · ${clean(w.access) || "reads only, no token"}` },
     // Last, after Vimma's own facts, so that the agent's words cannot pass for them (review of
     // Delivery 11).
     ...(purpose === null
@@ -472,8 +481,10 @@ const shownWhole = (text) =>
  * question's words up to the address, then the whole body that api-agent.mjs's requestText
  * made from the frozen request, every value uncut. Null for any other question, which has no
  * text to show.
+ * A proposal's list of `only` is shown whole too (agent-apis behaviour 36), with its answers
+ * (`answer`), which are not `y` and `n`.
  * @param {Asked} q
- * @returns {{ title: string, body: string } | null}
+ * @returns {{ title: string, body: string, answer?: string } | null}
  */
 export function requestView(q) {
   const w = q.what ?? {};
@@ -492,6 +503,21 @@ export function requestView(q) {
         `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${verb}: ${clean(w.service)} → ` +
         `${clean(w.method)} ${clean(w.url)}`,
       body: typeof w.whole === "string" ? shownWhole(w.whole) : "no body",
+    };
+  }
+  if (isProposal(q) && Array.isArray(w.only) && w.only.length) {
+    // Review of Delivery 11: the question cuts the entries of `only` at 80 columns; here each is
+    // whole, in quotes, and a widening marks the ones it adds (behaviour 37).
+    const added = new Set(Array.isArray(w.added) ? w.added : []);
+    const lines = w.only.map(
+      (e) => `${JSON.stringify(String(e))}${w.widen === true && added.has(e) ? " (added)" : ""}`,
+    );
+    return {
+      title:
+        `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${proposeVerb(w)}: "${clean(w.name)}" → ` +
+        `requests go to ${clean(w.base)}`,
+      body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
+      answer: w.widen === true ? "t or n" : "t, k or n",
     };
   }
   if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;
@@ -539,20 +565,24 @@ function checkpointLine(q, who, slot) {
     return { parts, hint: `y save it · n stop · ${show}` };
   }
   if (q.tool === API_PROPOSE) {
+    const show = slot ? ": shows the list" : ":mcp request shows the list";
     return {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
         { text: " " },
         { text: who, isolate: "auto" },
         { text: " " },
-        { text: "proposes an API", warn: true },
+        { text: proposeVerb(w), warn: true },
         { text: ": " },
         ...proposalParts(w),
       ],
       // docs/specs/agent-apis.md behaviours 30 and 55: `t` or `k`, each naming how long the
       // service lasts, since `y` would hide which of the two was picked. A conversation of Vimma's
-      // own agent keeps its try for the conversation; an MCP client's lasts its connection.
-      hint: `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"} · k keep · n no`,
+      // own agent keeps its try for the conversation; an MCP client's lasts its connection. A
+      // widening is always a try (decision 48): `:api keep` writes it, never an answer here.
+      hint:
+        `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}` +
+        `${w.widen === true ? "" : " · k keep"} · n no${w.cut === true ? ` · ${show}` : ""}`,
     };
   }
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
@@ -865,15 +895,23 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * @param {string} key  core formatKey of the keydown
  * `here`: a form checkpoint that offers `a` for the rest of the grant (mcp-consequence K5); a
  * count before it means nothing there.
+ * `tryOnly`: a widening's question, where `k` answers nothing (agent-apis decision 48).
  * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean,
- *   propose?: boolean }} [options]
+ *   propose?: boolean, tryOnly?: boolean }} [options]
  * @returns {{ kind: "answer", answer: PromptAnswer } | { kind: "count", count: string }
  *   | { kind: "ignore" }}
  */
 export function promptKey(
   { count },
   key,
-  { full = false, noGrant = false, dangerous = false, here = false, propose = false } = {},
+  {
+    full = false,
+    noGrant = false,
+    dangerous = false,
+    here = false,
+    propose = false,
+    tryOnly = false,
+  } = {},
 ) {
   /** @param {PromptAnswer} answer */
   const say = (answer) => ({ kind: /** @type {const} */ ("answer"), answer });
@@ -881,7 +919,7 @@ export function promptKey(
   if (key === "n" || key === "N" || key === "esc" || key === "enter") return say({ kind: "deny" });
   if (propose) {
     if (key === "t") return say({ kind: "once", choice: "try" });
-    if (key === "k") return say({ kind: "once", choice: "keep" });
+    if (key === "k" && !tryOnly) return say({ kind: "once", choice: "keep" });
     return key === "x" ? say({ kind: "deny" }) : { kind: "ignore" };
   }
   if (key === "x") return say(plain ? { kind: "deny" } : { kind: "mute" });
@@ -997,7 +1035,9 @@ export function stepText(q) {
                               ? `called the ${clean(w.service)} API at ${clean(w.host)}`
                               : q.tool === API_PROPOSE
                                 ? w.proposal === true
-                                  ? `proposed the API "${clean(w.name)}"`
+                                  ? w.widen === true
+                                    ? `proposed to widen the API "${clean(w.name)}"`
+                                    : `proposed the API "${clean(w.name)}"`
                                   : `read the description of the API "${clean(w.name)}"`
                                 : q.tool === SAVE_TOOL
                                   ? `saved "${cutTitle(w.name)}"`
@@ -1039,7 +1079,9 @@ export function checkpointAction(q) {
     return `send ${w.batch.length} requests to ${clean(w.host)}`;
   }
   if (w.write) return `send a request to ${clean(w.host)}`;
-  if (w.proposal) return `add the API "${clean(w.name)}" (${clean(w.host)})`;
+  if (w.proposal) {
+    return `${w.widen === true ? "widen" : "add"} the API "${clean(w.name)}" (${clean(w.host)})`;
+  }
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `send a form to ${to}`;
 }
@@ -1126,6 +1168,9 @@ export function checkpointNotice(q, here = false, choice = "keep") {
   if (q.tool === API_CALL && w.write) {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }
+  if (q.tool === API_PROPOSE && w.widen === true) {
+    return `allowed widening "${clean(w.name)}" for ${clientName(q.label)} (:api keep ${clean(w.name)} writes it to its file)`;
+  }
   if (q.tool === API_PROPOSE) {
     return choice === "try"
       ? `allowed trying "${clean(w.name)}", read-only, for ${clientName(q.label)} (:api keep ${clean(w.name)} keeps it)`
@@ -1170,7 +1215,11 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
-  if (isProposal(q)) return "asks to try or keep a service's API";
+  if (isProposal(q)) {
+    return q.what?.widen === true
+      ? "asks to try more of a service's API"
+      : "asks to try or keep a service's API";
+  }
   if (q.tool === SAVE_TOOL) return "asks to save a file";
   const asks = /** @type {Record<string, string>} */ (ASKS);
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";

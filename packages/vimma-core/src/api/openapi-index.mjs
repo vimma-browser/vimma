@@ -25,7 +25,7 @@
  */
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 3;
+export const INDEX_VERSION = 4;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -58,6 +58,14 @@ const MAX_ENUM_VALUE = 40;
 const MAX_DESCRIPTION = 120;
 const MAX_SERVERS = 10;
 const MAX_SERVER = 300;
+/** Variables of one server template kept, and the values of one variable's `enum`. */
+const MAX_VARIABLES = 8;
+const MAX_VARIABLE_VALUES = 20;
+/**
+ * A variable's value that may stand in a host or a port: letters, digits, `-` and `.`, at most
+ * 63 characters, so no value can carry a `/`, `@` or `:` that would move the host elsewhere.
+ */
+const HOST_VALUE = /^[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/i;
 const MAX_REF_HOPS = 8;
 const MAX_REF = 512;
 const MAX_ALTERNATIVES = 8;
@@ -103,8 +111,12 @@ export class OpenApiError extends Error {
  * @typedef {{ kind: "bearer" | "header" | "query" | "basic" | "oauth" | "other", name: string }}
  *   Scheme  one of the description's securitySchemes: how a request signs in, and the header's or
  *   the query parameter's name ("" for any other kind, or a name that is not kept)
+ * @typedef {{ url: string, variables: Record<string, string[] | null> }} ServerTemplate
+ *   an absolute server address with `{variables}` (agent-apis behaviour 54): each variable's
+ *   `enum` values that can stand in a host, or null for a variable without an `enum`
  * @typedef {{ version: number, openapi: string, title: string, servers: string[],
- *   schemes: Scheme[], operations: Operation[], dropped: number, truncated: boolean }} ApiIndex
+ *   templates: ServerTemplate[], schemes: Scheme[], operations: Operation[], dropped: number,
+ *   truncated: boolean }} ApiIndex
  */
 
 /** The most securitySchemes kept: real descriptions declare one to three. */
@@ -695,11 +707,53 @@ function indexPaths(doc, version, paths) {
     openapi: version,
     title: oneLine(own(own(doc, "info"), "title"), SUMMARY_CHARS),
     servers: /** @type {string[]} */ (servers),
+    templates: Array.isArray(rawServers) ? serverTemplates(rawServers.slice(0, 50)) : [],
     schemes: schemesOf(doc),
     operations,
     dropped,
     truncated,
   };
+}
+
+/**
+ * The description's absolute server addresses with `{variables}` (agent-apis behaviour 54,
+ * decision 47), with each variable's `enum` values that can stand in a host (HOST_VALUE), or
+ * null where it has no `enum`. A proposal's `base` may fit one; what may stand for a variable
+ * without values, and whether the template fixes the host's registrable domain, is
+ * api-propose.mjs's to decide.
+ * @param {unknown[]} raw  the description's `servers`
+ * @returns {ServerTemplate[]}
+ */
+function serverTemplates(raw) {
+  /** @type {ServerTemplate[]} */
+  const out = [];
+  for (const s of raw) {
+    const url = own(s, "url");
+    if (!short(url, MAX_SERVER, NAME) || !/^https?:\/\/[^/?#]/i.test(String(url))) continue;
+    if (!String(url).includes("{")) continue;
+    const declared = own(s, "variables");
+    const names = [...String(url).matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
+    if (names.length > MAX_VARIABLES) continue;
+    // fromEntries defines each name as an own property, so a name such as __proto__ sets no
+    // prototype.
+    const variables = Object.fromEntries(
+      names.map((name) => {
+        const values = own(own(declared, name), "enum");
+        return [
+          name,
+          Array.isArray(values)
+            ? values
+                .slice(0, MAX_VARIABLE_VALUES)
+                .filter((v) => typeof v === "string" && HOST_VALUE.test(v))
+                .map((v) => /** @type {string} */ (v).toLowerCase())
+            : null,
+        ];
+      }),
+    );
+    out.push({ url: /** @type {string} */ (url), variables });
+    if (out.length >= MAX_SERVERS) break;
+  }
+  return out;
 }
 
 /**
