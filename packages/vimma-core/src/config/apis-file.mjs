@@ -98,6 +98,13 @@ const RESERVED_HEADERS = new Set([
   "x-http-method-override",
   "x-http-method",
   "x-method-override",
+  // Some servers route by these as by the method-override ones (IIS URL Rewrite, older Symfony
+  // and Zend), so a value in them could reach a path outside `base`'s or `only`'s.
+  "x-original-url",
+  "x-rewrite-url",
+  "x-original-host",
+  "x-host",
+  "x-http-host-override",
 ]);
 
 /**
@@ -110,31 +117,39 @@ export const browserSetsHeader = (name) =>
 
 /**
  * Whether `name` is a header whose value is a credential (behaviour 52): `Authorization`,
- * `Cookie`, and any name with `auth`, `token`, `key`, `secret` or `session` in it. Such a value
- * belongs in Vimma's store, sent as the token, never in a file that may be published.
+ * `Cookie`, and any name with `auth`, `token`, `key`, `secret`, `session`, `passw`,
+ * `passphrase`, `credential`, `signature`, `csrf`, `jwt` or `bearer` in it. Such a value belongs
+ * in Vimma's store, sent as the token, never in a file that may be published.
  * @param {string} name
  */
-export const isCredentialHeader = (name) => /auth|token|key|secret|session|^cookie$/i.test(name);
+export const isCredentialHeader = (name) =>
+  /auth|token|key|secret|session|passw|passphrase|credential|signature|csrf|jwt|bearer|^cookie$/i.test(
+    name,
+  );
 
 /**
- * Whether `name` is a header name: an RFC 9110 token of at most 64 characters.
+ * Whether `name` is a header name: an RFC 9110 token of at most 64 characters, and not
+ * `__proto__`, which a plain object of headers would take as its prototype and never send.
  * @param {unknown} name
  * @returns {name is string}
  */
-export const isHeaderName = (name) => typeof name === "string" && HEADER_NAME.test(name);
+export const isHeaderName = (name) =>
+  typeof name === "string" && HEADER_NAME.test(name) && name !== "__proto__";
 
 /** The most names `[headers]` holds (behaviour 52). */
 export const MAX_HEADERS = 8;
 /** The longest value of `[headers]`, or of a header the description fixes (behaviour 52). */
 export const MAX_HEADER_VALUE = 256;
 /**
- * Whether `value` can be a header's value as it is: printable ASCII, so that no line break can
- * start another header and nothing is changed on the way (behaviour 52).
+ * Whether `value` can be a header's value as it is: 1 to MAX_HEADER_VALUE printable ASCII
+ * characters, so that no line break can start another header and nothing is changed on the way
+ * (behaviour 52); an empty value is one Necko drops (nsHttpHeaderArray::SetHeader), which would
+ * be shown and never sent.
  * @param {unknown} value
  * @returns {value is string}
  */
 export const isHeaderValue = (value) =>
-  typeof value === "string" && value.length <= MAX_HEADER_VALUE && /^[\x20-\x7e]*$/.test(value);
+  typeof value === "string" && value.length <= MAX_HEADER_VALUE && /^[\x20-\x7e]+$/.test(value);
 
 /** Keys a service may have, in the order the spec lists them (behaviour 3). */
 const KEYS = [
@@ -687,7 +702,7 @@ function readHeaders(raw, tokenHeader, problems) {
     } else if (seen.has(name.toLowerCase())) {
       bad(`headers holds ${name} twice (header names are the same in any case)`);
     } else if (!isHeaderValue(value)) {
-      bad(`a header's value is at most ${MAX_HEADER_VALUE} printable ASCII characters, in quotes`);
+      bad(`a header's value is 1 to ${MAX_HEADER_VALUE} printable ASCII characters, in quotes`);
     } else {
       out.push([name, value]);
     }

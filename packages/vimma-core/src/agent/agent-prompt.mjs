@@ -56,7 +56,7 @@ const MAX_COUNT_DIGITS = 4;
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
  *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
- *   summary?: unknown, long?: unknown, widen?: unknown, access?: unknown, only?: unknown,
+ *   summary?: unknown, long?: unknown, headers?: unknown, widen?: unknown, access?: unknown, only?: unknown,
  *   added?: unknown, cut?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
@@ -278,9 +278,10 @@ function proposalParts(w) {
  * @returns {Part[]}
  */
 function writeParts(w, { long = true } = {}) {
-  const write = /** @type {{ fields?: unknown, more?: unknown, long?: unknown }} */ (
-    w.write && typeof w.write === "object" ? w.write : {}
-  );
+  const write =
+    /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown }} */ (
+      w.write && typeof w.write === "object" ? w.write : {}
+    );
   const chars = Number(write.long);
   // Behaviour 56, decision 49: the values are cut at 40 columns, so a long body says that it is
   // not shown whole, where the user looks before answering.
@@ -289,6 +290,14 @@ function writeParts(w, { long = true } = {}) {
     long && Number.isSafeInteger(chars) && chars > 0
       ? [{ text: ` · the body (${count(chars)} characters) is not shown whole`, warn: true }]
       : [];
+  // Behaviour 52: the headers Vimma sends for the user, whose values `:mcp request` shows; said
+  // once for a batch, after its requests, as a long body is.
+  const headers = Number(write.headers);
+  if (long && Number.isSafeInteger(headers) && headers > 0) {
+    longPart.push({
+      text: ` · with ${headers === 1 ? "1 header" : `${headers} headers`} (:mcp request shows them)`,
+    });
+  }
   const fields = Array.isArray(write.fields) ? write.fields : [];
   /** @type {Part[]} */
   const parts = [
@@ -362,6 +371,8 @@ function batchParts(w) {
       warn: true,
     });
   }
+  // Behaviour 52: headers go with its requests; `:mcp request` shows them with each.
+  if (w.headers === true) parts.push({ text: " · with headers (:mcp request shows them)" });
   return parts;
 }
 

@@ -37,7 +37,7 @@ const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
 );
-const { requestView } = ChromeUtils.importESModule(
+const { questionLine, requestView } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 
@@ -208,6 +208,14 @@ add_task(async function a_write_shows_the_headers_it_sends_in_mcp_request() {
       body: { name: "Rex" },
     });
     const q = await question();
+    Assert.equal(
+      questionLine(q, { grantMinutes: 0 })
+        .parts.map((p) => p.text)
+        .join(""),
+      `▲ api-agent wants to send a request: fixture → PUT ${SERVICE_URL}  name "Rex"` +
+        " · with 2 headers (:mcp request shows them)",
+      "the question says that headers go with it",
+    );
     Assert.deepEqual(
       requestView(q),
       {

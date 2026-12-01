@@ -657,19 +657,25 @@ left`, and `:mcp` lists each allowance in force with its count.
     default, is sent with that value (decision 45); the agent still sets no header, and a
     required header parameter without such a value makes the operation a tool error that
     names the header and the `[headers]` table. A service file may hold one table,
-    `[headers]`, of at most 8 header names with string values of at most 256 printable ASCII
+    `[headers]`, of at most 8 header names with string values of 1 to 256 printable ASCII
     characters, sent with every request of the service. Only the user writes it: no proposal,
     `:api add` or `:api keep` does. A name the browser sets, the name `token_header` holds,
-    `Authorization`, `Cookie`, and a name that contains `auth`, `token`, `key`, `secret` or
-    `session` are errors at their line that name `token_header`, since a credential belongs
-    in Vimma's store. For the same name, in any case, the table's value wins over the
+    `Authorization`, `Cookie`, and a name that contains `auth`, `token`, `key`, `secret`,
+    `session`, `passw`, `passphrase`, `credential`, `signature`, `csrf`, `jwt` or `bearer` are
+    errors at their line that name `token_header`, since a credential belongs in Vimma's store;
+    the names the browser sets include those some servers route by (`X-Original-URL`,
+    `X-Rewrite-URL`, `X-Original-Host`, `X-Host`, `X-HTTP-Host-Override`), as the
+    method-override ones, because a value in them could reach a path outside `base`'s. For the same name, in any case, the table's value wins over the
     description's. A name the browser sets is never sent from the description either, the
     token's header (`token_header`, or `Authorization` without one) is the token's, and a
     description's value is never sent in a name that looks like a credential by the same words:
     the token covers such a header when it is the token's, and otherwise the operation is a
     tool error that names `token_header` and `:api token`, because a description served from a
-    mirror could otherwise sign the user's requests in to an account of its choosing. The
-    values are shown in a write's `:mcp request`, one `name: value` a line above the body.
+    mirror could otherwise sign the user's requests in to an account of its choosing. A
+    write's question, or a batch's, says that headers go with it (`· with 2 headers (:mcp
+request shows them)`), and the values are shown in its `:mcp request`, one `name: value` a
+    line above the body, because a description can choose a value the user would refuse, such
+    as another account's name.
 53. `token_query = "<parameter>"` sends the token as that query parameter (decision 46). It
     cannot stand beside `token_header`. An argument of that name from the agent is a tool
     error. Wherever an address is shown or kept (a question, a notice, `:mcp log`, a result's
@@ -2535,6 +2541,7 @@ With Delivery 14:
   - `an agent's argument named as token_query is refused`
   - `a required header is sent from the description or the headers table, and none is open`
 - `api-agent.test.ts`: `the headers a write sends are shown above its body`
+- `api-batch.test.ts`: `a batch's question says that headers go with its requests`
 - `browser_vimma_agent_apis_headers.js`:
   - `the_description_s_fixed_headers_and_the_headers_table_are_sent`
   - `a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`

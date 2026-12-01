@@ -177,9 +177,11 @@ export function callWhat(request, { token = false, proposed } = {}) {
       request.body !== null && request.body.length > LONG_BODY_CHARS
         ? { long: request.body.length }
         : {};
+    // Behaviour 52: the question says that headers go with it; `:mcp request` shows them.
+    const headers = request.headers?.length ? { headers: request.headers.length } : {};
     return {
       ...head,
-      write: { ...write, ...long },
+      write: { ...write, ...long, ...headers },
       detail: `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
     };
   }

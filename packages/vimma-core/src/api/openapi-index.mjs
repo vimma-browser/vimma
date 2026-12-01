@@ -85,10 +85,10 @@ const ID = /^[\w./:-]+$/;
  */
 const PARAM_NAME = /^[\w.\-[\]$@:~]+$/;
 /**
- * A header value Vimma sends from a description (behaviour 52): at most 256 printable ASCII
- * characters, so no line break can start another header.
+ * A header value Vimma sends from a description (behaviour 52): 1 to 256 printable ASCII
+ * characters, so no line break can start another header and none is empty, which Necko drops.
  */
-const HEADER_VALUE = /^[\x20-\x7e]{0,256}$/;
+const HEADER_VALUE = /^[\x20-\x7e]{1,256}$/;
 /** Printable ASCII with spaces: tags. */
 const TAG = /^[\x20-\x7e]+$/;
 /** What a path may hold: printable ASCII without space, `?`, `#` or a backslash. */
@@ -516,10 +516,16 @@ function requiredHeaders(root, itemParams, opParams) {
     if (!Array.isArray(list)) continue;
     for (const raw of list.slice(0, MAX_PARAMS * 2)) {
       const p = deref(root, raw);
-      if (!isObj(p) || own(p, "in") !== "header" || own(p, "required") !== true) continue;
+      if (!isObj(p) || own(p, "in") !== "header") continue;
       const name = own(p, "name");
-      if (typeof name !== "string" || !SCHEME_NAME.test(name)) return null;
-      if (name.toLowerCase() === "idempotency-key") continue;
+      const required = own(p, "required") === true;
+      if (typeof name !== "string" || !SCHEME_NAME.test(name) || name === "__proto__") {
+        if (required) return null;
+        continue;
+      }
+      // An operation's own declaration replaces the path's, optional or not (OpenAPI 3).
+      byName.delete(name.toLowerCase());
+      if (!required || name.toLowerCase() === "idempotency-key") continue;
       byName.set(name.toLowerCase(), { name, value: fixedValue(root, own(p, "schema")) });
     }
   }

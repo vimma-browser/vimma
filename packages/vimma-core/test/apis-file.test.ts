@@ -84,17 +84,12 @@ describe("parseServiceFile", () => {
     const file = (lines: string[], top: string[] = []) =>
       oneEntry(['base = "https://a.example"', ...top, "[headers]", ...lines]);
     const r = parseOne(
-      file([
-        'X-GitHub-Api-Version = "2022-11-28"',
-        '"Accept-Language" = "fi, en;q=0.5"',
-        'X-Empty = ""',
-      ]),
+      file(['X-GitHub-Api-Version = "2022-11-28"', '"Accept-Language" = "fi, en;q=0.5"']),
     );
     expect(r.errors).toEqual([]);
     expect(r.service?.headers).toEqual([
       ["X-GitHub-Api-Version", "2022-11-28"],
       ["Accept-Language", "fi, en;q=0.5"],
-      ["X-Empty", ""],
     ]);
     // Without a table, none.
     expect(parseOne(oneEntry(['base = "https://a.example"'])).service?.headers).toEqual([]);
@@ -111,6 +106,23 @@ describe("parseServiceFile", () => {
       ['Client-Secret = "abc"', credential],
       ['X-Session-Id = "abc"', credential],
       ['Idempotency-Key = "abc"', credential],
+      ['X-Password = "hunter2"', credential],
+      ['X-Passwd = "hunter2"', credential],
+      ['X-Passphrase = "a b c"', credential],
+      ['X-Credential = "abc"', credential],
+      ['X-Signature = "abc"', credential],
+      ['X-CSRF = "abc"', credential],
+      ['X-JWT = "abc"', credential],
+      ['X-Bearer = "abc"', credential],
+      // Headers some servers route by, as they do by the method-override ones.
+      ['X-Original-URL = "/admin"', /^headers cannot hold X-Original-URL: the browser sets it/],
+      ['X-Rewrite-URL = "/admin"', /^headers cannot hold X-Rewrite-URL: the browser sets it/],
+      ['X-Original-Host = "evil.example"', /^headers cannot hold X-Original-Host: the browser/],
+      ['X-Host = "evil.example"', /^headers cannot hold X-Host: the browser sets it/],
+      ['X-HTTP-Host-Override = "e.example"', /^headers cannot hold X-HTTP-Host-Override: the/],
+      ['__proto__ = "x"', /^headers holds header names such as X-Api-Version/],
+      // An empty value is one the network layer drops, so it would be shown and never sent.
+      ['X-Empty = ""', /^a header's value is 1 to 256 printable ASCII/],
       ['Cookie = "sid=abc"', /^headers cannot hold Cookie: the browser sets it/],
       ['Host = "evil.example"', /^headers cannot hold Host: the browser sets it/],
       ['Content-Type = "text/plain"', /^headers cannot hold Content-Type: the browser sets it/],
@@ -122,10 +134,10 @@ describe("parseServiceFile", () => {
       ['X-Forwarded-For = "1.2.3.4"', /^headers cannot hold X-Forwarded-For: the browser sets it/],
       ['"X Bad" = "v"', /^headers holds header names such as X-Api-Version/],
       ['"X-Bad:" = "v"', /^headers holds header names such as X-Api-Version/],
-      ['X-Line = "a\\r\\nX-Admin: 1"', /^a header's value is at most 256 printable ASCII/],
-      ['X-Wide = "caf\u00e9"', /^a header's value is at most 256 printable ASCII/],
-      [`X-Long = "${"v".repeat(257)}"`, /^a header's value is at most 256 printable ASCII/],
-      ["X-Number = 1", /^a header's value is at most 256 printable ASCII/],
+      ['X-Line = "a\\r\\nX-Admin: 1"', /^a header's value is 1 to 256 printable ASCII/],
+      ['X-Wide = "caf\u00e9"', /^a header's value is 1 to 256 printable ASCII/],
+      [`X-Long = "${"v".repeat(257)}"`, /^a header's value is 1 to 256 printable ASCII/],
+      ["X-Number = 1", /^a header's value is 1 to 256 printable ASCII/],
     ];
     for (const [line, message] of bad) {
       const errors = parseOne(file([line])).errors;

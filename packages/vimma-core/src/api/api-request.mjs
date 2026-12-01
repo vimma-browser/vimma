@@ -262,6 +262,12 @@ function headersOf(op, service) {
     const lower = name.toLowerCase();
     if (inTable.has(lower) || browserSetsHeader(name)) continue;
     if (lower === tokenHeader && signed) continue;
+    if (lower === "authorization" && signed) {
+      fail(
+        `${op.id} needs the header Authorization, but the token goes in ${service.tokenHeader} ` +
+          `(token_header in ${file}): tell the user`,
+      );
+    }
     if (lower === tokenHeader || isCredentialHeader(name)) {
       fail(
         `${op.id} needs the header ${name}, which holds a credential: tell the user to ` +

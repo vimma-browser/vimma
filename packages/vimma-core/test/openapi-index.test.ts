@@ -265,6 +265,17 @@ describe("indexing real descriptions", () => {
             post: { operationId: "addItem" },
           },
           "/plain": { get: { operationId: "plain" } },
+          // The operation's own declaration wins: optional there, so not required.
+          "/relaxed": {
+            parameters: [h("X-Tenant", { type: "string" })],
+            get: {
+              operationId: "relaxed",
+              parameters: [
+                h("x-tenant", { type: "string" }, false),
+                h("X-Blank", { type: "string", default: "" }),
+              ],
+            },
+          },
           "/odd": { get: { operationId: "odd", parameters: [h("X Odd", { default: "v" })] } },
           "/odd-optional": {
             get: { operationId: "oddOptional", parameters: [h("X Odd", { default: "v" }, false)] },
@@ -300,6 +311,8 @@ describe("indexing real descriptions", () => {
       { name: "X-Tenant", value: "path-level" },
     ]);
     expect(op(index, "plain")).not.toHaveProperty("headers");
+    // An empty default is no value: the network layer would drop the header.
+    expect(op(index, "relaxed").headers).toEqual([{ name: "X-Blank", value: null }]);
     // A required header whose name no request can carry makes the operation one Vimma cannot
     // send; an optional one is left out.
     expect(ids(index)).not.toContain("odd");

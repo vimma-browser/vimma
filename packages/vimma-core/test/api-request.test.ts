@@ -333,6 +333,7 @@ describe("buildRequest", () => {
               h("X-Api-Version", { enum: ["2022-11-28"] }),
               h("Accept", { enum: ["application/vnd.example+json"] }),
               h("Content-Type", { default: "text/plain" }),
+              h("X-Original-URL", { default: "/admin" }),
             ],
           },
           post: { operationId: "fixedWrite", parameters: [h("X-Api-Version", { default: "1" })] },
@@ -404,8 +405,9 @@ describe("buildRequest", () => {
     expect(refusal(() => call("authDefault"))).toMatch(
       /^authDefault needs the header Authorization/,
     );
-    expect(refusal(() => call("authDefault", { auth: "token", tokenHeader: "X-Api-Key" }))).toMatch(
-      /^authDefault needs the header Authorization/,
+    expect(refusal(() => call("authDefault", { auth: "token", tokenHeader: "X-Api-Key" }))).toBe(
+      "authDefault needs the header Authorization, but the token goes in X-Api-Key " +
+        "(token_header in apis/test.toml): tell the user",
     );
     expect(call("authDefault", { auth: "token", tokenHeader: null })).not.toHaveProperty("headers");
     // An index entry whose headers were tampered with is refused.
