@@ -5,15 +5,13 @@ const ENGINE = "/repo/engine/";
 const TESTS = "browser/base/zen-components/tests/browser/";
 /** These expectations are Linux's; macOS adds a sandbox flag (below). */
 const LINUX = { platform: "linux" };
-/** Firefox's own notifications instead of the desktop's (issue #1837). */
-const NO_ALERTS = "--setpref=alerts.useSystemBackend=false";
 /** No D-Bus session bus for the test browser (issue #1837). */
 const NO_BUS = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 
 describe("mochitestCommand", () => {
   it("runs the whole suite headless by default, against the full build", () => {
     const { args, env } = mochitestCommand([], ENGINE, undefined, LINUX);
-    expect(args).toEqual(["mochitest", "--headless", NO_ALERTS, TESTS]);
+    expect(args).toEqual(["mochitest", "--headless", TESTS]);
     expect(env).toEqual(NO_BUS);
   });
 
@@ -34,7 +32,7 @@ describe("mochitestCommand", () => {
       undefined,
       LINUX,
     );
-    expect(args).toEqual(["mochitest", NO_ALERTS, "--verbose", TESTS]);
+    expect(args).toEqual(["mochitest", "--verbose", TESTS]);
   });
 
   it("with --artifact uses the artifact mozconfig and our application.ini (ADR-010)", () => {
@@ -48,7 +46,6 @@ describe("mochitestCommand", () => {
     expect(args).toEqual([
       "mochitest",
       "--headless",
-      NO_ALERTS,
       "--setenv=XUL_APP_FILE=/repo/engine/obj-artifact/dist/bin/browser/application.ini",
       TESTS,
     ]);
@@ -58,7 +55,6 @@ describe("mochitestCommand", () => {
     expect(mochitestCommand([], ENGINE, true, LINUX).args).toEqual([
       "mochitest",
       "--headless",
-      NO_ALERTS,
       "--setenv=VIMMA_EXPECT_SAFEBROWSING_KEY=1",
       TESTS,
     ]);
@@ -70,12 +66,21 @@ describe("mochitestCommand", () => {
 
 // Issue #1837: a test run's notifications reached the developer's desktop over its session bus.
 describe("mochitestCommand and the desktop's D-Bus", () => {
-  it("keeps the test browser off the desktop's session bus and its notifications", () => {
+  it("keeps the test browser off the desktop's session bus", () => {
     for (const argv of [[], ["--artifact"], ["--headed", "tests/browser/"]]) {
-      const { args, env } = mochitestCommand(argv, ENGINE, undefined, LINUX);
-      expect(args).toContain(NO_ALERTS);
+      const { env } = mochitestCommand(argv, ENGINE, undefined, LINUX);
       expect(env).toMatchObject(NO_BUS);
     }
+  });
+
+  // With alerts.useSystemBackend=false, Firefox's own alert window opened in the test browser
+  // and failed browser_vimma_agent_apis_write.js's window, vsync and focus checks; with no
+  // notification server on the bus, the system backend shows nothing anywhere.
+  it("leaves Firefox's notification backend as it is", () => {
+    for (const argv of [[], ["--artifact"]])
+      expect(mochitestCommand(argv, ENGINE, undefined, LINUX).args.join(" ")).not.toContain(
+        "alerts.",
+      );
   });
 
   it("with --desktop-dbus keeps the caller's bus (the keyring test's Secret Service)", () => {
@@ -87,11 +92,9 @@ describe("mochitestCommand and the desktop's D-Bus", () => {
     );
     expect(env).toEqual({});
     expect(args).not.toContain("--desktop-dbus");
-    // Notifications stay off: no test needs the desktop's.
     expect(args).toEqual([
       "mochitest",
       "--headless",
-      NO_ALERTS,
       `${TESTS}browser_vimma_agent_store_keyring.js`,
     ]);
     const kept = childEnv({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1/bus" }, env);
@@ -113,7 +116,6 @@ describe("mochitestCommand on macOS", () => {
     expect(args).toEqual([
       "mochitest",
       "--headless",
-      NO_ALERTS,
       "--sandbox-read-whitelist=/Users/u/vimma/src",
       TESTS,
     ]);
@@ -126,7 +128,7 @@ describe("mochitestCommand on macOS", () => {
 
   it("adds nothing on Linux, whose runs already pass without it", () => {
     const { args } = mochitestCommand([], ENGINE, undefined, { platform: "linux", src: SRC });
-    expect(args).toEqual(["mochitest", "--headless", NO_ALERTS, TESTS]);
+    expect(args).toEqual(["mochitest", "--headless", TESTS]);
   });
 });
 

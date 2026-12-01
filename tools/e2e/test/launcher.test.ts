@@ -385,8 +385,10 @@ describe("browser command line and environment", () => {
       expect(browserEnv(desktop, opts).DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
   });
 
-  it("turns the desktop's notifications off in the profile", () => {
-    expect(Object.fromEntries(PROFILE_PREFS)["alerts.useSystemBackend"]).toBe(false);
+  // Firefox's own alert window, which alerts.useSystemBackend=false opens instead, would sit over
+  // the screenshots; without a bus the system backend shows nothing.
+  it("leaves Firefox's notification backend as it is in the profile", () => {
+    expect(Object.fromEntries(PROFILE_PREFS)["alerts.useSystemBackend"]).toBeUndefined();
   });
 
   // Issue #944: the desktop's fonts (JetBrainsMono Nerd Font as monospace on one) made 16 of 25

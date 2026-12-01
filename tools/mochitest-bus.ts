@@ -6,6 +6,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { constants } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { killTree, startSessionBus } from "./e2e/launcher.ts";
@@ -15,6 +16,8 @@ export type TestBus = {
   address: string;
   /** whether a Secret Service answers on the bus */
   secrets: boolean;
+  /** why there is none, when there is none */
+  noSecrets: string | null;
   /** the processes started, for a caller that checks they are gone */
   pids: number[];
   stop: () => Promise<void>;
@@ -23,8 +26,8 @@ export type TestBus = {
 /** The throwaway keyring's password; the keyring lives and dies inside the run's folder. */
 const PASSWORD = "vimma-test";
 
-/** Whether `name` has an owner on the bus at `address`. */
-function owned(address: string, name: string, dbusSend: string): boolean {
+/** Whether `name` has an owner on the bus at `address`; null when dbus-send cannot run. */
+function owned(address: string, name: string, dbusSend: string): boolean | null {
   const res = spawnSync(
     dbusSend,
     [
@@ -42,6 +45,7 @@ function owned(address: string, name: string, dbusSend: string): boolean {
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin", DBUS_SESSION_BUS_ADDRESS: address },
     },
   );
+  if ((res.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return null;
   return res.status === 0 && /\btrue\b/.test(res.stdout);
 }
 
@@ -61,50 +65,126 @@ export async function startTestBus(
   }: { dbusDaemon?: string; dbusSend?: string; keyringDaemon?: string; timeoutMs?: number } = {},
 ): Promise<TestBus> {
   const bus = await startSessionBus(dir, { bin: dbusDaemon, timeoutMs });
-  const home = join(dir, "home");
-  const run = join(dir, "run");
-  mkdirSync(join(home, ".local", "share"), { recursive: true });
-  mkdirSync(run, { recursive: true, mode: 0o700 });
-  let keyring: ChildProcess | null = spawn(
-    keyringDaemon,
-    ["--foreground", "--components=secrets", "--unlock"],
-    {
-      detached: true,
-      stdio: ["pipe", "ignore", "ignore"],
-      env: {
-        PATH: process.env.PATH ?? "/usr/bin:/bin",
-        HOME: home,
-        XDG_DATA_HOME: join(home, ".local", "share"),
-        XDG_RUNTIME_DIR: run,
-        DBUS_SESSION_BUS_ADDRESS: bus.address,
+  let keyring: ChildProcess | null = null;
+  try {
+    const home = join(dir, "home");
+    const run = join(dir, "run");
+    mkdirSync(join(home, ".local", "share"), { recursive: true });
+    mkdirSync(run, { recursive: true, mode: 0o700 });
+    const started: ChildProcess = spawn(
+      keyringDaemon,
+      ["--foreground", "--components=secrets", "--unlock"],
+      {
+        detached: true,
+        stdio: ["pipe", "ignore", "pipe"],
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          HOME: home,
+          XDG_DATA_HOME: join(home, ".local", "share"),
+          XDG_RUNTIME_DIR: run,
+          DBUS_SESSION_BUS_ADDRESS: bus.address,
+        },
       },
-    },
-  );
-  let failed = false;
-  keyring.on("error", () => (failed = true));
-  keyring.stdin?.on("error", () => (failed = true));
-  keyring.stdin?.end(PASSWORD);
-  let secrets = false;
-  const until = Date.now() + timeoutMs;
-  while (!failed && keyring.exitCode === null && Date.now() < until) {
-    if (keyring.pid && owned(bus.address, "org.freedesktop.secrets", dbusSend)) {
-      secrets = true;
-      break;
+    );
+    keyring = started;
+    let err = "";
+    let spawnError: string | null = null;
+    started.on("error", (e) => (spawnError = `cannot start ${keyringDaemon}: ${e.message}`));
+    started.stdin?.on("error", () => {});
+    started.stderr?.on("data", (d) => (err = (err + d).slice(-500)));
+    started.stdin?.end(PASSWORD);
+    let noSecrets: string | null = null;
+    const until = Date.now() + timeoutMs;
+    for (;;) {
+      if (spawnError) noSecrets = spawnError;
+      else if (started.exitCode !== null || started.signalCode !== null)
+        noSecrets = `${keyringDaemon} exited (${started.exitCode ?? started.signalCode}): ${err}`;
+      else if (Date.now() >= until) noSecrets = `${keyringDaemon} did not answer: ${err}`;
+      else if (started.pid) {
+        const answer = owned(bus.address, "org.freedesktop.secrets", dbusSend);
+        if (answer) break;
+        if (answer === null) noSecrets = `cannot run ${dbusSend} (package dbus)`;
+      }
+      if (noSecrets) break;
+      await sleep(100);
     }
-    await sleep(100);
+    const pids = [bus.pid, started.pid].filter((p): p is number => p !== undefined);
+    if (noSecrets) {
+      await killTree(started, { graceMs: 1000 });
+      keyring = null;
+    }
+    return {
+      address: bus.address,
+      secrets: !noSecrets,
+      noSecrets: noSecrets?.trim() ?? null,
+      pids,
+      stop: async () => {
+        if (keyring) await killTree(keyring, { graceMs: 1000 });
+        await bus.stop();
+      },
+    };
+  } catch (e) {
+    if (keyring) await killTree(keyring, { graceMs: 1000 });
+    await bus.stop();
+    throw e;
   }
-  const pids = [bus.pid, keyring.pid].filter((p): p is number => p !== undefined);
-  if (!secrets) {
-    await killTree(keyring, { graceMs: 1000 });
-    keyring = null;
-  }
-  return {
-    address: bus.address,
-    secrets,
-    pids,
-    stop: async () => {
-      if (keyring) await killTree(keyring, { graceMs: 1000 });
-      await bus.stop();
-    },
+}
+
+/** A started bus as runWithBus takes it. */
+export type RunBus = { address: string; stop: () => Promise<void> };
+
+/** The signals runWithBus stops the bus for, and their numbers for the exit status. */
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/**
+ * Runs `command` (mach) with `env`, on the bus `startBus` gives (none: `env` as it is), and stops
+ * that bus after it exits, whatever ends the run: the bus's processes are detached, so a signal
+ * to this process's group does not reach them. A terminal's ctrl+c reaches the command too;
+ * SIGTERM and SIGHUP are passed on to it. A signal before the command starts stops the bus and
+ * ends the run. Resolves to the command's exit status (128 + the signal's number for a signal).
+ */
+export async function runWithBus(
+  command: string,
+  args: string[],
+  {
+    cwd,
+    env,
+    startBus,
+  }: {
+    cwd?: string;
+    env: Record<string, string | undefined>;
+    startBus: (() => Promise<RunBus | null>) | null;
+  },
+): Promise<number> {
+  let child: ChildProcess | null = null;
+  let early: NodeJS.Signals | null = null;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (!child) early ??= signal;
+    else if (signal !== "SIGINT") child.kill(signal);
   };
+  for (const s of SIGNALS) process.on(s, onSignal);
+  const stop = (bus: RunBus | null) =>
+    bus?.stop().catch((e) => console.error(`npm run mochitest: stopping the test bus: ${e}`));
+  const statusOf = (signal: NodeJS.Signals) => 128 + (constants.signals[signal] ?? 0);
+  try {
+    const bus = startBus ? await startBus() : null;
+    if (early) {
+      await stop(bus);
+      return statusOf(early);
+    }
+    const spawned = spawn(command, args, {
+      cwd,
+      stdio: "inherit",
+      env: bus ? { ...env, DBUS_SESSION_BUS_ADDRESS: bus.address } : env,
+    });
+    child = spawned;
+    const status = await new Promise<number>((resolve) => {
+      spawned.on("error", () => resolve(1));
+      spawned.on("exit", (code, signal) => resolve(code ?? (signal ? statusOf(signal) : 1)));
+    });
+    await stop(bus);
+    return status;
+  } finally {
+    for (const s of SIGNALS) process.off(s, onSignal);
+  }
 }

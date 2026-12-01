@@ -50,26 +50,30 @@ A test browser on a Linux desktop would otherwise send its system notifications 
 developer's own desktop over the D-Bus session bus, and store the tests' secrets in the
 developer's own keyring (issue #1837). The runners keep it off that bus by default:
 
-- `npm run mochitest` (and `npm run lane:setup`, which runs one through it) passes
-  `--setpref=alerts.useSystemBackend=false` and gives the browser a session bus of its own
-  (`tools/mochitest-bus.ts`): a `dbus-daemon` with no service folders, so nothing is activated on
-  it, and on it a throwaway `gnome-keyring-daemon` whose home, keyring and runtime folders live in
-  the run's folder under `/tmp`, unlocked from the start. Both stop, and the folder goes, when
-  mach exits, also after ctrl+c. Firefox's OSKeyStore uses libsecret wherever the library is
-  installed, so the tests that store through it (`browser_vimma_agent_store_keyring.js`
-  among them) need a Secret Service; this one answers them. Without `gnome-keyring-daemon` the run
-  says so and those tests fail on a machine with libsecret; without `dbus-daemon` the browser gets
+- `npm run mochitest` (and `npm run lane:setup`, which runs one through it) gives the browser a
+  session bus of its own (`tools/mochitest-bus.ts`): a `dbus-daemon` with no service folders, so
+  nothing is activated on it, and on it a throwaway `gnome-keyring-daemon` whose home, keyring and
+  runtime folders live in the run's folder under `/tmp`, unlocked from the start. Both stop, and the
+  folder goes, when mach exits, also after ctrl+c, SIGTERM or SIGHUP. Firefox's OSKeyStore uses
+  libsecret wherever the library is installed, so the tests that store through it
+  (`browser_vimma_agent_store_keyring.js` among them) need a Secret Service; this one answers them.
+  Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
+  says why and those tests fail; without `dbus-daemon` the browser gets
   `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
-- The e2e harness (`npm run e2e`, and `npm run sites`, the promo recorder and the agent bench,
-  which use its launcher) writes the same pref into each throwaway profile and gives the browser
-  `DBUS_SESSION_BUS_ADDRESS=disabled:`. A scenario with an `external` step (the D-Bus remote of
-  `issue-635-app-routes`) gets a private bus of its own instead, as before.
+- The e2e harness (`npm run e2e`, and `npm run sites`, the promo recorder and the agent bench, which
+  use its launcher) gives the browser `DBUS_SESSION_BUS_ADDRESS=disabled:`. A scenario with an
+  `external` step (the D-Bus remote of `issue-635-app-routes`) gets a private bus of its own
+  instead, as before.
 
 The address is always set, never just removed: without one, GLib uses `$XDG_RUNTIME_DIR/bus`, the
-desktop's bus. With the pref, Firefox shows its own notification windows; the tests that check
-notifications replace `nsIAlertsService`. `npm run mochitest -- --desktop-dbus` keeps the caller's
-bus (notifications stay off), for a run that needs the desktop's own services; the keyring tests
-then write entries under a random `test-` label into the desktop's keyring and remove them.
+desktop's bus. With no notification server on the bus, Firefox's system notification backend shows
+nothing (libnotify finds no server). `alerts.useSystemBackend` stays at its default on
+purpose: set to `false`, it makes Firefox open its own alert window instead, which stays open in
+the test browser and fails a test's window, vsync and focus checks
+(`browser_vimma_agent_apis_write.js` failed that way). The tests that check notifications replace
+`nsIAlertsService`. `npm run mochitest -- --desktop-dbus` keeps the caller's bus, for a run that
+needs the desktop's own services; its notifications then reach the desktop, and the keyring tests
+write entries under a random `test-` label into the desktop's keyring and remove them.
 
 ### The control socket (spec m0-control-server)
 
