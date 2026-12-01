@@ -557,6 +557,15 @@ function renderApis(apis) {
     fill("apis", el("p", { class: "muted" }, "No APIs for agents in a private window."));
     return;
   }
+  /**
+   * The name with its state when it is not plainly kept, and `off` for a service the user
+   * turned off (agent-apis behaviour 58).
+   * @param {{ name: string, state: string, off?: boolean }} s
+   */
+  const serviceName = (s) => {
+    const marks = [...(s.state === "kept" ? [] : [s.state]), ...(s.off ? ["off"] : [])];
+    return marks.length ? `${s.name} (${marks.join(", ")})` : s.name;
+  };
   fill(
     "apis",
     el("p", {}, `Folder: ${apis.file}`),
@@ -584,7 +593,7 @@ function renderApis(apis) {
               el(
                 "tr",
                 s.error ? { class: "error" } : {},
-                el("td", {}, s.state === "kept" ? s.name : `${s.name} (${s.state})`),
+                el("td", {}, serviceName(s)),
                 el("td", {}, s.base ?? ""),
                 // Behaviour 26: whether a token is set, never the token.
                 el(
