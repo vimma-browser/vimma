@@ -6,18 +6,21 @@
 // passes, and a mutant that makes the code quadratic still fails the test. Tests of a tight speed
 // budget (a bench, not a complexity check) carry the tag `timing` instead and stay out of the run.
 
-import { GCProfiler, setFlagsFromString } from "node:v8";
+import { GCProfiler, getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 /** How much longer a budget is while Stryker runs the tests. */
 export const STRYKER_SLOWDOWN = 20;
+
+/** Whether Stryker runs the tests, on code it instrumented. */
+export const INSTRUMENTED = process.env.STRYKER_MUTATOR_WORKER !== undefined;
 
 /**
  * The time a test may take, in milliseconds: `ms`, or STRYKER_SLOWDOWN times it under Stryker,
  * whose test runner processes have STRYKER_MUTATOR_WORKER set.
  */
 export function budget(ms: number): number {
-  return process.env.STRYKER_MUTATOR_WORKER === undefined ? ms : ms * STRYKER_SLOWDOWN;
+  return INSTRUMENTED ? ms * STRYKER_SLOWDOWN : ms;
 }
 
 // A wall-clock budget fails on a loaded machine: with the whole suite running in parallel at load
@@ -80,6 +83,24 @@ export function collector(): () => void {
 // 14.7, 14.6, its large runs 9.3 ms against 3.4 ms idle. flat() makes that copy in `prepare`,
 // outside the clock, as a reply read from the network arrives flat; the large runs then take no
 // fault.
+//
+// A run is timed by two clocks, and the smaller reading counts (#1844). The wall clock also runs
+// while the scheduler gives the CPU to another process, which happens to a run that outlasts its
+// time slice. On two CPUs shared with four busy loops, agent-markdown's large runs of `[]]]]]]]`
+// (4.6 ms of CPU) were switched out once or twice each and took 6.4 to 6.8 ms, while the small
+// runs (0.6 ms) never were: the pairs read up to 11.4 by the wall clock and at most 7.9 in CPU
+// time. A macOS time slice is 10 ms, and its runner gave 24.8, 15.9 and 21.7 for `[a]`. The
+// process's CPU time (process.cpuUsage) leaves that wait out but adds what V8's other threads
+// (the compiler, the collector's helpers) and the collector's pauses take. The pauses come off
+// the wall clock alone: GCProfiler times them by the wall clock, so taken off the CPU time they
+// would also take off a wait inside a pause, and could leave less than the run's own work, even
+// below zero. Each reading can then only overcount the run's own work, so the smaller is the
+// closer; a quadratic part is work that both count. process.threadCpuUsage would leave the other
+// threads out, but on Linux it moves only at the scheduler's ticks (0.0 ms for a 0.4 ms run),
+// while the process's reading is exact for the thread that asks. It counts one test file's
+// threads only in a process of its own, as Vitest's default `forks` pool and Stryker's single
+// worker run them; in a `threads` pool it would include other files' work, and the wall clock
+// would count.
 
 /** `text` as one flat string, so that the code under test reads it without copying it first. */
 export function flat(text: string): string {
@@ -90,10 +111,10 @@ export function flat(text: string): string {
  * How many times longer the code under test takes for `size` than for `size / 8`. `prepare(n)`
  * builds the input outside the clock (a string through flat()) and returns the code under test,
  * which growth() times; each run starts from a collected heap, and the collector's pauses during
- * the run are left out. One pair warms the JIT up (without it the first small run is the slow
- * one), then three pairs run back to back; the smallest ratio counts, so one pair that load
- * spared is enough, while a quadratic part is slow in every pair. `ratios` lists them all, for
- * the failure message.
+ * the run and the time it waited for a CPU are left out. One pair warms the JIT up (without it
+ * the first small run is the slow one), then three pairs run back to back; the smallest ratio
+ * counts, so one pair that load spared is enough, while a quadratic part is slow in every pair.
+ * `ratios` lists them all, for the failure message.
  */
 export function growth(prepare: (size: number) => () => unknown, size: number) {
   const collect = collector();
@@ -102,11 +123,13 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
     const work = prepare(n);
     const profiler = new GCProfiler();
     profiler.start();
+    const cpu = process.cpuUsage();
     const start = performance.now();
     work();
-    const ms = performance.now() - start;
+    const wall = performance.now() - start;
+    const used = process.cpuUsage(cpu);
     const paused = profiler.stop().statistics.reduce((sum, gc) => sum + gc.cost, 0) / 1000;
-    return ms - paused;
+    return Math.min(wall - paused, (used.user + used.system) / 1000);
   };
   const small = Math.round(size / 8);
   timed(small);
@@ -120,4 +143,39 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
     smallest: Math.min(...ratios),
     ratios: `ratios of ${size} to ${small}: ${ratios.map((r) => r.toFixed(1)).join(", ")}`,
   };
+}
+
+// Garbage the code makes in proportion to its input is a cost growth() cannot leave out (#1844).
+// A run that overflows the young generation pays for scavenges, whose pauses growth() subtracts,
+// and also for V8 growing the young generation it then allocates into: fresh pages, each a page
+// fault inside the clock, which the small run of a pair never takes. agent-markdown's 400,000
+// characters of `[a]` made a 104-byte regex match object per mark, 13.9 MB in a large run and
+// 1.7 MB in a small one; the large run's young generation grew from 4 to 8 MiB with 988 page
+// faults, and its pair read 11.6 on an idle Linux machine against 7.4 for the pairs whose young
+// generation kept its size. Both of growth()'s clocks count a page fault. allocated() measures
+// that garbage, so that a test can keep it out of the code rather than out of the clock.
+
+// One collector for every call: a context made per call would be garbage that a collection
+// during `work` counts as freed.
+const collectBefore = collector();
+
+/**
+ * The bytes `work` allocates on the JavaScript heap, from a collected heap: what is left at its
+ * end, plus what the collector freed while it ran.
+ */
+export function allocated(work: () => unknown): number {
+  collectBefore();
+  const profiler = new GCProfiler();
+  profiler.start();
+  const before = getHeapStatistics().used_heap_size;
+  work();
+  const after = getHeapStatistics().used_heap_size;
+  const freed = profiler
+    .stop()
+    .statistics.reduce(
+      (sum, gc) =>
+        sum + gc.beforeGC.heapStatistics.usedHeapSize - gc.afterGC.heapStatistics.usedHeapSize,
+      0,
+    );
+  return after - before + freed;
 }

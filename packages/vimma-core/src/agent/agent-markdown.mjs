@@ -67,6 +67,8 @@ const DELIMITER_CELL = /^:?-+:?$/;
 const LINK = /\[([^[\]\n]{0,500})\]\(<?([^\s()<>]{1,2048})>?(?:[ \t]+"[^"\n]{0,300}")?\)/y;
 /** The characters that may start a mark, an escape, a line break or a link. */
 const SPECIAL = /[\\\n`[!<*_~]/g;
+const SPACE = /\s/;
+const WORD = /[\p{L}\p{N}]/u;
 const AUTOLINK = /<((?:https?|ftp|mailto):[^\s<>]{1,2048})>/iy;
 
 /**
@@ -351,15 +353,26 @@ function list(lines, start, out, depth) {
   return i;
 }
 
+/**
+ * A mark kind's key: its character's code and its length, at most MAX_TICKS (a longer run would
+ * share another mark's key, so the caller checks the length first).
+ * @param {string} ch @param {number} n
+ */
+const kind = (ch, n) => ch.charCodeAt(0) * (MAX_TICKS + 1) + n;
+const LINK_KIND = kind("[", 1);
 /** @param {string | undefined} ch */
-const space = (ch) => ch === undefined || /\s/.test(ch);
+const space = (ch) => ch === undefined || SPACE.test(ch);
 /** @param {string | undefined} ch */
-const word = (ch) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+const word = (ch) => ch !== undefined && WORD.test(ch);
 
 /**
  * A paragraph's or a cell's text read into inline parts. `depth`: emphasis around it; at
  * MAX_DEPTH a mark is read as text. Each closing search remembers when it found none, so the
  * next opener of that kind does not search again.
+ *
+ * A reply of marks that stay text makes no garbage per mark (no match object, key string or
+ * regex literal): 5 to 40 MB of it for 400,000 characters made V8 grow its young generation
+ * while the parse ran (#1844).
  * @param {string} s @param {number} depth
  * @returns {Inline[]}
  */
@@ -372,7 +385,11 @@ function inlines(s, depth) {
   let from = 0;
   /** Text before `from`, from spans an escape ended. @type {string[]} */
   const pieces = [];
-  /** Mark kinds with no closer after the point their search started. @type {Set<string>} */
+  /**
+   * Mark kinds with no closer after the point their search started, keyed by a number (the
+   * mark's character code and its length), which a string key would allocate per mark.
+   * @type {Set<number>}
+   */
   const none = new Set();
   /** Where the last search found a `](`; -2 before any search. */
   let closeAt = -2;
@@ -408,10 +425,10 @@ function inlines(s, depth) {
     }
     if (ch === "`") {
       const n = runAt(i);
-      const key = `\`${n}`;
+      const key = kind(ch, n);
       // A run longer than MAX_TICKS is text: one search per run length would otherwise make
       // runs of 1, 2, 3… backticks quadratic.
-      let j = none.has(key) || n > MAX_TICKS ? -1 : i + n;
+      let j = n > MAX_TICKS || none.has(key) ? -1 : i + n;
       for (; j !== -1;) {
         j = s.indexOf("`", j);
         if (j === -1) break;
@@ -432,7 +449,7 @@ function inlines(s, depth) {
       from = i = j + n;
       continue;
     }
-    if ((ch === "[" || (ch === "!" && s[i + 1] === "[")) && !none.has("[")) {
+    if ((ch === "[" || (ch === "!" && s[i + 1] === "[")) && !none.has(LINK_KIND)) {
       const at = ch === "!" ? i + 1 : i;
       LINK.lastIndex = at;
       const m = LINK.exec(s);
@@ -450,7 +467,7 @@ function inlines(s, depth) {
       // The next `](` is searched for again only once the scan has passed it, so a single one
       // at the reply's end does not make every `[` before it search to the end.
       if (closeAt < i) closeAt = s.indexOf("](", i);
-      if (closeAt === -1) none.add("[");
+      if (closeAt === -1) none.add(LINK_KIND);
     }
     if (ch === "<") {
       AUTOLINK.lastIndex = i;
@@ -470,7 +487,7 @@ function inlines(s, depth) {
         !space(s[i + n]) &&
         // An underscore inside a word (snake_case) is a letter, as GitHub reads it.
         (ch !== "_" || !word(s[i - 1]));
-      const key = `${ch}${len}`;
+      const key = kind(ch, len);
       if (opens && n === len && !none.has(key)) {
         let j = i + n;
         let found = -1;
@@ -505,7 +522,8 @@ function inlines(s, depth) {
     }
     // Plain text up to the next character that may start a part.
     SPECIAL.lastIndex = i + 1;
-    i = SPECIAL.exec(s)?.index ?? s.length;
+    // test(), not exec(): exec() makes a match object for every mark it finds.
+    i = SPECIAL.test(s) ? SPECIAL.lastIndex - 1 : s.length;
   }
   if (s.length > from) pieces.push(s.slice(from));
   const t = pieces.join("");
