@@ -180,7 +180,7 @@ the user answered that service's own question on that connection (M71); every ca
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
-through a service of `apis/` (M72) or a batch of them under one question (M83), a show, a
+through a service of `apis/` (M72) or a batch of them under one question (M85), a show, a
 file Vimma's own agent saves (M75), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
 M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
@@ -2459,7 +2459,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`names, agents, files and errors are shown escaped`](../../packages/vimma-core/test/api-list.test.ts)
-- M83. A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
+- M85. A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
   behaviours 38 and 51, decisions 34 and 44) is 2 to 20 writes of one service, each an operation
   with its arguments and body; `calls` replaces `operation`, `args` and `body`, and a call with
   both is refused, in vimma-core's validator and in `vimma-ctl` alike. Every item **must** be
