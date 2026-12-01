@@ -2,7 +2,8 @@
 
 Status: accepted (Delivery 1, the in-page link fix, Delivery 2, `page-parts.mjs` and
 `agent-read`'s optional fields, Delivery 3, the outline actor message and `agent-read`'s parts,
-and Delivery 4, `vimma_read_page`'s parts and the overview as its default, built) · Area: `src/browser/base/content/vimma/`
+Delivery 4, `vimma_read_page`'s parts and the overview as its default, and Delivery 5, element
+lists without `href`, built) · Area: `src/browser/base/content/vimma/`
 (`ctl/agent-commands.mjs`: `agent-read`; `actors/`: a page outline read from the live document);
 `packages/vimma-core/src/` (new `agent/page-parts.mjs`: sections, find and paging over extracted
 text; `agent/agent-act.mjs`: element lists without `href`; `control/control.mjs`: `agent-read`'s
@@ -289,9 +290,14 @@ reference pages.
     page's site; `hrefs: true` writes every `href` as today. `href` is 39 % to 51 % of an element
     list's characters, and leaving it out saves 42 % to 57 % of the tokens on the measured pages
     (Research, "What dominates"); an agent acts on a link by its label, and what it needs to decide
-    is mostly whether the link stays on the site. Rejected: keeping `href`, because it is the
-    largest part of the list; writing a same-site `href` as a path, because that saves only 1 % to
-    17 % on the live pages.
+    is mostly whether the link stays on the site. The site is decided as `vimma_activate` decides
+    it (mcp-forms F10), so that the list tells the agent which links a click refuses, and a link
+    that is no web page (`mailto:`, an app's scheme) names its scheme, because a click refuses it
+    too. `agent-elements` and a step's list on the control socket keep `href` unless asked with
+    `hrefs: false`, which is what `vimma-ctl mcp` and the built-in agent send, as Design 10 keeps
+    the socket's read whole: a script has no context to save. Rejected: keeping `href`, because it
+    is the largest part of the list; writing a same-site `href` as a path, because that saves only
+    1 % to 17 % on the live pages.
 13. **`read: true` returns the overview with an action.** `vimma_open`, `vimma_activate` and
     `vimma_fill` take `read: true`, like `elements: true`, and add the overview of the page the
     call leaves the tab on to their result, because an overview after every page change is the
