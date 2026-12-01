@@ -36,6 +36,7 @@ import {
   isCheckpoint,
   isProposal,
   logPlace,
+  offersMore,
 } from "../core/agent-prompt.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
@@ -75,11 +76,14 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *       until: number }
  *   | { kind: "notice", text: string, hold?: boolean }
  *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
- *       sent: boolean }}
+ *       sent: boolean }
+ *   | { kind: "allowed", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
+ *       text: string }}
  *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
  *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
  *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
- *   `status` null when no reply came
+ *   `status` null when no reply came; `allowed`: an API write a standing allowance covered, run
+ *   without a question, with its notice's text (docs/specs/agent-apis.md behaviour 42)
  */
 
 const queue = new AgentQueue();
@@ -224,9 +228,10 @@ function askTimeoutMs() {
  * @param {boolean} [here]  the answer was `a` on a form checkpoint, whose allowance released the
  *   others, which ran under the grant unseen (docs/specs/mcp-consequence.md K5)
  * @param {"try" | "keep"} [choice]  `t` or `k` on the answered proposal (agent-apis behaviour 30)
+ * @param {boolean} [more]  the answer was `m` on an API write's question (agent-apis behaviour 50)
  * @returns {number} how many waiting calls the grant released
  */
-function settle(resolved, grant, answered, here = false, choice = undefined) {
+function settle(resolved, grant, answered, here = false, choice = undefined, more = false) {
   let released = 0;
   for (const r of resolved) {
     const p = pending.get(r.id);
@@ -244,15 +249,17 @@ function settle(resolved, grant, answered, here = false, choice = undefined) {
       p.what,
       unseen
         ? "grant"
-        : r.allow
-          ? checkpoint
-            ? here
-              ? "checkpoint-here"
-              : "checkpoint-yes"
-            : "yes"
-          : r.reason === "user" && checkpoint
-            ? "checkpoint-no"
-            : r.reason,
+        : r.allow && more && r.id === answered
+          ? "more"
+          : r.allow
+            ? checkpoint
+              ? here
+                ? "checkpoint-here"
+                : "checkpoint-yes"
+              : "yes"
+            : r.reason === "user" && checkpoint
+              ? "checkpoint-no"
+              : r.reason,
     );
     if (r.allow) ranAt = Date.now();
     p.resolve(
@@ -425,9 +432,11 @@ export const AgentGate = {
    * The user's answer to question `id` (the prompt line): `once`, `deny`, `mute`
    * (`x`), or `grant` for `minutes` (capped at `[mcp] grant_max_minutes`).
    * @param {number} id
-   * @param {Answer | { kind: "grant", minutes: number | null } | { kind: "here" }} answer
-   *   `choice` on `once`: `t` or `k`, which only a proposal's question takes (agent-apis
-   *   behaviour 30)
+   * @param {Answer | { kind: "grant", minutes: number | null } | { kind: "here" }
+   *   | { kind: "more" }} answer  `choice` on `once`: `t` or `k`, which only a proposal's
+   *   question takes (agent-apis behaviour 30); `more`: `m` on an API write's question that
+   *   offers a standing allowance (agent-apis behaviour 50), which the gate fills in from what
+   *   the question showed
    * @returns {{ minutes: number, capped: boolean } | null} the grant's length, for a grant
    */
   answer(id, answer) {
@@ -459,6 +468,9 @@ export const AgentGate = {
     // A proposal's `k` writes an entry that outlasts the connection (agent-apis behaviour 24):
     // `a` or a count, pressed by habit to grant a busy agent, is no answer.
     if (proposal && (answer.kind === "grant" || answer.kind === "here")) return null;
+    // docs/specs/agent-apis.md behaviour 50, decision 43: `m` answers only an API write's
+    // question that offers a standing allowance; anywhere else it is no answer.
+    if (answer.kind === "more" && !(question && offersMore(question))) return null;
     // A save leaves a file that outlasts the grant (docs/specs/agent-export.md behaviour 7):
     // only `y` writes it.
     if (question?.tool === "vimma_save" && answer.kind === "grant") return null;
@@ -483,6 +495,12 @@ export const AgentGate = {
     } else if (answer.kind === "here") {
       return null;
     }
+    if (answer.kind === "more") {
+      // The allowance is what the question showed, the gate's frozen copy (M62): its key, and
+      // the shape a later write must have (decision 42).
+      const more = fieldsOf(fieldsOf(question?.what).more);
+      final = { kind: "more", key: String(more.key), data: more };
+    }
     if (final.kind === "grant") {
       length = grantLength(
         /** @type {{ minutes: number | null }} */ (answer).minutes,
@@ -491,7 +509,14 @@ export const AgentGate = {
       final = { kind: "grant", minutes: length.minutes };
     }
     const { resolved, grant } = queue.answer(id, final, Date.now());
-    const released = settle(resolved, grant, id, final.kind === "here", choice);
+    const released = settle(
+      resolved,
+      grant,
+      id,
+      final.kind === "here",
+      choice,
+      final.kind === "more",
+    );
     // Only a grant the answer made has a length to tell: `a` on a token service's read under a
     // grant in force adds the service and keeps the grant's end (agent-apis behaviour 16).
     const granted = resolved.length && length && grant ? length : null;
@@ -573,6 +598,58 @@ export const AgentGate = {
    */
   endApiAllowances(name) {
     if (queue.endApiAllowances(name)) changed();
+  },
+
+  /**
+   * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42), or
+   * null when none does: `conn`'s grant ended, it holds none under `key`, or its 10 are spent.
+   * The caller has checked the write's shape and its service's file and token first.
+   * @param {ConnId} conn @param {string} key
+   * @returns {{ used: number, of: number, data: unknown } | null}
+   */
+  takeWrite(conn, key) {
+    const taken = queue.takeWrite(conn, key, Date.now());
+    if (taken) changed();
+    return taken;
+  },
+
+  /**
+   * A covered write runs (behaviour 42): its `:mcp log` row says which of the allowance's writes
+   * it is, and the notice, the chat's transcript line and the status bar's count are told.
+   * @param {ConnId} conn @param {string} tool @param {GateWhat} asked  as its question would show
+   * @param {string} why  `writes of <operation>, 3 of 10` @param {string} text  the notice
+   */
+  allowed(conn, tool, asked, why, text) {
+    const what = frozenCopy(asked);
+    record(conn, tool, what, "allowance", why);
+    ranAt = Date.now();
+    const label = labels.get(conn);
+    changed(label ? { kind: "allowed", conn, tool, what, label, text } : undefined);
+  },
+
+  /**
+   * Ends `conn`'s write allowance under `key`: a covered write failed (behaviour 41).
+   * @param {ConnId} conn @param {string} key
+   */
+  endWrite(conn, key) {
+    if (queue.endWrite(conn, key)) changed();
+  },
+
+  /**
+   * Ends every connection's write allowances for the service `name`: its file changed or went,
+   * or its token was entered again or forgotten (behaviour 41).
+   * @param {string} name
+   */
+  endWriteAllowances(name) {
+    if (queue.endWriteAllowances(name)) changed();
+  },
+
+  /**
+   * The standing write allowances in force, for the status bar and `:mcp` (behaviour 42): frozen.
+   * @returns {readonly { conn: ConnId, key: string, left: number, data: unknown }[]}
+   */
+  writeAllowances() {
+    return Object.freeze(queue.writeAllowances(Date.now()).map((a) => Object.freeze(a)));
   },
 
   /**

@@ -65,6 +65,14 @@ import {
   batchWhat,
   buildBatch,
 } from "../core/api-batch.mjs";
+import {
+  allowanceNotice,
+  allowanceOffer,
+  allowanceOutcome,
+  fitsAllowance,
+  writeKey,
+  writeShape,
+} from "../core/api-allowance.mjs";
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -283,6 +291,9 @@ ApiHost.onRemoved((name) => {
   for (const told of apiHinted.values()) told.delete(name);
   AgentGate.endApiAllowances(name);
 });
+// docs/specs/agent-apis.md behaviour 41: a standing write allowance ends when its service's file
+// or token changes, since `m` was pressed for the service as it stood.
+ApiHost.onChanged((name) => AgentGate.endWriteAllowances(name));
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -1248,6 +1259,34 @@ const COMMANDS = {
     // the key is the service's name and its base's origin, so a cover is never another
     // service's, nor this one's after its base moved to another origin.
     const how = callAsk(service, request, { proposedHere: here });
+    // agent-apis behaviours 39 to 42 and 50 (Delivery 13): a single write of an operation the
+    // user allowed with `m` runs without a question while its service's file and token are as
+    // they were, it is shaped like the write that was asked (decision 42), and the allowance
+    // has writes left under the grant; any other asks, and the allowance stays for those that
+    // fit. A write that asks under a grant may offer `m`.
+    const key = op && !request.read ? writeKey(service, op.id) : null;
+    /** @type {{ used: number, of: number } | null} */
+    let covered = null;
+    if (op && key) {
+      const held = AgentGate.writeAllowances().find((a) => a.conn === conn && a.key === key);
+      const allowance =
+        /** @type {import("../core/api-allowance.mjs").AllowanceOffer & { rev?: unknown }} */ (
+          held?.data
+        );
+      if (held && allowance.rev !== ApiHost.revision(service.name)) {
+        AgentGate.endWrite(conn, key);
+      } else if (held && fitsAllowance(allowance, writeShape(op, request, service))) {
+        covered = AgentGate.takeWrite(conn, key);
+      }
+      if (!covered) {
+        const offer = allowanceOffer(service, op, request, {
+          granted: AgentGate.grants().some((g) => g.conn === conn),
+          tried,
+          batch: false,
+        });
+        if (offer) what = { ...what, more: { ...offer, rev: ApiHost.revision(service.name) } };
+      }
+    }
     // Behaviour 49: the fourth read of the same bytes in a minute is refused before it is asked,
     // and pauses this connection's calls to the service. A read that is then not sent (a no, a
     // changed entry) is taken back, since only reads sent count.
@@ -1271,17 +1310,28 @@ const COMMANDS = {
       if (wrote) AgentGate.wrote(conn, wrote);
     };
     try {
-      await ask(
-        conn,
-        "agent-api-call",
-        what,
-        state,
-        rid,
-        undefined,
-        how.always ?? false,
-        how.covered,
-        how.grants ?? false,
-      );
+      if (covered && op) {
+        // Behaviour 42: shown as it happens, a log row, a notice, a transcript line.
+        AgentGate.allowed(
+          conn,
+          tool,
+          what,
+          allowanceOutcome(op.id, covered.used),
+          allowanceNotice(request, covered.used),
+        );
+      } else {
+        await ask(
+          conn,
+          "agent-api-call",
+          what,
+          state,
+          rid,
+          undefined,
+          how.always ?? false,
+          how.covered,
+          how.grants ?? false,
+        );
+      }
       allowed = true;
       // Behaviours 48 and 49: a pause that began while the question waited holds for this call
       // too; ApiHost checks the service's once more right before it sends.
@@ -1304,9 +1354,20 @@ const COMMANDS = {
     } catch (e) {
       same?.release();
       told(undefined);
+      // Behaviour 50: a `busy` refusal sends nothing and leaves the allowance as it was.
+      if (covered && key && !(e instanceof AgentError && e.reason === "busy")) {
+        AgentGate.endWrite(conn, key);
+      }
       throw e;
     }
     told(sent);
+    // Behaviour 41: a covered write that fails (a status of 400 or above, a timeout, a refusal)
+    // ends the allowance, so that the next write asks with the failure in view; a pause the
+    // service asked for sent nothing, and leaves it.
+    if (covered && key && sent.net !== "paused") {
+      const fine = "result" in sent && sent.status !== undefined && sent.status < 400;
+      if (!fine) AgentGate.endWrite(conn, key);
+    }
     // A read that went out counts towards behaviour 49's same-bytes limit; one never sent does not.
     if (NOT_SENT.has(sent.net)) same?.release();
     if (sent.net === "paused" && "error" in sent) {

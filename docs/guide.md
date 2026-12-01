@@ -4084,6 +4084,9 @@ base = "https://petstore3.swagger.io/api/v3"
 - **`purpose`** says in a line what the service is for (up to 120 characters).
 - **`enabled = false`** turns the service off for a while without removing it (the default is
   `true`); `:api set <name> off` writes it.
+- **`write_allowance = false`** never offers `m`, the standing allowance below, for this
+  service's writes (the default is `true`); set it for a service that moves money or holds what
+  must not change unseen. `:api set <name> write_allowance off` writes it.
 
 A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
 are read, in name order. A file with an error puts only its own service out of force: the status
@@ -4140,7 +4143,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
 | `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                         |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
-| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only` or `base` (below).                           |
+| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base` (below).        |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
@@ -4204,6 +4207,35 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   declares an `Idempotency-Key` header, Vimma sends a key with each write, and the same key when
   the agent sends the same write again after such an outcome, so that the service makes the
   change once.
+- **Several writes of one operation without a question.** A task that finds its writes as it
+  goes, such as labelling each issue a search turns up, would ask once a write. While an agent
+  has a grant, the question of a single write offers `m`, and its hint says what it allows:
+
+  ```text
+  ▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues/31/labels  labels ["triage"]   y send it · m this and 10 more issues/add-labels in o/r, any issue_number · n stop
+  ```
+
+  `m` sends this write and lets up to 10 more writes of the same operation of the same service
+  run without a question, as long as each is shaped like the one you saw: the same body fields
+  and query parameters, and every path argument but the last as it was (here `o/r`); the last
+  one (here `issue_number`) and the values are free, and a body may be at most twice as long, or
+  2,000 characters. Those requests are ones you do not see before they are sent, chosen by an
+  agent that a page it reads can steer: within the token's reach it can, for instance, put other
+  labels on other issues of that repository. Each one is shown as it happens, in a notice
+  (`github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), a
+  `:mcp log` row and a line of Vimma's chat, and the status bar shows the writes left
+  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance. A write that does not fit
+  asks as any write does, and the allowance stays for those that do. The allowance ends after
+  10 writes, when the grant ends (`ctrl+b shift+a`, `:mcp revoke`, the agent quitting, the end or
+  stop of a task of Vimma's own agent), when the service's file or its token changes, when one
+  of its writes fails, and when Vimma quits; pressing `m` again starts a new count of 10. A count
+  typed before `m` is ignored. `m` is never offered without a grant, on a tried service, on a
+  batch's question, for a `DELETE`, for an operation whose name or summary reads as deleting,
+  removing, cancelling, revoking, transferring, archiving, merging, publishing, inviting,
+  sending or paying, or for a service whose file sets `write_allowance = false`. `a` on a
+  write's question sends that one write only. Covered writes count towards the write limit
+  below, and one over it is refused without ending the allowance.
+
 - A write whose body is longer than 500 characters says so on its question
   (`the body (662 characters) is not shown whole`), since the line cuts each value at 40
   columns; `:mcp request` shows it whole.
@@ -4351,6 +4383,8 @@ service's file, keeps your comments and every other line, and says the new value
   notice gives the operations before and after (`github: only +pulls, 87 → 111 operations`).
   The last entry is never removed, because a file without `only` keeps every operation: remove
   the line by hand when you mean that.
+- `:api set github write_allowance off` stops `m` from being offered on the service's writes,
+  and `write_allowance on` offers it again; the notice says what `on` lets an agent do.
 - `:api set github base https://api.github.example` asks first, showing both addresses whole.
   When the origin changes, your token stays bound to the old one, so the service has no token
   until you run `:api token github` again.
@@ -4452,6 +4486,7 @@ of agent tabs for the tab list.
 | `n`, `Esc` or `Enter` | Deny it.                                                                         |
 | `x`                   | Deny it and everything else this agent asked, and ignore it until it reconnects. |
 | `Backspace`           | Take back a digit of the count.                                                  |
+| `m`                   | On an API write's question under a grant: send it, and allow 10 more like it.    |
 
 - **Nothing else answers.** Any other key does nothing and the line stays; a key held down from
   before never counts; and for its first second the line takes no key at all (the hint appears

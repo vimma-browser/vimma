@@ -180,7 +180,8 @@ the user answered that service's own question on that connection (M71); every ca
 loads into its open tabs a minute, by default (M3); `ctrl+b shift+a` ends every grant at once; and an agent with a shell can send what it read
 over its own network without Vimma anyway. A step that may pay, a form submission that sends text,
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
-through a service of `apis/` (M72) or a batch of them under one question (M85), a show, a
+through a service of `apis/` (M72; but for those a standing allowance of M86 covers) or a batch of
+them under one question (M85), a show, a
 file Vimma's own agent saves (M75), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
 M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
@@ -2227,7 +2228,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
 - M72. A write through a service of `apis/` ([agent-apis](../specs/agent-apis.md) behaviours
   17 to 19, decisions 15, 16 and 25), any operation that is not a read, **must** ask every time,
   under any grant (the built-in agent's conversation grant and a token service's cover of M71
-  included), as a checkpoint does (M28): `▲`, the service, the method, the whole address with
+  included), but for the writes a standing allowance covers (M86), as a checkpoint does (M28): `▲`, the service, the method, the whole address with
   its host in bold, whether the user's token goes with it, and every top-level field of the body,
   or `no body`. A name is shown as it is only when it is plain (letters, digits and `_.-[]`),
   otherwise as a JSON string with every character outside printable ASCII escaped, so that
@@ -2236,8 +2237,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   when cut, so a quote in a value cannot pass for another field, and any other value as its
   escaped JSON, cut alike; two names that are the same once cut are shown whole. The line wraps
   rather than hide a field, and a body of more than 32 top-level fields is refused before
-  anything is asked, so no field is sent behind a count. Only `y` sends it; `a` or a count is a yes for that one request and makes or
-  lengthens no grant, `x` is a plain no, and three answers of no in a row mute the connection
+  anything is asked, so no field is sent behind a count. Only `y` and, where M86 offers it, `m`
+  send it; `a` or a count is a yes for that one request and makes or lengthens no grant, `x` is a plain no, and three answers of no in a row mute the connection
   as for every tool (M3). A body longer than 500 characters adds a line to the question that says the body
   (its count of characters) is not shown whole, and a batch's question says once how many of its bodies are,
   since the line cuts each value at 40 columns and a yes would otherwise be given on a long
@@ -2691,6 +2692,88 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.js),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
+- M86. A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
+  behaviours 39 to 42 and 50, decisions 37, 42 and 43) is the one exception to M72's write that
+  asks every time. The question of a single write **must** offer `m` only when all of these hold:
+  the connection has a grant in force when the question is made; the service is kept (a tried
+  service has no writes, M73); its file does not set `write_allowance = false`; the method is not
+  `DELETE`; the operation's id, path and summary, split into words at every character that is
+  not a letter and at every change of case, hold none of the payment phrases of
+  [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 and none of the words delete, remove,
+  destroy, cancel, revoke, transfer, archive, merge, publish, invite and send, each matched as a
+  whole word with its endings (`removal`, `cancelled`, `sent`, `payment`); and the question is
+  not a batch's (M85, which keeps `y` and `n`). The hint names what it allows: the operation,
+  the values of every path argument but the last (the agent's, cleaned to one line and cut at
+  40 columns each) and the name of the last, which is free
+  (`m this and 10 more issues/add-labels in o/r, any issue_number`). `m` answers no other
+  question of the gate, so that no habit formed on `a` makes an allowance, and a count typed
+  before it is ignored. `m` sends the write that was asked, as `y` does, and allows, for that
+  connection under that grant, at most 10 later single writes of the same service at the same
+  origin and the same operation id (`api:<name>:<origin>:<operation>`). A later write is
+  covered only when it has the same top-level body keys and the same query parameter names as
+  the write asked, every path argument but the last with the value it had, and a body of at
+  most twice the length of the one asked or 2,000 characters when that is more; any other
+  write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
+  be built and checked as any write is (M69, M72), count towards the write rate of M70 before
+  anything else (a `busy` refusal sends nothing and leaves the allowance as it was), and run
+  only while the service's revision is the one recorded when the question was made: the
+  revision moves whenever the service's entry reads differently or goes and whenever its token
+  is entered, forgotten or moved, and a change ends the allowance at once, so the next write
+  asks; `ApiHost` still sends only while the entry is the one the request was built from
+  (M69). The allowance **must** end after its 10th write, with the grant (its time, `ctrl+b
+shift+a`, `:mcp revoke`, `ctrl+Enter`, the end or stop of a task of Vimma's own agent,
+  `:mcp off`, the connection's close; a grant made later never brings it back), with `x`'s
+  mute, with a change to the service's file or token, with the service's removal (`:api remove`), with
+  a covered write that fails (a status of 400 or above, a timeout, a refusal, `outcome
+unknown`), and when Vimma quits: it lives in the gate's queue in memory beside the grant
+  (M62), never on disk. An agent holds at most one allowance per operation; another `m` on the
+  same operation starts a new count of 10 and never adds to one. `m` without a grant in force
+  when it is pressed (the grant ended while the question waited) is a yes to that write only.
+  An allowance never makes or lengthens a grant. Every covered write **must** be shown as it
+  happens: a `:mcp log` row with its method, whole address and body as its question would show
+  them and the outcome `allowed (writes of issues/add-labels, 3 of 10)`, a notice naming the
+  service, the method and the whole address with its number (`github POST
+https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for a
+  conversation of Vimma's own agent, whose transcript shows the same text, and the status
+  bar's agent segment shows the allowance with the writes it has left
+  (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
+  command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
+  proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
+  notice that says what it lets an agent do. Accepted threat: the user approves requests they
+  do not see. A page that steers the agent after `m` can choose up to 10 requests of that
+  operation within the token's reach, with the values of the fields the user saw and the last
+  path argument free: other labels on other issues of the repository, a comment's text on
+  other issues. Where an operation's path ends in a collection
+  (`POST /repos/{owner}/{repo}/issues`), the last path argument is the repository, so the
+  allowance covers any repository the token reaches; nothing in a description tells the two
+  apart, so the hint names the free argument and the user reads which it is. The word list is
+  never complete ([mcp-consequence](../specs/mcp-consequence.md) K6): a write that reads as
+  harmless may still not be undone, and `write_allowance = false` is the user's answer for a
+  service that moves money or holds what must not change unseen. Mitigations: the one
+  operation and its shape, the count of 10, the exclusions, a notice and a log row for every
+  covered write, the status bar's count, and `ctrl+b shift+a` or `:mcp revoke`, which end it at
+  once.
+  [`m is offered only under a grant, on a single write of a kept service`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`m is never offered for DELETE, a payment phrase, a batch or write_allowance false`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`m is never offered for an operation that reads as deleting, revoking or sending`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a covered write has the body keys, query names and path arguments but the last of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a covered write's body is at most twice the one asked, or 2,000 characters`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`the hint names the fixed arguments and the free one`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`m makes the allowance and a does not`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`the allowance covers at most 10 writes, and a count before m is ignored`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a second m on the same operation starts a new count and never adds to one`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`the allowance ends with the grant, a file or token change and a failed write`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an allowance never makes or lengthens a grant`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`the_eleventh_write_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`each_covered_write_is_a_log_row_a_notice_and_a_status_bar_count`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`a_changed_service_file_or_token_ends_the_allowance_before_the_next_write`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`a_failed_covered_write_ends_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`revoke_and_the_end_of_a_chat_task_end_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`covered_writes_count_towards_the_write_rate`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again

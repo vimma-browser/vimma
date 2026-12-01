@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_apis_batch.js: a service with two writes, `addLabel`, a POST to
+// Fixture for browser_vimma_agent_apis_batch.js and browser_vimma_agent_apis_allowance.js: a
+// service with two writes, `addLabel`, a POST to
 // this file's own path with the issue's number in the query (`n`), since the test server maps a
 // path to one file, and `setLabels`, a PUT to the same address. `addLabel` declares an
 // `Idempotency-Key` header. Its base is this folder. Each write is logged with its number, its
@@ -17,6 +18,13 @@
 // - `["busy-30"]`: 429 with `Retry-After: 30`;
 // - `["busy-unnamed"]`: 429 without a wait;
 // - anything else: 201 with the number and the labels back.
+//
+// `?allowance` is a second description of the same file for the standing write allowance
+// (docs/specs/agent-apis.md Delivery 13), whose base is the folder above this one: its writes
+// take the folder and this file's name as two path arguments (`/{folder}/{script}`), so that the
+// first is fixed under an allowance and the last free, as a repository and an issue's number
+// are. `addLabels` (POST) and `setLabels` (PUT) are two operations of it; `removeLabels`
+// (PATCH) reads as lasting and `clearLabels` is a DELETE, so neither offers `m`.
 
 const PATH = "/file_vimma_agent_apis_batch.sjs";
 const DESCRIPTION = {
@@ -55,6 +63,37 @@ const DESCRIPTION = {
   },
 };
 
+const LABELS = {
+  parameters: [
+    { name: "folder", in: "path", required: true, schema: { type: "string" } },
+    { name: "script", in: "path", required: true, schema: { type: "string" } },
+    { name: "n", in: "query", required: true, schema: { type: "integer" } },
+  ],
+  requestBody: {
+    content: {
+      "application/json": {
+        schema: { type: "object", properties: { labels: { type: "array" } } },
+      },
+    },
+  },
+};
+const ALLOWANCE = {
+  openapi: "3.0.3",
+  info: { title: "Allowance fixture", version: "1" },
+  paths: {
+    "/{folder}/{script}": {
+      post: { operationId: "addLabels", summary: "Add labels to an issue", ...LABELS },
+      put: { operationId: "setLabels", summary: "Set the labels of an issue", ...LABELS },
+      patch: { operationId: "removeLabels", summary: "Take labels off an issue", ...LABELS },
+      delete: {
+        operationId: "clearLabels",
+        summary: "Clear the labels of an issue",
+        parameters: LABELS.parameters,
+      },
+    },
+  },
+};
+
 /** Timers kept alive until they fire: a collected nsITimer never fires. */
 const timers = new Set();
 
@@ -78,6 +117,11 @@ function handleRequest(request, response) {
   if (request.queryString === "description") {
     response.setHeader("Content-Type", "application/json", false);
     response.write(JSON.stringify(DESCRIPTION));
+    return;
+  }
+  if (request.queryString === "allowance") {
+    response.setHeader("Content-Type", "application/json", false);
+    response.write(JSON.stringify(ALLOWANCE));
     return;
   }
   if (request.queryString === "reset") {

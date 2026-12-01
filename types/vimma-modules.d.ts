@@ -67,6 +67,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-wait.mjs": typeof import("../src/browser/base/content/vimma/core/agent-wait.mjs");
   "chrome://browser/content/vimma/core/agent.mjs": typeof import("../src/browser/base/content/vimma/core/agent.mjs");
   "chrome://browser/content/vimma/core/api-agent.mjs": typeof import("../src/browser/base/content/vimma/core/api-agent.mjs");
+  "chrome://browser/content/vimma/core/api-allowance.mjs": typeof import("../src/browser/base/content/vimma/core/api-allowance.mjs");
   "chrome://browser/content/vimma/core/api-batch.mjs": typeof import("../src/browser/base/content/vimma/core/api-batch.mjs");
   "chrome://browser/content/vimma/core/api-list.mjs": typeof import("../src/browser/base/content/vimma/core/api-list.mjs");
   "chrome://browser/content/vimma/core/api-propose.mjs": typeof import("../src/browser/base/content/vimma/core/api-propose.mjs");

@@ -139,10 +139,13 @@ export function mcpStatus({ enabled, from, workspace }) {
 
 /**
  * What `:mcp` adds to its status while agents use Vimma (decision 25): connections, waiting
- * questions, and grants with the time left on the one ending first.
- * @param {{ connections: number, waiting: number, grants: readonly { until: number }[], now: number }} a
+ * questions, grants with the time left on the one ending first, and each standing write allowance
+ * in force with the writes it has left (docs/specs/agent-apis.md behaviour 42).
+ * @param {{ connections: number, waiting: number, grants: readonly { until: number }[], now: number,
+ *   allowances?: readonly { left: number, data: unknown }[] }} a  `data`: the allowance as `m`
+ *   made it, with its `service` and `op`
  */
-export function mcpActivity({ connections, waiting, grants, now }) {
+export function mcpActivity({ connections, waiting, grants, now, allowances = [] }) {
   /** @param {number} n @param {string} one */
   const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
   let out = "";
@@ -154,6 +157,13 @@ export function mcpActivity({ connections, waiting, grants, now }) {
     const which = grants.length === 1 ? "it ends" : "the first ends";
     const lasts = grants.length === 1 ? "until its agent quits" : "until their agents quit";
     out += ` · ${count(grants.length, "grant")}, ${first === Infinity ? lasts : `${which} in ${left}m`}`;
+  }
+  if (allowances.length) {
+    const listed = allowances.map((a) => {
+      const d = /** @type {{ service?: unknown, op?: unknown }} */ (a.data ?? {});
+      return `${String(d.service)} ${String(d.op)} ${a.left} left`;
+    });
+    out += ` · writes allowed: ${listed.join(", ")}`;
   }
   return out;
 }
@@ -396,14 +406,16 @@ const API_LOG_TOOLS = new Set([
 /**
  * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled"
  *   | "in-use" | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
- *   | "checkpoint-here" | "replied" | "added" | "tried"} LogOutcome
+ *   | "checkpoint-here" | "replied" | "added" | "tried" | "more" | "allowance"} LogOutcome
  *   allowed once, run under a grant, why it was denied, that it stopped while it ran (`why`:
  *   changed, in-use, timeout, denied), a follow it made (`detail`: the URL loaded), that it
  *   failed after the yes (a show whose window could not switch), or the user's yes or no at a
  *   payment or form checkpoint (docs/specs/mcp-checkpoints.md Behaviour 6), `a` there among
  *   them (mcp-consequence K5), or the status an API call's reply came with (`replied`, `why`:
  *   the status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to
- *   apis/ (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31)
+ *   apis/ (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31),
+ *   or `m` on a write's question (`more`), or a write a standing allowance covered (`allowance`,
+ *   `why`: which of its writes, behaviour 42)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
  *   outcome: LogOutcome, why?: string, service?: string, host?: string }} LogEntry  `detail`:
  *   the keys or URL, as the question showed them; `service` and `host`: what `:mcp log <text>`
@@ -601,21 +613,26 @@ export function mcpClientName(name) {
  *   docs/specs/agent-apis.md behaviour 16); `untimed`: a conversation's checkpoint, which waits
  *   without the ask timeout (docs/specs/agent-chat-v2.md V1)
  * @typedef {{ denials: number, mutedUntil: number, grant: number, session?: string,
- *   allowed?: Set<string>, task?: true }} ConnState  `task`: a conversation's task runs, so its
+ *   allowed?: Set<string>, writes?: Map<string, { used: number, data: unknown }>, task?: true }}
+ *   ConnState  `task`: a conversation's task runs, so its
  *   checkpoints wait without a time limit (agent-chat-v2 V1); `grant`: when the connection's grant ends, 0 for none,
  *   Infinity for the whole connection; `session`: its process's id, when no other connection
  *   had it; `allowed`: the allowances `a` made under the grant in force, which end with it
- *   (setGrant)
+ *   (setGrant); `writes`: the standing write allowances `m` made under it, by key, with how many
+ *   writes each has covered (docs/specs/agent-apis.md behaviours 39 to 42), which end with it too
  * @typedef {{ conn: ConnId, until: number }} AgentGrant  one per connection, for every tool but
  *   ALWAYS_ASK (mcp-grants G1, G5)
  * @typedef {{ id: number, allow: true } | { id: number, allow: false,
  *   reason: "user" | "timeout" | "ignored" }} Resolution
  * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number }
- *   | { kind: "here", key: string }} Answer  `here`: `a` on a form checkpoint, which allows that
+ *   | { kind: "here", key: string }
+ *   | { kind: "more", key: string, data: unknown }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
  *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question, a yes
- *   to the queue (docs/specs/agent-apis.md behaviour 30)
+ *   to the queue (docs/specs/agent-apis.md behaviour 30); `more`: `m` on an API write's question,
+ *   which allows that write and, under a grant, the next ALLOWANCE_WRITES writes the caller finds
+ *   covered by `key`, with `data` kept for it (agent-apis behaviours 39 to 42)
  * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
  *   | { kind: "deny", reason: "busy" | "muted" | "ignored" }} Admission  `untimed`: the question
  *   waits without the ask timeout; `muted`: three noes in a row, for a minute; `ignored`: `x`,
@@ -624,13 +641,23 @@ export function mcpClientName(name) {
 
 /**
  * A connection's grant starts or ends: the allowances `a` made under the one before go with it
- * (docs/specs/mcp-consequence.md K5).
- * @param {{ grant: number, allowed?: Set<string> }} c @param {number} until
+ * (docs/specs/mcp-consequence.md K5), and so do the write allowances `m` made.
+ * @param {{ grant: number, allowed?: Set<string>, writes?: Map<string, unknown> }} c
+ * @param {number} until
  */
 function setGrant(c, until) {
   c.grant = until;
   delete c.allowed;
+  // docs/specs/agent-apis.md behaviour 41: a write allowance never outlasts the grant it was
+  // made under, nor carries over to the next one.
+  delete c.writes;
 }
+
+/**
+ * How many writes a standing allowance covers after the one asked (docs/specs/agent-apis.md
+ * decision 37); api/api-allowance.mjs's ALLOWANCE_WRITES, which imports this module.
+ */
+const WRITE_ALLOWANCE = 10;
 
 /**
  * Whether a form runs under the connection's grant all the same (mcp-consequence K1, K5).
@@ -832,6 +859,17 @@ export class AgentQueue {
     // A waiting request's connection is open: disconnecting one drops its requests.
     const c = /** @type {ConnState} */ (this.conns.get(request.conn));
     this.#drop(id);
+    if (answer.kind === "more") {
+      // docs/specs/agent-apis.md behaviours 39 and 41: `m` sends this write and allows the next
+      // ones its caller finds covered, under the grant in force. Without one it is a yes to this
+      // step, as K5's `a` is. Another `m` on the same key starts a new count; it never adds.
+      c.denials = 0;
+      if (c.grant && c.grant <= now) setGrant(c, 0);
+      if (c.grant && c.mutedUntil <= now) {
+        (c.writes ??= new Map()).set(answer.key, { used: 0, data: answer.data });
+      }
+      return { resolved: [{ id, allow: true }] };
+    }
     if (answer.kind === "here") {
       c.denials = 0;
       if (c.grant && c.grant <= now) setGrant(c, 0);
@@ -970,9 +1008,11 @@ export class AgentQueue {
    * on its first read's question), when the user removes it (docs/specs/agent-apis.md decision
    * 59), so that a service added again under that name asks again. Grants stay.
    * @param {string} name
-   * @returns {number} how many connections had one
+   * @returns {number} how many connections had a cover, plus how many had a write allowance
    */
   endApiAllowances(name) {
+    // Its write allowances (behaviour 41) go too.
+    const writes = this.endWriteAllowances(name);
     let n = 0;
     for (const c of this.conns.values()) {
       let had = false;
@@ -984,7 +1024,75 @@ export class AgentQueue {
       }
       if (had) n++;
     }
+    return n + writes;
+  }
+
+  /**
+   * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42): counted
+   * under `key` while `conn`'s grant is in force and the connection is not muted, at most
+   * WRITE_ALLOWANCE times; the allowance is gone after the last. The caller has checked that the
+   * write is shaped like the one asked (decision 42) before it takes one.
+   * @param {ConnId} conn @param {string} key @param {number} now
+   * @returns {{ used: number, of: number, data: unknown } | null}  `used`: which of the
+   *   allowance's writes this is; null: none covers it, so the write asks
+   */
+  takeWrite(conn, key, now) {
+    const c = this.conns.get(conn);
+    if (!c) return null;
+    if (c.grant && c.grant <= now) setGrant(c, 0);
+    const a = c.writes?.get(key);
+    if (!c.grant || !a || c.mutedUntil > now || a.used >= WRITE_ALLOWANCE) return null;
+    a.used++;
+    if (a.used >= WRITE_ALLOWANCE) c.writes?.delete(key);
+    return { used: a.used, of: WRITE_ALLOWANCE, data: a.data };
+  }
+
+  /**
+   * Ends `conn`'s write allowance under `key`: a covered write failed (behaviour 41).
+   * @param {ConnId} conn @param {string} key
+   * @returns {boolean} whether there was one
+   */
+  endWrite(conn, key) {
+    return !!this.conns.get(conn)?.writes?.delete(key);
+  }
+
+  /**
+   * Ends every connection's write allowances for the service `name` (keys `api:<name>:…`): its
+   * file changed or went, or its token was entered again or forgotten (behaviour 41).
+   * @param {string} name
+   * @returns {number} how many connections had one
+   */
+  endWriteAllowances(name) {
+    let n = 0;
+    for (const c of this.conns.values()) {
+      let had = false;
+      for (const key of [...(c.writes?.keys() ?? [])]) {
+        if (key.startsWith(`api:${name}:`)) {
+          c.writes?.delete(key);
+          had = true;
+        }
+      }
+      if (had) n++;
+    }
     return n;
+  }
+
+  /**
+   * The write allowances in force at `now`, for the status bar and `:mcp` (behaviour 42): each
+   * with its connection, its key, the writes it has left and the data `m` stored.
+   * @param {number} now
+   * @returns {{ conn: ConnId, key: string, left: number, data: unknown }[]}
+   */
+  writeAllowances(now) {
+    /** @type {{ conn: ConnId, key: string, left: number, data: unknown }[]} */
+    const out = [];
+    for (const [conn, c] of this.conns) {
+      if (!(c.grant > now) || c.mutedUntil > now) continue;
+      for (const [key, a] of c.writes ?? []) {
+        out.push({ conn, key, left: WRITE_ALLOWANCE - a.used, data: a.data });
+      }
+    }
+    return out;
   }
 
   /**
