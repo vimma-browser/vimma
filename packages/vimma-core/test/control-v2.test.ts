@@ -736,14 +736,16 @@ describe("agent commands: results and errors", () => {
     ]);
   });
 
-  // docs/specs/agent-apis.md behaviour 22: exactly a name, a spec and a base, each a string the
-  // browser checks to its fixed shape before anything is asked; nothing else.
-  test("agent-api-propose: a name, a spec and a base, and nothing else", () => {
+  // docs/specs/agent-apis.md behaviours 22 and 35: a name, a spec, a base and a purpose, and an
+  // optional only, each of a shape the browser checks again before anything is asked; nothing
+  // else.
+  test("agent-api-propose: a name, a spec, a base, a purpose and an optional only", () => {
     const propose = (args: Record<string, unknown>) => errorsOf(req("agent-api-propose", args));
     const base = {
       name: "petstore",
       spec: "https://petstore3.swagger.io/api/v3/openapi.json",
       base: "https://petstore3.swagger.io/api/v3",
+      purpose: "list the pets that are sold",
     };
     expect(propose(base)).toEqual([]);
     expect(propose({ ...base, name: "Pet Store" })).toEqual([
@@ -755,7 +757,27 @@ describe("agent commands: results and errors", () => {
       expect(propose({ ...base, spec: v }), String(v)).toEqual([address("spec")]);
       expect(propose({ ...base, base: v }), String(v)).toEqual([address("base")]);
     }
-    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base")]);
+    const purpose =
+      "purpose must be 1 to 120 printable characters on one line: what you mean to do with " +
+      "the service";
+    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base"), purpose]);
+    for (const v of ["", " ", 1, "a\nb", "a\u202eb", "a\u2028b", "x".repeat(121)]) {
+      expect(propose({ ...base, purpose: v }), JSON.stringify(v)).toEqual([purpose]);
+    }
+    expect(propose({ ...base, purpose: "ä".repeat(120) })).toEqual([]);
+    const only = "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
+    expect(propose({ ...base, only: ["issues", "/repos/{owner}/{repo}/labels"] })).toEqual([]);
+    expect(propose({ ...base, only: [] })).toEqual([]);
+    for (const v of [
+      "issues",
+      [""],
+      [1],
+      ["a\nb"],
+      ["x".repeat(201)],
+      Array.from({ length: 17 }, (_, i) => `t${i}`),
+    ]) {
+      expect(propose({ ...base, only: v }), JSON.stringify(v)).toEqual([only]);
+    }
     expect(propose({ ...base, auth: "token", write: true, token: "x" })).toEqual([
       'unknown field "args.auth"',
       'unknown field "args.write"',
@@ -765,7 +787,15 @@ describe("agent commands: results and errors", () => {
       command: "agent-api-propose",
       args: base,
     });
-    expect(parseAgentRequest("agent-api-propose", { ...base, only: ["x"] })).toBeNull();
+    expect(parseAgentRequest("agent-api-propose", { ...base, only: ["x"] })).toEqual({
+      command: "agent-api-propose",
+      args: { ...base, only: ["x"] },
+    });
+    expect(parseAgentRequest("agent-api-propose", { ...base, only: "x" })).toBeNull();
+    expect(parseAgentRequest("agent-api-propose", { ...base, purpose: "" })).toBeNull();
+    const noPurpose: Record<string, unknown> = { ...base };
+    delete noPurpose.purpose;
+    expect(parseAgentRequest("agent-api-propose", noPurpose)).toBeNull();
   });
 
   test("agent-api-propose: the name added and its operations", () => {

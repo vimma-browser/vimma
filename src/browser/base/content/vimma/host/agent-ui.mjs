@@ -18,6 +18,7 @@ import {
   FULL_CONTROL,
   grantNotice,
   isCheckpoint,
+  isProposal,
   mayOpenByItself,
   noGrant,
   promptKey,
@@ -472,7 +473,7 @@ export const AgentUi = {
       // mcp-consequence K5: a form checkpoint under a grant may offer `a`; a payment never.
       here: isCheckpoint(q) && !!fieldsOf(q.what).here && !fieldsOf(q.what).pay,
       // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`).
-      propose: q.tool === "vimma_api_propose",
+      propose: isProposal(q),
     });
     if (result.kind === "count") {
       current.count = result.count;

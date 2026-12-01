@@ -38,6 +38,7 @@ import { pausedText } from "./api-rate.mjs";
  * @property {boolean} write
  * @property {string | null} operations  the count when its index is cached
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
+ * @property {string | null} [purpose]  what it was set up for (behaviours 34 and 36)
  */
 
 /**
@@ -85,7 +86,9 @@ export function apiItems(rows, today = "") {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((r) => {
       const file = shownName(r.description ? `${r.file}, ${baseName(r.description)}` : r.file);
-      const paused = r.paused ? [pausedText(r.paused)] : [];
+      const after = r.paused ? [pausedText(r.paused)] : [];
+      // Behaviours 34 and 36: the purpose as an escaped string, as the question showed it.
+      if (typeof r.purpose === "string") after.push(`for ${JSON.stringify(r.purpose)}`);
       /** @type {string[]} */
       let parts;
       if (r.state === "error") parts = [shownName(r.error ?? "error"), file];
@@ -101,7 +104,7 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
-          ...paused,
+          ...after,
           `by ${shownName(r.by ?? "an agent")}`,
           `reads only, ${token}`,
           r.operations ?? "not indexed yet",
@@ -119,7 +122,7 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
-          ...paused,
+          ...after,
           token,
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",

@@ -3,18 +3,18 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-apis.md, Delivery 7 (proposals), behaviours 22 to 25, decision 21. An
-// agent proposes a service by a name, a spec and a base; Vimma refuses a malformed, taken or
-// local one and a flood before asking, asks every time with t, k and n only (Delivery 10),
-// showing the three values whole, fetches nothing before the answer, and after `k` writes the new
-// file
-// apis/<name>.toml of four fixed lines (Delivery 9) only when the description names base's origin
-// and no file has the name: it never replaces a file. The entry is marked proposed, and its first call on another connection asks under a
-// grant.
+// agent proposes a service by a name, a spec, a base and a purpose (Delivery 11); Vimma refuses
+// a malformed, taken or local one and a flood before asking, reads the description before the
+// question (decision 31) and refuses one that does not name base's origin, asks every time with
+// t, k and n only (Delivery 10), showing the values whole, and after `k` writes the new file
+// apis/<name>.toml of five fixed lines (Delivery 9) only when no file has the name: it never
+// replaces a file. The entry is marked proposed, and its first call on another connection asks
+// under a grant.
 
 "use strict";
 
 /* global Client -- from head_vimma_control.js */
-/* global apiFileTexts, apisFolder, writeApis -- from head_vimma_apis.js */
+/* global apiFileTexts, apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -49,8 +49,11 @@ const DIR = getRootDirectory(gTestPath).replace(
 const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
-const PROPOSAL = { name: "pets", spec: SPEC, base: BASE };
-const ENTRY = `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\nproposed = true\n`;
+const PURPOSE = "list the pets that are sold";
+const PROPOSAL = { name: "pets", spec: SPEC, base: BASE, purpose: PURPOSE };
+const ENTRY =
+  `spec = "${SPEC}"\nbase = "${BASE}"\npurpose = "${PURPOSE}"\nwrite = false\n` +
+  "proposed = true\n";
 const EXISTING = `# my services\n[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
 
 registerCleanupFunction(async () => {
@@ -157,19 +160,19 @@ const textOf = (q) =>
     .join("");
 
 /**
- * Proposes `args` on `c` and answers its question `answer`; the response.
+ * Proposes `args` on `c` and answers its question `answer`, after a yes to the question an agent
+ * without a grant is asked first (decision 31); the response.
  * @param {Client} c @param {Record<string, unknown>} args
  * @param {Parameters<typeof AgentGate.answer>[1]} [answer]
  */
 async function propose(c, args, answer = { kind: "once", choice: "keep" }) {
   const id = c.request("agent-api-propose", args);
-  const q = await question();
-  Assert.equal(q.tool, "vimma_api_propose", "the proposal is asked");
-  AgentGate.answer(q.id, answer);
+  const q = await proposalQuestion(c, id);
+  if (q) AgentGate.answer(q.id, answer);
   return c.response(id);
 }
 
-add_task(async function a_proposal_asks_and_fetches_nothing_before_the_yes() {
+add_task(async function a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing() {
   await withApis({ apis: null }, async (paths) => {
     const c = await agentClient();
     await grant(c);
@@ -178,19 +181,17 @@ add_task(async function a_proposal_asks_and_fetches_nothing_before_the_yes() {
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
-      `▲ api-agent proposes an API: "pets" → requests go to ${BASE} · ` +
-        `description ${SPEC} · reads only, no token`,
-      "the question shows the name, base whole and spec whole",
+      `▲ api-agent proposes an API: "pets" for "${PURPOSE}" → requests go to ${BASE} · ` +
+        `1 operation · description ${SPEC} · reads only, no token`,
+      "the question shows the name, the purpose, base whole, the count and spec whole",
     );
     // Delivery 10, behaviours 30 and 55: tried or kept, each with its own key.
     Assert.equal(lineOf(q).hint, "t try until this agent quits · k keep · n no", "t, k and n");
-    Assert.equal(await descriptions(), 0, "nothing is fetched before the yes");
     AgentGate.answer(q.id, { kind: "deny" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "denied");
     Assert.equal(r.error?.reason, "user");
-    Assert.equal(await descriptions(), 0, "a no fetches nothing");
-    Assert.equal(await fileText(paths.pets), null, "and writes nothing");
+    Assert.equal(await fileText(paths.pets), null, "a no writes nothing");
     Assert.equal(ApiHost.service("pets"), null);
     c.close();
   });
@@ -203,7 +204,8 @@ add_task(async function a_base_the_description_does_not_name_writes_nothing() {
     const r = await propose(c, PROPOSAL);
     Assert.equal(r.error?.code, "failed");
     Assert.stringContains(r.error?.message ?? "", "does not name https://example.com");
-    Assert.equal(await descriptions(), 1, "the description was fetched after the yes");
+    Assert.stringContains(r.error?.message ?? "", "nothing was asked");
+    Assert.equal(await descriptions(), 1, "the description was fetched before the question");
     Assert.deepEqual(await folderTexts(paths), apiFileTexts(EXISTING), "apis/ is unchanged");
     // An absolute server with base's origin is enough.
     await fetch(`${SPEC}?servers=${encodeURIComponent(`${BASE}/v2`)}`);
@@ -227,7 +229,7 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
-    Assert.equal(await fileText(paths.pets), ENTRY, "exactly the four lines");
+    Assert.equal(await fileText(paths.pets), ENTRY, "exactly the five lines");
     const mode = (await IOUtils.stat(paths.pets)).permissions & 0o777;
     Assert.equal(mode.toString(8), "600", "created with mode 0600");
     const dirMode = (await IOUtils.stat(paths.folder)).permissions & 0o777;
@@ -268,7 +270,7 @@ add_task(async function the_file_holds_no_text_but_the_three_values_and_the_fixe
     const c = await agentClient();
     const r = await propose(c, PROPOSAL);
     Assert.equal(r.result?.added, "pets");
-    Assert.equal(await fileText(paths.pets), ENTRY, "its own file, exactly the four lines");
+    Assert.equal(await fileText(paths.pets), ENTRY, "its own file, exactly the five lines");
     const after = await folderTexts(paths);
     delete after["pets.toml"];
     Assert.deepEqual(after, before, "every other file is kept byte for byte");
@@ -289,7 +291,7 @@ add_task(async function a_proposal_never_changes_an_existing_entry() {
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     // A name taken while the question waits is not written over.
     const id = c.request("agent-api-propose", PROPOSAL);
-    const q = await question();
+    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
     const mine = `spec = "mine.json"\nbase = "https://pets.example"\n`;
     await IOUtils.writeUTF8(paths.pets, mine);
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });

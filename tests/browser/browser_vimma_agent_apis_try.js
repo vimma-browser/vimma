@@ -14,7 +14,7 @@
 
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
-/* global apiFileTexts, apisFolder, writeApis -- from head_vimma_apis.js */
+/* global apiFileTexts, apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -49,8 +49,11 @@ const DIR = getRootDirectory(gTestPath).replace(
 const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
-const PROPOSAL = { name: "pets", spec: SPEC, base: BASE };
-const KEPT = `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\nproposed = true\n`;
+const PURPOSE = "list the pets that are sold";
+const PROPOSAL = { name: "pets", spec: SPEC, base: BASE, purpose: PURPOSE };
+const KEPT =
+  `spec = "${SPEC}"\nbase = "${BASE}"\npurpose = "${PURPOSE}"\nwrite = false\n` +
+  "proposed = true\n";
 const FIXTURE = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
 const NOTICE_ID = "vimma-notice";
 
@@ -155,14 +158,15 @@ async function grant(c) {
 }
 
 /**
- * Proposes `args` on `c` and answers its question `choice`; the response.
+ * Proposes `args` on `c` and answers its question `choice`, after a yes to the question an agent
+ * without a grant is asked first (decision 31); the response.
  * @param {Client} c @param {"try" | "keep"} choice @param {Record<string, unknown>} [args]
  */
 async function propose(c, choice, args = PROPOSAL) {
   const id = c.request("agent-api-propose", args);
-  const q = await question();
-  Assert.equal(q.tool, "vimma_api_propose", "the proposal is asked");
-  AgentGate.answer(q.id, { kind: "once", choice });
+  const q = await proposalQuestion(c, id);
+  Assert.ok(q, "the proposal is asked");
+  if (q) AgentGate.answer(q.id, { kind: "once", choice });
   return c.response(id);
 }
 
@@ -216,9 +220,9 @@ add_task(async function t_tries_the_service_for_the_proposing_agent_only_and_wri
     const q = await question();
     Assert.equal(
       textOf(q),
-      `▲ proposer proposes an API: "pets" → requests go to ${BASE} · description ${SPEC} · ` +
-        "reads only, no token",
-      "the question shows the name, base whole and spec whole",
+      `▲ proposer proposes an API: "pets" for "${PURPOSE}" → requests go to ${BASE} · ` +
+        `1 operation · description ${SPEC} · reads only, no token`,
+      "the question shows the name, the purpose, base whole, the count and spec whole",
     );
     Assert.equal(
       questionLine(q, { grantMinutes: 0 }).hint,
@@ -238,7 +242,9 @@ add_task(async function t_tries_the_service_for_the_proposing_agent_only_and_wri
     // `a` on a form checkpoint (`here`) is no answer either.
     Assert.equal(AgentGate.answer(q.id, { kind: "here" }), null, "here");
     Assert.equal(AgentGate.waiting[0]?.id, q.id, "still waiting");
-    Assert.equal(await descriptions(), 0, "nothing is fetched before the answer");
+    // Decision 31: the description is read before the question, and kept in memory only.
+    Assert.equal(await descriptions(), 1, "the description is read before the question");
+    Assert.deepEqual(await cacheFiles(), [], "and not cached while the question waits");
     AgentGate.answer(q.id, { kind: "once", choice: "try" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { tried: "pets", operations: 1 });
@@ -364,7 +370,7 @@ add_task(async function api_keep_writes_the_tried_service_after_the_try_ended() 
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(folder, "pets.toml")),
       KEPT,
-      "the four lines of a kept proposal",
+      "the five lines of a kept proposal",
     );
     Assert.equal(ApiHost.service("pets")?.proposed, true, "in force for every agent, proposed");
     Assert.equal((await cacheFiles()).length, 1, "its index is cached once kept");
@@ -392,10 +398,10 @@ add_task(async function api_keep_writes_the_tried_service_after_the_try_ended() 
     // A try that starts while another proposal of its name waits is never shadowed by a `k`.
     const e = await agentClient("e");
     const keepId = e.request("agent-api-propose", { ...PROPOSAL, name: "owls" });
-    const keepQ = await question();
+    const keepQ = /** @type {AskedQuestion} */ (await proposalQuestion(e, keepId));
     const tryId = d.request("agent-api-propose", { ...PROPOSAL, name: "owls" });
-    await until(() => AgentGate.waiting.length === 2, "both proposals wait");
-    const tryQ = /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.id !== keepQ.id));
+    const tryQ = /** @type {AskedQuestion} */ (await proposalQuestion(d, tryId, [keepQ.id]));
+    Assert.equal(AgentGate.waiting.length, 2, "both proposals wait");
     AgentGate.answer(tryQ.id, { kind: "once", choice: "try" });
     Assert.equal((await d.response(tryId)).result?.tried, "owls");
     AgentGate.answer(keepQ.id, { kind: "once", choice: "keep" });

@@ -390,7 +390,7 @@ function stringList(v, ok) {
  * backslash) is in no index, so it keeps nothing. Both read as a limit and are not one.
  * @param {string} entry
  */
-function onlyPathProblem(entry) {
+export function onlyPathProblem(entry) {
   if (!entry.startsWith("/")) return null;
   const path = entry.replace(/\/+$/, "");
   if (path === "") {
@@ -406,6 +406,31 @@ function onlyPathProblem(entry) {
     );
   }
   return null;
+}
+
+/**
+ * Whether `entry` may be one of `only`'s entries (behaviour 3): a printable string of at most
+ * MAX_LIST_ITEM characters. A path entry must also pass onlyPathProblem.
+ * @param {unknown} entry
+ * @returns {entry is string}
+ */
+export const isOnlyItem = (entry) =>
+  typeof entry === "string" && entry.length <= MAX_LIST_ITEM && PRINTABLE.test(entry);
+
+/**
+ * Whether `v` is a `purpose` (behaviour 28): 1 to MAX_PURPOSE_CHARS printable characters, not
+ * blank, with no control, format, line or paragraph separator, so it stays one line wherever
+ * it is shown.
+ * @param {unknown} v
+ * @returns {v is string}
+ */
+export function isPurpose(v) {
+  return (
+    typeof v === "string" &&
+    v.trim() !== "" &&
+    [...v].length <= MAX_PURPOSE_CHARS &&
+    PRINTABLE.test(v)
+  );
 }
 
 /**
@@ -446,11 +471,7 @@ function readService(raw) {
   /** @type {Record<string, string[]>} */
   const lists = {};
   for (const [key, ok, message] of /** @type {const} */ ([
-    [
-      "only",
-      (/** @type {string} */ s) => PRINTABLE.test(s),
-      "only is a list of strings (tags, or paths starting with /)",
-    ],
+    ["only", isOnlyItem, "only is a list of strings (tags, or paths starting with /)"],
     [
       "read_ops",
       (/** @type {string} */ s) => OPERATION_ID.test(s),
@@ -494,13 +515,7 @@ function readService(raw) {
   }
 
   const rawPurpose = own(raw, "purpose");
-  if (
-    rawPurpose !== undefined &&
-    (typeof rawPurpose !== "string" ||
-      rawPurpose.trim() === "" ||
-      [...rawPurpose].length > MAX_PURPOSE_CHARS ||
-      !PRINTABLE.test(rawPurpose))
-  ) {
+  if (rawPurpose !== undefined && !isPurpose(rawPurpose)) {
     bad(
       "purpose",
       `purpose is 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the service is for`,

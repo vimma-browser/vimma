@@ -4159,10 +4159,19 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   replies in a row, has its calls to that service refused for a minute, with a message that
   tells it to change the request or use the service's pages. Other agents carry on.
 
-**Proposals.** An agent that finds a service's description can propose it:
-`▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token   t try until this agent quits · k keep · n no`.
-It asks every time, and Vimma fetches nothing before your answer, which picks how long the
-service lasts:
+**Proposals.** An agent that finds a service's description can propose it, saying what it means
+to do with it:
+`▲ claude-code proposes an API: "petstore" for "list the pets that are sold" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token   t try until this agent quits · k keep · n no`.
+Vimma reads the description before it asks, so the question counts the operations the agent
+would reach and is never asked about a description that does not name that `base` as its
+server. An agent you have not allowed is first asked, as for any step, whether it may have
+Vimma read the description at its address. A large service is proposed for a part of it: the
+agent names the tags or paths it needs, and the question shows what they keep, such as
+`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`. A proposal of more than 100
+operations is refused before you are asked, and the agent is told the description's tags so it
+can choose fewer. The purpose is shown only to you, in the question and in `:api`, and never
+goes back to an agent. The proposal asks every time, and your answer picks how long the service
+lasts:
 
 - **`t` tries it** for that agent alone, while you see whether it helps: the service is held in
   memory, read-only and without a token, and nothing is written. The try lasts until the agent
@@ -4171,12 +4180,12 @@ service lasts:
   earlier with `:mcp revoke`, `:api drop petstore` or a restart. No other agent sees it. A call
   that would change something is refused before anything is asked, and `:api token petstore`
   is refused until you keep it.
-- **`k` keeps it**: Vimma creates `apis/petstore.toml` with four lines, `spec`, `base`,
-  `write = false` and `proposed = true`, and never replaces a file of that name.
+- **`k` keeps it**: Vimma creates `apis/petstore.toml` with `spec`, `base`, the `purpose`, the
+  `only` list when the agent named one, `write = false` and `proposed = true`, and never
+  replaces a file of that name. Its description is cached only then.
 - **`n`**, `Esc` or `x` refuses it. `y`, `a` and a count are no answer, so a key pressed by habit
   never picks a lifetime for you.
 
-Either way, Vimma uses the service only when the description names that `base` as its server.
 `:api keep petstore` keeps a tried service later, without a new question: while the try runs,
 and after it ended, until Vimma quits, so you can decide once the task is done.
 
@@ -4220,12 +4229,12 @@ proposes a service it found instead, and that proposal keeps its `proposed` line
 **The list and removing a service.** `:api` (or `:api list`) opens the list of the APIs added,
 one line for each file of the folder and each service tried, by name: whether it is kept,
 proposed, has an error (with the error and its line), is `tried` (by which agent, or
-`:api add`) or `tried, ended`, its base, whether a token is set, whether writes are on, its
-operation count once its description is downloaded, and the file; a tried service's line says
-how to keep it. `j` and `k` move, `/`
-searches, and `Esc` or `q` closes. `d` removes the selected service: it asks once, naming the
-files, then moves `github.toml` (and `github.json` when that is its description) aside to
-`github.toml.removed`, forgets its token, and ends any agent's allowance for it.
+`:api add`) or `tried, ended`, its base, its purpose, whether a token is set, whether writes are
+on, its operation count once its description is downloaded, and the file; a tried service's line
+says how to keep it. `j` and `k` move, `/` searches, and `Esc` or `q` closes. `d` removes the
+selected service: it asks once, naming the files, then moves `github.toml` (and `github.json`
+when that is its description) aside to `github.toml.removed`, forgets its token, and ends any
+agent's allowance for it.
 `:api remove github` does the same from the command line, and `:api restore github` brings the
 file back; enter its token again then. Vimma moves only that service's files, never another
 file of the folder.

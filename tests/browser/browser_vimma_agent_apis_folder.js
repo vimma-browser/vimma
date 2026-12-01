@@ -15,7 +15,7 @@
 
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
-/* global apisFolder, readApisFolder, writeApis -- from head_vimma_apis.js */
+/* global apisFolder, proposalQuestion, readApisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -52,6 +52,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
+const PROPOSED = { spec: SPEC, base: BASE, purpose: "list the pets" };
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const NOTICE_ID = "vimma-notice";
 const TOKEN = "vimma-folder-test-token-7f3a";
@@ -284,15 +285,17 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
   await withApis(null, async ({ folder }) => {
     Assert.ok(!(await exists(folder)), "no folder before the first kept service");
     const c = await agentClient();
-    const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-    AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+    const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
+    const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
     const file = PathUtils.join(folder, "pets.toml");
     Assert.equal(
       await IOUtils.readUTF8(file),
-      `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\nproposed = true\n`,
-      "exactly the four lines",
+      `spec = "${SPEC}"\nbase = "${BASE}"\npurpose = "${PROPOSED.purpose}"\nwrite = false\n` +
+        "proposed = true\n",
+      "exactly the five lines",
     );
     Assert.equal(await modeOf(file), "600", "the file is 0600");
     Assert.equal(await modeOf(folder), "700", "the folder Vimma made is 0700");
@@ -300,9 +303,9 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     Assert.equal(noticeText().includes("new API file"), false, "a file Vimma wrote is not said");
 
     // A file of that name, made while the question waited, is never replaced.
-    const again = { name: "cats", spec: SPEC, base: BASE };
+    const again = { ...PROPOSED, name: "cats" };
     const id2 = c.request("agent-api-propose", again);
-    const q = await question();
+    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id2));
     const mine = `# mine\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
     await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });
@@ -335,8 +338,9 @@ add_task(async function a_poll_during_vimmas_write_says_only_a_file_vimma_did_no
     try {
       pollDuringWrite(await readApisFolder(folder));
       const said = await newFileNotices(async () => {
-        const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-        AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+        const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
+        const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+        AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
         Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
         await Promise.all(polls);
         await ConfigHost.reload();
@@ -351,8 +355,8 @@ add_task(async function a_poll_during_vimmas_write_says_only_a_file_vimma_did_no
 
       // A file of that name made while the question waited, which the poll saw: the keep is
       // refused and the file, not Vimma's, is said once.
-      const id2 = c.request("agent-api-propose", { name: "cats", spec: SPEC, base: BASE });
-      const q = await question();
+      const id2 = c.request("agent-api-propose", { ...PROPOSED, name: "cats" });
+      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id2));
       const mine = `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
       await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
       pollDuringWrite(await readApisFolder(folder));
@@ -392,8 +396,9 @@ add_task(async function a_poll_in_flight_says_nothing_of_vimmas_own_writes() {
     try {
       await pollInFlight();
       const kept = await newFileNotices(async () => {
-        const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-        AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+        const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
+        const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+        AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
         Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
         await ConfigHost.reload();
       });
@@ -440,8 +445,9 @@ add_task(async function a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_s
     };
     const c = await agentClient();
     try {
-      const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-      AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+      const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
+      const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
       Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
       Assert.ok(deleted, "the file went before the write read the folder again");
       Assert.equal(ApiHost.service("pets"), null, "nothing is in force under its name");
@@ -644,8 +650,9 @@ add_task(async function a_file_deleted_by_hand_ends_its_records_and_allowances()
   await withApis(null, async ({ folder }) => {
     const c = await agentClient();
     await grant(c);
-    const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-    AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+    const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
+    const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
     Assert.equal((await c.response(id)).result?.added, "pets");
     const call = () => c.call("agent-api-call", { service: "pets", operation: "listPets" });
     Assert.equal((await call()).result?.status, 200, "its proposer calls it under the grant");

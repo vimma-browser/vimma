@@ -356,7 +356,13 @@ export function recordLine(e) {
     const target = apiTarget(w.method, w.url);
     return target ? `${target}: no` : `an API write${on(w.host)}: no`;
   }
-  if (e.tool === "vimma_api_propose") return `add an API${on(w.host)} to apis/: ${yes}`;
+  if (e.tool === "vimma_api_propose") {
+    // docs/specs/agent-apis.md decision 31: an agent without a grant is asked before the
+    // description is read, and then about the proposal itself.
+    return w.proposal === true
+      ? `add an API${on(w.host)} to apis/: ${yes}`
+      : `read an API's description${on(w.specHost)}: ${yes}`;
+  }
   if (e.tool === SAVE_TOOL) {
     // The type, never the name, which the model wrote and a page can steer (V13).
     const type = SAVE_EXTENSIONS.includes(`.${w.ext}`) ? `.${w.ext} ` : "";

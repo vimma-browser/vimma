@@ -5,18 +5,23 @@
 import { describe, expect, test } from "vitest";
 import {
   ApiProposeError,
+  MAX_PROPOSED_ONLY,
   PROPOSALS_PER_CONNECTION,
   PROPOSE_RATE,
+  PROPOSED_MAX_OPERATIONS,
   addBase,
   checkProposal,
   derivedName,
   namesBase,
   proposalFile,
   proposalFileText,
+  proposalScope,
   proposeWhat,
+  scopeProblem,
   signInOf,
 } from "../src/api/api-propose.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.mjs";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 
@@ -43,6 +48,8 @@ describe("checkProposal", () => {
       ...PET,
       origin: "https://petstore3.swagger.io",
       specOrigin: "https://petstore3.swagger.io",
+      purpose: null,
+      only: [],
     });
   });
 
@@ -396,5 +403,175 @@ describe("how a description signs in (behaviour 46)", () => {
           signIn: { auth: "token", tokenHeader: 'X"\nwrite = true' },
         }),
     ).toBe(true);
+  });
+});
+
+// Behaviours 35 and 36, decisions 30 and 31 (Delivery 11): an agent says what it means to do with
+// the service and may cut it to tags and paths; above 100 operations it must, and the refusal
+// lists the description's tags so that it can choose. The question counts what the list keeps,
+// and a kept file records both.
+describe("a purpose and only (behaviours 35 and 36)", () => {
+  const PURPOSE = "list the pets that are sold";
+  const proposal = (extra: Record<string, unknown>) =>
+    checkProposal({ ...PET, purpose: PURPOSE, ...extra } as Parameters<typeof checkProposal>[0], {
+      taken: [],
+    });
+  /** A description of `tags` (name to its count of operations), each operation on its own path. */
+  const described = (tags: Record<string, number>, untagged = 0) => {
+    const paths: Record<string, unknown> = {};
+    for (const [tag, n] of Object.entries(tags)) {
+      for (let i = 0; i < n; i++) {
+        paths[`/${tag}/item${i}`] = { get: { operationId: `${tag}${i}`, tags: [tag] } };
+      }
+    }
+    for (let i = 0; i < untagged; i++) {
+      paths[`/plain/thing${i}`] = { get: { operationId: `plain${i}` } };
+    }
+    return buildIndex({ openapi: "3.0.3", info: { title: "x" }, paths });
+  };
+
+  test("purpose is 1 to 120 printable characters on one line", () => {
+    for (const purpose of ["x", PURPOSE, "ä".repeat(MAX_PURPOSE_CHARS), 'say "hi" \\ there']) {
+      expect(proposal({ purpose }).purpose, purpose).toBe(purpose);
+    }
+    for (const purpose of [
+      "",
+      "   ",
+      "a\nb",
+      "a\rb",
+      "a\u0000",
+      "a\u202eb",
+      "a\u2028b",
+      "x".repeat(MAX_PURPOSE_CHARS + 1),
+      1,
+      null,
+    ]) {
+      expect(refusal({ ...PET, purpose }), JSON.stringify(purpose)).toBe(
+        `purpose must be 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what you ` +
+          "mean to do with the service",
+      );
+    }
+  });
+
+  test("only holds at most 16 tags or paths, each as a service file takes it", () => {
+    const only = ["issues", "/repos/{owner}/{repo}/labels", "/repos/"];
+    expect(proposal({ only }).only).toEqual(only);
+    expect(proposal({}).only).toEqual([]);
+    expect(MAX_PROPOSED_ONLY).toBe(16);
+    const sixteen = Array.from({ length: 16 }, (_, i) => `tag${i}`);
+    expect(proposal({ only: sixteen }).only).toEqual(sixteen);
+    expect(refusal({ ...PET, purpose: PURPOSE, only: [...sixteen, "one-more"] })).toBe(
+      "only must be a list of at most 16 tags or paths",
+    );
+    for (const only of ["issues", [1], [""], ["a\u0000"], ["x".repeat(201)]]) {
+      expect(refusal({ ...PET, purpose: PURPOSE, only }), JSON.stringify(only)).toBe(
+        "only must be a list of at most 16 tags or paths",
+      );
+    }
+    // Decision 26: a path that keeps every operation, or none, is refused as a file's is.
+    expect(refusal({ ...PET, purpose: PURPOSE, only: ["/"] })).toMatch(/keeps every operation/);
+    expect(refusal({ ...PET, purpose: PURPOSE, only: ["/a/../b"] })).toMatch(/can match no/);
+  });
+
+  test("a description of more than 100 operations without only is refused with its tags", () => {
+    expect(PROPOSED_MAX_OPERATIONS).toBe(100);
+    const index = described({ issues: 60, pulls: 24, repos: 70, gists: 3 });
+    expect(proposalScope(index, [])).toEqual({ kept: 157, total: 157 });
+    const message = scopeProblem(index, proposal({}));
+    expect(message).toBe(
+      "the description has 157 operations, more than the 100 a proposal may hold: propose " +
+        "again with only, the tags or paths your purpose needs. The description's tags, with " +
+        `their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\npulls 24\ngists 3\n${UNTRUSTED_CLOSE}`,
+    );
+    // Cut to 100 or fewer by only: no problem.
+    expect(proposalScope(index, ["issues", "pulls"])).toEqual({ kept: 84, total: 157 });
+    expect(scopeProblem(index, proposal({ only: ["issues", "pulls"] }))).toBeNull();
+    // Still above 100 with only: refused the same way.
+    expect(scopeProblem(index, proposal({ only: ["issues", "repos"] }))).toMatch(
+      /^only keeps 130 of the description's 157 operations, more than the 100 a proposal may hold/,
+    );
+    // An only that keeps nothing is refused with the tags too.
+    expect(scopeProblem(index, proposal({ only: ["nothing"] }))).toMatch(
+      /^only keeps none of the description's 157 operations: .*\nrepos 70\n/s,
+    );
+  });
+
+  test("the refusal lists at most 40 tags, the largest first, or the first path segments", () => {
+    const many: Record<string, number> = {};
+    for (let i = 0; i < 50; i++) many[`t${String(i).padStart(2, "0")}`] = i < 5 ? 10 : 2;
+    const lines = (message: string | null) =>
+      (message ?? "")
+        .split(`${UNTRUSTED_OPEN}\n`)[1]
+        ?.split(`\n${UNTRUSTED_CLOSE}`)[0]
+        ?.split("\n");
+    const listed = lines(scopeProblem(described(many), proposal({})));
+    expect(listed).toHaveLength(40);
+    expect(listed?.slice(0, 6)).toEqual([
+      "t00 10",
+      "t01 10",
+      "t02 10",
+      "t03 10",
+      "t04 10",
+      "t05 2",
+    ]);
+    // No tags: the first segment of each path, as an only path entry.
+    const untagged = lines(scopeProblem(described({}, 120), proposal({})));
+    expect(untagged).toEqual(["/plain 120"]);
+  });
+
+  test("the question shows N of M operations and the entries of only", () => {
+    const big = described({ issues: 60, pulls: 24, repos: 70, gists: 3 });
+    const only = ["issues", "pulls"];
+    const w = proposeWhat(proposal({ only }), { operations: proposalScope(big, only) });
+    expect(w).toMatchObject({
+      proposal: true,
+      name: "petstore",
+      purpose: PURPOSE,
+      operations: "84 of 157 operations (issues, pulls)",
+    });
+    // Without only: the count alone; the thousands are grouped.
+    const all = proposeWhat(proposal({}), { operations: { kept: 19, total: 19 } });
+    expect(all.operations).toBe("19 operations");
+    expect(
+      proposeWhat(proposal({ only: ["issues"] }), { operations: { kept: 87, total: 1281 } })
+        .operations,
+    ).toBe("87 of 1,281 operations (issues)");
+    expect(proposeWhat(proposal({}), { operations: { kept: 1, total: 1 } }).operations).toBe(
+      "1 operation",
+    );
+    // The entries are cut at 80 columns.
+    const long = Array.from({ length: 16 }, (_, i) => `/repos/{owner}/{repo}/part${i}`);
+    const cut = proposeWhat(proposal({ only: long }), { operations: { kept: 16, total: 900 } });
+    const entries = /\((.*)\)$/.exec(cut.operations ?? "")?.[1] ?? "";
+    expect([...entries]).toHaveLength(80);
+    expect(entries.endsWith("…")).toBe(true);
+    // The purpose is in the question's detail, which only the user sees (behaviour 36).
+    expect(w.detail).toContain(`"${PURPOSE}"`);
+  });
+
+  test("the file a proposal writes records purpose and only, and reads back as proposed", () => {
+    const p = proposal({ only: ["issues", "/repos/"], purpose: 'track "bugs"' });
+    expect(proposalFileText(p)).toBe(
+      [
+        `spec = "${PET.spec}"`,
+        `base = "${PET.base}"`,
+        'purpose = "track \\"bugs\\""',
+        'only = ["issues", "/repos/"]',
+        "write = false",
+        "proposed = true",
+        "",
+      ].join("\n"),
+    );
+    const r = proposalFile(null, p);
+    if ("error" in r) throw new Error(r.error);
+    const read = parseServiceFile("petstore.toml", r.text);
+    expect(read.errors).toEqual([]);
+    expect(read.service).toMatchObject({
+      only: ["issues", "/repos/"],
+      purpose: 'track "bugs"',
+      write: false,
+      proposed: true,
+      auth: "none",
+    });
   });
 });
