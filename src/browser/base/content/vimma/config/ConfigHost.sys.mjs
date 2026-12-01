@@ -1365,7 +1365,8 @@ async function renameFileNow(fromFile, toFile, check) {
 /**
  * The folder apis/'s one writer (docs/specs/agent-apis.md behaviour 24 and decisions 27 and 59;
  * docs/security/08-config-toml.md F1, F10): a proposal's new file after the user's yes, and the
- * moves of `:api remove`, `:api restore` and `:api rename`, each run in the one edit queue so that none races
+ * moves of `:api remove`, `:api restore` and `:api rename`, and the one-line edits of
+ * `:api confirm`, `:api set` and the token step, each run in the one edit queue so that none races
  * another edit. ApiHost decides what is written (`compute`, which checks the text again); this
  * module only writes it.
  */
@@ -1388,6 +1389,22 @@ ApiHost.connectFile({
   trash: (fileNames) => edits.run(() => trashFilesNow(fileNames)),
   restore: (fileName, withIt) => edits.run(() => restoreFilesNow(fileName, withIt)),
   rename: (fromFile, toFile, check) => edits.run(() => renameFileNow(fromFile, toFile, check)),
+  // docs/specs/agent-apis.md behaviours 43 to 45: one line of a service's file, through the same
+  // writer as config.toml's edits, never a file that is gone or changed meanwhile.
+  edit: (fileName, compute) =>
+    edits.run(async () => {
+      const path = PathUtils.join(apisDir(), fileName);
+      const shown = `${APIS_DIR}/${fileName}`;
+      const r = await writeFileNow(
+        path,
+        (text) =>
+          text === null ? { error: `${shown} is gone; nothing was written` } : compute(text),
+        MAX_SERVICE_FILE_BYTES,
+      );
+      if (!("error" in r)) return { ok: /** @type {const} */ (true) };
+      // writeFileNow names the file by its path; the notice names it as the folder's.
+      return { error: r.error.split(path).join(shown) };
+    }),
   reload: () => ConfigHost.reload(),
 });
 

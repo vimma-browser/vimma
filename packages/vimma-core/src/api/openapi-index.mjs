@@ -25,7 +25,7 @@
  */
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 2;
+export const INDEX_VERSION = 3;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -100,9 +100,20 @@ export class OpenApiError extends Error {
  *   fields: Field[], moreFields: number }} Body
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
  *   tags: string[], params: Param[], body: Body | null, signature: string }} Operation
+ * @typedef {{ kind: "bearer" | "header" | "query" | "basic" | "oauth" | "other", name: string }}
+ *   Scheme  one of the description's securitySchemes: how a request signs in, and the header's or
+ *   the query parameter's name ("" for any other kind, or a name that is not kept)
  * @typedef {{ version: number, openapi: string, title: string, servers: string[],
- *   operations: Operation[], dropped: number, truncated: boolean }} ApiIndex
+ *   schemes: Scheme[], operations: Operation[], dropped: number, truncated: boolean }} ApiIndex
  */
+
+/** The most securitySchemes kept: real descriptions declare one to three. */
+export const MAX_SCHEMES = 16;
+/**
+ * A scheme's header or query parameter name as kept: an RFC 9110 token of at most 64 characters,
+ * so the name a question shows is one word with nothing to escape.
+ */
+export const SCHEME_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/;
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -684,10 +695,47 @@ function indexPaths(doc, version, paths) {
     openapi: version,
     title: oneLine(own(own(doc, "info"), "title"), SUMMARY_CHARS),
     servers: /** @type {string[]} */ (servers),
+    schemes: schemesOf(doc),
     operations,
     dropped,
     truncated,
   };
+}
+
+/**
+ * The description's securitySchemes, in the order it gives them (agent-apis behaviour 46): the
+ * kind of each and the name of its header or query parameter, nothing else of it, since a
+ * scheme's description is text from the network and only `:api add`'s question reads this.
+ * @param {Record<string, unknown>} doc
+ * @returns {Scheme[]}
+ */
+function schemesOf(doc) {
+  const all = own(own(doc, "components"), "securitySchemes");
+  if (!isObj(all)) return [];
+  /** @type {Scheme[]} */
+  const out = [];
+  for (const key of Object.keys(all).slice(0, MAX_SCHEMES)) {
+    const s = deref(doc, all[key]);
+    const type = own(s, "type");
+    const scheme = own(s, "scheme");
+    const where = own(s, "in");
+    const raw = own(s, "name");
+    const name = typeof raw === "string" && SCHEME_NAME.test(raw) ? raw : "";
+    /** @type {Scheme["kind"]} */
+    let kind = "other";
+    if (type === "http" && typeof scheme === "string") {
+      // A scheme's name is case-insensitive (RFC 9110, 11.1).
+      const lower = scheme.toLowerCase();
+      if (lower === "bearer") kind = "bearer";
+      else if (lower === "basic") kind = "basic";
+    } else if (type === "apiKey" && (where === "header" || where === "query")) {
+      kind = where;
+    } else if (type === "oauth2" || type === "openIdConnect") {
+      kind = "oauth";
+    }
+    out.push({ kind, name: kind === "header" || kind === "query" ? name : "" });
+  }
+  return out;
 }
 
 /**

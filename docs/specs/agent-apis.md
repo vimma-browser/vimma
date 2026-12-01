@@ -15,7 +15,10 @@ notice a stage show (behaviour 76; the service's view, behaviour 60, is not buil
 `:api add` with no address takes the selected tab's JSON description (behaviour 77);
 Delivery 10's first pull request builds
 trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
-`:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36); Deliveries 10 to 15
+`:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36), and its second
+`:api confirm`, `:api set <name> write`, the token step that sets `auth`, a token held in
+memory for a try of `:api add` and the description's `securitySchemes` in `:api add`'s question
+(behaviours 43 to 46, decision 38); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -380,7 +383,9 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     anything is asked, and `:api token <name>` on it is refused with a message that says to
     keep it with `:api keep <name>` first, then set `auth` and `write` in its file. Its calls
     are asked, run under a grant, rated and logged as any service's are, and its first call is
-    not asked again on the connection that tried it.
+    not asked again on the connection that tried it. (Since changed: a try of `:api add` takes a
+    token in memory, and the refusal on an agent's try names `:api keep <name>` and then
+    `:api token <name>`; behaviour 45.)
 32. `:api keep <name>` writes a tried service's file without a new proposal or question,
     because the user typed it: the values the question showed (`spec`, `base`, `purpose`,
     `only`), `write = false`, and `proposed = true` when an agent proposed it. It works while
@@ -2779,6 +2784,53 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     since an ended try's name is free and another try may have taken it; and the list says
     who tried a service from Vimma's own record (`agent <name>`, or `you (:api add)`), never
     the agent's self-reported name alone.
+
+    The second pull request builds the commands of decision 38 (behaviours 43 to 46) with these
+    choices, each within those behaviours. `:api confirm`'s question is the question line's
+    `y`/`N`, as `:api remove`'s, and shows the operation count only when the index is cached,
+    because a confirmation is a look at what the file says and must not make a request of its
+    own. Until behaviour 56 records the operations seen (Delivery 14), `:api confirm` on a kept
+    service without the marker says that there is nothing to confirm, because there is no record
+    for it to write yet. Each command edits the file by lines: a key's line is rewritten in place
+    with its comment kept, or removed whole, and a key the file lacks is added as a line at its
+    end, since a service file has no table; the result is parsed again and must be the old file
+    with that change and read as a service, because a comment or a layout is the user's and an
+    edit the line scan got wrong must be an error, never a changed file. A key that is not on a
+    plain `key = value` line is refused with a message that names the file. Inside the edit
+    queue the file must still read as the service the command or question was about, because a
+    value changed meanwhile was not what the user saw; a comment added meanwhile refuses
+    nothing, since it changes no value. `:api set <name> write on` on a service whose writes are
+    on already says so and writes nothing, because adding `write = true` to a file that lacks it
+    would change the file without changing the service. The token step writes the `auth` line
+    first and stores the token after it, so that a line that cannot be written stores no token;
+    a token that cannot be stored after the line was written is said, and the service then asks
+    for `:api token` as any token service without a token does. A try of `:api add` takes its
+    token in the same masked field, with its expiry date, which names the try (`tried, no file`)
+    where a file and line would be; a try without `auth` then reads as `auth = "token"` with
+    `Authorization: Bearer`, as its kept file would; its first read under a grant asks as a token
+    service's does (behaviour 16), because it reads with the user's token. The cover that `a`
+    gives a proposed entry's reads is keyed by the service's `auth` as well, because a cover
+    given before the token step set `auth = "token"` in place must not cover the first read with
+    the user's token (security review). The token goes when the try ends (`:api drop`, a
+    restart) and with `--forget`, and not with `:mcp revoke`, which leaves a try of `:api add` in
+    force (decision 48); an ended try
+    refuses the field, naming `:api keep <name>` and then `:api token <name>`, because a token
+    typed for a try should not outlive the try the user ended; `:api keep` stores the token of a
+    try that still runs, and after the try ended its notice names `:api token <name>`. The
+    converter keeps each of the description's `securitySchemes` as its kind and the name of its
+    header or query parameter, at most 16, a name being an RFC 9110 token of at most 64
+    characters, with `INDEX_VERSION` 3, because the description itself is not kept (decision 9)
+    and `:api add`'s question reads the index. OAuth 2 and OpenID Connect read as
+    `token in Authorization: Bearer`, because the access token a user pastes goes there
+    (behaviour 53). Until `token_query` and `auth = "basic"` are built (behaviour 53, Delivery
+    14), a query parameter and basic authentication are said as
+    `token in query parameter api_key, which Vimma does not send yet: no token` and
+    `user name and password, which Vimma does not send yet: no token`, and the kept file holds no
+    `auth`, because a key the file's parser does not know yet would put the service out of force.
+    The first usable scheme is taken from `securitySchemes` in the order the description gives,
+    without reading which of them its `security` requirements name; the question shows the one
+    taken, and the user answers on it.
+
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
     tool list, the download before the question, the refusal with the description's tags, the

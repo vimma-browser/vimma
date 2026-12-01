@@ -36,7 +36,7 @@ const NO_REVEAL_SHEET =
 /**
  * What the field shows about where the token goes.
  * `note`: a line of its own above the input (what followed the name on the command line was not
- * used).
+ * used; what storing the token does). `line` 0: a tried service, which has no file.
  * @typedef {{ name: string, origin: string, file: string, line: number, proposed: boolean,
  *   note?: string }} TokenTarget
  */
@@ -117,7 +117,8 @@ export class ApiTokenField {
     this.checks = checks;
     this.held = "";
     this.showDateLine(false);
-    const where = `${target.file}:${target.line}`;
+    // A try has no file (line 0): its place is said in words (agent-apis behaviour 45).
+    const where = target.line ? `${target.file}:${target.line}` : target.file;
     /** @type {HTMLElement} */ (this.info).textContent =
       `token for ${target.name} · sent only to ${target.origin} · ${where} · Enter takes it, Esc cancels`;
     const warn = /** @type {HTMLElement} */ (this.warn);

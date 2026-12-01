@@ -149,6 +149,50 @@ describe("parseApiCommand", () => {
     expect(near.kind === "refuse" && near.text).toContain('did you mean "rename"');
   });
 
+  // Behaviours 43 and 44, decision 38: confirm takes one name; set takes a name and write on or
+  // write off, and every other key stays an edit of the service's file.
+  test("confirm <name> and set <name> write on|off", () => {
+    expect(parseApiCommand("confirm pets")).toEqual({ kind: "confirm", name: "pets" });
+    expect(parseApiCommand(" set  pets  write  on ")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "write",
+      value: true,
+    });
+    expect(parseApiCommand("set pets write off")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "write",
+      value: false,
+    });
+    for (const text of [
+      "confirm",
+      "confirm a b",
+      "confirm Pets",
+      "set",
+      "set pets",
+      "set Pets write on",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api (confirm|set) /);
+    }
+    for (const text of ["set pets write", "set pets write yes", "set pets write on now"]) {
+      const r = parseApiCommand(text);
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api set pets write takes on or off/);
+    }
+    // Another key is an edit of the file; the word typed is not repeated, since a token pasted
+    // there by mistake would show again.
+    const other = parseApiCommand("set pets only issues");
+    expect(other.kind === "refuse" && other.text).toBe(
+      ":api set takes write on or write off; change other keys in apis/pets.toml",
+    );
+    const pasted = parseApiCommand("set pets ghp_0123456789abcdef");
+    expect(JSON.stringify(pasted)).not.toContain("ghp_");
+    const near = parseApiCommand("confrim pets");
+    expect(near.kind === "refuse" && near.text).toContain('did you mean "confirm"');
+  });
+
   test("anything else is refused with what :api takes", () => {
     for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "lst"]) {
       const r = parseApiCommand(text);
@@ -451,6 +495,18 @@ describe("the cached index", () => {
     const old = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
     old.index.version = INDEX_VERSION + 1;
     expect(readCacheEntry(JSON.stringify(old), key)).toBe(null);
+    // A scheme's name is held to the converter's rule, and their count to its cap, so that no
+    // cached index puts a name the converter would not keep in a question (behaviour 46).
+    for (const schemes of [
+      [{ kind: "query", name: "a b" }],
+      [{ kind: "header", name: "x".repeat(65) }],
+      [{ kind: "cookie", name: "" }],
+      Array.from({ length: 17 }, () => ({ kind: "bearer", name: "" })),
+    ]) {
+      const bad = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+      bad.index.schemes = schemes;
+      expect(readCacheEntry(JSON.stringify(bad), key), JSON.stringify(schemes[0])).toBe(null);
+    }
     for (const text of [
       "",
       "not json",

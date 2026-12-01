@@ -7,6 +7,7 @@ import {
   addQuestion,
   apiItems,
   checkRename,
+  confirmQuestion,
   removeQuestion,
   shownName,
 } from "../src/api/api-list.mjs";
@@ -113,6 +114,80 @@ describe(":api add's question", () => {
     expect(
       addQuestion({ name: "a", spec: "https://a.example/x.json", base: "https://a.example" }, 1),
     ).toContain(" · 1 operation · ");
+  });
+});
+
+// Behaviour 46: the question says how the description signs in, in place of "no token".
+describe(":api add's question with a way to sign in", () => {
+  test("names where the token goes", () => {
+    const p = {
+      name: "pets",
+      spec: "https://pets.example/openapi.json",
+      base: "https://pets.example",
+    };
+    expect(addQuestion(p, 3, "token in header X-Api-Key")).toBe(
+      'add API "pets": requests go to https://pets.example · description ' +
+        "https://pets.example/openapi.json · 3 operations · reads only, token in header " +
+        "X-Api-Key? t try until Vimma quits · k keep · n no",
+    );
+    expect(addQuestion(p, 3)).toContain("reads only, no token?");
+  });
+});
+
+// Behaviour 43, decision 38: `:api confirm` shows base and spec whole, the purpose and the
+// operations, because the confirmation is the look at the origin.
+describe(":api confirm's question", () => {
+  test("shows base and spec whole, the purpose, the operations and what y does", () => {
+    expect(
+      confirmQuestion({
+        name: "pets",
+        base: "https://pets.example/v1",
+        spec: "https://pets.example/openapi.json",
+        purpose: 'list the "sold" pets',
+        operations: "19 operations",
+      }),
+    ).toBe(
+      "confirm API pets? requests go to https://pets.example/v1 · description " +
+        'https://pets.example/openapi.json · for "list the \\"sold\\" pets" · 19 operations · ' +
+        "y removes proposed = true from apis/pets.toml y/N",
+    );
+    expect(
+      confirmQuestion({
+        name: "pets",
+        base: "https://pets.example/v1",
+        spec: "https://pets.example/openapi.json",
+        purpose: null,
+        operations: null,
+      }),
+    ).toBe(
+      "confirm API pets? requests go to https://pets.example/v1 · description " +
+        "https://pets.example/openapi.json · not indexed yet · " +
+        "y removes proposed = true from apis/pets.toml y/N",
+    );
+  });
+});
+
+// Behaviour 45: a service tried after `:api add` may hold a token in memory, and its row says so.
+describe("a tried service's token", () => {
+  const TRY = {
+    ...PROPOSED,
+    fileName: "",
+    file: "",
+    description: null,
+    name: "pets",
+    state: "tried" as const,
+    by: "you (:api add)",
+    operations: "3 operations",
+  };
+  test("is held in memory, not set, or none", () => {
+    const detail = (row: object) => apiItems([{ ...TRY, ...row }])[0]?.detail ?? "";
+    expect(detail({ auth: "token", token: true })).toContain(
+      "reads only, token held until the try ends (:api keep pets stores it)",
+    );
+    expect(detail({ auth: "token", token: false })).toContain(
+      "reads only, token not set (:api token pets)",
+    );
+    expect(detail({ auth: "none", token: false })).toContain("reads only, no token");
   });
 });
 
