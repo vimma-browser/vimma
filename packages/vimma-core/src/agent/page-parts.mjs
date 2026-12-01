@@ -65,10 +65,10 @@ const LANDMARKS = new Set(["main", "nav", "search", "form"]);
 const LOOSE_SPACE = /\s{2,}|[^\S ]/g;
 
 /**
- * A character past Latin-1. NFC leaves a string of U+0000 to U+00FF as it is: each of them is its
- * own composition and none is a combining mark. V8 hands ICU a one-byte string as a fresh UTF-16
- * copy outside its heap, which for a line of more than 64 Ki characters malloc maps afresh, so
- * each call took a page fault per 4 KiB of it on Linux (#1870).
+ * A character past Latin-1. NFC leaves a string of U+0000 to U+00FF as it is: each is its own NFC
+ * form, and none is a combining mark or the second half of a canonical composition. V8 hands ICU
+ * a one-byte string as a fresh UTF-16 copy outside its heap, which for a line of more than 64 Ki
+ * characters malloc maps afresh, so each call took a page fault per 4 KiB of it on Linux (#1870).
  */
 const PAST_LATIN1 = /[^\0-\xff]/;
 
