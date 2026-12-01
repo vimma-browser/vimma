@@ -998,7 +998,11 @@ class Connection {
       // The validator took an integer id.
       const rid = typeof args.id === "number" ? this.rids.get(args.id) : undefined;
       const cancel = rid === undefined ? undefined : ticket.state.cancels?.get(rid);
-      if (!cancel) return { cancelled: false };
+      if (!cancel) {
+        // A request between questions (a step whose read would ask next) asks no more.
+        if (rid !== undefined) (ticket.state.withdrawn ??= new Set()).add(rid);
+        return { cancelled: false };
+      }
       ticket.state.cancels?.delete(/** @type {number} */ (rid));
       cancel();
       return { cancelled: true };
@@ -1023,6 +1027,7 @@ class Connection {
       return result;
     } finally {
       this.rids.delete(id);
+      ticket.state.withdrawn?.delete(rid);
       if (counted) {
         ticket.inFlight--;
         try {

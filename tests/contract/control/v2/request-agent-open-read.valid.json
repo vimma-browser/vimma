@@ -1,0 +1,13 @@
+{
+  "description": "Open a page in a new agent tab, and return its overview once it is ready (lean-page-reading Design 13)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 3,
+    "command": "agent-open",
+    "args": {
+      "url": "https://example.com/basket",
+      "read": true
+    }
+  }
+}

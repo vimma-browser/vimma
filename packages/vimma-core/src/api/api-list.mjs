@@ -87,10 +87,17 @@ export function apiItems(rows, today = "") {
       else if (r.state === "tried" || r.state === "tried, ended") {
         // Behaviour 34: who tried it, that it reads only, and the command that keeps it, which
         // after the try ended still works until Vimma quits (behaviour 32).
+        // Behaviour 45: a try after `:api add` may hold a token in memory until it ends.
+        const token =
+          r.auth === "token"
+            ? r.token
+              ? `token held until the try ends (:api keep ${r.name} stores it)`
+              : `token not set (:api token ${r.name})`
+            : "no token";
         parts = [
           r.base ?? "",
           `by ${shownName(r.by ?? "an agent")}`,
-          "reads only, no token",
+          `reads only, ${token}`,
           r.operations ?? "not indexed yet",
           ...(r.error ? [r.error] : []),
           r.state === "tried"
@@ -200,13 +207,31 @@ export function checkRename(from, to, { rows, folderNames, tries }) {
  * `:api add`'s question (behaviour 33, decisions 29 and 48): the name, `base` and the
  * description's address whole, so the user checks where requests will go before any is sent,
  * every operation counted, and the three answers, `t` naming how long the try lasts.
+ * How the description signs in is said in place of "no token" (behaviour 46).
  * @param {{ name: string, spec: string, base: string }} p  as checkProposal accepted them
  * @param {number} operations
+ * @param {string} [signIn]  signInOf's text
  */
-export function addQuestion(p, operations) {
+export function addQuestion(p, operations, signIn = "no token") {
   const count = `${operations} operation${operations === 1 ? "" : "s"}`;
   return (
     `add API "${p.name}": requests go to ${p.base} · description ${p.spec} · ${count} · ` +
-    "reads only, no token? t try until Vimma quits · k keep · n no"
+    `reads only, ${signIn}? t try until Vimma quits · k keep · n no`
+  );
+}
+
+/**
+ * `:api confirm`'s y/N question (behaviour 43, decision 38): `base` and `spec` whole, because the
+ * confirmation is the look at the origin an agent chose, the purpose as an escaped string, the
+ * operation count when the index is cached, and the one line `y` removes.
+ * @param {{ name: string, base: string, spec: string, purpose: string | null,
+ *   operations: string | null }} s
+ */
+export function confirmQuestion(s) {
+  const purpose = s.purpose === null ? "" : `for ${JSON.stringify(s.purpose)} · `;
+  return (
+    `confirm API ${s.name}? requests go to ${s.base} · description ${s.spec} · ${purpose}` +
+    `${s.operations ?? "not indexed yet"} · y removes proposed = true from ` +
+    `${APIS_DIR}/${serviceFileName(s.name)} y/N`
   );
 }

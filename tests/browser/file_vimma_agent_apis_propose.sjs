@@ -10,8 +10,10 @@
 // `writes` adds that file's addPet, a POST, for the tests of a tried service, which reads only.
 // `type=<content type>` serves the same text as that type, for the tests of `:api add` without an
 // address, which takes a tab's address only when the tab shows a JSON document (behaviour 77).
+// `security=<kind>` adds a securitySchemes entry to the description (`bearer`, `header` for an
+// X-Api-Key header, `query`, `basic`, or `cookie`), for `:api add`'s question (behaviour 46).
 // `count` answers with how many times the description was fetched, `reset` zeroes it, names no
-// server, takes addPet out again and serves JSON again.
+// server, takes addPet and the scheme out again and serves JSON again.
 
 const DESCRIPTION = {
   openapi: "3.0.3",
@@ -26,6 +28,15 @@ const DESCRIPTION = {
       },
     },
   },
+};
+
+/** @type {Record<string, object>} the schemes `security=<kind>` adds */
+const SCHEMES = {
+  bearer: { type: "http", scheme: "bearer" },
+  header: { type: "apiKey", in: "header", name: "X-Api-Key" },
+  query: { type: "apiKey", in: "query", name: "api_key" },
+  basic: { type: "http", scheme: "basic" },
+  cookie: { type: "apiKey", in: "cookie", name: "sid" },
 };
 
 /** @param {nsIHttpResponse} response @param {unknown} value @param {string} [type] */
@@ -47,6 +58,12 @@ function handleRequest(request, response) {
     setState("servers", "");
     setState("writes", "");
     setState("type", "");
+    setState("security", "");
+    json(response, {});
+    return;
+  }
+  if (query.startsWith("security=")) {
+    setState("security", decodeURIComponent(query.slice("security=".length)));
     json(response, {});
     return;
   }
@@ -76,9 +93,15 @@ function handleRequest(request, response) {
         },
       }
     : DESCRIPTION.paths;
+  const scheme = SCHEMES[getState("security")];
   json(
     response,
-    { ...DESCRIPTION, paths, ...(server ? { servers: [{ url: server }] } : {}) },
+    {
+      ...DESCRIPTION,
+      paths,
+      ...(server ? { servers: [{ url: server }] } : {}),
+      ...(scheme ? { components: { securitySchemes: { auth: scheme } } } : {}),
+    },
     getState("type") || "application/json",
   );
 }

@@ -336,14 +336,19 @@ add_task(async function a_token_on_the_command_line_is_not_kept_and_the_field_op
       Assert.ok(!fieldBox()?.textContent?.includes("was not used"), "no note without words");
       EventUtils.synthesizeKey("KEY_Escape");
       await until(() => fieldBox()?.hidden, "closed");
+      // A service without auth = "token" opens the field too, saying that storing a token sets
+      // it (behaviour 45; browser_vimma_agent_apis_commands.js stores one).
       await runCommand("api token open");
-      await until(() => noticeText().includes("takes no token"), "a service without auth = token");
-      Assert.ok(await noticeStaysUp(), "a refusal stays long enough to read");
-      Assert.ok(fieldBox()?.hidden ?? true, "no field for it");
+      await until(() => !fieldBox()?.hidden, "a service without auth = token");
+      Assert.stringContains(fieldBox()?.textContent ?? "", 'also sets auth = "token"');
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => fieldBox()?.hidden, "closed");
       // A token typed in place of the name is never repeated (a 32-digit hex key fits a name).
       const nameLike = "abcdef0123456789abcdef0123456789";
       await runCommand(`api token ${nameLike}`);
       await until(() => noticeText().includes("no such service"), "refused");
+      Assert.ok(await noticeStaysUp(), "a refusal stays long enough to read");
+      Assert.ok(fieldBox()?.hidden ?? true, "no field for it");
       Assert.ok(!noticeText().includes(nameLike), "the name is not repeated");
       await runCommand(`api token ${nameLike} --forget`);
       await until(() => noticeText().includes("no token was stored"), "nothing to forget");

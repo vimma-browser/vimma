@@ -8,6 +8,7 @@ import {
   MAX_SERVICE_FILE_BYTES,
   MAX_SERVICES,
   checkBase,
+  editServiceFile,
   isLocalHost,
   newestRemoved,
   overError,
@@ -588,5 +589,100 @@ describe("the folder", () => {
     expect(
       removedStems([...present, "My API.toml.removed", "a.json.removed", ".h.toml.removed"]),
     ).toEqual(["My API", "github"]);
+  });
+});
+
+// Behaviours 43 to 45, decision 38: `:api confirm`, `:api set <name> write` and the token step
+// each rewrite one line of a service's file, or add it, and leave every other line as it is.
+describe("editServiceFile", () => {
+  const FILE = [
+    "# kept from an agent's proposal",
+    'spec = "https://pets.example/openapi.json"',
+    'base = "https://pets.example/v1"   # the API',
+    "",
+    "write = false # reads only for now",
+    "proposed = true",
+    'purpose = "list the pets"',
+    "",
+  ].join("\n");
+  const edit = (text: string, edits: Parameters<typeof editServiceFile>[2]) =>
+    editServiceFile("pets.toml", text, edits);
+  const textOf = (r: ReturnType<typeof editServiceFile>) => {
+    if ("error" in r) throw new Error(r.error);
+    return r.text;
+  };
+
+  test("confirm, set write and set auth each rewrite one line and keep the rest", () => {
+    // confirm: the proposed line goes, and nothing else changes.
+    const confirmed = textOf(edit(FILE, [{ key: "proposed", value: null }]));
+    expect(confirmed).toBe(FILE.replace("proposed = true\n", ""));
+    expect(parseServiceFile("pets.toml", confirmed).service?.proposed).toBe(false);
+    // set write: the value is rewritten in place, its comment kept.
+    const writes = textOf(edit(confirmed, [{ key: "write", value: true }]));
+    expect(writes).toBe(confirmed.replace("write = false # reads", "write = true # reads"));
+    // A key the file does not have is added as a line at its end.
+    const authed = textOf(edit(writes, [{ key: "auth", value: "token" }]));
+    expect(authed).toBe(`${writes}auth = "token"\n`);
+    expect(parseServiceFile("pets.toml", authed).service?.auth).toBe("token");
+    // auth and token_header together, as `:api keep` of a service whose description names a header.
+    const header = textOf(
+      edit(FILE, [
+        { key: "auth", value: "token" },
+        { key: "token_header", value: "X-Api-Key" },
+      ]),
+    );
+    expect(header).toBe(`${FILE}auth = "token"\ntoken_header = "X-Api-Key"\n`);
+    // A file without a final line break gets one before the new line.
+    expect(textOf(edit(FILE.trimEnd(), [{ key: "write", value: true }]))).toContain(
+      "write = true # reads",
+    );
+    expect(
+      textOf(
+        edit('spec = "https://a.example/x.json"\nbase = "https://a.example"', [
+          { key: "write", value: false },
+        ]),
+      ),
+    ).toBe('spec = "https://a.example/x.json"\nbase = "https://a.example"\nwrite = false\n');
+    // A CRLF file keeps its line ends.
+    const crlf = FILE.replace(/\n/g, "\r\n");
+    expect(textOf(edit(crlf, [{ key: "proposed", value: null }]))).toBe(
+      crlf.replace("proposed = true\r\n", ""),
+    );
+    expect(textOf(edit(crlf, [{ key: "auth", value: "token" }]))).toBe(`${crlf}auth = "token"\r\n`);
+    // A CRLF file whose last line, without a line end, is removed ends on the line before it.
+    const last =
+      'spec = "https://a.example/x.json"\r\nbase = "https://a.example"\r\nproposed = true';
+    expect(textOf(edit(last, [{ key: "proposed", value: null }]))).toBe(
+      'spec = "https://a.example/x.json"\r\nbase = "https://a.example"',
+    );
+    // Removing a key the file does not have changes nothing.
+    expect(textOf(edit(confirmed, [{ key: "proposed", value: null }]))).toBe(confirmed);
+  });
+
+  test("a line the edit cannot rewrite safely, a broken file and other keys are refused", () => {
+    // Fixed words naming the file: the text of the user's file is never quoted.
+    expect(
+      edit('spec = "x"\nbase = "http://a.example"\n', [{ key: "write", value: true }]),
+    ).toEqual({ error: "apis/pets.toml has an error (:api lists it); nothing was written" });
+    expect(
+      edit(FILE.replace("write = false", '"write" = false'), [{ key: "write", value: true }]),
+    ).toEqual({
+      error: "apis/pets.toml: write is not a plain write = … line; change it in the file",
+    });
+    expect(edit(FILE.replace("proposed = true", "proposed = true; x"), [])).toEqual({
+      error: "apis/pets.toml has an error (:api lists it); nothing was written",
+    });
+    for (const key of ["base", "spec", "only", "purpose"]) {
+      expect(edit(FILE, [{ key: key as "write", value: "x" }]), key).toEqual({
+        error: `apis/pets.toml: ${key} is not set by a command; change it in the file`,
+      });
+    }
+    // A value the file's rules refuse is never written.
+    expect(edit(FILE, [{ key: "auth", value: "cookie" }])).toEqual({
+      error: "apis/pets.toml would not read as a service with that change; nothing was written",
+    });
+    expect(edit(FILE, [{ key: "token_header", value: "Cookie" }])).toEqual({
+      error: "apis/pets.toml would not read as a service with that change; nothing was written",
+    });
   });
 });

@@ -13,8 +13,8 @@
  * makes, so a stale or damaged file is downloaded again rather than trusted.
  */
 import { closest } from "../keys/actions.mjs";
-import { INDEX_VERSION, MAX_INDEX_CHARS } from "./openapi-index.mjs";
-import { isLocalHost } from "../config/apis-file.mjs";
+import { INDEX_VERSION, MAX_INDEX_CHARS, MAX_SCHEMES, SCHEME_NAME } from "./openapi-index.mjs";
+import { APIS_DIR, isLocalHost } from "../config/apis-file.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
@@ -32,8 +32,8 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
-  "drop <name>, refresh <name>, token <name> [--forget], remove <name>, restore <name> or " +
-  "rename <name> <new name>";
+  "drop <name>, confirm <name>, set <name> write on|off, refresh <name>, " +
+  "token <name> [--forget], remove <name>, restore <name> or rename <name> <new name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -47,13 +47,16 @@ export const MAX_TOKEN_CHARS = 4096;
  * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
  * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
  * address, its `spec` null, takes the selected tab's (behaviour 77): a word of a name's form is a
- * name, since an address starts with https://.
+ * name, since an address starts with https://. `confirm <name>` and `set <name> write on|off` are
+ * behaviours 43 and 44; every other key of `set` is an edit of the file (decision 38).
  * @returns {{ kind: "list" } | { kind: "refresh", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
  *   | { kind: "add", spec: string | null, name: string | null }
  *   | { kind: "rename", name: string, to: string }
+ *   | { kind: "confirm", name: string }
+ *   | { kind: "set", name: string, key: "write", value: boolean }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -85,10 +88,28 @@ export function parseApiCommand(text) {
     verb === "remove" ||
     verb === "restore" ||
     verb === "keep" ||
-    verb === "drop"
+    verb === "drop" ||
+    verb === "confirm"
   ) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
+  }
+  if (verb === "set") {
+    if (name === undefined || !NAME.test(name) || !rest.length) {
+      return { kind: "refuse", text: ":api set takes a service name and write on or write off" };
+    }
+    const [key, value, ...more] = rest;
+    if (key !== "write") {
+      return {
+        kind: "refuse",
+        // The word is not repeated: a token pasted there by mistake would show again.
+        text: `:api set takes write on or write off; change other keys in ${APIS_DIR}/${name}.toml`,
+      };
+    }
+    if ((value !== "on" && value !== "off") || more.length) {
+      return { kind: "refuse", text: `:api set ${name} write takes on or off` };
+    }
+    return { kind: "set", name, key, value: value === "on" };
   }
   if (verb === "rename") {
     const [to, ...more] = rest;
@@ -124,6 +145,8 @@ export function parseApiCommand(text) {
     "add",
     "keep",
     "drop",
+    "confirm",
+    "set",
     "refresh",
     "token",
     "remove",
@@ -451,6 +474,14 @@ function isBody(body) {
   );
 }
 
+const SCHEME_KINDS = new Set(["bearer", "header", "query", "basic", "oauth", "other"]);
+/** Whether `s` has the shape the converter gives a scheme (openapi-index.mjs, Scheme). @param {unknown} s */
+const isScheme = (s) =>
+  isObj(s) &&
+  SCHEME_KINDS.has(/** @type {string} */ (s.kind)) &&
+  typeof s.name === "string" &&
+  (s.name === "" || SCHEME_NAME.test(s.name));
+
 /**
  * A cache file's entry, or null when it is for another key, another converter version, or not
  * what cacheEntryText writes.
@@ -476,6 +507,9 @@ export function readCacheEntry(text, key) {
     typeof index.openapi !== "string" ||
     typeof index.title !== "string" ||
     !isStringArray(index.servers) ||
+    !Array.isArray(index.schemes) ||
+    index.schemes.length > MAX_SCHEMES ||
+    !index.schemes.every(isScheme) ||
     typeof index.dropped !== "number" ||
     typeof index.truncated !== "boolean" ||
     !Array.isArray(index.operations) ||

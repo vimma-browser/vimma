@@ -17,7 +17,14 @@
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.mjs";
 import { pathTemplate } from "../api/openapi-index.mjs";
 import { utf8Over } from "./bookmarks-file.mjs";
-import { formatPath, locateKeys, parseToml } from "./toml.mjs";
+import {
+  formatPath,
+  locateKeys,
+  parseToml,
+  sameTomlValue,
+  tomlLiteral,
+  valueEnd,
+} from "./toml.mjs";
 
 /** @import { ConfigError } from "./config.mjs" */
 /** @import { Path } from "./toml.mjs" */
@@ -259,6 +266,22 @@ export function isLocalHost(host) {
 }
 
 /**
+ * Why `name` cannot be `token_header`, or null: a header name (an RFC 9110 token) that does not
+ * route or frame the request and is not one the browser sets. `:api add` holds a description's
+ * header name to the same rule (agent-apis behaviour 46).
+ * @param {unknown} name
+ */
+export function tokenHeaderProblem(name) {
+  if (typeof name !== "string" || !HEADER_NAME.test(name)) {
+    return "token_header is a header name, such as X-Api-Key";
+  }
+  if (RESERVED_HEADERS.has(name.toLowerCase()) || /^(?:proxy-|sec-|x-forwarded-)/i.test(name)) {
+    return `token_header cannot be ${name}: the browser sets it`;
+  }
+  return null;
+}
+
+/**
  * `base` checked and in its one form (behaviour 4, decision 4), or why it is refused.
  * @param {unknown} raw
  * @returns {{ ok: true, base: string, origin: string } | { ok: false, message: string }}
@@ -416,14 +439,8 @@ function readService(raw) {
 
   const tokenHeader = own(raw, "token_header");
   if (tokenHeader !== undefined) {
-    if (typeof tokenHeader !== "string" || !HEADER_NAME.test(tokenHeader)) {
-      bad("token_header", "token_header is a header name, such as X-Api-Key");
-    } else if (
-      RESERVED_HEADERS.has(tokenHeader.toLowerCase()) ||
-      /^(?:proxy-|sec-|x-forwarded-)/i.test(tokenHeader)
-    ) {
-      bad("token_header", `token_header cannot be ${tokenHeader}: the browser sets it`);
-    }
+    const problem = tokenHeaderProblem(tokenHeader);
+    if (problem) bad("token_header", problem);
   }
 
   /** @type {Record<string, string[]>} */
@@ -658,4 +675,70 @@ export function removedStems(present) {
     if (m && !m[1]?.startsWith(".")) stems.add(m[1]);
   }
   return [...stems].sort();
+}
+
+/** The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45). */
+const EDITABLE = new Set(["proposed", "write", "auth", "token_header"]);
+
+/**
+ * One line of a service file set or removed by a command: `value` null removes the key's line.
+ * @typedef {{ key: "proposed" | "write" | "auth" | "token_header",
+ *   value: string | boolean | null }} ServiceLineEdit
+ */
+
+/**
+ * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
+ * decision 38): `:api confirm` removes `proposed`, `:api set <name> write` sets `write`, and the
+ * token step sets `auth`. A key's line is rewritten in place, its comment kept, or removed whole;
+ * a key the file lacks is added as a line at its end, since a service file has no table. Every
+ * other line stays byte for byte. The result is parsed again and must be the old file with those
+ * keys changed, and read as a service, so an edit the line scan got wrong is an error, never a
+ * changed file. The refusals name the file in fixed words and never quote its text.
+ * @param {string} fileName  `<name>.toml`
+ * @param {string} text
+ * @param {readonly ServiceLineEdit[]} edits
+ * @returns {{ text: string } | { error: string }}
+ */
+export function editServiceFile(fileName, text, edits) {
+  const file = `${APIS_DIR}/${fileName}`;
+  for (const { key } of edits) {
+    if (!EDITABLE.has(key))
+      return { error: `${file}: ${key} is not set by a command; change it in the file` };
+  }
+  const before = parseToml(text, { integersAsBigInt: true });
+  if (!before.ok || !parseServiceFile(fileName, text).service) {
+    return { error: `${file} has an error (:api lists it); nothing was written` };
+  }
+  const want = structuredClone(before.value);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  let out = text;
+  for (const { key, value } of edits) {
+    const line = locateKeys(out)([key]);
+    const lines = out.split("\n");
+    if (line !== undefined) {
+      const at = line - 1;
+      const current = /** @type {string} */ (lines[at]);
+      const m = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*`).exec(current);
+      const stop = m ? valueEnd(current, m[0].length) : -1;
+      if (!m || stop < 0) {
+        return { error: `${file}: ${key} is not a plain ${key} = … line; change it in the file` };
+      }
+      if (value === null) {
+        lines.splice(at, 1);
+        // The last line had no line end: the one before it now ends the file, without its own.
+        if (at === lines.length && at > 0) lines[at - 1] = (lines[at - 1] ?? "").replace(/\r$/, "");
+      } else lines[at] = `${m[0]}${tomlLiteral(value)}${current.slice(stop)}`;
+      out = lines.join("\n");
+    } else if (value !== null) {
+      const ended = out === "" || out.endsWith("\n");
+      out = `${out}${ended ? "" : eol}${key} = ${tomlLiteral(value)}${eol}`;
+    }
+    if (value === null) delete want[key];
+    else want[key] = value;
+  }
+  const after = parseToml(out, { integersAsBigInt: true });
+  if (!after.ok || !sameTomlValue(after.value, want) || !parseServiceFile(fileName, out).service) {
+    return { error: `${file} would not read as a service with that change; nothing was written` };
+  }
+  return { text: out };
 }

@@ -16,14 +16,19 @@
 // day; in memory an index is dropped ten minutes after its last use.
 //
 // A service can also be tried (behaviours 30 to 34, decisions 28, 29, 35 and 36): held in memory
-// only, with its index, never written to apis/ or the cache, read-only and without a token, for
-// the agent connection whose proposal it was, or for every connection after `:api add`. A try
-// ends with its connection, `:mcp revoke`, `:api drop` and a restart; `:api keep` writes its file
-// while it runs and after it ended, until Vimma quits.
+// only, with its index, never written to apis/ or the cache, read-only, for the agent connection
+// whose proposal it was, or for every connection after `:api add`. A try ends with its
+// connection, `:mcp revoke`, `:api drop` and a restart; `:api keep` writes its file while it runs
+// and after it ended, until Vimma quits. A try of `:api add` may hold a token the user typed, in
+// memory only, until it ends (behaviour 45, decision 38); an agent's try never holds one.
+//
+// The user's `:api confirm`, `:api set <name> write` and the token step that sets `auth` rewrite
+// one line of a kept service's file through ConfigHost's writer (behaviours 43 to 45).
 
 import {
   APIS_DIR,
   MAX_SERVICES,
+  editServiceFile,
   isServiceName,
   overError,
   parseServiceFile,
@@ -36,9 +41,11 @@ import {
   checkAddSpec,
   checkProposal,
   derivedName,
+  NO_SIGN_IN,
   namesBase,
   proposalFile,
   proposalFileText,
+  signInOf,
 } from "../core/api-propose.mjs";
 import { checkRename, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
@@ -72,7 +79,8 @@ import {
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
-/** @import { Proposal } from "../core/api-propose.mjs" */
+/** @import { Proposal, SignIn } from "../core/api-propose.mjs" */
+/** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
 /** @import { ApiListRow } from "../core/api-list.mjs" */
 /** @import { ConnId } from "../core/agent.mjs" */
@@ -142,9 +150,11 @@ let sweepTimer = null;
  * index, whose try it is (an agent connection, or null for `:api add`'s, which is every
  * connection's), what `:api` calls who tried it, whether the try ended (it is then kept until
  * Vimma quits only so that `:api keep` can still write it), and whether its file would carry
- * `proposed = true`.
+ * `proposed = true`. `token` is the token the user typed for a try of `:api add`, held here alone
+ * until the try ends or `:api keep` stores it (behaviour 45), with its dates; never an agent's.
  * @typedef {{ service: ApiService, entry: CacheEntry, owner: ConnId | null, by: string,
- *   ended: boolean, proposed: boolean }} Try
+ *   ended: boolean, proposed: boolean, token: string | null,
+ *   dates: { expires: string | null } | null }} Try
  * @type {Map<string, Try>} every try, by name
  */
 const tries = new Map();
@@ -160,16 +170,19 @@ const renaming = new Set();
  */
 let revokes = 0;
 /**
- * A description `:api add` downloaded and checked, waiting for the user's answer.
- * @typedef {{ proposal: Proposal, entry: CacheEntry, operations: number }} PreparedAdd
+ * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
+ * says to sign in (behaviour 46).
+ * @typedef {{ proposal: Proposal, entry: CacheEntry, operations: number, signIn: SignIn }}
+ *   PreparedAdd
  */
 /**
  * The folder apis/'s one writer, which ConfigHost hands in (ADR-026: services/ reaches config/
  * through an interface object), every step in ConfigHost's one edit queue: `create` writes a new
  * file from `compute` (handed "" when the name is taken, null when it is free) and never over one;
  * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
- * back; `rename` moves one file to a free name when `check` accepts its text as read now;
- * `reload` reads the folder again.
+ * back; `rename` moves one file to a free name when `check` accepts its text as read now; `edit`
+ * rewrites one file in place with what `compute` makes of its text as read now (behaviours 43 to
+ * 45), never a file that is gone; `reload` reads the folder again.
  * @typedef {{
  *   dir: () => string,
  *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string })
@@ -178,6 +191,8 @@ let revokes = 0;
  *   restore: (fileName: string, withIt: string[])
  *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
  *   rename: (fromFile: string, toFile: string, check: ((text: string) => boolean) | null)
+ *     => Promise<{ ok: true } | { error: string }>,
+ *   edit: (fileName: string, compute: (text: string) => { text: string } | { error: string })
  *     => Promise<{ ok: true } | { error: string }>,
  *   reload: () => Promise<void>,
  * }} ApisWriter
@@ -610,6 +625,9 @@ function endTries(which) {
   for (const [name, t] of tries) {
     if (t.ended || !which(t)) continue;
     t.ended = true;
+    // Behaviour 45: a token typed for a try ends with it.
+    t.token = null;
+    t.dates = null;
     n++;
     for (const listener of removedListeners) {
       try {
@@ -684,14 +702,65 @@ async function proposalIndex(spec) {
 
 /**
  * The service a try holds (behaviour 31): exactly what its kept file would read as, so that a
- * keep changes nothing an agent relied on, and the same checks as a kept file's apply.
- * @param {Pick<Proposal, "name" | "spec" | "base">} p @param {{ proposed: boolean }} options
+ * keep changes nothing an agent relied on, and the same checks as a kept file's apply. Read-only,
+ * and without `auth` unless the user added it (behaviour 46): an agent's try signs in nowhere.
+ * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * @param {{ proposed: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} options
  * @returns {ApiService | null}
  */
-function triedService(p, { proposed }) {
+function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
+  if (proposed && signIn.auth !== "none") return null;
   const fileName = serviceFileName(p.name);
-  const r = parseServiceFile(fileName, proposalFileText(p, { proposed }));
-  return r.service && !r.service.write && r.service.auth === "none" ? r.service : null;
+  const r = parseServiceFile(fileName, proposalFileText(p, { proposed, signIn }));
+  return r.service && !r.service.write && r.service.auth === signIn.auth ? r.service : null;
+}
+
+/**
+ * How a service signs in, as its file reads.
+ * @param {ApiService} s @returns {Pick<SignIn, "auth" | "tokenHeader">}
+ */
+const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader });
+
+/**
+ * Rewrites lines of the kept service `asRead.name`'s file (behaviours 43 to 45, decision 38)
+ * through ConfigHost's writer, in its one queue, only while the file still reads as `asRead`, the
+ * service the user's command or question was about, and then reads the folder again.
+ * @param {ApiService} asRead @param {readonly ServiceLineEdit[]} edits
+ * @returns {Promise<{ ok: true } | { error: string }>}
+ */
+async function editKept(asRead, edits) {
+  if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  const fileName = serviceFileName(asRead.name);
+  const r = await writer.edit(fileName, (text) => {
+    if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
+      return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
+    }
+    return editServiceFile(fileName, text, edits);
+  });
+  if ("error" in r) return r;
+  await writer.reload();
+  return { ok: true };
+}
+
+/**
+ * Why the user's command cannot edit `name`'s file (behaviours 43 and 44), or the service it
+ * edits: a try has no file, a file with an error is not edited, and a name with no file is said.
+ * @param {string} name @param {string} then  what to do after keeping a try
+ * @returns {{ service: ApiService } | { error: string }}
+ */
+function keptToEdit(name, then) {
+  const service = serviceNamed(name);
+  if (service) return { service };
+  if (rows.some((r) => r.fileName === serviceFileName(name))) {
+    return { error: `${name}: ${APIS_DIR}/${name}.toml has an error (:api lists it)` };
+  }
+  if (tries.has(name)) {
+    return {
+      error: `${name}: a tried service has no file; keep it with :api keep ${name}, ${then}`,
+    };
+  }
+  return { error: noService(name) };
 }
 
 /**
@@ -702,11 +771,12 @@ function triedService(p, { proposed }) {
  * service is in force for every connection.
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
  * @param {CacheEntry} entry  its index, as downloaded for the proposal or the try
- * @param {{ proposed: boolean, keeping?: Try }} options  `keeping`: the try `:api keep` writes,
- *   which alone may hold the name while it runs
+ * @param {{ proposed: boolean, keeping?: Try, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }}
+ *   options  `keeping`: the try `:api keep` writes, which alone may hold the name while it runs;
+ *   `signIn`: the `auth` and `token_header` of a service the user added (behaviour 46)
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
-async function writeKept(p, entry, { proposed, keeping }) {
+async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
   if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(p.name);
@@ -729,7 +799,7 @@ async function writeKept(p, entry, { proposed, keeping }) {
   const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
   const written = await writer.create(fileName, (text) => {
     hook?.();
-    return proposalFile(text, p, { proposed });
+    return proposalFile(text, p, { proposed, signIn });
   });
   if ("error" in written) return { error: written.error };
   await saveSeen();
@@ -1066,7 +1136,16 @@ export const ApiHost = {
     const service = triedService(p, { proposed: true });
     if (!service)
       return { error: "the service would not read back as proposed; nothing was tried" };
-    tries.set(p.name, { service, entry: indexed.entry, owner, by, ended: false, proposed: true });
+    tries.set(p.name, {
+      service,
+      entry: indexed.entry,
+      owner,
+      by,
+      ended: false,
+      proposed: true,
+      token: null,
+      dates: null,
+    });
     return { operations };
   },
 
@@ -1124,7 +1203,7 @@ export const ApiHost = {
     } catch (e) {
       return { error: /** @type {Error} */ (e).message };
     }
-    return { proposal, entry: indexed.entry, operations };
+    return { proposal, entry: indexed.entry, operations, signIn: signInOf(index) };
   },
 
   /**
@@ -1134,7 +1213,7 @@ export const ApiHost = {
    * @param {PreparedAdd} prepared
    * @returns {{ text: string, error: boolean }}
    */
-  tryAdded({ proposal: p, entry }) {
+  tryAdded({ proposal: p, entry, signIn }) {
     const name = p.name;
     if (!ApiHost.enabled) return { text: `${name}: agent APIs are off`, error: true };
     if (serviceNamed(name) || ApiHost.takenNames.includes(name)) {
@@ -1143,12 +1222,23 @@ export const ApiHost = {
         error: true,
       };
     }
-    const service = triedService(p, { proposed: false });
+    const service = triedService(p, { proposed: false, signIn });
     if (!service)
       return { text: `${name}: the service would not read back; nothing was tried`, error: true };
-    tries.set(name, { service, entry, owner: null, by: ":api add", ended: false, proposed: false });
+    tries.set(name, {
+      service,
+      entry,
+      owner: null,
+      by: ":api add",
+      ended: false,
+      proposed: false,
+      token: null,
+      dates: null,
+    });
+    // Behaviour 45: its token is typed now, held in memory until the try ends.
+    const token = service.auth === "token" ? `; run :api token ${name} for its token` : "";
     return {
-      text: `${name}: tried for every agent until Vimma quits (:api keep ${name} keeps it)`,
+      text: `${name}: tried for every agent until Vimma quits${token} (:api keep ${name} keeps it)`,
       error: false,
     };
   },
@@ -1158,11 +1248,12 @@ export const ApiHost = {
    * @param {PreparedAdd} prepared
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async keepAdded({ proposal: p, entry }) {
-    const written = await writeKept(p, entry, { proposed: false });
+  async keepAdded({ proposal: p, entry, signIn }) {
+    const written = await writeKept(p, entry, { proposed: false, signIn });
     if ("error" in written) return { text: `${p.name}: ${written.error}`, error: true };
+    const token = signIn.auth === "token" ? `; run :api token ${p.name}` : "";
     return {
-      text: `${p.name}: kept in ${APIS_DIR}/${p.name}.toml; requests go to ${p.base}`,
+      text: `${p.name}: kept in ${APIS_DIR}/${p.name}.toml; requests go to ${p.base}${token}`,
       error: false,
     };
   },
@@ -1185,16 +1276,35 @@ export const ApiHost = {
         error: true,
       };
     }
-    const written = await writeKept(t.service, t.entry, { proposed: t.proposed, keeping: t });
+    // Taken now: the try may end while the file is written, which drops its token.
+    const { token, dates } = t;
+    const written = await writeKept(t.service, t.entry, {
+      proposed: t.proposed,
+      keeping: t,
+      signIn: signInAs(t.service),
+    });
     if ("error" in written) return { text: `${name}: ${written.error}`, error: true };
     // The file is in force now (writeKept read the folder again), so the try goes.
     if (tries.get(name) === t) tries.delete(name);
     // An ended try's name is free, so another try may have taken its place before this keep:
     // the notice names where requests go, so the user sees what was written.
-    return {
-      text: `${name}: kept in ${APIS_DIR}/${name}.toml; requests go to ${t.service.base}`,
-      error: false,
-    };
+    const kept = `${name}: kept in ${APIS_DIR}/${name}.toml; requests go to ${t.service.base}`;
+    if (t.service.auth !== "token") return { text: kept, error: false };
+    // Stored only while the try still holds it: a `:api drop` or `--forget` during the write
+    // ended it, and the user's forget is not undone.
+    if (!token || t.token !== token)
+      return { text: `${kept}; run :api token ${name}`, error: false };
+    // Behaviour 45: the token typed for the try is stored as any token is, bound to the origin
+    // of the base the file now holds.
+    // The date the user typed is their note (behaviour 76): one that passed while the try ran is
+    // not kept, and the token is stored all the same, as the try sent it.
+    const expires = dates?.expires ?? null;
+    const passed = expires !== null && expiryStage(expires, dayBefore(today())).stage === "expired";
+    const said = await ApiHost.storeToken(name, token, t.service.origin, passed ? null : expires);
+    if (said.error)
+      return { text: `${kept}; ${said.text.replace(/^api [^:]+: /, "")}`, error: true };
+    const note = passed ? ` without its expiry date ${expires}, which has passed` : "";
+    return { text: `${kept}; its token is stored${note}`, error: false };
   },
 
   /**
@@ -1515,7 +1625,9 @@ export const ApiHost = {
           error: `${service.name}: the address is not under its base; nothing was sent`,
         };
       }
-      token = await ApiKeys.get(service.name, service.origin);
+      // A try of `:api add` holds its token in memory (behaviour 45); a kept service's is stored.
+      const t = serviceNamed(service.name) ? null : liveTry(service.name, owner);
+      token = t ? t.token : await ApiKeys.get(service.name, service.origin);
       if (token === null) return { net: "no-token", error: noToken(service) };
       // The store may have waited (a keyring): apis/ may have changed meanwhile.
       if (!still()) return { net: "changed", error: changed(service) };
@@ -1585,30 +1697,165 @@ export const ApiHost = {
    * decrypting one (behaviours 7 and 9): false when none is stored for it, or it was stored for
    * another origin as far as this session knows. Called before an agent's question, so it never
    * asks for the primary password or a keyring (ApiKeys.peek); the token itself is read only
-   * after the yes, by `call`.
-   * @param {string} name
+   * after the yes, by `call`. A try the connection `owner` sees has one when the user typed it
+   * (behaviour 45).
+   * @param {string} name @param {ConnId | null} [owner]
    */
-  async mayHaveToken(name) {
+  async mayHaveToken(name, owner = null) {
     const service = ApiHost.service(name);
-    if (!service) return false;
+    if (!service) return !!liveTry(name, owner)?.token;
     return (await ApiKeys.peek(service.name, service.origin)) !== false;
   },
 
   /**
-   * The origin a token for `name` is bound to (behaviour 6), and whether that service may take
-   * one: what `:api token` checks before it opens the masked field.
+   * The origin a token for `name` is bound to (behaviour 6): what `:api token` checks before it
+   * opens the masked field. A kept service with `auth = "none"` takes one too, and storing it
+   * sets `auth = "token"` in its file (behaviour 45, decision 38): `setsAuth`.
    * @param {string} name
-   * @returns {{ service: ApiService } | { error: string }}
+   * @returns {{ service: ApiService, setsAuth: boolean } | { error: string }}
    */
   tokenTarget(name) {
     const service = ApiHost.service(name);
     if (!service) return { error: noService(name) };
-    if (service.auth !== "token") {
+    return { service, setsAuth: service.auth !== "token" };
+  },
+
+  /**
+   * What `:api token` opens on a tried service (behaviour 45, decision 38): the field, for a try
+   * of `:api add` that has not ended, whose token is then held in memory; a try of an agent's
+   * proposal is refused, since an agent chose its origin (decision 35), and an ended try too.
+   * @param {string} name
+   * @returns {{ service: ApiService } | { error: string }}
+   */
+  tryTokenTarget(name) {
+    const t = tries.get(name);
+    if (!t || serviceNamed(name)) return { error: noService(name) };
+    const then = `keep it with :api keep ${name}, then run :api token ${name}`;
+    if (t.owner !== null) {
       return {
-        error: `${name} takes no token: set auth = "token" in ${service.file} first`,
+        error: `${name}: an agent proposed it, and its try takes no token: ${then}`,
       };
     }
-    return { service };
+    if (t.ended) return { error: `${name}: its try has ended: ${then}` };
+    return { service: t.service };
+  },
+
+  /**
+   * Holds the token the masked field took for a try of `:api add` (behaviour 45) in memory, never
+   * stored, until the try ends or `:api keep` stores it; a try without `auth` gets
+   * `auth = "token"`, as its kept file then would. Nothing is held when the try ended or its
+   * origin changed while the field was open. What it says never holds the token.
+   * @param {string} name @param {string} text @param {string} origin  the origin the field showed
+   * @param {string | null} [expiresText]
+   * @returns {{ text: string, error: boolean }}
+   */
+  holdTriedToken(name, text, origin, expiresText = null) {
+    const checked = checkToken(text);
+    if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
+    const day = today();
+    // As storeToken: a date that passed at midnight since the field checked it is still taken.
+    let dated = checkExpiry(expiresText ?? "", day);
+    if ("error" in dated) {
+      const late = checkExpiry(expiresText ?? "", dayBefore(day));
+      if (!("error" in late)) dated = late;
+    }
+    if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
+    const target = ApiHost.tryTokenTarget(name);
+    if ("error" in target) return { text: `api ${target.error}`, error: true };
+    const t = /** @type {Try} */ (tries.get(name));
+    if (t.service.origin !== origin) {
+      return {
+        text: `api ${name}: its try changed while the field was open; nothing was held`,
+        error: true,
+      };
+    }
+    if (t.service.auth !== "token") {
+      // Bearer, as a file with `auth = "token"` and no `token_header` sends it.
+      const service = triedService(t.service, {
+        proposed: false,
+        signIn: { auth: "token", tokenHeader: null },
+      });
+      if (!service) return { text: `api ${name}: nothing was held`, error: true };
+      t.service = service;
+    }
+    t.token = checked.token;
+    t.dates = { expires: dated.expires };
+    return {
+      text: `api ${name}: token held until the try ends; it is sent only to ${origin} (:api keep ${name} stores it)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api confirm <name>` before its question (behaviour 43, decision 38): the kept service that
+   * carries `proposed = true`, with its operation count when its index is cached (no download), or
+   * why there is nothing to confirm.
+   * @param {string} name
+   * @returns {Promise<{ service: ApiService, operations: string | null } | { error: string }>}
+   */
+  async confirmPlan(name) {
+    const kept = keptToEdit(name, `then :api confirm ${name}`);
+    if ("error" in kept) return kept;
+    const { service } = kept;
+    if (!service.proposed) {
+      return { error: `${name}: not proposed by an agent; there is nothing to confirm` };
+    }
+    const location = locate(service);
+    const entry =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
+    const operations = entry
+      ? operationsText({
+          kept: selectOperations(entry.index, service.only).operations.length,
+          total: entry.index.operations.length,
+          truncated: entry.index.truncated,
+        })
+      : null;
+    return { service, operations };
+  },
+
+  /**
+   * `y` on `:api confirm`'s question (behaviour 43): the `proposed` line removed from the file,
+   * every other line as it is, only while the file reads as the service the question showed.
+   * @param {ApiService} asked
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async confirm(asked) {
+    const r = await editKept(asked, [{ key: "proposed", value: null }]);
+    if ("error" in r) return { text: `${asked.name}: ${r.error}`, error: true };
+    return {
+      text: `${asked.name}: confirmed; requests go to ${asked.base} (:api set ${asked.name} write on allows writes)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> write on|off` (behaviour 44, decision 38): the `write` line rewritten, or
+   * added, and nothing else. `on` waits for `:api confirm` on a service an agent proposed, so that
+   * a service whose origin an agent chose reads only until the user has looked at it; a try reads
+   * only (behaviour 31).
+   * @param {string} name @param {boolean} on
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setWrite(name, on) {
+    const kept = keptToEdit(name, `then :api set ${name} write ${on ? "on" : "off"}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    if (on && service.proposed) {
+      return {
+        text: `${name} came from an agent's proposal: look at it with :api confirm ${name} before you turn writes on`,
+        error: true,
+      };
+    }
+    if (service.write === on)
+      return { text: `${name}: write is ${on ? "on" : "off"} already`, error: false };
+    const r = await editKept(service, [{ key: "write", value: on }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return {
+      text: on
+        ? `${name}: write on; each write still asks`
+        : `${name}: write off; every write is refused`,
+      error: false,
+    };
   },
 
   /**
@@ -1618,12 +1865,16 @@ export const ApiHost = {
    * An expiry date typed after it (behaviour 76) is kept beside it, with the day it was entered;
    * when the date is seven days away or less, this notice says its stage, which is then not said
    * again.
+   * With `setsAuth` (behaviour 45), a kept service's `auth = "none"` is rewritten to
+   * `auth = "token"` first, and the token is stored only once that line is written.
    * @param {string} name @param {string} text  the field's value
    * @param {string} origin  the origin the field showed
    * @param {string | null} [expiresText]  the date line's value
+   * @param {{ setsAuth?: ApiService }} [options]  the service as the field showed it, when
+   *   storing sets its `auth`
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async storeToken(name, text, origin, expiresText = null) {
+  async storeToken(name, text, origin, expiresText = null, { setsAuth } = {}) {
     const checked = checkToken(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
     const day = today();
@@ -1637,8 +1888,21 @@ export const ApiHost = {
     if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
     const { expires } = dated;
     const stage = expires ? expiryStage(expires, day).stage : "none";
+    let authSet = "";
+    if (setsAuth && ApiHost.service(name)?.auth !== "token") {
+      if (setsAuth.origin !== origin) {
+        return { text: `api ${name}: nothing was stored`, error: true };
+      }
+      const r = await editKept(setsAuth, [{ key: "auth", value: "token" }]);
+      if ("error" in r)
+        return { text: `api ${name}: ${r.error}; no token was stored`, error: true };
+      authSet = `; auth = "token" is set in ${APIS_DIR}/${name}.toml`;
+    }
     const target = ApiHost.tokenTarget(name);
     if ("error" in target) return { text: `api ${name}: ${target.error}`, error: true };
+    if (target.service.auth !== "token") {
+      return { text: `api ${name}: it has no auth = "token" now; nothing was stored`, error: true };
+    }
     if (target.service.origin !== origin) {
       return {
         text: `api ${name}: its base changed in ${APIS_DIR}/${name}.toml while the field was open; nothing was stored`,
@@ -1655,9 +1919,9 @@ export const ApiHost = {
     } catch (e) {
       // The error's text is not shown: it could carry what was typed.
       console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);
-      return { text: `api ${name}: the token could not be stored`, error: true };
+      return { text: `api ${name}: the token could not be stored${authSet}`, error: true };
     }
-    const stored = `api ${name}: token stored; it is sent only to ${origin}`;
+    const stored = `api ${name}: token stored${authSet}; it is sent only to ${origin}`;
     if (!dates && expires) {
       return {
         text: `${stored}; its expiry date could not be saved in the profile and lasts until Vimma quits`,
@@ -1673,7 +1937,14 @@ export const ApiHost = {
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async forgetToken(name) {
-    const had = await ApiKeys.delete(name);
+    // A try's token in memory goes too (behaviour 45).
+    const t = tries.get(name);
+    const held = !!t?.token && !serviceNamed(name);
+    if (t && held) {
+      t.token = null;
+      t.dates = null;
+    }
+    const had = (await ApiKeys.delete(name)) || held;
     // A service in force is named; any other name may be a token typed in its place.
     const who = serviceNamed(name) ? `api ${name}` : "api";
     return { text: had ? `${who}: token removed` : `${who}: no token was stored`, error: false };
@@ -1807,7 +2078,7 @@ export const ApiHost = {
               error: null,
               base: t.service.base,
               auth: t.service.auth,
-              token: false,
+              token: !!t.token,
               write: false,
               operations: operationsText({
                 kept: selectOperations(t.entry.index, t.service.only).operations.length,
