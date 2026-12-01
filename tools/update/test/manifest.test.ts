@@ -297,13 +297,32 @@ describe("urgency (spec §7)", () => {
     });
   });
 
-  it("a fix(security) commit, or any change labelled security, is a security release", () => {
+  it("a fix(security) commit, or any change labelled security-fix, is a security release", () => {
     expect(
       urgencyOf([c("fix(security): ship release firefox's devtools defaults (#318)")]).urgency,
     ).toBe("security");
-    expect(urgencyOf([c("fix(hints): escape labels (#320)", ["security"])]).urgency).toBe(
-      "security",
-    );
+    expect(urgencyOf([c("fix(hints): escape labels (#320)", ["security-fix"])])).toEqual({
+      urgency: "security",
+      advisories: [],
+    });
+  });
+
+  it("the security label alone on a change that is not a Firefox bump is normal", () => {
+    // `security` routes a change to a fresh review (CONTRIBUTING.md, "Triage"); it says nothing
+    // about whether users should hurry to install the release.
+    expect(
+      urgencyOf([
+        c("feat(agent): a dragged agent tab stays in the agent workspace (#1606)", ["security"]),
+        c("fix(hints): escape labels (#320)", ["bug", "security"]),
+      ]),
+    ).toEqual({ urgency: "normal", advisories: [] });
+  });
+
+  it("a label that only resembles security-fix is normal", () => {
+    expect(
+      urgencyOf([c("fix(hints): escape labels (#320)", ["security-fixes", "Security-Fix", "fix"])])
+        .urgency,
+    ).toBe("normal");
   });
 
   it("other commits, security-sounding or not, are normal", () => {

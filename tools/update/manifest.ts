@@ -271,11 +271,18 @@ export function checkAssets(
 }
 
 /**
+ * The label that marks a change whose release users should be urged to install. It is not
+ * `security`: that label routes a change to a fresh review (CONTRIBUTING.md) and sits on features
+ * that touch a security area, which are no reason to ask users to restart.
+ */
+export const SECURITY_FIX_LABEL = "security-fix";
+
+/**
  * Whether a release is urgent (spec §7, "Urgency"), from the commits since the previous
  * published release: a Firefox bump (`upstream: firefox …`) whose subject names advisories or
  * whose pull request carries the `security` label (the autopilot labels a bump whose advisories
  * it could not read as security, G3), a `fix(security)` commit, or any change whose pull
- * request carries the `security` label.
+ * request carries the `security-fix` label.
  */
 export function urgencyOf(commits: readonly { subject: string; labels: readonly string[] }[]): {
   urgency: "normal" | "security";
@@ -287,7 +294,12 @@ export function urgencyOf(commits: readonly { subject: string; labels: readonly 
     const bump = /^upstream(?:\([^)]*\))?!?: firefox /i.test(subject);
     const ids = bump ? [...subject.matchAll(/MFSA \d{4}-\d{1,4}/g)].map((m) => m[0]) : [];
     for (const id of ids) if (!advisories.includes(id)) advisories.push(id);
-    if (ids.length || labels.includes("security") || /^fix\(security\)!?:/.test(subject)) {
+    if (
+      ids.length ||
+      (bump && labels.includes("security")) ||
+      labels.includes(SECURITY_FIX_LABEL) ||
+      /^fix\(security\)!?:/.test(subject)
+    ) {
       security = true;
     }
   }
