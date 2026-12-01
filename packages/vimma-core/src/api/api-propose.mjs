@@ -16,14 +16,22 @@
  * file: no file is ever replaced or edited. Pure: ApiHost downloads, ConfigHost writes.
  */
 import { DEFAULT_MAX_CHARS } from "./api-reply.mjs";
+import { selectOperations } from "./openapi-index.mjs";
+import { wrapUntrusted } from "../agent/agent.mjs";
+import { hasInvisible } from "../agent/agent-act.mjs";
 import {
   APIS_DIR,
+  MAX_PURPOSE_CHARS,
   checkBase,
+  isOnlyItem,
+  isPurpose,
+  onlyPathProblem,
   parseServiceFile,
   serviceFileName,
   tokenHeaderProblem,
 } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
+import { truncate } from "../ui/statusbar.mjs";
 
 /** @import { ApiIndex, Scheme } from "./openapi-index.mjs" */
 
@@ -39,6 +47,18 @@ export const PROPOSALS_PER_CONNECTION = 10;
  */
 export const MAX_PROPOSED_ADDRESS = 256;
 
+/**
+ * The most operations a proposal may hold once cut to `only` (behaviour 35, decision 30): a
+ * question about more cannot be judged in a glance.
+ */
+export const PROPOSED_MAX_OPERATIONS = 100;
+/** The most entries of a proposal's `only` (behaviour 35). */
+export const MAX_PROPOSED_ONLY = 16;
+/** The most tags a refusal lists (behaviour 35). */
+const MAX_TAGS_LISTED = 40;
+/** The columns the question gives the entries of `only` (behaviour 36). */
+const ONLY_COLUMNS = 80;
+
 /** A service's name (apis-file.mjs, NAME; behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -52,10 +72,15 @@ export class ApiProposeError extends Error {
 }
 
 /**
- * A proposal as checkProposal accepted it: the three values as the agent gave them, which are
- * also their one written form, and the origins the description check compares.
- * @typedef {{ name: string, spec: string, base: string, origin: string, specOrigin: string }} Proposal
+ * A proposal as checkProposal accepted it: the values as the agent gave them, which are also
+ * their one written form, and the origins the description check compares. `purpose` is null and
+ * `only` empty for `:api add`, which takes neither (decision 29).
+ * @typedef {{ name: string, spec: string, base: string, origin: string, specOrigin: string,
+ *   purpose: string | null, only: string[] }} Proposal
  */
+
+/** The values a service file is written from. */
+/** @typedef {Pick<Proposal, "name" | "spec" | "base" | "purpose" | "only">} ProposalValues */
 
 /**
  * An address of a proposal (behaviours 4 and 22): `spec` is held to `base`'s rules, so that a
@@ -75,15 +100,37 @@ function address(key, raw) {
 }
 
 /**
- * The three values of a proposal, checked (behaviour 22): a name of a-z, 0-9 and - not in
- * `taken`, and `spec` and `base` that pass behaviour 4, each in its one written form.
- * @param {{ name: unknown, spec: unknown, base: unknown }} given
+ * `only` as a proposal gives it (behaviour 35): at most MAX_PROPOSED_ONLY entries, each one a
+ * service file takes (decision 26), so the file a keep writes reads back with the same list.
+ * @param {unknown} only
+ * @returns {string[]}
+ * @throws {ApiProposeError}
+ */
+function checkOnly(only) {
+  if (only === undefined) return [];
+  const list = `only must be a list of at most ${MAX_PROPOSED_ONLY} tags or paths`;
+  if (!Array.isArray(only) || only.length > MAX_PROPOSED_ONLY) throw new ApiProposeError(list);
+  for (const entry of only) {
+    // A filler draws nothing, so an entry of them would hide in the question.
+    if (!isOnlyItem(entry) || hasInvisible(entry)) throw new ApiProposeError(list);
+    const problem = onlyPathProblem(entry);
+    if (problem) throw new ApiProposeError(problem);
+  }
+  return [.../** @type {string[]} */ (only)];
+}
+
+/**
+ * The values of a proposal, checked (behaviours 22 and 35): a name of a-z, 0-9 and - not in
+ * `taken`, `spec` and `base` that pass behaviour 4, each in its one written form, a `purpose` of
+ * one printable line, which the agent's command requires and `:api add` leaves out, and an
+ * optional `only`.
+ * @param {{ name: unknown, spec: unknown, base: unknown, purpose?: unknown, only?: unknown }} given
  * @param {{ taken: readonly string[] }} options  the services' names in `apis/` now, files with
  *   an error included
  * @returns {Proposal}
  * @throws {ApiProposeError}
  */
-export function checkProposal({ name, spec, base }, { taken }) {
+export function checkProposal({ name, spec, base, purpose, only }, { taken }) {
   if (typeof name !== "string" || !NAME.test(name)) {
     throw new ApiProposeError(
       "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
@@ -102,7 +149,97 @@ export function checkProposal({ name, spec, base }, { taken }) {
     throw new ApiProposeError("spec must be the description's own address, with a path");
   }
   const b = address("base", base);
-  return { name, spec: s.base, base: b.base, origin: b.origin, specOrigin: s.origin };
+  // A filler draws nothing (agent-act FILL_INVISIBLE), so a purpose of them would look blank;
+  // vimma-ctl refuses them too.
+  if (purpose !== undefined && (!isPurpose(purpose) || hasInvisible(purpose))) {
+    throw new ApiProposeError(
+      `purpose must be 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what you ` +
+        "mean to do with the service",
+    );
+  }
+  return {
+    name,
+    spec: s.base,
+    base: b.base,
+    origin: b.origin,
+    specOrigin: s.origin,
+    purpose: purpose ?? null,
+    only: checkOnly(only),
+  };
+}
+
+/** `n` with its thousands grouped, as `1,281`. @param {number} n */
+const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** @param {number} n */
+const operationCount = (n) => `${grouped(n)} operation${n === 1 ? "" : "s"}`;
+
+/**
+ * How many of the description's operations a proposal's `only` keeps (behaviours 35 and 36).
+ * @param {ApiIndex} index @param {readonly string[]} only
+ * @returns {{ kept: number, total: number }}
+ */
+export function proposalScope(index, only) {
+  return {
+    kept: selectOperations(index, only).operations.length,
+    total: index.operations.length,
+  };
+}
+
+/**
+ * The description's tags with their operation counts, the largest first and at most
+ * MAX_TAGS_LISTED, or, when no operation has a tag, the first segments of its paths, which an
+ * `only` path keeps (behaviour 35). Ties are in name order, so the same description gives the
+ * same list.
+ * @param {ApiIndex} index
+ * @returns {{ tagged: boolean, lines: string[] }}
+ */
+function tagCounts(index) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  const tagged = index.operations.some((o) => o.tags.length > 0);
+  for (const o of index.operations) {
+    const keys = tagged ? new Set(o.tags) : [`/${o.path.split("/")[1] ?? ""}`];
+    for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const lines = [...counts]
+    .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0))
+    .slice(0, MAX_TAGS_LISTED)
+    .map(([k, n]) => `${k} ${n}`);
+  return { tagged, lines };
+}
+
+/**
+ * Why a proposal's description, cut to its `only`, cannot be asked about (behaviour 35), or
+ * null: it has no operation, or `only` keeps none or more than PROPOSED_MAX_OPERATIONS. The
+ * refusal reaches the agent before any question, with the description's tags and their counts
+ * inside the untrusted-content delimiters, since the tags are the description's text, so that
+ * it can choose a narrower `only`.
+ * @param {ApiIndex} index @param {Pick<Proposal, "only">} p
+ * @returns {string | null}
+ */
+export function scopeProblem(index, p) {
+  const { kept, total } = proposalScope(index, p.only);
+  if (total === 0) return "the description has no operation";
+  // Every entry must keep an operation: an entry the description does not have would put the
+  // agent's own text in the question, where it could read as Vimma's (review of Delivery 11).
+  const dead = p.only.find((e) => selectOperations(index, [e]).operations.length === 0);
+  if (dead === undefined && kept <= PROPOSED_MAX_OPERATIONS) return null;
+  const most = `more than the ${PROPOSED_MAX_OPERATIONS} a proposal may hold`;
+  const head =
+    dead !== undefined
+      ? `only's entry ${JSON.stringify(dead)} keeps none of the description's ` +
+        operationCount(total)
+      : p.only.length === 0
+        ? `the description has ${operationCount(total)}, ${most}`
+        : `only keeps ${grouped(kept)} of the description's ${operationCount(total)}, ${most}`;
+  const { tagged, lines } = tagCounts(index);
+  const listed = tagged
+    ? "The description's tags, with their operations"
+    : "The first segments of the description's paths, with their operations";
+  return (
+    `${head}: propose again with only, the tags or paths your purpose needs. ${listed}:\n` +
+    wrapUntrusted(lines.join("\n"))
+  );
 }
 
 /**
@@ -122,22 +259,41 @@ export function checkAddSpec(spec) {
 }
 
 /**
- * What the proposal's question, its notices and its `:mcp log` row show (behaviours 23, 30 and
- * 55): the name, `base` whole and `spec` whole, never cut, `base`'s host, shown in bold, and how
- * long a try lasts, which the hint names: the conversation of Vimma's own agent, or an MCP
- * client's connection.
+ * What the proposal's question, its notices and its `:mcp log` row show (behaviours 23, 30, 36
+ * and 55): the name, the purpose, `base` whole and `spec` whole, never cut, `base`'s host, shown
+ * in bold, the operations `only` keeps of the description's with its entries cut at 80 columns
+ * (the count alone without `only`), and how long a try lasts, which the hint names: the
+ * conversation of Vimma's own agent, or an MCP client's connection. Only the user sees it: the
+ * purpose never goes back to an agent (behaviour 36).
  * @param {Proposal} p
- * @param {{ lifetime?: "conversation" | "connection" }} [options]
+ * @param {{ lifetime?: "conversation" | "connection",
+ *   operations?: { kept: number, total: number } }} [options]  `operations`: proposalScope's,
+ *   once the description is read
  */
-export function proposeWhat(p, { lifetime = "connection" } = {}) {
+export function proposeWhat(p, { lifetime = "connection", operations } = {}) {
+  const count =
+    operations === undefined
+      ? null
+      : p.only.length
+        ? `${grouped(operations.kept)} of ${operationCount(operations.total)} ` +
+          // Each entry in quotes, so that one cannot pass for the line's own words.
+          `(${truncate(p.only.map((e) => JSON.stringify(e)).join(", "), ONLY_COLUMNS, "end")})`
+        : operationCount(operations.kept);
+  // The agent's purpose comes after Vimma's own facts, so that it cannot pass for the base or the
+  // description (review of Delivery 11).
+  const purpose = p.purpose === null ? "" : ` · purpose ${JSON.stringify(p.purpose)}`;
   return {
     proposal: true,
     name: p.name,
+    ...(p.purpose === null ? {} : { purpose: p.purpose }),
     spec: p.spec,
     base: p.base,
     host: new URL(p.base).host,
+    ...(count === null ? {} : { operations: count }),
     lifetime,
-    detail: `${p.name} → ${p.base} · description ${p.spec}`,
+    detail:
+      `${p.name} → ${p.base}${count === null ? "" : ` · ${count}`} · ` +
+      `description ${p.spec}${purpose}`,
   };
 }
 
@@ -253,17 +409,20 @@ export function signInOf(index) {
 }
 
 /**
- * The service file a proposal writes (behaviour 24, decision 27): `spec`, `base`, `write = false`
- * and `proposed = true`, and nothing else. `:api keep` of a service the user added with
- * `:api add` writes it without `proposed` (behaviour 33), since its address came from the user,
- * and with the `auth` and `token_header` its question showed (behaviour 46).
- * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * The service file a proposal writes (behaviours 24 and 36, decision 27): `spec`, `base`, the
+ * `purpose` and `only` the question showed, `write = false` and `proposed = true`, and nothing
+ * else. `:api keep` of a service the user added with `:api add` writes it without `proposed`
+ * (behaviour 33), since its address came from the user, and with the `auth` and `token_header`
+ * its question showed (behaviour 46).
+ * @param {ProposalValues} p
  * @param {{ proposed?: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} [options]
  */
 export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
   return [
     `spec = ${tomlLiteral(p.spec)}`,
     `base = ${tomlLiteral(p.base)}`,
+    ...(p.purpose === null ? [] : [`purpose = ${tomlLiteral(p.purpose)}`]),
+    ...(p.only.length ? [`only = [${p.only.map((e) => tomlLiteral(e)).join(", ")}]`] : []),
     ...(signIn.auth === "token" ? ['auth = "token"'] : []),
     ...(signIn.auth === "token" && signIn.tokenHeader !== null
       ? [`token_header = ${tomlLiteral(signIn.tokenHeader)}`]
@@ -283,7 +442,7 @@ export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {
  * accept. The refusal reaches the agent, so it is in fixed words.
  * A proposal never sets `auth` (behaviour 46): only a service the user added carries one.
  * @param {string | null} existing  the file's text when one is there, else null
- * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * @param {ProposalValues} p
  * @param {{ proposed?: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} [options]
  * @returns {{ text: string } | { error: string }}
  */
@@ -291,8 +450,18 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
   const nothing = "; nothing was written";
   if (proposed && signIn.auth !== "none") return { error: `a proposal never sets auth${nothing}` };
   try {
-    const again = checkProposal(p, { taken: [] });
-    if (again.spec !== p.spec || again.base !== p.base) throw new ApiProposeError("changed");
+    const again = checkProposal(
+      { ...p, purpose: p.purpose ?? undefined, only: p.only },
+      { taken: [] },
+    );
+    if (
+      again.spec !== p.spec ||
+      again.base !== p.base ||
+      again.purpose !== p.purpose ||
+      JSON.stringify(again.only) !== JSON.stringify(p.only)
+    ) {
+      throw new ApiProposeError("changed");
+    }
   } catch {
     return { error: `the proposal is not one Vimma checked${nothing}` };
   }
@@ -312,13 +481,13 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     origin: new URL(p.base).origin,
     auth: signIn.auth,
     tokenHeader: signIn.auth === "token" ? signIn.tokenHeader : null,
-    only: [],
+    only: p.only,
     readOps: [],
     write: false,
     maxChars: DEFAULT_MAX_CHARS,
     sites: [],
     proposed,
-    purpose: null,
+    purpose: p.purpose,
   };
   if (JSON.stringify(read.service) !== JSON.stringify(expected)) {
     return { error: `the service file would not read back as proposed${nothing}` };

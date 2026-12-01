@@ -1924,6 +1924,62 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     );
   });
 
+  // Behaviours 30 and 36 (Delivery 11): the purpose as an escaped string in quotes, and the
+  // operations the description holds, counted once it was read before the question.
+  test("the question shows the purpose in quotes and the operations it holds", () => {
+    const scoped = {
+      ...proposal,
+      what: {
+        ...proposal.what,
+        purpose: 'list the "sold" pets \\ today',
+        operations: '87 of 1,281 operations ("pet", "/store")',
+      },
+    };
+    // Vimma's own facts come first and the agent's purpose last, in quotes and isolated, so that
+    // it cannot pass for the base or the description (review of Delivery 11).
+    const line = questionLine(scoped, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes an API: "petstore" → requests go to ' +
+        'https://petstore3.swagger.io/api/v3 · 87 of 1,281 operations ("pet", "/store") · ' +
+        "description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · " +
+        'purpose "list the \\"sold\\" pets \\\\ today"',
+    );
+    expect(line.parts.at(-1)).toEqual({
+      text: '"list the \\"sold\\" pets \\\\ today"',
+      isolate: "auto",
+    });
+  });
+
+  // Decision 31 (Delivery 11): the description is read before the proposal's question, so an
+  // agent without a grant is first asked as for any command (M1); that question is no proposal's.
+  test("before its description is read, an agent without a grant is asked as for any command", () => {
+    const before = {
+      tool: "vimma_api_propose",
+      label: { client: "claude-code" },
+      what: {
+        name: "petstore",
+        spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+        specHost: "petstore3.swagger.io",
+        detail: "petstore · description https://petstore3.swagger.io/api/v3/openapi.json",
+      },
+    };
+    expect(isCheckpoint(before)).toBe(false);
+    expect(noGrant(before)).toBe(false);
+    const line = questionLine(before, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '◇ claude-code wants vimma_api_propose: read the description of "petstore" at ' +
+        "https://petstore3.swagger.io/api/v3/openapi.json",
+    );
+    expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
+    expect(line.hint).toBe("y once · a until it quits · n deny · x mute");
+    expect(deniedNotice(before, "user")).toBe("denied claude-code's vimma_api_propose");
+    // Review of Delivery 11: this question reads a description; it adds nothing.
+    expect(agentAlertText(before)).toBe(
+      "claude-code asks to use Vimma's agent workspace (read an API's description)",
+    );
+    expect(stepText(before)).toBe('read the description of the API "petstore"');
+  });
+
   test("a long address is shown whole, never cut", () => {
     const spec = `https://petstore3.swagger.io/${"a/".repeat(100)}openapi.json`;
     const long = { ...proposal, what: { ...proposal.what, spec } };

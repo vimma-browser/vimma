@@ -2279,9 +2279,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`its hint names :mcp request, which shows the whole body`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M73. A proposal of a service (`agent-api-propose`, [agent-apis](../specs/agent-apis.md)
-  behaviours 22 to 25, decision 21) **must** take exactly a name, a `spec` and a `base`, and
-  nothing that sets a token, `auth`, `write`, `only`, `read_ops`, `sites` or any other key: the
-  socket's validator refuses any other argument. It is refused before anything is asked while
+  behaviours 22 to 25 and 35 to 36, decisions 21, 30 and 31) **must** take exactly a name, a
+  `spec`, a `base`, a `purpose` and an optional `only`, and nothing that sets a token, `auth`,
+  `write`, `read_ops`, `sites` or any other key: the socket's validator refuses any other
+  argument. `purpose` is 1 to 120 characters on one line, without a control, format character,
+  line or paragraph separator, or a filler that draws nothing (`FILL_INVISIBLE`); `only` is at
+  most 16 tags or paths of the same characters, each as a service file takes it (decision 26).
+  Both are refused before anything is asked when they are of another shape.
+  It is refused before anything is asked while
   `[mcp] api_propose` is `"off"` (default `"ask"`), after 3 proposals of one connection in a
   minute or 10 on one connection (counted before any check, so a refused one counts), for a name
   that is not 1 to 32 of `a`-`z`, `0`-`9` and `-` or that a file of `apis/` already has (a file
@@ -2296,13 +2301,40 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (the built-in agent's conversation grant included), as a checkpoint does (M28): `▲`, the name,
   `base` whole with its host in bold and `spec` whole, never cut, and that the service is
   read-only, without a token; the hint names the two answers that allow it with their lifetimes
-  (`t try until this agent quits` or `t try in this conversation`, `k keep`). Only `t` or `k`
+  (`t try until this agent quits` or `t try in this conversation`, `k keep`). The question
+  also shows the operations `only` keeps of the description's, each entry in quotes, and last,
+  after Vimma's own facts, the purpose as an escaped string in quotes in a bidirectional
+  isolate, so that the agent's words cannot pass for the base, the count or the description;
+  every entry of `only` must keep an operation of the description, so no entry is the agent's
+  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, and
+  **never** in a tool result, so that text a steered agent wrote does not reach later models.
+  [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts)
+  Only `t` or `k`
   allows it, and the gate refuses any other yes on a proposal (`AgentGate.answer` returns no
   answer for a plain `once`): `y`, `a` or a count is no answer there, because each would hide which
   lifetime was picked, and a key pressed by habit to grant a busy agent must not add a service;
-  `x` is a plain no, and three answers of no in a row mute the connection (M3). Nothing is
-  fetched before the answer. After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` downloads
-  the description as below and, when the same checks pass, holds the service in memory only, for
+  `x` is a plain no, and three answers of no in a row mute the connection (M3). The description
+  is downloaded before that question (Delivery 11, decision 31), as below: for a connection
+  without a grant only after a question of its own, asked as for any command (M1) and showing
+  the description's address whole, since the download is a request to an address the agent
+  chose; under a grant it runs as an open would, an anonymous `https` request through the
+  channel that refuses a local peer. The index is held in memory and reaches the profile's
+  cache only when the service is kept. A folder that holds 32 service files, or cannot be
+  written yet, refuses the proposal before the download. A description that does not index,
+  does not name `base`'s origin, holds more than 100 operations once cut to `only`, or has no
+  operation for an entry of `only`, is refused with nothing more asked; the refusal lists the
+  description's tags with their counts (at most 40) inside the untrusted-content delimiters,
+  since they are the description's text. `[mcp] api_propose`, `vimma.feature.agent_apis` and the
+  connection are checked again after the download.
+  [`an_agent_without_a_grant_is_asked_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`the_description_is_downloaded_before_the_question_and_cached_only_when_kept`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_base_the_description_does_not_name_is_refused_without_a_question`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_large_service_without_only_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`proposals_turned_off_during_the_download_ask_nothing`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_full_folder_is_refused_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`every entry of only keeps an operation, or the proposal is refused with the tags`](../../packages/vimma-core/test/api-propose.test.ts)
+  After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` holds the service in memory only, for
   the proposing connection alone (Vimma's own agent: its conversation), exactly as its kept file
   would read (`write = false`, `auth = "none"`): nothing is written to `apis/` or the index
   cache; other connections neither list nor call it; a write to it is refused before anything is
@@ -2323,16 +2355,17 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   instead. A tab the user moves out of the agent workspace (`:wsmove`, `m` in the picker) is
   reopened in the user's container and then counts as the user's choice, by that act.
   [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
-  After `k`, `ApiHost`
-  downloads the description as M69 says (no cookie, no redirect, the byte cap, the local-address
-  checks), and nothing is written unless an absolute `servers` address of the description has
+  The description
+  is downloaded as M69 says (no cookie, no redirect, the byte cap, the local-address
+  checks), and nothing is asked unless an absolute `servers` address of the description has
   `base`'s origin, or the description names none and `spec` has it, and the description has an
-  operation; `[mcp] api_propose` is read again after the question. The service is then written
-  through `ConfigHost`'s one edit queue (08-config-toml.md F10), whose writer `ConfigHost` hands
-  `ApiHost` once at load, refusing a second writer: a new file `apis/<name>.toml` of exactly
-  `spec`, `base`, `write = false` and `proposed = true`, created only when no file has that name,
+  operation; `[mcp] api_propose` is read again after the download and after the question.
+  After `k`, the service is written through `ConfigHost`'s one edit queue (08-config-toml.md
+  F10), whose writer `ConfigHost` hands `ApiHost` once at load, refusing a second writer: a new
+  file `apis/<name>.toml` of exactly `spec`, `base`, `purpose`, `only` when given,
+  `write = false` and `proposed = true`, created only when no file has that name,
   never over a file made meanwhile, never when the folder holds 32 service files, and only when
-  the text reads back as exactly the service proposed; `proposalFile` checks the three values
+  the text reads back as exactly the service proposed; `proposalFile` checks the values
   again itself. A refusal after the yes is in fixed words: it names `apis/<name>.toml`, never its
   path, and never quotes the parser's message, which could carry the user's text. An
   entry marked `proposed = true` **must** be listed as proposed by `vimma_api_find` and `:api`,
@@ -2362,9 +2395,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   token the user enters for a look-alike host. The description's summaries reach later models in
   `vimma_api_find` results, inside the untrusted-content delimiters (M70). A `t` given without
   reading lasts only for the agent that proposed it and writes nothing, so it outlives neither
-  that agent nor Vimma unless the user types `:api keep`, which writes the same four lines as
+  that agent nor Vimma unless the user types `:api keep`, which writes the same lines as
   `k`.
-  [`a_proposal_asks_and_fetches_nothing_before_the_yes`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_base_the_description_does_not_name_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
@@ -2390,7 +2423,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a proposal's file holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
   [`a proposed entry's first call asks under a grant, except on the connection that proposed it`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`its question is a checkpoint with the name, base whole and spec whole`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`agent-api-propose: a name, a spec and a base, and nothing else`](../../packages/vimma-core/test/control-v2.test.ts)
+  [`agent-api-propose: a name, a spec, a base, a purpose and an optional only`](../../packages/vimma-core/test/control-v2.test.ts)
 - M81. A service's back-off ([agent-apis](../specs/agent-apis.md) behaviours 48 and 66,
   decisions 40 and 57): after a reply with status 429, a reply with status 403 or 503 that
   carries `Retry-After`, or a reply whose rate headers (`RateLimit`, `RateLimit-Remaining` and
