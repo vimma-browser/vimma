@@ -911,6 +911,12 @@ add_task(async function new_operations_under_only_show_a_notice() {
     /** @type {{ notice: { history: { text: string }[] } }} */ (
       VimmaHost._state(window)
     ).notice.history.map((n) => n.text);
+  // The history keeps the last 50 (NOTICE_HISTORY), so an earlier file of a full run can leave it
+  // full and a count of new notices would not grow: emptied, as browser_vimma_agent_apis_refresh.js
+  // does.
+  /** @type {{ notice: { history: { text: string }[] } }} */ (
+    VimmaHost._state(window)
+  ).notice.history = [];
   const FLIP = `${DIR}file_vimma_agent_apis.sjs`;
   /** @param {string} name @param {string} more */
   const flipped = (name, more) =>
