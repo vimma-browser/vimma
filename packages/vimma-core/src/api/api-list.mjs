@@ -38,6 +38,7 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {boolean} write
  * @property {string | null} operations  the count when its index is cached
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
+ * @property {boolean} [off]  the user turned it off (behaviour 58)
  */
 
 /**
@@ -122,6 +123,9 @@ export function apiItems(rows, today = "") {
             : "no token";
         parts = [
           r.base ?? "",
+          // Behaviour 58: next to base, where an eye looking for why an agent cannot reach the
+          // service starts, with the command that undoes it.
+          ...(r.off ? [`off (:api set ${r.name} on)`] : []),
           ...paused,
           token,
           r.write ? "write on" : "write off",
@@ -247,6 +251,23 @@ export function confirmQuestion(s) {
 }
 
 /**
+ * `:api set <name> base`'s y/N question (behaviour 57, decision 50): both addresses whole,
+ * because the address is what a look-alike host would change, and, when the origin moves for a
+ * service with a token, that the token stays bound to the old origin (decision 6).
+ * @param {{ name: string, from: string, to: string, token: string | null }} b  `token`: the
+ *   origin the stored token stays bound to, when the new address leaves it behind
+ */
+export function baseQuestion(b) {
+  const token = b.token
+    ? `the token stays bound to ${b.token}: ${b.name} has no token until :api token ${b.name} · `
+    : "";
+  return (
+    `change the base of API ${b.name}? ${b.from} → ${b.to} · ${token}` +
+    `y writes base in ${APIS_DIR}/${serviceFileName(b.name)} y/N`
+  );
+}
+
+/**
  * A token's state in the service's view (behaviours 60 and 76): `none` for a service without
  * `auth = "token"`, `missing`, `held` for a try's token in memory, `unknown` for one stored
  * before Vimma kept its dates, the dates of one entered since, or null when the file's `base` or
@@ -262,6 +283,7 @@ export function confirmQuestion(s) {
  * @property {string} name
  * @property {"kept" | "error" | "tried" | "tried, ended"} state
  * @property {boolean} proposed
+ * @property {boolean} [off]  the user turned it off (behaviour 58)
  * @property {string} [by]  a try's: `agent <name>` or `you (:api add)`, from Vimma's own record
  * @property {string | undefined} base
  * @property {string | undefined} spec
@@ -325,7 +347,7 @@ export function serviceView(v, today) {
   const state =
     v.state === "error"
       ? "error, not in force"
-      : [v.state, ...(v.proposed ? ["proposed"] : [])].join(", ");
+      : [v.state, ...(v.proposed ? ["proposed"] : []), ...(v.off ? ["off"] : [])].join(", ");
   line("state", v.by ? `${state} · by ${shownName(v.by)}` : state);
   line("base", read(v.base));
   line("spec", read(v.spec));

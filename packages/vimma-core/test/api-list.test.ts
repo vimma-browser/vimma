@@ -6,6 +6,7 @@ import {
   API_LIST_KEYS,
   addQuestion,
   apiItems,
+  baseQuestion,
   checkRename,
   confirmQuestion,
   removeQuestion,
@@ -137,6 +138,36 @@ describe(":api add's question with a way to sign in", () => {
 
 // Behaviour 43, decision 38: `:api confirm` shows base and spec whole, the purpose and the
 // operations, because the confirmation is the look at the origin.
+// Behaviour 57, decision 50: `:api set <name> base` asks with both addresses whole, and says when
+// the token stays bound to the old origin.
+describe(":api set base's question", () => {
+  test("shows both addresses whole and, for a new origin, that the token stays behind", () => {
+    expect(
+      baseQuestion({
+        name: "github",
+        from: "https://api.github.com",
+        to: "https://api.github.example",
+        token: "https://api.github.com",
+      }),
+    ).toBe(
+      "change the base of API github? https://api.github.com → https://api.github.example · " +
+        "the token stays bound to https://api.github.com: github has no token until " +
+        ":api token github · y writes base in apis/github.toml y/N",
+    );
+    expect(
+      baseQuestion({
+        name: "github",
+        from: "https://api.github.com",
+        to: "https://api.github.com/v4",
+        token: null,
+      }),
+    ).toBe(
+      "change the base of API github? https://api.github.com → https://api.github.com/v4 · " +
+        "y writes base in apis/github.toml y/N",
+    );
+  });
+});
+
 describe(":api confirm's question", () => {
   test("shows base and spec whole, the purpose, the operations and what y does", () => {
     expect(
@@ -221,6 +252,19 @@ describe("apiItems", () => {
   test("a token service without its token says how to enter it", () => {
     const [item] = apiItems([{ ...KEPT, token: false }]);
     expect(item?.detail).toContain("token not set (:api token github)");
+  });
+});
+
+// Behaviour 58 (Delivery 10): a service the user turned off says so on its row, with the command
+// that turns it on, and its view says so on its state line.
+describe("a service that is off", () => {
+  test("its row says off after base, with the command that turns it on", () => {
+    const [item] = apiItems([{ ...KEPT, off: true }]);
+    expect(item?.detail).toBe(
+      "https://api.github.com · off (:api set github on) · token set · write off · " +
+        "87 of 1,281 operations · ~/.config/vimma/apis/github.toml",
+    );
+    expect(apiItems([{ ...KEPT, off: false }])[0]?.detail).not.toContain("off (");
   });
 });
 
@@ -447,6 +491,11 @@ describe("the service's view", () => {
       "last call | 14:02 GET 429, by claude-code",
       "file | ~/.config/vimma/apis/github.toml",
     ]);
+  });
+
+  test("a service that is off says so on its state line", () => {
+    expect(lines({ ...VIEW, off: true })[0]).toBe("state | kept, proposed, off");
+    expect(lines({ ...VIEW, proposed: false, off: true })[0]).toBe("state | kept, off");
   });
 
   test("each state of the token, the header it goes in, and no purpose, only or pause", () => {

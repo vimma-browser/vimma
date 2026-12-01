@@ -113,6 +113,7 @@ const KEYS = [
   "sites",
   "proposed",
   "purpose",
+  "enabled",
 ];
 
 /**
@@ -133,6 +134,7 @@ const KEYS = [
  * @property {string[]} sites       lower-case host names
  * @property {boolean} proposed
  * @property {string | null} purpose  what the service was set up for (behaviour 28)
+ * @property {boolean} enabled     false: the user turned it off (behaviour 58)
  */
 
 /**
@@ -491,7 +493,7 @@ function readService(raw) {
     if (message) bad("only", message);
   }
 
-  for (const key of ["write", "proposed"]) {
+  for (const key of ["write", "proposed", "enabled"]) {
     const v = own(raw, key);
     if (v !== undefined && typeof v !== "boolean") bad(key, `${key} is true or false`);
   }
@@ -567,6 +569,7 @@ function readService(raw) {
       sites: lists.sites ?? [],
       proposed: own(raw, "proposed") === true,
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
+      enabled: own(raw, "enabled") !== false,
     },
   };
 }
@@ -707,19 +710,107 @@ export function removedStems(present) {
   return [...stems].sort();
 }
 
-/** The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45). */
-const EDITABLE = new Set(["proposed", "write", "auth", "token_header"]);
+/**
+ * The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45, 57 and
+ * 58). `spec`, `read_ops` and `[headers]` stay edits of the file (decision 50).
+ */
+const EDITABLE = new Set([
+  "proposed",
+  "write",
+  "auth",
+  "token_header",
+  "enabled",
+  "purpose",
+  "sites",
+  "max_chars",
+  "only",
+  "base",
+]);
 
 /**
  * One line of a service file set or removed by a command: `value` null removes the key's line.
- * @typedef {{ key: "proposed" | "write" | "auth" | "token_header",
- *   value: string | boolean | null }} ServiceLineEdit
+ * @typedef {{ key: "proposed" | "write" | "auth" | "token_header" | "enabled" | "purpose"
+ *   | "sites" | "max_chars" | "only" | "base",
+ *   value: string | boolean | bigint | readonly string[] | null }} ServiceLineEdit
  */
+
+/** A one-line value as TOML writes it. @param {Exclude<ServiceLineEdit["value"], null>} value */
+const literal = (value) =>
+  typeof value === "bigint"
+    ? String(value)
+    : typeof value === "object"
+      ? `[${value.map((v) => tomlLiteral(v)).join(", ")}]`
+      : tomlLiteral(value);
+
+/**
+ * The end of a one-line array of strings starting at `line[i]` (`[`), or -1 when it does not end
+ * on that line or holds anything but strings, which a line edit cannot replace safely.
+ * @param {string} line @param {number} i
+ */
+function arrayEnd(line, i) {
+  let k = i + 1;
+  for (;;) {
+    while (k < line.length && /[ \t,]/.test(/** @type {string} */ (line[k]))) k++;
+    const c = line[k];
+    if (c === "]") return k + 1;
+    if (c !== '"' && c !== "'") return -1;
+    const end = valueEnd(line, k);
+    if (end < 0) return -1;
+    k = end;
+  }
+}
+
+/**
+ * Why `value` cannot be the service file's `key`, by the rules a file is read with, or null: so
+ * that `:api set` refuses a value before it asks or writes, in the words the file's error would
+ * use (behaviour 57).
+ * @param {"purpose" | "sites" | "max_chars" | "only" | "base"} key
+ * @param {unknown} value
+ */
+export function serviceValueProblem(key, value) {
+  const { problems } = readService({
+    spec: "https://service.example/openapi.json",
+    base: "https://service.example",
+    [key]: value,
+  });
+  return problems.find((p) => p.path[0] === key)?.message ?? null;
+}
+
+/**
+ * `only` after `:api set <name> only +<entry>` or `-<entry>` (behaviour 57): one entry added or
+ * removed. Removing the last entry is refused, because a file without `only` keeps every
+ * operation, and a command that reads as narrowing must not widen. `same` is an entry already
+ * there, which writes nothing.
+ * @param {readonly string[]} only  as the file has it, [] for none
+ * @param {boolean} add  @param {string} entry
+ * @param {string} fileName  `<name>.toml`, which a refusal names
+ * @returns {{ only: string[] } | { same: string } | { error: string }}
+ */
+export function onlyAfter(only, add, entry, fileName) {
+  if (add) {
+    return only.includes(entry)
+      ? { same: `only has ${entry} already` }
+      : { only: [...only, entry] };
+  }
+  if (!only.length) return { error: "only is not set: every operation is kept already" };
+  if (!only.includes(entry)) {
+    return { error: `only has no entry ${entry}; it has ${only.join(", ")}` };
+  }
+  if (only.length === 1) {
+    return {
+      error:
+        `${entry} is only's one entry, and a file without only keeps every operation: add ` +
+        `another entry first, or remove only in ${APIS_DIR}/${fileName}`,
+    };
+  }
+  return { only: only.filter((e) => e !== entry) };
+}
 
 /**
  * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
- * decision 38): `:api confirm` removes `proposed`, `:api set <name> write` sets `write`, and the
- * token step sets `auth`. A key's line is rewritten in place, its comment kept, or removed whole;
+ * 57 and 58, decisions 38, 50 and 51): `:api confirm` removes `proposed`, `:api set` sets
+ * `write`, `enabled` and the keys of behaviour 57, and the token step sets `auth`. A key's line,
+ * an array's included when it is on one line, is rewritten in place, its comment kept, or removed whole;
  * a key the file lacks is added as a line at its end, since a service file has no table. Every
  * other line stays byte for byte. The result is parsed again and must be the old file with those
  * keys changed, and read as a service, so an edit the line scan got wrong is an error, never a
@@ -749,7 +840,8 @@ export function editServiceFile(fileName, text, edits) {
       const at = line - 1;
       const current = /** @type {string} */ (lines[at]);
       const m = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*`).exec(current);
-      const stop = m ? valueEnd(current, m[0].length) : -1;
+      const at0 = m ? m[0].length : 0;
+      const stop = !m ? -1 : current[at0] === "[" ? arrayEnd(current, at0) : valueEnd(current, at0);
       if (!m || stop < 0) {
         return { error: `${file}: ${key} is not a plain ${key} = … line; change it in the file` };
       }
@@ -757,14 +849,14 @@ export function editServiceFile(fileName, text, edits) {
         lines.splice(at, 1);
         // The last line had no line end: the one before it now ends the file, without its own.
         if (at === lines.length && at > 0) lines[at - 1] = (lines[at - 1] ?? "").replace(/\r$/, "");
-      } else lines[at] = `${m[0]}${tomlLiteral(value)}${current.slice(stop)}`;
+      } else lines[at] = `${m[0]}${literal(value)}${current.slice(stop)}`;
       out = lines.join("\n");
     } else if (value !== null) {
       const ended = out === "" || out.endsWith("\n");
-      out = `${out}${ended ? "" : eol}${key} = ${tomlLiteral(value)}${eol}`;
+      out = `${out}${ended ? "" : eol}${key} = ${literal(value)}${eol}`;
     }
     if (value === null) delete want[key];
-    else want[key] = value;
+    else want[key] = typeof value === "object" ? [...value] : value;
   }
   const after = parseToml(out, { integersAsBigInt: true });
   if (!after.ok || !sameTomlValue(after.value, want) || !parseServiceFile(fileName, out).service) {

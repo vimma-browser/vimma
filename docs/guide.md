@@ -4076,6 +4076,8 @@ base = "https://petstore3.swagger.io/api/v3"
   told once that the API is set up.
 
 - **`purpose`** says in a line what the service is for (up to 120 characters).
+- **`enabled = false`** turns the service off for a while without removing it (the default is
+  `true`); `:api set <name> off` writes it.
 
 A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
 are read, in name order. A file with an error puts only its own service out of force: the status
@@ -4119,10 +4121,12 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.           |
 | `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                          |
 | `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.              |
-| `:api drop <name>`            | Ends a try at once.                                                                              |
+| `:api drop <name>`            | Ends a try at once; `:api remove <name>` does the same for a try.                                |
 | `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line. |
 | `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                   |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.  |
+| `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on. |
+| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only` or `base` (below).                     |
+| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.      |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                          |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                    |
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                       |
@@ -4238,6 +4242,30 @@ files, then moves `github.toml` (and `github.json` when that is its description)
 `:api remove github` does the same from the command line, and `:api restore github` brings the
 file back; enter its token again then. Vimma moves only that service's files, never another
 file of the folder.
+
+**Changing a service from the command line.** Each of these rewrites or adds one line of the
+service's file, keeps your comments and every other line, and says the new value in a notice:
+
+- `:api set github purpose triage my open issues` sets the purpose (up to 120 characters).
+- `:api set github sites github.com gist.github.com` sets the hosts of its pages; with no host
+  the line goes, and no page names the API.
+- `:api set github max_chars 50000` caps a reply (1,000 to 500,000).
+- `:api set github only +pulls` adds a tag or path to `only` and `only -pulls` removes one; the
+  notice gives the operations before and after (`github: only +pulls, 87 → 111 operations`).
+  The last entry is never removed, because a file without `only` keeps every operation: remove
+  the line by hand when you mean that.
+- `:api set github base https://api.github.example` asks first, showing both addresses whole.
+  When the origin changes, your token stays bound to the old one, so the service has no token
+  until you run `:api token github` again.
+
+`:api set github off` turns a service off without removing it, for a task that should go
+through the pages or a quota nearly spent: agents no longer see it in their list, a call that
+names it is refused before anything is asked or sent, with a message that tells the agent to use
+the service's pages, its description is not downloaded, and its pages no longer name it. Its
+token, its cached operations and what you allowed agents stay; `:api` marks it `off`, and
+`:api set github on` turns it back on. `:api set` refuses a tried service until you keep it with
+`:api keep`, a file with an error, and a private window. `spec`, `auth`, `token_header` and
+`read_ops` stay edits of the file.
 
 **Renaming a service.** `:api rename github gh` moves `github.toml` to `gh.toml` and its token
 with it, so you need not enter the token again, as you would after renaming the file by hand. It

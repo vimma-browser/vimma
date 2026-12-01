@@ -17,7 +17,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   `:api remove` (or `d` in `:api list`) and
   `:api restore`, which move one service's files aside and back within `apis/` (F10), and the
   user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), and the
-  user's `:api confirm`, `:api set <name> write` and `:api token` on a service without
+  user's `:api confirm`, `:api set` and `:api token` on a service without
   `auth = "token"`, which each rewrite one line of a service's file in place (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
@@ -471,16 +471,29 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
   - **Line edits.** `:api confirm <name>` (after a `y` to a question in Vimma's own question
-    line that shows `base` and `spec` whole), `:api set <name> write on|off`, and the masked
-    field of `:api token <name>` on a kept service without `auth = "token"` (once a token is
-    entered) each rewrite one line of that service's file: `proposed` removed, `write` set, or
-    `auth = "token"` added (behaviours 43 to 45, decision 38). They are the user's, typed on the
-    command line or answered in Vimma's own interface, which agent keys and pages do not reach
-    (mcp-drive D9), within what `:control on` grants (S13); no agent command or question leads
-    to one. `editServiceFile` changes only these four keys (`proposed`, `write`, `auth`,
-    `token_header`), each on a plain `key = value` line it rewrites in place with its comment,
-    removes whole, or adds at the file's end; the result is parsed again and must equal the old
-    file with that change and read as a service, or nothing is written. The write runs in the
+    line that shows `base` and `spec` whole), `:api set <name> write on|off`,
+    `:api set <name> on|off`, `:api set <name> purpose|sites|max_chars|only|base` (`base` after a `y` to a
+    question that shows the old and the new address whole), and the masked field of
+    `:api token <name>` on a kept service without `auth = "token"` (once a token is entered)
+    each rewrite one line of that service's file: `proposed` removed, `write` or `enabled` set,
+    one of the keys of behaviour 57 set or, for `sites` with no host, removed, or
+    `auth = "token"` added (behaviours 43 to 45, 57 and 58, decisions 38, 50 and 51). They are
+    the user's, typed on the command line or answered in Vimma's own interface, which agent
+    keys and pages do not reach (mcp-drive D9), within what `:control on` grants (S13); no
+    agent command or question leads to one. Each value is held to the file's own rules
+    (`serviceValueProblem`, `checkBase`) before anything is asked or written, and serialised by
+    Vimma as a TOML string, integer, boolean or one-line array of strings. `editServiceFile`
+    changes only these keys (`proposed`, `write`, `enabled`, `auth`, `token_header`,
+    `purpose`, `sites`, `max_chars`, `only`, `base`), each on a plain `key = value` line, an
+    array only when it is on one line, which it rewrites in place with its comment, removes
+    whole, or adds at the file's end; `spec` and `read_ops` stay edits by hand. The result is
+    parsed again and must equal the old file with that change and read as a service, or
+    nothing is written. `only -<entry>` never removes the last entry, because a file without
+    `only` keeps every operation and a command that reads as narrowing must not widen;
+    `only +<entry>` and `base` are the forms that can widen what agents reach, and each says what is
+    now in force: `only`'s notice the operations before and after, `base`'s question both
+    addresses whole and, when the origin moves, that the token stays bound to the old one
+    (12-agents-mcp.md M71). The write runs in the
     one queue through `writeFileNow` (the file's mode kept, a symlink's target replaced through
     a temporary file, refused when the text changed between its read and the rename), only
     while the file still reads as the service the command or question was about, never on a
@@ -491,6 +504,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a line the edit cannot rewrite safely, a broken file and other keys are refused`](../../packages/vimma-core/test/apis-file.test.ts),
     [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.js),
     [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`each form of set rewrites one line and keeps the rest`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`an array over several lines, and a value the rules refuse, are never written`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`set only removes or adds one entry and refuses to remove the last`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
+    [`api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
+    [`api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`](../../tests/browser/browser_vimma_agent_apis_set.js),
     [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.js),
     [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.js),
     [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)

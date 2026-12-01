@@ -24,7 +24,9 @@ service asks for with its notice and `:api`'s `paused`, and the loop breaker (be
 49 and 66, decisions 39 to 41 and 57), and its fourth the service's view that `Enter` opens
 from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
 53; the row keys and the log filter of behaviours 61 and 62 follow in a pull request of their
-own); Deliveries 10 to 15
+own), and its fifth the forms of `:api set` with `off` and `on`, and `:api remove` for a try
+(behaviours 57 to 59, decisions 50 to 52; the form for `write_allowance` comes with Delivery
+13, which adds that key); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2508,8 +2510,21 @@ With Delivery 14:
   - `enabled is a boolean that defaults to true`
   - `each form of set rewrites one line and keeps the rest`
   - `set only removes or adds one entry and refuses to remove the last`
-  - `set base holds the new address to the rules of base`
-- `api-services.test.ts`: `a service that is off is left out of the list and refused by name`
+  - `an array over several lines, and a value the rules refuse, are never written`
+- `api-services.test.ts`: `set <name> off and on` and
+  `set <name> purpose, sites, max_chars, only and base`, which holds `base` to the rules of
+  behaviour 4
+- `api-list.test.ts`: `its row says off after base, with the command that turns it on`,
+  `a service that is off says so on its state line` and
+  `shows both addresses whole and, for a new origin, that the token stays behind`
+- `browser_vimma_agent_apis_set.js` (behaviours 57 to 59):
+  - `api_set_writes_purpose_sites_max_chars_and_only_with_a_notice` (`write_allowance`'s form
+    with Delivery 13)
+  - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
+  - `api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`
+  - `api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`
+  - `a_question_that_waits_is_denied_when_its_service_is_turned_off`
+  - `api_remove_ends_a_try_and_drop_is_the_same_command`
 - `agent.test.ts`: `the log filter matches a row's service, agent or host without case`
 - `api-list.test.ts` (behaviour 60): `the service's view`, with
   `a kept service: every line, the token never, only its dates`,
@@ -2547,12 +2562,6 @@ With Delivery 14:
   - `api_add_without_an_address_refuses_a_tab_without_a_json_description`
   - `api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`
 - `browser_vimma_agent_apis_manage.js`:
-  - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
-  - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
-  - `api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`
-  - `api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`
-  - `a_question_that_waits_is_denied_when_its_service_is_turned_off`
-  - `api_remove_ends_a_try_and_drop_is_the_same_command`
   - `enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`
   - `the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply`
   - `o_opens_the_service_file_as_a_read_only_view`
@@ -2940,7 +2949,68 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     refresh no longer found (behaviours 56 and 65, with Delivery 14's record), and
     `write_allowance` (Delivery 13). In the view the list's letters do nothing until the keys
     of behaviour 61 are built, so that `d` there never removes a service the user is only
-    reading about.
+    reading about. (Since changed: the fifth pull request adds `off` to the view's state line.)
+
+    The fifth pull request builds the forms of `:api set` of behaviours 57 and 58 and
+    `:api remove` for a try (behaviour 59), with these choices, each within those behaviours
+    and decisions 50 to 52. The form `write_allowance on|off` comes with Delivery 13, because
+    that delivery adds the key to the file's parser, and a command must not write a key the
+    parser refuses. Each value is held to the file's own rules before anything is asked or
+    written, and the refusal says which rule
+    (`:api set github max_chars takes a whole number from 1000 to 500000`), because a refusal
+    after a question would ask the user for nothing.
+    A word that is no form is not repeated in the refusal, because a token pasted there by
+    mistake would show again, as `write`'s refusal already does. `purpose` takes the rest of the
+    line as typed, inner spaces kept, without a pair of quotes around the whole, because a
+    purpose is a sentence and quoting it is a shell's habit; `only +<entry>` takes the rest of
+    the line too, because a tag may hold spaces (`Pet Store`). `sites` takes host names in any
+    case and writes them in lower case, because a host name has no case and the file's rule
+    wants lower case; with no host, the line goes, and the notice says
+    `github: sites removed; no page names it`. `max_chars` takes digits only, no `_` or `,`, so
+    that `20,000` cannot be read as two values. A one-line array (`only`, `sites`) is rewritten
+    in place with its comment; one written over several lines is refused with
+    `change it in the file`, because a line edit cannot rewrite several lines safely.
+
+    `only`'s counts come from the cached index alone, never a download, because a command that
+    edits a line makes no request, as the list makes none; without a cached index the notice
+    says `github: only +pulls (operations are counted once its description is downloaded)`. An
+    entry `+` already holds says `github: only has pulls already` and writes nothing, and `-`
+    of an entry `only` lacks is refused with the entries it has. `base` is refused before the
+    question when the rules of behaviour 4 refuse it or it is the base already. The question
+    starts `change the base of API github?`, shows
+    `https://api.github.com → https://api.github.example`, says
+    `the token stays bound to https://api.github.com: github has no token until :api token github`
+    only for a service with `auth = "token"` whose origin moves, and ends
+    `y writes base in apis/github.toml y/N`; `n` says `github: base unchanged`, and
+    the notice after `y` adds `; run :api token github` when the origin moved for such a
+    service, as `:api restore`'s notice does.
+
+    `:api set github off` says `github: off; agents cannot find or call it (:api set github on)`
+    and `on` says `github: on; agents can find and call it`, so that the notice says what the
+    user's command changed for the agents and how to undo it; a service already in that state
+    says `github: off already` and writes nothing. The row of `:api` says
+    `off (:api set github on)` right after `base`, because a user who looks for why an agent
+    cannot reach a service starts at its address, and the mark names the command that undoes
+    it; the view's state line says `kept, off`, and `about:vimma`'s row says `(off)` beside the
+    name until behaviour 67 replaces its rows with counts. The agent's tool error is
+    `github is turned off by the user: do not call or propose it; use the service's pages instead`,
+    because decision 51 wants an agent that used the service to stop trying rather than
+    propose it again. `:api refresh github` on a service that is off is refused with
+    `github is off: its description is not downloaded (:api set github on)`, because behaviour
+    58 downloads nothing for it, and behaviour 65's refresh of every service leaves it out.
+    Every agent's allowance for a service that is off stays, with its token, index and record
+    of operations seen, because decision 51 keeps everything else: they were given for a name
+    and an origin that have not changed, and a stop the user means to undo should not make
+    every agent ask again; `:mcp revoke` ends them for a user who wants that. `:api ` completes
+    `set <name> off` or `on`, whichever changes something, and each key of behaviour 57 after a
+    kept service's name, and `remove` with each try's name, as `drop`.
+
+    `:api remove <name>` on a try ends it with `:api drop`'s notice,
+    `petstore: try ended (:api keep petstore keeps it until Vimma quits)`, and on a try that
+    has ended already says so, as `:api drop` does, so that the two names stay one command.
+    The tests of these forms are a file of their own, `browser_vimma_agent_apis_set.js`,
+    because they drive the command line and agent connections, while
+    `browser_vimma_agent_apis_manage.js` drives the list and the view.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
