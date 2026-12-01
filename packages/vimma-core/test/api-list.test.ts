@@ -148,6 +148,27 @@ describe("apiItems", () => {
   });
 });
 
+describe("a token's expiry date on its row (behaviour 76)", () => {
+  const row = (expires: string | null, today: string, token = true) =>
+    apiItems([{ ...KEPT, token, expires }], today)[0]?.detail ?? "";
+
+  test("the date, then the days from seven days before, today, then expired with the command", () => {
+    expect(row(null, "2026-12-01")).toContain(" · token set · ");
+    expect(row("2027-02-27", "2026-12-01")).toContain(" · token set, expires 2027-02-27 · ");
+    expect(row("2026-12-08", "2026-12-01")).toContain(" · token expires in 7 days · ");
+    expect(row("2026-12-02", "2026-12-01")).toContain(" · token expires in 1 day · ");
+    expect(row("2026-12-01", "2026-12-01")).toContain(" · token expires today · ");
+    expect(row("2026-11-30", "2026-12-01")).toContain(
+      " · token expired 2026-11-30 (:api token github) · ",
+    );
+  });
+
+  test("a service without its token shows no date", () => {
+    expect(row("2027-02-27", "2026-12-01", false)).toContain("token not set (:api token github)");
+    expect(row("2027-02-27", "2026-12-01", false)).not.toContain("2027-02-27");
+  });
+});
+
 describe("the list's keys", () => {
   test("d on a row removes it; j/k move, / searches, Esc and q close", () => {
     expect(API_LIST_KEYS).toEqual(["d"]);

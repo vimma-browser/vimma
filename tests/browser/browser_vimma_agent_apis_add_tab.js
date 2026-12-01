@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-apis.md, behaviour 76 (Delivery 10, "Additions to managing services").
+// Spec: docs/specs/agent-apis.md, behaviour 77 (Delivery 10, "Additions to managing services").
 // `:api add` with no address takes the selected tab's address when that tab shows a JSON
 // document and the address passes the rules for `spec`; Vimma downloads the description itself,
 // never reads it from the tab, and the question shows the address whole. A tab showing anything
@@ -129,7 +129,7 @@ function openTab(url) {
   return BrowserTestUtils.openNewForegroundTab(gBrowser, url);
 }
 
-// Behaviour 76: a tab that shows the description as JSON gives its address, without its
+// Behaviour 77: a tab that shows the description as JSON gives its address, without its
 // fragment; Vimma downloads the description itself (what the tab shows is never read: the
 // servers changed after the tab loaded give the question's base), and the question shows the
 // address whole and takes t, k and n as for a typed address.
@@ -171,7 +171,7 @@ add_task(async function api_add_without_an_address_takes_the_json_tabs_address()
   });
 });
 
-// Behaviour 76: a tab that shows no JSON document is refused whatever its address, as is a JSON
+// Behaviour 77: a tab that shows no JSON document is refused whatever its address, as is a JSON
 // document at an address that fails spec's rules, with the same reason as a typed address; nothing
 // is downloaded or asked. A typed address still works from any tab.
 add_task(async function api_add_without_an_address_refuses_a_tab_without_a_json_description() {
@@ -220,7 +220,7 @@ add_task(async function api_add_without_an_address_refuses_a_tab_without_a_json_
   });
 });
 
-// Behaviour 76: a tab of the agent workspace is refused even on a JSON description, because an
+// Behaviour 77: a tab of the agent workspace is refused even on a JSON description, because an
 // agent may have chosen its address, and what an agent chooses goes through a proposal; a
 // private window has no APIs at all.
 add_task(async function api_add_without_an_address_refuses_an_agent_tab_and_a_private_window() {

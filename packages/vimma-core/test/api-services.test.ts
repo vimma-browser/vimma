@@ -10,6 +10,13 @@ import {
   cacheKeySource,
   operationsText,
   checkToken,
+  checkExpiry,
+  expiryNotice,
+  expiryStage,
+  expiryStored,
+  localDay,
+  laterStage,
+  dayBefore,
   parseApiCommand,
   readCacheEntry,
   tabAddSpec,
@@ -94,7 +101,7 @@ describe("parseApiCommand", () => {
     expect(near.kind === "refuse" && near.text).toContain('did you mean "keep"');
   });
 
-  // Behaviour 76: without an address, add takes the selected tab's, with a name if one is given;
+  // Behaviour 77: without an address, add takes the selected tab's, with a name if one is given;
   // a word of a service name's form is a name, since an address starts with https://.
   test("add without an address, or with a name alone, takes the tab's address", () => {
     expect(parseApiCommand("add")).toEqual({ kind: "add", spec: null, name: null });
@@ -208,7 +215,7 @@ describe("checkToken", () => {
   });
 });
 
-// Behaviour 76: the tab's address is taken only when the tab shows a JSON document, by its content
+// Behaviour 77: the tab's address is taken only when the tab shows a JSON document, by its content
 // type as Firefox's JSON viewer reads it, and never from the agent workspace; its fragment is
 // dropped, since it never reaches the server. The address is then held to spec's rules by the
 // host, as a typed one is.
@@ -260,6 +267,113 @@ describe("tabAddSpec", () => {
     expect("refuse" in r && r.refuse).toMatch(/agent workspace/);
     expect("refuse" in r && r.refuse).toContain("let the agent propose the service");
     expect("refuse" in r && r.refuse).toContain(":api add <address>");
+  });
+});
+
+// Behaviour 76: the date typed after a token is the user's note of when it expires, a local
+// calendar date that is not in the past; from seven days before, the row and one notice a stage
+// say so, and the token is still sent after it.
+describe("checkExpiry", () => {
+  const TODAY = "2026-12-01";
+
+  test("an ISO calendar date from today on is taken, and an empty line means none", () => {
+    expect(checkExpiry("2026-12-01", TODAY)).toEqual({ expires: "2026-12-01" });
+    expect(checkExpiry("  2027-02-27 ", TODAY)).toEqual({ expires: "2027-02-27" });
+    expect(checkExpiry("2028-02-29", TODAY)).toEqual({ expires: "2028-02-29" });
+    expect(checkExpiry("", TODAY)).toEqual({ expires: null });
+    expect(checkExpiry("   ", TODAY)).toEqual({ expires: null });
+  });
+
+  test("a text that is not a calendar date is refused, naming the form", () => {
+    for (const text of [
+      "2027-02-30",
+      "2027-13-01",
+      "2027-00-10",
+      "2027-04-31",
+      "2027-02-29",
+      "27.2.2027",
+      "2027-2-27",
+      "2027/02/27",
+      "20270227",
+      "2027-02-27T00:00",
+      "tomorrow",
+      "２０２７-02-27",
+    ]) {
+      expect(checkExpiry(text, TODAY), text).toEqual({
+        error: "the expiry date is not a calendar date: type it as YYYY-MM-DD, or leave it empty",
+      });
+    }
+  });
+
+  test("a past date is refused, naming today", () => {
+    expect(checkExpiry("2026-11-30", TODAY)).toEqual({
+      error: "the expiry date 2026-11-30 has passed (today is 2026-12-01)",
+    });
+    expect(checkExpiry("1999-01-01", TODAY)).toHaveProperty("error");
+  });
+});
+
+describe("dayBefore", () => {
+  test("the calendar's day before, across a month, a year and a leap day", () => {
+    expect(dayBefore("2026-12-01")).toBe("2026-11-30");
+    expect(dayBefore("2027-01-01")).toBe("2026-12-31");
+    expect(dayBefore("2028-03-01")).toBe("2028-02-29");
+    expect(dayBefore("not a day")).toBe("not a day");
+  });
+});
+
+describe("localDay", () => {
+  test("the local calendar's date, not UTC's", () => {
+    expect(localDay(new Date(2026, 11, 1, 0, 0, 1))).toBe("2026-12-01");
+    expect(localDay(new Date(2026, 11, 1, 23, 59, 59))).toBe("2026-12-01");
+    expect(localDay(new Date(2027, 0, 9, 12))).toBe("2027-01-09");
+  });
+});
+
+describe("expiryStage", () => {
+  test("none until seven days before, soon from then, today on the day, expired after", () => {
+    const E = "2027-03-01";
+    expect(expiryStage(E, "2027-02-21")).toEqual({ stage: "none", days: 8 });
+    expect(expiryStage(E, "2027-02-22")).toEqual({ stage: "soon", days: 7 });
+    expect(expiryStage(E, "2027-02-28")).toEqual({ stage: "soon", days: 1 });
+    expect(expiryStage(E, "2027-03-01")).toEqual({ stage: "today", days: 0 });
+    expect(expiryStage(E, "2027-03-02")).toEqual({ stage: "expired", days: -1 });
+    // Whole days across a change of daylight saving time and a year's end.
+    expect(expiryStage("2027-04-01", "2027-03-25")).toEqual({ stage: "soon", days: 7 });
+    expect(expiryStage("2027-01-03", "2026-12-31")).toEqual({ stage: "soon", days: 3 });
+  });
+
+  test("a later stage is said once: never one already said or an earlier one", () => {
+    expect(laterStage("soon", null)).toBe(true);
+    expect(laterStage("today", "soon")).toBe(true);
+    expect(laterStage("expired", "soon")).toBe(true);
+    expect(laterStage("soon", "soon")).toBe(false);
+    expect(laterStage("soon", "today")).toBe(false);
+    expect(laterStage("none", null)).toBe(false);
+  });
+});
+
+describe("expiryNotice", () => {
+  test("each stage names the service and the command that enters a new token", () => {
+    expect(expiryNotice("github", "2026-12-08", "2026-12-01")).toBe(
+      "github: token expires in 7 days, run :api token github",
+    );
+    expect(expiryNotice("github", "2026-12-02", "2026-12-01")).toBe(
+      "github: token expires in 1 day, run :api token github",
+    );
+    expect(expiryNotice("github", "2026-12-01", "2026-12-01")).toBe(
+      "github: token expires today, run :api token github",
+    );
+    expect(expiryNotice("github", "2026-11-20", "2026-12-01")).toBe(
+      "github: token expired 2026-11-20, run :api token github",
+    );
+  });
+
+  test("the store's notice names the date, and the days when they are seven or fewer", () => {
+    expect(expiryStored(null, "2026-12-01")).toBe("");
+    expect(expiryStored("2027-02-27", "2026-12-01")).toBe("; it expires 2027-02-27");
+    expect(expiryStored("2026-12-04", "2026-12-01")).toBe("; it expires in 3 days (2026-12-04)");
+    expect(expiryStored("2026-12-01", "2026-12-01")).toBe("; it expires today");
   });
 });
 

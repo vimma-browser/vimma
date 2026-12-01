@@ -2038,6 +2038,25 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
   desktop keyring); never in a pref, a service file or another file of Vimma's.
+  After the token, `Enter` asks for an optional expiry date on a second line of the same field
+  (behaviour 76): a plain text input, since a date is no secret, that takes only an ISO 8601
+  calendar date (`YYYY-MM-DD`) of the local calendar from today on, or nothing. It takes at most
+  10 characters, and a typed or pasted text with anything but digits and `-` is refused before
+  it shows, so a token pasted there by mistake is never drawn in clear; a date it refuses is
+  said on the field's own line, and the field stays open. A token that would be refused is
+  refused on its own line before the date is asked. Between the two `Enter`s the token is out of
+  every input and held only in the field's memory; `Esc`, a focus move and closing drop it, as
+  on the token's line, and nothing is stored before the date's `Enter`. The date, the date the
+  token was entered, the origin it is bound to and the expiry stage last said are kept in
+  `<profile>/vimma/api-tokens.json` (mode 0600, set before the file takes its name), never any
+  part of the token. The record is read once a session and never decrypted; the logins are
+  searched only when login storage is unlocked (`ApiKeys.peek` for the list, a search when a
+  stage is due for the expiry check), so neither asks for the primary password or a keyring. An
+  entry that does not read as one Vimma wrote is ignored, an entry whose login is gone is
+  dropped, `:api rename` moves an entry with its token, and the notices name only services in force whose token is bound to the origin of
+  their `base`; a stage said is kept in memory also when the file cannot be written, so it is
+  never said again on each poll. The date is the user's note: an expired token is still sent,
+  as before it.
   `services/ApiKeys.sys.mjs` reads and writes these logins, and only `ApiHost` imports it
   (`RESTRICTED` in `tools/layering/layers.ts`). `ApiHost` **must** attach a token only to a
   request of M69 for its own service, only when the request's address is under the service's
@@ -2095,6 +2114,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a word after the name still opens the field, and the result never holds the word`](../../packages/vimma-core/test/api-services.test.ts),
   [`a_token_on_the_command_line_is_not_kept_and_the_field_opens`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`the_field_closing_on_a_focus_move_says_nothing_was_stored`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`esc_on_the_date_line_stores_nothing_and_enter_skips_the_date`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`each_stage_is_said_once_and_an_expired_token_is_still_sent`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a text that is not a calendar date is refused, naming the form`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a_refused_token_or_a_pasted_non_date_keeps_the_field_open`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_stage_is_said_once_even_when_the_record_cannot_be_written`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_record_whose_login_is_gone_says_nothing_and_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_renamed_token_keeps_its_expiry_date`](../../tests/browser/browser_vimma_agent_apis_rename.js),
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)

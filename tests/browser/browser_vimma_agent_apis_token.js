@@ -9,6 +9,8 @@
 // `Authorization: Bearer` or in `token_header`; it never appears in a result, a question, a
 // notice, `:mcp log` or the console, and a reply that echoes it has it replaced by `[token]`. A
 // token service's read asks even under a grant, once per connection when `a` answers it.
+// Behaviour 76: after the token the field asks for an expiry date, shown as typed; the row and one
+// notice a stage say when it nears and passes, and the token is still sent after it.
 
 "use strict";
 
@@ -94,6 +96,9 @@ async function withApis({ apis }, task) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      // The tasks read the folder with ConfigHost.reload() (pollNow): a timer's poll between a
+      // test's change of the day and its own read would say a notice the test then clears (#1827).
+      ["vimma.config.pollMs", 600000],
       [AGENT_APIS_PREF, true],
     ],
   });
@@ -185,6 +190,11 @@ const field = () =>
   /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-api-token-input"));
 const fieldBox = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
+/** The expiry date's line and its input (behaviour 76). */
+const dateLine = () =>
+  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token-date-row"));
+const dateField = () =>
+  /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-api-token-date"));
 
 add_task(async function api_token_opens_a_masked_field_that_names_where_the_token_goes() {
   await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
@@ -220,6 +230,9 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
     input = /** @type {HTMLInputElement} */ (field());
     Assert.ok(!old.isConnected, "the old input is gone");
     EventUtils.sendString(`  ${TOKEN}  `);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => dateLine() && !dateLine()?.hidden, "the date line opens");
+    Assert.equal(input.value, "", "the token left its input on Enter");
     EventUtils.synthesizeKey("KEY_Enter");
     await until(() => noticeText().includes("token stored"), "the notice says it is stored");
     Assert.equal(input.value, "", "emptied after Enter");
@@ -313,6 +326,8 @@ add_task(async function a_token_on_the_command_line_is_not_kept_and_the_field_op
       Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored from the command line");
       Assert.equal(document.activeElement, field(), "the field has the keys");
       EventUtils.sendString(TOKEN);
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => dateLine() && !dateLine()?.hidden, "the date line opens");
       EventUtils.synthesizeKey("KEY_Enter");
       await until(() => noticeText().includes("token stored"), "stored from the field");
       Assert.ok(await ApiHost.hasToken("gh"), "the field's token is stored");
@@ -414,6 +429,300 @@ add_task(async function no_agent_command_opens_the_token_field() {
     Assert.equal((await served()).count, 0, "nothing was sent");
     c.close();
   });
+});
+
+/** The record of the tokens' dates in the profile (behaviour 76), by service name. */
+async function tokenRecords() {
+  const path = PathUtils.join(PathUtils.profileDir, "vimma", "api-tokens.json");
+  if (!(await IOUtils.exists(path))) return { text: "", tokens: {} };
+  const text = await IOUtils.readUTF8(path);
+  return { text, tokens: JSON.parse(text).tokens, mode: (await IOUtils.stat(path)).permissions };
+}
+
+/** Polls apis/ as the timer does, and gives a notice that follows it time to show. */
+async function pollNow() {
+  const el = document.getElementById(NOTICE_ID);
+  if (el) el.textContent = "";
+  await ConfigHost.reload();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
+add_task(async function the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed() {
+  ApiHost.setTodayForTests("2026-12-01");
+  try {
+    await withApis({ apis: tokenEntry("gh") }, async () => {
+      await runCommand("api token gh");
+      await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+      Assert.ok(dateLine()?.hidden, "no date line before the token");
+      const input = /** @type {HTMLInputElement} */ (field());
+      EventUtils.sendString(TOKEN);
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => dateLine() && !dateLine()?.hidden, "Enter asks for the date");
+      const date = /** @type {HTMLInputElement} */ (dateField());
+      Assert.equal(date.type, "text", "a date is no secret: shown as typed");
+      Assert.equal(document.activeElement, date, "the date line has the keys");
+      Assert.stringContains(dateLine()?.textContent ?? "", "expires (YYYY-MM-DD, Enter skips)");
+      Assert.equal(input.value, "", "the token is no longer in its input");
+      Assert.ok(!holdsToken(fieldBox()?.textContent ?? ""), "the field never shows it");
+      Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored before the date's Enter");
+      // A text that is not a calendar date, then a past one: refused in the field, which stays
+      // open with the token kept.
+      EventUtils.sendString("2027-02-30");
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(
+        () => (fieldBox()?.textContent ?? "").includes("not a calendar date"),
+        "a bad date is refused in the field",
+      );
+      Assert.ok(!fieldBox()?.hidden, "the field stays open");
+      Assert.equal(document.activeElement, date, "the date line keeps the keys");
+      Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+      date.select();
+      EventUtils.sendString("2026-11-30");
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(
+        () => (fieldBox()?.textContent ?? "").includes("has passed (today is 2026-12-01)"),
+        "a past date is refused",
+      );
+      date.select();
+      EventUtils.sendString("2026-12-04");
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => noticeText().includes("token stored"), "stored with its date");
+      Assert.ok(fieldBox()?.hidden, "the field closed");
+      Assert.equal(date.value, "", "the date line emptied");
+      Assert.stringContains(noticeText(), "it expires in 3 days (2026-12-04)");
+      Assert.ok(await ApiHost.hasToken("gh"), "the token is stored");
+      // Kept beside the token, never with it, and readable without decrypting.
+      const { text, tokens, mode } = await tokenRecords();
+      Assert.ok(!holdsToken(text), "the record holds no token");
+      Assert.deepEqual(tokens.gh, {
+        origin: "https://example.com",
+        entered: "2026-12-01",
+        expires: "2026-12-04",
+        said: "soon",
+      });
+      Assert.equal(mode, 0o600, "only the user reads it");
+      const [row] = await ApiHost.list();
+      Assert.equal(row?.expires, "2026-12-04", "the list's row has the date");
+      // The store's notice said this stage: the next poll says nothing more.
+      await pollNow();
+      Assert.ok(!noticeText().includes("token expires"), "no second notice for the same stage");
+      // The list's row says it.
+      await runCommand("api list");
+      const list = () =>
+        [
+          ...(document.getElementById("vimma-api-list")?.querySelectorAll(".vimma-picker-row") ??
+            []),
+        ]
+          .map((r) => r.textContent ?? "")
+          .join("\n");
+      await until(() => list().includes("token expires in 3 days"), "the row says it");
+      EventUtils.synthesizeKey("KEY_Escape");
+      // Forgetting the token forgets its date.
+      await runCommand("api token gh --forget");
+      await until(() => noticeText().includes("token removed"), "removed");
+      Assert.equal((await tokenRecords()).tokens.gh, undefined, "the record went with it");
+    });
+  } finally {
+    ApiHost.setTodayForTests(null);
+  }
+});
+
+add_task(async function esc_on_the_date_line_stores_nothing_and_enter_skips_the_date() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await runCommand("api token gh");
+    await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+    EventUtils.sendString(TOKEN);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => dateLine() && !dateLine()?.hidden, "the date line opens");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => fieldBox()?.hidden, "Esc closes it");
+    Assert.ok(!(await ApiHost.hasToken("gh")), "Esc on the date line stores nothing");
+    // Focus moving away from the date line stores nothing either, and says so.
+    await runCommand("api token gh");
+    await until(() => !fieldBox()?.hidden, "open again");
+    Assert.ok(dateLine()?.hidden, "the date line starts hidden again");
+    EventUtils.sendString(TOKEN);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => !dateLine()?.hidden, "the date line opens");
+    gBrowser.selectedBrowser.focus();
+    await until(() => fieldBox()?.hidden, "a focus move closes it");
+    await until(() => noticeText().includes("nothing was stored"), "and says so");
+    Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+    // Enter on the empty line stores the token without a date.
+    await runCommand("api token gh");
+    await until(() => !fieldBox()?.hidden, "open again");
+    EventUtils.sendString(TOKEN);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => !dateLine()?.hidden, "the date line opens");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => noticeText().includes("token stored"), "stored");
+    Assert.ok(!noticeText().includes("expires"), "no date, none said");
+    Assert.ok(await ApiHost.hasToken("gh"));
+    Assert.equal((await tokenRecords()).tokens.gh?.expires, null, "no date kept");
+    Assert.equal((await ApiHost.list())[0]?.expires ?? null, null);
+  });
+});
+
+add_task(async function each_stage_is_said_once_and_an_expired_token_is_still_sent() {
+  ApiHost.setTodayForTests("2026-12-01");
+  try {
+    await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
+      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      const said = await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-20");
+      Assert.equal(
+        said.text,
+        "api gh: token stored; it is sent only to https://example.com; it expires 2026-12-20",
+      );
+      await pollNow();
+      Assert.ok(!noticeText().includes("token expire"), "nothing to say 19 days before");
+      ApiHost.setTodayForTests("2026-12-13");
+      await pollNow();
+      await until(
+        () => noticeText().includes("gh: token expires in 7 days, run :api token gh"),
+        "seven days before",
+      );
+      await pollNow();
+      Assert.ok(!noticeText().includes("token expire"), "said once");
+      // Said is kept with the date, so a restart, which reads the record again, says nothing.
+      Assert.equal((await tokenRecords()).tokens.gh.said, "soon");
+      ApiHost.setTodayForTests("2026-12-20");
+      await pollNow();
+      await until(
+        () => noticeText().includes("gh: token expires today, run :api token gh"),
+        "on the day",
+      );
+      ApiHost.setTodayForTests("2026-12-21");
+      await pollNow();
+      await until(
+        () => noticeText().includes("gh: token expired 2026-12-20, run :api token gh"),
+        "after the day",
+      );
+      await pollNow();
+      Assert.ok(!noticeText().includes("token expire"), "said once");
+      // The date is the user's note: the token is still sent.
+      const c = await agentClient();
+      const got = await callAsked(c, {
+        service: "gh",
+        operation: "listPets",
+        args: { case: "headers" },
+      });
+      const echoed = JSON.parse(String(got.r.result?.body).split("\n")[1]);
+      Assert.equal(echoed.authorization, "Bearer [token]", "an expired token is still sent");
+      c.close();
+      // A stage that passed while Vimma did not look is not said late: only the one in force.
+      await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-30");
+      ApiHost.setTodayForTests("2027-01-05");
+      await pollNow();
+      await until(
+        () => noticeText().includes("gh: token expired 2026-12-30"),
+        "the stage in force",
+      );
+      Assert.ok(!noticeText().includes("expires in"), "not the stages it skipped");
+      // A token bound to another origin than base now names has no notice.
+      await ApiHost.storeToken("gh", TOKEN, s.origin, "2027-01-20");
+      await IOUtils.writeUTF8(
+        PathUtils.join(apis, "gh.toml"),
+        tokenEntry("gh")
+          .replace(/^\[api\.gh\]\n/, "")
+          .replace("example.com", "example.org"),
+      );
+      await pollNow();
+      ApiHost.setTodayForTests("2027-01-15");
+      await pollNow();
+      Assert.ok(
+        !noticeText().includes("token expire"),
+        "no notice for a token base no longer takes",
+      );
+    });
+  } finally {
+    ApiHost.setTodayForTests(null);
+  }
+});
+
+add_task(async function a_refused_token_or_a_pasted_non_date_keeps_the_field_open() {
+  await withApis({ apis: tokenEntry("gh") }, async () => {
+    await runCommand("api token gh");
+    await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+    // A token that would be refused is refused on its own line, before the date is asked.
+    EventUtils.sendString("tök");
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(
+      () => (fieldBox()?.textContent ?? "").includes("a token is printable ASCII"),
+      "the token's refusal is said in the field",
+    );
+    Assert.ok(dateLine()?.hidden, "no date line for a refused token");
+    Assert.equal(document.activeElement, field(), "the token's line keeps the keys");
+    Assert.equal(field()?.value, "", "the refused text left the input");
+    Assert.ok(!(fieldBox()?.textContent ?? "").includes("tök"), "it is not repeated");
+    EventUtils.sendString(TOKEN);
+    EventUtils.synthesizeKey("KEY_Enter");
+    await until(() => !dateLine()?.hidden, "a good token goes on to the date");
+    Assert.ok(!(fieldBox()?.textContent ?? "").includes("printable ASCII"), "the refusal went");
+    // A token pasted into the date line by mistake is never shown there.
+    const date = /** @type {HTMLInputElement} */ (dateField());
+    Assert.equal(date.maxLength, 10, "a date is ten characters at most");
+    const paste = new ClipboardEvent("paste", {
+      clipboardData: new DataTransfer(),
+      cancelable: true,
+      bubbles: true,
+    });
+    paste.clipboardData?.setData("text/plain", TOKEN);
+    date.dispatchEvent(paste);
+    Assert.ok(paste.defaultPrevented, "a paste that is not a date is refused");
+    Assert.equal(date.value, "", "nothing of it is in the line");
+    Assert.stringContains(fieldBox()?.textContent ?? "", "digits and - only");
+    EventUtils.sendString("2x");
+    Assert.equal(date.value, "2", "a typed character that is not a digit or - is refused");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => fieldBox()?.hidden, "closed");
+    Assert.ok(!(await ApiHost.hasToken("gh")), "nothing stored");
+  });
+});
+
+add_task(async function a_stage_is_said_once_even_when_the_record_cannot_be_written() {
+  ApiHost.setTodayForTests("2026-12-01");
+  const path = PathUtils.join(PathUtils.profileDir, "vimma", "api-tokens.json");
+  const kept = (await IOUtils.exists(path)) ? await IOUtils.read(path) : null;
+  try {
+    await withApis({ apis: tokenEntry("gh") }, async () => {
+      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-20");
+      // The record's path becomes a folder: every write of it fails from here on.
+      await IOUtils.remove(path, { ignoreAbsent: true });
+      await IOUtils.makeDirectory(path);
+      ApiHost.setTodayForTests("2026-12-15");
+      await pollNow();
+      await until(() => noticeText().includes("gh: token expires in 5 days"), "said");
+      await pollNow();
+      await pollNow();
+      Assert.ok(!noticeText().includes("token expire"), "said once, not on every poll");
+      await IOUtils.remove(path, { recursive: true });
+    });
+  } finally {
+    ApiHost.setTodayForTests(null);
+    await IOUtils.remove(path, { recursive: true, ignoreAbsent: true });
+    if (kept) await IOUtils.write(path, kept);
+  }
+});
+
+add_task(async function a_record_whose_login_is_gone_says_nothing_and_goes() {
+  ApiHost.setTodayForTests("2026-12-01");
+  try {
+    await withApis({ apis: tokenEntry("gh") }, async () => {
+      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-20");
+      // The login is removed outside Vimma (about:logins): its record names no token.
+      for (const l of await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" })) {
+        await Services.logins.removeLoginAsync(l);
+      }
+      ApiHost.setTodayForTests("2026-12-21");
+      await pollNow();
+      Assert.ok(!noticeText().includes("token expire"), "no notice for a token that is gone");
+      await until(async () => (await tokenRecords()).tokens.gh === undefined, "its record went");
+    });
+  } finally {
+    ApiHost.setTodayForTests(null);
+  }
 });
 
 add_task(async function the_token_is_sent_only_under_base() {

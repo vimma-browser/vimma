@@ -9,13 +9,13 @@
 // after a y/N question, and `:api restore <name>` brings it back. `:api add <address> [<name>]`
 // downloads a description the user names and asks to try or keep it, `:api keep <name>` writes a
 // tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34), and without an
-// address takes the selected tab's when it shows JSON (behaviour 76); `:api rename <old>
+// address takes the selected tab's when it shows JSON (behaviour 77); `:api rename <old>
 // <new>` moves a kept service's file and token to a new name (behaviour 75). Hidden while
 // vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
-import { parseApiCommand, tabAddSpec } from "../core/api-services.mjs";
+import { checkExpiry, checkToken, parseApiCommand, tabAddSpec } from "../core/api-services.mjs";
 import { addQuestion, apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -61,7 +61,7 @@ export function apiCommandOn() {
  * @returns {Promise<import("../core/api-list.mjs").ApiItem[]>}
  */
 export async function apiListRows() {
-  return apiItems(await ApiHost.list());
+  return apiItems(await ApiHost.list(), ApiHost.today());
 }
 
 /**
@@ -144,7 +144,7 @@ export function askRemove(fileName, say, ask, after = () => {}) {
 }
 
 /**
- * The description address `:api add` takes from `win`'s selected tab (behaviour 76): the tab's
+ * The description address `:api add` takes from `win`'s selected tab (behaviour 77): the tab's
  * own address and the content type its document was loaded with, both as the browser holds
  * them, so that nothing the page says or shows chooses the address.
  * @param {BrowserWindow} win
@@ -165,7 +165,7 @@ function tabSpec(win) {
  * @param {string} spec @param {string | null} name  as typed, the address maybe the tab's
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
  * @param {ApiUi["choose"]} choose @param {ApiUi["clear"]} clear
- * @param {boolean} fromTab  whether the address is the selected tab's (behaviour 76)
+ * @param {boolean} fromTab  whether the address is the selected tab's (behaviour 77)
  */
 function askAdd(spec, name, say, choose, clear, fromTab) {
   /** @param {{ text: string, error: boolean }} said */
@@ -352,8 +352,8 @@ export function runApi(win, text, say, ui = {}) {
             }
           : {}),
       },
-      (token) => {
-        ApiHost.storeToken(name, token, service.origin).then(
+      (token, expires) => {
+        ApiHost.storeToken(name, token, service.origin, expires).then(
           (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
           (e) => {
             console.error("vimma: :api token failed", /** @type {Thrown} */ (e)?.name);
@@ -368,6 +368,15 @@ export function runApi(win, text, say, ui = {}) {
           error: true,
           ms: OUTCOME_MS,
         }),
+      // The token's check, so a refusal comes before the date is asked, and the date line's
+      // (behaviour 76), against the local date as Enter is pressed.
+      {
+        token: (text) => {
+          const checked = checkToken(text);
+          return "error" in checked ? checked.error : null;
+        },
+        date: (text) => checkExpiry(text, ApiHost.today()),
+      },
     );
     if (!opened) {
       return {

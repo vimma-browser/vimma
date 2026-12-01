@@ -383,7 +383,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     origin. It asks with both shown whole before anything is written or sent, and takes no key
     within Firefox's dialog delay (`security.dialog_enable_delay`) of the question showing, nor
     `T` or `K` for `t` or `k`, since the question follows a download during which the user may
-    type elsewhere. `:api add` with no address (behaviour 76) takes the selected tab's address,
+    type elsewhere. `:api add` with no address (behaviour 77) takes the selected tab's address,
     as the browser holds it and without its fragment, only when the tab's document was loaded
     as `application/json` or `application/<x>+json`, never in a private window and never from a
     tab of the agent workspace or a conversation's container, where an agent may have chosen

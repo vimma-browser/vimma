@@ -9,7 +9,7 @@
 // of its servers is set by a request with a query: `servers=<url>` names one, `servers=` none;
 // `writes` adds that file's addPet, a POST, for the tests of a tried service, which reads only.
 // `type=<content type>` serves the same text as that type, for the tests of `:api add` without an
-// address, which takes a tab's address only when the tab shows a JSON document (behaviour 76).
+// address, which takes a tab's address only when the tab shows a JSON document (behaviour 77).
 // `count` answers with how many times the description was fetched, `reset` zeroes it, names no
 // server, takes addPet out again and serves JSON again.
 

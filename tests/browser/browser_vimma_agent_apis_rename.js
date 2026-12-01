@@ -247,6 +247,40 @@ add_task(async function rename_moves_the_file_its_token_and_its_seen_record_and_
   );
 });
 
+// Behaviour 76: a token's expiry date and the stage already said move with it.
+add_task(async function a_renamed_token_keeps_its_expiry_date() {
+  ApiHost.setTodayForTests("2026-12-01");
+  try {
+    await withApis(service("github", 'auth = "token"\n'), async () => {
+      const said = await ApiHost.storeToken("github", TOKEN, ORIGIN, "2026-12-04");
+      Assert.stringContains(said.text, "it expires in 3 days");
+      await runCommand("api rename github gh");
+      await until(() => noticeText().includes("github → gh: renamed"), "renamed");
+      const { tokens } = JSON.parse(
+        await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, "vimma", "api-tokens.json")),
+      );
+      Assert.equal(tokens.github, undefined, "no record under the old name");
+      Assert.deepEqual(
+        tokens.gh,
+        { origin: ORIGIN, entered: "2026-12-01", expires: "2026-12-04", said: "soon" },
+        "the record moved whole",
+      );
+      Assert.equal((await ApiHost.list())[0]?.expires, "2026-12-04", "the row has the date");
+      // The next stage is said under the new name.
+      ApiHost.setTodayForTests("2026-12-04");
+      const el = document.getElementById(NOTICE_ID);
+      if (el) el.textContent = "";
+      await ConfigHost.reload();
+      await until(
+        () => noticeText().includes("gh: token expires today, run :api token gh"),
+        "said",
+      );
+    });
+  } finally {
+    ApiHost.setTodayForTests(null);
+  }
+});
+
 // Behaviour 75: what was given for the old name ends with it. Renamed back, the old name asks
 // again; a question that waited for the old name is denied as changed, and nothing is sent.
 add_task(async function rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed() {
