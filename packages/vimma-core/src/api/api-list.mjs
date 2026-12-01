@@ -41,6 +41,8 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
  * @property {string | null} [purpose]  what it was set up for (behaviours 34 and 36)
  * @property {boolean} [off]  the user turned it off (behaviour 58)
+ * @property {number | null} [unreachable]  when a refresh of its description first failed, the
+ *   last good index staying in force, until one succeeds (behaviour 65)
  */
 
 /**
@@ -84,6 +86,16 @@ export function shownName(name) {
   );
 }
 
+/**
+ * A moment as the list and the view show it: the local time, with its date before it when it was
+ * not `today`.
+ * @param {number} ms @param {string} today  the local date (localDay)
+ */
+function when(ms, today) {
+  const day = localDay(new Date(ms));
+  return day === today ? clockTime(ms) : `${day} ${clockTime(ms)}`;
+}
+
 /** @param {string} path */
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -99,6 +111,9 @@ export function apiItems(rows, today = "") {
     .map((r) => {
       const file = shownName(r.description ? `${r.file}, ${baseName(r.description)}` : r.file);
       const after = r.paused ? [pausedText(r.paused)] : [];
+      // Behaviour 65: beside a pause, after base, where a row cut at the window's width still
+      // shows it.
+      if (r.unreachable) after.push(`description unreachable since ${when(r.unreachable, today)}`);
       // Behaviours 34 and 36: the purpose as an escaped string, as the question showed it, in a
       // first-strong isolate (U+2068 to U+2069), so that right-to-left letters in it do not
       // reorder the row's other fields.
@@ -160,6 +175,33 @@ export function apiItems(rows, today = "") {
       };
     });
 }
+
+/**
+ * How many services are kept, tried and off, how many files have an error and how many services
+ * are paused (behaviour 67, decision 58): about:vimma's "APIs" section and `:bug`'s report, which
+ * name no service. Kept, tried and off are apart, so that they add up to the services in use; an
+ * ended try is in force for no agent and is not counted.
+ * @param {readonly ApiListRow[]} rows
+ * @returns {{ kept: number, tried: number, off: number, errors: number, paused: number }}
+ */
+export function apiCounts(rows) {
+  const kept = rows.filter((r) => r.state === "kept" || r.state === "proposed");
+  return {
+    kept: kept.filter((r) => !r.off).length,
+    tried: rows.filter((r) => r.state === "tried").length,
+    off: kept.filter((r) => r.off).length,
+    errors: rows.filter((r) => r.state === "error").length,
+    paused: rows.filter((r) => r.paused && r.state !== "tried, ended").length,
+  };
+}
+
+/**
+ * The counts as one line, the same on the page and in the report.
+ * @param {ReturnType<typeof apiCounts>} c
+ */
+export const apiCountsText = (c) =>
+  `${c.kept} kept, ${c.tried} tried, ${c.off} off, ` +
+  `${c.errors} ${c.errors === 1 ? "file" : "files"} with an error, ${c.paused} paused`;
 
 /**
  * A row as a key of behaviour 61 needs it, from the host's folder and tries.
@@ -404,6 +446,8 @@ export function baseQuestion(b) {
  * @property {string} file  its path, `~/…` under the home folder; "" for a try
  * @property {string | null} description  its own `<name>.json` beside it
  * @property {string | null} error  the file's first error with its line, or a download's failure
+ * @property {{ since: number, reason: string } | null} [unreachable]  a refresh that failed
+ *   while an index stays in force: since when, and why (behaviour 65)
  */
 
 /** One line of the view: a word that says what it is, and its value. */
@@ -453,6 +497,13 @@ export function serviceView(v, today) {
   line("state", v.by ? `${state} · by ${shownName(v.by)}` : state);
   line("base", read(v.base));
   line("spec", read(v.spec));
+  if (v.unreachable) {
+    lines.push({
+      label: "description",
+      text: `unreachable since ${when(v.unreachable.since, today)} (${shownName(v.unreachable.reason)})`,
+      problem: true,
+    });
+  }
 
   // Where the token goes (decision 7): the header's name, or the Authorization header's form.
   let auth = notRead;
@@ -520,11 +571,12 @@ export function serviceView(v, today) {
 
   const call = v.lastCall;
   if (call) {
-    const day = localDay(new Date(call.at));
-    const when = day === today ? clockTime(call.at) : `${day} ${clockTime(call.at)}`;
     // The agent's name last, after `by`, so that a name with spaces cannot pass for the status.
     const agent = shownName(call.agent || "an agent");
-    line("last call", `${when} ${shownName(call.method)} ${shownName(call.status)}, by ${agent}`);
+    line(
+      "last call",
+      `${when(call.at, today)} ${shownName(call.method)} ${shownName(call.status)}, by ${agent}`,
+    );
   } else line("last call", "none since Vimma started");
 
   line(

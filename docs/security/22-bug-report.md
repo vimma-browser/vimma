@@ -48,6 +48,15 @@ errors.
   [`each runs in bounded time on long runs of one character`](../../packages/vimma-core/test/fuzz/strings.fuzz.test.ts)
 - BG6. The control socket's token **never** appears in `about:vimma` or the report.
   [`the_control_token_never_appears`](../../tests/browser/browser_vimma_about.js)
+- BG7. The agent APIs appear in `about:vimma` and the report as counts only: services kept,
+  tried and off, files with an error and services paused
+  ([agent-apis](../specs/agent-apis.md) behaviour 67, decision 58). Neither **ever** holds a
+  service's name, purpose, `base` or `spec` address, file path or the text of a file's error,
+  because the services set up say which ones a person uses and a parser's message can carry the
+  file's own text; the report's line is the page's, with nothing to strip.
+  [`the counts of about:vimma's APIs section`](../../packages/vimma-core/test/api-list.test.ts),
+  [`the_apis_section_counts_services_and_names_none`](../../tests/browser/browser_vimma_about.js),
+  [`the_report_holds_no_service_name_purpose_or_address`](../../tests/browser/browser_vimma_about.js)
 
 **Limits.** Read the report before you paste it. Redaction knows only `$HOME` and URLs:
 
