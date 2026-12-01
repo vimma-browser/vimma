@@ -637,6 +637,7 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     sites: [],
     proposed,
     purpose: p.purpose,
+    enabled: true,
   };
   if (JSON.stringify(read.service) !== JSON.stringify(expected)) {
     return { error: `the service file would not read back as proposed${nothing}` };

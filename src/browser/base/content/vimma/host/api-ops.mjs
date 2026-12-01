@@ -13,7 +13,10 @@
 // <new>` moves a kept service's file and token to a new name (behaviour 75). `:api confirm
 // <name>` asks, then removes a kept service's `proposed` line, `:api set <name> write on|off`
 // sets its `write`, and `:api token` on a service without `auth` sets it, or holds the token of a
-// try of `:api add` in memory (behaviours 43 to 45). Hidden while
+// try of `:api add` in memory (behaviours 43 to 45). `:api set <name> on|off` turns a service on
+// or off, `:api set <name> purpose|sites|max_chars|only|base` sets those keys, `base` after a
+// question (behaviours 57 and 58), and `:api remove` on a try ends it as `:api drop` does
+// (behaviour 59). Hidden while
 // vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
@@ -22,6 +25,7 @@ import { checkExpiry, checkToken, parseApiCommand, tabAddSpec } from "../core/ap
 import {
   addQuestion,
   apiItems,
+  baseQuestion,
   confirmQuestion,
   removeQuestion,
   serviceView,
@@ -101,13 +105,19 @@ export function apiCompletions() {
     // A kept service's name alone: a file with an error is refused.
     ...ApiHost.services.map((s) => `rename ${s.name} `),
     ...ApiHost.services.filter((s) => s.proposed).map((s) => `confirm ${s.name}`),
-    // `write on` waits for `:api confirm` on a proposed service (behaviour 44).
+    // `write on` waits for `:api confirm` on a proposed service (behaviour 44); on or off, the
+    // one that changes something (behaviour 58).
     ...ApiHost.services.flatMap((s) => [
+      `set ${s.name} ${s.enabled ? "off" : "on"}`,
       ...(s.proposed ? [] : [`set ${s.name} write on`]),
       `set ${s.name} write off`,
+      ...["purpose ", "sites ", "max_chars ", "only +", "only -", "base "].map(
+        (key) => `set ${s.name} ${key}`,
+      ),
     ]),
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
-    ...["keep", "drop"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
+    // Behaviour 59: `remove` ends a try as `drop` does.
+    ...["keep", "drop", "remove"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];
 }
 
@@ -316,6 +326,44 @@ function askConfirm(name, say, ask) {
 }
 
 /**
+ * `:api set <name> base <address>` (behaviour 57, decision 50): both addresses whole in the
+ * question line, and, when the origin moves for a service with a token, that the token stays
+ * bound to the old one; `y` writes the line only while the file still reads as it was asked.
+ * @param {string} name @param {string} base  as checkBase wrote it
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {NonNullable<ApiUi["ask"]>} ask
+ * @returns {{ text: string, error: boolean, ms: number } | null}
+ */
+function askBase(name, base, say, ask) {
+  /** @param {{ text: string, error: boolean }} said */
+  const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
+  const plan = ApiHost.basePlan(name, base);
+  if ("error" in plan) return { text: plan.error, error: true, ms: OUTCOME_MS };
+  const { service } = plan;
+  // Without decrypting (ApiKeys.peek): the question must not ask for the primary password, and
+  // speaks of the token only when one may be stored for the origin the service leaves.
+  const token =
+    plan.newOrigin && service.auth === "token"
+      ? ApiHost.mayHaveToken(name).catch(() => true)
+      : Promise.resolve(false);
+  token.then((stays) => {
+    const asked = ask(
+      baseQuestion({ name, from: service.base, to: base, token: stays ? service.origin : null }),
+      () => {
+        ApiHost.setBase(service, base).then(tell, (e) => {
+          console.error("vimma: :api set base failed", e);
+          tell({ text: `${name}: base could not be set`, error: true });
+        });
+      },
+      () => tell({ text: `${name}: base unchanged`, error: false }),
+    );
+    if (!asked)
+      tell({ text: `${name}: leave full screen to answer; nothing was written`, error: true });
+  });
+  return null;
+}
+
+/**
  * `:api [list | add [<address>] [<name>] | keep <name> | drop <name> | refresh <name> |
  * token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`.
  * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
@@ -389,8 +437,22 @@ export function runApi(win, text, say, ui = {}) {
     askConfirm(name, say, ask);
     return null;
   }
-  if (command.kind === "set") {
-    ApiHost.setWrite(name, command.value).then(
+  if (command.kind === "set" && command.key === "base") {
+    if (!ask) {
+      return { text: "api set: no question line in this window", error: true, ms: OUTCOME_MS };
+    }
+    return askBase(name, command.value, say, ask);
+  }
+  if (command.kind === "set" || command.kind === "only") {
+    const set =
+      command.kind === "only"
+        ? ApiHost.setOnly(name, command.add, command.entry)
+        : command.key === "write"
+          ? ApiHost.setWrite(name, command.value)
+          : command.key === "enabled"
+            ? ApiHost.setEnabled(name, command.value)
+            : ApiHost.setValue(name, command);
+    set.then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
         console.error("vimma: :api set failed", e);
@@ -431,6 +493,12 @@ export function runApi(win, text, say, ui = {}) {
   }
   if (command.kind === "remove") {
     const fileName = serviceFileName(name);
+    // Behaviour 59, decision 52: one verb in any state; a try wrote nothing, so it ends at once,
+    // as `:api drop` ends it, with nothing to move aside or ask about.
+    if (!ApiHost.rows.some((r) => r.fileName === fileName) && ApiHost.hasTry(name)) {
+      const said = ApiHost.drop(name);
+      return { text: said.text, error: said.error, ms: OUTCOME_MS };
+    }
     if (!ApiHost.rows.some((r) => r.fileName === fileName)) {
       const names = ApiHost.rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
       return {

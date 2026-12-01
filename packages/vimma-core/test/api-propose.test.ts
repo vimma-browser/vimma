@@ -260,6 +260,7 @@ describe("the service file (behaviours 24 and 27)", () => {
       sites: [],
       proposed: true,
       purpose: null,
+      enabled: true,
     });
   });
 

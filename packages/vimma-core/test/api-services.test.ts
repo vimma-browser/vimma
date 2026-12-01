@@ -183,14 +183,132 @@ describe("parseApiCommand", () => {
     }
     // Another key is an edit of the file; the word typed is not repeated, since a token pasted
     // there by mistake would show again.
-    const other = parseApiCommand("set pets only issues");
+    const other = parseApiCommand("set pets spec https://pets.example/b.json");
     expect(other.kind === "refuse" && other.text).toBe(
-      ":api set takes write on or write off; change other keys in apis/pets.toml",
+      ":api set pets takes on, off, write on|off, purpose <text>, sites <host> …, " +
+        "max_chars <n>, only +<entry>, only -<entry> or base <address>; change other keys in " +
+        "apis/pets.toml",
     );
     const pasted = parseApiCommand("set pets ghp_0123456789abcdef");
     expect(JSON.stringify(pasted)).not.toContain("ghp_");
     const near = parseApiCommand("confrim pets");
     expect(near.kind === "refuse" && near.text).toContain('did you mean "confirm"');
+  });
+
+  // Behaviour 58, decision 51: on and off write `enabled`.
+  test("set <name> off and on", () => {
+    expect(parseApiCommand("set pets off")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "enabled",
+      value: false,
+    });
+    expect(parseApiCommand(" set pets  on ")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "enabled",
+      value: true,
+    });
+    const more = parseApiCommand("set pets off now");
+    expect(more.kind === "refuse" && more.text).toBe(":api set pets off takes nothing more");
+  });
+
+  // Behaviour 57, decision 50: each key a user changes once a service is set up, its value held
+  // to the file's rules before anything is written.
+  test("set <name> purpose, sites, max_chars, only and base", () => {
+    expect(parseApiCommand("set pets purpose   list  the pets ")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "purpose",
+      value: "list  the pets",
+    });
+    // Quotes around the whole text are the user's habit, not part of the purpose.
+    expect(parseApiCommand('set pets purpose "list the pets"')).toMatchObject({
+      value: "list the pets",
+    });
+    // Quotes inside the text are the purpose's own.
+    expect(parseApiCommand('set pets purpose "a" and "b"')).toMatchObject({
+      value: '"a" and "b"',
+    });
+    expect(parseApiCommand("set pets sites Pets.example shop.pets.example")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "sites",
+      value: ["pets.example", "shop.pets.example"],
+    });
+    // No host: the line goes.
+    expect(parseApiCommand("set pets sites")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "sites",
+      value: [],
+    });
+    expect(parseApiCommand("set pets max_chars 20000")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "max_chars",
+      value: 20000,
+    });
+    expect(parseApiCommand("set pets only +Pet Store")).toEqual({
+      kind: "only",
+      name: "pets",
+      add: true,
+      entry: "Pet Store",
+    });
+    expect(parseApiCommand("set pets only - /pets/{id}")).toEqual({
+      kind: "only",
+      name: "pets",
+      add: false,
+      entry: "/pets/{id}",
+    });
+    expect(parseApiCommand("set pets base https://pets.example/v2/")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "base",
+      value: "https://pets.example/v2",
+    });
+    const refused = (text: string, said: string) => {
+      const r = parseApiCommand(text);
+      expect(r.kind === "refuse" && r.text, text).toBe(said);
+    };
+    refused(
+      "set pets purpose",
+      ":api set pets purpose takes 1 to 120 printable characters on one line: what the service is for",
+    );
+    refused(
+      `set pets purpose ${"x".repeat(121)}`,
+      ":api set pets purpose takes 1 to 120 printable characters on one line: what the service is for",
+    );
+    refused(
+      "set pets sites pets..example",
+      ":api set pets sites takes host names, such as github.com, or none to remove the line",
+    );
+    for (const n of ["999", "500001", "20k", "1e4", "-1"]) {
+      refused(
+        `set pets max_chars ${n}`,
+        ":api set pets max_chars takes a whole number from 1000 to 500000",
+      );
+    }
+    refused("set pets only issues", ":api set pets only takes +<entry> or -<entry>");
+    refused("set pets only +", ":api set pets only takes +<entry> or -<entry>");
+    refused(
+      "set pets only +/",
+      ":api set pets only: only's path / keeps every operation, so the rest of only does nothing; leave only out to keep them all",
+    );
+    // base is held to behaviour 4's rules, and the refusal says which.
+    refused(
+      "set pets base http://pets.example",
+      ":api set pets base: base must start with https:// (in lower case)",
+    );
+    refused(
+      "set pets base https://localhost:8080",
+      ":api set pets base: base must be an https:// address whose host is not a local address or name (localhost): Vimma does not send API requests to the local network",
+    );
+    refused("set pets base", ":api set pets base takes one https:// address");
+    refused(
+      "set pets base https://a.example https://b.example",
+      ":api set pets base takes one https:// address",
+    );
   });
 
   test("anything else is refused with what :api takes", () => {

@@ -13,6 +13,7 @@ import {
   requestText,
   serviceRow,
   siteServices,
+  writeRecord,
 } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
@@ -569,6 +570,56 @@ describe("a write (behaviours 17 and 19)", () => {
     });
     expect(() => callWhat(r)).toThrow(ApiAgentError);
     expect(() => callWhat(r)).toThrow(/33 top-level fields/);
+  });
+
+  // agent-chat-v2 Behaviour 21 (V13): a write the user allowed leaves a line in the task's
+  // stored record, made from its method, its address and its reply's status alone.
+  describe("what a write leaves for the stored record", () => {
+    const write = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: { title: "Crash on start" },
+    });
+
+    test("a reply's status, also a redirect's and one whose body the result refused", () => {
+      expect(writeRecord(write, { net: "reply", status: 201, sent: true })).toEqual({
+        method: "POST",
+        url: "https://api.github.com/repos/o/r/issues",
+        status: 201,
+        sent: true,
+      });
+      expect(writeRecord(write, { net: "redirect", status: 302, sent: true })).toMatchObject({
+        status: 302,
+        sent: true,
+      });
+      expect(writeRecord(write, { net: "reply", status: 500, sent: true })).toMatchObject({
+        status: 500,
+      });
+    });
+
+    test("no status when the write went out but no reply came", () => {
+      for (const net of ["timeout", "error", "too-large", "local"]) {
+        expect(writeRecord(write, { net, sent: true })).toEqual({
+          method: "POST",
+          url: "https://api.github.com/repos/o/r/issues",
+          status: null,
+          sent: true,
+        });
+      }
+    });
+
+    // ApiHost.call says `sent` only once the request reached the network: the address check
+    // before it (a local address, a name that does not resolve) sends nothing (M79).
+    test("not sent unless ApiHost.call says so, whatever the network's kind", () => {
+      for (const net of ["changed", "off", "no-token", "unchecked", "paused", "local", "error"]) {
+        expect(writeRecord(write, { net })).toMatchObject({ status: null, sent: false });
+        expect(writeRecord(write, { net, status: 200 })).toMatchObject({ sent: false });
+      }
+      expect(writeRecord(write, undefined)).toMatchObject({ status: null, sent: false });
+    });
+
+    test("nothing for a read", () => {
+      expect(writeRecord(request, { net: "reply", status: 200, sent: true })).toBeNull();
+    });
   });
 });
 

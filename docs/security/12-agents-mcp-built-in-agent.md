@@ -491,7 +491,22 @@ for the user.
   for `apis/`, an API write answered no) or a download answered, its kind, a host only when
   it has a host's shape (a save: its type), and `yes` or `no`; for an API write, its method,
   its host and its path cut at 200 characters, every character but letters, digits and
-  `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. It
+  `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. An
+  API write's line **must** be made only for a write the conversation's own connection was
+  allowed, when its call ends, from the request as asked and sent and the reply's status alone,
+  carried to the conversation by the gate's `wrote` event, which only a built-in connection's
+  write makes: the status, or `no reply` when the request reached the network and no reply came
+  (a timeout, a network error such as a refused connection, a reply too large to read). A write
+  that never reached the network (the entry changed, no token, the service's pause, an address
+  check that refused its name, Firefox's refusal of a local address before the request was
+  written, a port Firefox refuses) **must not** make one, so the record never says a service may
+  have been written to when it was not; one that did **must** make one, also with a status
+  outside HTTP's range (Firefox reads 000 to 999) or a host a line cannot show
+  (`PUT to a host not shown → 201`). The line goes to the task that asked the write, also when
+  that task was stopped and the next one began before the call ended, while the stopped task
+  has not ended; once it has, the line joins the record of the last task that ended, as a
+  download answered late does. A stopped task's lines stay in the file while it finishes. A
+  write's line is stored when its call ends, so a crash while it is out leaves none. It
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
   download's or a save's name, a request body or text the model wrote. A task keeps at most 50
   lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
@@ -505,7 +520,14 @@ for the user.
   [`a line answered after its task ended joins that task's record, within the cap`](../../packages/vimma-core/test/agent-store.test.ts),
   [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
   [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js)
+  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js),
+  [`a reply's status, also a redirect's and one whose body the result refused`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`no status when the write went out but no reply came`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`test_an_api_write_is_recorded_with_its_status_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
+  [`not sent unless ApiHost.call says so, whatever the network's kind`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a write that went out is a line whatever status Firefox read and whatever its host`](../../packages/vimma-core/test/agent-store.test.ts),
+  [`test_a_write_out_when_its_task_stops_joins_that_tasks_record`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_a_write_refused_before_it_is_sent_leaves_no_line`](../../tests/browser/browser_vimma_agent_store.js)
 - M48. `d` in the conversation list (after a `y`) **must** remove that conversation's file;
   `:agent forget all` (after a `y` naming the count) **must** stop running tasks and remove every
   file of the store, those it cannot read and a save's temporary files included; `[agent] keep_days` **must** remove the files
