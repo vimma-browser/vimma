@@ -343,7 +343,11 @@ describe("how a description signs in (behaviour 46)", () => {
         }),
       ).auth,
     ).toBe("basic");
-    expect(signInOf(index({ q: { type: "apiKey", in: "query", name: "a&b" } }))).toEqual(NONE);
+    // Alone, it is said and not taken.
+    expect(signInOf(index({ q: { type: "apiKey", in: "query", name: "a&b" } }))).toEqual({
+      ...NONE,
+      text: "token in query parameter a&b, which Vimma cannot send: no token",
+    });
     // Headers first, whatever the order the description gives.
     expect(
       signInOf(

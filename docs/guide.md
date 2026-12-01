@@ -4131,8 +4131,10 @@ notices, `:mcp log`, results and errors) reads `api_key=[token]` instead; an age
 that parameter itself. The service, and any proxy on the way, still sees the key in the address
 and may keep it in its own logs, so prefer a header when the service takes one. For a service
 that signs in with a user name and password, set `auth = "basic"`: the field of
-`:api token <name>` then takes them as `user name:password`, and Vimma sends them as basic
-authentication. The pair, the password and the encoded form are each shown as `[token]` in a
+`:api token <name>` then takes them as `user name:password` (a password of at least 8
+characters, without spaces), and Vimma sends them as basic authentication. A pair entered this
+way is kept for basic authentication only: change the file's `auth` and enter the credential
+again. The pair, the password and the encoded form are each shown as `[token]` in a
 reply; the user name alone is not, since replies often name the signed-in user (without a
 password, the user name is the key, and it is hidden too). A service that signs in only with
 OAuth works with an access token you paste in the field until that token expires; the `401`

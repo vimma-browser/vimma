@@ -211,32 +211,42 @@ const isText = (/** @type {string} */ media) =>
 
 /**
  * A pattern for every spelling of a token a reply may echo: each character as itself, or
- * percent-encoded in either case of hex (so an encoder that leaves some characters as they are,
- * such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams), or
- * JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case.
- * Built for the token as given and as folded (NFKC). Base64 and HTML entities are not undone.
- * @param {string} token
+ * percent-encoded once or twice (`%2F`, `%252F`, as a next page that carries the request's
+ * address holds it) in either case of hex (so an encoder that leaves some characters as they
+ * are, such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams),
+ * or JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case
+ * unless `cased`. Built for the token as given and as folded (NFKC). Base64 and HTML entities
+ * are not undone.
+ * @param {string} token @param {boolean} [cased]  letters match only in their own case
  */
-function spellingPattern(token) {
+function spellingPattern(token, cased = false) {
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
+  /** Hex digits in either case, also when the pattern is cased. @param {string} h */
+  const hexOf = (h) =>
+    [...h].map((d) => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d)).join("");
   const one = (/** @type {string} */ c) => {
     const code = c.codePointAt(0) ?? 0;
     const alts = [c.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")];
     if (code < 0x80) {
-      const hex = code.toString(16).padStart(2, "0");
-      alts.push(`%${hex}`, `\\\\u00${hex}`);
+      const hex = hexOf(code.toString(16).padStart(2, "0"));
+      alts.push(`%${hex}`, `%25${hex}`, `\\\\[uU]00${hex}`);
       if (c === "/" || c === '"' || c === "\\") alts.push(`\\\\\\${c}`);
     }
     return `(?:${alts.join("|")})`;
   };
   const source = forms.map((f) => [...f].map(one).join("")).join("|");
-  return new RegExp(source, "gi");
+  return new RegExp(source, cased ? "g" : "gi");
 }
 
 /**
- * The secret or secrets a request carried: one token, or the forms of a basic authentication's
- * user name and password (behaviour 53), each scrubbed alike.
- * @typedef {string | readonly string[]} Secrets
+ * One secret a request carried: a token, whose letters match in either case, or a form of a
+ * basic authentication's pair (behaviour 53), matched in its own case, since the password alone
+ * matched in either case would mark common words of a reply and tell the agent where it stood.
+ * @typedef {string | { text: string, cased: true }} Secret
+ */
+/**
+ * The secret or secrets a request carried.
+ * @typedef {string | readonly Secret[]} Secrets
  */
 
 /**
@@ -246,15 +256,16 @@ function spellingPattern(token) {
  * @param {string} text @param {Secrets | undefined} token
  */
 function scrub(text, token) {
-  const secrets = (typeof token === "string" ? [token] : (token ?? []))
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length);
+  const patterns = (typeof token === "string" ? [token] : (token ?? []))
+    .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
+    .filter((t) => t.text)
+    .sort((a, b) => b.text.length - a.text.length)
+    .map((t) => spellingPattern(t.text, t.cased));
   let out = text;
-  for (const secret of secrets) out = out.replace(spellingPattern(secret), TOKEN_MARK);
-  for (const secret of secrets) {
-    if (spellingPattern(secret).test(out)) {
-      return "(withheld: the reply contains the service's token)";
-    }
+  for (const pattern of patterns) out = out.replace(pattern, TOKEN_MARK);
+  for (const pattern of patterns) {
+    pattern.lastIndex = 0;
+    if (pattern.test(out)) return "(withheld: the reply contains the service's token)";
   }
   return out;
 }
@@ -264,7 +275,9 @@ function scrub(text, token) {
  * @param {Secrets | undefined} token
  */
 const longest = (token) =>
-  typeof token === "string" ? token.length : Math.max(0, ...(token ?? []).map((t) => t.length));
+  typeof token === "string"
+    ? token.length
+    : Math.max(0, ...(token ?? []).map((t) => (typeof t === "string" ? t : t.text).length));
 
 /**
  * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result

@@ -91,6 +91,7 @@ import {
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
+/** @import { Secrets } from "../core/api-reply.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
 /** @import { Proposal, ProposalValues, SignIn, SignInKeys, Widening } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
@@ -2105,7 +2106,7 @@ export const ApiHost = {
     /** @type {Record<string, string>} */
     const headers = { Accept: "application/json, text/*;q=0.5" };
     let token = null;
-    /** @type {string | string[] | undefined} what the result is scrubbed of */
+    /** @type {Secrets | undefined} what the result is scrubbed of */
     let secrets;
     let url = request.url;
     let key = "";
@@ -2125,14 +2126,13 @@ export const ApiHost = {
       // reply to this request says nothing about it (behaviour 63).
       key = tokenKey(service.name, !!t);
       gen = tokenGen(key);
-      token = t ? t.token : await ApiKeys.get(service.name, service.origin);
+      token = t ? t.token : await ApiKeys.get(service.name, service.origin, checkedAs(service));
       if (token === null) return { net: "no-token", error: noToken(service) };
       // The store may have waited (a keyring): apis/ may have changed meanwhile.
       if (!still()) return { net: "changed", error: changed(service) };
       if (service.auth === "basic") {
-        // A pair the field took is `user:password` in printable ASCII (checkBasic). A token
-        // stored before the file said basic is not one: it is never sent in a form the user
-        // did not enter it for.
+        // ApiKeys hands out only a value stored as a pair (checkBasic); checked again here, as a
+        // try's held value is.
         if ("error" in checkBasic(token)) return { net: "no-token", error: noToken(service) };
         headers.Authorization = `Basic ${btoa(token)}`;
         secrets = basicSecrets(token);
@@ -2242,7 +2242,7 @@ export const ApiHost = {
    * What `call` returns for what the network answered: the result, or the tool error.
    * @param {Readonly<ApiRequest>} request @param {NetResult} net
    * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
-   *   token?: string | readonly string[] }} shape
+   *   token?: Secrets }} shape
    * @returns {{ net: string, result: CallResult } | { net: string, error: string }}
    */
   shaped(request, net, shape) {
@@ -2263,7 +2263,7 @@ export const ApiHost = {
   async hasToken(name) {
     const service = ApiHost.service(name);
     if (!service) return false;
-    return ApiKeys.has(service.name, service.origin);
+    return ApiKeys.has(service.name, service.origin, checkedAs(service));
   },
 
   /**
@@ -2629,11 +2629,13 @@ export const ApiHost = {
     }
     let dates;
     try {
-      dates = await ApiKeys.set(name, checked.token, origin, {
-        entered: day,
-        expires,
-        said: stage === "none" ? null : stage,
-      });
+      dates = await ApiKeys.set(
+        name,
+        checked.token,
+        origin,
+        { entered: day, expires, said: stage === "none" ? null : stage },
+        checkedAs(target.service),
+      );
     } catch (e) {
       // The error's text is not shown: it could carry what was typed.
       console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);

@@ -386,14 +386,34 @@ describe("checkBasic", () => {
     });
   });
 
-  test("the pair, its encoded form and the password are each a secret", () => {
-    expect(basicSecrets("ann:s3cret")).toEqual(["ann:s3cret", btoa("ann:s3cret"), "s3cret"]);
+  // The security review of behaviour 53: a short password, matched in either case, would mark
+  // common words of a reply and let an agent find where it stood.
+  test("a password, or a user name without one, shorter than 8 characters is refused", () => {
+    for (const text of ["ann:admin", "ann:Passw0r", "sk_live:", "a:"]) {
+      const r = checkBasic(text);
+      expect(r, text).toEqual({
+        error:
+          "the password is shorter than 8 characters (or, without one, the user name): Vimma " +
+          "takes no shorter one, since replies are scrubbed of it",
+      });
+    }
+    expect(checkBasic("ann:Passw0rd")).toEqual({ token: "ann:Passw0rd" });
+  });
+
+  test("the pair, its encoded form and the password are each a secret, in their own case", () => {
+    const cased = (...texts: string[]) => texts.map((text) => ({ text, cased: true }));
+    expect(basicSecrets("ann:s3cret-pw")).toEqual(
+      cased(
+        "ann:s3cret-pw",
+        btoa("ann:s3cret-pw"),
+        btoa("ann:s3cret-pw").replace(/=+$/, ""),
+        "s3cret-pw",
+      ),
+    );
     // Without a password the user name is the key (as some services take one), so it is the secret.
-    expect(basicSecrets("sk_live_key:")).toEqual([
-      "sk_live_key:",
-      btoa("sk_live_key:"),
-      "sk_live_key",
-    ]);
+    expect(basicSecrets("sk_live_key:")).toEqual(
+      cased("sk_live_key:", btoa("sk_live_key:"), btoa("sk_live_key:"), "sk_live_key"),
+    );
   });
 });
 

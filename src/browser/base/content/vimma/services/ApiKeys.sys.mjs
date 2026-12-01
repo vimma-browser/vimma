@@ -184,15 +184,20 @@ const fromBytes = (/** @type {string} */ s) =>
   new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
 
 /**
- * The stored token and its origin, or null when the login cannot be read back.
+ * The stored token, its origin and its kind, or null when the login cannot be read back.
  * @param {nsILoginInfo} login
- * @returns {Promise<{ token: string, origin: string } | null>}
+ * @returns {Promise<{ token: string, origin: string, kind: "token" | "basic" } | null>}
  */
 async function open(login) {
   try {
     const stored = JSON.parse(fromBytes(await lazy.OSKeyStore.decrypt(login.password, TRIGGER)));
     if (typeof stored?.token !== "string" || typeof stored.origin !== "string") return null;
-    return { token: stored.token, origin: stored.origin };
+    // A value stored before basic authentication (agent-apis behaviour 53) is a token.
+    return {
+      token: stored.token,
+      origin: stored.origin,
+      kind: stored.kind === "basic" ? "basic" : "token",
+    };
   } catch (e) {
     // The error's text is not passed on: nothing of the ciphertext or the token goes to the
     // console.
@@ -210,12 +215,17 @@ export const ApiKeys = {
    * @param {{ entered: string, expires?: string | null, said?: SaidStage | null }} [dates]
    *   the local date it was entered, the expiry date typed with it (checkExpiry) and the stage
    *   the store's notice says
+   * @param {"token" | "basic"} [kind]  a token, or a basic authentication's `user:password`
+   *   (agent-apis behaviour 53), kept encrypted beside it as the origin is, so that `get` never
+   *   hands a password to a service that would send it as a token, nor the other way round
    * @returns {Promise<boolean>} whether the record of its dates was written too
    */
-  async set(service, token, origin, dates) {
+  async set(service, token, origin, dates, kind = "token") {
     if (!service || !token || !origin)
       throw new Error("a service, a token and an origin are needed");
-    const cipher = await lazy.OSKeyStore.encrypt(JSON.stringify({ token, origin }));
+    const cipher = await lazy.OSKeyStore.encrypt(
+      JSON.stringify({ token, origin, ...(kind === "basic" ? { kind } : {}) }),
+    );
     const login = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(Ci.nsILoginInfo);
     login.init(TOKEN_ORIGIN, null, REALM, service, cipher, "", "");
     const old = await search(service);
@@ -339,16 +349,17 @@ export const ApiKeys = {
 
   /**
    * `service`'s token for a request to `origin`, or null: none stored, or stored for another
-   * origin. Only for the request it goes with and that request's scrub.
+   * origin or as another kind. Only for the request it goes with and that request's scrub.
    * @param {string} service @param {string} origin
+   * @param {"token" | "basic"} [kind]  how the service signs in now
    * @returns {Promise<string | null>}
    */
-  async get(service, origin) {
+  async get(service, origin, kind = "token") {
     const [login] = await search(service);
     if (!login) return null;
     const stored = await open(login);
     if (stored) known.set(service, stored.origin);
-    return stored && stored.origin === origin ? stored.token : null;
+    return stored && stored.origin === origin && stored.kind === kind ? stored.token : null;
   },
 
   /**
@@ -388,10 +399,10 @@ export const ApiKeys = {
   /**
    * Whether `service` has a token for `origin` (behaviour 6): what `:api` and the agent's list
    * show, never the token.
-   * @param {string} service @param {string} origin
+   * @param {string} service @param {string} origin @param {"token" | "basic"} [kind]
    */
-  async has(service, origin) {
-    return (await this.get(service, origin)) !== null;
+  async has(service, origin, kind = "token") {
+    return (await this.get(service, origin, kind)) !== null;
   },
 
   /**

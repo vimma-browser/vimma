@@ -672,7 +672,14 @@ left`, and `:mcp` lists each allowance in force with its count.
     with an access token the user pastes, until that token expires; the 401 after that says to
     enter a new one. The field takes the pair as `user name:password`, the form RFC 7617 and
     `curl -u` use, because one field then serves both modes; the password may be empty, and
-    the user name is then scrubbed too, because it is the key. `token_header` or `token_query`
+    the user name is then scrubbed too, because it is the key. The secret is at least 8
+    characters and its forms are scrubbed in their own case, because a short password matched
+    in either case would mark common words of a reply and show an agent where it stood. The
+    pair is stored with its kind, and a service that now says `auth = "token"` gets no pair
+    (nor a basic service a token), because a password must never go as a bearer token or in an
+    address. An argument or a top-level body field named as `token_query`, in any case, is a
+    tool error, because servers may read names without case and frameworks may merge the body
+    into the query. `token_header` or `token_query`
     beside `auth = "basic"` is an error at its line, because a place for a token beside basic
     authentication would read as sending one. `token_query` is a name of RFC 3986 unreserved
     characters, because the address must hold `<name>=[token]` the same encoded or not. To an

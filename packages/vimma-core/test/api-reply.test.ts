@@ -404,6 +404,26 @@ describe("what the agent must never see", () => {
     });
   });
 
+  // The security review of behaviour 53: a basic authentication's forms are matched in their own
+  // case, so that a password does not mark a word of the reply that only differs in case; a token
+  // percent-encoded twice, as in a next page that carries the request's address, and base64
+  // without its padding are scrubbed too.
+  test("a cased secret marks only its own case, and a twice-encoded token is scrubbed", () => {
+    const token = [{ text: "Sw0rdfish", cased: true as const }];
+    const { body } = reply({
+      contentType: "text/plain",
+      text: "Sw0rdfish sw0rdfish SW0RDFISH",
+      token,
+    });
+    expect(inner(body)).toBe("[token] sw0rdfish SW0RDFISH");
+    const twice = reply({
+      contentType: "text/plain",
+      text: `next=${encodeURIComponent(encodeURIComponent("tok/+=en"))}`,
+      token: "tok/+=en",
+    });
+    expect(inner(twice.body)).toBe("next=[token]");
+  });
+
   test("every occurrence of the token becomes [token]", () => {
     const token = "ghp_S3cretT0kenValue1234567890";
     const text = JSON.stringify({

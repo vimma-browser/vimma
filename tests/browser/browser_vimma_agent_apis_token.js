@@ -1102,7 +1102,7 @@ const holdsBasic = (/** @type {string} */ text) =>
 add_task(async function basic_authentication_is_sent_and_scrubbed_in_each_form() {
   await withApis(
     { apis: tokenEntry("gb").replace('auth = "token"', 'auth = "basic"') },
-    async () => {
+    async ({ dir }) => {
       const s = /** @type {{ origin: string }} */ (ApiHost.service("gb"));
       // The field says what it takes.
       await runCommand("api token gb");
@@ -1157,6 +1157,29 @@ add_task(async function basic_authentication_is_sent_and_scrubbed_in_each_form()
         ).services.map((x) => [x.auth, x.token]),
         [["token", true]],
       );
+      // The pair is bound to basic authentication (the security review): a file changed to send
+      // a token in a header or the address finds none, so the password never goes as a token.
+      const before = (await served()).count;
+      for (const more of ["", 'token_query = "key"\n']) {
+        await writeApis(dir, tokenEntry("gb", more));
+        await ConfigHost.reload();
+        const asToken = await callAsked(c, { service: "gb", operation: "listPets" });
+        Assert.stringContains(
+          asToken.r.error?.message ?? "",
+          'needs a token (auth = "token") and has none',
+          more || "Bearer",
+        );
+      }
+      // And a token stored for a token service is never sent as basic authentication.
+      await storeToken("gb");
+      await writeApis(dir, tokenEntry("gb").replace('auth = "token"', 'auth = "basic"'));
+      await ConfigHost.reload();
+      const asBasic = await callAsked(c, { service: "gb", operation: "listPets" });
+      Assert.stringContains(
+        asBasic.r.error?.message ?? "",
+        'needs a user name and password (auth = "basic") and has none',
+      );
+      Assert.equal((await served()).count, before, "nothing was sent");
       c.close();
     },
   );

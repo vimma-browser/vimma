@@ -577,6 +577,14 @@ export function signInOf(index) {
   if (schemes.some((s) => s.kind === "basic")) {
     return { auth: "basic", tokenHeader: null, tokenQuery: null, text: "user name and password" };
   }
+  // A key in a parameter whose name the file's rule refuses is said, so the user knows why.
+  const unusable = schemes.find((s) => s.kind === "query" && s.name);
+  if (unusable) {
+    return {
+      ...NO_SIGN_IN,
+      text: `token in query parameter ${unusable.name}, which Vimma cannot send: no token`,
+    };
+  }
   return { ...NO_SIGN_IN };
 }
 

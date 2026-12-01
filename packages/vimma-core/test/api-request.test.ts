@@ -490,4 +490,44 @@ describe("buildRequest", () => {
     expect(() => sentUrl(build("root"), "api_key", "k")).toThrow(ApiRequestError);
     expect(() => sentUrl(r, "key", "k")).toThrow(ApiRequestError);
   });
+
+  // The security review of behaviour 53: the name is compared without case, as some servers read
+  // query names, and a body field of that name is refused, since some frameworks merge the body
+  // with the query; only a query parameter is Vimma's to send, never a path segment, and only
+  // while Vimma sends the token.
+  test("the token parameter's name is refused in any case and as a body field", () => {
+    const keyed = { ...SERVICE, auth: "token" as const, tokenQuery: "since" };
+    expect(
+      refusal(() =>
+        buildRequest(keyed, INDEX, "issues/list", { args: { owner: "o", repo: "r", SINCE: "x" } }),
+      ),
+    ).toBe("SINCE is the service's token parameter, which Vimma sets; leave it out");
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, tokenQuery: "title" }, INDEX, "issues/create", {
+          args: { owner: "o", repo: "r" },
+          body: { Title: "x" },
+        }),
+      ),
+    ).toBe(
+      "body.Title has the name of the service's token parameter, which Vimma sets; leave it out",
+    );
+    // A path parameter of that name stays the agent's to give, and is refused when given: the
+    // operation cannot be called.
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, tokenQuery: "owner" }, INDEX, "issues/list", {
+          args: { repo: "r", since: "s" },
+        }),
+      ),
+    ).toBe("issues/list needs owner");
+    // Without auth = "token" no place is added, and a required parameter is still required.
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, auth: "none" }, INDEX, "issues/list", {
+          args: { owner: "o", repo: "r" },
+        }),
+      ),
+    ).toBe("issues/list needs since");
+  });
 });

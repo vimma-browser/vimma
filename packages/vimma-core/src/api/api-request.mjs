@@ -257,13 +257,19 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   if (tokenQuery !== null && tokenQueryProblem(tokenQuery)) {
     return fail("the service's token_query is not usable; nothing was sent");
   }
+  // Behaviour 53: the token's place is added only while Vimma sends the token.
+  const placed = tokenQuery !== null && service.auth === "token";
+  /** Whether `key` names the token's parameter, in any case, as some servers read names. */
+  const isTokenName = (/** @type {string} */ key) =>
+    tokenQuery !== null && key.toLowerCase() === tokenQuery.toLowerCase();
   /** @type {Map<string, string[]>} */
   const values = new Map();
   for (const key of Object.keys(given)) {
     // Behaviour 53: the token's parameter is Vimma's to set, so the agent can neither choose the
     // value sent nor learn it from a reply to a value of its own.
-    if (key === tokenQuery) {
-      return fail(`${key} is the service's token parameter, which Vimma sets; leave it out`);
+    if (isTokenName(key)) {
+      const who = SHOWN.test(key) ? key : "an argument";
+      return fail(`${who} is the service's token parameter, which Vimma sets; leave it out`);
     }
     const param = op.params.find((p) => p.name === key);
     if (!param) {
@@ -288,7 +294,10 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     }
   }
   const missing = op.params
-    .filter((p) => p.required && !values.has(p.name) && p.name !== tokenQuery)
+    .filter(
+      (p) =>
+        p.required && !values.has(p.name) && !(placed && p.in === "query" && p.name === tokenQuery),
+    )
     .map((p) => p.name);
   if (missing.length) fail(`${op.id} needs ${listed(missing)}`);
 
@@ -314,7 +323,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
         (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
       ),
     // Last, so that sentUrl finds it at the end; `[` and `]` stay as they are in a query.
-    ...(tokenQuery !== null && service.auth === "token" ? [`${tokenQuery}=${TOKEN_MARK}`] : []),
+    ...(placed ? [`${tokenQuery}=${TOKEN_MARK}`] : []),
   ].join("&");
   const url = `${checked.base}${path}${query ? `?${query}` : ""}`;
   if (url.length > MAX_URL_CHARS)
@@ -353,6 +362,15 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     if (op.body.required) fail(`${op.id} needs a body`);
   } else {
     if (!isObj(body)) return fail("body is an object");
+    // Some frameworks (PHP's $_REQUEST, Rails' params) read a body field as a query parameter
+    // of the same name, which would let the agent choose the credential the service takes.
+    const named = Object.keys(body).find(isTokenName);
+    if (named !== undefined) {
+      const who = SHOWN.test(named) ? `body.${named}` : "a body field";
+      return fail(
+        `${who} has the name of the service's token parameter, which Vimma sets; leave it out`,
+      );
+    }
     if (op.body.media === "json") {
       try {
         text = JSON.stringify(body);
