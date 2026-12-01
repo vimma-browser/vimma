@@ -425,6 +425,12 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_apis_add_tab.js"]
+support-files = [
+  "file_vimma_agent_apis_propose.sjs",
+  "head_vimma_apis.js",
+]
+
 ["browser_vimma_agent_apis_folder.js"]
 support-files = [
   "file_vimma_agent_apis_propose.sjs",

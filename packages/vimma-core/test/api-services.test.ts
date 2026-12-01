@@ -19,6 +19,7 @@ import {
   dayBefore,
   parseApiCommand,
   readCacheEntry,
+  tabAddSpec,
   specLocation,
   isStale,
 } from "../src/api/api-services.mjs";
@@ -89,7 +90,6 @@ describe("parseApiCommand", () => {
       "keep Pets",
       "drop",
       "drop 1x",
-      "add",
       "add https://a.example/x.json Bad",
       "add https://a.example/x.json a b",
     ]) {
@@ -99,6 +99,22 @@ describe("parseApiCommand", () => {
     }
     const near = parseApiCommand("kepe pets");
     expect(near.kind === "refuse" && near.text).toContain('did you mean "keep"');
+  });
+
+  // Behaviour 77: without an address, add takes the selected tab's, with a name if one is given;
+  // a word of a service name's form is a name, since an address starts with https://.
+  test("add without an address, or with a name alone, takes the tab's address", () => {
+    expect(parseApiCommand("add")).toEqual({ kind: "add", spec: null, name: null });
+    expect(parseApiCommand(" add  pets ")).toEqual({ kind: "add", spec: null, name: "pets" });
+    expect(parseApiCommand("add openapi.json")).toEqual({
+      kind: "add",
+      spec: "openapi.json",
+      name: null,
+    });
+    for (const text of ["add pets cats", "add pets https://a.example/x.json"]) {
+      const r = parseApiCommand(text);
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api add /);
+    }
   });
 
   // Behaviour 75: rename takes the old name and the new one, each held to the rule for a
@@ -196,6 +212,61 @@ describe("checkToken", () => {
       if ("error" in r && text.trim()) expect(r.error).not.toContain(text.trim());
     }
     expect(checkToken("")).toEqual({ error: "no token was entered" });
+  });
+});
+
+// Behaviour 77: the tab's address is taken only when the tab shows a JSON document, by its content
+// type as Firefox's JSON viewer reads it, and never from the agent workspace; its fragment is
+// dropped, since it never reaches the server. The address is then held to spec's rules by the
+// host, as a typed one is.
+describe("tabAddSpec", () => {
+  const NO_JSON = ":api add needs an address: this tab shows no JSON description";
+  test("takes the address of a JSON document, without its fragment", () => {
+    expect(
+      tabAddSpec({ contentType: "application/json", address: "https://a.example/openapi.json" }),
+    ).toEqual({ spec: "https://a.example/openapi.json" });
+    expect(
+      tabAddSpec({
+        contentType: "application/vnd.oai.openapi+json",
+        address: "https://a.example/v3/api-docs#/paths",
+      }),
+    ).toEqual({ spec: "https://a.example/v3/api-docs" });
+    expect(
+      tabAddSpec({ contentType: "Application/JSON", address: "http://a.example/x.json" }),
+    ).toEqual({ spec: "http://a.example/x.json" });
+  });
+
+  test("refuses a tab that shows anything else, whatever its address says", () => {
+    for (const contentType of [
+      "text/html",
+      "text/plain",
+      "application/jsonl",
+      "application/x-ndjson",
+      "text/json",
+      "application/javascript",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(
+        tabAddSpec({ contentType, address: "https://a.example/openapi.json" }),
+        String(contentType),
+      ).toEqual({ refuse: NO_JSON });
+    }
+    expect(tabAddSpec({ contentType: "application/json", address: null })).toEqual({
+      refuse: NO_JSON,
+    });
+  });
+
+  test("refuses a tab of the agent workspace, where an agent may have chosen the address", () => {
+    const r = tabAddSpec({
+      contentType: "application/json",
+      address: "https://a.example/openapi.json",
+      agent: true,
+    });
+    expect("refuse" in r && r.refuse).toMatch(/agent workspace/);
+    expect("refuse" in r && r.refuse).toContain("let the agent propose the service");
+    expect("refuse" in r && r.refuse).toContain(":api add <address>");
   });
 });
 

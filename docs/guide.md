@@ -4107,6 +4107,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried: state, base, token, write, operations, file. |
 | `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                     |
+| `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                    |
 | `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.                        |
 | `:api drop <name>`            | Ends a try at once.                                                                                        |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.            |
@@ -4166,6 +4167,15 @@ yourself. It then asks the proposal's question with every operation counted. `t`
 every agent until Vimma quits or `:api drop`, `k` keeps it in its file without `proposed`, since
 the address came from you. A name that is taken, a description whose servers are all local
 addresses and one that does not convert are refused, and nothing is asked.
+
+When the description is open in a tab, `:api add` with no address takes that tab's address, and
+`:api add petstore` names the service too. It works when the tab shows a JSON document, as
+Firefox's JSON viewer does for `application/json`; Vimma then downloads the description itself
+rather than read what the tab shows, and the question shows the address whole. A tab that shows
+something else, such as a description served as plain text or a documentation page, is refused
+with `:api add needs an address: this tab shows no JSON description`: type the address there. A
+tab of the agent workspace is refused too, because an agent may have opened it; an agent
+proposes a service it found instead, and that proposal keeps its `proposed` line.
 
 - **`proposed = true`** marks an entry an agent proposed. While it is there, the entry is
   listed as proposed, its first call on each later connection asks even under a grant, and

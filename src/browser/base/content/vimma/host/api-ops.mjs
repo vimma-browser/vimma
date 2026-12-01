@@ -8,16 +8,18 @@
 // service's token, and `--forget` removes it; `:api remove <name>` moves a service's file aside
 // after a y/N question, and `:api restore <name>` brings it back. `:api add <address> [<name>]`
 // downloads a description the user names and asks to try or keep it, `:api keep <name>` writes a
-// tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34); `:api rename <old>
+// tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34), and without an
+// address takes the selected tab's when it shows JSON (behaviour 77); `:api rename <old>
 // <new>` moves a kept service's file and token to a new name (behaviour 75). Hidden while
 // vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
-import { checkExpiry, checkToken, parseApiCommand } from "../core/api-services.mjs";
+import { checkExpiry, checkToken, parseApiCommand, tabAddSpec } from "../core/api-services.mjs";
 import { addQuestion, apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
 /**
@@ -142,17 +144,34 @@ export function askRemove(fileName, say, ask, after = () => {}) {
 }
 
 /**
+ * The description address `:api add` takes from `win`'s selected tab (behaviour 77): the tab's
+ * own address and the content type its document was loaded with, both as the browser holds
+ * them, so that nothing the page says or shows chooses the address.
+ * @param {BrowserWindow} win
+ */
+function tabSpec(win) {
+  const tab = win.gBrowser?.selectedTab;
+  const browser = tab?.linkedBrowser;
+  return tabAddSpec({
+    contentType: browser?.documentContentType,
+    address: browser?.currentURI?.spec,
+    agent: WorkspaceStore.isAgentContainer(tab?.userContextId),
+  });
+}
+
+/**
  * `:api add` (behaviour 33, decision 29): the description downloaded and checked first, every
  * refusal said before any question; then the question with `t`, `k` and `n`.
- * @param {string} spec @param {string | null} name  as typed
+ * @param {string} spec @param {string | null} name  as typed, the address maybe the tab's
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
  * @param {ApiUi["choose"]} choose @param {ApiUi["clear"]} clear
+ * @param {boolean} fromTab  whether the address is the selected tab's (behaviour 77)
  */
-function askAdd(spec, name, say, choose, clear) {
+function askAdd(spec, name, say, choose, clear, fromTab) {
   /** @param {{ text: string, error: boolean }} said */
   const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
   say("api add: downloading the description…");
-  ApiHost.prepareAdd(spec, name).then(
+  ApiHost.prepareAdd(spec, name, { fromTab }).then(
     (prepared) => {
       if ("error" in prepared) {
         tell({ text: `api add: ${prepared.error}`, error: true });
@@ -188,7 +207,7 @@ function askAdd(spec, name, say, choose, clear) {
 }
 
 /**
- * `:api [list | add <address> [<name>] | keep <name> | drop <name> | refresh <name> |
+ * `:api [list | add [<address>] [<name>] | keep <name> | drop <name> | refresh <name> |
  * token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`.
  * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
  * before a sentence could be read.
@@ -219,7 +238,13 @@ export function runApi(win, text, say, ui = {}) {
   if (command.kind === "add") {
     if (!choose)
       return { text: "api add: no question line in this window", error: true, ms: OUTCOME_MS };
-    askAdd(command.spec, command.name, say, choose, clear);
+    let { spec } = command;
+    if (spec === null) {
+      const taken = tabSpec(win);
+      if ("refuse" in taken) return { text: taken.refuse, error: true, ms: OUTCOME_MS };
+      spec = taken.spec;
+    }
+    askAdd(spec, command.name, say, choose, clear, command.spec === null);
     return null;
   }
   const { name } = command;

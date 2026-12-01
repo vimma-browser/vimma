@@ -8,8 +8,10 @@
 // that file's path under this folder, so the entry a proposal writes can be called. What it says
 // of its servers is set by a request with a query: `servers=<url>` names one, `servers=` none;
 // `writes` adds that file's addPet, a POST, for the tests of a tried service, which reads only.
+// `type=<content type>` serves the same text as that type, for the tests of `:api add` without an
+// address, which takes a tab's address only when the tab shows a JSON document (behaviour 77).
 // `count` answers with how many times the description was fetched, `reset` zeroes it, names no
-// server and takes addPet out again.
+// server, takes addPet out again and serves JSON again.
 
 const DESCRIPTION = {
   openapi: "3.0.3",
@@ -26,9 +28,9 @@ const DESCRIPTION = {
   },
 };
 
-/** @param {nsIHttpResponse} response @param {unknown} value */
-function json(response, value) {
-  response.setHeader("Content-Type", "application/json", false);
+/** @param {nsIHttpResponse} response @param {unknown} value @param {string} [type] */
+function json(response, value, type = "application/json") {
+  response.setHeader("Content-Type", type, false);
   response.write(JSON.stringify(value));
 }
 
@@ -44,6 +46,12 @@ function handleRequest(request, response) {
     setState("count", "0");
     setState("servers", "");
     setState("writes", "");
+    setState("type", "");
+    json(response, {});
+    return;
+  }
+  if (query.startsWith("type=")) {
+    setState("type", decodeURIComponent(query.slice("type=".length)));
     json(response, {});
     return;
   }
@@ -68,9 +76,9 @@ function handleRequest(request, response) {
         },
       }
     : DESCRIPTION.paths;
-  json(response, {
-    ...DESCRIPTION,
-    paths,
-    ...(server ? { servers: [{ url: server }] } : {}),
-  });
+  json(
+    response,
+    { ...DESCRIPTION, paths, ...(server ? { servers: [{ url: server }] } : {}) },
+    getState("type") || "application/json",
+  );
 }
