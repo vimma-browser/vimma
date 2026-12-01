@@ -24,7 +24,11 @@ service asks for with its notice and `:api`'s `paused`, and the loop breaker (be
 49 and 66, decisions 39 to 41 and 57), and its fourth the service's view that `Enter` opens
 from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
 53), and its fifth the row keys `t w c r l o y Y` in the list and the view, `:mcp log <text>`
-and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54); Deliveries 10 to 15
+and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54); Delivery 11's first pull
+request builds a proposal's `purpose` and `only`, the
+description read before the question, the refusal with the description's tags and the count in
+the question (behaviours 35 and 36, decisions 30 and 31), and its second is to build the
+widening and the proposal's half of behaviour 54; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -3004,6 +3008,37 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     `browser_vimma_agent_apis_purpose.js`. A widening is built as decision 48 has it, a try
     that `:api keep` writes, and a proposal's `base` may fit a `servers` template (behaviour
     54, the proposal's half). Tests: those under "With Delivery 11".
+    The first pull request builds behaviours 35 and 36 with decisions 30 and 31, and the widening
+    (behaviour 37 as decision 48 and behaviour 55 have it) and the proposal's half of behaviour 54
+    follow in a second, because the first already changes the proposal's command from end to end and
+    each is easier to review alone; until then a proposal that names a service in force is refused
+    as taken (behaviour 22). The first is built with these choices: the question an agent without a
+    grant is asked before the download is the question of any command (`y`, `a`, `n`, `x`), with the
+    description's address whole, and an `a` there is the connection's ordinary grant, because
+    decision 31 asks it as M1 asks any command and a `t` or `k` there would answer a proposal not
+    yet shown; `purpose` is required of an agent by the socket's validator, `vimma-ctl` and the
+    browser, and `:api add` takes none, because the user typed that address (decision 29); `purpose`
+    and `only`'s entries hold no filler that draws nothing (the characters a fill refuses), in all
+    three, because a purpose of fillers would look blank; the validator and `vimma-ctl` check
+    `only`'s shape (at most 16 entries of at most 200 characters on one printable line), and the
+    browser checks each entry as a service file's (decision 26), so that the file's rule has one
+    place; every entry of `only` must keep an operation of the description, or the proposal is
+    refused with the tags as one above 100 is, because an entry the description does not have would
+    put the agent's own text in the question, and with this rule the entries cut at 80 columns are
+    still real tags or paths that the count includes; the question shows Vimma's own facts first
+    (the name, `base`, the count with each entry in quotes, `spec`, read-only) and the purpose last
+    as `purpose "…"`, because a purpose placed before `base` could imitate the line that follows it;
+    a description whose operations have no tag is listed by its paths' first segments written as
+    `/segment`, an `only` entry that keeps them; ties in the list are in name order, so that one
+    description always gives one list; the kept file writes `purpose` and `only` after `base`, as
+    given, so that the question and the file show the same values; `:api`'s row shows the purpose
+    after `base`, an escaped string in quotes inside a first-strong isolate, so that right-to-left
+    letters leave the row's order alone; a folder that cannot be written or holds 32 service files
+    refuses before the download, because a `k` could not be written; the index read for the question
+    is held in memory until the answer, used by a try and cached only after `k`, so that a proposal
+    reads the description once; and `[mcp] api_propose` and `vimma.feature.agent_apis` are read
+    again after the download, as after the question, because the user may turn either off while it
+    runs.
 12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
     (within decision 11's budget), the regenerated built-in tool list, the batch's question,
     `:mcp request` for every body, the re-check before each request, the stop at the first

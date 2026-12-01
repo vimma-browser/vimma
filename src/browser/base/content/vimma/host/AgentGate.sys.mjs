@@ -34,6 +34,7 @@ import {
   PAGE_CLIENT,
   SHOW_TOOL,
   isCheckpoint,
+  isProposal,
   logPlace,
 } from "../core/agent-prompt.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -431,7 +432,8 @@ export const AgentGate = {
     // A proposal is tried or kept, each with its own key (agent-apis behaviour 30, decision 28):
     // a yes without `t` or `k` (`y`, `a`, a count) is no answer, so a key pressed by habit picks
     // no lifetime; and `t` or `k` answers nothing else.
-    const proposal = question?.tool === "vimma_api_propose";
+    // Decision 31: the question before a proposal's description is read asks as any command.
+    const proposal = !!question && isProposal(question);
     if (proposal && answer.kind === "once" && choice !== "try" && choice !== "keep") return null;
     if (choice !== undefined && !proposal) return null;
     /** @type {Answer} */

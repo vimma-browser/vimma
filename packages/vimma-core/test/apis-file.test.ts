@@ -153,6 +153,8 @@ describe("parseServiceFile", () => {
       name: "petstore",
       spec: "https://petstore3.swagger.io/api/v3/openapi.json",
       base: "https://petstore3.swagger.io/api/v3",
+      purpose: null,
+      only: [],
     };
     expect(proposalFileText(p)).toBe(
       [

@@ -55,7 +55,7 @@ const MAX_COUNT_DIGITS = 4;
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
- *   whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown }} What
+ *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -220,8 +220,16 @@ export const isCheckpoint = (q) =>
   !!q.what?.pay ||
   !!q.what?.submit ||
   (q.tool === API_CALL && !!q.what?.write) ||
-  q.tool === API_PROPOSE ||
+  isProposal(q) ||
   q.tool === SAVE_TOOL;
+
+/**
+ * Whether the question is a proposal's own, with `t`, `k` and `n` (docs/specs/agent-apis.md
+ * behaviour 30), and not the one an agent without a grant is asked before its proposal's
+ * description is read (decision 31), which asks as any command does (M1).
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const isProposal = (q) => q.tool === API_PROPOSE && q.what?.proposal === true;
 
 /**
  * A proposal as its question shows it (docs/specs/agent-apis.md behaviours 23 and 30): the name,
@@ -232,14 +240,23 @@ export const isCheckpoint = (q) =>
  * @returns {Part[]}
  */
 function proposalParts(w) {
+  // Behaviour 36: the purpose as an escaped string, so it cannot pass for Vimma's own words.
+  const purpose = typeof w.purpose === "string" ? JSON.stringify(w.purpose) : null;
+  const operations = clean(w.operations);
   return [
     { text: '"' },
     { text: clean(w.name), isolate: "ltr" },
     { text: '" → requests go to ' },
     ...urlParts(exact(w.base), clean(w.host)),
+    ...(operations ? [{ text: ` · ${operations}` }] : []),
     { text: " · description " },
     { text: exact(w.spec), isolate: "ltr" },
     { text: " · reads only, no token" },
+    // Last, after Vimma's own facts, so that the agent's words cannot pass for them (review of
+    // Delivery 11).
+    ...(purpose === null
+      ? []
+      : [{ text: " · purpose " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
   ];
 }
 
@@ -744,6 +761,16 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       ];
     } else if (q.tool === "vimma_api_find") {
       parts = [...head, { text: clean(w.detail), isolate: "auto" }];
+    } else if (q.tool === API_PROPOSE) {
+      // docs/specs/agent-apis.md decision 31: without a grant, the download that comes before a
+      // proposal's question is asked as any command is (M1), with the address it reads.
+      parts = [
+        ...head,
+        { text: 'read the description of "' },
+        { text: clean(w.name), isolate: "ltr" },
+        { text: '" at ' },
+        ...urlParts(exact(w.spec), clean(w.specHost)),
+      ];
     } else if (q.tool === "vimma_tabs") {
       parts = [...head, { text: `the list of agent tabs (${Number(w.count) || 0})` }];
     } else if (q.tool === "vimma_keys") {
@@ -907,7 +934,9 @@ export function stepText(q) {
                             : q.tool === "vimma_api_call"
                               ? `called the ${clean(w.service)} API at ${clean(w.host)}`
                               : q.tool === API_PROPOSE
-                                ? `proposed the API "${clean(w.name)}"`
+                                ? w.proposal === true
+                                  ? `proposed the API "${clean(w.name)}"`
+                                  : `read the description of the API "${clean(w.name)}"`
                                 : q.tool === SAVE_TOOL
                                   ? `saved "${cutTitle(w.name)}"`
                                   : q.tool === "vimma_api_find"
@@ -996,7 +1025,7 @@ export function deniedNotice(q, why) {
   if (w.pay) return `stopped ${who}'s payment on ${paySite(w.pay)}`;
   if (w.submit) return `stopped ${who}'s form to ${clean(w.submit.host)}`;
   if (q.tool === API_CALL && w.write) return `stopped ${who}'s request to ${clean(w.host)}`;
-  if (q.tool === API_PROPOSE) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
+  if (isProposal(q)) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
   if (q.tool === SAVE_TOOL) return `stopped ${who}'s save of "${cutTitle(w.name)}"`;
   const muted = why === "mute" ? "; muted until it reconnects" : "";
   return `denied ${who}'s ${q.tool}${muted}`;
@@ -1053,7 +1082,9 @@ const ASKS = Object.freeze({
   vimma_console: "read a page's errors and failed requests",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
-  [API_PROPOSE]: "add a service's API",
+  // A proposal's own question has its own words (askedText); this one reads its description first
+  // (docs/specs/agent-apis.md decision 31).
+  [API_PROPOSE]: "read an API's description",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
 });
@@ -1068,7 +1099,7 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
-  if (q.tool === API_PROPOSE) return "asks to try or keep a service's API";
+  if (isProposal(q)) return "asks to try or keep a service's API";
   if (q.tool === SAVE_TOOL) return "asks to save a file";
   const asks = /** @type {Record<string, string>} */ (ASKS);
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
