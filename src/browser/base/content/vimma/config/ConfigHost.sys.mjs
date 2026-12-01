@@ -742,6 +742,8 @@ function poll(force = false) {
     .catch((e) => console.error("vimma: config check failed", e))
     .then(() => checkApis(force))
     .catch((e) => console.error("vimma: apis/ check failed", e))
+    .then(() => sayTokenExpiry())
+    .catch((e) => console.error("vimma: the API tokens' expiry check failed", e))
     .finally(() => {
       running = null;
       if (again) {
@@ -830,6 +832,23 @@ function sayNewApiFiles() {
   if (!win) return;
   const text = ApiHost.takeNewFilesNotice();
   if (text) VimmaHost.say(win, text, { untilKey: true });
+}
+
+/**
+ * The notice of a token whose expiry date nears or passed (docs/specs/agent-apis.md behaviour 75),
+ * once a stage: checked on every poll, not on a daily timer, so that a new local day is seen
+ * within one poll also after a suspend, which a timer's monotonic clock does not count.
+ */
+async function sayTokenExpiry() {
+  if (!ApiHost.enabled) return;
+  const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
+  if (!win) return;
+  const text = await ApiHost.takeExpiryNotices();
+  // The window may have closed meanwhile: the next one says it, since it was marked said.
+  const to = win.closed
+    ? [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w))
+    : win;
+  if (text && to) VimmaHost.say(to, text, { untilKey: true });
 }
 
 /**

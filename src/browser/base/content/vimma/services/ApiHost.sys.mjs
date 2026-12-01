@@ -51,6 +51,12 @@ import {
   DOWNLOAD_TIMEOUT_MS,
   IDLE_MS,
   checkToken,
+  checkExpiry,
+  expiryNotice,
+  expiryStage,
+  expiryStored,
+  laterStage,
+  localDay,
   cacheEntryText,
   cacheKeySource,
   isStale,
@@ -196,6 +202,11 @@ function locate(service) {
   // A relative spec is relative to the folder apis/ (behaviour 28).
   return specLocation(service, { folder: filePath || "/", home: home() });
 }
+
+/** Tests: the local date in place of the clock's (setTodayForTests). @type {string | null} */
+let todayForTests = null;
+/** The local calendar's date now, as a token's expiry date is typed (behaviour 75). */
+const today = () => todayForTests ?? localDay(new Date());
 
 /** The new files one notice names; the rest are counted. */
 const NOTICE_FILES = 5;
@@ -1478,13 +1489,22 @@ export const ApiHost = {
    * Stores the token the masked field took for `name` (behaviour 5), bound to the origin of the
    * service's `base` as it was when the field opened: a `base` that changed meanwhile stores
    * nothing. What it says never holds the token.
+   * An expiry date typed after it (behaviour 75) is kept beside it, with the day it was entered;
+   * when the date is seven days away or less, this notice says its stage, which is then not said
+   * again.
    * @param {string} name @param {string} text  the field's value
    * @param {string} origin  the origin the field showed
+   * @param {string | null} [expiresText]  the date line's value
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async storeToken(name, text, origin) {
+  async storeToken(name, text, origin, expiresText = null) {
     const checked = checkToken(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
+    const day = today();
+    const dated = checkExpiry(expiresText ?? "", day);
+    if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
+    const { expires } = dated;
+    const stage = expires ? expiryStage(expires, day).stage : "none";
     const target = ApiHost.tokenTarget(name);
     if ("error" in target) return { text: `api ${name}: ${target.error}`, error: true };
     if (target.service.origin !== origin) {
@@ -1493,14 +1513,23 @@ export const ApiHost = {
         error: true,
       };
     }
+    let dates;
     try {
-      await ApiKeys.set(name, checked.token, origin);
+      dates = await ApiKeys.set(name, checked.token, origin, {
+        entered: day,
+        expires,
+        said: stage === "none" ? null : stage,
+      });
     } catch (e) {
       // The error's text is not shown: it could carry what was typed.
       console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);
       return { text: `api ${name}: the token could not be stored`, error: true };
     }
-    return { text: `api ${name}: token stored; it is sent only to ${origin}`, error: false };
+    const stored = `api ${name}: token stored; it is sent only to ${origin}`;
+    if (!dates && expires) {
+      return { text: `${stored}; its expiry date could not be kept`, error: true };
+    }
+    return { text: `${stored}${expiryStored(expires, day)}`, error: false };
   },
 
   /**
@@ -1653,6 +1682,8 @@ export const ApiHost = {
             },
           ],
     );
+    // Read once, without decrypting (behaviour 75): the list never asks for a keyring.
+    const records = services.some((s) => s.auth === "token") ? await ApiKeys.records() : new Map();
     const files = await Promise.all(
       rows.map(async (row) => {
         const s = row.service;
@@ -1699,6 +1730,7 @@ export const ApiHost = {
           base: s.base,
           auth: s.auth,
           token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
+          expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
           write: s.write,
           operations,
         };
@@ -1728,6 +1760,45 @@ export const ApiHost = {
   /** Tests: every try forgotten, as at a restart. */
   forgetTriesForTests() {
     tries.clear();
+  },
+
+  /** The local date a token's expiry date is compared with (behaviour 75). */
+  today() {
+    return today();
+  },
+
+  /**
+   * The notices of the tokens whose expiry date reached a stage not yet said (behaviour 75),
+   * joined, or "": each stage once a token, also across a restart, and only the stage in force,
+   * not one passed while Vimma did not look. Only a service in force with `auth = "token"` whose
+   * token is bound to the origin of its `base` now; nothing is decrypted. Called on each read of
+   * apis/, so a new local day is seen within one poll.
+   */
+  async takeExpiryNotices() {
+    const named = services.filter((s) => s.auth === "token");
+    if (!named.length) return "";
+    const records = await ApiKeys.records();
+    const day = today();
+    const said = [];
+    for (const s of named) {
+      const r = records.get(s.name);
+      if (!r?.expires || r.origin !== s.origin) continue;
+      const { stage } = expiryStage(r.expires, day);
+      if (stage === "none" || !laterStage(stage, r.said)) continue;
+      // A record left behind by a login removed elsewhere names no token.
+      if ((await ApiKeys.peek(s.name, s.origin)) === false) continue;
+      await ApiKeys.markSaid(s.name, stage);
+      said.push(expiryNotice(s.name, r.expires, day));
+    }
+    return said.join(" · ");
+  },
+
+  /**
+   * Tests: the local date as `YYYY-MM-DD` in place of the clock's, or null for the clock.
+   * @param {string | null} day
+   */
+  setTodayForTests(day) {
+    todayForTests = day;
   },
 
   /** Tests: forget the indexes in memory, as a new session starts without them. */

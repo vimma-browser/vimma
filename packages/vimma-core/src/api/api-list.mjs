@@ -9,6 +9,7 @@
  * folder and holds the tries.
  */
 import { isServiceName } from "../config/apis-file.mjs";
+import { tokenSetText } from "./api-services.mjs";
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -23,6 +24,7 @@ import { isServiceName } from "../config/apis-file.mjs";
  * @property {string | null} base
  * @property {string | null} auth
  * @property {boolean} token        a token is stored for it
+ * @property {string | null} [expires]  the expiry date typed with it (behaviour 75)
  * @property {boolean} write
  * @property {string | null} operations  the count when its index is cached
  */
@@ -64,9 +66,10 @@ const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 /**
  * The list's rows, sorted by name.
  * @param {readonly ApiListRow[]} rows
+ * @param {string} [today]  the local date (localDay), for a token's expiry date
  * @returns {ApiItem[]}
  */
-export function apiItems(rows) {
+export function apiItems(rows, today = "") {
   return [...rows]
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((r) => {
@@ -91,7 +94,7 @@ export function apiItems(rows) {
         const token =
           r.auth === "token"
             ? r.token
-              ? "token set"
+              ? tokenSetText(r.name, r.expires ?? null, today)
               : `token not set (:api token ${r.name})`
             : "no token";
         parts = [

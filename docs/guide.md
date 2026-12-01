@@ -4083,8 +4083,13 @@ page it opens later, as page text can. Then run `:api token github`: a masked fi
 the foot of the window, names the service, the origin the token is sent to (`https://api.github.com`)
 and the service's file, and takes the token: type the command on its own and the token in
 the field, since the command line shows what you type (a token typed after the name is not
-used). `Enter` stores it, encrypted, as Vimma's own
-agent stores its keys; `Esc` cancels. The token is sent only to that origin: change `base` to
+used). `Enter` takes it and asks when it expires: type the date the service showed when you
+made the token, as `YYYY-MM-DD`, or press `Enter` again to skip it. `Enter` then stores the
+token, encrypted, as Vimma's own agent stores its keys; `Esc` cancels. With a date, `:api`
+shows it on the service's line, says `token expires in 3 days` from a week before, and a
+notice says so then, on the day and once it has passed, each once, naming `:api token github`.
+The date is your note: Vimma still sends the token after it, and the service decides whether
+it works. The token is sent only to that origin: change `base` to
 another origin and the service has no token until you enter one again. No agent, page or
 `vimma-ctl` command opens the field or supplies a token, and a token is never shown in a
 result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
@@ -4099,7 +4104,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                    |
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                                 |
-| `:api token <name>`           | Opens the masked field for the service's token.                                                            |
+| `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).                  |
 | `:api token <name> --forget`  | Removes the service's token.                                                                               |
 | `:mcp request`                | Shows the waiting write through an API whole: its address and every field of its body.                     |
 
