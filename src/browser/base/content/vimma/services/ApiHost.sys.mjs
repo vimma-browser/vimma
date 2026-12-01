@@ -74,8 +74,10 @@ import {
   cacheEntryText,
   cacheKeySource,
   isStale,
+  operationChanges,
   operationsText,
   readCacheEntry,
+  refreshNotice,
   specLocation,
 } from "../core/api-services.mjs";
 
@@ -126,7 +128,9 @@ const DIR_MODE = 0o700;
 
 /**
  * A service's index with `only` applied, or why there is none.
- * @typedef {{ index: ApiIndex, total: number } | { error: string }} IndexResult
+ * `failed`: the download or conversion that failed while the last good index stays in force
+ * (behaviour 65).
+ * @typedef {{ index: ApiIndex, total: number, failed?: string } | { error: string }} IndexResult
  */
 
 /** @type {ApiService[]} the services in force: each file that reads without an error */
@@ -156,9 +160,24 @@ const writing = new Map();
 const removedListeners = new Set();
 /** @type {Map<string, { entry: CacheEntry, used: number }>} indexes in memory, by cache key */
 const memory = new Map();
-/** @type {Map<string, { spec: string, message: string }>} the last failed fetch, by service */
+/** How long a failed download of a stale description is not tried again for an agent's call. */
+const RETRY_MS = 5 * 60 * 1000;
+/**
+ * The last failed download of a description, by cache key: when, and why (P12, RETRY_MS).
+ * @type {Map<string, { at: number, reason: string }>}
+ */
+const failedAt = new Map();
+/**
+ * The last failed fetch of each service's description, by name, until one succeeds: its `spec`,
+ * why, and since when (behaviour 65). Held in memory, as a pause is.
+ * @type {Map<string, { spec: string, message: string, since: number }>}
+ */
 const problems = new Map();
-/** @type {Map<string, Promise<IndexResult>>} the fetch running for a service, by cache key */
+/**
+ * The fetch running for a service, by cache key; `fetched`: it downloaded, read or renewed the
+ * index (fetchIndex).
+ * @type {Map<string, Promise<IndexResult & { fetched?: boolean }>>}
+ */
 const running = new Map();
 /** @type {number | null} */
 let sweepTimer = null;
@@ -654,8 +673,13 @@ async function fileStamp(path) {
 
 /**
  * Fetches (or reads) and converts the description at `location` when the cache cannot serve it.
+ * A description at an address that cannot be had, or no longer indexes, leaves the last good
+ * index in force and in the cache, with why (`failed`), because a description's server being down
+ * says nothing about the API (decision 56). A description file beside the service file is the
+ * user's own, as the service file is (decision 27), so an error there has no index.
+ * `fetched`: the index was downloaded, read or renewed now, so a failure before it is over.
  * @param {SpecLocation} location @param {string} key @param {boolean} force  `:api refresh`
- * @returns {Promise<{ entry: CacheEntry } | { error: string }>}
+ * @returns {Promise<{ entry: CacheEntry, failed?: string, fetched?: true } | { error: string }>}
  */
 async function fetchIndex(location, key, force) {
   const entry = await cached(key);
@@ -668,24 +692,31 @@ async function fetchIndex(location, key, force) {
     if ("notModified" in r) return { error: "the description could not be converted" };
     const fresh = { key, etag: stamp, checked: now, index: r.index };
     await save(fresh);
-    return { entry: fresh };
+    return { entry: fresh, fetched: true };
   }
   if (!force && entry && !isStale(entry.checked, now)) return { entry };
+  // P12: while its server fails, a stale index is not downloaded again for each agent's call.
+  const last = failedAt.get(key);
+  if (!force && entry && last && now - last.at < RETRY_MS) return { entry, failed: last.reason };
   const r = await runJob({ location, etag: entry?.etag ?? null });
+  // A forced refresh that started later and succeeded first stays in force: an older job's
+  // outcome neither replaces its index nor marks the description unreachable after it.
+  const latest = await cached(key, { keep: false });
+  if (latest && latest.checked > now) return { entry: latest, fetched: true };
+  if ("error" in r) {
+    failedAt.set(key, { at: now, reason: r.error });
+    return entry ? { entry, failed: r.error } : r;
+  }
+  failedAt.delete(key);
   if ("notModified" in r) {
     if (!entry) return { error: "the description's server answered 304 to a first download" };
     const renewed = { ...entry, checked: now };
     await save(renewed);
-    return { entry: renewed };
-  }
-  if ("error" in r) {
-    // A day-old index still serves while its server cannot be reached; `:api refresh` says why.
-    if (entry && !force) return { entry };
-    return r;
+    return { entry: renewed, fetched: true };
   }
   const fresh = { key, etag: r.etag, checked: now, index: r.index };
   await save(fresh);
-  return { entry: fresh };
+  return { entry: fresh, fetched: true };
 }
 
 /** @param {string} name */
@@ -1045,7 +1076,8 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
  * or read and a conversion in a worker, one job a description at a time, with the error said
  * when there is none. `force`: fetched again (`:api refresh`), with the ETag.
  * @param {ApiService} service @param {boolean} force
- * @returns {Promise<{ index: ApiIndex, total: number } | { error: string }>}
+ * @returns {Promise<{ index: ApiIndex, total: number, failed?: string, fetched?: boolean }
+ *   | { error: string }>}
  */
 async function keptIndex(service, force) {
   const name = service.name;
@@ -1055,7 +1087,15 @@ async function keptIndex(service, force) {
   let job = running.get(key);
   if (!job || force) {
     const fetching = fetchIndex(location, key, force).then(
-      (r) => ("error" in r ? r : { index: r.entry.index, total: r.entry.index.operations.length }),
+      (r) =>
+        "error" in r
+          ? r
+          : {
+              index: r.entry.index,
+              total: r.entry.index.operations.length,
+              ...(r.failed ? { failed: r.failed } : {}),
+              ...(r.fetched ? { fetched: true } : {}),
+            },
       (e) => {
         console.error("vimma: API index failed", e);
         return { error: "the description could not be converted" };
@@ -1068,11 +1108,20 @@ async function keptIndex(service, force) {
     });
   }
   const r = await job;
+  // Behaviour 65: a failure is kept, with the time of the first in a row, until a fetch
+  // succeeds; an index served from the cache without a fetch leaves it as it is.
+  /** @param {string} message */
+  const fail = (message) => {
+    const was = problems.get(name);
+    const since = was && was.spec === service.spec ? was.since : Date.now();
+    problems.set(name, { spec: service.spec, message, since });
+  };
   if ("error" in r) {
-    problems.set(name, { spec: service.spec, message: r.error });
+    fail(r.error);
     return r;
   }
-  problems.delete(name);
+  if (r.failed !== undefined) fail(r.failed);
+  else if (r.fetched) problems.delete(name);
   return r;
 }
 
@@ -1147,6 +1196,7 @@ export const ApiHost = {
       newFiles = [];
       memory.clear();
       problems.clear();
+      failedAt.clear();
       running.clear();
       tries.clear();
       // The cache lists the services the user set up: nothing of it stays once the feature is off.
@@ -2507,7 +2557,11 @@ export const ApiHost = {
     if ("error" in r) return r;
     // A widening this connection tries applies its own `only` (behaviour 55).
     const only = (liveWidening(name, owner)?.service ?? service).only;
-    return { index: selectOperations(r.index, only), total: r.total };
+    return {
+      index: selectOperations(r.index, only),
+      total: r.total,
+      ...(r.failed !== undefined ? { failed: r.failed } : {}),
+    };
   },
 
   /**
@@ -2615,21 +2669,40 @@ export const ApiHost = {
   },
 
   /**
-   * `:api refresh <name>` (behaviour 26): the description fetched again, and what to say.
+   * `:api refresh <name>` (behaviours 26 and 65, decision 56): the description fetched again, and
+   * what it found among the operations in force: unchanged, new and gone, or why it failed, the
+   * last good index then staying in force.
    * @param {string} name
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async refresh(name) {
-    if (!serviceNamed(name)) return { text: noService(name), error: true };
+    const service = serviceNamed(name);
+    if (!service) return { text: noService(name), error: true };
     if (ApiHost.isOff(name)) return { text: offText(name), error: true };
+    const location = locate(service);
+    const before =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
     const r = await ApiHost.index(name, { force: true });
-    if ("error" in r) return { text: `api ${name}: ${r.error}`, error: true };
-    const count = operationsText({
-      kept: r.index.operations.length,
-      total: r.total,
-      truncated: r.index.truncated,
-    });
-    return { text: `api ${name}: ${count}`, error: false };
+    if ("error" in r || r.failed !== undefined) {
+      const reason = "error" in r ? r.error : /** @type {string} */ (r.failed);
+      return { text: refreshNotice(name, { kind: "failed", reason }), error: true };
+    }
+    if (!before) {
+      const operations = operationsText({
+        kept: r.index.operations.length,
+        total: r.total,
+        truncated: r.index.truncated,
+      });
+      return { text: refreshNotice(name, { kind: "first", operations }), error: false };
+    }
+    const { added, gone } = operationChanges(
+      selectOperations(before.index, service.only).operations,
+      r.index.operations,
+    );
+    return {
+      text: refreshNotice(name, { kind: "changes", added: added.length, gone: gone.length }),
+      error: false,
+    };
   },
 
   /**
@@ -2694,13 +2767,21 @@ export const ApiHost = {
           };
         }
         const location = locate(s);
-        const problem = problems.get(s.name);
+        const p = problems.get(s.name);
+        const problem = p?.spec === s.spec ? p : null;
         const w = widenedFile(s.name);
         let operations = null;
         let wider = "";
-        let error = problem?.spec === s.spec ? problem.message : null;
+        /** @type {string | null} */
+        let error = null;
+        /** @type {number | null} */
+        let unreachable = null;
         if (location.kind === "error") error = location.message;
-        else {
+        else if (location.kind === "file" && problem) {
+          // Decision 27: a description file that no longer converts leaves no index in force,
+          // so neither its old count nor a last good index is claimed.
+          error = problem.message;
+        } else {
           const entry = await cached(cacheKeySource(location), { keep: false });
           if (entry) {
             /** @param {readonly string[]} only */
@@ -2713,6 +2794,9 @@ export const ApiHost = {
             operations = count(s.only);
             if (w) wider = count(w.service.only);
           }
+          // Behaviour 65: since when; why, too, when no index says what the service has.
+          unreachable = problem?.since ?? null;
+          if (problem && !entry) error = problem.message;
         }
         const json = ownDescription(s);
         return {
@@ -2730,6 +2814,7 @@ export const ApiHost = {
           write: s.write,
           off: !s.enabled,
           operations,
+          unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
           paused: rates.servicePause(s, Date.now()),
           // Behaviour 55: a widening an agent tries, or tried, until `:api keep` writes it.
@@ -2812,13 +2897,21 @@ export const ApiHost = {
     /** @type {ApiViewData["operations"]} */
     let operations = null;
     let error = null;
+    /** @type {ApiViewData["unreachable"]} */
+    let unreachable = null;
     if (!s) {
       error = formatConfigError(/** @type {ConfigError} */ (row.errors[0]), row.fileName);
     } else {
       const location = locate(s);
       const problem = problems.get(s.name);
-      if (problem?.spec === s.spec) error = problem.message;
+      const failed = problem?.spec === s.spec ? problem : null;
+      // Behaviour 65: since when, and why, after `spec`; a description file's error has no last
+      // good index (decision 27), so it is the error, without a count.
+      if (failed && location.kind === "url") {
+        unreachable = { since: failed.since, reason: failed.message };
+      }
       if (location.kind === "error") error = location.message;
+      else if (location.kind === "file" && failed) error = failed.message;
       else {
         const entry = await cached(cacheKeySource(location), { keep: false });
         if (entry) {
@@ -2851,6 +2944,7 @@ export const ApiHost = {
       file: shownPath(row.path),
       description: json ? shownPath(PathUtils.join(filePath, json)) : null,
       error,
+      unreachable,
     };
   },
 
@@ -2931,6 +3025,7 @@ export const ApiHost = {
   async clearCacheForTests() {
     memory.clear();
     problems.clear();
+    failedAt.clear();
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
