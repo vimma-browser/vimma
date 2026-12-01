@@ -1032,6 +1032,7 @@ fn step_read(asked: bool, result: &Value) -> Result<(Vec<Value>, Option<String>)
             };
             Ok((Vec::new(), Some(why.to_string())))
         }
+        (None, Some(_)) => Err("Vimma's result has an unknown reason for no read".into()),
         (None, None) => Err("Vimma's result has no read".into()),
         _ => Err("Vimma's result has both a read and a reason for none".into()),
     }
@@ -3185,6 +3186,14 @@ mod tests {
             assert!(t.contains("protocol"), "{result}: {r}");
             assert!(!t.contains("Ignore"), "{result}: {r}");
         }
+        let odd = tool_result(
+            &calls.open,
+            Ok(&parse(r#"{"tab":"9","unread":3}"#).unwrap()),
+        );
+        assert!(
+            tool_error_text(&odd).contains("an unknown reason for no read"),
+            "{odd}"
+        );
     }
 
     // Issue #643: a step whose page is Firefox's error page is an error result that names the

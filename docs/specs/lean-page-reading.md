@@ -308,7 +308,8 @@ reference pages.
     because one command keeps one reply for vimma-ctl and the built-in agent alike, and a read
     that starts only once the step is done can never run while the step's question, a checkpoint
     included, waits. A no to the read, or a read that fails, leaves the step's result standing,
-    because the step has run and an agent told it failed would run it again. `read` needs no
+    because the step has run and an agent told it failed would run it again; for the same reason
+    the read's question is withdrawn in time for vimma-ctl's wait for the call's answer. `read` needs no
     list and takes no `max_chars`, because the overview's opening is already short. `vimma_open`
     with `read` waits for its page as with `elements`. `vimma_hover` takes no `read`, because a
     hover rarely loads a page and its result says what changed in place.
@@ -370,6 +371,7 @@ Mochitest (`tests/browser/browser_vimma_mcp_step_read.js`), for Design 13:
 - `test_a_read_never_outruns_a_checkpoint`
 - `test_a_page_that_moves_on_during_the_reads_question_is_not_read`
 - `test_read_is_a_boolean_of_the_steps_that_change_a_page`
+- `test_a_withdrawn_call_reads_nothing`
 
 e2e: a scenario that opens `fixture:article.html` and a long fixture with headings over
 `vimma-ctl mcp`, reads the overview, a section and a find, and checks each result's size against

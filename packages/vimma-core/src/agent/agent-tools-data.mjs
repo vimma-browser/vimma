@@ -120,7 +120,7 @@ export const AGENT_TOOL_LIST = [
         read: {
           type: "boolean",
           description:
-            "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it. Default false.",
+            "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false.",
         },
       },
       required: ["url"],
@@ -284,7 +284,7 @@ export const AGENT_TOOL_LIST = [
         read: {
           type: "boolean",
           description:
-            "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it. Default false.",
+            "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false.",
         },
       },
       additionalProperties: false,
@@ -346,7 +346,7 @@ export const AGENT_TOOL_LIST = [
         read: {
           type: "boolean",
           description:
-            "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it. Default false.",
+            "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false.",
         },
       },
       additionalProperties: false,

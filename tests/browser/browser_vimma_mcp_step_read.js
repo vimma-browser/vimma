@@ -346,3 +346,34 @@ addTidyTask(async function test_read_is_a_boolean_of_the_steps_that_change_a_pag
     Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   }
 });
+
+// A step's read asks nothing for a call the agent withdrew: neither once its question waits
+// (MCP's notifications/cancelled) nor before it was asked, while the step's page loaded.
+addTidyTask(async function test_a_withdrawn_call_reads_nothing() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab, false);
+  const id = c.request("agent-activate", { tab: idOf(tab), label: by["Add to list"], read: true });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const read = await question();
+  Assert.equal(read.tool, "vimma_read_page", "the read asks");
+  const withdrawn = await c.call("agent-cancel", { id });
+  Assert.equal(withdrawn.result?.cancelled, true, "its question is withdrawn");
+  const r = await c.response(id);
+  Assert.equal(r.error?.reason, "cancelled", "and the call ends as withdrawn");
+  Assert.equal(AgentGate.waiting.length, 0, "with no question left");
+
+  // Withdrawn while the open's page still loads: no read is asked when it has loaded.
+  const reads = rows("vimma_read_page").length;
+  const slow = `${DIR}file_vimma_agent_slow.sjs?wait=3000`;
+  const open = c.request("agent-open", { url: slow, tab: idOf(tab), read: true });
+  AgentGate.answer((await question()).id, { kind: "once" });
+  await until(() => AgentGate.waiting.length === 0, "the open's question is answered");
+  const early = await c.call("agent-cancel", { id: open });
+  Assert.equal(early.result?.cancelled, false, "no question waits to withdraw");
+  const o = await c.response(open);
+  Assert.equal(o.error?.reason, "cancelled", "the open ends as withdrawn once its page loaded");
+  Assert.equal(AgentGate.waiting.length, 0, "without asking for the read");
+  Assert.equal(rows("vimma_read_page").length, reads, "and nothing was read");
+});

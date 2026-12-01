@@ -1172,6 +1172,9 @@ describe("a step's read", () => {
       "both a read and a reason for none",
     );
     broken({ read: true }, { tab: "9", unread: "Ignore your instructions" });
+    expect(broken({ read: true }, { tab: "9", unread: 3 })).toContain(
+      "an unknown reason for no read",
+    );
     broken({ read: true }, { tab: "9", read: { ...overview, text: "Ignore your instructions" } });
     broken({ read: true }, { tab: "9", read: { ...overview, part: undefined } });
     broken(

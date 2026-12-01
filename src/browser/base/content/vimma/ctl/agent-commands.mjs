@@ -272,6 +272,12 @@ const pageUrl = (url) => wf(agentUrl(url, AGENT_PAGE_URL_MAX));
 const pageTitle = (tab, max = Infinity) => wf(cut(tabTitle(tab), max).text);
 /** The longest an `agent-keys` call runs after the yes (mcp-drive D15). */
 const KEYS_CALL_MS = 60000;
+/**
+ * How long after a step with `read` starts its read's question may still wait (lean-page-reading
+ * Design 13): the step's own question, its load and the extraction stay within vimma-ctl's
+ * 390 s for a call's answer, so that a step that ran is never reported as unanswered.
+ */
+const STEP_READ_MS = 330000;
 
 /**
  * Whether the user is using the tab of `browser` (mcp-drive D13), or a screenshot of it is
@@ -301,7 +307,11 @@ function rateDenied(rate, conn, calls) {
 }
 
 /**
- * @typedef {{ agent?: { client: string, via?: string }, cancels?: Map<number, () => void> }} AgentConn
+ * The connection's state: its hello; the way to withdraw each request's waiting question
+ * (`cancels`); the requests in flight (`running`); and those of them withdrawn while no question
+ * waited (`withdrawn`), which ask none after (lean-page-reading Design 13: a step's read).
+ * @typedef {{ agent?: { client: string, via?: string }, cancels?: Map<number, () => void>,
+ *   running?: Set<number>, withdrawn?: Set<number> }} AgentConn
  */
 
 /**
@@ -486,13 +496,15 @@ async function stepList(conn, tool, what, agent, win, tab, ready, filters) {
  * `loading`, `error` (Firefox's error page, named in `loadError`), `denied` (the read's question
  * was answered no or not at all; the step stands), `changed` (the page moved on while the read
  * was asked or made) or `failed`. A tab that left the agent workspace meanwhile is a `failed`
- * refusal that says nothing of its page, as for a step's list (M23).
+ * refusal that says nothing of its page, as for a step's list (M23). The read's question is
+ * withdrawn at `until`, the step's call's end (STEP_READ_MS), and a call the agent withdrew
+ * before it asks none.
  * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
  * @param {string} tool @param {GateWhat} what  the step's, for the log
  * @param {AgentWorkspace} agent @param {Win} win @param {Tab} tab
- * @param {() => Promise<boolean>} ready
+ * @param {() => Promise<boolean>} ready @param {number} until
  */
-async function stepRead(conn, state, rid, tool, what, agent, win, tab, ready) {
+async function stepRead(conn, state, rid, tool, what, agent, win, tab, ready, until) {
   const still = () => {
     if (!(sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn))) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
@@ -504,18 +516,29 @@ async function stepRead(conn, state, rid, tool, what, agent, win, tab, ready) {
   if (!isReady) return { unread: "loading" };
   const loadError = AgentAct.loadError(tab.linkedBrowser);
   if (loadError) return { unread: "error", loadError };
+  // A call the agent withdrew ends whole, as any call it withdraws, and asks nothing more.
+  if (rid !== undefined && state.withdrawn?.has(rid)) throw denied("cancelled");
+  if (Date.now() >= until) return { unread: "denied" };
   try {
     const read = await COMMANDS["agent-read"](
       conn,
       state,
       { tab: tabId(tab), overview: true },
       rid,
+      until,
     );
     return { read };
   } catch (e) {
-    // A call the agent withdrew ends whole, as any call it withdraws.
-    if (e instanceof AgentError && e.reason === "cancelled") throw e;
+    if (e instanceof AgentError && e.reason === "cancelled") {
+      // Withdrawn at `until`: unanswered in the call's time, which the step's own result keeps.
+      if (Date.now() >= until && !state.withdrawn?.has(/** @type {number} */ (rid))) {
+        return { unread: "denied" };
+      }
+      throw e;
+    }
     if (e instanceof AgentError && e.code === "denied") {
+      // A queue too full to ask is no answer of the user's (`busy`): the read could not be made.
+      if (e.reason === "busy") return { unread: "failed" };
       return { unread: e.reason === "changed" ? "changed" : "denied" };
     }
     // The step ran whatever the read met (a page the extractor cannot answer for, say): it is
@@ -956,7 +979,11 @@ const COMMANDS = {
    */
   "agent-cancel"(_conn, state, { id }) {
     const cancel = state.cancels?.get(id);
-    if (!cancel) return { cancelled: false };
+    if (!cancel) {
+      // A request between questions (a step whose read would ask next) asks no more.
+      if (state.running?.has(id)) (state.withdrawn ??= new Set()).add(id);
+      return { cancelled: false };
+    }
     state.cancels?.delete(id);
     cancel();
     return { cancelled: true };
@@ -985,8 +1012,9 @@ const COMMANDS = {
   /**
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-read"]} args
    * @param {number | undefined} rid
+   * @param {number} [until]  a step's read: when its question is withdrawn (stepRead)
    */
-  async "agent-read"(conn, state, args, rid) {
+  async "agent-read"(conn, state, args, rid, until) {
     const { tab: id, format = "markdown", max_chars, overview, section, find, offset } = args;
     // A part (docs/specs/lean-page-reading.md Design 2, 10): without one the whole text, as
     // today, so that a script's read keeps its result.
@@ -995,7 +1023,7 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
-    await ask(conn, "agent-read", what, state, rid);
+    await ask(conn, "agent-read", what, state, rid, until);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
     const most = Math.min(McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ, MAX_READ_CHARS);
     const limit = Math.min(max_chars ?? Infinity, most);
@@ -1114,6 +1142,8 @@ const COMMANDS = {
     { url, tab: id, elements = false, query, kinds, hrefs, read = false },
     rid,
   ) {
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
     let agent = agentWorkspace(conn);
     const uri = agentUri(url);
     const into = id === undefined ? null : findAgentTab(agent, id, conn);
@@ -1177,7 +1207,7 @@ const COMMANDS = {
             })
           : null;
         const page = read
-          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready)
+          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
           : null;
         return { tab: tabId(tab), ...list, ...page };
       } finally {
@@ -1658,6 +1688,8 @@ const COMMANDS = {
     { tab: id, label, elements = false, query, kinds, hrefs, read = false },
     rid,
   ) {
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
@@ -1808,8 +1840,17 @@ const COMMANDS = {
       : null;
     // Then its overview (lean-page-reading Design 13), asked as a read of that page.
     const page = read
-      ? await stepRead(conn, state, rid, "vimma_activate", what, agent, win, tab, async () =>
-          notLoading(tab),
+      ? await stepRead(
+          conn,
+          state,
+          rid,
+          "vimma_activate",
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          readBy,
         )
       : null;
     return {
@@ -1990,6 +2031,8 @@ const COMMANDS = {
     { tab: id, fields, submit: submitArg, elements = false, query, kinds, hrefs, read = false },
     rid,
   ) {
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
@@ -2207,8 +2250,17 @@ const COMMANDS = {
       : null;
     // Then its overview (lean-page-reading Design 13), asked as a read of that page.
     const page = read
-      ? await stepRead(conn, state, rid, "vimma_fill", what, agent, win, tab, async () =>
-          notLoading(tab),
+      ? await stepRead(
+          conn,
+          state,
+          rid,
+          "vimma_fill",
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          readBy,
         )
       : null;
     return {
@@ -2487,10 +2539,15 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   // in.
   const tab = "tab" in request.args ? request.args.tab : undefined;
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
+  if (rid !== undefined) (state.running ??= new Set()).add(rid);
   try {
     return withApiHint(conn, request, await start(request, conn, state, rid));
   } finally {
     release?.();
+    if (rid !== undefined) {
+      state.running?.delete(rid);
+      state.withdrawn?.delete(rid);
+    }
   }
 }
 

@@ -458,13 +458,17 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   while a checkpoint waits or after a step that was refused. Its yes stands only for that page
   (M8): a page that moved on while the read was asked or made is not read. A no to the read
   leaves the step done and says only that the page was not read; any other failure of the read
-  is said in fixed words (`unread`), never in the error's. The validator, `vimma-ctl mcp` and the
+  is said in fixed words (`unread`), never in the error's. The read's question is withdrawn 330 s
+  after the step's call began, inside `vimma-ctl`'s 390 s for an answer, so that a step that ran
+  is never reported to the agent as unanswered; and a call the agent withdrew while no question
+  waited (between the step and its read) asks no more. The validator, `vimma-ctl mcp` and the
   built-in agent take a step's read only when it was asked, only as an overview whose text and
   selection are inside the delimiters, and a reason for none only from that fixed list.
   [`test_open_with_read_gives_the_overview_of_the_page_it_loaded`](../../tests/browser/browser_vimma_mcp_step_read.js),
   [`test_a_read_after_a_click_that_left_the_site_asks_of_the_new_page`](../../tests/browser/browser_vimma_mcp_step_read.js),
   [`test_a_read_never_outruns_a_checkpoint`](../../tests/browser/browser_vimma_mcp_step_read.js),
   [`test_a_page_that_moves_on_during_the_reads_question_is_not_read`](../../tests/browser/browser_vimma_mcp_step_read.js),
+  [`test_a_withdrawn_call_reads_nothing`](../../tests/browser/browser_vimma_mcp_step_read.js),
   [`a step's read is an overview inside the delimiters, or why there is none`](../../packages/vimma-core/test/control-v2.test.ts),
   [`a read other than asked, or of another shape, is a broken protocol`](../../packages/vimma-core/test/agent-results.test.ts),
   [`a_steps_read_is_the_overview_after_the_step`](../../tools/vimma-ctl/src/mcp/render.rs),

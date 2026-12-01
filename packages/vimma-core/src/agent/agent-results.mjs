@@ -914,12 +914,13 @@ function stepRead(asked, result) {
     }
     return { reading: readItems(/** @type {AgentResult} */ (r)), unread: null };
   }
-  if (read === undefined && typeof unread === "string") {
+  if (read === undefined && unread !== undefined) {
     // Said first, by loadFailed, as the result's error.
     if (unread === "error") return { reading: [], unread: null };
-    const why = Object.hasOwn(UNREAD, unread)
-      ? /** @type {Record<string, string>} */ (UNREAD)[unread]
-      : null;
+    const why =
+      typeof unread === "string" && Object.hasOwn(UNREAD, unread)
+        ? /** @type {Record<string, string>} */ (UNREAD)[unread]
+        : null;
     if (!why) throw new Broken("Vimma's result has an unknown reason for no read");
     return { reading: [], unread: why };
   }

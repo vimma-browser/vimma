@@ -57,7 +57,8 @@ fn read_property() -> Value {
             "description",
             text(
                 "Also return the overview of the page the call leaves the tab on, as \
-                 vimma_read_page with only a tab gives it. Default false.",
+                 vimma_read_page with only a tab gives it and asked or allowed as that read is. \
+                 Default false.",
             ),
         ),
     ])
