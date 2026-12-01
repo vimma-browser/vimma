@@ -153,6 +153,9 @@ the [user guide](guide.md); planned work is on the
 - Pages in the agent workspace open no pop-up, so a page loaded over HTTP there loses its
   `Cross-Origin-Opener-Policy`, which Firefox refuses in such a tab. A page that also sends
   `Cross-Origin-Embedder-Policy` is not cross-origin isolated there: it has no `SharedArrayBuffer`.
+- `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
+  Firefox's page extractor does. A page with blocks of HTML inside an SVG link is read as plain
+  text, without its links, in every format, because the extractor fails on such a link's markdown.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.

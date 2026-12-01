@@ -58,6 +58,8 @@ const DIR = getRootDirectory(gTestPath).replace(
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const FOOTNOTES = `${DIR}file_vimma_agent_footnotes.html`;
 const OUTLINE = `${DIR}file_vimma_agent_outline.html`;
+const SVG_LINKS = `${DIR}file_vimma_agent_svg_link.html`;
+const SVG_BLOCK_LINK = `${DIR}file_vimma_agent_svg_block_link.html`;
 const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
@@ -472,6 +474,105 @@ add_task(async function test_agent_read_with_a_format_returns_the_whole_text() {
   Assert.ok(text.includes(`[the history](${OUTLINE}#history)`), "links keep their URLs");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
+});
+
+// Issue #1830: an SVG link's `href` is an SVGAnimatedString, which Firefox's page extractor
+// passed on as a link, and its reply then failed to cross to the parent process.
+add_task(async function test_agent_read_of_a_page_with_svg_links() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(SVG_LINKS);
+  for (const extra of [{}, { format: "text" }, { overview: true }, { find: "chart" }]) {
+    const r = await readPart(tab, extra);
+    Assert.deepEqual(r.error, undefined, `a read with ${JSON.stringify(extra)} succeeds`);
+    if (!r.ok) continue;
+    const text = inside(r.result.text);
+    Assert.ok(text.includes("Each bar of the chart"), "with the page's text");
+    Assert.ok(text.includes("The chart ends here."), "after the chart too");
+    Assert.ok(!text.includes("[object"), "and no object where a link's URL was");
+  }
+  const { result } = await readPart(tab);
+  const text = inside(result.text);
+  Assert.ok(text.includes(`[full table](${new URL("/table", SVG_LINKS)})`), "an HTML link");
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Issue #1830: Firefox's page extractor writes the blocks inside an SVG link as a markdown link
+// from its SVGAnimatedString `href`, and fails on it in the page's process.
+add_task(async function test_agent_read_of_a_page_with_blocks_in_an_svg_link() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(SVG_BLOCK_LINK);
+  for (const extra of [{}, { format: "text" }, { overview: true }, { find: "Rain" }]) {
+    const r = await readPart(tab, extra);
+    Assert.deepEqual(r.error, undefined, `a read with ${JSON.stringify(extra)} succeeds`);
+    if (!r.ok) continue;
+    const text = inside(r.result.text);
+    if (!("find" in extra)) {
+      Assert.ok(text.includes("links to next year's forecast"), "with the page's text");
+    }
+    Assert.ok(text.includes("Rain all year"), "the text inside the link");
+    Assert.ok(!text.includes("[object"), "and no object where a link's URL was");
+  }
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Issue #1830: only the extractor's failures on an SVG link are read again; any other fails.
+add_task(async function test_another_extractor_failure_is_not_read_again() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs",
+  );
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  const getText = PageExtractorParent.prototype.getText;
+  const agentText = AgentActors.agentText;
+  let again = 0;
+  PageExtractorParent.prototype.getText = async () => Promise.reject(new Error("gone"));
+  AgentActors.agentText = async () => {
+    again++;
+    return "Serde";
+  };
+  try {
+    await setSwitches({ mcp: true });
+    const tab = await openAgentTab();
+    const r = await readPart(tab, { format: "text" });
+    Assert.equal(r.error?.code, "internal", "the read fails");
+    Assert.equal(again, 0, "without reading the text again");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    PageExtractorParent.prototype.getText = getText;
+    AgentActors.agentText = agentText;
+    await setSwitches({});
+  }
+});
+
+// security.md M7: the text read again in the page's process is taken only as a string.
+add_task(async function test_the_text_read_again_must_be_a_string() {
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  /** @param {() => Promise<unknown>} reply */
+  const wg = (reply) =>
+    /** @type {WindowGlobalParent} */ (
+      /** @type {unknown} */ ({ getActor: () => ({ sendQuery: reply }) })
+    );
+  for (const [what, reply] of /** @type {[string, () => Promise<unknown>][]} */ ([
+    ["an object", async () => ({ text: "Serde" })],
+    ["a number", async () => 7],
+    ["null", async () => null],
+    ["a rejection", async () => Promise.reject(new Error("gone"))],
+  ])) {
+    Assert.equal(await AgentActors.agentText(wg(reply), {}), null, `${what} is no text`);
+  }
+  Assert.equal(
+    await AgentActors.agentText(
+      wg(async () => "Serde"),
+      {},
+    ),
+    "Serde",
+    "a string is",
+  );
 });
 
 // Spec lean-page-reading, Behaviour 8, Design 10: a script's read keeps today's result.

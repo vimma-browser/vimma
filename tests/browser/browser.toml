@@ -271,6 +271,8 @@ support-files = [
   "file_vimma_agent_page.html",
   "file_vimma_agent_footnotes.html",
   "file_vimma_agent_outline.html",
+  "file_vimma_agent_svg_block_link.html",
+  "file_vimma_agent_svg_link.html",
   "head_vimma_control.js",
 ]
 

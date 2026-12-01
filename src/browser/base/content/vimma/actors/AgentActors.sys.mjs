@@ -633,6 +633,24 @@ export const AgentActors = {
   },
 
   /**
+   * The text of the page in `wg`, read by Firefox's page extractor in the page's own process,
+   * for a read whose own reply could not be cloned (AgentPage#text, issue #1830); null when
+   * the page did not answer with a string. Capped and wrapped by the caller as the extractor's
+   * text is (security.md M7).
+   * @param {WindowGlobalParent} wg
+   * @param {Parameters<PageExtractorParent["getText"]>[0]} options
+   * @returns {Promise<string | null>}
+   */
+  async agentText(wg, options) {
+    try {
+      const raw = await wg.getActor(NAME).sendQuery("Vimma:AgentText", options);
+      return typeof raw === "string" ? raw : null;
+    } catch {
+      return null; // the page navigated or its process went away
+    }
+  },
+
+  /**
    * The total the top page of `browser` states last (docs/specs/mcp-checkpoints.md C7), for a
    * key step, which presses no control; null when none, or the reply is malformed.
    * @param {MozBrowser} browser
