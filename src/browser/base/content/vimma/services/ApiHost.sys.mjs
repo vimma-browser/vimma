@@ -158,6 +158,34 @@ let newFiles = [];
 const writing = new Map();
 /** @type {Set<(name: string) => void>} told when the user removes a service (decision 59) */
 const removedListeners = new Set();
+/**
+ * Told when a kept service's entry or token changes (agent-apis behaviour 41): its file read
+ * differently, went, or its token was entered, forgotten or moved.
+ * @type {Set<(name: string) => void>}
+ */
+const changedListeners = new Set();
+/**
+ * Each kept service's revision, by name: bumped whenever its entry reads differently or goes,
+ * and whenever its token changes, so that a standing write allowance holds only while both are
+ * as they were when the user pressed `m` (behaviour 41).
+ * @type {Map<string, number>}
+ */
+const revisions = new Map();
+
+/**
+ * A kept service's entry or token changed: its revision moves on and the listeners are told.
+ * @param {string} name
+ */
+function serviceChanged(name) {
+  revisions.set(name, (revisions.get(name) ?? 0) + 1);
+  for (const listener of changedListeners) {
+    try {
+      listener(name);
+    } catch (e) {
+      console.error("vimma: changed-service listener", e);
+    }
+  }
+}
 /** @type {Map<string, { entry: CacheEntry, used: number }>} indexes in memory, by cache key */
 const memory = new Map();
 /** How long a failed download of a stale description is not tried again for an agent's call. */
@@ -252,6 +280,8 @@ const tokenGen = (key) => tokenGens.get(key) ?? 0;
 function tokenChanged(key) {
   tokenGens.set(key, tokenGen(key) + 1);
   refusals.delete(key);
+  // A kept service's token is stored under its name; a try's, under TRIED_ID, has no allowance.
+  if (!key.startsWith(TRIED_ID)) serviceChanged(key);
 }
 
 /**
@@ -1270,7 +1300,9 @@ export const ApiHost = {
    */
   async folderRead(read) {
     if (read === null) {
+      const was = services;
       services = [];
+      for (const old of was) serviceChanged(old.name);
       errors = [];
       rows = [];
       folderNames = [];
@@ -1343,8 +1375,14 @@ export const ApiHost = {
     }
     next.sort((x, y) => (x.fileName < y.fileName ? -1 : x.fileName > y.fileName ? 1 : 0));
     const before = new Set(services.map((x) => x.name));
+    const was = services;
     rows = next;
     services = next.flatMap((r) => (r.service ? [r.service] : []));
+    // Behaviour 41: a service whose file reads differently, or that went, ends the standing
+    // write allowances made for it as it was.
+    for (const old of was) {
+      if (!sameService(serviceNamed(old.name), old)) serviceChanged(old.name);
+    }
     // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
     // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
     // later does not bring it back unasked (review of Delivery 11).
@@ -1985,6 +2023,24 @@ export const ApiHost = {
     removedListeners.add(listener);
   },
 
+  /**
+   * @param {(name: string) => void} listener  told when a kept service's entry reads differently
+   *   or goes, or its token is entered, forgotten or moved (agent-apis behaviour 41)
+   */
+  onChanged(listener) {
+    changedListeners.add(listener);
+  },
+
+  /**
+   * A kept service's revision (behaviour 41): it changes whenever the service's entry or its
+   * token does, so that a standing write allowance made at one revision covers nothing at
+   * another.
+   * @param {string} name
+   */
+  revision(name) {
+    return revisions.get(name) ?? 0;
+  },
+
   /** The stems of the service files with a removed copy, for `:api restore`'s completion. */
   get removedNames() {
     return removedStems(folderNames);
@@ -2397,6 +2453,31 @@ export const ApiHost = {
       text: on
         ? `${name}: write on; each write still asks`
         : `${name}: write off; every write is refused`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> write_allowance on|off` (behaviour 57 with Delivery 13): the
+   * `write_allowance` line rewritten, or added, and nothing else; the notice says what `on` lets
+   * an agent do. The file's change ends every allowance made for it (behaviour 41).
+   * @param {string} name @param {boolean} on
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setWriteAllowance(name, on) {
+    const kept = keptToEdit(name, `then :api set ${name} write_allowance ${on ? "on" : "off"}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    if (service.writeAllowance === on) {
+      return { text: `${name}: write_allowance is ${on ? "on" : "off"} already`, error: false };
+    }
+    const r = await editKept(service, [{ key: "write_allowance", value: on }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return {
+      text: on
+        ? `${name}: write_allowance on; under a grant, m on a write's question sends it and 10 ` +
+          `more of its operation without asking${service.write ? "" : " (write is off)"}`
+        : `${name}: write_allowance off; every write asks`,
       error: false,
     };
   },
@@ -3147,6 +3228,7 @@ export const ApiHost = {
       only: p.only,
       operations,
       write: p.write,
+      writeAllowance: p.writeAllowance,
       ...(s && origin
         ? activity({ name: s.name, origin })
         : { pause: null, loops: [], lastCall: null }),

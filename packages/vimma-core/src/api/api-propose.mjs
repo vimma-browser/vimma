@@ -638,6 +638,8 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     proposed,
     purpose: p.purpose,
     enabled: true,
+    // A proposal never writes write_allowance (decision 37): the user's file decides.
+    writeAllowance: true,
     // A proposal or `:api add` never writes `[headers]`: only the user does (behaviour 52).
     headers: [],
   };

@@ -39,7 +39,13 @@ a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's 
 request builds batches of writes under one question (behaviour 38, decision 34) with decision
 44's pace, `outcome unknown` and the list that opens with the question, and its second
 builds the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
-body; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
+body; Delivery 13 builds the standing allowance for writes of one operation with `m`, its
+exclusions and word list, the shape a covered write must have, its count and its ends, the log
+rows, notices, transcript lines, the status bar's count and `:mcp`'s list, `write_allowance` in
+the service file with its form of `:api set` and its line in the service's view (behaviours 39
+to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service still marked
+`proposed`, because until `:api confirm` its description, whose operation ids, paths and
+summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
 headers a write sends in `:mcp request`; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
@@ -2437,23 +2443,27 @@ and operations`, `d on a row removes it; j/k move, / searches, Esc and q close`,
 
 ### The standing write allowance (Delivery 13)
 
+Built with `m` as the key and with decision 42's shape, so the names read `m` where this list
+first had `a`, and the test of a write that differs in every argument is the shape's test under
+"With Delivery 13" in "Decisions 38 to 49".
+
 - `api-allowance.test.ts`:
-  - `a is offered only under a grant, on a single write of a kept service`
-  - `a is never offered for DELETE, a payment phrase, a batch or write_allowance false`
-  - `a covers only the same operation of the same service, whatever its arguments and body`
-  - `the allowance covers at most 10 writes, and a count before a is ignored`
-  - `a second a on the same operation starts a new count and never adds to one`
+  - `m is offered only under a grant, on a single write of a kept service`
+  - `m is never offered for DELETE, a payment phrase, a batch or write_allowance false`
+  - `the allowance covers at most 10 writes, and a count before m is ignored`
+  - `a second m on the same operation starts a new count and never adds to one`
   - `the allowance ends with the grant, a file or token change and a failed write`
 - `agent-gate.test.ts`: `an allowance never makes or lengthens a grant`
 - `browser_vimma_agent_apis_allowance.js`:
-  - `a_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`
+  - `m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`
   - `a_write_of_another_operation_still_asks`
   - `the_eleventh_write_asks_again`
   - `each_covered_write_is_a_log_row_a_notice_and_a_status_bar_count`
   - `a_changed_service_file_or_token_ends_the_allowance_before_the_next_write`
   - `a_failed_covered_write_ends_the_allowance`
   - `revoke_and_the_end_of_a_chat_task_end_the_allowance`
-  - `a_tried_service_refuses_writes_and_its_token_field`
+- `browser_vimma_agent_apis_try.js`: `a_tried_service_reads_only_and_has_no_token`, since a write
+  to a tried service is refused before anything is asked, so no question can offer `m`
 
 ### Decisions 38 to 49 (Deliveries 10 to 14)
 

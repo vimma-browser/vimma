@@ -258,6 +258,7 @@ add_task(
           'purpose | "list the pets"',
           "only | 3 of 3 operations (pet)",
           "write | on",
+          "write_allowance | on: m on a write's question allows 10 more of its operation under a grant",
           "last call | none since Vimma started",
           `file | ${(await ApiHost.list()).find((r) => r.name === "gh")?.file}`,
         ]);
@@ -300,6 +301,7 @@ add_task(
           "purpose | none",
           "only | none: every operation (not indexed yet)",
           "write | off",
+          "write_allowance | on: m on a write's question allows 10 more of its operation under a grant",
           "last call | none since Vimma started",
         ]);
         Assert.stringMatches(brokenLines.at(-1) ?? "", /^error \| broken\.toml:2: base: .* !$/);

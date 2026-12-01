@@ -745,11 +745,15 @@ export function pickerKey(state, key) {
   /** @param {PickerState} s @param {PickerEffect} [effect] */
   const done = (s, effect = null) => ({ state: s, effect });
   switch (key) {
+    // ctrl+j and ctrl+k too, as in a page's suggestion list (issue #1847): plain j and k type
+    // in a type-first picker, and neither chord edits the query.
     case "down":
     case "ctrl+n":
+    case "ctrl+j":
       return done(select(state, state.selected + 1));
     case "up":
     case "ctrl+p":
+    case "ctrl+k":
       return done(select(state, state.selected - 1));
     case "enter": {
       const m = pickerSelection(state);

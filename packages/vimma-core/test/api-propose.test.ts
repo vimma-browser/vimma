@@ -261,6 +261,7 @@ describe("the service file (behaviours 24 and 27)", () => {
       proposed: true,
       purpose: null,
       enabled: true,
+      writeAllowance: true,
       // Only the user writes `[headers]` (behaviour 52).
       headers: [],
     });

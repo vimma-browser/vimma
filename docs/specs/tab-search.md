@@ -56,7 +56,8 @@ window`) reopens it with `Enter`.
 4. As a Vimma user who hears audio somewhere, the playing tab's row shows `♪` (and `muted` when
    muted), and typing `playing` or `muted` finds those rows.
 5. As a Vimma user, every letter I type goes into the search, `j`, `k` and `q` included;
-   `ctrl+n` / `ctrl+p` and the arrow keys move, and one `Esc` closes the list.
+   `ctrl+n` / `ctrl+p` and the arrow keys move, and one `Esc` closes the list. (Since changed:
+   `ctrl+j` / `ctrl+k` move too, in every picker, as they do in a page's suggestion list.)
 6. As a user of the private workspace, a normal window's tab search never lists a private tab's
    title or URL, open or closed, and the private window's tab search lists only private tabs.
 7. As a Vimma user running an agent, the agent workspace's tabs are listed marked `◇ agent`,
