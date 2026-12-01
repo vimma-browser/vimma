@@ -5,12 +5,14 @@ const ENGINE = "/repo/engine/";
 const TESTS = "browser/base/zen-components/tests/browser/";
 /** These expectations are Linux's; macOS adds a sandbox flag (below). */
 const LINUX = { platform: "linux" };
+/** No D-Bus session bus for the test browser (issue #1837). */
+const NO_BUS = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 
 describe("mochitestCommand", () => {
   it("runs the whole suite headless by default, against the full build", () => {
     const { args, env } = mochitestCommand([], ENGINE, undefined, LINUX);
     expect(args).toEqual(["mochitest", "--headless", TESTS]);
-    expect(env).toEqual({});
+    expect(env).toEqual(NO_BUS);
   });
 
   it("maps repo paths under the engine's symlinked tests/", () => {
@@ -40,7 +42,7 @@ describe("mochitestCommand", () => {
       undefined,
       LINUX,
     );
-    expect(env).toEqual({ MOZCONFIG: "/repo/engine/mozconfig.artifact" });
+    expect(env).toEqual({ MOZCONFIG: "/repo/engine/mozconfig.artifact", ...NO_BUS });
     expect(args).toEqual([
       "mochitest",
       "--headless",
@@ -59,6 +61,50 @@ describe("mochitestCommand", () => {
     expect(mochitestCommand(["--artifact"], ENGINE, false, LINUX).args).toContain(
       "--setenv=VIMMA_EXPECT_SAFEBROWSING_KEY=0",
     );
+  });
+});
+
+// Issue #1837: a test run's notifications reached the developer's desktop over its session bus.
+describe("mochitestCommand and the desktop's D-Bus", () => {
+  it("keeps the test browser off the desktop's session bus", () => {
+    for (const argv of [[], ["--artifact"], ["--headed", "tests/browser/"]]) {
+      const { env } = mochitestCommand(argv, ENGINE, undefined, LINUX);
+      expect(env).toMatchObject(NO_BUS);
+    }
+  });
+
+  // With alerts.useSystemBackend=false, Firefox's own alert window opened in the test browser
+  // and failed browser_vimma_agent_apis_write.js's window, vsync and focus checks; with no
+  // notification server on the bus, the system backend shows nothing anywhere.
+  it("leaves Firefox's notification backend as it is", () => {
+    for (const argv of [[], ["--artifact"]])
+      expect(mochitestCommand(argv, ENGINE, undefined, LINUX).args.join(" ")).not.toContain(
+        "alerts.",
+      );
+  });
+
+  it("with --desktop-dbus keeps the caller's bus (the keyring test's Secret Service)", () => {
+    const { args, env } = mochitestCommand(
+      ["--desktop-dbus", "tests/browser/browser_vimma_agent_store_keyring.js"],
+      ENGINE,
+      undefined,
+      LINUX,
+    );
+    expect(env).toEqual({});
+    expect(args).not.toContain("--desktop-dbus");
+    expect(args).toEqual([
+      "mochitest",
+      "--headless",
+      `${TESTS}browser_vimma_agent_store_keyring.js`,
+    ]);
+    const kept = childEnv({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1/bus" }, env);
+    expect(kept.DBUS_SESSION_BUS_ADDRESS).toBe("unix:path=/run/user/1/bus");
+  });
+
+  it("replaces the caller's bus address in the browser's environment", () => {
+    const { env } = mochitestCommand([], ENGINE, undefined, LINUX);
+    const out = childEnv({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1/bus" }, env);
+    expect(out.DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
   });
 });
 
