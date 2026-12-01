@@ -33,7 +33,7 @@ import {
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
-import { apiCompletions, apiListRows, askRemove } from "./api-ops.mjs";
+import { apiCompletions, apiListRows, apiView, askRemove } from "./api-ops.mjs";
 import { TRIED_ID } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
@@ -452,9 +452,18 @@ export function newWindowState(host, win, keymap, env) {
     // again on the answer, with the rows read again.
     apiList: new ApiListPicker(win, {
       load: apiListRows,
+      view: apiView,
       select: () => {},
       notice: (text) => state.notice.show(text, { error: true }),
       api: (key, id) => {
+        // Behaviour 60: Enter shows the row's view in place of the list.
+        if (key === "enter") {
+          state.apiList.openView(id).catch((e) => {
+            console.error("vimma: api view", e);
+            state.notice.show("the service's view could not be read", { error: true });
+          });
+          return;
+        }
         if (key !== "d") return;
         // A tried service has no file to move aside (docs/specs/agent-apis.md behaviour 34).
         // A file's id ends in `.toml`, which no service name does.

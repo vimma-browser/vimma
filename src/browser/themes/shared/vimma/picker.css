@@ -134,6 +134,23 @@
     color: var(--vimma-text-error, var(--vimma-text-accent, AccentColor));
   }
 
+  /* A service's view (docs/specs/agent-apis.md behaviour 60): a word, then its value whole,
+     wrapped rather than cut, because an address cut short is where a look-alike host hides. */
+  &#vimma-api-list .vimma-api-view .vimma-picker-row {
+    grid-template-columns: 13ch minmax(0, 1fr);
+    align-items: start;
+  }
+
+  &#vimma-api-list .vimma-api-view .vimma-picker-index,
+  &#vimma-api-list .vimma-api-view .vimma-picker-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &#vimma-api-list .vimma-api-view .vimma-picker-problem .vimma-picker-title {
+    color: var(--vimma-text-error, var(--vimma-text-accent, AccentColor));
+  }
+
   /* The split picker (docs/specs/multiple-splits.md decision 12): a swatch in the split's colour
      before its label, which says the same for readers who cannot tell the colours apart. */
   &#vimma-split-picker .vimma-picker-row {
