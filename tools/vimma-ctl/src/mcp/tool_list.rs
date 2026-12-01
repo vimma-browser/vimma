@@ -93,7 +93,7 @@ fn step_filter_property(name: &str, kind: &str) -> Value {
             ("description", description),
         ])
     } else {
-        object([("type", text("string")), ("description", description)])
+        object([("type", text(kind)), ("description", description)])
     }
 }
 
@@ -284,6 +284,7 @@ fn open_tool() -> Value {
                 ("elements", elements_property("once the page is ready")),
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
+                ("hrefs", step_filter_property("hrefs", "boolean")),
             ]),
             &["url"],
         ),
@@ -400,7 +401,8 @@ fn elements_tool() -> Value {
          allowed this session, Vimma asks them first, so the call may wait for their answer and \
          be denied. Nothing on the page is touched and the tab stays in the background. The list \
          is one JSON object a line, each element with a label, its kind and its text, each field \
-         with its type, name, caption and current value. The forms come first; an element in a \
+         with its type, name, caption and current value, each link without its URL (hrefs: true \
+         adds them) and with its site when it leaves the page's site. The forms come first; an element in a \
          form names its number. Fields marked sensitive (passwords, payment cards, one-time \
          codes) show no value: ask the user to type them themselves. Only what is on screen is \
          listed, at most 200 elements; scroll with vimma_keys for more. Follow a link with \
@@ -414,6 +416,13 @@ fn elements_tool() -> Value {
                 ("tab", tab_property(TAB_FROM)),
                 ("query", query_property()),
                 ("kinds", kinds_property()),
+                (
+                    "hrefs",
+                    object([
+                        ("type", text("boolean")),
+                        ("description", text("Also each link's URL, as href.")),
+                    ]),
+                ),
                 (
                     "full",
                     object([
@@ -477,6 +486,7 @@ fn activate_tool() -> Value {
                 ("elements", elements_property("after the click")),
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
+                ("hrefs", step_filter_property("hrefs", "boolean")),
             ]),
             &["tab", "label"],
         ),
@@ -570,6 +580,7 @@ fn fill_tool() -> Value {
                 ("elements", elements_property("after the fill")),
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
+                ("hrefs", step_filter_property("hrefs", "boolean")),
             ]),
             &["tab", "fields"],
         ),
@@ -773,6 +784,7 @@ fn hover_tool() -> Value {
                 ("elements", elements_property("after the hover")),
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
+                ("hrefs", step_filter_property("hrefs", "boolean")),
             ]),
             &["tab"],
         ),
@@ -955,6 +967,34 @@ mod tests {
                     "{name}: {text}"
                 );
             }
+        }
+    }
+
+    /// lean-page-reading Design 12: every tool that returns an element list takes `hrefs`, and
+    /// `vimma_elements` says that links come without their URLs, a link of another site with its
+    /// site.
+    #[test]
+    fn the_list_tools_take_hrefs_and_say_links_come_without_urls() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        for name in [
+            "vimma_elements",
+            "vimma_open",
+            "vimma_activate",
+            "vimma_fill",
+            "vimma_hover",
+        ] {
+            let tool = list
+                .iter()
+                .find(|t| t.get("name") == Some(&s(name)))
+                .unwrap();
+            let props = at(tool, &["inputSchema", "properties"]);
+            assert_eq!(at(props, &["hrefs", "type"]), &s("boolean"), "{name}");
+        }
+        let text = description_of("vimma_elements");
+        for says in ["without its URL", "site", "hrefs: true"] {
+            assert!(text.contains(says), "{says}: {text}");
         }
     }
 

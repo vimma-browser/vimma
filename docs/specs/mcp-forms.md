@@ -374,7 +374,11 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    its card, the nearest enclosing element that holds exactly one heading (`h1`-`h6` or
    `role=heading`, at most 8 levels up), so a heading of another card is never borrowed. Both
    are page strings, checked, normalised and cut at 80 as every caption is; the text stays the
-   visible text, which the checkpoint question shows the user.)
+   visible text, which the checkpoint question shows the user.) (Since changed: `vimma-ctl mcp`
+   and the built-in agent ask for a list without the links' `href`, which writes a `site` for a
+   link that leaves the page's site instead, and `hrefs: true` gives them; the socket's
+   `agent-elements` keeps them unless asked with `hrefs: false`, because `href` was the largest
+   part of a list; [lean-page-reading](lean-page-reading.md) Design 12.)
 6. **Sensitive fields.** A field is sensitive when any of these holds: it `hasBeenTypePassword`
    or is `type=password`; the page draws it as dots with `-webkit-text-security`, as PIN and
    card-code widgets do without `type=password`;

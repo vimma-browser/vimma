@@ -34,6 +34,24 @@ describe("agent tools", () => {
     expect(AGENT_INSTRUCTIONS).toContain("with only a tab it gives the page's overview");
   });
 
+  // lean-page-reading Design 12: every tool that returns an element list takes hrefs.
+  test("agent-tools-data: every element list takes hrefs, a boolean", () => {
+    for (const name of [
+      "vimma_elements",
+      "vimma_open",
+      "vimma_activate",
+      "vimma_fill",
+      "vimma_hover",
+    ]) {
+      const tool = AGENT_TOOL_LIST.find((t) => t.name === name)!;
+      const props = (tool.inputSchema as { properties: Record<string, { type: string }> })
+        .properties;
+      expect(props.hrefs?.type, name).toBe("boolean");
+    }
+    const elements = AGENT_TOOL_LIST.find((t) => t.name === "vimma_elements")!;
+    expect(elements.description).toContain("hrefs: true");
+  });
+
   test("the system text equals vimma-ctl's INSTRUCTIONS", () => {
     expect(AGENT_INSTRUCTIONS, regen).toBe(rustStringConst(mcpRs, "INSTRUCTIONS"));
     expect(AGENT_INSTRUCTIONS).toMatch(/^Vimma is the user's web browser\. These tools reach/);

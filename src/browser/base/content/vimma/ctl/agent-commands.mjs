@@ -366,7 +366,7 @@ async function ask(
  * @returns {Promise<{ elements: string, dropped: number, repeated?: string[] }
  *   | { refused: string }>}
  */
-async function pageElements(conn, tab, still, { query, kinds, full = false } = {}) {
+async function pageElements(conn, tab, still, { query, kinds, hrefs, full = false } = {}) {
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
   const scroll = await VimmaActors.scrollPosition(tab.linkedBrowser);
@@ -375,6 +375,7 @@ async function pageElements(conn, tab, still, { query, kinds, full = false } = {
     listed = await AgentAct.elements(tab, {
       query,
       kinds,
+      hrefs,
       seen: (site) => (full ? undefined : listedSites.get(conn, site)),
     });
   } catch (e) {
@@ -394,9 +395,10 @@ async function pageElements(conn, tab, still, { query, kinds, full = false } = {
 }
 
 /**
- * An element list's options: its filters (builtin-agent B2) and whether to give every line
- * (agent-speed S4).
- * @typedef {{ query?: string, kinds?: string[], full?: boolean }} ListOptions
+ * An element list's options: its filters (builtin-agent B2), whether its links keep their hrefs
+ * (lean-page-reading Design 12; kept unless false) and whether to give every line (agent-speed
+ * S4).
+ * @typedef {{ query?: string, kinds?: string[], hrefs?: boolean, full?: boolean }} ListOptions
  */
 
 /**
@@ -421,7 +423,7 @@ function takeListSlot(conn, tool, what) {
  * `failed` refusal that says nothing of its page, noted in `:mcp log` (M23).
  * @param {ConnId} conn @param {string} tool @param {GateWhat} what  the step's, for the log
  * @param {AgentWorkspace} agent @param {Win} win @param {Tab} tab
- * @param {() => Promise<boolean>} ready @param {ListOptions} filters  the step's `query` and `kinds`
+ * @param {() => Promise<boolean>} ready @param {ListOptions} filters  the step's `query`, `kinds` and `hrefs`
  * @returns {Promise<{ url: string, title: string }
  *   & ({ elements: string, dropped: number, repeated?: string[] }
  *     | { unlisted: string, loadError?: string })>}
@@ -1012,7 +1014,7 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-open"]} args
    * @param {number | undefined} rid
    */
-  async "agent-open"(conn, state, { url, tab: id, elements = false, query, kinds }, rid) {
+  async "agent-open"(conn, state, { url, tab: id, elements = false, query, kinds, hrefs }, rid) {
     let agent = agentWorkspace(conn);
     const uri = agentUri(url);
     const into = id === undefined ? null : findAgentTab(agent, id, conn);
@@ -1073,7 +1075,7 @@ const COMMANDS = {
             ),
             /** @type {Promise<boolean>} */ (closed),
           ]),
-        { query, kinds },
+        { query, kinds, hrefs },
       ).finally(unlisten);
       return { tab: tabId(tab), ...list };
     };
@@ -1373,7 +1375,7 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-elements"]} args
    * @param {number | undefined} rid
    */
-  async "agent-elements"(conn, state, { tab: id, query, kinds, full = false }, rid) {
+  async "agent-elements"(conn, state, { tab: id, query, kinds, hrefs, full = false }, rid) {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
@@ -1398,7 +1400,7 @@ const COMMANDS = {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
     // Only once the tab is as asked: a list of a page that moved on leaves no labels (M25).
-    const listed = await pageElements(conn, tab, still, { query, kinds, full });
+    const listed = await pageElements(conn, tab, still, { query, kinds, hrefs, full });
     if ("refused" in listed) {
       AgentGate.note(conn, "vimma_elements", what, "failed");
       throw new AgentError("failed", listed.refused);
@@ -1545,7 +1547,12 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-activate"]} args
    * @param {number | undefined} rid
    */
-  async "agent-activate"(conn, state, { tab: id, label, elements = false, query, kinds }, rid) {
+  async "agent-activate"(
+    conn,
+    state,
+    { tab: id, label, elements = false, query, kinds, hrefs },
+    rid,
+  ) {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
@@ -1691,6 +1698,7 @@ const COMMANDS = {
       ? await stepList(conn, "vimma_activate", what, agent, win, tab, async () => notLoading(tab), {
           query,
           kinds,
+          hrefs,
         })
       : null;
     return {
@@ -1731,7 +1739,7 @@ const COMMANDS = {
         released,
       };
     }
-    const { label, elements = false, query, kinds } = args;
+    const { label, elements = false, query, kinds, hrefs } = args;
     // A release or the connection's end that overtakes this call ends it (M67).
     const call = HoverOps.agentCall(browser, conn);
     /** The user's own hover in the tab is theirs: an agent's would replace it. */
@@ -1838,6 +1846,7 @@ const COMMANDS = {
       ? await stepList(conn, "vimma_hover", what, agent, win, tab, async () => notLoading(tab), {
           query,
           kinds,
+          hrefs,
         })
       : null;
     return {
@@ -1866,7 +1875,7 @@ const COMMANDS = {
   async "agent-fill"(
     conn,
     state,
-    { tab: id, fields, submit: submitArg, elements = false, query, kinds },
+    { tab: id, fields, submit: submitArg, elements = false, query, kinds, hrefs },
     rid,
   ) {
     const agent = agentWorkspace(conn);
@@ -2081,6 +2090,7 @@ const COMMANDS = {
       ? await stepList(conn, "vimma_fill", what, agent, win, tab, async () => notLoading(tab), {
           query,
           kinds,
+          hrefs,
         })
       : null;
     return {

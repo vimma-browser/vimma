@@ -1,6 +1,6 @@
 {
   "name": "m0-mcp-lean-read",
-  "description": "docs/specs/lean-page-reading.md, Tests (e2e): the real vimma-ctl mcp over stdio reads pages of the agent workspace on a real build, and each result is held to a budget of characters, so that a later change that makes reads larger fails. vimma_open of article.html is allowed for 15 minutes (15a); vimma_read_page with only a tab returns the page's overview (its outline, forms, counts and opening text, then Vimma's line naming section, find and offset). On lean-read.html, a long article with headings, link URLs and footnotes whose whole markdown read (format) is about 8,300 characters, the overview stays within 3,200 characters, a section within 1,200, a find within 1,400 and a range within 1,800, each saying what it holds. The budgets are about a quarter above what the build returned when they were set.",
+  "description": "docs/specs/lean-page-reading.md, Tests (e2e): the real vimma-ctl mcp over stdio reads pages of the agent workspace on a real build, and each result is held to a budget of characters, so that a later change that makes reads larger fails. vimma_open of article.html is allowed for 15 minutes (15a); vimma_read_page with only a tab returns the page's overview (its outline, forms, counts and opening text, then Vimma's line naming section, find and offset). On lean-read.html, a long article with headings, link URLs and footnotes whose whole markdown read (format) is about 8,300 characters, the overview stays within 3,200 characters, a section within 1,200, a find within 1,400 and a range within 1,800, each saying what it holds. Its element list (vimma_elements, Design 12) stays within 1,500 characters, its links without their URLs and a link to another site naming that site (with hrefs: true it is about 1,700). The budgets are about a quarter above what the build returned when they were set.",
   "timeoutSeconds": 120,
   "steps": [
     {
@@ -203,6 +203,40 @@
         },
         "maxChars": 3200,
         "contains": ["Outline (", "Opening text (1", "This is the page's overview"]
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_elements",
+          "arguments": {
+            "tab": "$open2.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace"
+          }
+        },
+        "as": "elements"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "elements",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        },
+        "maxChars": 1500,
+        "contains": ["\"site\":\"gardens.example\"", "\"text\":\"[1]\"}"]
       }
     },
     {

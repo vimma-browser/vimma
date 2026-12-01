@@ -3746,9 +3746,9 @@ agent gets the list. Nothing on the page is touched, and your window keeps its w
 focus and hint mode.
 
 - **What it lists.** Each element's label, kind (link, button, field, checkbox, radio, select or
-  other clickable element) and text; a link's address; a field's type, name, label and current
-  value; a checkbox's state; a select's options; and the forms they belong to, with where each
-  sends its data. Disabled controls are listed as disabled. Only what is on screen is listed, up
+  other clickable element) and text; a field's type, name, label and current value; a checkbox's
+  state; a select's options; and the forms they belong to, with where each sends its data.
+  Disabled controls are listed as disabled. Only what is on screen is listed, up
   to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys` for more.
   Everything in it is marked as untrusted web content.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
@@ -3791,6 +3791,13 @@ focus and hint mode.
   name holds every word of it (`"oat drink"`, ignoring case), and `kinds` only buttons, fields,
   links and the like; both work with `elements` on a step too. A query never matches a field's
   value.
+- **Links without their addresses.** An agent follows a link by its label, so the list gives a
+  link without its address, which was the largest part of a list: about half the tokens of a
+  list on the pages measured. A link to another site names that site (`"site":"example.org"`),
+  and a link that is no web page its scheme (`"site":"mailto:"`), since `vimma_activate` follows
+  neither and the agent uses `vimma_keys` for the first. `hrefs: true`, on `vimma_elements` or
+  with `elements` on a step, gives every link's address. A script that sends `agent-elements`
+  over the control socket gets the addresses as before, unless it sends `hrefs: false`.
 
 #### Clicking on a page
 

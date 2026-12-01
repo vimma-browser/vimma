@@ -500,6 +500,89 @@ describe("compact element lists (agent-speed S4)", () => {
   });
 });
 
+// docs/specs/lean-page-reading.md Design 12: an agent's list writes a link by its label, kind and
+// text, and names the site of a link that leaves the page's site; `hrefs` writes every href as
+// before, and the socket's list keeps them unless asked without.
+describe("element lists without href (lean-page-reading Design 12)", () => {
+  const form = { key: "1:0", method: "get", action: "https://shop.example/search" };
+  const el = (label: string, info: AgentElementInfo, more: Partial<AgentElementTarget> = {}) => ({
+    label,
+    target: { rect, kind: "click", info, ...more },
+  });
+  const page = [
+    el("a", { kind: "link", text: "Dairy" }, { href: "https://shop.example/c/dairy" }),
+    el(
+      "s",
+      { kind: "link", text: "Recipes" },
+      { href: "https://recipes.example/oat?ref=shop", site: "recipes.example" },
+    ),
+    el("d", { kind: "field", text: "", type: "search", value: "oat" }, { form }),
+  ];
+
+  test("agent-act: an element list leaves out href unless hrefs is true", () => {
+    const lean = agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: false });
+    expect(lean.text.split("\n")).toEqual([
+      // The form's action stays: it says where the form sends what is typed into it.
+      '{"form":1,"method":"get","action":"https://shop.example/search"}',
+      '{"label":"a","kind":"link","text":"Dairy"}',
+      '{"label":"s","kind":"link","text":"Recipes","site":"recipes.example"}',
+      '{"label":"d","kind":"field","text":"","type":"search","value":"oat","form":1}',
+    ]);
+    const whole = [
+      '{"form":1,"method":"get","action":"https://shop.example/search"}',
+      '{"label":"a","kind":"link","text":"Dairy","href":"https://shop.example/c/dairy"}',
+      '{"label":"s","kind":"link","text":"Recipes","href":"https://recipes.example/oat?ref=shop"}',
+      '{"label":"d","kind":"field","text":"","type":"search","value":"oat","form":1}',
+    ];
+    // With hrefs, and by default, the lines are as before: the href, and no site beside it.
+    for (const list of [
+      agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: true }),
+      agentElementList(page, AGENT_ELEMENTS.bytes),
+    ]) {
+      expect(list.text.split("\n")).toEqual(whole);
+    }
+  });
+
+  test("agent-act: a link that leaves the page's site names its site", () => {
+    const list = agentElementList(
+      [
+        el(
+          "a",
+          { kind: "link", text: "Mail us" },
+          { href: "mailto:a@shop.example", site: "mailto:" },
+        ),
+        // The parent's host, cleaned as page text is: one line, cut at a host's 253 characters.
+        el(
+          "s",
+          { kind: "link", text: "Far" },
+          { href: "https://far.example/", site: `f‮ar.${"x".repeat(300)}` },
+        ),
+        // A site with no href to go with it is no link's, and is not written.
+        el("d", { kind: "button", text: "Go" }, { site: "other.example" }),
+      ],
+      AGENT_ELEMENTS.bytes,
+      undefined,
+      { hrefs: false },
+    );
+    const [mail, far, go] = list.text.split("\n").map((l) => JSON.parse(l));
+    expect(mail).toEqual({ label: "a", kind: "link", text: "Mail us", site: "mailto:" });
+    expect(far.site.startsWith("far.xxx")).toBe(true);
+    expect([...far.site]).toHaveLength(253);
+    expect(go).toEqual({ label: "d", kind: "button", text: "Go" });
+  });
+
+  test("a list with hrefs after one without gives its links' lines again", () => {
+    const seen = new Set(
+      agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: false }).lines,
+    );
+    const again = agentElementList(page, AGENT_ELEMENTS.bytes, seen, { hrefs: true });
+    // The field's line is the same either way; each link's now says more than the last list did.
+    expect(again.repeated).toEqual(["d"]);
+    expect(again.text).toContain('"href":"https://shop.example/c/dairy"');
+    expect(again.text).toContain('"href":"https://recipes.example/oat?ref=shop"');
+  });
+});
+
 // builtin-agent B2 (agent-speed Behaviour 4): `query` and `kinds` narrow a list to the elements
 // an agent asks for.
 describe("element list filters (builtin-agent B2)", () => {

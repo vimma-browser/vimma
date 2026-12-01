@@ -74,6 +74,11 @@ export function toolCommand(name, args) {
     delete out.overview;
     if (!READ_WHOLE_OR_PART.some((k) => Object.hasOwn(args, k))) out.overview = true;
   }
+  // lean-page-reading Design 12: an element list without its links' hrefs unless the model asks,
+  // which the socket's list gives only when asked (mcp/types.rs, `ListFilters::insert_into`). A
+  // model's own hrefs goes on as given, for the command's validator to check.
+  const listed = command === "agent-elements" || args.elements === true;
+  if (listed && !Object.hasOwn(args, "hrefs")) out.hrefs = false;
   return { command, args: out };
 }
 
