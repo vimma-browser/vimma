@@ -61,6 +61,39 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand(" refresh   my-api ")).toEqual({ kind: "refresh", name: "my-api" });
   });
 
+  // Behaviours 32 to 34 (Delivery 10): keep and drop take one name; add takes the description's
+  // address and, optionally, a name. The address is checked by the host, as a proposal's is.
+  test("keep <name>, drop <name> and add <address> [<name>]", () => {
+    expect(parseApiCommand("keep pets")).toEqual({ kind: "keep", name: "pets" });
+    expect(parseApiCommand(" drop  pets ")).toEqual({ kind: "drop", name: "pets" });
+    expect(parseApiCommand("add https://a.example/openapi.json")).toEqual({
+      kind: "add",
+      spec: "https://a.example/openapi.json",
+      name: null,
+    });
+    expect(parseApiCommand("add https://a.example/openapi.json my-api")).toEqual({
+      kind: "add",
+      spec: "https://a.example/openapi.json",
+      name: "my-api",
+    });
+    for (const text of [
+      "keep",
+      "keep a b",
+      "keep Pets",
+      "drop",
+      "drop 1x",
+      "add",
+      "add https://a.example/x.json Bad",
+      "add https://a.example/x.json a b",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api /);
+    }
+    const near = parseApiCommand("kepe pets");
+    expect(near.kind === "refuse" && near.text).toContain('did you mean "keep"');
+  });
+
   test("anything else is refused with what :api takes", () => {
     for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "lst"]) {
       const r = parseApiCommand(text);

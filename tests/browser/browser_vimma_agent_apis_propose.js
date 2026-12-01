@@ -4,8 +4,9 @@
 
 // Spec: docs/specs/agent-apis.md, Delivery 7 (proposals), behaviours 22 to 25, decision 21. An
 // agent proposes a service by a name, a spec and a base; Vimma refuses a malformed, taken or
-// local one and a flood before asking, asks every time with y and n only, showing the three
-// values whole, fetches nothing before the yes, and after it writes the new file
+// local one and a flood before asking, asks every time with t, k and n only (Delivery 10),
+// showing the three values whole, fetches nothing before the answer, and after `k` writes the new
+// file
 // apis/<name>.toml of four fixed lines (Delivery 9) only when the description names base's origin
 // and no file has the name: it never replaces a file. The entry is marked proposed, and its first call on another connection asks under a
 // grant.
@@ -157,7 +158,7 @@ const textOf = (q) =>
  * @param {Client} c @param {Record<string, unknown>} args
  * @param {Parameters<typeof AgentGate.answer>[1]} [answer]
  */
-async function propose(c, args, answer = { kind: "once" }) {
+async function propose(c, args, answer = { kind: "once", choice: "keep" }) {
   const id = c.request("agent-api-propose", args);
   const q = await question();
   Assert.equal(q.tool, "vimma_api_propose", "the proposal is asked");
@@ -174,11 +175,12 @@ add_task(async function a_proposal_asks_and_fetches_nothing_before_the_yes() {
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
-      `▲ api-agent proposes an API for apis/: "pets" → requests go to ${BASE} · ` +
-        `description ${SPEC} · reads only, no token, kept until you remove it`,
+      `▲ api-agent proposes an API: "pets" → requests go to ${BASE} · ` +
+        `description ${SPEC} · reads only, no token`,
       "the question shows the name, base whole and spec whole",
     );
-    Assert.equal(lineOf(q).hint, "y add it · n stop", "y and n only");
+    // Delivery 10, behaviours 30 and 55: tried or kept, each with its own key.
+    Assert.equal(lineOf(q).hint, "t try until this agent quits · k keep · n no", "t, k and n");
     Assert.equal(await descriptions(), 0, "nothing is fetched before the yes");
     AgentGate.answer(q.id, { kind: "deny" });
     const r = await c.response(id);
@@ -212,14 +214,14 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
   await withApis({ apis: null }, async (paths) => {
     const c = await agentClient();
     await grant(c);
-    // `a` or a count is no answer to a proposal: its write outlasts the connection, so only `y`
-    // adds it. The question still waits.
+    // `a` or a count is no answer to a proposal: its write outlasts the connection, so only `k`
+    // adds it (`t` tries it, browser_vimma_agent_apis_try.js). The question still waits.
     const id = c.request("agent-api-propose", PROPOSAL);
     const q = await question();
     Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: null }), null);
     Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 5 }), null);
     Assert.equal(AgentGate.waiting[0]?.id, q.id, "a and a count leave the question waiting");
-    AgentGate.answer(q.id, { kind: "once" });
+    AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
     Assert.equal(await fileText(paths.pets), ENTRY, "exactly the four lines");
@@ -287,7 +289,7 @@ add_task(async function a_proposal_never_changes_an_existing_entry() {
     const q = await question();
     const mine = `spec = "mine.json"\nbase = "https://pets.example"\n`;
     await IOUtils.writeUTF8(paths.pets, mine);
-    AgentGate.answer(q.id, { kind: "once" });
+    AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "failed");
     Assert.stringContains(r.error?.message ?? "", "apis/pets.toml exists now");

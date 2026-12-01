@@ -259,7 +259,7 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     Assert.ok(!(await exists(folder)), "no folder before the first kept service");
     const c = await agentClient();
     const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-    AgentGate.answer((await question()).id, { kind: "once" });
+    AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
     const file = PathUtils.join(folder, "pets.toml");
@@ -279,7 +279,7 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     const q = await question();
     const mine = `# mine\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
     await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
-    AgentGate.answer(q.id, { kind: "once" });
+    AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     const refused = await c.response(id2);
     Assert.stringContains(refused.error?.message ?? "", "apis/cats.toml exists now");
     Assert.equal(await IOUtils.readUTF8(PathUtils.join(folder, "cats.toml")), mine, "kept");
@@ -466,7 +466,7 @@ add_task(async function a_file_deleted_by_hand_ends_its_records_and_allowances()
     const c = await agentClient();
     await grant(c);
     const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-    AgentGate.answer((await question()).id, { kind: "once" });
+    AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
     Assert.equal((await c.response(id)).result?.added, "pets");
     const call = () => c.call("agent-api-call", { service: "pets", operation: "listPets" });
     Assert.equal((await call()).result?.status, 200, "its proposer calls it under the grant");

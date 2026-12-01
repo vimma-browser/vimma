@@ -78,6 +78,21 @@ const reply = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("vimma_api_find (behaviours 9 and 10)", () => {
+  // Behaviour 55 (Delivery 10): a tried service is marked tried, never proposed, since no file of
+  // it carries the marker yet.
+  test("a tried service is listed as tried", () => {
+    expect(serviceRow({ ...pets, proposed: true }, 2, false, { tried: true })).toEqual({
+      name: "pets",
+      host: "petstore3.swagger.io",
+      auth: "none",
+      token: false,
+      operations: 2,
+      proposed: false,
+      tried: true,
+    });
+    expect(serviceRow(pets, 2)).not.toHaveProperty("tried");
+  });
+
   test("the list names each service, the host of its base and whether it has a token", () => {
     const rows = [serviceRow(pets, 3), serviceRow(gh, null)];
     expect(rows).toEqual([

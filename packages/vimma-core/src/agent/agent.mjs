@@ -396,14 +396,14 @@ const API_LOG_TOOLS = new Set([
 /**
  * @typedef {"yes" | "grant" | "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled"
  *   | "in-use" | "changed" | "stopped" | "followed" | "failed" | "checkpoint-yes" | "checkpoint-no"
- *   | "checkpoint-here" | "replied" | "added"} LogOutcome
+ *   | "checkpoint-here" | "replied" | "added" | "tried"} LogOutcome
  *   allowed once, run under a grant, why it was denied, that it stopped while it ran (`why`:
  *   changed, in-use, timeout, denied), a follow it made (`detail`: the URL loaded), that it
  *   failed after the yes (a show whose window could not switch), or the user's yes or no at a
  *   payment or form checkpoint (docs/specs/mcp-checkpoints.md Behaviour 6), `a` there among
  *   them (mcp-consequence K5), or the status an API call's reply came with (`replied`, `why`:
  *   the status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to
- *   apis/ (`added`, behaviour 24)
+ *   apis/ (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31)
  * @typedef {{ at: number, client: string, tool: string, title: string, detail: string,
  *   outcome: LogOutcome, why?: string }} LogEntry  `detail`: the keys or URL, as the question
  *   showed them
@@ -609,11 +609,12 @@ export function mcpClientName(name) {
  *   ALWAYS_ASK (mcp-grants G1, G5)
  * @typedef {{ id: number, allow: true } | { id: number, allow: false,
  *   reason: "user" | "timeout" | "ignored" }} Resolution
- * @typedef {{ kind: "once" } | { kind: "deny" } | { kind: "mute" }
+ * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number }
  *   | { kind: "here", key: string }} Answer  `here`: `a` on a form checkpoint, which allows that
  *   step and, under a grant, every later one with the same allowance `key` until the grant ends
- *   (docs/specs/mcp-consequence.md K5)
+ *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question, a yes
+ *   to the queue (docs/specs/agent-apis.md behaviour 30)
  * @typedef {{ kind: "run", grant: AgentGrant } | { kind: "wait", id: number, untimed?: true }
  *   | { kind: "deny", reason: "busy" | "muted" | "ignored" }} Admission  `untimed`: the question
  *   waits without the ask timeout; `muted`: three noes in a row, for a minute; `ignored`: `x`,

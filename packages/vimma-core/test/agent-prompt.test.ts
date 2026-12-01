@@ -1890,24 +1890,38 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(isCheckpoint(proposal)).toBe(true);
     expect(noGrant(proposal)).toBe(true);
     const line = questionLine(proposal, { grantMinutes: 0 });
+    // Behaviour 30 (Delivery 10): what the service may do; how long it lasts is the answer's.
     expect(text(line)).toBe(
-      '▲ claude-code proposes an API for apis/: "petstore" → requests go to ' +
+      '▲ claude-code proposes an API: "petstore" → requests go to ' +
         "https://petstore3.swagger.io/api/v3 · description " +
-        "https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until " +
-        "you remove it",
+        "https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token",
     );
-    expect(line.hint).toBe("y add it · n stop");
     expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
     expect(promptKey({ count: "" }, "a", { noGrant: noGrant(proposal) })).toEqual({
       kind: "ignore",
     });
-    expect(checkpointNotice(proposal)).toBe('allowed adding "petstore" to apis/');
+    expect(checkpointNotice(proposal)).toBe('allowed keeping "petstore" in apis/');
+    expect(checkpointNotice(proposal, false, "try")).toBe(
+      'allowed trying "petstore", read-only, for claude-code (:api keep petstore keeps it)',
+    );
     expect(deniedNotice(proposal, "user")).toBe('stopped claude-code\'s proposal of "petstore"');
     expect(checkpointText(proposal)).toBe(
-      '▲ asked to add "petstore" (petstore3.swagger.io) to apis/',
+      '▲ asked to add the API "petstore" (petstore3.swagger.io)',
     );
-    expect(agentAlertText(proposal)).toBe("claude-code asks to add a service's API to apis/");
-    expect(stepText(proposal)).toBe('proposed "petstore" for apis/');
+    expect(agentAlertText(proposal)).toBe("claude-code asks to try or keep a service's API");
+    expect(stepText(proposal)).toBe('proposed the API "petstore"');
+  });
+
+  // Behaviour 55: the hint names the try's lifetime, the connection of an MCP client or the
+  // conversation in Vimma's chat, in place of "for this task".
+  test("the hint names how long a try lasts", () => {
+    expect(questionLine(proposal, { grantMinutes: 0 }).hint).toBe(
+      "t try until this agent quits · k keep · n no",
+    );
+    const chat = { ...proposal, what: { ...proposal.what, lifetime: "conversation" } };
+    expect(questionLine(chat, { grantMinutes: 0 }).hint).toBe(
+      "t try in this conversation · k keep · n no",
+    );
   });
 
   test("a long address is shown whole, never cut", () => {

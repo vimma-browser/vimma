@@ -25,7 +25,7 @@
  */
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 1;
+export const INDEX_VERSION = 2;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -672,7 +672,11 @@ function indexPaths(doc, version, paths) {
     ? rawServers
         .slice(0, 50)
         .map((s) => own(s, "url"))
-        .filter((u) => short(u, MAX_SERVER, NAME) && /^https?:\/\/[^/?#]/i.test(String(u)))
+        // An absolute address, or a path on the description's own origin (agent-apis
+        // behaviour 33); `//host` is another origin and is not kept.
+        .filter(
+          (u) => short(u, MAX_SERVER, NAME) && /^(?:https?:\/\/[^/?#]|\/(?!\/))/i.test(String(u)),
+        )
         .slice(0, MAX_SERVERS)
     : [];
   return {

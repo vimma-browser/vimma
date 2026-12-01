@@ -54,6 +54,7 @@ import {
   proposeWhat,
 } from "../core/api-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import {
@@ -561,17 +562,24 @@ const COMMANDS = {
     }
     if (args.service === undefined) {
       await ask(conn, "agent-api-find", what, state, rid);
+      // agent-apis behaviours 31 and 55: this connection's tries, and `:api add`'s, are listed
+      // after the kept services, marked tried.
       const services = await Promise.all(
-        ApiHost.services.map(async (s) =>
-          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.mayHaveToken(s.name)),
+        ApiHost.servicesFor(conn).map(async ({ service: s, tried }) =>
+          serviceRow(
+            s,
+            await ApiHost.cachedCount(s.name, conn),
+            !tried && (await ApiHost.mayHaveToken(s.name)),
+            { tried },
+          ),
         ),
       );
       return { services };
     }
-    const service = ApiHost.service(args.service);
+    const service = ApiHost.serviceFor(args.service, conn);
     if (!service) throw new AgentError("failed", noApi(args.service));
     await ask(conn, "agent-api-find", what, state, rid);
-    const indexed = await ApiHost.index(service.name);
+    const indexed = await ApiHost.index(service.name, { owner: conn });
     if ("error" in indexed) {
       throw new AgentError("failed", `${service.name}: ${indexed.error}`);
     }
@@ -602,8 +610,9 @@ const COMMANDS = {
       AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
       throw rateDenied(apiCalls, conn, "vimma_api_call calls");
     }
-    const service = ApiHost.service(args.service);
+    const service = ApiHost.serviceFor(args.service, conn);
     if (!service) throw new AgentError("failed", noApi(args.service));
+    const tried = ApiHost.isTried(service.name, conn);
     const withToken = service.auth === "token";
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
     // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
@@ -620,8 +629,20 @@ const COMMANDS = {
       if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const indexed = await ApiHost.index(service.name);
+    const indexed = await ApiHost.index(service.name, { owner: conn });
     if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    // agent-apis behaviour 31, decision 35: a tried service reads only; a write to it is refused
+    // before anything is asked, with what the user does to give it writes.
+    if (tried) {
+      const op = indexed.index.operations.find((o) => o.id === args.operation);
+      if (op && !isRead(op, service.readOps)) {
+        throw new AgentError(
+          "invalid-args",
+          `${service.name} is tried and reads only: ${op.id} changes something. Tell the user ` +
+            `to keep it with :api keep ${service.name} and turn on its writes, if they want this`,
+        );
+      }
+    }
     /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
     let request;
     try {
@@ -673,6 +694,7 @@ const COMMANDS = {
     // the one the request was built from, checked again after the token is read (M8).
     const sent = await ApiHost.call(request, {
       asked: service,
+      owner: conn,
       // A conversation's call carries its own container (agent-chat-v2 V27), made if it has none
       // yet, so that its connections are partitioned with its pages.
       userContextId: agentWorkspace(conn, { create: true }).userContextId,
@@ -723,30 +745,54 @@ const COMMANDS = {
     proposalCounts.set(conn, made + 1);
     let proposal;
     try {
-      proposal = checkProposal(args, { taken: ApiHost.fileNames });
+      // A name a running try holds is taken too (agent-apis behaviour 31).
+      proposal = checkProposal(args, { taken: ApiHost.takenNames });
     } catch (e) {
       if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const what = proposeWhat(proposal);
-    // agent-apis behaviour 23: every time, under any grant, the built-in agent's conversation
-    // grant included; the gate treats it as a checkpoint, so its yes makes no grant.
-    await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+    // agent-apis behaviour 55: the hint names how long a try lasts, the conversation of Vimma's
+    // own agent or the connection of an MCP client.
+    const what = proposeWhat(proposal, {
+      lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
+    });
+    // agent-apis behaviours 23 and 30: every time, under any grant, the built-in agent's
+    // conversation grant included; the gate treats it as a checkpoint, so its answer makes no
+    // grant, and only `t` or `k` allows it, saying which.
+    const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
     // The setting may have changed while the question waited.
     if (off()) {
       AgentGate.note(conn, tool, what, "stopped", "proposals off");
       throw new AgentError("failed", PROPOSE_OFF);
     }
-    const added = await ApiHost.addProposed(proposal);
-    if ("error" in added) {
-      AgentGate.note(conn, tool, what, "stopped", "not written");
-      throw new AgentError("failed", added.error);
+    // Only `t` or `k` allows a proposal (the gate refuses any other yes); a yes without either
+    // is refused here too, rather than taken for the lasting answer.
+    if (outcome.choice !== "try" && outcome.choice !== "keep") {
+      AgentGate.note(conn, tool, what, "stopped", "no answer");
+      throw new AgentError("failed", "the user did not answer whether to try or keep it");
     }
-    AgentGate.note(conn, tool, what, "added");
+    const trying = outcome.choice === "try";
+    const done = trying
+      ? await ApiHost.tryProposed(proposal, conn, state.agent?.client ?? "an agent")
+      : await ApiHost.addProposed(proposal);
+    // The connection may have closed during the download: its try would have no owner left.
+    if (trying && !("error" in done) && !AgentGate.isConnected(conn)) {
+      ApiHost.endTriesOf(conn);
+      throw new AgentError("failed", "the connection closed; nothing was tried");
+    }
+    if ("error" in done) {
+      AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
+      throw new AgentError("failed", done.error);
+    }
+    AgentGate.note(conn, tool, what, trying ? "tried" : "added");
+    // Behaviours 25 and 31: the connection that proposed it is not asked at its first call,
+    // while it is tried and once it is kept.
     let mine = proposedHere.get(conn);
     if (!mine) proposedHere.set(conn, (mine = new Set()));
     mine.add(`${proposal.name} ${proposal.origin}`);
-    return { added: proposal.name, operations: added.operations };
+    return trying
+      ? { tried: proposal.name, operations: done.operations }
+      : { added: proposal.name, operations: done.operations };
   },
 
   /**
@@ -2141,6 +2187,8 @@ export function forgetAgentConnection(conn) {
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
+  // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
+  ApiHost.endTriesOf(conn);
   apiHinted.delete(conn);
   saves.forget(conn);
   saveCounts.delete(conn);

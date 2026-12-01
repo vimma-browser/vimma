@@ -34,6 +34,7 @@ import {
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
 import { apiCompletions, apiListRows, askRemove } from "./api-ops.mjs";
+import { TRIED_ID } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
@@ -455,6 +456,15 @@ export function newWindowState(host, win, keymap, env) {
       notice: (text) => state.notice.show(text, { error: true }),
       api: (key, id) => {
         if (key !== "d") return;
+        // A tried service has no file to move aside (docs/specs/agent-apis.md behaviour 34).
+        // A file's id ends in `.toml`, which no service name does.
+        if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
+          const name = id.slice(TRIED_ID.length);
+          state.notice.show(`${name} is tried, not kept: :api drop ${name} ends the try`, {
+            error: true,
+          });
+          return;
+        }
         state.apiList.close();
         const said = askRemove(
           id,

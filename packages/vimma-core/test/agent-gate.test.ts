@@ -40,7 +40,7 @@ import {
   untrustedHeader,
   wrapUntrusted,
 } from "../src/agent/agent.mjs";
-import { logCells, logRow } from "../src/agent/agent-prompt.mjs";
+import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
 import { CLI_IDS } from "../src/agent/agent-cli.mjs";
 import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
@@ -1161,6 +1161,28 @@ describe("a proposed entry's call (agent-apis behaviour 25)", () => {
     const once = { always: true, covered: "api:pets:https://pets.example", grants: true };
     expect(callAsk(token, read, { proposedHere: false })).toEqual(once);
     expect(callAsk({ ...token, proposed: true }, read, { proposedHere: true })).toEqual(once);
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 30, decision 28 (Delivery 10): a proposal's question takes
+// `t` (try it for this agent), `k` (keep it in its file) or `n`; `y`, `a` and a count would hide
+// which of the two lifetimes was picked, so they are no answer, and `x` is a plain no.
+describe("a proposal's answers (agent-apis behaviour 30)", () => {
+  test("t, k and n answer a proposal, and y, a and a count do not", () => {
+    const ask = (key: string, count = "") => promptKey({ count }, key, { propose: true });
+    expect(ask("t")).toEqual({ kind: "answer", answer: { kind: "once", choice: "try" } });
+    expect(ask("k")).toEqual({ kind: "answer", answer: { kind: "once", choice: "keep" } });
+    for (const no of ["n", "N", "esc", "enter", "x"]) {
+      expect(ask(no)).toEqual({ kind: "answer", answer: { kind: "deny" } });
+    }
+    for (const none of ["y", "Y", "shift+y", "a", "1", "5", "backspace", "T", "K", "!"]) {
+      expect(ask(none)).toEqual({ kind: "ignore" });
+    }
+    expect(ask("a", "5")).toEqual({ kind: "ignore" });
+    expect(ask("t", "5")).toEqual({ kind: "answer", answer: { kind: "once", choice: "try" } });
+    // No other question takes t or k as an answer.
+    expect(promptKey({ count: "" }, "t")).toEqual({ kind: "ignore" });
+    expect(promptKey({ count: "" }, "k", { noGrant: true })).toEqual({ kind: "ignore" });
   });
 });
 

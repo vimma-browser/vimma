@@ -7,7 +7,9 @@ import {
   ApiProposeError,
   PROPOSALS_PER_CONNECTION,
   PROPOSE_RATE,
+  addBase,
   checkProposal,
+  derivedName,
   namesBase,
   proposalFile,
   proposalFileText,
@@ -107,7 +109,7 @@ describe("checkProposal", () => {
 });
 
 describe("the question", () => {
-  test("shows the name, base whole and spec whole, and says the entry is kept", () => {
+  test("shows the name, base whole and spec whole, and how long a try lasts", () => {
     const w = proposeWhat(checkProposal(PET, { taken: [] }));
     expect(w).toEqual({
       proposal: true,
@@ -115,8 +117,13 @@ describe("the question", () => {
       spec: PET.spec,
       base: PET.base,
       host: "petstore3.swagger.io",
+      lifetime: "connection",
       detail: `petstore → ${PET.base} · description ${PET.spec}`,
     });
+    // Behaviour 55: a conversation of Vimma's own agent keeps its try for the conversation.
+    expect(
+      proposeWhat(checkProposal(PET, { taken: [] }), { lifetime: "conversation" }).lifetime,
+    ).toBe("conversation");
   });
 });
 
@@ -150,6 +157,64 @@ describe("namesBase (behaviour 24)", () => {
     );
     expect(namesBase(index(undefined), elsewhere)).toBe(false);
     expect(namesBase(index([{ url: "/api/v3" }]), elsewhere)).toBe(false);
+  });
+});
+
+// Behaviour 33, decision 29 (Delivery 10): `:api add` takes only the description's address, and
+// derives base and a name from it.
+describe(":api add's base and name (behaviour 33)", () => {
+  const SPEC = "https://petstore3.swagger.io/api/v3/openapi.json";
+  const index = (servers: unknown) =>
+    buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x" },
+      ...(servers === undefined ? {} : { servers }),
+      paths: { "/pet": { get: { operationId: "listPets" } } },
+    });
+
+  test("base comes from the first public https server, or from the description's own origin", () => {
+    const server = (url: string) => ({ url });
+    expect(addBase(index([server("https://api.github.com")]), SPEC)).toEqual({
+      base: "https://api.github.com",
+    });
+    // A server that fails behaviour 4 is passed over for the next.
+    expect(
+      addBase(
+        index([
+          server("http://plain.example/api"),
+          server("https://localhost/api"),
+          server("https://127.0.0.1/api"),
+          server("https://pets.example/v2/"),
+        ]),
+        SPEC,
+      ),
+    ).toEqual({ base: "https://pets.example/v2" });
+    // Only servers that fail: refused, never the description's own origin in their place.
+    const none = addBase(index([server("https://10.0.0.1/api")]), SPEC);
+    expect("error" in none && none.error).toMatch(/no server of the description passes/);
+    // A relative one, or none: that path, or none, on the description's own origin.
+    expect(addBase(index([server("/api/v3")]), SPEC)).toEqual({
+      base: "https://petstore3.swagger.io/api/v3",
+    });
+    expect(addBase(index(undefined), SPEC)).toEqual({ base: "https://petstore3.swagger.io" });
+    expect(addBase(index([]), SPEC)).toEqual({ base: "https://petstore3.swagger.io" });
+    // A relative path that would leave the base's rules is refused with them.
+    const odd = addBase(index([server("/api/{version}")]), SPEC);
+    expect("error" in odd).toBe(true);
+  });
+
+  test("a name is derived from base's host, skipping api and www", () => {
+    expect(derivedName("https://api.github.com")).toBe("github");
+    expect(derivedName("https://www.example.org/api")).toBe("example");
+    expect(derivedName("https://petstore3.swagger.io/api/v3")).toBe("petstore3");
+    expect(derivedName("https://api.weather.gov")).toBe("weather");
+    expect(derivedName("https://api.www.api.data-hub.example")).toBe("data-hub");
+    // A label that is no service name gives none: the user names it.
+    expect(derivedName("https://3d.example")).toBeNull();
+    expect(derivedName("https://xn--bcher-kva.example")).toBe("xn--bcher-kva");
+    expect(derivedName(`https://${"a".repeat(40)}.example`)).toBeNull();
+    expect(derivedName("https://api.www.example")).toBe("example");
+    expect(derivedName("not an address")).toBeNull();
   });
 });
 

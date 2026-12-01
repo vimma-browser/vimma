@@ -9,7 +9,10 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 `vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
 moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
 `:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
-the API tools beside the 100 others (behaviour 74); Deliveries 10 to 15 add trying a service before keeping it,
+the API tools beside the 100 others (behaviour 74); Delivery 10's first pull request builds
+trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
+`:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36); Deliveries 10 to 15
+add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
 place of file edits, rates by kind of call with the service's back-off, a narrower write
@@ -820,6 +823,10 @@ interface, which agent keys do not reach (mcp-drive D9).
     with an error is listed with its first error and line in the error colour, so that a file
     that failed to load is never missing from the list. A tried service (behaviour 31) has no
     file and is not listed; Delivery 10 lists tries, with `:api list --all` or `:api tried`.
+    (Since changed: tries are rows of this same list, after behaviour 34, which has `:api` mark
+    each service kept, tried or tried, ended, so that a service an agent can reach is never
+    missing from the list the user opens; neither `--all` nor `:api tried` exists. `d` on a
+    tried row says that `:api drop <name>` ends the try, since there is no file to move aside.)
     The list follows the downloads picker's keys: `j` and `k` move, `/` starts a search that
     matches the name and the row's words, `d` removes the selected row's file
     (behaviour 69), and `Esc` or `q` closes; the hint line at its foot names them. `Enter` does
@@ -2200,7 +2207,7 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `the service's name is the file's name, and a bad file name is an error`
   - `purpose is 1 to 120 printable characters on one line`
   - `the file a proposal or a keep writes reads back as the same service`
-- `api-proposal.test.ts`:
+- `api-propose.test.ts`:
   - `a description of more than 100 operations without only is refused with its tags`
   - `the question shows N of M operations and the entries of only`
   - `a widening counts only the operations it adds`
@@ -2301,7 +2308,7 @@ With Delivery 10:
   - `the fourth identical read in a minute and a call after five failures are refused`
   - `a reply below 400 ends a run of failures`
 - `apis-file.test.ts`: `confirm, set write and set auth each rewrite one line and keep the rest`
-- `api-proposal.test.ts`: `auth and the token's place are read from securitySchemes, or none is taken`
+- `api-propose.test.ts`: `auth and the token's place are read from securitySchemes, or none is taken`
 - `browser_vimma_agent_apis_commands.js`:
   - `api_confirm_shows_base_and_removes_the_marker_on_y`
   - `api_set_write_rewrites_one_line_and_is_refused_before_confirm`
@@ -2318,7 +2325,7 @@ With Delivery 10:
 
 With Delivery 11:
 
-- `api-proposal.test.ts`: `a base fits a servers template only within its registrable domain`
+- `api-propose.test.ts`: `a base fits a servers template only within its registrable domain`
 - `browser_vimma_agent_apis_purpose.js`:
   - `a_widening_offers_only_a_try_for_every_file`
   - `api_keep_writes_a_widening_to_a_hand_written_file`
@@ -2575,7 +2582,7 @@ Each pull request is independently mergeable and tested; everything from 3 on is
    cache's pruning would have deleted the service files.
 10. **Try, keep and `:api add`.** The question's three answers, the tried service in memory,
     `:api keep`, `:api add`, `:api drop` and `:api`'s marks (behaviours 30 to 34), with
-    the answers of decisions 35 and 36. Tests: the `agent-gate.test.ts` and `api-proposal.test.ts`
+    the answers of decisions 35 and 36. Tests: the `agent-gate.test.ts` and `api-propose.test.ts`
     cases for names and `base`, and `browser_vimma_agent_apis_try.js`. Also, each as a pull
     request of its own after the first, because each changes another part of the code: the
     commands of decision 38 (`:api confirm`, `:api set <name> write`, the token step that sets
@@ -2583,12 +2590,48 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     `:api add`'s question; behaviours 43 to 46), and the rates, the back-off and the loop
     breaker of decisions 39 to 41 (behaviours 47 to 49), which belong here because the read
     rate depends on whether a service is tried, proposed or confirmed. The hint names the
-    try's lifetime (behaviour 55). Tests: those under "With Delivery 10".
+    try's lifetime (behaviour 55). Tests: those under "With Delivery 10". The first pull request
+    is built with these choices, each within behaviours 30 to 34 and 55: `t` and `k` are a yes
+    of the gate's queue that carries the choice to the command, and the gate refuses a plain yes
+    on a proposal, so that no path to the gate but the two keys adds a service; the description
+    is downloaded after the answer, as Delivery 7 has it, because the download before the
+    question is decision 31's and comes with Delivery 11, so the question does not yet count the
+    operations or show a purpose; the question no longer says "kept until you remove it", since
+    the hint now says how long each answer lasts; a tried service is held exactly as its kept
+    file would read, so that `:api keep` changes nothing an agent relied on; a name that a
+    running try holds is taken for a proposal, another try and `:api add`, because two services
+    of one name would leave an agent's calls ambiguous, while an ended try holds no name and its
+    `:api keep` is refused if a file has taken it; the connection that proposed a try is not
+    asked again at its first call, also after `:api keep`, as behaviour 25 has it for a kept
+    proposal; the end of a try ends every allowance for its name, as a removal does (decision
+    59), so a later service of that name asks as a new one; `ctrl+b shift+a` with no question
+    waiting ends tries as `:mcp revoke` does, since it is the same revoke (mcp-grants G4), and
+    both notices count the tries they ended; a try's result to the agent is
+    `{ "tried": <name>, "operations": <n> }`, told apart from a kept proposal's `added` by the
+    validator and both renderers, and the find list marks a try with `tried: true` and not as
+    proposed, because no file of it carries the marker yet; Vimma's own agent lists the API
+    tools while its conversation tries a service, as decision 11 has it for one in force; the
+    index keeps a server that is a path on the description's own origin (`/api/v3`), with
+    `INDEX_VERSION` 2, because `:api add` places such a server on the description's origin and
+    the index kept only absolute ones before, while behaviour 24's check still reads a relative
+    one as none; `:api add` refuses a description whose servers are all absolute and none passes
+    behaviour 4, rather than falling back to the description's own origin, because the
+    description then says its API is elsewhere; and `:api add`'s question uses the question
+    line with `t`, `k`, `n` and `Esc`, where any other key answers nothing, and takes no key
+    within Firefox's dialog delay of showing, nor `T` or `K`, because it follows a download of
+    up to a minute during which a key typed elsewhere must not keep a service. After the
+    session's security review: a try whose download began before `:mcp revoke`, or whose
+    connection closed meanwhile, is not started, so that the revoke ends every agent's try;
+    a `k` or `:api keep` is refused while another try of that name runs, so that a file never
+    shadows an agent's try with other values; `:api keep`'s notice names the `base` it wrote,
+    since an ended try's name is free and another try may have taken it; and the list says
+    who tried a service from Vimma's own record (`agent <name>`, or `you (:api add)`), never
+    the agent's self-reported name alone.
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
     tool list, the download before the question, the refusal with the description's tags, the
     count in the question, the kept `purpose` and `only`, and widening (behaviours 35 to 37).
-    Tests: the remaining `api-proposal.test.ts` cases, the Rust tests and
+    Tests: the remaining `api-propose.test.ts` cases, the Rust tests and
     `browser_vimma_agent_apis_purpose.js`. A widening is built as decision 48 has it, a try
     that `:api keep` writes, and a proposal's `base` may fit a `servers` template (behaviour
     54, the proposal's half). Tests: those under "With Delivery 11".
