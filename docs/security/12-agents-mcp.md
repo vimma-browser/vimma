@@ -449,7 +449,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   a `part` with any other field or a passage other than a section and an offset, without echoing
   the field's name. A section request is refused only after the tab is checked again (M8), and
   the outline is asked of the document the text came from, never of whatever the tab shows by
-  then.
+  then. When Firefox's page extractor fails on an SVG link (its reply cannot be cloned, or its
+  markdown of the link throws, since an SVG link's `href` is not a string), the parent asks the
+  same document for the text alone (`Vimma:AgentText`, top document only), within the time left
+  of the read's limit; that reply **must** be a string, or the read fails, and it is scrubbed,
+  capped and wrapped as the extractor's text is.
   A step's read (`read: true` on `vimma_open`, `vimma_activate` and `vimma_fill`;
   [lean-page-reading](../specs/lean-page-reading.md) Design 13) **must** be that same overview,
   made by `agent-read`'s own handler: it asks its own question as `vimma_read_page`, naming the
@@ -464,6 +468,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   waited (between the step and its read) asks no more. The validator, `vimma-ctl mcp` and the
   built-in agent take a step's read only when it was asked, only as an overview whose text and
   selection are inside the delimiters, and a reason for none only from that fixed list.
+  [`test_agent_read_of_a_page_with_svg_links`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_agent_read_of_a_page_with_blocks_in_an_svg_link`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_the_text_read_again_must_be_a_string`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_open_with_read_gives_the_overview_of_the_page_it_loaded`](../../tests/browser/browser_vimma_mcp_step_read.js),
   [`test_a_read_after_a_click_that_left_the_site_asks_of_the_new_page`](../../tests/browser/browser_vimma_mcp_step_read.js),
   [`test_a_read_never_outruns_a_checkpoint`](../../tests/browser/browser_vimma_mcp_step_read.js),

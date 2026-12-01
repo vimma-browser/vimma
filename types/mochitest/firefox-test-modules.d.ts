@@ -5,6 +5,11 @@
 // imports a URL that no map has, and the tests' type check fails where it reads one
 // (importESModule gives `unknown` for it).
 interface VimmaModules {
+  // engine/toolkit/components/pageextractor/PageExtractorParent.sys.mjs: the tests stub its
+  // prototype's getText.
+  "resource://gre/actors/PageExtractorParent.sys.mjs": {
+    PageExtractorParent: { prototype: PageExtractorParent };
+  };
   // engine/browser/components/migration/InternalTestingProfileMigrator.sys.mjs: the tests stub
   // its prototype's methods.
   "moz-src:///browser/components/migration/InternalTestingProfileMigrator.sys.mjs": {

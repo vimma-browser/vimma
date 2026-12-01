@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_mcp_agent.js: a page with SVG links, whose `href` is an
+   - SVGAnimatedString rather than a string, beside an HTML link. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Agent SVG links</title>
+  </head>
+  <body>
+    <h1>Charts</h1>
+    <p>Each bar of the chart links to its year. See the <a href="/table">full table</a>.</p>
+    <svg width="120" height="40">
+      <a href="https://example.org/svg-text"><text x="4" y="16">Year 2025</text></a>
+    </svg>
+    <svg width="120" height="40">
+      <a href="https://example.org/svg-object">
+        <foreignObject width="120" height="40"><span>Year 2026</span></foreignObject>
+      </a>
+    </svg>
+    <p>The chart ends here.</p>
+  </body>
+</html>

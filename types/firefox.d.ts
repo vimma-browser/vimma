@@ -430,6 +430,9 @@ declare class JSWindowActorChild {
     getActor(name: "Finder"): FinderChildActor;
     // engine/toolkit/actors/AutoCompleteChild.sys.mjs; throws in a frame it is not registered for
     getActor(name: "AutoComplete"): AutoCompleteChildActor;
+    // engine/toolkit/components/pageextractor/PageExtractorChild.sys.mjs; throws in a frame it is
+    // not registered for
+    getActor(name: "PageExtractor"): PageExtractorChildActor;
     getActor(name: string): JSWindowActorChild;
     readonly innerWindowId: number;
     readonly isCurrentGlobal: boolean;
@@ -1599,6 +1602,10 @@ interface PageExtractorParent {
     sourceUrl?: string;
   }): Promise<unknown>;
   getPageMetadata(): Promise<unknown>;
+}
+// PageExtractorChild.getText: the same read, in the page's own process, with no clone between.
+interface PageExtractorChildActor {
+  getText(options: Parameters<PageExtractorParent["getText"]>[0]): Promise<unknown>;
 }
 
 // engine/dom/interfaces/base/nsIContentPermissionPrompt.idl (the members Vimma reads).

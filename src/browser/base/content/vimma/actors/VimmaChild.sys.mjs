@@ -68,7 +68,7 @@ import { DocumentHover } from "./hover.mjs";
  *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
  *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards"
  *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
- *       | "Vimma:Painted"
+ *       | "Vimma:AgentText" | "Vimma:Painted"
  *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear", data?: unknown }}
  *   ChildMessage
  */
@@ -1112,6 +1112,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.total();
       case "Vimma:AgentOutline":
         return this.#agent.outline();
+      case "Vimma:AgentText":
+        return this.#agent.text(msg.data);
       case "Vimma:AgentSensitiveShown":
         return this.#agent.sensitiveShown();
       case "Vimma:Caret": {

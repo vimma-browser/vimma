@@ -1038,15 +1038,26 @@ const COMMANDS = {
     } catch {
       throw new AgentError("failed", "Vimma cannot read this page (an error page or a viewer)");
     }
-    const result = await within(
-      EXTRACT_TIMEOUT_MS,
-      extractor.getText({
-        removeBoilerplate: true,
-        useSimpleText: format === "text",
-        sufficientLength: extracted,
-        sourceUrl: what.url,
-      }),
-    );
+    const options = {
+      removeBoilerplate: true,
+      useSimpleText: format === "text",
+      sufficientLength: extracted,
+      sourceUrl: what.url,
+    };
+    const extractBy = Date.now() + EXTRACT_TIMEOUT_MS;
+    /** @type {unknown} */
+    let result;
+    try {
+      result = await within(EXTRACT_TIMEOUT_MS, extractor.getText(options));
+    } catch (e) {
+      // Firefox's extractor fails on a page with an SVG link (issue #1830): its reply cannot be
+      // cloned (DataCloneError), or its markdown of blocks inside the link throws (TypeError).
+      // The text alone, then, read again in the page's process, within the same time.
+      const name = e && typeof e === "object" && "name" in e ? e.name : null;
+      if (name !== "DataCloneError" && name !== "TypeError") throw e;
+      const left = Math.max(0, extractBy - Date.now());
+      result = { text: await within(left, AgentActors.agentText(wg, options)) };
+    }
     // The page's process's answer (PageExtractorChild), checked as any.
     const read = fieldOf(result, "text");
     if (typeof read !== "string") {
