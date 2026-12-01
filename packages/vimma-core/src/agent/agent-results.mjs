@@ -301,7 +301,11 @@ export function toolResult(name, args, result) {
   try {
     // Each tool's result is checked as an object (a field or a flag of it read through `?.`)
     // before anything else of it is read, so one that is not refuses as Broken.
-    if (name === "vimma_api_call") return apiCallResult(/** @type {AgentResult} */ (result));
+    if (name === "vimma_api_call") {
+      return Array.isArray(args.calls)
+        ? apiBatchResult(/** @type {AgentResult} */ (result))
+        : apiCallResult(/** @type {AgentResult} */ (result));
+    }
     const content = withApiHint(
       /** @type {AgentResult} */ (result),
       success(name, args, /** @type {AgentResult} */ (result)),
@@ -485,6 +489,38 @@ function apiCallResult(result) {
     );
   }
   return problem === undefined ? { content } : { content, isError: true };
+}
+
+/**
+ * A batch's result (mcp/render.rs, `api_batch_result`; agent-apis behaviour 38): Vimma's summary,
+ * then each item's header line and its reply as Vimma wrapped it; a batch that stopped before its
+ * end is a tool error.
+ * @param {AgentResult} result
+ * @returns {CallToolResult}
+ */
+function apiBatchResult(result) {
+  const summary = field(result, "summary");
+  const complete = result.complete;
+  if (typeof complete !== "boolean") {
+    throw new Broken("Vimma's batch result does not say whether it is complete");
+  }
+  const items = result.items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 20) {
+    throw new Broken("Vimma's batch result has a bad number of items");
+  }
+  /** @type {ToolContent[]} */
+  const content = [item(`The batch: ${summary}.`)];
+  for (const it of items) {
+    content.push(item(field(it, "header")));
+    if (/** @type {Part} */ (it)?.body !== undefined) {
+      const body = wrappedText(/** @type {AgentResult} */ (it).body);
+      if (body === null) {
+        throw new Broken("Vimma's reply is not inside the untrusted-content delimiters");
+      }
+      content.push(item(body));
+    }
+  }
+  return complete ? { content } : { content, isError: true };
 }
 
 /** @param {string} name @param {Record<string, unknown>} args @param {AgentResult} result */
