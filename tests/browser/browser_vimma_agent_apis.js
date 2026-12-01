@@ -428,8 +428,12 @@ add_task(async function about_vimma_counts_services_and_errors() {
     const doc = () => /** @type {Document} */ (tab.linkedBrowser.contentDocument);
     const section = () => doc().getElementById("apis")?.textContent ?? "";
     await until(() => section().includes(" kept, "), "the services are counted");
-    Assert.stringContains(section(), "2 kept, 0 tried, 0 off, 0 files with an error, 0 paused");
-    Assert.ok(!section().includes("pets") && !section().includes(BASE), "no name, no address");
+    // The whole section, so that no name or address can be in it.
+    Assert.equal(
+      section(),
+      "APIsServices2 kept, 0 tried, 0 off, 0 files with an error, 0 paused" +
+        ":api lists them, with their addresses and files.",
+    );
 
     await IOUtils.writeUTF8(PathUtils.join(apis, "Bad.toml"), "x = 1\n");
     await ConfigHost.reload();
