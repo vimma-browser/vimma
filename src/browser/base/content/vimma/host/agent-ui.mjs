@@ -590,4 +590,12 @@ export const AgentUi = {
   get _current() {
     return current;
   },
+
+  /**
+   * Test-only: forget a held notice not yet shown (its timer then finds none), so that one test
+   * file's notice never shows in the next file of the same browser.
+   */
+  _dropHeld() {
+    held = null;
+  },
 };
