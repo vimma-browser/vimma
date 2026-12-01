@@ -16,7 +16,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   `:api add`'s question, which create one such file the same way (F10), and the user's
   `:api remove` (or `d` in `:api list`) and
   `:api restore`, which move one service's files aside and back within `apis/` (F10), and the
-  user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), each run
+  user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), and the
+  user's `:api confirm`, `:api set <name> write` and `:api token` on a service without
+  `auth = "token"`, which each rewrite one line of a service's file in place (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
@@ -374,7 +376,14 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     wrote): `apis/<name>.toml` of exactly four lines, `spec`, `base`, `write = false` and
     `proposed = true`; or after the user's `k` on the question of `:api add <address>`: the
     same lines without `proposed`, since the address came from the user (Delivery 10,
-    behaviours 32 and 33). A `t` writes nothing: the tried service lives in memory only, and so
+    behaviours 32 and 33), and `auth = "token"` with the `token_header` the description's
+    `securitySchemes` name when they name a bearer token, an OAuth or OpenID Connect access token
+    or a key in a header (behaviour 46): the converter keeps only each scheme's kind and a
+    header name that is an RFC 9110 token of at most 64 characters, `token_header` is held to
+    the file's own rule (no header that routes or frames the request or that the browser sets),
+    and the question shows it before `k`. These decide where in a request the user's token
+    goes, never where the request goes, which stays `base`; a proposal never writes them
+    (`proposalFile` refuses `auth` with `proposed`). A `t` writes nothing: the tried service lives in memory only, and so
     does its index; and no `k` or `:api keep` writes a file while another try of that name
     runs. `:api add` holds its address to a proposal's `spec` rules and takes `base` from the
     first absolute `https` server of the description that passes `checkBase`, or, when the
@@ -458,6 +467,30 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
+  - **Line edits.** `:api confirm <name>` (after a `y` to a question in Vimma's own question
+    line that shows `base` and `spec` whole), `:api set <name> write on|off`, and the masked
+    field of `:api token <name>` on a kept service without `auth = "token"` (once a token is
+    entered) each rewrite one line of that service's file: `proposed` removed, `write` set, or
+    `auth = "token"` added (behaviours 43 to 45, decision 38). They are the user's, typed on the
+    command line or answered in Vimma's own interface, which agent keys and pages do not reach
+    (mcp-drive D9), within what `:control on` grants (S13); no agent command or question leads
+    to one. `editServiceFile` changes only these four keys (`proposed`, `write`, `auth`,
+    `token_header`), each on a plain `key = value` line it rewrites in place with its comment,
+    removes whole, or adds at the file's end; the result is parsed again and must equal the old
+    file with that change and read as a service, or nothing is written. The write runs in the
+    one queue through `writeFileNow` (the file's mode kept, a symlink's target replaced through
+    a temporary file, refused when the text changed between its read and the rename), only
+    while the file still reads as the service the command or question was about, never on a
+    file with an error, a file that is gone, or from a private window, where `:api` does
+    nothing. `write on` is refused while the file carries `proposed = true`, so a service whose
+    origin an agent chose reads only until the user has looked at it with `:api confirm`.
+    [`confirm, set write and set auth each rewrite one line and keep the rest`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`a line the edit cannot rewrite safely, a broken file and other keys are refused`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said

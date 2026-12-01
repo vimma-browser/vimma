@@ -3691,6 +3691,12 @@ text with link addresses.
 - **Sections follow the page's headings,** matched in order in the text that Reader View keeps.
   A heading it leaves out (a page title it moves into its own title, a sidebar heading) is listed
   with length 0; `find` and `offset` still reach the text around it.
+- **With a step:** `read: true` on `vimma_open`, `vimma_activate` or `vimma_fill` adds the
+  overview of the page the step leaves the tab on to its result, so the agent sees where an open
+  or a click took it without a second call. The read is asked, or runs under your grant, as
+  `vimma_read_page` is: without a grant you are asked about the step, then about the read, which
+  names the page it reads. A no to the read leaves the step done. A click that may pay or sends a
+  form asks first as always, and nothing is read before you answer.
 
 #### Moving around a page
 
@@ -4074,8 +4080,10 @@ base = "https://petstore3.swagger.io/api/v3"
 A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
 are read, in name order. A file with an error puts only its own service out of force: the status
 bar shows the error with the file and its line, or `apis: 2 files with errors · :api` for more
-than one, and `:api` lists each. Vimma never edits or replaces a service file; when it creates
-one, the file is readable by you alone, and so is the folder it creates.
+than one, and `:api` lists each. Vimma never replaces a service file, and changes one only when
+you run `:api confirm`, `:api set` or `:api token` on it, one line each, keeping your comments
+and every other line; when it creates one, the file is readable by you alone, and so is the
+folder it creates.
 
 **Moving a service to another machine** is copying its file into that machine's folder; enter its
 token there again, since tokens stay in the profile. A file that appears in the folder without
@@ -4097,7 +4105,9 @@ token, encrypted, as Vimma's own agent stores its keys; `Esc` cancels. With a da
 shows it on the service's line, says `token expires in 3 days` from a week before, and a
 notice says so then, on the day and once it has passed, each once, naming `:api token github`.
 The date is your note: Vimma still sends the token after it, and the service decides whether
-it works. The token is sent only to that origin: change `base` to
+it works. On a service without `auth = "token"`, such as one you kept from an agent's proposal,
+the field says that storing a token also sets `auth = "token"` in its file, and Vimma writes
+that line only when you enter one. The token is sent only to that origin: change `base` to
 another origin and the service has no token until you enter one again. No agent, page or
 `vimma-ctl` command opens the field or supplies a token, and a token is never shown in a
 result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
@@ -4110,6 +4120,8 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                    |
 | `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.                        |
 | `:api drop <name>`            | Ends a try at once.                                                                                        |
+| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.           |
+| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                             |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                    |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                              |
@@ -4168,6 +4180,15 @@ every agent until Vimma quits or `:api drop`, `k` keeps it in its file without `
 the address came from you. A name that is taken, a description whose servers are all local
 addresses and one that does not convert are refused, and nothing is asked.
 
+The question also says how the description signs in: `token in Authorization: Bearer`,
+`token in header X-Api-Key`, or `no token`. `k` then keeps `auth = "token"` (and the header's
+name) in the file, so you only run `:api token petstore`. A service that takes its key in a
+query parameter, or a user name and password, is said too, as one Vimma does not send yet. A
+service you try this way takes a token as well: `:api token petstore` opens the same field, and
+the token is held in memory only, sent to the service while the try lasts and gone when it
+ends; `:api keep petstore` while the try runs stores it as any token is stored. It still reads
+only until you keep it and turn its writes on.
+
 When the description is open in a tab, `:api add` with no address takes that tab's address, and
 `:api add petstore` names the service too. It works when the tab shows a JSON document, as
 Firefox's JSON viewer does for `application/json`; Vimma then downloads the description itself
@@ -4180,7 +4201,11 @@ proposes a service it found instead, and that proposal keeps its `proposed` line
 - **`proposed = true`** marks an entry an agent proposed. While it is there, the entry is
   listed as proposed, its first call on each later connection asks even under a grant, and
   `:api token` on it warns you to check that its origin is the service's own. Check `base`, and
-  confirm the entry by deleting the `proposed` line; Vimma never removes it.
+  confirm the entry with `:api confirm petstore`: it shows `base`, the description's address,
+  the purpose and the operations, and `y` removes the `proposed` line (deleting the line by hand
+  confirms it too). `:api set petstore write on` then allows its writes, each still asked; it
+  is refused while the entry is proposed, so a service whose address an agent chose reads only
+  until you have looked at it.
 
 **The list and removing a service.** `:api` (or `:api list`) opens the list of the APIs added,
 one line for each file of the folder and each service tried, by name: whether it is kept,

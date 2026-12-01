@@ -28,7 +28,8 @@ or file fields. A button or menu that shows only under the mouse is revealed wit
 its label, then listed with vimma_elements and clicked with vimma_activate; pass kinds with hover \
 to vimma_elements to list rows and other elements that only react to hovering. Pass elements: \
 true to vimma_open, vimma_activate or vimma_fill to get the page's \
-new element list in the same result, instead of calling vimma_elements after them. To search a \
+new element list in the same result, and read: true to get its overview, instead of calling \
+vimma_elements or vimma_read_page after them. To search a \
 site, open its search results by URL with elements: true (the search form's address with your \
 words as its search field's value, such as https://shop.example/search?q=oat+drink) rather than \
 filling the search field and sending the form; it takes one call instead of three. Do this only \
@@ -129,7 +130,8 @@ mod tests {
         // Issue #584: a step and the next look are one call.
         assert!(INSTRUCTIONS.contains(
             "Pass elements: true to vimma_open, vimma_activate or vimma_fill to get the page's new \
-             element list in the same result, instead of calling vimma_elements after them."
+             element list in the same result, and read: true to get its overview, instead of \
+             calling vimma_elements or vimma_read_page after them."
         ));
         // mcp-forms F31: vimma_elements, and that secrets are the user's to type.
         assert!(INSTRUCTIONS.contains(

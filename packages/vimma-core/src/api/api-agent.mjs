@@ -191,7 +191,9 @@ export function callWhat(request, { token = false, proposed } = {}) {
  * of a token service, or of an entry an agent proposed on a connection other than the one whose
  * proposal wrote it, under a grant too until `a` covers that service at the origin of its base
  * for the rest of the grant (`covered`, `grants`); any other read as every agent command is.
- * One key covers both, so a proposed token service asks once.
+ * One key covers both, so a proposed token service asks once. The key holds whether the service
+ * signs in, so that a cover given before `:api token` set `auth = "token"` in place never covers
+ * the first read with the user's token (behaviours 16 and 45).
  * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed">} service
  * @param {Pick<ApiRequest, "read">} request
  * @param {{ proposedHere: boolean }} options  this connection's proposal wrote the entry
@@ -200,7 +202,11 @@ export function callWhat(request, { token = false, proposed } = {}) {
 export function callAsk(service, request, { proposedHere }) {
   if (!request.read) return { always: true };
   if (service.auth === "token" || (service.proposed && !proposedHere)) {
-    return { always: true, covered: `api:${service.name}:${service.origin}`, grants: true };
+    return {
+      always: true,
+      covered: `api:${service.name}:${service.origin}:${service.auth}`,
+      grants: true,
+    };
   }
   return {};
 }

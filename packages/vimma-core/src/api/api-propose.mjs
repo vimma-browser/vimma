@@ -16,10 +16,16 @@
  * file: no file is ever replaced or edited. Pure: ApiHost downloads, ConfigHost writes.
  */
 import { DEFAULT_MAX_CHARS } from "./api-reply.mjs";
-import { APIS_DIR, checkBase, parseServiceFile, serviceFileName } from "../config/apis-file.mjs";
+import {
+  APIS_DIR,
+  checkBase,
+  parseServiceFile,
+  serviceFileName,
+  tokenHeaderProblem,
+} from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 
-/** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { ApiIndex, Scheme } from "./openapi-index.mjs" */
 
 /** Proposals of one connection in any minute (behaviour 22). */
 export const PROPOSE_RATE = Object.freeze({ max: 3, ms: 60_000 });
@@ -204,16 +210,64 @@ export function namesBase(index, p) {
 }
 
 /**
+ * How a service signs in, as `:api add` read it from the description (behaviour 46): the `auth`
+ * and `token_header` a kept file holds, and the words its question shows.
+ * @typedef {{ auth: "none" | "token", tokenHeader: string | null, text: string }} SignIn
+ */
+
+/** No way of signing in: an agent's proposal always, and a description that names none. */
+export const NO_SIGN_IN = Object.freeze({
+  auth: /** @type {const} */ ("none"),
+  tokenHeader: null,
+  text: "no token",
+});
+
+/**
+ * How the description says to sign in (behaviour 46, decision 38): the first usable scheme of
+ * its securitySchemes, headers first (a bearer token, OAuth's and OpenID Connect's access token,
+ * which the user pastes, or a key in a header the file's own rule for `token_header` takes), then
+ * a key in a query parameter, then basic authentication. A query parameter and basic
+ * authentication are said, but a kept file cannot hold them until behaviour 53 is built, so they
+ * give no token. The user named the description and reads the result in the question; what it
+ * decides is where in a request the token goes, never where the request goes.
+ * @param {Pick<ApiIndex, "schemes">} index
+ * @returns {SignIn}
+ */
+export function signInOf(index) {
+  const schemes = /** @type {readonly Scheme[]} */ (index.schemes ?? []);
+  for (const s of schemes) {
+    if (s.kind === "bearer" || s.kind === "oauth") {
+      return { auth: "token", tokenHeader: null, text: "token in Authorization: Bearer" };
+    }
+    if (s.kind === "header" && s.name && !tokenHeaderProblem(s.name)) {
+      return { auth: "token", tokenHeader: s.name, text: `token in header ${s.name}` };
+    }
+  }
+  const later = "which Vimma does not send yet: no token";
+  const query = schemes.find((s) => s.kind === "query" && s.name);
+  if (query) return { ...NO_SIGN_IN, text: `token in query parameter ${query.name}, ${later}` };
+  if (schemes.some((s) => s.kind === "basic")) {
+    return { ...NO_SIGN_IN, text: `user name and password, ${later}` };
+  }
+  return { ...NO_SIGN_IN };
+}
+
+/**
  * The service file a proposal writes (behaviour 24, decision 27): `spec`, `base`, `write = false`
  * and `proposed = true`, and nothing else. `:api keep` of a service the user added with
- * `:api add` writes it without `proposed` (behaviour 33), since its address came from the user.
+ * `:api add` writes it without `proposed` (behaviour 33), since its address came from the user,
+ * and with the `auth` and `token_header` its question showed (behaviour 46).
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
- * @param {{ proposed?: boolean }} [options]
+ * @param {{ proposed?: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} [options]
  */
-export function proposalFileText(p, { proposed = true } = {}) {
+export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
   return [
     `spec = ${tomlLiteral(p.spec)}`,
     `base = ${tomlLiteral(p.base)}`,
+    ...(signIn.auth === "token" ? ['auth = "token"'] : []),
+    ...(signIn.auth === "token" && signIn.tokenHeader !== null
+      ? [`token_header = ${tomlLiteral(signIn.tokenHeader)}`]
+      : []),
     "write = false",
     ...(proposed ? ["proposed = true"] : []),
     "",
@@ -227,13 +281,15 @@ export function proposalFileText(p, { proposed = true } = {}) {
  * proposed, read-only and marked (unmarked for a service the user added, `proposed: false`).
  * The values are checked again here, so that no caller can hand in values checkProposal did not
  * accept. The refusal reaches the agent, so it is in fixed words.
+ * A proposal never sets `auth` (behaviour 46): only a service the user added carries one.
  * @param {string | null} existing  the file's text when one is there, else null
  * @param {Pick<Proposal, "name" | "spec" | "base">} p
- * @param {{ proposed?: boolean }} [options]
+ * @param {{ proposed?: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} [options]
  * @returns {{ text: string } | { error: string }}
  */
-export function proposalFile(existing, p, { proposed = true } = {}) {
+export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
   const nothing = "; nothing was written";
+  if (proposed && signIn.auth !== "none") return { error: `a proposal never sets auth${nothing}` };
   try {
     const again = checkProposal(p, { taken: [] });
     if (again.spec !== p.spec || again.base !== p.base) throw new ApiProposeError("changed");
@@ -244,7 +300,7 @@ export function proposalFile(existing, p, { proposed = true } = {}) {
   if (existing !== null) {
     return { error: `${APIS_DIR}/${fileName} exists now${nothing}` };
   }
-  const text = proposalFileText(p, { proposed });
+  const text = proposalFileText(p, { proposed, signIn });
   const read = parseServiceFile(fileName, text);
   const expected = {
     name: p.name,
@@ -254,8 +310,8 @@ export function proposalFile(existing, p, { proposed = true } = {}) {
     specIsUrl: true,
     base: p.base,
     origin: new URL(p.base).origin,
-    auth: "none",
-    tokenHeader: null,
+    auth: signIn.auth,
+    tokenHeader: signIn.auth === "token" ? signIn.tokenHeader : null,
     only: [],
     readOps: [],
     write: false,

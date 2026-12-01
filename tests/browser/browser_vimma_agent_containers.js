@@ -184,6 +184,12 @@ async function tidy() {
   Services.clearData.deleteDataFromOriginAttributesPattern({
     userContextId: agent().userContextId,
   });
+  // A task signs the user in on main's container; a later file that counts main's cookies
+  // (browser_vimma_mcp.js) runs in the same browser when the shards put them together.
+  const main = found(WorkspaceStore.definitions.workspaces.find((d) => d.name === "main"));
+  Services.clearData.deleteDataFromOriginAttributesPattern({
+    userContextId: main.userContextId ?? 0,
+  });
 }
 
 /** @param {() => Promise<void>} task */

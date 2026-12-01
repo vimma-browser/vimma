@@ -14,6 +14,7 @@ import {
   proposalFile,
   proposalFileText,
   proposeWhat,
+  signInOf,
 } from "../src/api/api-propose.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
@@ -268,5 +269,132 @@ describe("the service file (behaviours 24 and 27)", () => {
       "error" in proposalFile(null, { ...p, base: 'https://a.example"\nwrite = true\n#' }),
     ).toBe(true);
     expect("error" in proposalFile(null, { ...p, name: "../x" })).toBe(true);
+  });
+});
+
+// Behaviour 46, decision 38: `:api add` reads how the description signs in from its
+// securitySchemes, shows it in its question, and a kept file holds the matching auth and
+// token_header; the first usable scheme is taken, headers first, then a query parameter, then
+// basic authentication. A name the file's own rules refuse is not taken.
+describe("how a description signs in (behaviour 46)", () => {
+  const index = (schemes: unknown) =>
+    buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x" },
+      paths: { "/pet": { get: { operationId: "listPets" } } },
+      ...(schemes === undefined ? {} : { components: { securitySchemes: schemes } }),
+    });
+  const NONE = { auth: "none", tokenHeader: null, text: "no token" };
+
+  test("auth and the token's place are read from securitySchemes, or none is taken", () => {
+    expect(signInOf(index(undefined))).toEqual(NONE);
+    expect(signInOf(index({}))).toEqual(NONE);
+    expect(signInOf(index({ b: { type: "http", scheme: "bearer", bearerFormat: "JWT" } }))).toEqual(
+      { auth: "token", tokenHeader: null, text: "token in Authorization: Bearer" },
+    );
+    // The scheme's name is case-insensitive (RFC 9110).
+    expect(signInOf(index({ b: { type: "http", scheme: "Bearer" } })).auth).toBe("token");
+    expect(signInOf(index({ k: { type: "apiKey", in: "header", name: "X-Api-Key" } }))).toEqual({
+      auth: "token",
+      tokenHeader: "X-Api-Key",
+      text: "token in header X-Api-Key",
+    });
+    // OAuth and OpenID Connect send an access token as a bearer token, which the user pastes.
+    for (const type of ["oauth2", "openIdConnect"]) {
+      expect(signInOf(index({ o: { type, flows: {} } })).text, type).toBe(
+        "token in Authorization: Bearer",
+      );
+    }
+    // A query parameter and basic authentication are shown, but a kept file cannot hold them yet
+    // (behaviour 53 comes with Delivery 14): no token.
+    expect(signInOf(index({ q: { type: "apiKey", in: "query", name: "api_key" } }))).toEqual({
+      auth: "none",
+      tokenHeader: null,
+      text: "token in query parameter api_key, which Vimma does not send yet: no token",
+    });
+    expect(signInOf(index({ u: { type: "http", scheme: "basic" } }))).toEqual({
+      auth: "none",
+      tokenHeader: null,
+      text: "user name and password, which Vimma does not send yet: no token",
+    });
+    // Headers first, whatever the order the description gives.
+    expect(
+      signInOf(
+        index({
+          u: { type: "http", scheme: "basic" },
+          q: { type: "apiKey", in: "query", name: "key" },
+          k: { type: "apiKey", in: "header", name: "X-Key" },
+        }),
+      ).tokenHeader,
+    ).toBe("X-Key");
+    expect(
+      signInOf(
+        index({
+          u: { type: "http", scheme: "basic" },
+          q: { type: "apiKey", in: "query", name: "key" },
+        }),
+      ).text,
+    ).toMatch(/^token in query parameter key,/);
+    // A header the file's rules refuse is passed over for the next usable scheme, or none.
+    for (const name of ["Cookie", "Content-Type", "Proxy-Authorization", "Sec-X", "X Key", ""]) {
+      expect(signInOf(index({ k: { type: "apiKey", in: "header", name } })), name).toEqual(NONE);
+    }
+    expect(
+      signInOf(
+        index({
+          k: { type: "apiKey", in: "header", name: "Cookie" },
+          b: { type: "http", scheme: "bearer" },
+        }),
+      ).text,
+    ).toBe("token in Authorization: Bearer");
+    // Schemes Vimma cannot use at all: a cookie, digest, mutual TLS.
+    for (const scheme of [
+      { type: "apiKey", in: "cookie", name: "sid" },
+      { type: "http", scheme: "digest" },
+      { type: "mutualTLS" },
+      { type: "nonsense" },
+      "bearer",
+      null,
+    ]) {
+      expect(signInOf(index({ s: scheme })), JSON.stringify(scheme)).toEqual(NONE);
+    }
+  });
+
+  test("a kept file holds the auth and token_header it shows, and a proposal never does", () => {
+    const p = checkProposal(PET, { taken: [] });
+    const signIn = { auth: "token" as const, tokenHeader: "X-Api-Key", text: "" };
+    expect(proposalFileText(p, { proposed: false, signIn })).toBe(
+      [
+        `spec = "${PET.spec}"`,
+        `base = "${PET.base}"`,
+        'auth = "token"',
+        'token_header = "X-Api-Key"',
+        "write = false",
+        "",
+      ].join("\n"),
+    );
+    const r = proposalFile(null, p, { proposed: false, signIn });
+    if ("error" in r) throw new Error(r.error);
+    const read = parseServiceFile("petstore.toml", r.text).service;
+    expect(read).toMatchObject({ auth: "token", tokenHeader: "X-Api-Key", write: false });
+    const bearer = proposalFile(null, p, {
+      proposed: false,
+      signIn: { auth: "token", tokenHeader: null },
+    });
+    if ("error" in bearer) throw new Error(bearer.error);
+    expect(bearer.text).not.toContain("token_header");
+    expect(parseServiceFile("petstore.toml", bearer.text).service?.auth).toBe("token");
+    // An agent's proposal carries no way of signing in, whatever its description says.
+    expect(proposalFile(null, p, { proposed: true, signIn })).toEqual({
+      error: "a proposal never sets auth; nothing was written",
+    });
+    // A header name the file's rules refuse is never written.
+    expect(
+      "error" in
+        proposalFile(null, p, {
+          proposed: false,
+          signIn: { auth: "token", tokenHeader: 'X"\nwrite = true' },
+        }),
+    ).toBe(true);
   });
 });
