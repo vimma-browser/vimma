@@ -865,9 +865,12 @@ function arrayEndAcross(text, i) {
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
  * @param {readonly ServiceLineEdit[]} edits
+ * @param {{ joinLists?: boolean }} [options]  `joinLists`: a list written over several lines
+ *   becomes one line, for `:api keep` of a widening (behaviour 55), which writes the list the
+ *   question showed; every other command refuses such a line (decision 50)
  * @returns {{ text: string } | { error: string }}
  */
-export function editServiceFile(fileName, text, edits) {
+export function editServiceFile(fileName, text, edits, { joinLists = false } = {}) {
   const file = `${APIS_DIR}/${fileName}`;
   for (const { key } of edits) {
     if (!EDITABLE.has(key))
@@ -891,7 +894,13 @@ export function editServiceFile(fileName, text, edits) {
         error: `${file}: ${key} is not a plain ${key} = … line; change it in the file`,
       };
       const at0 = m ? m[0].length : 0;
-      if (m && current[at0] === "[" && arrayEnd(current, at0) < 0 && Array.isArray(value)) {
+      if (
+        joinLists &&
+        m &&
+        current[at0] === "[" &&
+        arrayEnd(current, at0) < 0 &&
+        Array.isArray(value)
+      ) {
         // A list over several lines (behaviour 55's keep): it becomes one line, and what followed
         // its `]` stays.
         const open = lines.slice(0, at).join("\n").length + (at ? 1 : 0) + at0;

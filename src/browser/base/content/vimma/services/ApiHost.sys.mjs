@@ -874,9 +874,10 @@ const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader });
  * through ConfigHost's writer, in its one queue, only while the file still reads as `asRead`, the
  * service the user's command or question was about, and then reads the folder again.
  * @param {ApiService} asRead @param {readonly ServiceLineEdit[]} edits
+ * @param {{ joinLists?: boolean }} [options]  as editServiceFile takes it
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
-async function editKept(asRead, edits) {
+async function editKept(asRead, edits, { joinLists = false } = {}) {
   if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
@@ -884,7 +885,7 @@ async function editKept(asRead, edits) {
     if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
       return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
     }
-    return editServiceFile(fileName, text, edits);
+    return editServiceFile(fileName, text, edits, { joinLists });
   });
   if ("error" in r) return r;
   await writer.reload();
@@ -1493,10 +1494,15 @@ export const ApiHost = {
     // `only` and `purpose` lines, whoever wrote it, because the user typed this command.
     const w = widenedFile(name);
     if (w) {
-      const r = await editKept(w.base, [
-        { key: "only", value: w.service.only },
-        { key: "purpose", value: w.service.purpose },
-      ]);
+      const r = await editKept(
+        w.base,
+        [
+          { key: "only", value: w.service.only },
+          { key: "purpose", value: w.service.purpose },
+        ],
+        // The list the widening's question showed is written whole, as one line.
+        { joinLists: true },
+      );
       if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
       if (widenings.get(name) === w) widenings.delete(name);
       return {

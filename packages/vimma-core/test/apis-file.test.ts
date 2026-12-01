@@ -711,10 +711,15 @@ describe("editServiceFile", () => {
   // `purpose` lines of any service file, its own or the user's, and no other line.
   test("a widening's keep rewrites only and purpose and keeps every other line", () => {
     const widen = (text: string) =>
-      edit(text, [
-        { key: "only", value: ["issues", "pulls"] },
-        { key: "purpose", value: 'label "stale" pulls' },
-      ]);
+      editServiceFile(
+        "pets.toml",
+        text,
+        [
+          { key: "only", value: ["issues", "pulls"] },
+          { key: "purpose", value: 'label "stale" pulls' },
+        ],
+        { joinLists: true },
+      );
     const without = FILE.replace('purpose = "list the pets"\n', "");
     // Neither line yet: both are added at the end.
     expect(textOf(widen(without))).toBe(
@@ -743,9 +748,12 @@ describe("editServiceFile", () => {
     });
     // A list the scan cannot read is refused, never half rewritten.
     expect(
-      edit(FILE.replace("proposed = true", "only = [\n'''x'''\n]"), [
-        { key: "only", value: ["pulls"] },
-      ]),
+      editServiceFile(
+        "pets.toml",
+        FILE.replace("proposed = true", "only = [\n'''x'''\n]"),
+        [{ key: "only", value: ["pulls"] }],
+        { joinLists: true },
+      ),
     ).toEqual({
       error: "apis/pets.toml: only is not a plain only = … line; change it in the file",
     });
