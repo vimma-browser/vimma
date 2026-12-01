@@ -7,7 +7,14 @@ import fc from "fast-check";
 import { buildIndex } from "../../src/api/openapi-index.mjs";
 import { ApiRequestError, buildRequest } from "../../src/api/api-request.mjs";
 import { checkBase, isLocalHost, parseServiceFile } from "../../src/config/apis-file.mjs";
-import { ApiProposeError, checkProposal, proposalFile } from "../../src/api/api-propose.mjs";
+import {
+  ApiProposeError,
+  checkProposal,
+  proposalFile,
+  proposeWhat,
+  scopeProblem,
+} from "../../src/api/api-propose.mjs";
+import { findResult, serviceRow } from "../../src/api/api-agent.mjs";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, throwsOnly, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 
@@ -203,22 +210,37 @@ describe("a proposal (agent-apis behaviour 24)", () => {
     fc.constantFrom(...PROTO_NAMES),
   );
 
+  // Behaviour 35: a purpose and an only list, hostile ones included.
+  const purpose = fc.oneof(
+    fc.constant(undefined),
+    nastyString,
+    fc.string({ unit: "grapheme", minLength: 1, maxLength: 130 }),
+  );
+  const onlyList = fc.oneof(
+    fc.constant(undefined),
+    fc.array(fc.oneof(nastyString, fc.webPath(), joined), { maxLength: 18 }),
+  );
+
   test(
     "a proposal's file holds the name, spec and base as given, or nothing is written",
     () =>
       fuzz(
         "a proposal's file holds the name, spec and base as given, or nothing is written",
-        fc.property(name, address, address, (n, spec, base) => {
+        fc.property(name, address, address, purpose, onlyList, (n, spec, base, why, only) => {
           let p;
           const err = throwsOnly(() => {
-            p = within(500, () => checkProposal({ name: n, spec, base }, { taken: [] }));
+            p = within(500, () =>
+              checkProposal({ name: n, spec, base, purpose: why, only }, { taken: [] }),
+            );
           }, ApiProposeError);
           if (err || !p) return;
           const checked = p as ReturnType<typeof checkProposal>;
           expect([checked.name, checked.spec, checked.base]).toEqual([n, spec, base]);
+          expect([checked.purpose, checked.only]).toEqual([why ?? null, only ?? []]);
           const r = within(2000, () => proposalFile(null, checked));
           if ("error" in r) return;
-          // The new file reads back as the service given, read-only and proposed, in four lines.
+          // The new file reads back as the service given, read-only and proposed, in four lines
+          // and one for each of purpose and only.
           const read = parseServiceFile(`${n}.toml`, r.text);
           expect(read.errors).toEqual([]);
           expect(read.service).toMatchObject({
@@ -227,16 +249,70 @@ describe("a proposal (agent-apis behaviour 24)", () => {
             base,
             auth: "none",
             tokenHeader: null,
-            only: [],
+            only: only ?? [],
             readOps: [],
             write: false,
             sites: [],
             proposed: true,
-            purpose: null,
+            purpose: why ?? null,
           });
-          expect(r.text.trim().split("\n")).toHaveLength(4);
+          const lines = 4 + (why === undefined ? 0 : 1) + (only?.length ? 1 : 0);
+          expect(r.text.trim().split("\n")).toHaveLength(lines);
         }),
         { weight: 5 },
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  // Behaviour 36: the purpose is shown to the user alone, never in what goes back to an agent:
+  // the services list, a find's lines or signature, or a refusal of its scope.
+  test(
+    "purpose never reaches a tool result",
+    () =>
+      fuzz(
+        "purpose never reaches a tool result",
+        fc.property(
+          fc.string({ unit: "grapheme", minLength: 1, maxLength: 100 }),
+          fc.array(fc.constantFrom("pet", "store", "/a", "/nothing"), { maxLength: 4 }),
+          (said, only) => {
+            const why = `PURPOSE-MARK ${said}`;
+            let p;
+            const err = throwsOnly(() => {
+              p = checkProposal(
+                {
+                  name: "fuzz",
+                  spec: "https://api.example.com/o.json",
+                  base: SERVICE.base,
+                  purpose: why,
+                  only,
+                },
+                { taken: [] },
+              );
+            }, ApiProposeError);
+            if (err || !p) return;
+            const checked = p as ReturnType<typeof checkProposal>;
+            // The question shows it: the test would prove nothing if it were never in reach.
+            expect(proposeWhat(checked).detail).toContain(JSON.stringify(why));
+            const r = proposalFile(null, checked);
+            if ("error" in r) return;
+            const service = parseServiceFile("fuzz.toml", r.text).service;
+            if (!service) return;
+            const results: unknown[] = [
+              serviceRow(service, 1),
+              serviceRow(service, 1, false, { tried: true }),
+              scopeProblem(INDEX, checked),
+            ];
+            for (const find of [{ query: "get" }, { operation: "get" }, { query: why }]) {
+              try {
+                results.push(findResult(service, INDEX, find));
+              } catch (e) {
+                results.push((e as Error).message);
+              }
+            }
+            expect(JSON.stringify(results)).not.toContain("PURPOSE-MARK");
+          },
+        ),
+        { weight: 2 },
       ),
     FUZZ_TIMEOUT,
   );

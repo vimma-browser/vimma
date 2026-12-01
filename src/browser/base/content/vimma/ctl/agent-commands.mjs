@@ -884,12 +884,15 @@ const COMMANDS = {
   },
   /**
    * A service the agent found, proposed for apis/ (docs/specs/agent-apis.md behaviours 22
-   * to 25, decision 21). Refused before anything is asked while `[mcp] api_propose` is "off",
-   * over the rates, and for a name that is malformed or taken or an address that fails behaviour
-   * 4. Asked every time, under any grant, with y and n only (a checkpoint), showing the name,
-   * `base` whole and `spec` whole; nothing is fetched before the yes. After it, ApiHost downloads
-   * the description and appends the five fixed lines only when the description names `base`'s
-   * origin; this connection is then not asked again at the entry's first call.
+   * to 25 and 35 to 36, decisions 21, 30 and 31). Refused before anything is asked while
+   * `[mcp] api_propose` is "off", over the rates, and for a name that is malformed or taken, an
+   * address that fails behaviour 4, or a purpose or `only` of another shape. Then the
+   * description is downloaded, after the question of any command for an agent without a grant
+   * (M1), and refused with nothing more asked when it does not name `base`'s origin or holds no
+   * operation or more than 100 under `only`. Asked every time, under any grant, with t, k and n
+   * only (a checkpoint), showing the name, the purpose, `base` whole, the operations counted and
+   * `spec` whole. After `t` the service is tried in memory, after `k` its file is written; this
+   * connection is then not asked again at the entry's first call.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
    * @param {number | undefined} rid
    */
@@ -920,10 +923,44 @@ const COMMANDS = {
       if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
+    // The validator requires it; `:api add` alone, which the user types, has none.
+    if (proposal.purpose === null) {
+      throw new AgentError("invalid-args", "purpose is required: what you mean to do with it");
+    }
+    // agent-apis decision 31: the description is read before the question, so that the
+    // question can count its operations and a base it does not name costs no question. An agent
+    // without a grant is asked first, as for any command (M1), since the download is a request
+    // to an address it chose; under a grant this runs, as an open would.
+    const before = {
+      name: proposal.name,
+      spec: proposal.spec,
+      specHost: new URL(proposal.spec).host,
+      detail: `${proposal.name} · description ${proposal.spec}`,
+    };
+    await ask(conn, "agent-api-propose", before, state, rid);
+    if (off()) {
+      AgentGate.note(conn, tool, before, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
+    const prepared = await ApiHost.prepareProposal(proposal);
+    // The setting may have changed while the description downloaded.
+    if (off()) {
+      AgentGate.note(conn, tool, before, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
+    if ("error" in prepared) {
+      AgentGate.note(conn, tool, before, "stopped", "not asked");
+      throw new AgentError("failed", prepared.error);
+    }
+    if (!AgentGate.isConnected(conn)) {
+      throw new AgentError("failed", "the connection closed; nothing was asked");
+    }
     // agent-apis behaviour 55: the hint names how long a try lasts, the conversation of Vimma's
-    // own agent or the connection of an MCP client.
+    // own agent or the connection of an MCP client. Behaviour 36: the purpose and the operations
+    // `only` keeps of the description's.
     const what = proposeWhat(proposal, {
       lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
+      operations: prepared.scope,
     });
     // agent-apis behaviours 23 and 30: every time, under any grant, the built-in agent's
     // conversation grant included; the gate treats it as a checkpoint, so its answer makes no
@@ -942,9 +979,9 @@ const COMMANDS = {
     }
     const trying = outcome.choice === "try";
     const done = trying
-      ? await ApiHost.tryProposed(proposal, conn, state.agent?.client ?? "an agent")
-      : await ApiHost.addProposed(proposal);
-    // The connection may have closed during the download: its try would have no owner left.
+      ? ApiHost.tryProposed(proposal, prepared, conn, state.agent?.client ?? "an agent")
+      : await ApiHost.addProposed(proposal, prepared);
+    // The connection may have closed while the question waited: its try would have no owner.
     if (trying && !("error" in done) && !AgentGate.isConnected(conn)) {
       ApiHost.endTriesOf(conn);
       throw new AgentError("failed", "the connection closed; nothing was tried");

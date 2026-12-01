@@ -745,14 +745,41 @@ const MAX_API_ADDRESS = 2048;
 const isApiAddress = (v) =>
   typeof v === "string" && v.length <= MAX_API_ADDRESS && /^[\x21-\x7e]+$/.test(v);
 
+/** `purpose`'s longest text (apis-file.mjs, MAX_PURPOSE_CHARS). */
+const MAX_API_PURPOSE = 120;
+/** The most entries of a proposal's `only`, and the longest (api-propose.mjs, apis-file.mjs). */
+const MAX_API_ONLY = 16;
+const MAX_API_ONLY_CHARS = 200;
+/** Text with no control, format, separator or lone surrogate: one printable line. */
+const PRINTABLE_LINE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u;
+/** @param {unknown} v @returns {v is string} */
+const isApiPurpose = (v) =>
+  typeof v === "string" &&
+  v.trim() !== "" &&
+  [...v].length <= MAX_API_PURPOSE &&
+  PRINTABLE_LINE.test(v) &&
+  !hasInvisible(v);
+/** @param {unknown} v @returns {v is string[]} */
+const isApiOnly = (v) =>
+  Array.isArray(v) &&
+  v.length <= MAX_API_ONLY &&
+  v.every(
+    (e) =>
+      typeof e === "string" &&
+      e.length <= MAX_API_ONLY_CHARS &&
+      PRINTABLE_LINE.test(e) &&
+      !hasInvisible(e),
+  );
+
 /**
- * `agent-api-propose` (agent-apis behaviour 22, decision 21): exactly a name, a `spec` and a
- * `base`, and nothing that could set a token, `write`, `only` or any other key of the entry. The
- * browser checks the two addresses against behaviour 4 (api-propose.mjs) before it asks.
+ * `agent-api-propose` (agent-apis behaviours 22 and 35, decisions 21 and 30): a name, a `spec`,
+ * a `base`, a `purpose` and an optional `only`, and nothing that could set a token, `write`,
+ * `read_ops` or any other key of the entry. The browser checks the two addresses against
+ * behaviour 4 and `only` against decision 26 (api-propose.mjs) before it asks.
  * @param {Obj} args @param {string[]} errors
  */
 function checkAgentApiProposeArgs(args, errors) {
-  noExtraFields(args, ["name", "spec", "base"], errors, "args.");
+  noExtraFields(args, ["name", "spec", "base", "purpose", "only"], errors, "args.");
   if (!isApiService(args.name)) {
     errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
   }
@@ -763,6 +790,18 @@ function checkAgentApiProposeArgs(args, errors) {
           "without spaces",
       );
     }
+  }
+  if (!isApiPurpose(args.purpose)) {
+    errors.push(
+      `purpose must be 1 to ${MAX_API_PURPOSE} printable characters on one line: what you mean ` +
+        "to do with the service",
+    );
+  }
+  if ("only" in args && !isApiOnly(args.only)) {
+    errors.push(
+      `only must be a list of at most ${MAX_API_ONLY} tags or paths of 1 to ` +
+        `${MAX_API_ONLY_CHARS} printable characters`,
+    );
   }
 }
 
@@ -871,7 +910,8 @@ function checkRequest(m, errors) {
  *   "agent-api-find": { service?: string, query?: string, operation?: string },
  *   "agent-api-call": { service: string, operation: string, args?: Record<string, unknown>,
  *     body?: Record<string, unknown>, fields?: string[], max_chars?: number },
- *   "agent-api-propose": { name: string, spec: string, base: string },
+ *   "agent-api-propose": { name: string, spec: string, base: string, purpose: string,
+ *     only?: string[] },
  *   "agent-save": { name: string, content: unknown },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
@@ -974,9 +1014,13 @@ export function parseAgentRequest(command, given) {
     };
   }
   if (command === "agent-api-propose") {
-    const { name, spec, base } = args;
+    const { name, spec, base, purpose, only } = args;
     if (!isApiService(name) || !isApiAddress(spec) || !isApiAddress(base)) return null;
-    return { command, args: { name, spec, base } };
+    if (!isApiPurpose(purpose) || ("only" in args && !isApiOnly(only))) return null;
+    return {
+      command,
+      args: { name, spec, base, purpose, ...(isApiOnly(only) ? { only: [...only] } : {}) },
+    };
   }
   if (command === "agent-save") {
     const { name, content } = args;
