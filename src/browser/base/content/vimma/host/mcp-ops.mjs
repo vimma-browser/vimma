@@ -17,7 +17,7 @@ import {
   parseMcpCommand,
   planMcpSwitch,
 } from "../core/agent.mjs";
-import { requestView, triesEnded } from "../core/agent-prompt.mjs";
+import { logMatches, requestView, triesEnded } from "../core/agent-prompt.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
@@ -204,12 +204,14 @@ export const McpHost = {
   },
 
   /**
-   * `:mcp [on|off|forget|revoke|log|request]`: returns the notice's text, or null while a y/N
+   * `:mcp [on|off|forget|revoke|log [<text>]|request]`: returns the notice's text, or null while a y/N
    * question, the log or the request is open.
    * @param {string | undefined} text
    * @param {(question: string, yes: () => void) => void} ask
    * @param {(text: string) => void} say  the notice, after the answer
-   * @param {() => void} [showLog]  opens `:mcp log`'s list (docs/specs/mcp-drive.md D14)
+   * @param {(filter: import("../core/agent-prompt.mjs").LogFilter | null) => void} [showLog]
+   *   opens `:mcp log`'s list (docs/specs/mcp-drive.md D14), with `:mcp log <text>`'s filter
+   *   (docs/specs/agent-apis.md behaviour 62)
    * @param {(view: { title: string, body: string }, waits: () => boolean) => boolean}
    *   [showRequest]  opens the view of the waiting question's text (docs/specs/agent-export.md
    *   behaviour 7); it stays open only while `waits` holds
@@ -262,11 +264,12 @@ export const McpHost = {
         return null;
       }
       case "log": {
+        const filter = command.filter === undefined ? null : { text: command.filter };
         if (showLog) {
-          showLog();
+          showLog(filter);
           return null;
         }
-        const n = lazy.AgentGate.log.length;
+        const n = lazy.AgentGate.log.filter((e) => !filter || logMatches(e, filter)).length;
         return `mcp log: ${n} agent call${n === 1 ? "" : "s"}`;
       }
       case "on":

@@ -33,7 +33,14 @@ import {
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
-import { apiCompletions, apiListRows, apiView, askForgetUnused, askRemove } from "./api-ops.mjs";
+import {
+  apiCompletions,
+  apiListRows,
+  apiView,
+  askForgetUnused,
+  askRemove,
+  runApiRowKey,
+} from "./api-ops.mjs";
 import { TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
@@ -109,6 +116,7 @@ import {
 /** @import { Keymap } from "../core/keymap.mjs" */
 /** @import { OutlineHost } from "./outline-ops.mjs" */
 /** @import { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs" */
+/** @import { McpLogPicker } from "../ui/picker.mjs" */
 
 /**
  * What the widgets' callbacks call on the host.
@@ -125,7 +133,7 @@ import {
  * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
  * @property {(browser: MozBrowser | null | undefined) => WindowState | undefined} stateOfBrowser
  * @property {OutlineHost} outline  what the PDF outline needs from the host
- * @property {GotoPicker} mcpLog  `:mcp log`, built in `init` beside its gate import
+ * @property {McpLogPicker} mcpLog  `:mcp log`, built in `init` beside its gate import
  */
 
 /**
@@ -449,7 +457,7 @@ export function newWindowState(host, win, keymap, env) {
     request: new RequestView(win, { changed: () => host._emit(state) }),
     // `:api` and `:api list` (docs/specs/agent-apis.md decision 60). `d` closes it for its y/N
     // question, as the downloads picker's `D` does, so the `y` reaches the question; it opens
-    // again on the answer, with the rows read again.
+    // again on the answer, with the rows read again. The other row keys are behaviour 61's.
     apiList: new ApiListPicker(win, {
       load: apiListRows,
       view: apiView,
@@ -460,16 +468,16 @@ export function newWindowState(host, win, keymap, env) {
         // with `token:/`, which no file name does.
         if (id.startsWith(TOKEN_ID)) {
           const name = id.slice(TOKEN_ID.length);
-          if (key === "enter") {
+          if (key !== "d") {
+            // The row keys of behaviour 61 act on a service, which this row has none of.
             state.notice.show(
-              `${shownName(name)}: a token without a service has no view; d forgets it`,
-              {
-                error: true,
-              },
+              key === "enter"
+                ? `${shownName(name)}: a token without a service has no view; d forgets it`
+                : `${shownName(name)}: a token without a service; only d applies, and forgets it`,
+              { error: true },
             );
             return;
           }
-          if (key !== "d") return;
           state.apiList.close();
           askForgetUnused(
             name,
@@ -487,7 +495,21 @@ export function newWindowState(host, win, keymap, env) {
           });
           return;
         }
-        if (key !== "d") return;
+        if (key !== "d") {
+          // Behaviour 61: the keys that act on the row's service, from the list or its view.
+          runApiRowKey(win, key, id, {
+            say: (text, options) => state.notice.show(text, options),
+            close: () => state.apiList.close(),
+            reopen: () => state.apiList.openAt(id),
+            reread: () => {
+              state.apiList.reread().catch((e) => console.error("vimma: api list", e));
+            },
+            openLog: (service) => state.mcpLog.openWith({ service }),
+            field: state.apiToken,
+            ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
+          });
+          return;
+        }
         // A tried service has no file to move aside (docs/specs/agent-apis.md behaviour 34).
         // A file's id ends in `.toml`, which no service name does.
         if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {

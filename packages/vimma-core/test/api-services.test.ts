@@ -196,6 +196,17 @@ describe("parseApiCommand", () => {
     expect(near.kind === "refuse" && near.text).toContain('did you mean "confirm"');
   });
 
+  // Behaviour 62, decision 54: `:api log <name>` is `:mcp log` for one service.
+  test("log <name>", () => {
+    expect(parseApiCommand("log pets")).toEqual({ kind: "log", name: "pets" });
+    for (const text of ["log", "log Pets", "log pets more"]) {
+      expect(parseApiCommand(text), text).toEqual({
+        kind: "refuse",
+        text: ":api log takes one service name (:api lists them)",
+      });
+    }
+  });
+
   // Behaviour 58, decision 51: on and off write `enabled`.
   test("set <name> off and on", () => {
     expect(parseApiCommand("set pets off")).toEqual({
