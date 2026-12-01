@@ -571,7 +571,8 @@ const COMMANDS = {
           serviceRow(
             s,
             await ApiHost.cachedCount(s.name, conn),
-            !tried && (await ApiHost.mayHaveToken(s.name)),
+            // A try of `:api add` may hold the user's token in memory (behaviour 45).
+            await ApiHost.mayHaveToken(s.name, conn),
             { tried },
           ),
         ),
@@ -619,7 +620,7 @@ const COMMANDS = {
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
     // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
     // for the primary password or a keyring. The token itself is read after the yes.
-    if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
+    if (withToken && !(await ApiHost.mayHaveToken(service.name, conn))) {
       throw new AgentError("failed", noToken(service.name));
     }
     // Checked before the index is fetched, so a bad cap or field list costs no request.

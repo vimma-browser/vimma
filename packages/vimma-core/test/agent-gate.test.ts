@@ -1135,7 +1135,7 @@ describe("a proposed entry's call (agent-apis behaviour 25)", () => {
     const elsewhere = callAsk(service, read, { proposedHere: false });
     expect(elsewhere).toEqual({
       always: true,
-      covered: "api:pets:https://pets.example",
+      covered: "api:pets:https://pets.example:none",
       grants: true,
     });
     const here = callAsk(service, read, { proposedHere: true });
@@ -1158,9 +1158,32 @@ describe("a proposed entry's call (agent-apis behaviour 25)", () => {
   test("a write asks every time; a token service's read asks once, proposed or not", () => {
     expect(callAsk(service, { read: false }, { proposedHere: true })).toEqual({ always: true });
     const token = { ...service, auth: "token" as const, proposed: false };
-    const once = { always: true, covered: "api:pets:https://pets.example", grants: true };
+    const once = { always: true, covered: "api:pets:https://pets.example:token", grants: true };
     expect(callAsk(token, read, { proposedHere: false })).toEqual(once);
     expect(callAsk({ ...token, proposed: true }, read, { proposedHere: true })).toEqual(once);
+  });
+});
+
+// Behaviours 16 and 45, decision 38: `a` on a proposed entry's read, before it had a token,
+// never covers the first read with the token the user then enters with `:api token`, which sets
+// `auth = "token"` in place; that read asks, as a token service's first read does.
+describe("a cover and the token step", () => {
+  test("a cover made without a token does not cover the first read with one", () => {
+    const proposed = { name: "pets", origin: "https://pets.example", proposed: true };
+    const read = { read: true };
+    const before = callAsk({ ...proposed, auth: "none" }, read, { proposedHere: false });
+    const after = callAsk({ ...proposed, auth: "token" }, read, { proposedHere: false });
+    expect(after.covered).not.toBe(before.covered);
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, "vimma_api_find", 0)).id, { kind: "grant", minutes: 10 }, 0);
+    q.answer(
+      waiting(q.ask(1, "vimma_api_call", 100, before)).id,
+      { kind: "grant", minutes: 10 },
+      100,
+    );
+    expect(q.ask(1, "vimma_api_call", 200, before).kind).toBe("run");
+    expect(q.ask(1, "vimma_api_call", 300, after).kind).toBe("wait");
   });
 });
 

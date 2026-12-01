@@ -10,13 +10,22 @@
 // downloads a description the user names and asks to try or keep it, `:api keep <name>` writes a
 // tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34), and without an
 // address takes the selected tab's when it shows JSON (behaviour 77); `:api rename <old>
-// <new>` moves a kept service's file and token to a new name (behaviour 75). Hidden while
+// <new>` moves a kept service's file and token to a new name (behaviour 75). `:api confirm
+// <name>` asks, then removes a kept service's `proposed` line, `:api set <name> write on|off`
+// sets its `write`, and `:api token` on a service without `auth` sets it, or holds the token of a
+// try of `:api add` in memory (behaviours 43 to 45). Hidden while
 // vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
 import { checkExpiry, checkToken, parseApiCommand, tabAddSpec } from "../core/api-services.mjs";
-import { addQuestion, apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
+import {
+  addQuestion,
+  apiItems,
+  confirmQuestion,
+  removeQuestion,
+  shownName,
+} from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -81,6 +90,12 @@ export function apiCompletions() {
     ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
     // A kept service's name alone: a file with an error is refused.
     ...ApiHost.services.map((s) => `rename ${s.name} `),
+    ...ApiHost.services.filter((s) => s.proposed).map((s) => `confirm ${s.name}`),
+    // `write on` waits for `:api confirm` on a proposed service (behaviour 44).
+    ...ApiHost.services.flatMap((s) => [
+      ...(s.proposed ? [] : [`set ${s.name} write on`]),
+      `set ${s.name} write off`,
+    ]),
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
     ...["keep", "drop"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];
@@ -180,7 +195,7 @@ function askAdd(spec, name, say, choose, clear, fromTab) {
       const shown = prepared.proposal.name;
       clear?.();
       const asked = choose?.(
-        addQuestion(prepared.proposal, prepared.operations),
+        addQuestion(prepared.proposal, prepared.operations, prepared.signIn.text),
         {
           t: () => tell(ApiHost.tryAdded(prepared)),
           k: () => {
@@ -202,6 +217,90 @@ function askAdd(spec, name, say, choose, clear, fromTab) {
     (e) => {
       console.error("vimma: :api add failed", e);
       tell({ text: "api add: the description could not be converted", error: true });
+    },
+  );
+}
+
+/**
+ * Opens the masked token field for `name` (behaviour 5): `store` gets the token and its expiry
+ * date once the field has closed.
+ * @param {string} name @param {{ extra?: true }} command
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiTokenField | undefined} field
+ * @param {{ target: import("../ui/api-token-field.mjs").TokenTarget,
+ *   store: (token: string, expires: string | null) => void }} what
+ * @returns {{ text: string, error: boolean, ms: number } | null}
+ */
+function openTokenField(name, command, say, field, { target, store }) {
+  if (!field) {
+    return { text: `api ${name}: no token field in this window`, error: true, ms: OUTCOME_MS };
+  }
+  // Words after the name, most likely the token itself: never used or repeated, since the
+  // command line shows what is typed; the field says so and takes the token.
+  const extra = command.extra
+    ? "what followed the name was not used (the command line shows it): type the token here"
+    : "";
+  const note = [target.note ?? "", extra].filter(Boolean).join(" · ");
+  const opened = field.open(
+    { ...target, ...(note ? { note } : {}) },
+    store,
+    // Focus moved off the field with something typed: it closed and emptied, and what the user
+    // types next is no longer the token.
+    () =>
+      say(`api ${name}: the token field closed when focus moved; nothing was stored`, {
+        error: true,
+        ms: OUTCOME_MS,
+      }),
+    // The token's check, so a refusal comes before the date is asked, and the date line's
+    // (behaviour 76), against the local date as Enter is pressed.
+    {
+      token: (text) => {
+        const checked = checkToken(text);
+        return "error" in checked ? checked.error : null;
+      },
+      date: (text) => checkExpiry(text, ApiHost.today()),
+    },
+  );
+  if (!opened) {
+    return { text: `api ${name}: leave fullscreen to enter a token`, error: true, ms: OUTCOME_MS };
+  }
+  return null;
+}
+
+/**
+ * `:api confirm <name>` (behaviour 43, decision 38): `base` and `spec` whole, the purpose and the
+ * operations in the question line, `y` removes the `proposed` line.
+ * @param {string} name
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["ask"]} ask
+ */
+function askConfirm(name, say, ask) {
+  /** @param {{ text: string, error: boolean }} said */
+  const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
+  ApiHost.confirmPlan(name).then(
+    (plan) => {
+      if ("error" in plan) {
+        tell({ text: plan.error, error: true });
+        return;
+      }
+      const { service, operations } = plan;
+      const asked = ask?.(
+        confirmQuestion({ ...service, operations }),
+        () => {
+          ApiHost.confirm(service).then(tell, (e) => {
+            console.error("vimma: :api confirm failed", e);
+            tell({ text: `${name}: could not be confirmed`, error: true });
+          });
+        },
+        () => tell({ text: `${name}: not confirmed; it stays proposed`, error: false }),
+      );
+      if (!asked) {
+        tell({ text: `${name}: leave full screen to answer; nothing was confirmed`, error: true });
+      }
+    },
+    (e) => {
+      console.error("vimma: :api confirm failed", e);
+      tell({ text: `${name}: could not be confirmed`, error: true });
     },
   );
 }
@@ -273,15 +372,42 @@ export function runApi(win, text, say, ui = {}) {
     const said = ApiHost.drop(name);
     return { text: said.text, error: said.error, ms: OUTCOME_MS };
   }
+  if (command.kind === "confirm") {
+    if (!ask) {
+      return { text: "api confirm: no question line in this window", error: true, ms: OUTCOME_MS };
+    }
+    askConfirm(name, say, ask);
+    return null;
+  }
+  if (command.kind === "set") {
+    ApiHost.setWrite(name, command.value).then(
+      (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
+      (e) => {
+        console.error("vimma: :api set failed", e);
+        say(`${name}: could not be set`, { error: true, ms: OUTCOME_MS });
+      },
+    );
+    return null;
+  }
   if (command.kind === "token" && ApiHost.hasTry(name)) {
-    // agent-apis behaviour 31, decision 35: a tried service takes no token until it is kept.
-    return {
-      text:
-        `api ${name}: a tried service takes no token: keep it with :api keep ${name} first, ` +
-        `then set auth and write in apis/${name}.toml`,
-      error: true,
-      ms: OUTCOME_MS,
-    };
+    // agent-apis behaviour 45, decision 38: a try of `:api add` holds a token in memory; a try of
+    // an agent's proposal takes none until it is kept (decision 35).
+    const target = ApiHost.tryTokenTarget(name);
+    if ("error" in target) return { text: `api ${target.error}`, error: true, ms: OUTCOME_MS };
+    return openTokenField(name, command, say, field, {
+      target: {
+        name,
+        origin: target.service.origin,
+        file: "tried, no file",
+        line: 0,
+        proposed: false,
+        note: `held in memory until the try ends; :api keep ${name} stores it`,
+      },
+      store: (token, expires) => {
+        const said = ApiHost.holdTriedToken(name, token, target.service.origin, expires);
+        say(said.text, { error: said.error, ms: OUTCOME_MS });
+      },
+    });
   }
   if (command.kind === "restore") {
     ApiHost.restore(name).then(
@@ -333,27 +459,23 @@ export function runApi(win, text, say, ui = {}) {
     if ("error" in target) {
       return { text: `api ${name}: ${target.error}`, error: true, ms: OUTCOME_MS };
     }
-    const { service } = target;
-    if (!field) {
-      return { text: `api ${name}: no token field in this window`, error: true, ms: OUTCOME_MS };
-    }
-    const opened = field.open(
-      {
+    const { service, setsAuth } = target;
+    return openTokenField(name, command, say, field, {
+      target: {
         name,
         origin: service.origin,
         file: service.file,
         line: service.line,
         proposed: service.proposed,
-        // Words after the name, most likely the token itself: never used or repeated, since the
-        // command line shows what is typed; the field says so and takes the token.
-        ...(command.extra
-          ? {
-              note: "what followed the name was not used (the command line shows it): type the token here",
-            }
+        // Behaviour 45: the field says what storing does to the file before a token is typed.
+        ...(setsAuth
+          ? { note: `storing a token also sets auth = "token" in ${service.file}` }
           : {}),
       },
-      (token, expires) => {
-        ApiHost.storeToken(name, token, service.origin, expires).then(
+      store: (token, expires) => {
+        ApiHost.storeToken(name, token, service.origin, expires, {
+          ...(setsAuth ? { setsAuth: service } : {}),
+        }).then(
           (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
           (e) => {
             console.error("vimma: :api token failed", /** @type {Thrown} */ (e)?.name);
@@ -361,31 +483,7 @@ export function runApi(win, text, say, ui = {}) {
           },
         );
       },
-      // Focus moved off the field with something typed: it closed and emptied, and what the user
-      // types next is no longer the token.
-      () =>
-        say(`api ${name}: the token field closed when focus moved; nothing was stored`, {
-          error: true,
-          ms: OUTCOME_MS,
-        }),
-      // The token's check, so a refusal comes before the date is asked, and the date line's
-      // (behaviour 76), against the local date as Enter is pressed.
-      {
-        token: (text) => {
-          const checked = checkToken(text);
-          return "error" in checked ? checked.error : null;
-        },
-        date: (text) => checkExpiry(text, ApiHost.today()),
-      },
-    );
-    if (!opened) {
-      return {
-        text: `api ${name}: leave fullscreen to enter a token`,
-        error: true,
-        ms: OUTCOME_MS,
-      };
-    }
-    return null;
+    });
   }
   say(`api ${name}: downloading the description…`);
   ApiHost.refresh(name).then(

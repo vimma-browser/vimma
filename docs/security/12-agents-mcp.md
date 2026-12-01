@@ -2020,6 +2020,21 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `:api token <name>` are never used or repeated: the field opens and says they were not used.
   The `:api token` notices never repeat a name that is not a service in force (a token typed
   in place of the name may fit one), and no `:api token` line is kept in the command history.
+  `:api token` on a kept service without `auth = "token"` opens the same field, which says that
+  storing a token also sets `auth = "token"` in the service's file; the line is written
+  (08-config-toml.md F10) before the token is stored, and neither happens without a token
+  entered. A service tried after `:api add` (behaviour 45, decision 38) takes its token in the
+  same field, named as tried and without a file; the token is held in `ApiHost`'s memory only,
+  never stored, sent under the same rules as a stored one (its own service, under `base`,
+  scrubbed from replies; its first read on a connection asks even under a grant), and dropped
+  when the try ends (`:api drop`, a restart, the feature's pref turned off) or with `--forget`;
+  `:mcp revoke`, which ends agents' tries, does not end the user's try of `:api add` and keeps
+  its token. `:api keep` stores it as any token is stored only while the try still holds it,
+  so a `--forget` or `:api drop` during the write is not undone. A try from an agent's proposal
+  never takes one: the field is refused, naming `:api keep <name>` and then `:api token <name>`,
+  since an agent chose its origin.
+  [`a_service_tried_after_api_add_holds_a_token_in_memory_until_the_try_ends`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+  [`a_service_tried_from_a_proposal_still_refuses_the_token_field`](../../tests/browser/browser_vimma_agent_apis_commands.js)
   `--forget` removes the token of any name, in force or not, and `:api remove <name>` removes the
   service's token with its file (08-config-toml.md F10); a question that asks to remove one never
   decrypts it, so it never asks for the primary password first. `:api rename <old> <new>` moves
@@ -2215,7 +2230,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   try of that name runs; and `:api`'s list says who tried it from Vimma's own record (`agent
 <name>`, or `you (:api add)`), so an agent's chosen name cannot pass for the user. A try adds nothing an open under a grant cannot do: it reads only,
   anonymously, from an origin the description names, within the proposing agent's grant.
-  `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). `:api add` with no
+  `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). A try of `:api add`
+  may sign in as its description's `securitySchemes` say and hold a token the user typed in
+  memory (M71), because the user supplied its address and saw the `base` taken from it; it
+  still reads only. `:api add` with no
   address takes a tab's address only outside the agent workspace and its conversations'
   containers, so an address an agent opened does not become, by one `k` in that tab, a kept
   service without `proposed` or a try that every agent calls unasked; the agent proposes it
@@ -2238,9 +2256,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   and its first read on each connection other than the one whose proposal wrote it **must** ask
   even under a grant, once, naming it as proposed and showing `base` whole; `a` there covers that
   service at the origin of its `base` for the rest of the grant, with the same key as M71's
-  cover, so a proposed token service asks once. The marker stays until the user deletes the line
-  by hand; Vimma never removes it, and no agent command writes in `apis/` other than by creating
-  a new file. Removing a service (`:api remove`, `d` in `:api list`), restoring it and renaming
+  cover, so a proposed token service asks once; the key also holds the service's `auth`, so a
+  cover given to a proposed entry's reads before `:api token` set `auth = "token"` in place
+  never covers the first read with the user's token. The marker stays until the user deletes
+  the line by hand or confirms the entry with `:api confirm <name>` after a question that shows
+  `base` whole (08-config-toml.md F10); no agent command removes it, and no agent command writes
+  in `apis/` other than by creating a new file.
+  [`a_cover_given_before_the_token_step_does_not_cover_the_token`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+  [`a cover made without a token does not cover the first read with one`](../../packages/vimma-core/test/agent-gate.test.ts) Removing a service (`:api remove`, `d` in `:api list`), restoring it and renaming
   it (`:api rename`) are the user's alone (08-config-toml.md F10): no agent command or page
   reaches them, within what `:control on` grants (S13). When a service leaves the services in
   force, by a removal, a rename, a file deleted by hand or an error, every connection's allowance
