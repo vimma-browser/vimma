@@ -1247,6 +1247,51 @@ export function logCells(e) {
 }
 
 /**
+ * What `:mcp log` is filtered by (docs/specs/agent-apis.md behaviour 62, decision 54): `text`,
+ * typed after `:mcp log`, or `service`, the name `:api log` and `l` give.
+ * @typedef {{ text: string } | { service: string }} LogFilter
+ */
+
+/**
+ * Whether row `e` is listed under `filter`: with `text`, when its service, its agent as the log
+ * names it or its host contains the text, without regard to case; with `service`, when it is a
+ * row of that service, by its whole name, so that `git` does not list `github`'s rows.
+ * @param {import("./agent.mjs").LogEntry} e @param {LogFilter} filter
+ */
+export function logMatches(e, filter) {
+  if ("service" in filter) return e.service === filter.service;
+  const text = filter.text.toLowerCase();
+  return [e.service ?? "", clientName({ client: e.client }), e.host ?? ""].some((v) =>
+    v.toLowerCase().includes(text),
+  );
+}
+
+/**
+ * The service and host of a call, for its row of `:mcp log` (behaviour 62), from what its
+ * question showed: an API call's or find's `service` and `host`, a proposal's name and its
+ * base's host, a page step's tab address.
+ * @param {Readonly<Record<string, unknown>>} w  the question's `what`
+ * @returns {{ service?: string, host?: string }}
+ */
+export function logPlace(w) {
+  const service =
+    typeof w.service === "string"
+      ? w.service
+      : w.proposal === true && typeof w.name === "string"
+        ? w.name
+        : "";
+  let host = typeof w.host === "string" ? w.host : "";
+  if (!host && typeof w.url === "string") {
+    try {
+      host = new URL(w.url).host;
+    } catch {
+      // Not an address: no host to filter by.
+    }
+  }
+  return { ...(service ? { service } : {}), ...(host ? { host } : {}) };
+}
+
+/**
  * One row of `:mcp log` as one line: `17:05:09 claude-code vimma_keys "Pricing" 3j · allowed`.
  * @param {import("./agent.mjs").LogEntry} e
  */

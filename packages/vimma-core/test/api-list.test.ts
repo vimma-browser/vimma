@@ -4,7 +4,9 @@
 import { describe, expect, test } from "vitest";
 import {
   API_LIST_KEYS,
+  API_VIEW_KEYS,
   addQuestion,
+  apiRowKey,
   apiItems,
   baseQuestion,
   onlyNotice,
@@ -360,14 +362,19 @@ describe("a token's expiry date on its row (behaviour 76)", () => {
 });
 
 describe("the list's keys", () => {
-  test("d on a row removes it; j/k move, / searches, Esc and q close", () => {
-    expect(API_LIST_KEYS).toEqual(["d"]);
+  test("d and the row keys on a row reach the host; j/k move, / searches, Esc and q close", () => {
+    // Behaviour 61, decision 53: t, w, c, r, l, o, y and Y act on the row, beside Delivery 9's d.
+    expect(API_LIST_KEYS).toEqual(["d", "t", "w", "c", "r", "l", "o", "y", "shift+y"]);
     let state = openPicker(apiItems([KEPT, PROPOSED]), { activeId: null });
     expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "github.toml" });
     state = pickerKey(state, "j").state;
-    expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "petstore.toml" });
+    for (const key of API_LIST_KEYS) {
+      expect(pickerKey(state, key).effect, key).toEqual({ type: "api", key, id: "petstore.toml" });
+    }
     // Letters other than the list's keys do nothing on a row.
-    for (const key of ["o", "t", "x"]) expect(pickerKey(state, key).effect, key).toBeNull();
+    for (const key of ["e", "x", "shift+d", "shift+o"]) {
+      expect(pickerKey(state, key).effect, key).toBeNull();
+    }
     // Enter opens the row's view (behaviour 60), and never selects or closes.
     expect(pickerKey(state, "enter").effect).toEqual({
       type: "api",
@@ -375,11 +382,15 @@ describe("the list's keys", () => {
       id: "petstore.toml",
     });
     expect(pickerKey(state, "q").effect).toEqual({ type: "close" });
-    // While searching, d types into the query.
+    // While searching, d and t type into the query.
     const searching = pickerKey(state, "/").state;
-    const typed = pickerKey(searching, "d");
+    const typed = pickerKey(pickerKey(searching, "d").state, "t");
     expect(typed.effect).toBeNull();
-    expect(typed.state.query).toBe("d");
+    expect(typed.state.query).toBe("dt");
+  });
+
+  test("the view takes the row keys but d, which removes only from the list", () => {
+    expect(API_VIEW_KEYS).toEqual(["t", "w", "c", "r", "l", "o", "y", "shift+y"]);
   });
 
   test("the question names the files moved aside and that the token must be entered again", () => {
@@ -401,6 +412,104 @@ describe("the list's keys", () => {
 // question and the notice show them escaped, so no name can disguise itself.
 // Behaviour 75: what `:api rename` refuses before anything moves. Every refusal says that nothing
 // was renamed or what to run instead; a valid rename names the two files.
+// Behaviour 61, decision 53: each key does what its command does, and a key that does not apply
+// to the row says why before anything closes, as in the downloads picker.
+describe("apiRowKey", () => {
+  const PATH = "/home/u/.config/vimma/apis/github.toml";
+  const kept = {
+    fileName: "github.toml",
+    name: "github",
+    state: "kept" as const,
+    write: false,
+    path: PATH,
+    file: "~/.config/vimma/apis/github.toml",
+  };
+  const proposed = { ...kept, state: "proposed" as const };
+  const tried = { ...kept, fileName: "", state: "tried" as const, path: null, file: "" };
+  const broken = {
+    ...kept,
+    fileName: "broken.toml",
+    name: "broken",
+    state: "error" as const,
+    path: "/home/u/.config/vimma/apis/broken.toml",
+    file: "~/.config/vimma/apis/broken.toml",
+  };
+
+  test("a kept service: each key runs its command, opens the file, opens the log or copies", () => {
+    expect(apiRowKey("t", kept)).toEqual({ command: "token github", closes: true });
+    expect(apiRowKey("w", kept)).toEqual({ command: "set github write on" });
+    expect(apiRowKey("w", { ...kept, write: true })).toEqual({ command: "set github write off" });
+    expect(apiRowKey("r", kept)).toEqual({ command: "refresh github" });
+    expect(apiRowKey("l", kept)).toEqual({ log: "github" });
+    expect(apiRowKey("o", kept)).toEqual({ open: PATH });
+    expect(apiRowKey("y", kept)).toEqual({ copy: "github", said: "copied the name github" });
+    expect(apiRowKey("shift+y", kept)).toEqual({
+      copy: PATH,
+      said: "copied the path ~/.config/vimma/apis/github.toml",
+    });
+    // The command's own refusal, before the list closes for a question that would not come.
+    expect(apiRowKey("c", kept)).toEqual({
+      refuse: "github: not proposed by an agent; there is nothing to confirm",
+    });
+  });
+
+  test("a proposed service is confirmed with c; w still runs the command, which waits for it", () => {
+    expect(apiRowKey("c", proposed)).toEqual({ command: "confirm github", closes: true });
+    expect(apiRowKey("w", proposed)).toEqual({ command: "set github write on" });
+  });
+
+  test("a tried service: the token and write run their commands; no file, refresh or confirm", () => {
+    expect(apiRowKey("t", tried)).toEqual({ command: "token github", closes: true });
+    expect(apiRowKey("w", tried)).toEqual({ command: "set github write on" });
+    expect(apiRowKey("l", tried)).toEqual({ log: "github" });
+    expect(apiRowKey("y", tried)).toEqual({ copy: "github", said: "copied the name github" });
+    const noFile = { refuse: "github: a tried service has no file (:api keep github writes one)" };
+    expect(apiRowKey("o", tried)).toEqual(noFile);
+    expect(apiRowKey("shift+y", tried)).toEqual(noFile);
+    expect(apiRowKey("c", tried)).toEqual({
+      refuse:
+        "github: a tried service has no file; keep it with :api keep github, then :api confirm github",
+    });
+    expect(apiRowKey("r", tried)).toEqual({
+      refuse:
+        "github: a try keeps the description it was tried with; keep it with :api keep github, then r refreshes it",
+    });
+    expect(apiRowKey("r", { ...tried, state: "tried, ended" as const })).toEqual(
+      apiRowKey("r", tried),
+    );
+  });
+
+  test("a file with an error: the file opens and copies, the log opens, the rest says why", () => {
+    const why = {
+      refuse: "broken: apis/broken.toml has an error (Enter shows it); nothing was done",
+    };
+    for (const key of ["t", "w", "c", "r"]) expect(apiRowKey(key, broken), key).toEqual(why);
+    expect(apiRowKey("o", broken)).toEqual({ open: broken.path });
+    expect(apiRowKey("l", broken)).toEqual({ log: "broken" });
+    expect(apiRowKey("shift+y", broken)).toEqual({
+      copy: broken.path,
+      said: "copied the path ~/.config/vimma/apis/broken.toml",
+    });
+  });
+
+  test("a file whose name is no service name is named escaped, and not copied", () => {
+    const odd = { ...broken, fileName: "a\u202eb.toml", name: "a\u202eb" };
+    expect(apiRowKey("t", odd)).toEqual({
+      refuse: "a\\u202eb: apis/a\\u202eb.toml has an error (Enter shows it); nothing was done",
+    });
+    // Nothing is copied whose paste could run or reorder a command line (review).
+    const refuse = {
+      refuse: "a\\u202eb: its file name is not a service name, so it is not copied; :api lists it",
+    };
+    expect(apiRowKey("y", odd)).toEqual(refuse);
+    expect(apiRowKey("shift+y", odd)).toEqual(refuse);
+  });
+
+  test("Enter, d and other keys are not row keys", () => {
+    for (const key of ["enter", "d", "x"]) expect(apiRowKey(key, kept), key).toBeNull();
+  });
+});
+
 describe("checkRename", () => {
   const svc = (name: string) => ({ name });
   const folder = {

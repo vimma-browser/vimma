@@ -2459,6 +2459,60 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`names, agents, files and errors are shown escaped`](../../packages/vimma-core/test/api-list.test.ts)
+- M83. The keys of `:api`'s list and of a service's view ([agent-apis](../specs/agent-apis.md)
+  behaviours 61 and 62, decisions 53 and 54) **must** add no way in for an agent: `t`, `w`, `c`,
+  `r`, `l`, `o`, `y` and `Y` reach the list only as keys the user presses in Vimma's own
+  interface, which no agent key, page or tool reaches (mcp-drive D9), within what `:control on`
+  grants (S13). Each runs the user's own command (`:api token`, `:api set <name> write`,
+  `:api confirm`, `:api refresh`, `:api log`) through the same code, so it keeps that
+  command's question and refusals: `t` opens the masked field only on the user's key (decision
+  22), `w` still waits for `:api confirm` on a proposed service (M73), and `c` asks the same
+  question with `base` and `spec` whole, after Firefox's dialog delay
+  (`security.dialog_enable_delay`), so that a key typed as the list closes, such as its `y`,
+  does not answer it. A key that does not apply says why and changes nothing.
+  `o` opens the service's file read-only, as `:config` opens `config.toml`, and is refused
+  while the selected tab is in the agent workspace or a conversation's container, since the tab
+  would open there and an agent can read those tabs; Vimma never writes a token into a service's
+  file. `y` and `Y` copy the
+  service's name and its file's path to the clipboard, nothing else, and only for a file whose
+  name is a service's name, so that no control or bidi character of a synced file's name is
+  pasted. `:mcp log <text>`,
+  `:api log <name>` and `l` only filter the log the user can already open: each row keeps its
+  service and host as its question named them (an API call's service and the host of its
+  address, a proposal's name and the host of its `base`, a page step's tab address), never a
+  token or a body, and the filter is the user's own text.
+  [`a kept service: each key runs its command, opens the file, opens the log or copies`](../../packages/vimma-core/test/api-list.test.ts),
+  [`a file with an error: the file opens and copies, the log opens, the rest says why`](../../packages/vimma-core/test/api-list.test.ts),
+  [`the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`o_opens_the_service_file_as_a_read_only_view`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`the log filter matches a row's service, agent or host without case`](../../packages/vimma-core/test/agent.test.ts),
+  [`mcp_log_with_text_and_api_log_list_only_matching_rows`](../../tests/browser/browser_vimma_agent_apis_manage.js)
+- M84. A service the user turned off ([agent-apis](../specs/agent-apis.md) behaviour 58,
+  decision 51): while its file says `enabled = false`, written by the user's
+  `:api set <name> off` or by hand, the service **must** be in force for no agent:
+  `vimma_api_find` with no arguments leaves it out, and a find or a call that names it **must**
+  be refused before anything is asked and without a request, with a message that the user
+  turned it off and that the agent should use the service's pages and not propose it again. Its
+  description **must not** be downloaded or revalidated (an agent's find or call, and the user's
+  `:api refresh <name>`, which says why), and the hint of behaviour 21 is not given for its
+  `sites`. A question that waits for a call to it when it is turned off is denied as `changed`
+  when it is answered, since the entry in force is checked again after the yes (M69), and
+  nothing is sent; a find or call that learns only after its question or the description's
+  download that the service is off gets the same refusal, and no operation. A download already
+  running when the service is turned off completes into the cache, which holds only the
+  description's index. Only the user turns a service off or on: `:api set` is typed on the command
+  line, which agent keys and pages do not reach (mcp-drive D9), within what `:control on`
+  grants (S13), and no agent command writes `enabled`. Its token, its cached index, its record
+  of operations seen and every agent's allowance for it stay, so that `:api set <name> on`
+  restores the service as it was; the allowances stay because they were given for that name
+  and origin, which did not change, and because a stop the user means to undo should not make
+  every agent ask again for what was allowed. Not covered: a grant or cover given before the
+  service was turned off applies again once it is on; the user who wants those gone ends them
+  with `:mcp revoke` or removes the service.
+  [`enabled is a boolean that defaults to true`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)
 - M85. A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
   behaviours 38 and 51, decisions 34 and 44) is 2 to 20 writes of one service, each an operation
   with its arguments and body; `calls` replaces `operation`, `args` and `body`, and a call with
@@ -2528,32 +2582,6 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.js),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
-- M84. A service the user turned off ([agent-apis](../specs/agent-apis.md) behaviour 58,
-  decision 51): while its file says `enabled = false`, written by the user's
-  `:api set <name> off` or by hand, the service **must** be in force for no agent:
-  `vimma_api_find` with no arguments leaves it out, and a find or a call that names it **must**
-  be refused before anything is asked and without a request, with a message that the user
-  turned it off and that the agent should use the service's pages and not propose it again. Its
-  description **must not** be downloaded or revalidated (an agent's find or call, and the user's
-  `:api refresh <name>`, which says why), and the hint of behaviour 21 is not given for its
-  `sites`. A question that waits for a call to it when it is turned off is denied as `changed`
-  when it is answered, since the entry in force is checked again after the yes (M69), and
-  nothing is sent; a find or call that learns only after its question or the description's
-  download that the service is off gets the same refusal, and no operation. A download already
-  running when the service is turned off completes into the cache, which holds only the
-  description's index. Only the user turns a service off or on: `:api set` is typed on the command
-  line, which agent keys and pages do not reach (mcp-drive D9), within what `:control on`
-  grants (S13), and no agent command writes `enabled`. Its token, its cached index, its record
-  of operations seen and every agent's allowance for it stay, so that `:api set <name> on`
-  restores the service as it was; the allowances stay because they were given for that name
-  and origin, which did not change, and because a stop the user means to undo should not make
-  every agent ask again for what was allowed. Not covered: a grant or cover given before the
-  service was turned off applies again once it is on; the user who wants those gone ends them
-  with `:mcp revoke` or removes the service.
-  [`enabled is a boolean that defaults to true`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
-  [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.js),
-  [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again
