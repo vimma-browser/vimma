@@ -100,6 +100,29 @@ describe("a tried service's row", () => {
   });
 });
 
+// Behaviour 55, decision 48 (Delivery 11): a kept service an agent widened says so on its row,
+// with the operations the widening holds and the command that writes it to the file.
+describe("a widened service's row", () => {
+  test("says who widened it, to how many operations, and how to keep it", () => {
+    const [live] = apiItems([
+      { ...KEPT, widened: { by: "agent claude-code", ended: false, operations: "111 of 1,281" } },
+    ]);
+    expect(live?.state).toBe("kept");
+    // Right after base, so that a row cut at the window's edge still shows it.
+    expect(live?.detail).toBe(
+      "https://api.github.com · widened by agent claude-code to 111 of 1,281 (:api keep " +
+        "github writes it) · token set · write off · 87 of 1,281 operations · " +
+        "~/.config/vimma/apis/github.toml",
+    );
+    const [ended] = apiItems([
+      { ...KEPT, widened: { by: "agent x‮", ended: true, operations: "111 of 1,281" } },
+    ]);
+    expect(ended?.detail).toContain(
+      "widening by agent x\\u202e ended (:api keep github writes it until Vimma quits)",
+    );
+  });
+});
+
 // Behaviour 33, decisions 29 and 48: `:api add` asks the question of a proposal, with every
 // operation counted and the lifetime of its try in the hint.
 describe(":api add's question", () => {

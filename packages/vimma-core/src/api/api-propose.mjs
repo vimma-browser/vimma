@@ -33,7 +33,7 @@ import {
 import { tomlLiteral } from "../config/toml.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 
-/** @import { ApiIndex, Scheme } from "./openapi-index.mjs" */
+/** @import { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.mjs" */
 
 /** Proposals of one connection in any minute (behaviour 22). */
 export const PROPOSE_RATE = Object.freeze({ max: 3, ms: 60_000 });
@@ -214,11 +214,14 @@ function tagCounts(index) {
  * refusal reaches the agent before any question, with the description's tags and their counts
  * inside the untrusted-content delimiters, since the tags are the description's text, so that
  * it can choose a narrower `only`.
+ * A widening (behaviour 55) is held to the same 100 operations for its whole widened list.
  * @param {ApiIndex} index @param {Pick<Proposal, "only">} p
+ * @param {{ widened?: readonly string[] | null }} [options]  `widened`: the list in force with
+ *   the proposal's entries added, which the bound applies to in place of `p.only`
  * @returns {string | null}
  */
-export function scopeProblem(index, p) {
-  const { kept, total } = proposalScope(index, p.only);
+export function scopeProblem(index, p, { widened = null } = {}) {
+  const { kept, total } = proposalScope(index, widened ?? p.only);
   if (total === 0) return "the description has no operation";
   // Every entry must keep an operation: an entry the description does not have would put the
   // agent's own text in the question, where it could read as Vimma's (review of Delivery 11).
@@ -229,9 +232,12 @@ export function scopeProblem(index, p) {
     dead !== undefined
       ? `only's entry ${JSON.stringify(dead)} keeps none of the description's ` +
         operationCount(total)
-      : p.only.length === 0
-        ? `the description has ${operationCount(total)}, ${most}`
-        : `only keeps ${grouped(kept)} of the description's ${operationCount(total)}, ${most}`;
+      : widened !== null
+        ? `the widened only keeps ${grouped(kept)} of the description's ` +
+          `${operationCount(total)}, ${most}`
+        : p.only.length === 0
+          ? `the description has ${operationCount(total)}, ${most}`
+          : `only keeps ${grouped(kept)} of the description's ${operationCount(total)}, ${most}`;
   const { tagged, lines } = tagCounts(index);
   const listed = tagged
     ? "The description's tags, with their operations"
@@ -240,6 +246,64 @@ export function scopeProblem(index, p) {
     `${head}: propose again with only, the tags or paths your purpose needs. ${listed}:\n` +
     wrapUntrusted(lines.join("\n"))
   );
+}
+
+/**
+ * A widening as its question shows it and a try holds it (behaviours 37 and 55, decision 48): the
+ * list in force with the proposal's new entries after it, those entries, and how many operations
+ * they add to how many in force.
+ * @typedef {{ only: string[], added: string[], scope: { added: number, inForce: number } }}
+ *   Widening
+ */
+
+/**
+ * Why a proposal that names a service in force cannot widen it before its index is read
+ * (behaviour 37): another `spec` or `base` is another service, refused as taken (behaviour 22).
+ * Null when both are the service's.
+ * @param {{ spec: string, base: string }} inForce @param {Proposal} p
+ * @returns {string | null}
+ */
+export function takenAs(inForce, p) {
+  if (inForce.spec === p.spec && inForce.base === p.base) return null;
+  return (
+    `Vimma already has a service named ${p.name}, with another spec or base: propose another ` +
+    "name, or use that one (vimma_api_find)"
+  );
+}
+
+/**
+ * A proposal that names a service in force for the agent (behaviours 37 and 55, decision 48):
+ * with the same `spec` and `base` and an `only` that adds operations, it widens the service;
+ * with another `spec` or `base`, or an `only` that adds nothing, it is refused as taken
+ * (behaviour 22), and a service without `only` holds every operation already. Each new entry
+ * must keep an operation, and the widened list at most 100 (behaviour 35), or it is refused
+ * with the description's tags, as a proposal is.
+ * @param {ApiIndex} index  the description's whole index, as the service in force has it
+ * @param {{ spec: string, base: string, only: readonly string[] }} inForce  the service as the
+ *   agent sees it now, a widening it tries included
+ * @param {Proposal} p
+ * @returns {Widening | { taken: string } | { error: string }}
+ */
+export function widening(index, inForce, p) {
+  const has = `Vimma already has a service named ${p.name}`;
+  const taken = takenAs(inForce, p);
+  if (taken) return { taken };
+  const before = selectOperations(index, inForce.only).operations;
+  const nothing = {
+    taken:
+      `${has}, and your only adds no operation to the ${grouped(before.length)} in force: ` +
+      "use it (vimma_api_find)",
+  };
+  // Without only, every operation of the description is in force already.
+  if (inForce.only.length === 0) return nothing;
+  // An entry given twice is added once.
+  const added = [...new Set(p.only)].filter((e) => !inForce.only.includes(e));
+  const only = [...inForce.only, ...added];
+  const problem = scopeProblem(index, p, { widened: only });
+  if (problem) return { error: problem };
+  const after = selectOperations(index, only).operations.length;
+  if (after <= before.length) return nothing;
+  return { only, added, scope: { added: after - before.length, inForce: before.length } };
 }
 
 /**
@@ -265,20 +329,29 @@ export function checkAddSpec(spec) {
  * (the count alone without `only`), and how long a try lasts, which the hint names: the
  * conversation of Vimma's own agent, or an MCP client's connection. Only the user sees it: the
  * purpose never goes back to an agent (behaviour 36).
+ * A widening (behaviours 37 and 55) shows the operations it adds to those in force and its new
+ * entries in place of the count, and what the service in force may do (`access`), since a
+ * widened service keeps its file's token and writes.
  * @param {Proposal} p
  * @param {{ lifetime?: "conversation" | "connection",
- *   operations?: { kept: number, total: number } }} [options]  `operations`: proposalScope's,
- *   once the description is read
+ *   operations?: { kept: number, total: number }, widen?: Widening, access?: string }} [options]
+ *   `operations`: proposalScope's, once the description is read; `widen`: widening's
  */
-export function proposeWhat(p, { lifetime = "connection", operations } = {}) {
-  const count =
-    operations === undefined
+export function proposeWhat(p, { lifetime = "connection", operations, widen, access } = {}) {
+  // Each entry in quotes, so that one cannot pass for the line's own words.
+  const quoted = (/** @type {readonly string[]} */ list) =>
+    list.map((e) => JSON.stringify(e)).join(", ");
+  const entries = quoted(widen ? widen.added : p.only);
+  const shown = truncate(entries, ONLY_COLUMNS, "end");
+  const count = widen
+    ? `adds ${operationCount(widen.scope.added)} (${shown}) to the ` +
+      `${grouped(widen.scope.inForce)} in force`
+    : operations === undefined
       ? null
       : p.only.length
-        ? `${grouped(operations.kept)} of ${operationCount(operations.total)} ` +
-          // Each entry in quotes, so that one cannot pass for the line's own words.
-          `(${truncate(p.only.map((e) => JSON.stringify(e)).join(", "), ONLY_COLUMNS, "end")})`
+        ? `${grouped(operations.kept)} of ${operationCount(operations.total)} (${shown})`
         : operationCount(operations.kept);
+  const list = widen ? widen.only : p.only;
   // The agent's purpose comes after Vimma's own facts, so that it cannot pass for the base or the
   // description (review of Delivery 11).
   const purpose = p.purpose === null ? "" : ` · purpose ${JSON.stringify(p.purpose)}`;
@@ -290,6 +363,11 @@ export function proposeWhat(p, { lifetime = "connection", operations } = {}) {
     base: p.base,
     host: new URL(p.base).host,
     ...(count === null ? {} : { operations: count }),
+    // `:mcp request` shows the whole list, which the question cuts (review of Delivery 11).
+    ...(list.length ? { only: [...list] } : {}),
+    ...(shown !== entries ? { cut: true } : {}),
+    ...(widen ? { widen: true, added: [...widen.added] } : {}),
+    ...(access === undefined ? {} : { access }),
     lifetime,
     detail:
       `${p.name} → ${p.base}${count === null ? "" : ` · ${count}`} · ` +
@@ -347,22 +425,93 @@ export function derivedName(base) {
   return label !== undefined && NAME.test(label) ? label : null;
 }
 
+/** One DNS label, which a template's variable without an `enum` stands for (behaviour 54). */
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Whether the origin `origin` fits the server template `t` (behaviour 54, decision 47): its host
+ * label by label and its port as the template spells them, each variable replaced by one of its
+ * `enum` values or, where it has none, by one DNS label, so that a variable stands for one label
+ * at most; and only when the template's own labels hold the whole registrable domain of the
+ * host, so that no variable can stand for a domain the service does not own. A variable in the
+ * place of the whole host, or of any label of the registrable domain, therefore matches nothing,
+ * even with an `enum`, and so does a label with two variables. Label by label and without a
+ * regular expression built from the template, so that no template can make the check slow (the
+ * review of Delivery 11 measured minutes for eight adjacent variables).
+ * @param {ServerTemplate} t
+ * @param {string} origin  as `new URL(base).origin` gives it
+ * @param {(host: string) => string | null} registrable  the host's registrable domain (eTLD+1),
+ *   or null when it has none
+ */
+function fitsTemplate(t, origin, registrable) {
+  // A proposal's base is https (behaviour 4), so an http template is another origin.
+  const m = /^https:\/\/([^/?#]*)$|^https:\/\/([^/?#]*)[/?#]/i.exec(t.url);
+  const authority = m?.[1] ?? m?.[2];
+  if (authority === undefined || /[@[\]\\%]/.test(authority)) return false;
+  /** @param {string} name */
+  const values = (name) => (Object.hasOwn(t.variables, name) ? t.variables[name] : null);
+  const at = new URL(origin);
+  const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
+  const portT = portMatch?.[1] ?? "";
+  const port = at.port || "443";
+  if (portT.startsWith("{")) {
+    // A port variable fits only a value its enum names.
+    if (!values(portT.slice(1, -1))?.includes(port)) return false;
+  } else if ((portT || "443") !== port) return false;
+  const templateLabels = authority.slice(0, portMatch ? portMatch.index : undefined).split(".");
+  const labels = at.hostname.split(".");
+  if (templateLabels.length !== labels.length) return false;
+  let fixed = 0;
+  for (let i = 0; i < labels.length; i++) {
+    const label = /** @type {string} */ (labels[i]);
+    const parts = /** @type {string} */ (templateLabels[i]).split(/\{([^{}]*)\}/);
+    if (parts.length === 1) {
+      if ((parts[0] ?? "").toLowerCase() !== label) return false;
+      continue;
+    }
+    if (parts.length !== 3) return false;
+    const head = (parts[0] ?? "").toLowerCase();
+    const tail = (parts[2] ?? "").toLowerCase();
+    if (/[{}]/.test(head + tail) || label.length <= head.length + tail.length) return false;
+    if (!label.startsWith(head) || !label.endsWith(tail)) return false;
+    const value = label.slice(head.length, label.length - tail.length);
+    const allowed = values(parts[1] ?? "");
+    if (
+      allowed === null || allowed === undefined ? !DNS_LABEL.test(value) : !allowed.includes(value)
+    )
+      return false;
+  }
+  for (let i = templateLabels.length - 1; i >= 0 && !/[{}]/.test(templateLabels[i] ?? ""); i--) {
+    fixed++;
+  }
+  const domain = registrable(at.hostname);
+  return domain !== null && domain.split(".").length <= fixed;
+}
+
 /**
  * Whether the description names `base`'s origin (behaviour 24): an absolute `servers` address of
  * the description has that origin, or, when it names none (the index keeps only absolute ones,
  * so a relative one counts as none), `spec` itself has. A steered agent that pairs a real
  * description with its own `base` is refused, since the description says where its API is.
- * @param {Pick<ApiIndex, "servers">} index @param {Proposal} p
+ * A `base` may also fit a server template (behaviour 54) when the caller can tell a host's
+ * registrable domain (`registrable`, Services.eTLD in the browser); without it no template fits.
+ * @param {Pick<ApiIndex, "servers"> & Partial<Pick<ApiIndex, "templates">>} index
+ * @param {Proposal} p
+ * @param {{ registrable?: (host: string) => string | null }} [options]
  */
-export function namesBase(index, p) {
-  const origins = index.servers.flatMap((s) => {
+export function namesBase(index, p, { registrable } = {}) {
+  const plain = index.servers.filter((s) => !s.includes("{"));
+  const origins = plain.flatMap((s) => {
     try {
       return [new URL(s).origin];
     } catch {
       return [];
     }
   });
-  return origins.length ? origins.includes(p.origin) : p.specOrigin === p.origin;
+  const templates = index.templates ?? [];
+  if (!origins.length && !templates.length) return p.specOrigin === p.origin;
+  if (origins.includes(p.origin)) return true;
+  return !!registrable && templates.some((t) => fitsTemplate(t, p.origin, registrable));
 }
 
 /**

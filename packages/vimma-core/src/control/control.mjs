@@ -1737,12 +1737,13 @@ function checkApiBatchResult(result, errors) {
 }
 
 /**
- * `agent-api-propose`'s result (agent-apis behaviours 24 and 31): the name added to apis/, or
- * tried in memory for this agent alone, and its operations, nothing of the description's.
+ * `agent-api-propose`'s result (agent-apis behaviours 24, 31 and 55): the name added to apis/,
+ * tried in memory for this agent alone, or widened for it, and its operations, nothing of the
+ * description's.
  * @param {Obj} result @param {string[]} errors
  */
 function checkApiProposeResult(result, errors) {
-  const key = "tried" in result ? "tried" : "added";
+  const key = "tried" in result ? "tried" : "widened" in result ? "widened" : "added";
   noExtraFields(result, [key, "operations"], errors, "result.");
   checkFields(result, "result", { strings: [key] }, errors);
   if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");

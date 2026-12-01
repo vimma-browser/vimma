@@ -479,8 +479,10 @@ export const AgentUi = {
       dangerous: !!fieldsOf(q.what).danger,
       // mcp-consequence K5: a form checkpoint under a grant may offer `a`; a payment never.
       here: isCheckpoint(q) && !!fieldsOf(q.what).here && !fieldsOf(q.what).pay,
-      // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`).
+      // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`); a widening is only
+      // tried (decision 48).
       propose: isProposal(q),
+      tryOnly: q.what?.widen === true,
     });
     if (result.kind === "count") {
       current.count = result.count;

@@ -16,6 +16,7 @@ interface FirefoxServices {
   // engine/netwerk/dns/nsIEffectiveTLDService.idl
   eTLD: {
     getBaseDomain(uri: unknown, additionalParts?: number): string;
+    getBaseDomainFromHost(host: string, additionalParts?: number): string;
   };
   focus: nsIFocusManager;
   // engine/caps/nsIScriptSecurityManager.idl

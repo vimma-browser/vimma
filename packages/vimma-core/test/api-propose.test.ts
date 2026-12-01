@@ -19,6 +19,7 @@ import {
   proposeWhat,
   scopeProblem,
   signInOf,
+  widening,
 } from "../src/api/api-propose.mjs";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
 import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.mjs";
@@ -596,5 +597,210 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
       proposed: true,
       auth: "none",
     });
+  });
+});
+
+// Behaviours 37 and 55, decision 48 (Delivery 11, second pull request): a proposal that names a
+// service in force, with its spec and base and an only that adds operations, widens it; the
+// question counts what it adds, and the widened list stays within 100 operations.
+describe("a widening (behaviours 37 and 55)", () => {
+  const PURPOSE = "label the stale pull requests too";
+  const described = (tags: Record<string, number>) => {
+    const paths: Record<string, unknown> = {};
+    for (const [tag, n] of Object.entries(tags)) {
+      for (let i = 0; i < n; i++) {
+        paths[`/${tag}/item${i}`] = { get: { operationId: `${tag}${i}`, tags: [tag] } };
+      }
+    }
+    return buildIndex({ openapi: "3.0.3", info: { title: "x" }, paths });
+  };
+  const big = described({ issues: 60, pulls: 24, repos: 70, labels: 3 });
+  const inForce = { spec: PET.spec, base: PET.base, only: ["issues", "labels"] };
+  const proposal = (only: string[], extra: Record<string, unknown> = {}) =>
+    checkProposal(
+      { ...PET, purpose: PURPOSE, only, ...extra } as Parameters<typeof checkProposal>[0],
+      { taken: [] },
+    );
+
+  test("a widening counts only the operations it adds", () => {
+    const w = widening(big, inForce, proposal(["pulls", "issues"]));
+    expect(w).toEqual({
+      only: ["issues", "labels", "pulls"],
+      added: ["pulls"],
+      scope: { added: 24, inForce: 63 },
+    });
+    if (!("only" in w)) throw new Error("refused");
+    const what = proposeWhat(proposal(["pulls", "issues"]), { widen: w });
+    expect(what).toMatchObject({
+      proposal: true,
+      widen: true,
+      operations: 'adds 24 operations ("pulls") to the 63 in force',
+      only: ["issues", "labels", "pulls"],
+      added: ["pulls"],
+    });
+    expect(what.detail).toBe(
+      `petstore → ${PET.base} · adds 24 operations ("pulls") to the 63 in force · description ` +
+        `${PET.spec} · purpose "${PURPOSE}"`,
+    );
+    // One operation, and thousands grouped, as the proposal's count is.
+    expect(
+      proposeWhat(proposal(["pulls"]), {
+        widen: { only: ["a", "pulls"], added: ["pulls"], scope: { added: 1, inForce: 1281 } },
+      }).operations,
+    ).toBe('adds 1 operation ("pulls") to the 1,281 in force');
+  });
+
+  test("another spec or base, or an only that adds nothing, is refused as taken", () => {
+    const taken = (r: ReturnType<typeof widening>) => ("taken" in r ? r.taken : null);
+    expect(
+      taken(
+        widening(
+          big,
+          { ...inForce, base: "https://petstore3.swagger.io/api/v4" },
+          proposal(["pulls"]),
+        ),
+      ),
+    ).toBe(
+      "Vimma already has a service named petstore, with another spec or base: propose another " +
+        "name, or use that one (vimma_api_find)",
+    );
+    expect(taken(widening(big, { ...inForce, spec: `${PET.spec}x` }, proposal(["pulls"])))).toMatch(
+      /^Vimma already has a service named petstore, with another spec or base/,
+    );
+    // Entries in force already, or a path inside a tag in force: nothing is added.
+    for (const only of [["issues"], ["/issues/item1"], ["labels", "issues"]]) {
+      expect(taken(widening(big, inForce, proposal(only))), only.join()).toBe(
+        "Vimma already has a service named petstore, and your only adds no operation to the 63 " +
+          "in force: use it (vimma_api_find)",
+      );
+    }
+    // A service without only holds every operation: nothing can be added.
+    expect(taken(widening(big, { ...inForce, only: [] }, proposal(["pulls"])))).toBe(
+      "Vimma already has a service named petstore, and your only adds no operation to the 157 " +
+        "in force: use it (vimma_api_find)",
+    );
+  });
+
+  test("the widened list is held to 100 operations, and each new entry keeps one", () => {
+    const over = widening(big, inForce, proposal(["repos"]));
+    expect("error" in over && over.error).toBe(
+      "the widened only keeps 133 of the description's 157 operations, more than the 100 a " +
+        "proposal may hold: propose again with only, the tags or paths your purpose needs. The " +
+        `description's tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\n` +
+        `pulls 24\nlabels 3\n${UNTRUSTED_CLOSE}`,
+    );
+    // Review: an entry given twice is added once.
+    const twice = widening(big, inForce, proposal(["pulls", "pulls", "issues"]));
+    expect("only" in twice && twice.only).toEqual(["issues", "labels", "pulls"]);
+    const dead = widening(big, inForce, proposal(["pulls", "nothing"]));
+    expect("error" in dead && dead.error).toMatch(
+      /^only's entry "nothing" keeps none of the description's 157 operations: /,
+    );
+  });
+});
+
+// Behaviour 54, the proposal's half, decision 47: a base passes behaviour 24's check also when
+// it fits a servers template whose registrable domain is fixed.
+describe("a base that fits a servers template (behaviour 54)", () => {
+  const index = (servers: unknown) =>
+    buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x" },
+      servers,
+      paths: { "/pet": { get: { operationId: "listPets" } } },
+    });
+  const at = (base: string) => checkProposal({ ...PET, base }, { taken: [] });
+  // As Services.eTLD gives it: the last two labels, three under co.uk and github.io.
+  const registrable = (host: string) => {
+    const labels = host.split(".");
+    const three = /\.(co\.uk|github\.io)$/.test(host);
+    return labels.length < (three ? 3 : 2) ? null : labels.slice(three ? -3 : -2).join(".");
+  };
+  const fits = (servers: unknown, base: string) =>
+    namesBase(index(servers), at(base), { registrable });
+
+  test("a base fits a servers template only within its registrable domain", () => {
+    const region = {
+      url: "https://{region}.api.shop.example/v1",
+      variables: { region: { default: "eu", enum: ["eu", "us"] } },
+    };
+    expect(fits([region], "https://eu.api.shop.example/v1")).toBe(true);
+    expect(fits([region], "https://us.api.shop.example/v2")).toBe(true);
+    // Only the enum's values.
+    expect(fits([region], "https://ap.api.shop.example/v1")).toBe(false);
+    expect(fits([region], "https://eu.us.api.shop.example/v1")).toBe(false);
+    // Without an enum: one DNS label, never two.
+    const tenant = {
+      url: "https://{tenant}.shop.example",
+      variables: { tenant: { default: "a" } },
+    };
+    expect(fits([tenant], "https://acme.shop.example")).toBe(true);
+    expect(fits([tenant], "https://a.b.shop.example")).toBe(false);
+    expect(fits([tenant], "https://shop.example")).toBe(false);
+    // A label with a variable inside it, and a port.
+    const mixed = {
+      url: "https://api-{zone}.shop.example:{port}/v1",
+      variables: {
+        zone: { default: "1", enum: ["1", "2"] },
+        port: { default: "8443", enum: ["8443"] },
+      },
+    };
+    expect(fits([mixed], "https://api-2.shop.example:8443/v1")).toBe(true);
+    expect(fits([mixed], "https://api-2.shop.example/v1")).toBe(false);
+    // A variable in the place of the whole host, or of the registrable domain, matches nothing,
+    // even with an enum.
+    const host = { url: "https://{host}/v1", variables: { host: { default: "shop.example" } } };
+    expect(fits([host], "https://shop.example/v1")).toBe(false);
+    const domain = {
+      url: "https://api.{domain}.example",
+      variables: { domain: { default: "shop", enum: ["shop", "evil"] } },
+    };
+    expect(fits([domain], "https://api.shop.example")).toBe(false);
+    const tld = {
+      url: "https://api.shop.{tld}",
+      variables: { tld: { default: "example", enum: ["example"] } },
+    };
+    expect(fits([tld], "https://api.shop.example")).toBe(false);
+    // The literal part must hold the whole registrable domain: under a public suffix such as
+    // github.io, a label for each tenant is a domain of its own.
+    const pages = { url: "https://{user}.github.io", variables: { user: { default: "a" } } };
+    expect(fits([pages], "https://evil.github.io")).toBe(false);
+    const uk = { url: "https://{shop}.co.uk", variables: { shop: { default: "a" } } };
+    expect(fits([uk], "https://evil.co.uk")).toBe(false);
+    // An enum value that is not a host's part is never used.
+    const odd = {
+      url: "https://{x}.shop.example",
+      variables: { x: { default: "a", enum: ["evil.example/", "a@b", "ok"] } },
+    };
+    expect(fits([odd], "https://ok.shop.example")).toBe(true);
+    // The template counts beside the plain servers; http is another origin.
+    expect(fits([{ url: "https://other.example" }, region], "https://eu.api.shop.example")).toBe(
+      true,
+    );
+    expect(
+      fits(
+        [{ ...region, url: "http://{region}.api.shop.example/v1" }],
+        "https://eu.api.shop.example",
+      ),
+    ).toBe(false);
+    // Review: a variable's enum counts whatever the case of its name.
+    const named = {
+      url: "https://{Region}.shop.example",
+      variables: { Region: { default: "eu", enum: ["eu", "us"] } },
+    };
+    expect(fits([named], "https://eu.shop.example")).toBe(true);
+    expect(fits([named], "https://anything.shop.example")).toBe(false);
+    // Review: two variables in one label match nothing, and take no time to say so, whatever the
+    // base (a regular expression of them backtracked for minutes).
+    const adjacent = {
+      url: "https://{a}{b}{c}{d}{e}{f}{g}{h}.example.com",
+      variables: {},
+    };
+    const start = Date.now();
+    expect(fits([adjacent], `https://${"a".repeat(63)}.example.org`)).toBe(false);
+    expect(fits([adjacent], "https://ab.example.com")).toBe(false);
+    expect(Date.now() - start).toBeLessThan(200);
+    // Without the registrable domain check (no eTLD service): no template fits.
+    expect(namesBase(index([region]), at("https://eu.api.shop.example/v1"))).toBe(false);
   });
 });
