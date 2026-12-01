@@ -4154,9 +4154,9 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   it, and `y` sends all of them, in order, one a second, while `n` sends none. Vimma checks the
   service's file and token again before each request, and stops at the first request that
   fails: the agent learns which were sent, which failed and why, and which were not sent.
-- A write whose reply does not come within 30 seconds is reported to the agent as
-  `outcome unknown`: the service may have made the change, so the agent is told to read it
-  before it sends the write again.
+- A write whose reply does not come within 30 seconds, or whose connection fails after it was
+  sent, is reported to the agent as `outcome unknown`: the service may have made the change, so
+  the agent is told to read it before it sends the write again.
 - Calls are limited by kind, for each agent and for each service, since two agents on one
   service spend one quota with it: 120 finds a minute; `[mcp] api_per_minute` reads a minute
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you

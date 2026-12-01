@@ -460,3 +460,56 @@ add_task(async function a_batch_over_the_write_rate_is_refused_before_asking() {
     c.close();
   });
 });
+
+// Its security review: an agent that withdraws the call (MCP's notifications/cancelled, or the
+// stop of Vimma's own agent) or disconnects gets nothing more sent after the yes.
+add_task(async function a_withdrawn_or_closed_batch_sends_nothing_more() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2], [3]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await until(async () => (await served()).length === 1, "the first request is sent");
+    const cancelled = await c.call("agent-cancel", { id });
+    Assert.equal(cancelled.result?.cancelled, true, "the running batch takes the cancel");
+    const r = await c.response(id);
+    Assert.deepEqual(headers(r.result), [
+      `1. sent: POST ${SERVICE_URL}?n=1`,
+      "2. failed: the agent withdrew the call; nothing more was sent",
+      "3. not sent",
+    ]);
+    const d = await agentClient();
+    d.request("agent-api-call", batch([4], [5], [6]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await until(async () => (await served()).length === 2, "the second batch's first is sent");
+    d.close();
+    // Past the second in which the next request would have gone.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    Assert.deepEqual(
+      (await served()).map((s) => s.n),
+      [1, 4],
+      "nothing more after the withdrawal or the close",
+    );
+    c.close();
+  });
+});
+
+// Its security review: two batches to one service share the pace of one request a second.
+add_task(async function two_batches_to_one_service_share_the_pace() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const d = await agentClient();
+    const one = c.request("agent-api-call", batch([1], [2]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const two = d.request("agent-api-call", batch([3], [4]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await c.response(one);
+    await d.response(two);
+    const at = (await served()).map((s) => s.at).sort((a, b) => a - b);
+    Assert.equal(at.length, 4);
+    for (let i = 1; i < at.length; i++) {
+      Assert.greaterOrEqual(at[i] - at[i - 1], 950, `request ${i + 1} a second after the last`);
+    }
+    c.close();
+    d.close();
+  });
+});

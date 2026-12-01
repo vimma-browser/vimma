@@ -2922,7 +2922,13 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     with the batch's number this session, so that the log's cut of a long row at 120 columns
     keeps it, and an item not sent has a row too; a write whose name did not resolve in time
     says that nothing was sent rather than `outcome unknown`, because nothing went out; and
-    the list opens once a question, so that closing it leaves the question on the line.
+    the list opens each time the question shows, in any window, because a line of 20 requests
+    may be taller than the window; the pace of one request a second holds for the service, so
+    two batches to it share it; a write that may have reached the service without a reply Vimma
+    read (a connection that failed, a reply over 5 MiB) is `outcome unknown` as a timeout is,
+    and a reply below 400 whose body Vimma cannot show counts as sent, because the service
+    carried it out; and a withdrawal of the call while it is sent stops it before the next
+    request.
 13. **A standing allowance for writes.** `a` on a single write's question under a grant, its
     conditions and exclusions, the count, the checks before each covered write, its ends, the
     log rows, notices, transcript lines, the status bar's count and `:mcp`'s list (behaviours

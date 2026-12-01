@@ -2421,27 +2421,38 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   question shows the count, whether the user's token goes, and each request numbered as M72
   shows a single write: the method, the whole address and every top-level field cut at 40
   columns. The list of every request with its body whole (`:mcp request`, made from the same
-  frozen requests as M72's view) opens with the question, once, in place of a line the window
-  may cut, so that no request waits behind a cut line; `q` closes it and the question is
-  answered after, from the line. A `y` sends exactly those requests, in that order, and
-  nothing else, one a second from the start of the one before. Before each request `ApiHost`
+  frozen requests as M72's view) opens with the question each time the question shows, in any
+  window, since the line of 20 requests may be taller than the window, so that no request waits
+  behind a cut line; `q` closes it and the question is answered after, from the line. A `y`
+  sends exactly those requests, in that order, and nothing else, one a second for the service:
+  two batches to one service share the pace. Before each request `ApiHost`
   checks again, as for a single write, that the service's entry is the one the requests were
   built from and that its token is bound to that origin: a change before the first request
   sends nothing and the call is denied as `changed`; a change later stops the batch there. The
   batch stops at the first request that fails (a status of 400 or above, a timeout, a refusal,
-  a pause of M81 or M82 that began meanwhile), and an agent that withdraws the call or
-  disconnects gets nothing more sent. The rest are not sent. The result has one header line an
+  a pause of M81 or M82 that began meanwhile), and an agent that withdraws the call (MCP's
+  `notifications/cancelled`, or a stop of Vimma's own agent) or disconnects gets nothing more
+  sent. The rest are not sent. The result has one header line an
   item, in order: `sent` with the status and the reply inside the delimiters (M7), `failed`
   with the reason and, for a reply, its body, `outcome unknown`, or `not sent`; the replies
-  share `max_chars` equally. A write that timed out, single or in a batch, is reported as
-  `outcome unknown`, saying that the service may have made the change and to read it before
-  sending the write again, so that an agent does not repeat a change blindly; a write whose
-  name did not resolve in time sent nothing and says so. Each request is a `:mcp log` row with
+  share `max_chars` equally. A write that may have reached the service without a reply Vimma
+  read, single or in a batch (a timeout, a connection that failed, a reply over 5 MiB), is
+  reported as `outcome unknown`, saying that the service may have made the change and to read
+  it before sending the write again, so that an agent does not repeat a change blindly; a reply
+  below 400 whose body Vimma cannot show says that the change was made; a write whose name did
+  not resolve sent nothing and says so. When `vimma-ctl` stops waiting for a call of the API
+  tools (its 390 seconds), it tells the agent that writes may have been made and to read before
+  sending any again, and the withdrawal it sends stops the batch. Each request is a `:mcp log` row with
   the batch's number this session, its place in the batch and its outcome, also the requests
-  not sent, and the question's row carries the same number. Not covered: a user who answers
-  from the line after closing the list answers for values cut at 40 columns, as for a single
+  not sent, also when the whole batch is refused at its first request, and the question's row
+  carries the same number. Not covered: a user who answers from the line after closing the
+  list answers for values cut at 40 columns and for a line the window may cut, as for a single
   write (M72); a request that timed out may still be carried out by the service after the
-  batch has stopped.
+  batch has stopped; a redirect counts as sent, as behaviour 38 has it, so a write a service
+  answered with 307 or 308 was likely not made while the batch goes on (the redirect's target
+  is in its item's reply); and the items count towards the write rate when the batch is asked,
+  not when each is sent, so writes asked before a long wait can be sent in the same minute as
+  writes counted later, which the pace of one request a second for a service bounds.
   [`a batch holds 2 to 20 writes of one service`](../../packages/vimma-core/test/api-batch.test.ts),
   [`one bad item refuses the batch before asking`](../../packages/vimma-core/test/api-batch.test.ts),
   [`a batch that would pass the rate is refused before asking`](../../packages/vimma-core/test/api-batch.test.ts),
@@ -2459,6 +2470,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_timeout_is_reported_as_outcome_unknown`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`n_sends_nothing_and_counts_once_towards_the_mute`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`a_batch_over_the_write_rate_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`a_withdrawn_or_closed_batch_sends_nothing_more`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`two_batches_to_one_service_share_the_pace`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**

@@ -342,6 +342,24 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
     } catch (e) {
       unknown = (e as Error).message;
     }
+    // Its review: a write whose request may have reached the service is never a plain failure
+    // either: a network error after it went out, or a reply over 5 MiB, is an outcome unknown,
+    // and a reply below 400 whose body Vimma cannot show says the change was made.
+    expect(() => callResult(one, { kind: "error" }, {})).toThrow(
+      /^outcome unknown: the request to api\.github\.com failed \(network error\), and the service may have made the change/,
+    );
+    expect(() => callResult(one, { kind: "too-large", maxBytes: 5 * 1024 * 1024 }, {})).toThrow(
+      /^outcome unknown: the reply is over 5 MiB and was not read, and the service may have made the change/,
+    );
+    expect(() =>
+      callResult(one, { ...reply(201, []), contentType: "application/octet-stream" }, {}),
+    ).toThrow(
+      /^the service answered 201, so the change was made, but Vimma cannot show its reply: /,
+    );
+    // A read keeps its plain errors.
+    expect(() => callResult(read, { kind: "error" }, {})).toThrow(
+      /^the request to api\.github\.com failed \(network error\)$/,
+    );
     const r = batchResult([
       { kind: "sent", result: callResult(one, reply(201, []), {}) },
       { kind: "unknown", error: unknown },

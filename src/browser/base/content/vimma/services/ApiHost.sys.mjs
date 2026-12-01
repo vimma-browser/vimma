@@ -1744,11 +1744,13 @@ export const ApiHost = {
         ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       );
       if (!still()) return { net: "changed", error: changed(service) };
-      // A lookup that ran out of time sent nothing, so it is no outcome unknown (decision 44).
-      if (refused?.kind === "timeout") {
+      // A lookup that ran out of time or found nothing sent nothing, so it is no outcome
+      // unknown (decision 44).
+      if (refused?.kind === "timeout" || refused?.kind === "error") {
+        const host = new URL(request.url).host;
         return {
           net: "unresolved",
-          error: `${new URL(request.url).host} did not resolve in time; nothing was sent`,
+          error: `${host} did not resolve${refused.kind === "timeout" ? " in time" : ""}; nothing was sent`,
         };
       }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });

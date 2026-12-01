@@ -45,6 +45,21 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         {
             tool_error(API_OFF)
         }
+        // Its security review: an API call that outlived vimma-ctl's wait was answered and was
+        // being sent; a write of it, or of a batch, may have been made.
+        Err(Failure::NoAnswer(after))
+            if matches!(
+                call.tool,
+                ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. }
+            ) =>
+        {
+            tool_error(&format!(
+                "Vimma did not answer within {} s, and the vimma-ctl call stopped waiting while \
+                 the request was being sent: a write, or some writes of a batch, may have been \
+                 made. Read the service before you send any of them again.",
+                after.as_secs()
+            ))
+        }
         Err(failure) => tool_error(&failure_text(failure)),
     };
     respond(&call.id, finish(call.era, result))
@@ -3534,6 +3549,18 @@ mod tests {
         ] {
             let r = tool_result(&api_batch(), Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+        // Its review: past vimma-ctl's wait the user had answered and Vimma was sending, so some
+        // writes may have been made; the agent is told to read before it sends any again.
+        for call in [api_batch(), api_call()] {
+            let r = tool_result(&call, Err(&Failure::NoAnswer(Duration::from_secs(390))));
+            let t = tool_error_text(&r);
+            assert!(
+                t.starts_with("Vimma did not answer within 390 s, and the vimma-ctl call stopped"),
+                "{t}"
+            );
+            assert!(t.contains("may have been made"), "{t}");
+            assert!(!t.contains("treated as denied"), "{t}");
         }
         // A batch denied as changed, or while the feature is off, says what a single call says.
         let r = tool_result(

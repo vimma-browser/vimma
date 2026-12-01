@@ -457,6 +457,11 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     // the change; sent again blindly, it could be made twice.
     throw new ApiAgentError(`${OUTCOME_UNKNOWN}: ${late}, ${MAY_BE_MADE}`);
   }
+  if (net.kind === "too-large" && !request.read) {
+    throw new ApiAgentError(
+      `${OUTCOME_UNKNOWN}: the reply is over ${mib(net.maxBytes ?? MAX_REPLY_BYTES)} and was not read, ${MAY_BE_MADE}`,
+    );
+  }
   if (net.kind === "too-large") {
     throw new ApiAgentError(
       `the reply is over ${mib(net.maxBytes ?? MAX_REPLY_BYTES)}: ask for less (a filter or a smaller page)`,
@@ -489,7 +494,11 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     };
   }
   if (net.kind !== "reply" || !net.bytes || net.status === undefined) {
-    throw new ApiAgentError(`the request to ${host} failed (network error)`);
+    const failed = `the request to ${host} failed (network error)`;
+    // A connection can fail after the request was written: a write may have been made.
+    throw new ApiAgentError(
+      request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
+    );
   }
   const text = new TextDecoder("utf-8").decode(net.bytes);
   /** @type {{ header: string, body: string }} */
@@ -506,8 +515,15 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
       token,
     });
   } catch (e) {
-    if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
-    throw e;
+    if (!(e instanceof ApiReplyError)) throw e;
+    // A write the service answered below 400 was carried out, whatever its reply holds.
+    if (!request.read && net.status < 400) {
+      throw new ApiAgentError(
+        `the service answered ${net.status}, so the change was made, but Vimma cannot show ` +
+          `its reply: ${e.message}`,
+      );
+    }
+    throw new ApiAgentError(e.message);
   }
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const next = nextOf(scrubToken(net.link ?? "", token));

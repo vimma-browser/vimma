@@ -653,6 +653,30 @@ let batches = 0;
 /** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
+/**
+ * When each service may get the next request of a batch, by name and origin: the pace of one a
+ * second (decision 44) holds for the service, so two batches to it share it.
+ * @type {Map<string, number>}
+ */
+const batchNext = new Map();
+
+/**
+ * Waits for the service's next turn of the pace, and takes it.
+ * @param {{ name: string, origin: string }} service
+ */
+async function batchTurn(service) {
+  const key = `${service.name} ${service.origin}`;
+  const now = Date.now();
+  const at = Math.max(now, batchNext.get(key) ?? 0);
+  batchNext.set(key, at + BATCH_PACE_MS);
+  // Entries of services idle for longer than the pace go, so the map holds only busy ones.
+  for (const [k, t] of batchNext) if (t < now) batchNext.delete(k);
+  if (at > now) await sleep(at - now);
+}
+
+/** What ApiHost.call answers when a write may have reached the service (decision 44). */
+const MAYBE_SENT = new Set(["timeout", "error", "too-large"]);
+
 /** A tried service reads only (agent-apis behaviour 31, decision 35). @param {string} name */
 const triedReadsOnly = (name, /** @type {string} */ what) =>
   `${name} is tried and reads only: ${what} changes something. Tell the user to keep it with ` +
@@ -730,45 +754,91 @@ async function apiBatch(conn, state, args, rid) {
   // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
   // no grant, and one no counts once towards the mute.
   await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+  // A withdrawal while the batch is sent (MCP's notifications/cancelled, the stop of Vimma's own
+  // agent, which call the connection's cancels) stops it before the next request.
+  let withdrawn = false;
+  if (rid !== undefined) (state.cancels ??= new Map()).set(rid, () => (withdrawn = true));
+  try {
+    return await sendBatch(
+      conn,
+      state,
+      rid,
+      { service, requests, what, marks, number, maxChars },
+      args.fields,
+      () => withdrawn,
+    );
+  } finally {
+    if (rid !== undefined) state.cancels?.delete(rid);
+  }
+}
+
+/**
+ * The sending half of apiBatch, after the yes.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {{ service: import("../core/apis-file.mjs").ApiService,
+ *   requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[],
+ *   what: ReturnType<typeof batchWhat>, marks: { token: boolean, proposed?: string },
+ *   number: number, maxChars: number }} batch
+ * @param {string[] | undefined} fields @param {() => boolean} withdrawn
+ */
+async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
+  const tool = "vimma_api_call";
+  const { service, requests, what, marks, number, maxChars } = batch;
+  const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
+    AgentGate.note(conn, tool, { service: service.name, detail: service.name }, "busy");
+    return apiBusy(conn, refusal);
+  };
+  const rows = requests.map((request, i) =>
+    batchItemWhat(callWhat(request, marks), {
+      batch: number,
+      index: i + 1,
+      count: requests.length,
+    }),
+  );
+  /** Every item's row as not sent, before a refusal of the whole batch. */
+  const noneSent = () => {
+    for (const row of rows) AgentGate.note(conn, tool, row, "stopped", "not sent");
+  };
   const userContextId = agentWorkspace(conn, { create: true }).userContextId;
   const cap = batchCap(maxChars, requests.length);
   /** @type {import("../core/api-batch.mjs").BatchItem[]} */
   const items = [];
-  let last = 0;
   for (const [i, request] of requests.entries()) {
-    const row = batchItemWhat(callWhat(request, marks), {
-      batch: number,
-      index: i + 1,
-      count: requests.length,
-    });
+    const row = /** @type {(typeof rows)[number]} */ (rows[i]);
     const stopped = items.some((it) => it.kind !== "sent");
     if (stopped) {
       items.push({ kind: "not-sent" });
       AgentGate.note(conn, tool, row, "stopped", "not sent");
       continue;
     }
-    // Decision 44: one request a second, from the start of the one before.
-    if (i > 0) await sleep(Math.max(0, last + BATCH_PACE_MS - Date.now()));
+    // Decision 44: one request a second to the service, from the start of the one before.
+    await batchTurn(service);
     // An agent that went away or withdrew the call gets nothing more sent for it.
-    if (!AgentGate.isConnected(conn) || (rid !== undefined && state.withdrawn?.has(rid))) {
+    if (
+      withdrawn() ||
+      !AgentGate.isConnected(conn) ||
+      (rid !== undefined && state.withdrawn?.has(rid))
+    ) {
       items.push({ kind: "failed", error: "the agent withdrew the call; nothing more was sent" });
       AgentGate.note(conn, tool, row, "stopped", "withdrawn");
       continue;
     }
     // Behaviours 48 and 49: a pause that began meanwhile holds for the rest of the batch.
     const late = apiRates.paused(conn, service, Date.now());
-    if (late && i === 0) throw busy(late);
+    if (late && i === 0) {
+      noneSent();
+      throw busy(late);
+    }
     if (late) {
       items.push({ kind: "failed", error: late.message });
       AgentGate.note(conn, tool, row, "busy");
       continue;
     }
-    last = Date.now();
     const sent = await ApiHost.call(request, {
       asked: service,
       owner: conn,
       userContextId,
-      fields: args.fields,
+      fields,
       cap,
       serviceMax: service.maxChars,
     });
@@ -787,9 +857,11 @@ async function apiBatch(conn, state, args, rid) {
     // all was sent; the agent is told so as for a single write.
     if (i === 0 && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
+      noneSent();
       throw new AgentError("denied", sent.error, "changed");
     }
     if (i === 0 && sent.net === "paused") {
+      noneSent();
       throw busy(
         apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
       );
@@ -801,9 +873,23 @@ async function apiBatch(conn, state, args, rid) {
       sent.net === "changed" ? "changed" : "stopped",
       stopWhy(sent.net),
     );
-    // Decision 44: a write that timed out may have been made.
+    // Its review: a reply below 400 whose body Vimma refused was carried out.
+    if (sent.status !== undefined && sent.status < 400) {
+      items.push({
+        kind: "sent",
+        result: {
+          header: `${request.method} ${request.url} → ${sent.status}`,
+          body: wrapUntrusted(""),
+          status: sent.status,
+          problem: sent.error,
+        },
+      });
+      continue;
+    }
+    // Decision 44: a write that timed out, or whose connection failed or whose reply was too
+    // large after it went out, may have been made.
     items.push(
-      sent.net === "timeout"
+      MAYBE_SENT.has(sent.net)
         ? { kind: "unknown", error: sent.error }
         : { kind: "failed", error: sent.error },
     );

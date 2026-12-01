@@ -97,8 +97,6 @@ const lastKey = new WeakMap();
 let current = null;
 /** Questions a window not in front was told about already (decision 15: once each). */
 const alerted = new Set();
-/** Questions whose `:mcp request` list opened with them, once each (agent-apis behaviour 51). */
-const listed = new Set();
 let poll = /** @type {number | null} */ (null);
 let tick = /** @type {number | null} */ (null);
 /** A notice that waits until no question waits, and its timer. @type {string | null} */
@@ -186,15 +184,11 @@ function open(win, q, slot = false) {
   current = { id: q.id, win, count: "", question: q, slot };
   if (slot) w.slotChanged?.();
   // agent-apis behaviour 51, decision 44: a batch's list of every request opens with its
-  // question, once, so that no request waits behind a line the window cut; `q` closes it and
-  // the question is answered after, as from `:mcp request`.
-  if (opensRequestList(q) && !listed.has(q.id)) {
-    const view = requestView(q);
-    if (view) {
-      listed.add(q.id);
-      w.showRequest?.(view, () => AgentGate.waiting.some((x) => x.id === q.id));
-    }
-  }
+  // question, each time the question shows, in this window or another, so that no request
+  // waits behind a line the window cut; `q` closes it and the question is answered after, as
+  // from `:mcp request`.
+  const view = opensRequestList(q) ? requestView(q) : null;
+  if (view) w.showRequest?.(view, () => AgentGate.waiting.some((x) => x.id === q.id));
   return true;
 }
 
@@ -216,7 +210,6 @@ function sync() {
   const waiting = AgentGate.waiting;
   const head = waiting[0] ?? null;
   for (const id of alerted) if (!waiting.some((q) => q.id === id)) alerted.delete(id);
-  for (const id of listed) if (!waiting.some((q) => q.id === id)) listed.delete(id);
   if (current && current.id !== head?.id) close();
   // A chat window opened or closed on the conversation that asks moves its question.
   const inSlot = head ? slotWindow(head.conn) : null;
