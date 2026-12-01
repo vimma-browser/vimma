@@ -101,6 +101,12 @@ export const ACTIVATE_CHANGES = Object.freeze([...FRAME_CHANGES, "title", "url"]
  */
 export const STEP_UNLISTED = Object.freeze(["loading", "changed", "failed", "error"]);
 /**
+ * Why an open, a click or a fill asked with `read` returns no overview (lean-page-reading
+ * Design 13): as STEP_UNLISTED, and `denied` when the read's own question was answered no or
+ * not at all; the step itself ran. Words only, never the page's text.
+ */
+export const STEP_UNREAD = Object.freeze(["loading", "changed", "failed", "error", "denied"]);
+/**
  * Why an agent request was `denied` (vimma-mcp decision 4). `in-use`: the user is typing in that
  * tab, or a key sequence or hint mode is under way there (mcp-drive D13). `muted`: three noes in
  * a row, for a minute; `ignored`: the user's `x`, until the agent reconnects (issue #1786), sent
@@ -456,8 +462,9 @@ function checkReadPartArgs(args, errors) {
  * @param {Obj} args @param {string[]} errors
  */
 function checkAgentOpenArgs(args, errors) {
-  noExtraFields(args, ["url", "tab", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["url", "tab", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
   const { url } = args;
   if (typeof url !== "string") errors.push("url must be a string");
   else if (url.length > MAX_URL) errors.push(`url must be at most ${MAX_URL} characters`);
@@ -482,6 +489,16 @@ function checkElementsFlag(args, errors) {
     errors.push("hrefs comes only with elements: true");
   }
   checkListFilters(args, errors);
+}
+
+/**
+ * A page-changing step's `read` (lean-page-reading Design 13): whether it returns the overview
+ * of the page it leaves the tab on, read under the read's own question or grant. It needs no
+ * list, and a list's own arguments still need theirs.
+ * @param {Obj} args @param {string[]} errors
+ */
+function checkReadFlag(args, errors) {
+  if ("read" in args && typeof args.read !== "boolean") errors.push("read must be a boolean");
 }
 
 /** The arguments of a step that returns an element list (issue #584, agent-speed S4). */
@@ -546,9 +563,10 @@ function checkAgentKeysArgs(args, errors) {
 
 /** @param {Obj} args @param {string[]} errors */
 function checkAgentActivateArgs(args, errors) {
-  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
   if (!isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
@@ -596,9 +614,10 @@ const isFillValue = (v) =>
 
 /** @param {Obj} args @param {string[]} errors */
 function checkAgentFillArgs(args, errors) {
-  noExtraFields(args, ["tab", "fields", "submit", ...STEP_LIST_ARGS], errors, "args.");
+  noExtraFields(args, ["tab", "fields", "submit", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
   const { fields } = args;
   if (!Array.isArray(fields) || fields.length < 1 || fields.length > AGENT_FILL.fields) {
     errors.push(`fields must be a list of 1 to ${AGENT_FILL.fields} fields`);
@@ -833,7 +852,7 @@ function checkRequest(m, errors) {
  *   "agent-tabs": Record<string, never>,
  *   "agent-read": TabArgs & { format?: "markdown" | "text", max_chars?: number,
  *     overview?: boolean, section?: string, find?: string, offset?: number, links?: boolean },
- *   "agent-open": StepListArgs & { url: string, tab?: string },
+ *   "agent-open": StepListArgs & { url: string, tab?: string, read?: boolean },
  *   "agent-close": TabArgs,
  *   "agent-ping": Record<string, never>,
  *   "agent-cancel": { id: number },
@@ -841,8 +860,9 @@ function checkRequest(m, errors) {
  *   "agent-show": TabArgs,
  *   "agent-elements": TabArgs & { query?: string, kinds?: string[], hrefs?: boolean,
  *     full?: boolean },
- *   "agent-activate": TabArgs & StepListArgs & { label: string },
- *   "agent-fill": TabArgs & StepListArgs & { fields: FillField[], submit?: true | string },
+ *   "agent-activate": TabArgs & StepListArgs & { label: string, read?: boolean },
+ *   "agent-fill": TabArgs & StepListArgs & { fields: FillField[], submit?: true | string,
+ *     read?: boolean },
  *   "agent-screenshot": TabArgs & { labels?: boolean, full?: boolean },
  *   "agent-console": TabArgs & { since?: number },
  *   "agent-bookmarklet": TabArgs & { name: string },
@@ -904,6 +924,8 @@ export function parseAgentRequest(command, given) {
     ...(isStrings(kinds) ? { kinds: [...kinds] } : {}),
     ...(typeof hrefs === "boolean" ? { hrefs } : {}),
   };
+  // A page-changing step's read (lean-page-reading Design 13); the validator refused it elsewhere.
+  const read = typeof args.read === "boolean" ? { read: args.read } : {};
   if (command === "agent-hello") {
     const { client, via, ctl, session } = args;
     // Stryker disable next-line LogicalOperator: equivalent while checkAgentHelloArgs holds (client an object, its name a string); defence in depth (S11)
@@ -965,7 +987,10 @@ export function parseAgentRequest(command, given) {
   if (command === "agent-open") {
     const { url } = args;
     if (typeof url !== "string") return null;
-    return { command, args: { url, ...(typeof tab === "string" ? { tab } : {}), ...list } };
+    return {
+      command,
+      args: { url, ...(typeof tab === "string" ? { tab } : {}), ...list, ...read },
+    };
   }
   if (typeof tab !== "string") return null;
   if (command === "agent-close" || command === "agent-show") return { command, args: { tab } };
@@ -1006,7 +1031,7 @@ export function parseAgentRequest(command, given) {
   }
   if (command === "agent-activate") {
     return typeof args.label === "string"
-      ? { command, args: { tab, label: args.label, ...list } }
+      ? { command, args: { tab, label: args.label, ...list, ...read } }
       : null;
   }
   if (command === "agent-hover") {
@@ -1029,7 +1054,13 @@ export function parseAgentRequest(command, given) {
     if (submit !== undefined && submit !== true && typeof submit !== "string") return null;
     return {
       command,
-      args: { tab, fields: copied, ...(submit === undefined ? {} : { submit }), ...list },
+      args: {
+        tab,
+        fields: copied,
+        ...(submit === undefined ? {} : { submit }),
+        ...list,
+        ...read,
+      },
     };
   }
   if (command === "agent-screenshot") {
@@ -1141,8 +1172,19 @@ function checkStepList(result, errors) {
       errors.push(`result.unlisted must be one of ${STEP_UNLISTED.join(", ")}`);
     } else if (listed) errors.push("result.unlisted comes only without result.elements");
   }
-  if ("loadError" in result !== (result.unlisted === "error")) {
-    errors.push("result.loadError comes with result.unlisted error, and only with it");
+  checkLoadError(result, errors);
+}
+
+/**
+ * Firefox's error page that a step's list or read met (issue #643): one of the codes Vimma
+ * names, with `unlisted` or `unread` error, and only with one of them.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkLoadError(result, errors) {
+  if ("loadError" in result !== (result.unlisted === "error" || result.unread === "error")) {
+    errors.push(
+      "result.loadError comes with result.unlisted or result.unread error, and only with it",
+    );
   } else if (
     "loadError" in result &&
     !(typeof result.loadError === "string" && Object.hasOwn(LOAD_ERRORS, result.loadError))
@@ -1151,25 +1193,81 @@ function checkStepList(result, errors) {
   }
 }
 
+/** A click's or a fill's result fields of its read (lean-page-reading Design 13). */
+const STEP_READ_FIELDS = ["read", "unread"];
+
+/** The fields of a read as agent-read returns it (vimma-mcp decision 26). */
+const READ_SHAPE = Object.freeze({
+  strings: ["url", "title", "text"],
+  flags: ["truncated", "background"],
+  nullable: ["selection", "language"],
+});
+
+/**
+ * The overview a step returns when asked with `read` (lean-page-reading Design 13; security.md
+ * M7), checked as agent-read's own and stricter: the overview only, its text and selection
+ * inside the untrusted-content delimiters, nothing else; or why there is none, in fixed words.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkStepRead(result, errors) {
+  if ("read" in result) {
+    if ("unread" in result) errors.push("result.unread comes only without result.read");
+    const read = result.read;
+    if (!isObject(read)) {
+      errors.push("result.read must be an object");
+      return;
+    }
+    noExtraFields(read, [...Object.values(READ_SHAPE).flat(), "part"], errors, "result.read.");
+    checkFields(read, "result.read", READ_SHAPE, errors);
+    if (typeof read.text === "string" && !insideDelimiters(read.text)) {
+      errors.push("result.read.text must be inside the untrusted-content delimiters");
+    }
+    if (typeof read.selection === "string" && !insideDelimiters(read.selection)) {
+      errors.push("result.read.selection must be inside the untrusted-content delimiters");
+    }
+    if (!isObject(read.part) || read.part.kind !== "overview") {
+      errors.push("result.read.part must be an overview");
+    } else checkReadPart(read.part, errors, "result.read.part");
+  } else if (
+    "unread" in result &&
+    !(/** @type {readonly unknown[]} */ (STEP_UNREAD).includes(result.unread))
+  ) {
+    errors.push(`result.unread must be one of ${STEP_UNREAD.join(", ")}`);
+  }
+}
+
 /**
  * `agent-open`'s result: the tab's id; asked with `elements`, also the page it loaded and its
- * element list, or why there is none (issue #584).
+ * element list, or why there is none (issue #584); asked with `read`, the page's overview, or
+ * why there is none (lean-page-reading Design 13).
  * @param {Obj} result @param {string[]} errors
  */
 function checkOpenResult(result, errors) {
   noExtraFields(
     result,
-    ["tab", "url", "title", "elements", "dropped", "repeated", "unlisted", "loadError"],
+    [
+      "tab",
+      "url",
+      "title",
+      "elements",
+      "dropped",
+      "repeated",
+      "unlisted",
+      "loadError",
+      "read",
+      "unread",
+    ],
     errors,
     "result.",
   );
   checkFields(result, "result", { strings: ["tab"] }, errors);
+  checkStepRead(result, errors);
   if ("elements" in result || "dropped" in result || "unlisted" in result) {
     checkFields(result, "result", { strings: ["url", "title"] }, errors);
     checkStepList(result, errors);
   } else if ("url" in result || "title" in result) {
     errors.push("result.url and result.title come only with result.elements or result.unlisted");
-  }
+  } else checkLoadError(result, errors);
 }
 
 /**
@@ -1273,6 +1371,8 @@ function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([]
     "result.",
   );
   checkStepList(result, errors);
+  // A hover takes no read: its read and unread were refused above as unknown fields.
+  if (extra.includes("read")) checkStepRead(result, errors);
   checkFields(
     result,
     "result",
@@ -1338,7 +1438,7 @@ function checkHoverResult(result, errors) {
  * @param {Obj} result @param {string[]} errors
  */
 function checkFillResult(result, errors) {
-  checkActivateResult(result, errors, ["filled", "reset"]);
+  checkActivateResult(result, errors, ["filled", "reset", ...STEP_READ_FIELDS]);
   if (!isCount(result.filled)) errors.push("result.filled must be a non-negative integer");
   if (
     "reset" in result &&
@@ -1552,14 +1652,15 @@ const READ_PARTS = /** @type {Record<string, Record<string, "count" | "count?" |
 /**
  * `agent-read`'s `part` (lean-page-reading Design 1 to 6): what a part of the page's text
  * holds, as numbers and flags only, so that nothing of the page's stands outside the
- * untrusted-content delimiters (security.md M7).
- * @param {unknown} part @param {string[]} errors
+ * untrusted-content delimiters (security.md M7). `at` names it in the errors: a step's read
+ * holds one too (Design 13).
+ * @param {unknown} part @param {string[]} errors @param {string} [at]
  */
-function checkReadPart(part, errors) {
+function checkReadPart(part, errors, at = "result.part") {
   const kind = isObject(part) ? part.kind : undefined;
   const fields = typeof kind === "string" && Object.hasOwn(READ_PARTS, kind) && READ_PARTS[kind];
   if (!isObject(part) || !fields) {
-    errors.push(`result.part.kind must be one of ${Object.keys(READ_PARTS).join(", ")}`);
+    errors.push(`${at}.kind must be one of ${Object.keys(READ_PARTS).join(", ")}`);
     return;
   }
   const names = Object.keys(fields);
@@ -1567,19 +1668,18 @@ function checkReadPart(part, errors) {
     part,
     ["kind", ...names, ...(kind === "find" ? ["passages"] : [])],
     errors,
-    "result.part.",
+    `${at}.`,
   );
   for (const [name, type] of Object.entries(fields)) {
     const v = part[name];
     const ok =
       type === "flag" ? typeof v === "boolean" : isCount(v) || (type === "count?" && v === null);
-    if (!ok)
-      errors.push(`result.part.${name} must be ${type === "flag" ? "a boolean" : "a count"}`);
+    if (!ok) errors.push(`${at}.${name} must be ${type === "flag" ? "a boolean" : "a count"}`);
   }
   if (kind === "find") {
     const { passages } = part;
     if (!Array.isArray(passages) || passages.length > 10) {
-      errors.push("result.part.passages must be an array of at most 10");
+      errors.push(`${at}.passages must be an array of at most 10`);
       return;
     }
     passages.forEach((p, i) => {
@@ -1589,7 +1689,7 @@ function checkReadPart(part, errors) {
         !isCount(p.offset) ||
         !(p.section === null || isCount(p.section))
       ) {
-        errors.push(`result.part.passages[${i}] must be a section (or null) and an offset`);
+        errors.push(`${at}.passages[${i}] must be a section (or null) and an offset`);
       }
     });
   }
@@ -1660,7 +1760,7 @@ function checkPageResult(result, command, errors) {
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
   } else if (command === "agent-activate") {
-    checkActivateResult(result, errors);
+    checkActivateResult(result, errors, STEP_READ_FIELDS);
   } else if (command === "agent-fill") {
     checkFillResult(result, errors);
   } else if (command === "agent-hover") {
