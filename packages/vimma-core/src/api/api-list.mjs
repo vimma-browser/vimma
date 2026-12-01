@@ -177,6 +177,13 @@ export function apiRowKey(key, row) {
   const shown = shownName(name);
   const tried = row.state === "tried" || row.state === "tried, ended";
   if (key === "l") return { log: name };
+  // A file name a sync brought may hold controls or bidi characters, whose paste could run or
+  // reorder a command line: the name and the path are copied only for a service's name.
+  if ((key === "y" || key === "shift+y") && !isServiceName(name)) {
+    return {
+      refuse: `${shown}: its file name is not a service name, so it is not copied; :api lists it`,
+    };
+  }
   if (key === "y") return { copy: name, said: `copied the name ${shown}` };
   if (key === "o" || key === "shift+y") {
     if (row.path === null) {
@@ -198,11 +205,11 @@ export function apiRowKey(key, row) {
     // As `:api confirm` refuses, but before the list closes for a question that would not come.
     if (tried) {
       return {
-        refuse: `${name}: a tried service has no file; keep it with :api keep ${name}, then :api confirm ${name}`,
+        refuse: `${shown}: a tried service has no file; keep it with :api keep ${shown}, then :api confirm ${shown}`,
       };
     }
     if (row.state !== "proposed") {
-      return { refuse: `${name}: not proposed by an agent; there is nothing to confirm` };
+      return { refuse: `${shown}: not proposed by an agent; there is nothing to confirm` };
     }
     return { command: `confirm ${name}`, closes: true };
   }
@@ -210,7 +217,7 @@ export function apiRowKey(key, row) {
   // refresh it for.
   if (tried) {
     return {
-      refuse: `${name}: a try keeps the description it was tried with; keep it with :api keep ${name}, then r refreshes it`,
+      refuse: `${shown}: a try keeps the description it was tried with; keep it with :api keep ${shown}, then r refreshes it`,
     };
   }
   return { command: `refresh ${name}` };

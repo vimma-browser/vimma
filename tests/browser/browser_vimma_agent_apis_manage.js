@@ -483,11 +483,21 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
     Assert.ok(list()?.open, "the list stays open");
     Assert.equal(ApiHost.service("gh")?.write, false, "write is still off");
 
-    // c asks :api confirm's question with the list closed; y confirms, and the list comes back.
+    // c asks :api confirm's question with the list closed; a y typed as it shows answers
+    // nothing (security.dialog_enable_delay, as :api add's question), a later y confirms, and
+    // the list comes back.
+    await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 500]] });
     EventUtils.synthesizeKey("c");
     await until(() => promptText().includes("confirm API gh?"), "c asks the question");
     Assert.ok(!list()?.open, "the list closed for the question");
     EventUtils.synthesizeKey("y");
+    Assert.ok(promptText().includes("confirm API gh?"), "a y at once answers nothing");
+    Assert.equal(ApiHost.service("gh")?.proposed, true, "nothing is confirmed");
+    await until(() => {
+      if (promptText()) EventUtils.synthesizeKey("y");
+      return !promptText();
+    }, "a y after the delay answers");
+    await SpecialPowers.popPrefEnv();
     await until(() => noticeText().includes("gh: confirmed"), "y confirms");
     await until(() => list()?.open, "the list opens again");
     Assert.equal(ApiHost.service("gh")?.proposed, false, "the marker is gone");

@@ -2431,11 +2431,16 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `:api confirm`, `:api refresh`, `:api log`) through the same code, so it keeps that
   command's question and refusals: `t` opens the masked field only on the user's key (decision
   22), `w` still waits for `:api confirm` on a proposed service (M73), and `c` asks the same
-  question with `base` and `spec` whole. A key that does not apply says why and changes nothing.
+  question with `base` and `spec` whole, after Firefox's dialog delay
+  (`security.dialog_enable_delay`), so that a key typed as the list closes, such as its `y`,
+  does not answer it. A key that does not apply says why and changes nothing.
   `o` opens the service's file read-only, as `:config` opens `config.toml`, and is refused
-  while the selected tab is in the agent workspace, since the tab would open there and an agent
-  can read the agent workspace's tabs; a service's file holds no token. `y` and `Y` copy the
-  service's name and its file's path to the clipboard, nothing else. `:mcp log <text>`,
+  while the selected tab is in the agent workspace or a conversation's container, since the tab
+  would open there and an agent can read those tabs; Vimma never writes a token into a service's
+  file. `y` and `Y` copy the
+  service's name and its file's path to the clipboard, nothing else, and only for a file whose
+  name is a service's name, so that no control or bidi character of a synced file's name is
+  pasted. `:mcp log <text>`,
   `:api log <name>` and `l` only filter the log the user can already open: each row keeps its
   service and host as its question named them (an API call's service and the host of its
   address, a proposal's name and the host of its `base`, a page step's tab address), never a

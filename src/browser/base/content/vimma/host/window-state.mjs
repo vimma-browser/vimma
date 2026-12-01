@@ -476,7 +476,7 @@ export function newWindowState(host, win, keymap, env) {
             },
             openLog: (service) => state.mcpLog.openWith({ service }),
             field: state.apiToken,
-            ask: (question, yes, no) => state.rename.ask(question, yes, no),
+            ask: (question, yes, no, options) => state.rename.ask(question, yes, no, options),
           });
           return;
         }

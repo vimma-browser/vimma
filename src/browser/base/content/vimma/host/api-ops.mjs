@@ -40,7 +40,8 @@ import { openUrl } from "./tab-ops.mjs";
  * the same line with answers of its own (`:api add`'s t, k and n).
  * @typedef {{ field?: ApiTokenField, openList?: () => void,
  *   openLog?: (service: string) => void,
- *   ask?: (question: string, yes: () => void, no?: () => void) => boolean,
+ *   ask?: (question: string, yes: () => void, no?: () => void,
+ *     options?: { settleMs?: number }) => boolean,
  *   choose?: (question: string, choices: Record<string, () => void>,
  *     options?: { settleMs?: number, exact?: boolean }) => boolean,
  *   clear?: () => void }} ApiUi  `clear` hides the notice, so that one about the download does
@@ -577,6 +578,11 @@ export function runApiRowKey(win, key, id, ui) {
     tell('not a command: "api"', true);
     return;
   }
+  // As runApi: the services belong to the agent workspace, which a private window has not.
+  if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+    tell("no APIs for agents in a private window", true);
+    return;
+  }
   const row = keyRow(id);
   if (!row) {
     tell("that service is no longer listed; the list is read again", true);
@@ -622,7 +628,13 @@ export function runApiRowKey(win, key, id, ui) {
     if (key === "c") ui.reopen?.();
     else if (!closes) ui.reread?.();
   };
-  const now = runApi(win, plan.command, said, { field: ui.field, ask: ui.ask });
+  // The question comes after the list closes and the plan is read: a key typed in that rhythm,
+  // such as the list's `y`, must not answer it, so it waits Firefox's dialog delay first, as
+  // `:api add`'s question does (security review).
+  const settleMs = Services.prefs.getIntPref(ARMING_PREF, 1000);
+  /** @type {ApiUi["ask"]} */
+  const ask = ui.ask && ((question, yes, no) => ui.ask?.(question, yes, no, { settleMs }) ?? false);
+  const now = runApi(win, plan.command, said, { field: ui.field, ...(ask ? { ask } : {}) });
   if (now) {
     ui.say(now.text, { error: now.error, ms: now.ms });
     if (closes) ui.reopen?.();

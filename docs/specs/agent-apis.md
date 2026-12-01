@@ -2968,12 +2968,18 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     refusal names `:api confirm`. `t` and `c` close the list first, because the token field and
     the question line take the keys; `c` opens the list again once answered, as `d` does, so
     that the user sees the row without `proposed`, and `t` leaves the field in its place, as
-    `:api token` does, since the field can be left with `Esc` without a word back. After `w`
+    `:api token` does, since the field can be left with `Esc` without a word back. The
+    question of `c` takes no answer within Firefox's dialog delay
+    (`security.dialog_enable_delay`), as `:api add`'s does, because it shows after the list
+    closes and a key typed in that rhythm, such as the list's `y`, must not confirm a `base`
+    an agent chose before it is read. After `w`
     and `r` the list, or the view, is read again, so that it shows the new value. `o` opens the
     file as `view-source:` in a new tab, as `:config` opens `config.toml`, and is refused while
     the selected tab is in the agent workspace, because the tab would open there, where an
     agent can read it. `y` copies the name and `Y` the file's absolute path, as the downloads
-    picker's `Y` copies a file's path, the notice showing it as the list does (`~/…`). `l`
+    picker's `Y` copies a file's path, the notice showing it as the list does (`~/…`); both
+    refuse a file whose name is not a service's name, because a name a sync brought can hold
+    controls or bidi characters whose paste could run or reorder a command line. `l`
     closes the list and opens `:mcp log` for that service. The list's hint names every key and
     no longer names `:api restore`, which the question of `d` and its notice name. `:mcp log
 <text>` takes the rest of the line as typed and matches a row's service, its agent as the

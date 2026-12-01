@@ -406,12 +406,17 @@ describe("apiRowKey", () => {
     });
   });
 
-  test("a file whose name is no service name is named escaped, and copied as it is", () => {
+  test("a file whose name is no service name is named escaped, and not copied", () => {
     const odd = { ...broken, fileName: "a\u202eb.toml", name: "a\u202eb" };
     expect(apiRowKey("t", odd)).toEqual({
       refuse: "a\\u202eb: apis/a\\u202eb.toml has an error (Enter shows it); nothing was done",
     });
-    expect(apiRowKey("y", odd)).toEqual({ copy: "a\u202eb", said: "copied the name a\\u202eb" });
+    // Nothing is copied whose paste could run or reorder a command line (review).
+    const refuse = {
+      refuse: "a\\u202eb: its file name is not a service name, so it is not copied; :api lists it",
+    };
+    expect(apiRowKey("y", odd)).toEqual(refuse);
+    expect(apiRowKey("shift+y", odd)).toEqual(refuse);
   });
 
   test("Enter, d and other keys are not row keys", () => {
