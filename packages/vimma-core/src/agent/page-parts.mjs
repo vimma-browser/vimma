@@ -58,28 +58,58 @@ const LANDMARKS = new Set(["main", "nav", "search", "form"]);
 /** Links as text, or with URLs (Design 7), and the tab's URL for links within the page. */
 /** @typedef {{ links?: boolean, page?: string }} TextOptions */
 
+/**
+ * White space that collapses to one space: a run of two or more, or one other than a space. A
+ * lone space is left alone rather than replaced by itself, which cost a match per word (#1870).
+ */
+const LOOSE_SPACE = /\s{2,}|[^\S ]/g;
+
+/**
+ * A character past Latin-1. NFC leaves a string of U+0000 to U+00FF as it is: each of them is its
+ * own composition and none is a combining mark. V8 hands ICU a one-byte string as a fresh UTF-16
+ * copy outside its heap, which for a line of more than 64 Ki characters malloc maps afresh, so
+ * each call took a page fault per 4 KiB of it on Linux (#1870).
+ */
+const PAST_LATIN1 = /[^\0-\xff]/;
+
 /** White space collapsed, NFC, trimmed: how a heading and a line of the text are compared. */
-const flat = (/** @type {string} */ s) => s.normalize("NFC").replace(/\s+/g, " ").trim();
+const flat = (/** @type {string} */ s) =>
+  (PAST_LATIN1.test(s) ? s.normalize("NFC") : s).replace(LOOSE_SPACE, " ").trim();
 
 /**
  * The permalink marks a heading carries before or after its words (Sphinx's `¶`, `#`, `§`, a
  * link symbol). Firefox's extractor keeps a mark the page hides until hover, which the heading's
  * rendered text leaves out, so a heading and its line are compared without them.
  */
-const MARK = new Set([..." #¶§🔗⚓"]);
+const MARK = new Set([..." #¶§🔗⚓"].map((c) => /** @type {number} */ (c.codePointAt(0))));
 
 /**
  * A heading or a line as compared (sectionSpans): flat, without permalink marks at either end.
  * A loop rather than an unanchored `[…]+$`, which backtracks over every run of marks inside a
- * line and takes quadratic time on a page's line of them.
+ * line and takes quadratic time on a page's line of them. It reads code points in place: an
+ * array of a line's characters, sliced and joined again, was garbage per character that
+ * overflowed V8's young generation on a long line (#1870).
  */
 function headingKey(/** @type {string} */ s) {
-  const chars = [...flat(s)];
+  const line = flat(s);
   let from = 0;
-  let to = chars.length;
-  while (from < to && MARK.has(/** @type {string} */ (chars[from]))) from++;
-  while (to > from && MARK.has(/** @type {string} */ (chars[to - 1]))) to--;
-  return chars.slice(from, to).join("");
+  let to = line.length;
+  while (from < to) {
+    const c = /** @type {number} */ (line.codePointAt(from));
+    if (!MARK.has(c)) break;
+    from += c > 0xffff ? 2 : 1;
+  }
+  while (to > from) {
+    // The last code point: a surrogate pair when a high surrogate inside the key comes before a
+    // low one, as `[...line]` pairs them.
+    const low = line.charCodeAt(to - 1);
+    const high = to - 2 >= from ? line.charCodeAt(to - 2) : 0;
+    const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
+    const c = /** @type {number} */ (line.codePointAt(pair ? to - 2 : to - 1));
+    if (!MARK.has(c)) break;
+    to -= pair ? 2 : 1;
+  }
+  return line.slice(from, to);
 }
 
 /** @param {unknown} s @param {number} max */
