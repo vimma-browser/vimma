@@ -21,7 +21,10 @@ memory for a try of `:api add` and the description's `securitySchemes` in `:api 
 (behaviours 43 to 46, decision 38), and its third the rates by kind of call, the back-off a
 service asks for with its notice and `:api`'s `paused`, and the loop breaker (behaviours 47 to
 49 and 66, decisions 39 to 41 and 57; the loop breaker's line in the service's view comes with
-the view); Deliveries 10 to 15
+the view); Delivery 12's first pull request builds batches of writes under one question
+(behaviour 38, decision 34) with decision 44's pace, `outcome unknown` and the list that opens
+with the question, and its second is to build the summary, the wait after a 429, the
+idempotency key and behaviour 56's line for a long body; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2399,6 +2402,7 @@ and operations`, `d on a row removes it; j/k move, / searches, Esc and q close`,
   - `a_change_during_the_batch_stops_it_there`
   - `the_batch_stops_at_the_first_failed_request`
   - `n_sends_nothing_and_counts_once_towards_the_mute`
+  - `a_batch_over_the_write_rate_is_refused_before_asking`
 
 ### The standing write allowance (Delivery 13)
 
@@ -2899,7 +2903,26 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     `browser_vimma_agent_apis_batch.js`. It builds the batch as decision 44 has it (the pace,
     the wait, `outcome unknown`, the idempotency key, the summary and the list that opens
     with the question; behaviour 51), and the line for a long body on a write's question
-    (behaviour 56). Tests: those under "With Delivery 12".
+    (behaviour 56). Tests: those under "With Delivery 12". It is built as two pull requests, so
+    that each change of the always-ask rule gets a security review of its own size. The first
+    builds behaviour 38 with the pace, `outcome unknown` and the list that opens with the
+    question; since it has no summary yet, every batch's list opens with its question. The
+    second builds the summary, which then opens no list, the wait and second try after a 429,
+    the idempotency key and behaviour 56's line. The first is built with these choices, each
+    within behaviours 38 and 51: the result is a summary line, then one item a header line and
+    its reply, and a batch that stopped before its end is a tool error, because the agent must
+    see which item stopped it and what became of the rest; a redirect counts as sent, since
+    behaviour 38 names a status of 400 or above, a timeout and a refusal as failures; a change of
+    the service's file or token before the first request denies the call as `changed`, as for a
+    single write, because nothing was sent, while a change later fails that item and stops the
+    batch; an agent that withdraws the call or disconnects gets nothing more sent, because no
+    one is left to read the result; each reply's share of `max_chars` is the cap divided by the
+    number of items, without a single reply's floor of 1,000 characters, because the replies
+    together are held to `max_chars`; the question's `:mcp log` row and each item's row start
+    with the batch's number this session, so that the log's cut of a long row at 120 columns
+    keeps it, and an item not sent has a row too; a write whose name did not resolve in time
+    says that nothing was sent rather than `outcome unknown`, because nothing went out; and
+    the list opens once a question, so that closing it leaves the question on the line.
 13. **A standing allowance for writes.** `a` on a single write's question under a grant, its
     conditions and exclusions, the count, the checks before each covered write, its ends, the
     log rows, notices, transcript lines, the status bar's count and `:mcp`'s list (behaviours

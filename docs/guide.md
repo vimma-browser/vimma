@@ -4128,7 +4128,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                                 |
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).                  |
 | `:api token <name> --forget`  | Removes the service's token.                                                                               |
-| `:mcp request`                | Shows the waiting write through an API whole: its address and every field of its body.                     |
+| `:mcp request`                | Shows the waiting write through an API whole (every request of a batch): address and every body field.     |
 
 **What asks.**
 
@@ -4147,6 +4147,16 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   indented, every value uncut; `j`/`k` scroll it and
   `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
   the service's file or the token changes while the question waits, nothing is sent.
+- An agent can send up to 20 writes of one service under one question, such as labelling 20
+  issues: `▲ claude-code wants to send 3 requests: github → 1. POST … · 2. POST … · 3. POST …`,
+  each request numbered and shown as a single write's. The list of every request with its body
+  whole opens with the question, so that none waits behind a line the window cut; `q` closes
+  it, and `y` sends all of them, in order, one a second, while `n` sends none. Vimma checks the
+  service's file and token again before each request, and stops at the first request that
+  fails: the agent learns which were sent, which failed and why, and which were not sent.
+- A write whose reply does not come within 30 seconds is reported to the agent as
+  `outcome unknown`: the service may have made the change, so the agent is told to read it
+  before it sends the write again.
 - Calls are limited by kind, for each agent and for each service, since two agents on one
   service spend one quota with it: 120 finds a minute; `[mcp] api_per_minute` reads a minute
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you

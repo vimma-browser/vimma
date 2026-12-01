@@ -353,6 +353,8 @@ export function recordLine(e) {
   if (e.tool === "vimma_api_call" && w.write) {
     // A yes is recorded with the status the write got; a no is the user's answer alone.
     if (yes === "yes") return null;
+    // agent-apis behaviour 38: a batch's no is one answer, for every request in it.
+    if (Array.isArray(w.batch)) return `${w.batch.length} API writes${on(w.host)}: no`;
     const target = apiTarget(w.method, w.url);
     return target ? `${target}: no` : `an API write${on(w.host)}: no`;
   }

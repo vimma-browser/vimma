@@ -22,6 +22,11 @@ import { truncate } from "../ui/statusbar.mjs";
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 
+/** How a write whose reply did not come is reported (decision 44). */
+export const OUTCOME_UNKNOWN = "outcome unknown";
+const MAY_BE_MADE =
+  "and the service may have made the change: read it before you send this write again";
+
 /** The longest a call waits for its reply (behaviour 14). */
 export const CALL_TIMEOUT_MS = 30_000;
 /** The longest next-page address a result carries. */
@@ -434,17 +439,23 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  * @param {{ kind: string, status?: number, location?: string, contentType?: string,
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
  *   pref?: string }} net
- * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
- *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `token`: the token the
- *   request carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
+ * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
+ *   token?: string }} shape
+ *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
+ *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
+ *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
  *   problem?: string }}
  * @throws {ApiAgentError}
  */
-export function callResult(request, net, { fields, maxChars, serviceMax, token }) {
+export function callResult(request, net, { fields, maxChars, serviceMax, cap, token }) {
   const host = new URL(request.url).host;
   if (net.kind === "timeout") {
-    throw new ApiAgentError(`${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`);
+    const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
+    if (request.read) throw new ApiAgentError(late);
+    // Decision 44: the write went out and its reply did not come, so the service may have made
+    // the change; sent again blindly, it could be made twice.
+    throw new ApiAgentError(`${OUTCOME_UNKNOWN}: ${late}, ${MAY_BE_MADE}`);
   }
   if (net.kind === "too-large") {
     throw new ApiAgentError(
@@ -491,7 +502,7 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
       contentType: net.contentType,
       text,
       fields,
-      maxChars: replyCap(serviceMax, maxChars),
+      maxChars: cap ?? replyCap(serviceMax, maxChars),
       token,
     });
   } catch (e) {

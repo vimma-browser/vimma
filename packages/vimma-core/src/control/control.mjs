@@ -720,14 +720,24 @@ function checkAgentApiFindArgs(args, errors) {
 function checkAgentApiCallArgs(args, errors) {
   noExtraFields(
     args,
-    ["service", "operation", "args", "body", "fields", "max_chars"],
+    ["service", "operation", "args", "body", "calls", "fields", "max_chars"],
     errors,
     "args.",
   );
   if (!isApiService(args.service)) errors.push(SERVICE_TEXT);
-  if (!isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
-  if ("args" in args && !isObject(args.args)) errors.push("args must be an object of parameters");
-  if ("body" in args && !isObject(args.body)) errors.push("body must be an object");
+  if ("calls" in args) {
+    // agent-apis behaviour 38: a batch's items replace operation, args and body, so that what
+    // a yes sends is the list alone.
+    if ("operation" in args || "args" in args || "body" in args) {
+      errors.push("calls replaces operation, args and body: send one or the other");
+    } else {
+      checkApiCalls(args.calls, errors);
+    }
+  } else {
+    if (!isApiOperation(args.operation)) errors.push(OPERATION_TEXT);
+    if ("args" in args && !isObject(args.args)) errors.push("args must be an object of parameters");
+    if ("body" in args && !isObject(args.body)) errors.push("body must be an object");
+  }
   if ("fields" in args && !isApiFields(args.fields)) {
     errors.push(
       `fields must be a list of at most ${MAX_API_FIELDS} dotted paths of 1 to ` +
@@ -736,6 +746,41 @@ function checkAgentApiCallArgs(args, errors) {
   }
   if ("max_chars" in args && !isInt(args.max_chars, 1, MAX_API_CHARS)) {
     errors.push(`max_chars must be an integer from 1 to ${MAX_API_CHARS}`);
+  }
+}
+
+/** The fewest and the most writes of a batch (agent-apis behaviour 38, decision 34). */
+export const MIN_API_CALLS = 2;
+export const MAX_API_CALLS = 20;
+/** @param {unknown} calls @returns {calls is unknown[]} */
+const isApiCallList = (calls) =>
+  Array.isArray(calls) && calls.length >= MIN_API_CALLS && calls.length <= MAX_API_CALLS;
+
+/**
+ * A batch's `calls` (agent-apis behaviour 38): 2 to 20 objects, each an operation with its
+ * `args` and `body`, as a single call takes them; whether each is a write of the service is the
+ * browser's check, against its index (api-batch.mjs).
+ * @param {unknown} calls @param {string[]} errors
+ */
+function checkApiCalls(calls, errors) {
+  if (!isApiCallList(calls)) {
+    errors.push(
+      `calls must be a list of ${MIN_API_CALLS} to ${MAX_API_CALLS} writes, each an object ` +
+        "with an operation",
+    );
+    return;
+  }
+  for (const [i, call] of calls.entries()) {
+    if (!isObject(call)) {
+      errors.push(`calls[${i}] must be an object with an operation, and its args and body`);
+      continue;
+    }
+    noExtraFields(call, ["operation", "args", "body"], errors, `args.calls[${i}].`);
+    if (!isApiOperation(call.operation)) errors.push(`calls[${i}].${OPERATION_TEXT}`);
+    if ("args" in call && !isObject(call.args)) {
+      errors.push(`calls[${i}].args must be an object of parameters`);
+    }
+    if ("body" in call && !isObject(call.body)) errors.push(`calls[${i}].body must be an object`);
   }
 }
 
@@ -869,8 +914,11 @@ function checkRequest(m, errors) {
  *   "agent-hover": TabArgs & StepListArgs & ({ label: string, release?: undefined }
  *     | { release: true, label?: undefined }),
  *   "agent-api-find": { service?: string, query?: string, operation?: string },
- *   "agent-api-call": { service: string, operation: string, args?: Record<string, unknown>,
- *     body?: Record<string, unknown>, fields?: string[], max_chars?: number },
+ *   "agent-api-call": { service: string, fields?: string[], max_chars?: number }
+ *     & ({ operation: string, args?: Record<string, unknown>, body?: Record<string, unknown>,
+ *       calls?: undefined }
+ *     | { calls: { operation: string, args?: Record<string, unknown>,
+ *       body?: Record<string, unknown> }[], operation?: undefined }),
  *   "agent-api-propose": { name: string, spec: string, base: string },
  *   "agent-save": { name: string, content: unknown },
  * }} AgentArgs
@@ -959,8 +1007,26 @@ export function parseAgentRequest(command, given) {
     };
   }
   if (command === "agent-api-call") {
-    const { service, operation, args: params, body, fields, max_chars } = args;
-    if (!isApiService(service) || !isApiOperation(operation)) return null;
+    const { service, operation, args: params, body, calls, fields, max_chars } = args;
+    if (!isApiService(service)) return null;
+    const shape = {
+      ...(isApiFields(fields) ? { fields: [...fields] } : {}),
+      ...(typeof max_chars === "number" ? { max_chars } : {}),
+    };
+    if (isApiCallList(calls)) {
+      /** @type {{ operation: string, args?: Obj, body?: Obj }[]} */
+      const items = [];
+      for (const call of calls) {
+        if (!isObject(call) || !isApiOperation(call.operation)) return null;
+        items.push({
+          operation: call.operation,
+          ...(isObject(call.args) ? { args: call.args } : {}),
+          ...(isObject(call.body) ? { body: call.body } : {}),
+        });
+      }
+      return { command, args: { service, calls: items, ...shape } };
+    }
+    if (!isApiOperation(operation)) return null;
     return {
       command,
       args: {
@@ -968,8 +1034,7 @@ export function parseAgentRequest(command, given) {
         operation,
         ...(isObject(params) ? { args: params } : {}),
         ...(isObject(body) ? { body } : {}),
-        ...(isApiFields(fields) ? { fields: [...fields] } : {}),
-        ...(typeof max_chars === "number" ? { max_chars } : {}),
+        ...shape,
       },
     };
   }
@@ -1574,6 +1639,10 @@ function checkApiFindResult(result, errors) {
  * @param {Obj} result @param {string[]} errors
  */
 function checkApiCallResult(result, errors) {
+  if ("items" in result) {
+    checkApiBatchResult(result, errors);
+    return;
+  }
   noExtraFields(
     result,
     ["header", "body", "status", "next", "retryAfter", "problem"],
@@ -1592,6 +1661,34 @@ function checkApiCallResult(result, errors) {
   for (const key of ["retryAfter", "problem"]) {
     if (key in result && typeof result[key] !== "string")
       errors.push(`result.${key} must be a string`);
+  }
+}
+
+/**
+ * A batch's result (agent-apis behaviour 38): Vimma's summary, one header line an item, in
+ * order, each reply inside the untrusted-content delimiters, and whether every item was sent and
+ * answered below 400.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiBatchResult(result, errors) {
+  noExtraFields(result, ["summary", "items", "complete"], errors, "result.");
+  checkFields(result, "result", { strings: ["summary"] }, errors);
+  if (typeof result.complete !== "boolean") errors.push("result.complete must be a boolean");
+  const items = result.items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_API_CALLS) {
+    errors.push(`result.items must be a list of 1 to ${MAX_API_CALLS} items`);
+    return;
+  }
+  for (const [i, item] of items.entries()) {
+    if (!isObject(item)) {
+      errors.push(`result.items[${i}] must be an object`);
+      continue;
+    }
+    noExtraFields(item, ["header", "body"], errors, `result.items[${i}].`);
+    if (typeof item.header !== "string") errors.push(`result.items[${i}].header must be a string`);
+    if ("body" in item && !insideDelimiters(item.body)) {
+      errors.push(`result.items[${i}].body must be inside the untrusted-content delimiters`);
+    }
   }
 }
 

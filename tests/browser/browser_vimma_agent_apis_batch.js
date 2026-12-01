@@ -1,0 +1,462 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/agent-apis.md, Delivery 12 (batches of writes), behaviour 38, decisions 34
+// and 44. `vimma_api_call` with `calls` sends 2 to 20 writes of one service under one question,
+// asked every time with y and n only, with `:mcp request`'s list of every body opening with it.
+// A yes sends exactly those requests, in order, one a second; Vimma checks the service again
+// before each, and the batch stops at the first request that fails. The result says what became
+// of each item. The fixture service logs each write with its number and when it came.
+
+"use strict";
+
+/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global Client -- from head_vimma_control.js */
+/* global writeApis -- from head_vimma_apis.js */
+
+const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
+);
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/api-net.mjs",
+);
+const { questionLine, isCheckpoint } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+const { AgentUi } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/agent-ui.mjs");
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const SERVICE = `${DIR}file_vimma_agent_apis_batch.sjs`;
+const SERVICE_BASE = DIR.replace(/\/$/, "");
+const SERVICE_URL = `${SERVICE_BASE}/file_vimma_agent_apis_batch.sjs`;
+const ENTRY = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+const TOKEN_ENTRY = `${ENTRY}auth = "token"\n`;
+const TOKEN = "batch_Vimma0Test1Token";
+
+add_setup(async () => {
+  OSKeyStoreTestUtils.setup();
+  registerCleanupFunction(async () => {
+    for (const p of Services.perms.all) {
+      if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+    }
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+    await VimmaControl.settled();
+    for (const l of await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" })) {
+      await Services.logins.removeLoginAsync(l);
+    }
+    await OSKeyStoreTestUtils.cleanup();
+  });
+});
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/**
+ * A throwaway config folder with `apis` as files of apis/, in force for `task` with the feature
+ * on.
+ * @param {string} apis
+ * @param {(dir: string) => Promise<void>} task
+ */
+async function withApis(apis, task) {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-batch");
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await writeApis(dir, apis);
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      // The tasks read the folder with ConfigHost.reload() (#1824).
+      ["vimma.config.pollMs", 600000],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  await ApiHost.clearCacheForTests();
+  ApiHost.rates.clear();
+  await fetch(`${SERVICE}?reset`, { cache: "no-store" });
+  try {
+    await ConfigHost.reload();
+    await task(dir);
+  } finally {
+    AgentGate.revoke();
+    ApiHost.rates.clear();
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+}
+
+/**
+ * The writes the fixture got, in the order they came.
+ * @returns {Promise<{ n: number, body: string, at: number }[]>}
+ */
+async function served() {
+  const r = await fetch(`${SERVICE}?log`, { cache: "no-store" });
+  return r.json();
+}
+
+/** An agent connection after its hello, with MCP on. */
+async function agentClient() {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+  await VimmaControl.settled();
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name: "api-agent" } });
+  return c;
+}
+
+/** The oldest waiting question, once there is one. */
+async function question() {
+  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+}
+
+/** A grant for `c`, made on a find answered `a`. @param {Client} c */
+async function grant(c) {
+  const id = c.request("agent-api-find", {});
+  AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+  await c.response(id);
+}
+
+/** @param {number} n @param {string} [label] */
+const item = (n, label = "triage") => ({
+  operation: "addLabel",
+  args: { n },
+  body: { labels: [label] },
+});
+/** @param {...[number, string?]} items */
+const batch = (...items) => ({
+  service: "fixture",
+  calls: items.map(([n, label]) => item(n, label)),
+});
+/** @param {{ items?: { header: string }[] }} [result] */
+const headers = (result) => (result?.items ?? []).map((i) => i.header.replace(/ → .*$/, ""));
+const lineText = (/** @type {AskedQuestion} */ q) =>
+  questionLine(q, { grantMinutes: 0 })
+    .parts.map((/** @type {{ text: string }} */ p) => p.text)
+    .join("");
+
+add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_in_order() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const id = c.request("agent-api-call", batch([1], [2, "bug"], [3]));
+    const q = await question();
+    Assert.ok(isCheckpoint(q), "the batch is asked under the grant, as a checkpoint");
+    Assert.equal(
+      lineText(q),
+      `▲ api-agent wants to send 3 requests: fixture → 1. POST ${SERVICE_URL}?n=1  labels ` +
+        `["triage"] · 2. POST ${SERVICE_URL}?n=2  labels ["bug"] · 3. POST ${SERVICE_URL}?n=3  ` +
+        'labels ["triage"]',
+    );
+    Assert.equal((await served()).length, 0, "nothing is sent before the yes");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(AgentGate.waiting.length, 0, "one question for the whole batch");
+    Assert.equal(r.result?.complete, true);
+    Assert.equal(r.result?.summary, "all 3 requests sent");
+    Assert.deepEqual(headers(r.result), [
+      `1. sent: POST ${SERVICE_URL}?n=1`,
+      `2. sent: POST ${SERVICE_URL}?n=2`,
+      `3. sent: POST ${SERVICE_URL}?n=3`,
+    ]);
+    Assert.deepEqual(
+      (await served()).map((s) => [s.n, s.body]),
+      [
+        [1, '{"labels":["triage"]}'],
+        [2, '{"labels":["bug"]}'],
+        [3, '{"labels":["triage"]}'],
+      ],
+      "exactly those requests, in that order",
+    );
+    // Each request is a log row with the batch it belongs to.
+    const rows = AgentGate.log.filter(
+      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call" && e.outcome === "replied",
+    );
+    Assert.equal(rows.length, 3);
+    for (const [i, row] of [...rows].reverse().entries()) {
+      Assert.stringMatches(row.detail, new RegExp(`^batch \\d+, ${i + 1} of 3: fixture POST`));
+      Assert.equal(row.why, "201");
+    }
+    // The next batch asks again.
+    const again = c.request("agent-api-call", batch([4], [5]));
+    AgentGate.answer((await question()).id, { kind: "deny" });
+    Assert.equal((await c.response(again)).error?.reason, "user");
+    Assert.equal((await served()).length, 3, "a no sends nothing");
+    c.close();
+  });
+});
+
+add_task(async function a_batch_is_sent_one_request_a_second() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2], [3]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    Assert.equal((await c.response(id)).result?.complete, true);
+    const at = (await served()).map((s) => s.at);
+    Assert.equal(at.length, 3);
+    for (let i = 1; i < at.length; i++) {
+      // The fixture's clock is the browser's; a timer may fire a little early.
+      Assert.greaterOrEqual(at[i] - at[i - 1], 950, `request ${i + 1} a second after the last`);
+    }
+    c.close();
+  });
+});
+
+add_task(async function mcp_request_shows_every_body_of_the_batch() {
+  await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
+  const view = () =>
+    /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
+  const viewOpen = () => view()?.hidden === false;
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2, "bug"]));
+    const q = await question();
+    AgentUi.answer(window);
+    // Behaviour 51: a batch that is not summed up opens the list with its question.
+    await until(viewOpen, "the list opens with the question");
+    const shown = /** @type {HTMLElement} */ (view());
+    Assert.equal(
+      shown.querySelector(".vimma-request-view-title")?.textContent,
+      "▲ api-agent wants to send 2 requests: fixture",
+    );
+    Assert.equal(
+      shown.querySelector(".vimma-request-view-body")?.textContent,
+      [
+        `1. POST ${SERVICE_URL}?n=1`,
+        '{\n  "labels": [\n    "triage"\n  ]\n}',
+        "",
+        `2. POST ${SERVICE_URL}?n=2`,
+        '{\n  "labels": [\n    "bug"\n  ]\n}',
+      ].join("\n"),
+      "every request, numbered, with its body whole",
+    );
+    // Its keys are its own: y does not answer the question behind it.
+    EventUtils.synthesizeKey("y");
+    Assert.deepEqual(
+      AgentGate.waiting.map((/** @type {AskedQuestion} */ w) => w.id),
+      [q.id],
+      "the question still waits",
+    );
+    EventUtils.synthesizeKey("q");
+    await until(() => !viewOpen(), "q closes the list");
+    AgentGate.answer(q.id, { kind: "deny" });
+    Assert.equal((await c.response(id)).error?.reason, "user");
+    Assert.ok(!viewOpen(), "the list does not come back");
+    c.close();
+  });
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function the_request_list_opens_with_a_batch_that_is_not_summed_up() {
+  const viewOpen = () => document.getElementById("vimma-request-view")?.hidden === false;
+  await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    // A single write's question opens no list.
+    const one = c.request("agent-api-call", { service: "fixture", ...item(1) });
+    const single = await question();
+    AgentUi.answer(window);
+    await until(
+      () => document.getElementById("vimma-agent-prompt")?.hidden === false,
+      "the line opens",
+    );
+    Assert.ok(!viewOpen(), "a single write opens no list");
+    AgentGate.answer(single.id, { kind: "deny" });
+    await c.response(one);
+    const id = c.request("agent-api-call", batch([1], [2]));
+    const q = await question();
+    AgentUi.answer(window);
+    await until(viewOpen, "the batch's list opens with its question");
+    EventUtils.synthesizeKey("q");
+    await until(() => !viewOpen(), "q closes it");
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
+    c.close();
+  });
+  await SpecialPowers.popPrefEnv();
+});
+
+add_task(async function a_changed_file_or_token_while_the_batch_waits_sends_nothing() {
+  await withApis(ENTRY, async (dir) => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2]));
+    const q = await question();
+    await writeApis(dir, `${ENTRY}max_chars = 5000\n`);
+    await ConfigHost.reload();
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.error?.reason, "changed", "the batch is denied as changed");
+    Assert.equal((await served()).length, 0, "nothing was sent");
+    c.close();
+  });
+  await withApis(TOKEN_ENTRY, async () => {
+    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2]));
+    const q = await question();
+    await ApiHost.forgetToken("fixture");
+    AgentGate.answer(q.id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.result?.complete, false);
+    Assert.deepEqual(headers(r.result), [
+      '1. failed: fixture needs a token (auth = "token") and has none: tell the user to run ' +
+        ":api token fixture on its own and type the token in the masked field it opens; nothing " +
+        "was sent",
+      "2. not sent",
+    ]);
+    Assert.equal((await served()).length, 0, "nothing was sent without the token");
+    c.close();
+  });
+});
+
+add_task(async function a_change_during_the_batch_stops_it_there() {
+  await withApis(ENTRY, async (dir) => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2], [3]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await until(async () => (await served()).length === 1, "the first request is sent");
+    // Within the second before the next request, the user changes the service's file.
+    await writeApis(dir, `${ENTRY}max_chars = 5000\n`);
+    await ConfigHost.reload();
+    const r = await c.response(id);
+    Assert.equal(r.result?.complete, false);
+    Assert.equal(
+      r.result?.summary,
+      "the batch stopped at request 2 of 3 (failed): 1 sent before it, 1 not sent",
+    );
+    Assert.deepEqual(headers(r.result), [
+      `1. sent: POST ${SERVICE_URL}?n=1`,
+      "2. failed: fixture's file or its token changed after the user was asked; nothing was sent",
+      "3. not sent",
+    ]);
+    Assert.equal((await served()).length, 1, "nothing after the change");
+    c.close();
+  });
+});
+
+add_task(async function the_batch_stops_at_the_first_failed_request() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2, "fail"], [3]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.result?.complete, false);
+    Assert.deepEqual(headers(r.result), [
+      `1. sent: POST ${SERVICE_URL}?n=1`,
+      `2. failed: POST ${SERVICE_URL}?n=2`,
+      "3. not sent",
+    ]);
+    Assert.stringContains(
+      r.result?.items?.[1]?.header ?? "",
+      "422 application/json, 27 characters · the service refused the arguments (422)",
+    );
+    Assert.stringContains(r.result?.items?.[1]?.body ?? "", "no such label", "with its reply");
+    Assert.deepEqual(
+      (await served()).map((s) => s.n),
+      [1, 2],
+      "the rest are not sent",
+    );
+    const row = AgentGate.log.find(
+      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call" && e.why === "not sent",
+    );
+    Assert.stringMatches(row?.detail ?? "", /^batch \d+, 3 of 3: /, "the unsent one is logged");
+    Assert.equal(row?.outcome, "stopped");
+    c.close();
+  });
+});
+
+add_task(async function a_timeout_is_reported_as_outcome_unknown() {
+  const before = ApiHost.limits.callTimeoutMs;
+  ApiHost.limits.callTimeoutMs = 1500;
+  try {
+    await withApis(ENTRY, async () => {
+      const c = await agentClient();
+      const id = c.request("agent-api-call", batch([1], [2, "slow"], [3]));
+      AgentGate.answer((await question()).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(
+        r.result?.summary,
+        "the batch stopped at request 2 of 3 (outcome unknown): 1 sent before it, 1 not sent",
+      );
+      Assert.equal(
+        r.result?.items?.[1]?.header,
+        "2. outcome unknown: example.com did not answer within 2 s, and the service may have " +
+          "made the change: read it before you send this write again",
+      );
+      Assert.equal(r.result?.items?.[2]?.header, "3. not sent");
+      // A single write that times out says the same.
+      const one = c.request("agent-api-call", { service: "fixture", ...item(4, "slow") });
+      AgentGate.answer((await question()).id, { kind: "once" });
+      const single = await c.response(one);
+      Assert.stringContains(single.error?.message ?? "", "outcome unknown: example.com");
+      Assert.deepEqual(
+        (await served()).map((s) => s.n),
+        [1, 2, 4],
+      );
+      c.close();
+    });
+  } finally {
+    ApiHost.limits.callTimeoutMs = before;
+  }
+});
+
+add_task(async function n_sends_nothing_and_counts_once_towards_the_mute() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const deny = async (/** @type {object} */ args) => {
+      const id = c.request("agent-api-call", args);
+      AgentGate.answer((await question()).id, { kind: "deny" });
+      return c.response(id);
+    };
+    Assert.equal((await deny(batch([1], [2], [3]))).error?.reason, "user");
+    // Three noes in a row mute: the batch's no is one of them, not three.
+    Assert.equal((await deny({ service: "fixture", ...item(4) })).error?.reason, "user");
+    Assert.equal((await deny({ service: "fixture", ...item(5) })).error?.reason, "user");
+    const muted = await c.call("agent-api-call", batch([6], [7]));
+    Assert.equal(muted.error?.reason, "muted", "the fourth is denied unasked");
+    Assert.equal((await served()).length, 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function a_batch_over_the_write_rate_is_refused_before_asking() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const twenty = Array.from({ length: 20 }, (_, i) => /** @type {[number]} */ ([i + 1]));
+    const id = c.request("agent-api-call", batch(...twenty));
+    AgentGate.answer((await question()).id, { kind: "deny" });
+    await c.response(id);
+    // A batch counts each item towards the 30 writes a minute, asked or not.
+    const eleven = twenty.slice(0, 11);
+    const r = await c.call("agent-api-call", batch(...eleven));
+    Assert.equal(r.error?.reason, "busy");
+    Assert.stringContains(r.error?.message ?? "", "too many vimma_api_call writes");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal((await served()).length, 0, "nothing was sent");
+    c.close();
+  });
+});

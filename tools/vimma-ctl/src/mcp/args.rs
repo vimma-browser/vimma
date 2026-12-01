@@ -5,7 +5,7 @@
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
 use super::types::{
-    FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart, ToolCall,
+    ApiItem, FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart, ToolCall,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
@@ -505,19 +505,32 @@ pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
             "operation",
             "args",
             "body",
+            "calls",
             "fields",
             "max_chars",
         ],
     )?;
     let service = api_service_arg(arguments.get("service"))?;
-    let operation = api_operation_arg(arguments.get("operation"))?;
-    let object_arg = |name: &str, says: &str| match arguments.get(name) {
-        None => Ok(None),
-        Some(Value::Object(o)) => Ok(Some(JsonObject(o.clone()))),
-        Some(_) => Err(says.to_string()),
+    let batch = match arguments.get("calls") {
+        None => None,
+        // agent-apis behaviour 38: the batch's items replace operation, args and body.
+        Some(_)
+            if ["operation", "args", "body"]
+                .iter()
+                .any(|k| arguments.contains_key(*k)) =>
+        {
+            return Err("calls replaces operation, args and body: send one or the other".into());
+        }
+        Some(calls) => Some(api_calls_arg(calls)?),
     };
-    let args = object_arg("args", "args must be an object of parameters")?;
-    let body = object_arg("body", "body must be an object")?;
+    let (operation, args, body) = match batch {
+        Some(_) => (String::new(), None, None),
+        None => (
+            api_operation_arg(arguments.get("operation"))?,
+            object_arg(arguments, "args", "args must be an object of parameters")?,
+            object_arg(arguments, "body", "body must be an object")?,
+        ),
+    };
     let fields = match arguments.get("fields") {
         None => None,
         Some(Value::Array(items)) if items.len() <= MAX_API_FIELDS => {
@@ -545,6 +558,14 @@ pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
                 .ok_or_else(|| format!("max_chars must be an integer from 1 to {MAX_API_CHARS}"))?,
         ),
     };
+    if let Some(calls) = batch {
+        return Ok(ToolCall::ApiBatch {
+            service,
+            calls,
+            fields,
+            max_chars,
+        });
+    }
     Ok(ToolCall::ApiCall {
         service,
         operation,
@@ -553,6 +574,72 @@ pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
         fields,
         max_chars,
     })
+}
+
+/// An optional argument that must be a JSON object.
+fn object_arg(
+    arguments: &BTreeMap<String, Value>,
+    name: &str,
+    says: &str,
+) -> Result<Option<JsonObject>, String> {
+    match arguments.get(name) {
+        None => Ok(None),
+        Some(Value::Object(o)) => Ok(Some(JsonObject(o.clone()))),
+        Some(_) => Err(says.to_string()),
+    }
+}
+
+/// The fewest and the most writes of a batch (vimma-core's `MIN_API_CALLS`, `MAX_API_CALLS`).
+const MIN_API_CALLS: usize = 2;
+const MAX_API_CALLS: usize = 20;
+
+/// A batch's `calls` (agent-apis behaviour 38, vimma-core's `checkApiCalls`): 2 to 20 objects,
+/// each an operation with its `args` and `body`. Whether each is a write of the service is
+/// Vimma's check, against the service's index.
+fn api_calls_arg(calls: &Value) -> Result<Vec<ApiItem>, String> {
+    let Value::Array(items) = calls else {
+        return Err(calls_size_error());
+    };
+    if !(MIN_API_CALLS..=MAX_API_CALLS).contains(&items.len()) {
+        return Err(calls_size_error());
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
+        let Value::Object(item) = item else {
+            return Err(format!(
+                "calls[{i}] must be an object with an operation, and its args and body"
+            ));
+        };
+        if let Some(key) = item
+            .keys()
+            .find(|k| !["operation", "args", "body"].contains(&k.as_str()))
+        {
+            let shown: String = key.chars().take(64).collect();
+            return Err(format!(
+                "unknown argument {}",
+                text(&format!("calls[{i}].{shown}"))
+            ));
+        }
+        let operation =
+            api_operation_arg(item.get("operation")).map_err(|e| format!("calls[{i}].{e}"))?;
+        let args = object_arg(item, "args", "args must be an object of parameters")
+            .map_err(|e| format!("calls[{i}].{e}"))?;
+        let body = object_arg(item, "body", "body must be an object")
+            .map_err(|e| format!("calls[{i}].{e}"))?;
+        out.push(ApiItem {
+            operation,
+            args,
+            body,
+        });
+    }
+    Ok(out)
+}
+
+fn calls_size_error() -> String {
+    format!(
+        "calls must be a list of {MIN_API_CALLS} to {MAX_API_CALLS} writes, each an object with \
+         an operation"
+    )
 }
 
 fn fields_error() -> String {
@@ -1895,6 +1982,93 @@ mod tests {
             };
             let t = tool_error_text(&r);
             assert!(t.contains(says), "{name} {arguments}: {t}");
+        }
+    }
+
+    // agent-apis behaviour 38: a batch's calls are 2 to 20 objects of an operation, its args
+    // and its body, in place of operation, args and body; a call with both never reaches Vimma.
+    #[test]
+    fn api_call_takes_a_batch_of_calls_or_one_operation_never_both() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let item = |n: u32| {
+            format!(
+                r#"{{"operation":"issues/add-labels","args":{{"issue_number":{n}}},"body":{{"labels":["triage"]}}}}"#
+            )
+        };
+        let calls = |n: u32| (1..=n).map(item).collect::<Vec<_>>().join(",");
+        let batch = format!(
+            r#"{{"service":"github","calls":[{}],"fields":["name"],"max_chars":4000}}"#,
+            calls(2)
+        );
+        let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_api_call", &batch)) else {
+            panic!("a batch did not reach Vimma");
+        };
+        assert_eq!(call.tool.name(), "vimma_api_call");
+        let (sent, args) = call.tool.command();
+        assert_eq!(sent, "agent-api-call");
+        assert_eq!(args, crate::json::parse(&batch).unwrap());
+        let twenty = format!(r#"{{"service":"github","calls":[{}]}}"#, calls(20));
+        assert!(matches!(
+            handle(&mut p, &call_line(6, "vimma_api_call", &twenty)),
+            Action::Call(_)
+        ));
+        let size = "calls must be a list of 2 to 20 writes, each an object with an operation";
+        let one = format!(r#"{{"service":"github","calls":[{}]}}"#, calls(1));
+        let many = format!(r#"{{"service":"github","calls":[{}]}}"#, calls(21));
+        let both = format!(
+            r#"{{"service":"github","operation":"x","calls":[{}]}}"#,
+            calls(2)
+        );
+        let with_body = format!(
+            r#"{{"service":"github","body":{{}},"calls":[{}]}}"#,
+            calls(2)
+        );
+        let not_object = format!(r#"{{"service":"github","calls":[{},7]}}"#, item(1));
+        let no_operation = format!(
+            r#"{{"service":"github","calls":[{},{{"args":{{}}}}]}}"#,
+            item(1)
+        );
+        let bad_args = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","args":[1]}}]}}"#,
+            item(1)
+        );
+        let bad_body = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","body":"text"}}]}}"#,
+            item(1)
+        );
+        let stray = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","method":"DELETE"}}]}}"#,
+            item(1)
+        );
+        let either = "calls replaces operation, args and body: send one or the other";
+        for (arguments, says) in [
+            (one.as_str(), size),
+            (many.as_str(), size),
+            (r#"{"service":"github","calls":"x"}"#, size),
+            (both.as_str(), either),
+            (with_body.as_str(), either),
+            (
+                not_object.as_str(),
+                "calls[1] must be an object with an operation, and its args and body",
+            ),
+            (
+                no_operation.as_str(),
+                "calls[1].operation must be an operation id of 1 to 100",
+            ),
+            (
+                bad_args.as_str(),
+                "calls[1].args must be an object of parameters",
+            ),
+            (bad_body.as_str(), "calls[1].body must be an object"),
+            (stray.as_str(), "unknown argument \"calls[1].method\""),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_api_call", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
         }
     }
 

@@ -112,6 +112,39 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
             }
             ("agent-api-call", Value::Object(out))
         }
+        // agent-apis behaviour 38: the batch's items, in order, each as a single call's.
+        ToolCall::ApiBatch {
+            service,
+            calls,
+            fields,
+            max_chars,
+        } => {
+            put("service", text(service));
+            let items = calls
+                .iter()
+                .map(|c| {
+                    let mut item = BTreeMap::from([("operation".to_string(), text(&c.operation))]);
+                    if let Some(args) = &c.args {
+                        item.insert("args".into(), Value::Object(args.0.clone()));
+                    }
+                    if let Some(body) = &c.body {
+                        item.insert("body".into(), Value::Object(body.0.clone()));
+                    }
+                    Value::Object(item)
+                })
+                .collect();
+            put("calls", Value::Array(items));
+            if let Some(fields) = fields {
+                put(
+                    "fields",
+                    Value::Array(fields.iter().map(|f| text(f)).collect()),
+                );
+            }
+            if let Some(max_chars) = max_chars {
+                put("max_chars", Value::Number(exact_f64(*max_chars)));
+            }
+            ("agent-api-call", Value::Object(out))
+        }
         ToolCall::ApiPropose { name, spec, base } => {
             put("name", text(name));
             put("spec", text(spec));
@@ -184,7 +217,7 @@ impl ToolCall {
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
             ToolCall::ApiFind { .. } => "vimma_api_find",
-            ToolCall::ApiCall { .. } => "vimma_api_call",
+            ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. } => "vimma_api_call",
             ToolCall::ApiPropose { .. } => "vimma_api_propose",
         }
     }
@@ -307,9 +340,10 @@ impl ToolCall {
                 "agent-hover",
                 hover_command(tab, label.as_deref(), *elements, filters),
             ),
-            ToolCall::ApiFind { .. } | ToolCall::ApiCall { .. } | ToolCall::ApiPropose { .. } => {
-                api_command(self)
-            }
+            ToolCall::ApiFind { .. }
+            | ToolCall::ApiCall { .. }
+            | ToolCall::ApiBatch { .. }
+            | ToolCall::ApiPropose { .. } => api_command(self),
         }
     }
 }
