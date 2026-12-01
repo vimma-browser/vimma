@@ -24,6 +24,7 @@ import { temporaryCountText } from "../core/tempcontainers.mjs";
 /** @import { DownloadItem } from "../core/downloads.mjs" */
 /** @import { SplitItem } from "../core/splits.mjs" */
 /** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
+/** @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[] }} ApiView */
 
 export const PICKER_ID = "vimma-picker";
 export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
@@ -862,17 +863,132 @@ export class DownloadPicker extends AddonPicker {
   }
 }
 
+/** The hint of a service's view (docs/specs/agent-apis.md behaviour 60). */
+export const API_VIEW_HINT = "Esc or q back to the list";
+
 /**
  * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files, read when it
- * opens and read again after a key that changes them (`refresh`).
+ * opens and read again after a key that changes them (`refresh`). `Enter` on a row shows that
+ * service's view in place of the list, and `Esc` or `q` there returns to the list (behaviour 60,
+ * decision 53).
  */
 export class ApiListPicker extends AddonPicker {
   /**
    * @param {BrowserWindow} win  a browser window
-   * @param {ConstructorParameters<typeof AddonPicker>[1]} host
+   * @param {ConstructorParameters<typeof AddonPicker>[1] & {
+   *   view?: (id: string) => Promise<ApiView | null> }} host  view: the row's view, read when it
+   *   is opened, null when its service is gone
    */
   constructor(win, host) {
     super(win, host, APIS);
+    this.viewOf = host.view ?? (async () => null);
+    /** @type {string | null} the row whose view is shown in place of the list */
+    this.viewing = null;
+    /** Bumped by each view asked for and by close, so that a view read late is not shown. */
+    this.viewAsks = 0;
+    /** @type {HTMLElement | null} */
+    this.viewList = null;
+  }
+
+  /** @param {string} key */
+  key(key) {
+    if (this.viewing !== null) {
+      // The view's keys of decision 53 come with the list's; until then it reads only.
+      if (key === "esc" || key === "q") this.showList();
+      return;
+    }
+    super.key(key);
+  }
+
+  /**
+   * Reads row `id`'s view and shows it in place of the list, unless the list closed or another
+   * view was asked for meanwhile. A row whose service is gone reads the list again.
+   * @param {string} id
+   */
+  async openView(id) {
+    const asked = ++this.viewAsks;
+    const view = await this.viewOf(id);
+    if (asked !== this.viewAsks || !this.isOpen) return;
+    if (!view) {
+      this.notice("that service is no longer listed; the list is read again");
+      await this.refresh();
+      return;
+    }
+    this.showView(id, view);
+  }
+
+  /**
+   * @private
+   * @param {string} id @param {ApiView} view
+   */
+  showView(id, view) {
+    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+    const doc = this.win.document;
+    /** @param {string} tag @param {string} className @param {string} [text] */
+    const el = (tag, className, text = "") => {
+      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+      node.className = className;
+      node.textContent = text;
+      return node;
+    };
+    let lines = this.viewList;
+    if (!lines) {
+      lines = el("ul", "vimma-api-view");
+      // A list of lines that reads only: no option is selected, so no listbox (m7-a11y).
+      lines.setAttribute("role", "list");
+      lines.tabIndex = -1;
+      dialog.append(lines);
+      this.viewList = lines;
+    }
+    lines.setAttribute("aria-label", view.title);
+    lines.replaceChildren(
+      ...view.lines.map((line) => {
+        const li = el("li", `vimma-picker-row${line.problem ? " vimma-picker-problem" : ""}`);
+        li.setAttribute("role", "listitem");
+        li.append(
+          el("span", "vimma-picker-index", line.label),
+          el("span", "vimma-picker-title", line.text),
+        );
+        return li;
+      }),
+    );
+    this.viewing = id;
+    this.heading(view.title, API_VIEW_HINT);
+    /** @type {HTMLElement} */ (this.list).hidden = true;
+    lines.hidden = false;
+    lines.scrollTop = 0;
+    lines.focus();
+  }
+
+  /** The list again, as it was, in place of the view. */
+  showList() {
+    if (this.viewing === null) return;
+    this.viewing = null;
+    this.viewAsks++;
+    this.heading(this.look.title, this.look.hint);
+    if (this.viewList) this.viewList.hidden = true;
+    const list = /** @type {HTMLElement} */ (this.list);
+    list.hidden = false;
+    list.focus();
+  }
+
+  /**
+   * @private
+   * @param {string} title @param {string} hint
+   */
+  heading(title, hint) {
+    const h1 = this.dialog?.querySelector("h1");
+    if (h1) h1.textContent = title;
+    this.dialog?.setAttribute("aria-label", title);
+    const shown = this.dialog?.querySelector(".vimma-picker-hint");
+    if (shown) shown.textContent = hint;
+  }
+
+  /** @param {{ tabChanged?: boolean }} [options] */
+  close(options) {
+    this.viewAsks++;
+    this.showList();
+    super.close(options);
   }
 }
 

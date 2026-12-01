@@ -710,6 +710,8 @@ const COMMANDS = {
       AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
       return apiBusy(conn, refusal);
     };
+    // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
+    apiRates.name(conn, state.agent?.client ?? "");
     const service = ApiHost.serviceFor(args.service, conn);
     if (!service) {
       // Counted for the connection, so that even a loop of calls to no service is bounded.
@@ -845,6 +847,14 @@ const COMMANDS = {
       throw e;
     }
     if (NOT_SENT.has(sent.net)) same?.release();
+    // Behaviour 60: the last call the service's view shows is one that went out to it.
+    else {
+      apiRates.called(conn, service, {
+        at: Date.now(),
+        method: request.method,
+        status: sent.status === undefined ? stopWhy(sent.net) : String(sent.status),
+      });
+    }
     if (sent.net === "paused" && "error" in sent) {
       throw busy(
         apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },

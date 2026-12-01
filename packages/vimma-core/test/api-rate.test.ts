@@ -343,6 +343,32 @@ describe("the loop breaker (behaviour 49, decision 41)", () => {
     expect(r.reads.get(`1\n${GH.name} ${GH.origin}`)).toBeUndefined();
   });
 
+  // Behaviours 60 and 66: the service's view lists each connection the loop breaker paused, by
+  // the agent's name, with the time it ends and the rule; a closed connection's goes with it.
+  test("the service's loop pauses name each agent, the time they end and the rule", () => {
+    const r = new ApiRates();
+    r.name(1, "claude-code");
+    r.name(2, "codex");
+    const read = "GET https://api.github.com/repos/o/r/issues";
+    for (const at of [0, 1, 2]) r.sameRead(1, GH, read, at);
+    r.sameRead(1, GH, read, 3);
+    for (let i = 0; i < 5; i++) r.replied(2, GH, 500);
+    r.paused(2, GH, 10);
+    // Connection 3 never said its name; petstore has no pause.
+    for (const at of [0, 1, 2, 3]) r.sameRead(3, GH, read, at);
+    expect(r.connectionPauses(GH, 20)).toEqual([
+      { agent: "claude-code", until: 60_003, rule: "the same read four times" },
+      { agent: "codex", until: 60_010, rule: "five failures in a row" },
+      { agent: "", until: 60_003, rule: "the same read four times" },
+    ]);
+    expect(r.connectionPauses(PET, 20)).toEqual([]);
+    // A pause that ended is not listed, and a closed connection's name and pause go.
+    expect(r.connectionPauses(GH, 60_005).map((p) => p.agent)).toEqual(["codex"]);
+    r.forget(2);
+    expect(r.connectionPauses(GH, 20).map((p) => p.agent)).toEqual(["claude-code", ""]);
+    expect(r.names.has(2)).toBe(false);
+  });
+
   test("a reply below 400 ends a run of failures", () => {
     const r = new ApiRates();
     for (let i = 0; i < 4; i++) r.replied(1, GH, 422);
@@ -354,5 +380,31 @@ describe("the loop breaker (behaviour 49, decision 41)", () => {
     expect(r.paused(1, GH, 0)).toBeNull();
     r.replied(1, GH, 401);
     expect(r.paused(1, GH, 0)).not.toBeNull();
+  });
+});
+
+// Behaviour 60: the service's view shows its last call, by any agent: its time, the agent, the
+// method and the status, for the service at its base's origin.
+describe("the last call of a service", () => {
+  test("is the latest call sent, by any connection, kept by name and origin", () => {
+    const r = new ApiRates();
+    expect(r.lastCall(GH)).toBeNull();
+    r.name(1, "claude-code");
+    r.name(2, "codex");
+    r.called(1, GH, { at: 1_000, method: "GET", status: "200" });
+    r.called(2, GH, { at: 2_000, method: "POST", status: "timeout" });
+    expect(r.lastCall(GH)).toEqual({
+      at: 2_000,
+      agent: "codex",
+      method: "POST",
+      status: "timeout",
+    });
+    expect(r.lastCall(PET)).toBeNull();
+    expect(r.lastCall({ ...GH, origin: "https://api.github.example" })).toBeNull();
+    // The service's record outlives the connection that made it, as its pause does.
+    r.forget(2);
+    expect(r.lastCall(GH)?.agent).toBe("codex");
+    r.clear();
+    expect(r.lastCall(GH)).toBeNull();
   });
 });

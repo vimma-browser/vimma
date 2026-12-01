@@ -9,6 +9,7 @@ import {
   checkRename,
   confirmQuestion,
   removeQuestion,
+  serviceView,
   shownName,
 } from "../src/api/api-list.mjs";
 import { pickerKey, openPicker } from "../src/ui/picker.mjs";
@@ -279,9 +280,14 @@ describe("the list's keys", () => {
     expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "github.toml" });
     state = pickerKey(state, "j").state;
     expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "petstore.toml" });
-    // Letters other than the list's keys do nothing on a row; Enter neither selects nor closes.
-    for (const key of ["o", "t", "x", "enter"])
-      expect(pickerKey(state, key).effect, key).toBeNull();
+    // Letters other than the list's keys do nothing on a row.
+    for (const key of ["o", "t", "x"]) expect(pickerKey(state, key).effect, key).toBeNull();
+    // Enter opens the row's view (behaviour 60), and never selects or closes.
+    expect(pickerKey(state, "enter").effect).toEqual({
+      type: "api",
+      key: "enter",
+      id: "petstore.toml",
+    });
     expect(pickerKey(state, "q").effect).toEqual({ type: "close" });
     // While searching, d types into the query.
     const searching = pickerKey(state, "/").state;
@@ -390,5 +396,202 @@ describe("shownName", () => {
     );
     const [item] = apiItems([{ ...BROKEN, fileName: "b\u202e.toml", name: "b\u202e" }]);
     expect(item?.display).toBe("b\\u202e");
+  });
+});
+
+// Behaviour 60, decision 53: the view of one service, one line each, with what a row has no
+// room for: base and spec whole, where the token goes and when it was entered, the purpose, the
+// operations under `only`, a pause and each agent the loop breaker paused, the last call, the
+// file, and a file's error after what could still be read.
+describe("the service's view", () => {
+  /** A local time today, as the view's clock shows it. */
+  const at = (h: number, m: number) => new Date(2026, 11, 1, h, m).getTime();
+  const TODAY = "2026-12-01";
+  const VIEW = {
+    name: "github",
+    state: "kept" as const,
+    proposed: true,
+    base: "https://api.github.com",
+    spec: "https://raw.githubusercontent.com/github/rest-api-description/main/api.github.com.json",
+    auth: "token" as const,
+    tokenHeader: null,
+    token: { entered: "2026-11-29", expires: "2027-02-27" },
+    purpose: 'triage "my" issues',
+    only: ["issues", "/repos/{owner}/{repo}/labels"],
+    operations: { kept: 87, total: 1281, truncated: false },
+    write: true,
+    pause: { until: at(14, 5), cause: "429" },
+    loops: [{ agent: "claude-code", until: at(14, 6), rule: "the same read four times" }],
+    lastCall: { at: at(14, 2), agent: "claude-code", method: "GET", status: "429" },
+    file: "~/.config/vimma/apis/github.toml",
+    description: null,
+    error: null,
+  };
+  const lines = (v: Parameters<typeof serviceView>[0]) =>
+    serviceView(v, TODAY).lines.map((l) => `${l.label} | ${l.text}${l.problem ? " !" : ""}`);
+
+  test("a kept service: every line, the token never, only its dates", () => {
+    const view = serviceView(VIEW, TODAY);
+    expect(view.title).toBe("API github");
+    expect(lines(VIEW)).toEqual([
+      "state | kept, proposed",
+      "base | https://api.github.com",
+      "spec | https://raw.githubusercontent.com/github/rest-api-description/main/api.github.com.json",
+      "auth | token, sent as Authorization: Bearer",
+      "token | entered 2026-11-29, expires 2027-02-27",
+      'purpose | "triage \\"my\\" issues"',
+      "only | 87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)",
+      "write | on",
+      "paused | until 14:05 (429)",
+      "claude-code | paused until 14:06: the same read four times",
+      "last call | 14:02 claude-code GET 429",
+      "file | ~/.config/vimma/apis/github.toml",
+    ]);
+  });
+
+  test("each state of the token, the header it goes in, and no purpose, only or pause", () => {
+    const token = (t: Parameters<typeof serviceView>[0]["token"]) =>
+      lines({ ...VIEW, token: t }).find((l) => l.startsWith("token |"));
+    expect(token("none")).toBe("token | none");
+    expect(token("missing")).toBe("token | not set (:api token github)");
+    expect(token("unknown")).toBe("token | set, date not known");
+    expect(token({ entered: "2026-11-29", expires: null })).toBe("token | entered 2026-11-29");
+    expect(token({ entered: "2026-11-29", expires: "2026-11-30" })).toBe(
+      "token | entered 2026-11-29, expired 2026-11-30 (:api token github)",
+    );
+    expect(token({ entered: "2026-11-29", expires: TODAY })).toBe(
+      "token | entered 2026-11-29, expires 2026-12-01",
+    );
+    const plain = lines({
+      ...VIEW,
+      proposed: false,
+      auth: "none",
+      tokenHeader: null,
+      token: "none",
+      purpose: null,
+      only: [],
+      operations: { kept: 1281, total: 1281, truncated: false },
+      write: false,
+      pause: null,
+      loops: [],
+      lastCall: null,
+      description: "~/.config/vimma/apis/github.json",
+    });
+    expect(plain).toEqual([
+      "state | kept",
+      "base | https://api.github.com",
+      "spec | https://raw.githubusercontent.com/github/rest-api-description/main/api.github.com.json",
+      "auth | none",
+      "token | none",
+      "purpose | none",
+      "only | none: every operation (1,281)",
+      "write | off",
+      "last call | none since Vimma started",
+      "file | ~/.config/vimma/apis/github.toml, github.json",
+    ]);
+    expect(lines({ ...VIEW, tokenHeader: "X-Api-Key" })).toContain(
+      "auth | token, sent in the header X-Api-Key",
+    );
+  });
+
+  test("the operations before an index, a cut description, and entries cut at 80 columns", () => {
+    const only = (v: Partial<Parameters<typeof serviceView>[0]>) =>
+      lines({ ...VIEW, ...v }).find((l) => l.startsWith("only |"));
+    expect(only({ operations: null })).toBe(
+      "only | issues, /repos/{owner}/{repo}/labels (not indexed yet)",
+    );
+    expect(only({ only: [], operations: null })).toBe(
+      "only | none: every operation (not indexed yet)",
+    );
+    expect(only({ only: [], operations: { kept: 1000, total: 1000, truncated: true } })).toBe(
+      "only | none: every operation (1,000, the description had more)",
+    );
+    expect(only({ only: ["pet"], operations: { kept: 1, total: 1, truncated: false } })).toBe(
+      "only | 1 of 1 operation (pet)",
+    );
+    const long = Array.from({ length: 12 }, (_, i) => `/repos/{owner}/{repo}/part${i}`);
+    const text = only({ only: long }) ?? "";
+    const entries = text.slice(text.indexOf("(") + 1, -1);
+    expect([...entries].length).toBe(80);
+    expect(entries.endsWith("…")).toBe(true);
+  });
+
+  test("a last call of another day says its date", () => {
+    const yesterday = new Date(2026, 10, 30, 9, 7).getTime();
+    expect(
+      lines({
+        ...VIEW,
+        lastCall: { at: yesterday, agent: "codex", method: "POST", status: "201" },
+      }),
+    ).toContain("last call | 2026-11-30 09:07 codex POST 201");
+  });
+
+  test("a tried service: who tried it, reads only, its token held, and no file", () => {
+    const tried = lines({
+      ...VIEW,
+      name: "petstore",
+      state: "tried",
+      proposed: true,
+      by: "agent claude-code",
+      token: "held",
+      write: false,
+      pause: null,
+      loops: [],
+      file: "",
+    });
+    expect(tried[0]).toBe("state | tried, proposed · by agent claude-code");
+    expect(tried).toContain("token | held until the try ends (:api keep petstore stores it)");
+    expect(tried).toContain("write | off: a try reads only");
+    expect(tried).toContain("file | none: a try has no file (:api keep petstore writes one)");
+    expect(lines({ ...VIEW, state: "tried, ended", by: "you (:api add)", file: "" })[0]).toBe(
+      "state | tried, ended, proposed · by you (:api add)",
+    );
+  });
+
+  test("a file with an error: what could be read, then the error with its line", () => {
+    const broken = lines({
+      ...VIEW,
+      name: "broken",
+      state: "error",
+      proposed: false,
+      base: undefined,
+      auth: "token",
+      tokenHeader: undefined,
+      token: null,
+      purpose: undefined,
+      only: undefined,
+      operations: null,
+      write: undefined,
+      pause: null,
+      loops: [],
+      lastCall: null,
+      file: "~/.config/vimma/apis/broken.toml",
+      error: "apis/broken.toml:2: base: base must start with https:// (in lower case)",
+    });
+    expect(broken).toEqual([
+      "state | error, not in force",
+      "base | not read",
+      "spec | https://raw.githubusercontent.com/github/rest-api-description/main/api.github.com.json",
+      "auth | token, header not read",
+      "token | not read",
+      "purpose | not read",
+      "only | not read",
+      "write | not read",
+      "last call | none since Vimma started",
+      "file | ~/.config/vimma/apis/broken.toml",
+      "error | apis/broken.toml:2: base: base must start with https:// (in lower case) !",
+    ]);
+  });
+
+  test("names, agents, files and errors are shown escaped", () => {
+    const shown = lines({
+      ...VIEW,
+      loops: [{ agent: "evil\u202Eedoc", until: at(14, 6), rule: "five failures in a row" }],
+      lastCall: { at: at(14, 2), agent: "a\nb", method: "GET", status: "200" },
+      error: "apis/x.toml:1: \u202E",
+    });
+    expect(shown).toContain("evil\\u202eedoc | paused until 14:06: five failures in a row");
+    expect(shown).toContain("last call | 14:02 a\\u000ab GET 200");
+    expect(shown.at(-1)).toBe("error | apis/x.toml:1: \\u202e !");
   });
 });

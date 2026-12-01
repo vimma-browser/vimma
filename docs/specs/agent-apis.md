@@ -11,7 +11,8 @@ moves the services to one file each in `apis/`, with `:api list`, `:api remove` 
 `:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
 the API tools beside the 100 others (behaviour 74), `:api rename` moves a service's file
 and token (behaviour 75), the token field takes an expiry date that `:api`'s row and a
-notice a stage show (behaviour 76; the service's view, behaviour 60, is not built yet), and
+notice a stage show (behaviour 76; the service's view shows it since Delivery 10's fourth pull
+request), and
 `:api add` with no address takes the selected tab's JSON description (behaviour 77);
 Delivery 10's first pull request builds
 trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
@@ -20,8 +21,10 @@ trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and th
 memory for a try of `:api add` and the description's `securitySchemes` in `:api add`'s question
 (behaviours 43 to 46, decision 38), and its third the rates by kind of call, the back-off a
 service asks for with its notice and `:api`'s `paused`, and the loop breaker (behaviours 47 to
-49 and 66, decisions 39 to 41 and 57; the loop breaker's line in the service's view comes with
-the view); Deliveries 10 to 15
+49 and 66, decisions 39 to 41 and 57), and its fourth the service's view that `Enter` opens
+from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
+53; the row keys and the log filter of behaviours 61 and 62 follow in a pull request of their
+own); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2505,6 +2508,14 @@ With Delivery 14:
   - `set base holds the new address to the rules of base`
 - `api-services.test.ts`: `a service that is off is left out of the list and refused by name`
 - `agent.test.ts`: `the log filter matches a row's service, agent or host without case`
+- `api-list.test.ts` (behaviour 60): `the service's view`, with
+  `a kept service: every line, the token never, only its dates`,
+  `a tried service: who tried it, reads only, its token held, and no file` and
+  `a file with an error: what could be read, then the error with its line`
+- `api-rate.test.ts` (behaviour 60): `the service's loop pauses name each agent, the time they
+end and the rule` and `the last call of a service`
+- `apis-file.test.ts` (behaviour 60): `a file with an error keeps the values that passed their
+own checks`
 - `agent-gate.test.ts`:
   `keeps the last 500 API rows beside the last 100 others, both in one list by time`
   (behaviour 74)
@@ -2546,6 +2557,7 @@ With Delivery 14:
   - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
   - `a_paused_service_shows_a_notice_and_its_row_says_paused`
   - `the_loop_breakers_pause_is_in_the_service_view`
+  - `a_tried_service_has_a_view`
   - `new_operations_under_only_show_a_notice` (with Delivery 14's count)
 - `browser_vimma_about.js`:
   - `the_apis_section_counts_services_and_names_none`
@@ -2876,7 +2888,44 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     ends a run. Counts, pauses and loop records are held in memory; a closed connection's counts
     and records go with it, and the service's stay. `vimma-ctl` and the built-in agent change
     nothing, since a refusal is a `busy` denial they already render. The loop breaker's line in
-    the service's view waits for the view (behaviour 60), which is not built yet.
+    the service's view came with the view, in the fourth pull request.
+
+    The fourth pull request builds the service's view of behaviour 60, with `Enter`, `Esc` and
+    `q`, and leaves the row keys and the log filter of behaviours 61 and 62 to a pull request of
+    their own, because the view gathers state from several places (the file, the token's
+    record, the cache, the rates) while the keys run commands that are built already, and each
+    is then small enough to review alone. It is built with these choices, each within
+    behaviour 60. Each line is a word that says what it is and its value (`base`, `token`,
+    `last call`), because a line read alone must say what it shows; the value wraps rather than
+    being cut, so that `base` and `spec` are whole. The token's line reads
+    `token entered 2026-11-29, expires 2027-02-27`, or `expired <date> (:api token <name>)`
+    after the date as the row says, `token set, date not known` for a token stored before
+    Vimma kept its dates, as behaviour 64 says `origin not known` for one, and
+    `token not set (:api token <name>)` for a token service without one, as the row says; a try
+    of `:api add` holding its token says that it is held until the try ends. The purpose is an
+    escaped string in quotes, as the questions show it. Without `only` the line says
+    `none: every operation (1,281)`, and before the description is indexed the count says
+    `not indexed yet`, since the view, like the list, never downloads a description or decrypts
+    a token, so that opening it makes no request and never asks for the primary password or a
+    keyring. A pause and each agent the loop breaker holds off the service have a line only
+    while they last, because a line that says nothing is paused is one more to read past; the
+    service's pause comes first, then each agent's, named as its hello named it
+    (`claude-code paused until 14:06: the same read four times`), as `:mcp log` names it, and
+    the name goes with the connection. The last call is the last request sent to the service by
+    any agent, a call refused before it was sent being no call to the service; its status is
+    the reply's or why none came (`timeout`), its time `HH:MM`, with the date before it when it
+    was not today, and it is held in memory by the service's name and its base's origin, as a
+    pause is, so that a call to another origin is not shown for the new one. A tried service
+    has a view too, which says who tried it, `write off: a try reads only` and that it has no
+    file. A file with an error shows each value that passed its own check and `not read` for
+    the others, because an error at one key leaves the other lines of the file meaningful; a
+    file that is not TOML shows `not read` throughout, and its error comes last in the error
+    colour. Lines that belong to parts not built yet come with them: `off` (behaviour 58), the
+    token's refusal (behaviour 63), the operations added since `:api confirm` and those the last
+    refresh no longer found (behaviours 56 and 65, with Delivery 14's record), and
+    `write_allowance` (Delivery 13). In the view the list's letters do nothing until the keys
+    of behaviour 61 are built, so that `d` there never removes a service the user is only
+    reading about.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
@@ -2938,8 +2987,8 @@ Each pull request is independently mergeable and tested; everything from 3 on is
 
 **Managing services from Vimma** (behaviours 57 to 67, decisions 50 to 58) is built in
 Delivery 10, after Delivery 9's picker, as pull requests of their own: the forms of `:api set`
-with `off` and `on`; `:api remove` for a try; the service's view, the row keys and the log
-filter; the token's date, its refusal and the tokens without a service; and the refresh
+with `off` and `on`; `:api remove` for a try; the service's view (Delivery 10's fourth pull
+request), then the row keys and the log filter in one of their own; the token's date, its refusal and the tokens without a service; and the refresh
 results with the "APIs" section of `about:vimma`. Two parts come with other pull requests: the
 pause's notice, the row's `paused` and the loop breaker's line in the view come with Delivery
 10's pull request for the rates, which makes the pauses, and the notice for new operations
