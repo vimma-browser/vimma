@@ -73,8 +73,13 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *   | { kind: "timeout", question: Question }
  *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       until: number }
- *   | { kind: "notice", text: string, hold?: boolean }} GateEvent  what listeners hear, for the notices
- *   (decisions 16, 20, 23; `notice`: an agent download's, decision 31)
+ *   | { kind: "notice", text: string, hold?: boolean }
+ *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
+ *       sent: boolean }}
+ *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
+ *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
+ *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
+ *   `status` null when no reply came
  */
 
 const queue = new AgentQueue();
@@ -616,6 +621,20 @@ export const AgentGate = {
     const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
     if (!label || !grant) return;
     changed({ kind: "ran", conn, tool, what: kept, label, until: Math.min(until, grant.until) });
+  },
+
+  /**
+   * How an API write a built-in conversation allowed ended (agent-chat-v2 Behaviour 21, V13):
+   * its method and address as asked, whether it reached the network and its reply's status,
+   * which AgentChat turns into the record line of the task that asked it. It comes after the
+   * call, since the question's answer does not say how the write went. Only a conversation
+   * keeps a record, so no other connection's writes are told.
+   * @param {ConnId} conn
+   * @param {{ method: string, url: string, status: number | null, sent: boolean }} write
+   */
+  wrote(conn, { method, url, status, sent }) {
+    if (!isBuiltinConn(conn)) return;
+    changed({ kind: "wrote", conn, method, url, status, sent });
   },
 
   /** `:mcp log`'s rows, newest first (mcp-drive D14): frozen, the log's own (M62). */

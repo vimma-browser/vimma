@@ -1,24 +1,15 @@
 # Spec: agent-chat-v2
 
-Status: accepted (Delivery 1, the back-off on 429 and network errors; Delivery 2, checkpoints
-that wait; Delivery 3, the notices when a task ends or asks; Delivery 4, the end-line hints,
-`continue`, `r`, named CLI stops and the cut-off summary; Delivery 5, `gt`, `:agent tab`,
-`:agent release` and the owner in refusals; Delivery 7, tabs offered back after a restart;
-Delivery 8, page reads kept for an agent CLI's next run; Delivery 9, prices in the `add:` flow
-and the header; Delivery 10, progress in the conversation list; Delivery 11, the empty
-transcript and setup's line; Delivery 12, find, input history, `Y` and links; Delivery 14, a
-container for each conversation; and Delivery 15, the settings line for a refused own tool,
-implemented; Delivery 6, the record, built for checkpoints answered, with the API-write line
-written by `recordLine` and called once agent APIs' tools land; Delivery 13, the shared-host
-notice, dropped unbuilt with #1710) ·
+Status: implemented (Delivery 13, the shared-host notice, dropped unbuilt with #1710) ·
 Area: `packages/vimma-core/src/agent/` (`agent-chat.mjs`, `agent-loop.mjs`, `agent-budget.mjs`,
 `agent-owners.mjs`, `agent-store.mjs`, `agent-list.mjs`, `agent-cli.mjs`, `agent-setup.mjs`,
-`agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`;
+`agent-chat-intro.mjs`), `packages/vimma-core/src/system/setup-steps.mjs`,
+`packages/vimma-core/src/api/api-agent.mjs` (`writeRecord`);
 `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`, `agent/AgentCli.sys.mjs`,
 `agent/AgentStore.sys.mjs`, `host/AgentGate.sys.mjs`, `ui/agent-chat*.mjs`, `setup/flow.mjs`,
-`ctl/agent-tabs.mjs`, `host/agent-chat-ops.mjs`, `workspaces/WorkspaceStore.sys.mjs`);
-`docs/guide.md`, `docs/security/`, `docs/limits.md` · Upstream patches: none · ADR: none. No new
-dependency.
+`ctl/agent-tabs.mjs`, `ctl/agent-commands.mjs`, `host/agent-chat-ops.mjs`,
+`workspaces/WorkspaceStore.sys.mjs`); `docs/guide.md`, `docs/security/`, `docs/limits.md` ·
+Upstream patches: none · ADR: none. No new dependency.
 
 Issues: [#1698](https://github.com/vimma-browser/vimma/issues/1698),
 [#1699](https://github.com/vimma-browser/vimma/issues/1699),
