@@ -1,0 +1,4 @@
+# The e2e scenario m0-agent-apis's service, served by tools/e2e/api-host.ts from apis/shop.json.
+spec = "https://api.shop.example/openapi.json"
+base = "https://api.shop.example/v1"
+purpose = "read and add the shop's items"

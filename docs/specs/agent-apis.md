@@ -39,7 +39,9 @@ a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's 
 request builds batches of writes under one question (behaviour 38, decision 34) with decision
 44's pace, `outcome unknown` and the list that opens with the question, and its second
 builds the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
-body; Deliveries 10 to 15
+body; Delivery 14's first pull request builds the e2e harness's scripted model and fixture
+services and the end-to-end scenario `m0-agent-apis`, whose step of a standing allowance comes
+after Delivery 13; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2647,6 +2649,11 @@ refreshed`, `a description a refresh could not have: since when, and why` and
   provider finds an operation, reads with `fields`, and a write stops at its question.
   (Delivery 14 builds it, with a proposal tried, then kept with `:api keep`, a batch of
   writes asked once, and three writes of one operation under a standing allowance.)
+  (Since changed: it is `tests/e2e/scenarios/m0-agent-apis.json`, with a file with an error
+  beside a good one. Its services are served at https names under `.example`, through a proxy
+  and a CA that only the test profile uses and trusts, rather than at a `fixture:` address on
+  127.0.0.1, because behaviour 4 refuses a local `base` and the test keeps that rule. Its step of three writes under a standing allowance is added once
+  Delivery 13 has built the allowance, because the scenario runs on `main`.)
 
 ## Docs and changelog
 
