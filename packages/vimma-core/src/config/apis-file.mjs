@@ -112,6 +112,7 @@ const KEYS = [
   "max_chars",
   "sites",
   "proposed",
+  "write_allowance",
   "purpose",
   "enabled",
 ];
@@ -135,13 +136,16 @@ const KEYS = [
  * @property {boolean} proposed
  * @property {string | null} purpose  what the service was set up for (behaviour 28)
  * @property {boolean} enabled     false: the user turned it off (behaviour 58)
+ * @property {boolean} writeAllowance  false: a write's question never offers the standing
+ *   allowance (behaviours 40 and 50)
  */
 
 /**
  * The values of a file with an error that passed their own checks, for the service's view
  * (behaviour 60): a key left out has its default, and `undefined` is a value that was not read.
  * @typedef {{ spec?: string, base?: string, origin?: string, auth?: "none" | "token",
- *   tokenHeader?: string | null, only?: string[], write?: boolean, proposed?: boolean,
+ *   tokenHeader?: string | null, only?: string[], write?: boolean, writeAllowance?: boolean,
+ *   proposed?: boolean,
  *   purpose?: string | null }} ServicePartial
  */
 
@@ -514,7 +518,7 @@ function readService(raw) {
     if (message) bad("only", message);
   }
 
-  for (const key of ["write", "proposed", "enabled"]) {
+  for (const key of ["write", "proposed", "enabled", "write_allowance"]) {
     const v = own(raw, key);
     if (v !== undefined && typeof v !== "boolean") bad(key, `${key} is true or false`);
   }
@@ -549,6 +553,7 @@ function readService(raw) {
   /** @param {string} key */
   const fine = (key) => !problems.some((p) => p.path[0] === key);
   const rawWrite = own(raw, "write");
+  const rawAllowance = own(raw, "write_allowance");
   const rawProposed = own(raw, "proposed");
   /** @type {ServicePartial} */
   const partial = {
@@ -561,6 +566,12 @@ function readService(raw) {
       : undefined,
     only: fine("only") ? (lists.only ?? []) : undefined,
     write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? true : undefined,
+    writeAllowance:
+      typeof rawAllowance === "boolean"
+        ? rawAllowance
+        : rawAllowance === undefined
+          ? true
+          : undefined,
     proposed: rawProposed === true,
     purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
   };
@@ -585,6 +596,7 @@ function readService(raw) {
       proposed: own(raw, "proposed") === true,
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
       enabled: own(raw, "enabled") !== false,
+      writeAllowance: own(raw, "write_allowance") !== false,
     },
   };
 }
@@ -734,6 +746,7 @@ export function removedStems(present) {
 const EDITABLE = new Set([
   "proposed",
   "write",
+  "write_allowance",
   "auth",
   "token_header",
   "enabled",
@@ -746,8 +759,8 @@ const EDITABLE = new Set([
 
 /**
  * One line of a service file set or removed by a command: `value` null removes the key's line.
- * @typedef {{ key: "proposed" | "write" | "auth" | "token_header" | "enabled" | "purpose"
- *   | "sites" | "max_chars" | "only" | "base",
+ * @typedef {{ key: "proposed" | "write" | "write_allowance" | "auth" | "token_header" | "enabled"
+ *   | "purpose" | "sites" | "max_chars" | "only" | "base",
  *   value: string | boolean | bigint | readonly string[] | null }} ServiceLineEdit
  */
 

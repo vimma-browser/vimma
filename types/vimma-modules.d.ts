@@ -67,6 +67,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-wait.mjs": typeof import("../src/browser/base/content/vimma/core/agent-wait.mjs");
   "chrome://browser/content/vimma/core/agent.mjs": typeof import("../src/browser/base/content/vimma/core/agent.mjs");
   "chrome://browser/content/vimma/core/api-agent.mjs": typeof import("../src/browser/base/content/vimma/core/api-agent.mjs");
+  "chrome://browser/content/vimma/core/api-allowance.mjs": typeof import("../src/browser/base/content/vimma/core/api-allowance.mjs");
   "chrome://browser/content/vimma/core/api-batch.mjs": typeof import("../src/browser/base/content/vimma/core/api-batch.mjs");
   "chrome://browser/content/vimma/core/api-list.mjs": typeof import("../src/browser/base/content/vimma/core/api-list.mjs");
   "chrome://browser/content/vimma/core/api-propose.mjs": typeof import("../src/browser/base/content/vimma/core/api-propose.mjs");
@@ -198,6 +199,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/key-log.mjs": typeof import("../src/browser/base/content/vimma/host/key-log.mjs");
   "chrome://browser/content/vimma/host/mcp-ops.mjs": typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs");
   "chrome://browser/content/vimma/host/native-swap.mjs": typeof import("../src/browser/base/content/vimma/host/native-swap.mjs");
+  "chrome://browser/content/vimma/host/open-menus.mjs": typeof import("../src/browser/base/content/vimma/host/open-menus.mjs");
   "chrome://browser/content/vimma/host/outline-ops.mjs": typeof import("../src/browser/base/content/vimma/host/outline-ops.mjs");
   "chrome://browser/content/vimma/host/page-ops.mjs": typeof import("../src/browser/base/content/vimma/host/page-ops.mjs");
   "chrome://browser/content/vimma/host/pane-ops.mjs": typeof import("../src/browser/base/content/vimma/host/pane-ops.mjs");
