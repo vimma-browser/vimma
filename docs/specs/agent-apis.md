@@ -10,7 +10,8 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
 `:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
 the API tools beside the 100 others (behaviour 74), and `:api rename` moves a service's file
-and token (behaviour 75); Delivery 10's first pull request builds
+and token (behaviour 75), and `:api add` with no address takes the selected tab's JSON
+description (behaviour 76); Delivery 10's first pull request builds
 trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
 `:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
@@ -910,6 +911,31 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     since it was read, and a private window (behaviour 46's last paragraph). A name with no
     file is refused with the names there are. The notice is `github → gh: renamed`, and
     `:api ` completes `rename` with each kept service's name.
+
+76. `:api add [<name>]` with no address takes the selected tab's address, because that tab is
+    where a user who found a description is looking. A word of a service name's form after
+    `add` is the name, since an address starts with `https://`. The tab gives its address only
+    when its document is JSON by the content type it was loaded with, `application/json` or
+    `application/<x>+json` (the types Firefox's JSON viewer shows as JSON, OpenAPI's
+    `application/vnd.oai.openapi+json` among them), because the type is what the server says
+    the document is, where an address ending in `.json` is only a name. A description served
+    as `text/plain`, a documentation page and a tab still without a document are refused with
+    `:api add needs an address: this tab shows no JSON description`, and nothing is downloaded
+    or asked. The address is the tab's own, as the browser holds it, without its fragment,
+    which never reaches the server; nothing the page shows or says is read, and a JSON document
+    runs no page script that could change the address. It is then held to `spec`'s rules as a
+    typed address is (behaviour 33), with the same refusals: an `http` address, a local host, a
+    query, a user name. Vimma downloads the description itself, as for a typed address, and
+    never takes what the tab shows, because a page may show a signed-in user another document
+    than the request Vimma makes gets, and what the user then keeps is what that request
+    returns. The question shows the address whole, as for a typed one.
+
+    A tab of the agent workspace or of a conversation's container is refused even when it
+    shows JSON, with a refusal that names `:api add <address>`, because an agent may have
+    chosen its address, and an address an agent chooses goes through a proposal, whose file
+    keeps `proposed` and whose first call on each connection asks (behaviours 24 and 25), while
+    `:api add`'s keep writes none and its try is unasked for every agent (behaviour 33). A
+    private window has no APIs (decision 18) and refuses `:api add` before it looks at a tab.
 
 ## Research
 
@@ -2428,6 +2454,15 @@ With Delivery 14:
   - `a_token_is_never_moved_over_another`
   - `a_failed_move_back_is_said_and_the_newcomer_is_announced`
   - `a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`
+- `api-services.test.ts` (behaviour 76):
+  `add without an address, or with a name alone, takes the tab's address`, and `tabAddSpec`'s
+  `takes the address of a JSON document, without its fragment`,
+  `refuses a tab that shows anything else, whatever its address says` and
+  `refuses a tab of the agent workspace, where an agent may have chosen the address`
+- `browser_vimma_agent_apis_add_tab.js` (behaviour 76):
+  - `api_add_without_an_address_takes_the_json_tabs_address`
+  - `api_add_without_an_address_refuses_a_tab_without_a_json_description`
+  - `api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`
 - `browser_vimma_agent_apis_manage.js`:
   - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
   - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
@@ -2757,7 +2792,7 @@ services" under Behaviour, with its tests.
   the log keep the old name. A tried service is refused with a message that names
   `:api keep <name>`, and so is every case of behaviour 46's last paragraph. The notice is
   `github → gh: renamed`.
-- **`:api add` with no address** ([#1724](https://github.com/vimma-browser/vimma/issues/1724)) takes the selected tab's address when
+- **`:api add` with no address** ([#1724](https://github.com/vimma-browser/vimma/issues/1724), behaviour 76) takes the selected tab's address when
   that tab shows a JSON document and the address passes the rules for `spec` (Delivery 7),
   since that tab is where a user who found a description is looking. Vimma downloads the
   description itself, as for a typed address, and never reads it from the tab, because a page

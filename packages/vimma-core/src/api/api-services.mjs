@@ -31,7 +31,7 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 /** A service's name (apis-file.mjs, NAME). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
-  ":api takes nothing or list (the list), add <description address> [<name>], keep <name>, " +
+  ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
   "drop <name>, refresh <name>, token <name> [--forget], remove <name>, restore <name> or " +
   "rename <name> <new name>";
 /** The longest token the masked field takes. */
@@ -45,12 +45,14 @@ export const MAX_TOKEN_CHARS = 4096;
  * @param {string | undefined} text
  * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60; `add <address> [<name>]`,
  * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
- * proposal's `spec` is. `rename <name> <new name>` is behaviour 75.
+ * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
+ * address, its `spec` null, takes the selected tab's (behaviour 76): a word of a name's form is a
+ * name, since an address starts with https://.
  * @returns {{ kind: "list" } | { kind: "refresh", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
- *   | { kind: "add", spec: string, name: string | null }
+ *   | { kind: "add", spec: string | null, name: string | null }
  *   | { kind: "rename", name: string, to: string }
  *   | { kind: "refuse", text: string }}
  */
@@ -64,12 +66,16 @@ export function parseApiCommand(text) {
       : { kind: "refuse", text: ":api list takes nothing" };
   }
   if (verb === "add") {
+    if (name === undefined) return { kind: "add", spec: null, name: null };
+    if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name };
     const extra = rest.slice(1);
     const named = rest[0];
-    if (name === undefined || extra.length || (named !== undefined && !NAME.test(named))) {
+    if (NAME.test(name) || extra.length || (named !== undefined && !NAME.test(named))) {
       return {
         kind: "refuse",
-        text: ":api add takes the address of an OpenAPI description, and a name of a-z, 0-9 and - after it if you like",
+        text:
+          ":api add takes the address of an OpenAPI description (or none, in a tab that shows " +
+          "one), and a name of a-z, 0-9 and - after it if you like",
       };
     }
     return { kind: "add", spec: name, name: named ?? null };
@@ -125,6 +131,42 @@ export function parseApiCommand(text) {
     "rename",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
+}
+
+/**
+ * What a tab shows as JSON: the content types Firefox's JSON viewer takes for JSON
+ * (devtools/client/jsonview/Sniffer.sys.mjs), `application/json` and `application/<x>+json`, the
+ * form of OpenAPI's `application/vnd.oai.openapi+json`. JSON Lines and `text/plain` are not.
+ */
+const JSON_TYPE = /^application\/(?:[^;\s]+\+)?json$/;
+const NO_TAB_JSON = ":api add needs an address: this tab shows no JSON description";
+
+/**
+ * `:api add` without an address (behaviour 76): the selected tab's address when the tab shows a
+ * JSON document, by the content type its document was loaded with, never by the address's
+ * suffix or anything the page says, because the type is what the server says the document is.
+ * The fragment is dropped, since it never reaches the server. A tab of the agent workspace is
+ * refused even then, because an agent may have chosen its address, and an address an agent
+ * chooses is a proposal, which keeps its `proposed` marker; `:api add`'s keep writes none. The
+ * address is then held to `spec`'s rules by the host, as a typed one is, and the host downloads
+ * the description itself: what the tab shows is never read.
+ * @param {{ contentType: string | null | undefined, address: string | null | undefined,
+ *   agent?: boolean }} tab  the document's content type and the tab's address, as the browser
+ *   holds them; `agent` when the tab is in the agent workspace's container or a conversation's
+ * @returns {{ spec: string } | { refuse: string }}
+ */
+export function tabAddSpec({ contentType, address, agent = false }) {
+  const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!JSON_TYPE.test(type) || !address) return { refuse: NO_TAB_JSON };
+  if (agent) {
+    return {
+      refuse:
+        ":api add takes no address from a tab of the agent workspace, where an agent may have " +
+        "chosen it: type it (:api add <address>), or let the agent propose the service",
+    };
+  }
+  const hash = address.indexOf("#");
+  return { spec: hash < 0 ? address : address.slice(0, hash) };
 }
 
 /**

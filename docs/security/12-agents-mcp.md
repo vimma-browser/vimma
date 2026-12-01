@@ -2188,7 +2188,12 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   try of that name runs; and `:api`'s list says who tried it from Vimma's own record (`agent
 <name>`, or `you (:api add)`), so an agent's chosen name cannot pass for the user. A try adds nothing an open under a grant cannot do: it reads only,
   anonymously, from an origin the description names, within the proposing agent's grant.
-  `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). After `k`, `ApiHost`
+  `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). `:api add` with no
+  address takes a tab's address only outside the agent workspace and its conversations'
+  containers, so an address an agent opened never becomes, by one `k`, a kept service without
+  `proposed` or a try that every agent calls unasked; the agent proposes it instead.
+  [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+  After `k`, `ApiHost`
   downloads the description as M69 says (no cookie, no redirect, the byte cap, the local-address
   checks), and nothing is written unless an absolute `servers` address of the description has
   `base`'s origin, or the description names none and `spec` has it, and the description has an

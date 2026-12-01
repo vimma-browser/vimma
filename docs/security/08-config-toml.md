@@ -383,7 +383,17 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     origin. It asks with both shown whole before anything is written or sent, and takes no key
     within Firefox's dialog delay (`security.dialog_enable_delay`) of the question showing, nor
     `T` or `K` for `t` or `k`, since the question follows a download during which the user may
-    type elsewhere. No agent command or page reaches `:api add` or `:api keep`, within what
+    type elsewhere. `:api add` with no address (behaviour 76) takes the selected tab's address,
+    as the browser holds it and without its fragment, only when the tab's document was loaded
+    as `application/json` or `application/<x>+json`, never in a private window and never from a
+    tab of the agent workspace or a conversation's container, where an agent may have chosen
+    the address and would get a file without `proposed`. The address then meets the same
+    `spec` rules and the same download as a typed one: what the tab shows is never read, so a
+    page cannot hand Vimma a description other than what Vimma's own request gets.
+    [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
+    [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
+    [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+    No agent command or page reaches `:api add` or `:api keep`, within what
     `:control on` grants (S13). The name is 1 to 32 of `a`-`z`, `0`-`9` and
     `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
     addresses that pass `checkBase` (no local host, no user name, query, fragment, `%`, double

@@ -1062,12 +1062,16 @@ export const ApiHost = {
    * `:api add <address> [<name>]` before its question (behaviour 33, decision 29): the address
    * checked as a proposal's `spec`, a name given checked and not taken, the description
    * downloaded at once and indexed, `base` taken from its servers (addBase), and a name derived
-   * from `base` when none was given. Every refusal comes before the question.
-   * @param {string} spec  as typed
+   * from `base` when none was given. Every refusal comes before the question. An address taken
+   * from the selected tab (behaviour 76) is checked and downloaded the same way; only the hint
+   * of where a name goes differs.
+   * @param {string} spec  as typed, or the tab's
    * @param {string | null} name  as typed, or null
+   * @param {{ fromTab?: boolean }} [options]
    * @returns {Promise<PreparedAdd | { error: string }>}
    */
-  async prepareAdd(spec, name) {
+  async prepareAdd(spec, name, { fromTab = false } = {}) {
+    const where = fromTab ? ":api add <name>" : "after the address";
     if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     let address;
     try {
@@ -1078,7 +1082,7 @@ export const ApiHost = {
     }
     const taken = (/** @type {string} */ n) =>
       serviceNamed(n) || ApiHost.takenNames.includes(n)
-        ? `Vimma already has a service named ${n}: give another name after the address`
+        ? `Vimma already has a service named ${n}: give another name (${where})`
         : null;
     if (name !== null && taken(name)) return { error: /** @type {string} */ (taken(name)) };
     if (rows.length >= MAX_SERVICES) {
@@ -1092,7 +1096,7 @@ export const ApiHost = {
     const chosen = name ?? derivedName(based.base);
     if (chosen === null) {
       return {
-        error: `no name can be taken from ${based.base}: give one after the address (a-z, 0-9 and -)`,
+        error: `no name can be taken from ${based.base}: give one (${where}; a-z, 0-9 and -)`,
       };
     }
     const again = taken(chosen);
