@@ -112,7 +112,9 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
    every checkpoint's (mcp-checkpoints C3); and in the chat window's prompt slot, which takes
    every key while the window has focus so that `:` opens the text itself, the hint is
    `y save it · n stop · : shows the text`, which also fits the narrow slot; issues #1788 and
-   #1789.)
+   #1789. While `:mcp request` is open, a notice sits above it, as above the command line,
+   because one at the window's foot covered the end of the text and the view's keys row;
+   issue #1815.)
 
 8. The file is written only to the agent download folder (`[mcp] download_dir`, M12), with
    mode 0600, under a name Vimma chooses: the name asked for, or with ` (1)`, ` (2)` and so on

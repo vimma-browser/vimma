@@ -918,7 +918,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`the_instructions_advise_against_full_control`](../../tools/vimma-ctl/src/mcp/instructions.rs)
 - M23. Every agent request that is answered, runs under a grant or is denied (by the gate, or
   after it: `in-use`, `changed`, the keys and show rates) **must** be in `:mcp log`, as must a `vimma_keys`
-  call that stopped early (the last 100, in memory only, cleared by `:mcp off`). Each row's
+  call that stopped early (the last 100, and beside them the last 500 rows of the API tools,
+  each kind dropping only its own oldest row; in memory only, cleared by `:mcp off`). Each row's
   agent name, title and keys or URL is its own bidi run. Every call under a grant
   **must** show a notice; a `vimma_keys` notice names the keys and the tab, and a follow under a
   grant names the host it loaded. Every follow that loads, asked or under a grant, **must** be a
@@ -926,6 +927,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   unasked and notices last seconds, so the log is how the user checks afterwards.
   [`test_mcp_log_lists_asked_and_granted_calls`](../../tests/browser/browser_vimma_mcp_log.js),
   [`keeps the last 100, newest first`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`keeps the last 500 API rows beside the last 100 others, both in one list by time`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_keys_under_a_grant_notice_and_rate`](../../tests/browser/browser_vimma_mcp_keys.js),
   [`test_cross_site_follow_asks_as_vimma_open`](../../tests/browser/browser_vimma_mcp_follow.js),
   [`a call under a grant shows what it did and the time left`](../../packages/vimma-core/test/agent-prompt.test.ts)
@@ -2238,7 +2240,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   plain no). `:mcp request` (in the chat window, `:`) shows the whole text from the gate's frozen
   copy (M62) while that question waits, each format and separator character spelt out as
   `⟨U+202E⟩` so the view cannot read otherwise than the file, and closes when the question no
-  longer waits; what is written is that text. After the yes the text is written to a hidden
+  longer waits; what is written is that text. While the view is open a notice sits above it, so
+  none covers the end of the text a yes acts on or its keys row. After the yes the text is written to a hidden
   `.part` in the folder with an exclusive create, chmod 0600 and checked, then through M13 as a
   download's `.part`: dangerous first bytes (`#!`, a program, an archive) refuse it with no key
   to allow it, ClamAV flags delete it, and a file ClamAV could not scan asks again (y/N, no
@@ -2271,6 +2274,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`saves_over_the_rate_are_busy_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
   [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.js),
   [`mcp_request_shows_the_text_whole_while_the_question_waits`](../../tests/browser/browser_vimma_agent_save.js),
+  [`a_notice_sits_above_the_mcp_request_view`](../../tests/browser/browser_vimma_agent_save.js),
   [`an_mcp_client_has_no_agent_save`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_folder_changed_while_the_question_waits_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_dangling_link_at_the_name_is_never_followed`](../../tests/browser/browser_vimma_agent_save.js),

@@ -206,7 +206,9 @@ the [user guide](guide.md); planned work is on the
   in the address of a page it opens later, as page text can. A write's question cuts each value
   at 40 columns; `:mcp request` shows the whole body. `base` cannot be a local address or name,
   so a service on your own network is reachable only through its pages, and the check of the
-  address a name resolves to does not see through a proxy.
+  address a name resolves to does not see through a proxy. `:mcp log` keeps the last 500 requests
+  of the API tools (finding, calls and proposals) and the last 100 other agent requests, in
+  memory only; older rows are gone.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).

@@ -1442,8 +1442,9 @@ no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, t
 whatever your layout types `?` with): the overlay is the one place that lists them.
 
 **Notices.** What a key or a command did, or why it was refused, shows for a moment at the foot
-of the window, just above the status bar (above the command line or a question while one is
-open, so it never covers what you type or the keys a question names), and screen readers
+of the window, just above the status bar (above the command line, a question, `:mcp request`
+or `:api token` while one is open, so it never covers what you type, the text a question acts
+on or the keys it names), and screen readers
 announce it. A notice stays long enough to read: 3 seconds for a few words, longer for a
 sentence (1.5 s plus 50 ms a character), up to 10 seconds. An error stays at least 6 seconds, and a refusal that tells you
 what to do stays until your next key. `:messages` lists the window's last 50 notices with their
@@ -2464,7 +2465,7 @@ you, and `a` lets it work without asking until it quits, except where
 | `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent).                                                          |
 | `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                                                                                      |
 | `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                                                                                 |
-| `:mcp log`       | Lists the last 100 agent requests, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                                                                  |
+| `:mcp log`       | Lists the last 100 agent requests, and the last 500 of the API tools beside them, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                   |
 | `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
@@ -4082,7 +4083,9 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 **What asks.**
 
 - Finding operations and reading run under the agent's grant, as a page read does, and are in
-  `:mcp log` with the address.
+  `:mcp log` with the address. The log keeps the last 500 requests of the API tools (finding,
+  calls and proposals) apart from the last 100 other agent requests, so a long task's browsing
+  does not push a service's calls out.
 - The first read with your token on a connection asks even under a grant:
   `◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a`
   there covers that service until the grant ends.
@@ -5763,7 +5766,7 @@ give the rest.
 | `:source path`                                                         | Loads that TOML file instead of `config.toml` until `config.toml` changes or a plain `:source`.                                                                                                                   |
 | `:config`                                                              | Opens `config.toml` in a new tab (read-only view); creates it from a commented template when it is missing.                                                                                                       |
 | `:mcp [on\|off\|revoke\|forget]`                                       | Agents and the [agent workspace](#agent-workspace): the status, on (asks `y/N`), off, revoke the grants, or forget its logins (asks `y/N`).                                                                       |
-| `:mcp log`, `:mcp request`                                             | The agents' last 100 calls; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                                              |
+| `:mcp log`, `:mcp request`                                             | The agents' last 100 calls and last 500 of the API tools; the waiting question's whole text, such as a file to save or a write through an [API](#apis-for-agents).                                                |
 | `:api [list\|add\|keep\|drop\|refresh\|token\|remove\|restore] [name]` | The [APIs for agents](#apis-for-agents) in `apis/`: list them, add one from its description's address, keep or end a try, download a description again, enter a service's token, remove a service or restore it.  |
 | `:control [on N\|off]`                                                 | Full control for `vimma-ctl`: the status, on for `N` minutes (asks `y/N`), or off now ([below](#agent-workspace)).                                                                                                |
 | `:theme [dark\|light\|system]`                                         | The built-in palette dark, light or as the system is; bare, the other of dark and light (see [Colours](#colours-and-themes)).                                                                                     |
