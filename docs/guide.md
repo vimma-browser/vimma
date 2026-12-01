@@ -2768,10 +2768,13 @@ Linux system without libsecret it lives in the profile, protected as saved passw
 
 - **The task's record.** Under each summary, one line for each checkpoint you answered, such as
   `pay on shop.example: yes`, `send a form on example.org: no`, `download from files.example: yes`
-  or `save a .csv file: yes`. It is written when you answer, so it survives a crash too, and
-  keeps at most 50 lines a task (`and 12 more`). The model reads it with the summary, so a
-  conversation you reopen knows that an order was already paid. A form sent under the task's
-  grant without a question has no line.
+  or `save a .csv file: yes`, and one for each [API](#apis-for-agents) write the agent sent with
+  your yes, with the service's answer: `POST api.github.com/repos/o/r/issues/12/labels → 200`
+  (`→ no reply` when none came). A write's line names its method, host and path, never the
+  query or what it sent. A line is written when you answer, or when the write's reply comes, so
+  it survives a crash too; a task keeps at most 50 lines (`and 12 more`). The model reads it
+  with the summary, so a conversation you reopen knows that an order was already paid. A form
+  sent under the task's grant without a question has no line.
 - **Never stored:** page text, totals, the values of fields, element lists, screenshots and step
   lines. A reopened conversation starts without the pages it read before; `C` drops them from
   the open one between tasks. A reply may still quote a page, since the agent writes it from

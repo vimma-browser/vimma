@@ -509,3 +509,27 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
     ...(problem ? { problem } : {}),
   };
 }
+
+/**
+ * What ApiHost.call answers when it sent nothing (behaviours 7, 16 and 48, decision 16): the
+ * entry changed after the question, agent APIs are off, no token, the service's pause, or a
+ * network check Firefox has turned off. Any other answer came from sending the request.
+ */
+export const NOT_SENT = Object.freeze(
+  new Set(["changed", "off", "no-token", "unchecked", "paused"]),
+);
+
+/**
+ * A write's entry for the stored record (docs/specs/agent-chat-v2.md Behaviour 21, V13), as
+ * agent-store's `recordLine` takes it: its method, its address and its reply's status, null when
+ * it may have gone out but no reply came (a timeout, a network error, a reply too large to read,
+ * a local address met on connecting). Null for a read, and for a write Vimma did not send, so
+ * that the record never says a service was written to when it was not.
+ * @param {Pick<ApiRequest, "read" | "method" | "url">} request  as sent
+ * @param {{ net: string, status?: number }} sent  ApiHost.call's answer
+ * @returns {{ method: string, url: string, status: number | null } | null}
+ */
+export function writeRecord(request, sent) {
+  if (request.read || NOT_SENT.has(sent.net)) return null;
+  return { method: request.method, url: request.url, status: sent.status ?? null };
+}

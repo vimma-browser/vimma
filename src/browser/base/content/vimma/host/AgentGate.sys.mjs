@@ -71,8 +71,11 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *   | { kind: "timeout", question: Question }
  *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       until: number }
- *   | { kind: "notice", text: string, hold?: boolean }} GateEvent  what listeners hear, for the notices
- *   (decisions 16, 20, 23; `notice`: an agent download's, decision 31)
+ *   | { kind: "notice", text: string, hold?: boolean }
+ *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null }}
+ *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
+ *   download's, decision 31); `wrote`: an API write a conversation's yes sent, for its stored
+ *   record (agent-chat-v2 Behaviour 21), its `status` null when no reply came
  */
 
 const queue = new AgentQueue();
@@ -611,6 +614,16 @@ export const AgentGate = {
     const grant = queue.grants(Date.now()).find((g) => g.conn === conn);
     if (!label || !grant) return;
     changed({ kind: "ran", conn, tool, what: kept, label, until: Math.min(until, grant.until) });
+  },
+
+  /**
+   * An API write that a built-in conversation's yes sent (agent-chat-v2 Behaviour 21, V13): its
+   * method, address and reply's status, which AgentChat turns into the task's record line. It
+   * comes after the reply, since the question's answer does not say how the write went.
+   * @param {ConnId} conn @param {{ method: string, url: string, status: number | null }} write
+   */
+  wrote(conn, { method, url, status }) {
+    changed({ kind: "wrote", conn, method, url, status });
   },
 
   /** `:mcp log`'s rows, newest first (mcp-drive D14): frozen, the log's own (M62). */

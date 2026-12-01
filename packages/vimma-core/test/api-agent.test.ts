@@ -6,6 +6,7 @@ import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
+  NOT_SENT,
   callResult,
   callWhat,
   findResult,
@@ -13,6 +14,7 @@ import {
   requestText,
   serviceRow,
   siteServices,
+  writeRecord,
 } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
@@ -569,6 +571,41 @@ describe("a write (behaviours 17 and 19)", () => {
     });
     expect(() => callWhat(r)).toThrow(ApiAgentError);
     expect(() => callWhat(r)).toThrow(/33 top-level fields/);
+  });
+
+  // agent-chat-v2 Behaviour 21 (V13): a write the user allowed leaves a line in the task's
+  // stored record, made from its method, its address and its reply's status alone.
+  describe("what a write leaves for the stored record", () => {
+    const write = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: { title: "Crash on start" },
+    });
+
+    test("a reply's status, also a redirect's and one whose body the result refused", () => {
+      expect(writeRecord(write, { net: "reply", status: 201 })).toEqual({
+        method: "POST",
+        url: "https://api.github.com/repos/o/r/issues",
+        status: 201,
+      });
+      expect(writeRecord(write, { net: "redirect", status: 302 })).toMatchObject({ status: 302 });
+      expect(writeRecord(write, { net: "reply", status: 500 })).toMatchObject({ status: 500 });
+    });
+
+    test("no status when the write may have gone out but no reply came", () => {
+      for (const net of ["timeout", "error", "too-large", "local"]) {
+        expect(writeRecord(write, { net })).toEqual({
+          method: "POST",
+          url: "https://api.github.com/repos/o/r/issues",
+          status: null,
+        });
+      }
+    });
+
+    test("nothing for a write Vimma did not send, nor for a read", () => {
+      for (const net of NOT_SENT) expect(writeRecord(write, { net })).toBeNull();
+      expect([...NOT_SENT].sort()).toEqual(["changed", "no-token", "off", "paused", "unchecked"]);
+      expect(writeRecord(request, { net: "reply", status: 200 })).toBeNull();
+    });
   });
 });
 

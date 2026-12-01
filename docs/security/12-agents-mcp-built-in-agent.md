@@ -491,7 +491,13 @@ for the user.
   for `apis/`, an API write answered no) or a download answered, its kind, a host only when
   it has a host's shape (a save: its type), and `yes` or `no`; for an API write, its method,
   its host and its path cut at 200 characters, every character but letters, digits and
-  `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. It
+  `._~%/-` percent-encoded, without the query, the fragment or a user name, and its status. An
+  API write's line **must** be made only for a write Vimma sent on the conversation's own
+  connection, after its reply (`no reply` when none came: a timeout, a network error, a reply
+  too large to read), from the request as asked and sent and the reply's status alone, carried
+  to the conversation by the gate's `wrote` event; a write that was not sent (the entry changed,
+  no token, the service's pause) **must not** make one, so the record never says a service
+  was written to when it was not. It
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
   download's or a save's name, a request body or text the model wrote. A task keeps at most 50
   lines, then `and N more`; a line is stored when the user answers, so it survives a crash,
@@ -505,7 +511,11 @@ for the user.
   [`a line answered after its task ended joins that task's record, within the cap`](../../packages/vimma-core/test/agent-store.test.ts),
   [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
   [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js)
+  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js),
+  [`a reply's status, also a redirect's and one whose body the result refused`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`no status when the write may have gone out but no reply came`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`nothing for a write Vimma did not send, nor for a read`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`test_an_api_write_is_recorded_with_its_status_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js)
 - M48. `d` in the conversation list (after a `y`) **must** remove that conversation's file;
   `:agent forget all` (after a `y` naming the count) **must** stop running tasks and remove every
   file of the store, those it cannot read and a save's temporary files included; `[agent] keep_days` **must** remove the files

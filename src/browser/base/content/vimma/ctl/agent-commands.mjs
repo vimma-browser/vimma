@@ -42,8 +42,10 @@ import {
   findResult,
   findWhat,
   requestText,
+  NOT_SENT,
   serviceRow,
   siteServices,
+  writeRecord,
 } from "../core/api-agent.mjs";
 import {
   ApiProposeError,
@@ -635,9 +637,6 @@ const stopWhy = (kind) =>
     "no-token": "no token",
   })[kind] ?? "failed";
 
-/** What ApiHost.call answers when no request went out: such a read is not counted as sent. */
-const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused"]);
-
 const COMMANDS = {
   /**
    * The services of apis/, a service's operations, or one operation's signature
@@ -844,6 +843,11 @@ const COMMANDS = {
       same?.release();
       throw e;
     }
+    // agent-chat-v2 Behaviour 21: a conversation's task records the write it sent, with the
+    // reply's status, before any outcome below throws.
+    const wrote = writeRecord(request, sent);
+    if (wrote && isBuiltinConn(conn)) AgentGate.wrote(conn, wrote);
+    // A read that went out counts towards behaviour 49's same-bytes limit; one never sent does not.
     if (NOT_SENT.has(sent.net)) same?.release();
     if (sent.net === "paused" && "error" in sent) {
       throw busy(

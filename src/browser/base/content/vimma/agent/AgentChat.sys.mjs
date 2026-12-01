@@ -178,7 +178,19 @@ function changed() {
  * @param {import("../host/AgentGate.sys.mjs").GateEvent} [event]
  */
 function onGate(event) {
-  if (event && event.kind !== "notice") {
+  if (event?.kind === "wrote") {
+    // agent-chat-v2 Behaviour 21: Vimma's line for an API write, made when its reply came. The
+    // model's loop waits for the call, so its task is still the running one; an agent CLI
+    // stopped while its write was out ends first, and the line joins the record of that task.
+    const c = [...conversations.values()].find((x) => x.conn === event.conn);
+    const { method, url, status } = event;
+    const line = recordLine({ kind: "api-write", method, url, status });
+    if (c && line) {
+      if (c.task) c.record.push(line);
+      else c.stored = [...addRecordLine(c.stored, line)];
+      persist(c);
+    }
+  } else if (event && event.kind !== "notice") {
     const q = event.kind === "ran" ? event : event.question;
     const c = [...conversations.values()].find((x) => x.conn === q.conn);
     const what = q.what;
