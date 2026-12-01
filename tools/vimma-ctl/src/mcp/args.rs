@@ -55,7 +55,12 @@ fn list_filters(arguments: &BTreeMap<String, Value>) -> Result<ListFilters, Stri
         }
         Some(_) => return Err(kinds_error()),
     };
-    Ok(ListFilters { query, kinds })
+    let hrefs = flag_arg(arguments, "hrefs")?;
+    Ok(ListFilters {
+        query,
+        kinds,
+        hrefs,
+    })
 }
 
 fn kinds_error() -> String {
@@ -74,12 +79,15 @@ fn step_filters(
     if filters.any() && !elements {
         return Err("query and kinds come only with elements: true".into());
     }
+    if arguments.contains_key("hrefs") && !elements {
+        return Err("hrefs comes only with elements: true".into());
+    }
     Ok(filters)
 }
 
 /// `vimma_elements`' arguments: a tab, its filters, and whether to list every line.
 pub(super) fn elements_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "query", "kinds", "full"])?;
+    only(arguments, &["tab", "query", "kinds", "hrefs", "full"])?;
     let tab = tab_arg(arguments.get("tab"))?;
     let filters = list_filters(arguments)?;
     let full = flag_arg(arguments, "full")?;
@@ -137,7 +145,10 @@ fn flag_arg(arguments: &BTreeMap<String, Value>, name: &str) -> Result<bool, Str
 }
 
 pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "label", "elements", "query", "kinds"])?;
+    only(
+        arguments,
+        &["tab", "label", "elements", "query", "kinds", "hrefs"],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let label = label_arg(arguments.get("label"))?;
     let elements = flag_arg(arguments, "elements")?;
@@ -155,7 +166,9 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
 pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["tab", "label", "release", "elements", "query", "kinds"],
+        &[
+            "tab", "label", "release", "elements", "query", "kinds", "hrefs",
+        ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let release = flag_arg(arguments, "release")?;
@@ -163,11 +176,11 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
         return Err("vimma_hover takes a label or release: true, not both".into());
     }
     if release {
-        if ["elements", "query", "kinds"]
+        if ["elements", "query", "kinds", "hrefs"]
             .iter()
             .any(|k| arguments.contains_key(*k))
         {
-            return Err("a release takes no elements, query or kinds".into());
+            return Err("a release takes no elements, query, kinds or hrefs".into());
         }
         return Ok(ToolCall::Hover {
             tab,
@@ -250,7 +263,9 @@ fn fill_value(value: Option<&Value>) -> Result<FillValue, String> {
 pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["tab", "fields", "submit", "elements", "query", "kinds"],
+        &[
+            "tab", "fields", "submit", "elements", "query", "kinds", "hrefs",
+        ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let bad_list = || {
@@ -688,7 +703,10 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 /// vimma-core's `checkAgentOpenArgs`: http or https only, no spaces or control characters, at
 /// most [`MAX_URL`] UTF-16 code units. The browser checks again; this only fails early.
 pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["url", "tab", "elements", "query", "kinds"])?;
+    only(
+        arguments,
+        &["url", "tab", "elements", "query", "kinds", "hrefs"],
+    )?;
     let Some(Value::String(url)) = arguments.get("url") else {
         return Err("url must be a string".into());
     };
@@ -1278,7 +1296,7 @@ mod tests {
                 "vimma_open",
                 r#"{"url":"https://a/","elements":true}"#,
                 "agent-open",
-                r#"{"elements":true,"url":"https://a/"}"#,
+                r#"{"elements":true,"hrefs":false,"url":"https://a/"}"#,
             ),
             (
                 "vimma_open",
@@ -1290,13 +1308,13 @@ mod tests {
                 "vimma_activate",
                 r#"{"tab":"12","label":"sd","elements":true}"#,
                 "agent-activate",
-                r#"{"elements":true,"label":"sd","tab":"12"}"#,
+                r#"{"elements":true,"hrefs":false,"label":"sd","tab":"12"}"#,
             ),
             (
                 "vimma_fill",
                 r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"elements":true}"#,
                 "agent-fill",
-                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"tab":"12"}"#,
+                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"hrefs":false,"tab":"12"}"#,
             ),
             (
                 "vimma_screenshot",
@@ -1363,27 +1381,27 @@ mod tests {
             (
                 "vimma_elements",
                 r#"{"tab":"12","query":"oat drink","kinds":["button","link"],"full":true}"#,
-                r#"{"full":true,"kinds":["button","link"],"query":"oat drink","tab":"12"}"#,
+                r#"{"full":true,"hrefs":false,"kinds":["button","link"],"query":"oat drink","tab":"12"}"#,
             ),
             (
                 "vimma_elements",
                 r#"{"tab":"12","full":false}"#,
-                r#"{"tab":"12"}"#,
+                r#"{"hrefs":false,"tab":"12"}"#,
             ),
             (
                 "vimma_open",
                 r#"{"url":"https://a/","elements":true,"query":"oat"}"#,
-                r#"{"elements":true,"query":"oat","url":"https://a/"}"#,
+                r#"{"elements":true,"hrefs":false,"query":"oat","url":"https://a/"}"#,
             ),
             (
                 "vimma_activate",
                 r#"{"tab":"12","label":"sd","elements":true,"kinds":["field"]}"#,
-                r#"{"elements":true,"kinds":["field"],"label":"sd","tab":"12"}"#,
+                r#"{"elements":true,"hrefs":false,"kinds":["field"],"label":"sd","tab":"12"}"#,
             ),
             (
                 "vimma_fill",
                 r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"elements":true,"query":"a b"}"#,
-                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"query":"a b","tab":"12"}"#,
+                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"hrefs":false,"query":"a b","tab":"12"}"#,
             ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, tool, arguments)) else {
@@ -1434,6 +1452,111 @@ mod tests {
         }
     }
 
+    // docs/specs/lean-page-reading.md Design 12: an agent's element list leaves out its links'
+    // hrefs unless hrefs is true, so vimma-ctl asks the socket's agent-elements, which keeps them
+    // unless asked, for a list without them; a step's hrefs comes only with its list.
+    #[test]
+    fn element_lists_leave_out_hrefs_unless_asked() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (tool, arguments, sent) in [
+            (
+                "vimma_elements",
+                r#"{"tab":"12"}"#,
+                r#"{"hrefs":false,"tab":"12"}"#,
+            ),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","hrefs":false}"#,
+                r#"{"hrefs":false,"tab":"12"}"#,
+            ),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","hrefs":true}"#,
+                r#"{"hrefs":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"hrefs":true,"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","elements":true}"#,
+                r#"{"elements":true,"hrefs":false,"url":"https://a/"}"#,
+            ),
+            // No list, no hrefs: a step without one is sent as before.
+            (
+                "vimma_open",
+                r#"{"url":"https://a/"}"#,
+                r#"{"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"hrefs":true,"label":"sd","tab":"12"}"#,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"hrefs":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","label":"sd","elements":true}"#,
+                r#"{"elements":true,"hrefs":false,"label":"sd","tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, tool, arguments)) else {
+                panic!("{tool} {arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let with = "hrefs comes only with elements: true";
+        let flag = "hrefs must be true or false";
+        for (tool, arguments, says) in [
+            ("vimma_elements", r#"{"tab":"12","hrefs":"yes"}"#, flag),
+            ("vimma_elements", r#"{"tab":"12","hrefs":1}"#, flag),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","elements":true,"hrefs":null}"#,
+                flag,
+            ),
+            ("vimma_open", r#"{"url":"https://a/","hrefs":true}"#, with),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","elements":false,"hrefs":false}"#,
+                with,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"hrefs":true}"#,
+                with,
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","label":"sd","hrefs":true}"#,
+                with,
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","release":true,"hrefs":true}"#,
+                "a release takes no elements, query, kinds or hrefs",
+            ),
+            (
+                "vimma_screenshot",
+                r#"{"tab":"12","hrefs":true}"#,
+                "unknown argument \"hrefs\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, tool, arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
     // docs/specs/hover.md decision 9: vimma_hover names a label from vimma_elements, with the
     // list after it as after a click, or release: true alone; never both, never neither. A false
     // release is left out, as a false flag is.
@@ -1448,7 +1571,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","label":"sd","elements":true,"kinds":["button","hover"]}"#,
-                r#"{"elements":true,"kinds":["button","hover"],"label":"sd","tab":"12"}"#,
+                r#"{"elements":true,"hrefs":false,"kinds":["button","hover"],"label":"sd","tab":"12"}"#,
             ),
             (
                 r#"{"tab":"12","label":"sd","release":false}"#,
@@ -1480,7 +1603,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","release":true,"elements":true}"#,
-                "a release takes no elements, query or kinds",
+                "a release takes no elements, query, kinds or hrefs",
             ),
             (
                 r#"{"tab":"12","label":"sd","query":"gear"}"#,

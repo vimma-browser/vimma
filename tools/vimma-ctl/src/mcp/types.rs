@@ -163,11 +163,14 @@ pub struct JsonObject(pub BTreeMap<String, Value>);
 impl Eq for JsonObject {}
 
 /// An element list's filters (builtin-agent B2, agent-speed Behaviour 4): words its lines must
-/// hold, and the kinds they must be; vimma-core's `checkListFilters`.
+/// hold, and the kinds they must be; vimma-core's `checkListFilters`. With them, whether its
+/// links keep their hrefs (docs/specs/lean-page-reading.md Design 12), which is no filter: it
+/// leaves out no line.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ListFilters {
     pub query: Option<String>,
     pub kinds: Option<Vec<String>>,
+    pub hrefs: bool,
 }
 
 impl ListFilters {
@@ -175,7 +178,10 @@ impl ListFilters {
         self.query.is_some() || self.kinds.is_some()
     }
 
+    /// The list's arguments, for a command that returns one. `hrefs` is always sent, because
+    /// the socket's list keeps its hrefs unless asked without them, as a script reads it.
     pub(super) fn insert_into(&self, args: &mut BTreeMap<String, Value>) {
+        args.insert("hrefs".into(), Value::Bool(self.hrefs));
         if let Some(query) = &self.query {
             args.insert("query".into(), text(query));
         }

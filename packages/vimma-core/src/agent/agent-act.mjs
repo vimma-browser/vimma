@@ -47,10 +47,12 @@ export const AGENT_ELEMENTS = Object.freeze({
 
 /**
  * One element as the parent collected it: where it is, the child's description, its href for a
- * link, the host of the frame of another site it is in, and its form (`key`: the frame and the
- * form's index there, which tells two forms apart across frames).
+ * link, and for a link that leaves the page's site its `site` (the host it goes to, or the scheme
+ * of a link that is no web page, as the parent decides it for F10); the host of the frame of
+ * another site it is in, and its form (`key`: the frame and the form's index there, which tells
+ * two forms apart across frames).
  * @typedef {{ rect: { x: number, y: number, width: number, height: number }, href?: string,
- *   info: AgentElementInfo, frame?: string,
+ *   site?: string, info: AgentElementInfo, frame?: string,
  *   form?: { key: string, method: string, action: string } }} AgentElementTarget
  */
 
@@ -93,15 +95,18 @@ const jsonLine = (o) =>
 
 /**
  * One element's JSON object, keys in a fixed order: the label, kind and text; for a link its
- * href; the frame of another site; a field's details; its state; its form's number.
+ * href, or without `hrefs` the site it leaves for (lean-page-reading Design 12); the frame of
+ * another site; a field's details; its state; its form's number.
  * @param {string} label @param {AgentElementTarget} t @param {number | undefined} form
+ * @param {boolean} hrefs
  */
-function elementObject(label, t, form) {
+function elementObject(label, t, form, hrefs) {
   const i = t.info;
   const max = AGENT_ELEMENTS;
   /** @type {Record<string, unknown>} */
   const o = { label, kind: i.kind, text: line(i.text, max.text) };
-  if (t.href) o.href = agentUrl(t.href, max.href);
+  if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
+  else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
   if (i.type !== undefined) o.type = line(i.type, 32);
   if (i.name !== undefined) o.name = line(i.name, max.text);
@@ -162,7 +167,10 @@ export function filterAgentElements(elements, { query, kinds }) {
 
 /**
  * The list's text (F5, security.md M31): the forms its elements name, numbered from 1 in the
- * order first named, then one element a line, each a JSON object. Elements past `maxBytes` of
+ * order first named, then one element a line, each a JSON object. Without `hrefs`, a link is
+ * written without its href, and with its site when it leaves the page's (lean-page-reading
+ * Design 12): an agent acts on a link by its label, and an href is the largest part of a line.
+ * A form keeps its action, which says where it sends what is typed into it. Elements past `maxBytes` of
  * the JSON-encoded reply are left out and counted, and so are forms only they named; at most
  * AGENT_ELEMENTS.forms forms, and an element of a form past them names none. The browser wraps
  * the text in the untrusted-content delimiters.
@@ -178,9 +186,10 @@ export function filterAgentElements(elements, { query, kinds }) {
  * @param {readonly E[]} elements
  * @param {number} maxBytes
  * @param {ReadonlySet<string>} [seen]
+ * @param {{ hrefs?: boolean }} [options]
  * @returns {{ text: string, omitted: number, repeated: string[], given: E[], lines: string[] }}
  */
-export function agentElementList(elements, maxBytes, seen) {
+export function agentElementList(elements, maxBytes, seen, { hrefs = true } = {}) {
   const encoder = new TextEncoder();
   /** The cost of one more line in the JSON string, with its \n. @param {string} s */
   const cost = (s) => encoder.encode(JSON.stringify(s)).length - 2 + 2;
@@ -212,7 +221,7 @@ export function agentElementList(elements, maxBytes, seen) {
       fresh = { key: f.key, n, line: formLine };
       form = fresh;
     }
-    const own = jsonLine(elementObject(label, target, form?.n));
+    const own = jsonLine(elementObject(label, target, form?.n, hrefs));
     const again = seen?.has(own) ?? false;
     const more = (again ? 0 : cost(own)) + (fresh ? cost(fresh.line) : 0);
     if (bytes + more > maxBytes) break;

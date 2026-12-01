@@ -581,6 +581,95 @@ addTidyTask(async function test_steps_return_the_element_list_vimma_elements_wou
   await mcp(false);
 });
 
+// docs/specs/lean-page-reading.md Design 12: asked with hrefs: false, as agents ask, a list
+// writes a link by its label, kind and text, with the host of a link to another site and the
+// scheme of one that is no web page, so that the agent knows which links vimma_activate refuses
+// (F10); the socket's list keeps every href, as before, and names no site.
+addTidyTask(async function test_elements_without_hrefs_name_the_site_a_link_leaves_for() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const add = (/** @type {string} */ href, /** @type {string} */ text) => {
+      const a = doc.createElement("a");
+      a.href = href;
+      a.textContent = text;
+      doc.body.prepend(a, doc.createElement("br"));
+    };
+    add("https://example.org/elsewhere?ref=form", "Elsewhere");
+    add("https://www.example.com/same-site", "Same site");
+    add("mailto:help@example.com", "Write to us");
+    add("javascript:void 0", "Script link");
+    add("#plans", "Down the page");
+    // A host in look-alike letters (a Cyrillic а), and an href the URL parser cannot read.
+    add("https://ex\u0430mple.org/", "Look-alike");
+    add("https://ex%ample.com/", "Broken");
+  });
+  // A link in the frame of another site, to that frame's own site.
+  await SpecialPowers.spawn(contextOf(tab.linkedBrowser).children[0], [], () => {
+    const a = content.document.createElement("a");
+    a.href = "https://example.org/inside";
+    a.textContent = "Inside the frame";
+    content.document.body.prepend(a);
+  });
+  const c = await agentClient();
+  const lean = await elements(c, tab, { kind: "grant", minutes: 12 }, { hrefs: false });
+  Assert.ok(lean.ok, `a list without hrefs runs: ${JSON.stringify(lean.error)}`);
+  Assert.ok(!lean.result.elements.includes('"href"'), "no line writes an href");
+  const links = parsed(lean.result.elements).filter((e) => e.kind === "link");
+  /** @param {string} text */
+  const link = (text) => one(links, (e) => e.text === text, `link ${text}`);
+  Assert.deepEqual(
+    link("Elsewhere"),
+    { label: link("Elsewhere").label, kind: "link", text: "Elsewhere", site: "example.org" },
+    "a link to another site names its host",
+  );
+  Assert.equal(link("Write to us").site, "mailto:", "a link that is no web page names its scheme");
+  Assert.equal(
+    link("Look-alike").site,
+    "xn--exmple-4nf.org",
+    "a look-alike host reads as punycode",
+  );
+  Assert.equal(link("Broken").site, "invalid:", "an href that is no URL says so, not a scheme");
+  const inside = link("Inside the frame");
+  Assert.deepEqual(
+    [inside.site, inside.frame],
+    ["example.org", "example.org"],
+    "a link in a frame of another site names the site it leaves the page for, and its frame",
+  );
+  for (const text of ["Same site", "Script link", "Down the page", "Plans"]) {
+    Assert.ok(!("site" in link(text)), `${text}: a link of the page's own site names none`);
+  }
+  // The form lines keep their actions: where a form sends what is typed is no link's URL.
+  Assert.ok(
+    lean.result.elements.includes('"action":"https://example.com/api/signup"'),
+    "a form keeps its action",
+  );
+
+  const whole = await elements(c, tab, null, { full: true });
+  const all = parsed(whole.result.elements).filter((e) => e.kind === "link");
+  Assert.equal(
+    one(all, (e) => e.text === "Elsewhere", "link Elsewhere").href,
+    "https://example.org/elsewhere?ref=form",
+    "the socket's list keeps every href",
+  );
+  Assert.ok(!whole.result.elements.includes('"site"'), "and names no site beside them");
+  const asked = await elements(c, tab, null, { full: true, hrefs: true });
+  Assert.equal(
+    one(parsed(asked.result.elements), (e) => e.text === "Plans", "link Plans").href,
+    `${PAGE}?plans`,
+    "hrefs: true writes them too",
+  );
+
+  const open = await withList(c, "agent-open", { url: FORM, tab: idOf(tab), hrefs: false }, null);
+  Assert.ok(open.ok, `an open with a list without hrefs runs: ${JSON.stringify(open.error)}`);
+  Assert.ok(!open.result.elements.includes('"href"'), "a step's list leaves them out too");
+  const refused = await c.call("agent-open", { url: FORM, tab: idOf(tab), hrefs: false });
+  Assert.equal(refused.ok, false, "hrefs without a list is refused");
+  c.close();
+  await mcp(false);
+});
+
 // Issue #584 (security.md M8, M23): an open asked with elements says nothing of a tab that left
 // the agent workspace while its page loaded; a same-document open is listed without waiting for
 // a new document; :mcp log's row names the list.

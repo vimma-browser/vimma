@@ -478,22 +478,28 @@ function checkElementsFlag(args, errors) {
   if (("query" in args || "kinds" in args) && args.elements !== true) {
     errors.push("query and kinds come only with elements: true");
   }
+  if ("hrefs" in args && args.elements !== true) {
+    errors.push("hrefs comes only with elements: true");
+  }
   checkListFilters(args, errors);
 }
 
 /** The arguments of a step that returns an element list (issue #584, agent-speed S4). */
-const STEP_LIST_ARGS = ["elements", "query", "kinds"];
+const STEP_LIST_ARGS = ["elements", "query", "kinds", "hrefs"];
 
 /** The longest `query` of an element list, in code points (builtin-agent B2). */
 const MAX_LIST_QUERY = 200;
 
 /**
  * An element list's filters (builtin-agent B2, agent-speed Behaviour 4): `query`, words of one
- * line, and `kinds`, distinct kinds of ELEMENT_KINDS.
+ * line, and `kinds`, distinct kinds of ELEMENT_KINDS; and `hrefs`, whether its links keep their
+ * hrefs (lean-page-reading Design 12): agents ask for a list without them, and a list asked
+ * without `hrefs` keeps them, as a script on the socket reads it.
  * @param {Obj} args @param {string[]} errors
  */
 function checkListFilters(args, errors) {
   const { query, kinds } = args;
+  if ("hrefs" in args && typeof args.hrefs !== "boolean") errors.push("hrefs must be a boolean");
   if (
     "query" in args &&
     !(
@@ -566,7 +572,7 @@ function checkAgentHoverArgs(args, errors) {
   }
   if (args.release === true) {
     if (STEP_LIST_ARGS.some((k) => k in args)) {
-      errors.push("a release takes no elements, query or kinds");
+      errors.push("a release takes no elements, query, kinds or hrefs");
     }
     return;
   }
@@ -790,7 +796,7 @@ function checkRequest(m, errors) {
     }
   } else if (command === "agent-elements") {
     // A list takes no selector (mcp-forms F2): its filters match the checked copies' words.
-    noExtraFields(args, ["tab", "query", "kinds", "full"], errors, "args.");
+    noExtraFields(args, ["tab", "query", "kinds", "hrefs", "full"], errors, "args.");
     checkTabArg(args, errors);
     checkListFilters(args, errors);
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
@@ -818,7 +824,7 @@ function checkRequest(m, errors) {
 /**
  * The arguments of each agent command as checkRequest accepts them, in the shape the browser's
  * handlers read (ctl/agent-commands.mjs).
- * @typedef {{ elements?: boolean, query?: string, kinds?: string[] }} StepListArgs
+ * @typedef {{ elements?: boolean, query?: string, kinds?: string[], hrefs?: boolean }} StepListArgs
  * @typedef {{ tab: string }} TabArgs
  * @typedef {{ label: string, value: string | boolean }} FillField
  * @typedef {{
@@ -833,7 +839,8 @@ function checkRequest(m, errors) {
  *   "agent-cancel": { id: number },
  *   "agent-keys": TabArgs & { keys: string },
  *   "agent-show": TabArgs,
- *   "agent-elements": TabArgs & { query?: string, kinds?: string[], full?: boolean },
+ *   "agent-elements": TabArgs & { query?: string, kinds?: string[], hrefs?: boolean,
+ *     full?: boolean },
  *   "agent-activate": TabArgs & StepListArgs & { label: string },
  *   "agent-fill": TabArgs & StepListArgs & { fields: FillField[], submit?: true | string },
  *   "agent-screenshot": TabArgs & { labels?: boolean, full?: boolean },
@@ -890,11 +897,12 @@ export function parseAgentRequest(command, given) {
   if (errors.length) return null;
   // Checked above; each read narrows again, so a shape the checks let through by mistake is
   // refused here rather than handed on.
-  const { tab, elements, query, kinds, full } = args;
+  const { tab, elements, query, kinds, hrefs, full } = args;
   const list = {
     ...(typeof elements === "boolean" ? { elements } : {}),
     ...(typeof query === "string" ? { query } : {}),
     ...(isStrings(kinds) ? { kinds: [...kinds] } : {}),
+    ...(typeof hrefs === "boolean" ? { hrefs } : {}),
   };
   if (command === "agent-hello") {
     const { client, via, ctl, session } = args;
@@ -984,13 +992,14 @@ export function parseAgentRequest(command, given) {
     return typeof args.keys === "string" ? { command, args: { tab, keys: args.keys } } : null;
   }
   if (command === "agent-elements") {
-    const { query: q, kinds: k } = list;
+    const { query: q, kinds: k, hrefs: h } = list;
     return {
       command,
       args: {
         tab,
         ...(q === undefined ? {} : { query: q }),
         ...(k === undefined ? {} : { kinds: k }),
+        ...(h === undefined ? {} : { hrefs: h }),
         ...(typeof full === "boolean" ? { full } : {}),
       },
     };

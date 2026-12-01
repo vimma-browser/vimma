@@ -118,6 +118,9 @@ async function runCommand(line, win = window) {
  * A throwaway config folder with config.toml and, when given, the services of `apis` as files
  * of apis/, in force for `task`
  * with the feature `on` or off; the cache and the memory are emptied before and after.
+ * The tasks read the folder with ConfigHost.reload(), and the 2 s poll timer is held off: a
+ * poll landing while writeApis rewrites the folder would see a service missing and prune its
+ * index.
  * @param {{ apis?: string | null, on?: boolean, config?: string }} files  `config`: more of
  *   config.toml
  * @param {(paths: { dir: string, apis: string }) => Promise<void>} task  `apis`: the folder
@@ -130,6 +133,7 @@ async function withApis({ apis = null, on = true, config = "" }, task) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      ["vimma.config.pollMs", 600000],
       [AGENT_APIS_PREF, on],
     ],
   });
