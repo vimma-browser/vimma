@@ -2903,19 +2903,28 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     description's address whole, and an `a` there is the connection's ordinary grant, because
     decision 31 asks it as M1 asks any command and a `t` or `k` there would answer a proposal not
     yet shown; `purpose` is required of an agent by the socket's validator, `vimma-ctl` and the
-    browser, and `:api add` takes none, because the user typed that address (decision 29); the
-    validator and `vimma-ctl` check `only`'s shape (at most 16 entries of at most 200 characters on
-    one printable line), and the browser checks each entry as a service file's (decision 26), so
-    that the file's rule has one place; a description that `only` cuts to no operation is refused
-    with the tags, as one above 100 is, since the agent needs the same list to choose again; a
-    description whose operations have no tag is listed by its paths' first segments written as
+    browser, and `:api add` takes none, because the user typed that address (decision 29); `purpose`
+    and `only`'s entries hold no filler that draws nothing (the characters a fill refuses), in all
+    three, because a purpose of fillers would look blank; the validator and `vimma-ctl` check
+    `only`'s shape (at most 16 entries of at most 200 characters on one printable line), and the
+    browser checks each entry as a service file's (decision 26), so that the file's rule has one
+    place; every entry of `only` must keep an operation of the description, or the proposal is
+    refused with the tags as one above 100 is, because an entry the description does not have would
+    put the agent's own text in the question, and with this rule the entries cut at 80 columns are
+    still real tags or paths that the count includes; the question shows Vimma's own facts first
+    (the name, `base`, the count with each entry in quotes, `spec`, read-only) and the purpose last
+    as `purpose "…"`, because a purpose placed before `base` could imitate the line that follows it;
+    a description whose operations have no tag is listed by its paths' first segments written as
     `/segment`, an `only` entry that keeps them; ties in the list are in name order, so that one
     description always gives one list; the kept file writes `purpose` and `only` after `base`, as
     given, so that the question and the file show the same values; `:api`'s row shows the purpose
-    after `base` as the question does, an escaped string in quotes; the index read for the question
+    after `base`, an escaped string in quotes inside a first-strong isolate, so that right-to-left
+    letters leave the row's order alone; a folder that cannot be written or holds 32 service files
+    refuses before the download, because a `k` could not be written; the index read for the question
     is held in memory until the answer, used by a try and cached only after `k`, so that a proposal
-    reads the description once; and `[mcp] api_propose` is read again after the download, as after
-    the question, because the user may turn proposals off while it runs.
+    reads the description once; and `[mcp] api_propose` and `vimma.feature.agent_apis` are read
+    again after the download, as after the question, because the user may turn either off while it
+    runs.
 12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
     (within decision 11's budget), the regenerated built-in tool list, the batch's question,
     `:mcp request` for every body, the re-check before each request, the stop at the first

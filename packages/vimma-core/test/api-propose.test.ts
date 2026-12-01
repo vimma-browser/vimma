@@ -442,6 +442,9 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
       "a\u0000",
       "a\u202eb",
       "a\u2028b",
+      // A filler draws nothing, so a purpose of them would look blank (review of Delivery 11).
+      "\u3164".repeat(5),
+      "a\u3164b",
       "x".repeat(MAX_PURPOSE_CHARS + 1),
       1,
       null,
@@ -463,7 +466,7 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     expect(refusal({ ...PET, purpose: PURPOSE, only: [...sixteen, "one-more"] })).toBe(
       "only must be a list of at most 16 tags or paths",
     );
-    for (const only of ["issues", [1], [""], ["a\u0000"], ["x".repeat(201)]]) {
+    for (const only of ["issues", [1], [""], ["a\u0000"], ["a\u3164"], ["x".repeat(201)]]) {
       expect(refusal({ ...PET, purpose: PURPOSE, only }), JSON.stringify(only)).toBe(
         "only must be a list of at most 16 tags or paths",
       );
@@ -492,8 +495,23 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     );
     // An only that keeps nothing is refused with the tags too.
     expect(scopeProblem(index, proposal({ only: ["nothing"] }))).toMatch(
-      /^only keeps none of the description's 157 operations: .*\nrepos 70\n/s,
+      /^only's entry "nothing" keeps none of the description's 157 operations: .*\nrepos 70\n/s,
     );
+  });
+
+  // Review of Delivery 11: an entry the description does not have would put the agent's own text in
+  // the question, where it could read as Vimma's; every entry must keep an operation.
+  test("every entry of only keeps an operation, or the proposal is refused with the tags", () => {
+    const index = described({ issues: 60, pulls: 24, repos: 70, gists: 3 });
+    for (const dead of ["nothing", "/nowhere", "x) · reads only, no token"]) {
+      expect(scopeProblem(index, proposal({ only: ["issues", dead] })), dead).toBe(
+        `only's entry ${JSON.stringify(dead)} keeps none of the description's 157 operations: ` +
+          "propose again with only, the tags or paths your purpose needs. The description's " +
+          `tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\npulls 24\n` +
+          `gists 3\n${UNTRUSTED_CLOSE}`,
+      );
+    }
+    expect(scopeProblem(index, proposal({ only: ["issues", "/pulls/"] }))).toBeNull();
   });
 
   test("the refusal lists at most 40 tags, the largest first, or the first path segments", () => {
@@ -527,7 +545,7 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
       proposal: true,
       name: "petstore",
       purpose: PURPOSE,
-      operations: "84 of 157 operations (issues, pulls)",
+      operations: '84 of 157 operations ("issues", "pulls")',
     });
     // Without only: the count alone; the thousands are grouped.
     const all = proposeWhat(proposal({}), { operations: { kept: 19, total: 19 } });
@@ -535,7 +553,7 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     expect(
       proposeWhat(proposal({ only: ["issues"] }), { operations: { kept: 87, total: 1281 } })
         .operations,
-    ).toBe("87 of 1,281 operations (issues)");
+    ).toBe('87 of 1,281 operations ("issues")');
     expect(proposeWhat(proposal({}), { operations: { kept: 1, total: 1 } }).operations).toBe(
       "1 operation",
     );
@@ -545,8 +563,12 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     const entries = /\((.*)\)$/.exec(cut.operations ?? "")?.[1] ?? "";
     expect([...entries]).toHaveLength(80);
     expect(entries.endsWith("…")).toBe(true);
-    // The purpose is in the question's detail, which only the user sees (behaviour 36).
-    expect(w.detail).toContain(`"${PURPOSE}"`);
+    // The purpose is in the question's detail, which only the user sees (behaviour 36), after
+    // Vimma's own facts, so that the agent's text cannot pass for them (review of Delivery 11).
+    expect(w.detail).toBe(
+      `petstore → ${PET.base} · 84 of 157 operations ("issues", "pulls") · description ` +
+        `${PET.spec} · purpose "${PURPOSE}"`,
+    );
   });
 
   test("the file a proposal writes records purpose and only, and reads back as proposed", () => {

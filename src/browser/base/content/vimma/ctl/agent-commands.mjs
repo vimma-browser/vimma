@@ -928,6 +928,11 @@ const COMMANDS = {
       throw new AgentError("failed", PROPOSE_OFF);
     }
     const prepared = await ApiHost.prepareProposal(proposal);
+    // The setting may have changed while the description downloaded.
+    if (off()) {
+      AgentGate.note(conn, tool, before, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
     if ("error" in prepared) {
       AgentGate.note(conn, tool, before, "stopped", "not asked");
       throw new AgentError("failed", prepared.error);

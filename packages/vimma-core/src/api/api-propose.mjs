@@ -18,6 +18,7 @@
 import { DEFAULT_MAX_CHARS } from "./api-reply.mjs";
 import { selectOperations } from "./openapi-index.mjs";
 import { wrapUntrusted } from "../agent/agent.mjs";
+import { hasInvisible } from "../agent/agent-act.mjs";
 import {
   APIS_DIR,
   MAX_PURPOSE_CHARS,
@@ -110,7 +111,8 @@ function checkOnly(only) {
   const list = `only must be a list of at most ${MAX_PROPOSED_ONLY} tags or paths`;
   if (!Array.isArray(only) || only.length > MAX_PROPOSED_ONLY) throw new ApiProposeError(list);
   for (const entry of only) {
-    if (!isOnlyItem(entry)) throw new ApiProposeError(list);
+    // A filler draws nothing, so an entry of them would hide in the question.
+    if (!isOnlyItem(entry) || hasInvisible(entry)) throw new ApiProposeError(list);
     const problem = onlyPathProblem(entry);
     if (problem) throw new ApiProposeError(problem);
   }
@@ -147,7 +149,9 @@ export function checkProposal({ name, spec, base, purpose, only }, { taken }) {
     throw new ApiProposeError("spec must be the description's own address, with a path");
   }
   const b = address("base", base);
-  if (purpose !== undefined && !isPurpose(purpose)) {
+  // A filler draws nothing (agent-act FILL_INVISIBLE), so a purpose of them would look blank;
+  // vimma-ctl refuses them too.
+  if (purpose !== undefined && (!isPurpose(purpose) || hasInvisible(purpose))) {
     throw new ApiProposeError(
       `purpose must be 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what you ` +
         "mean to do with the service",
@@ -216,13 +220,17 @@ function tagCounts(index) {
 export function scopeProblem(index, p) {
   const { kept, total } = proposalScope(index, p.only);
   if (total === 0) return "the description has no operation";
-  if (kept > 0 && kept <= PROPOSED_MAX_OPERATIONS) return null;
+  // Every entry must keep an operation: an entry the description does not have would put the
+  // agent's own text in the question, where it could read as Vimma's (review of Delivery 11).
+  const dead = p.only.find((e) => selectOperations(index, [e]).operations.length === 0);
+  if (dead === undefined && kept <= PROPOSED_MAX_OPERATIONS) return null;
   const most = `more than the ${PROPOSED_MAX_OPERATIONS} a proposal may hold`;
   const head =
-    p.only.length === 0
-      ? `the description has ${operationCount(total)}, ${most}`
-      : kept === 0
-        ? `only keeps none of the description's ${operationCount(total)}`
+    dead !== undefined
+      ? `only's entry ${JSON.stringify(dead)} keeps none of the description's ` +
+        operationCount(total)
+      : p.only.length === 0
+        ? `the description has ${operationCount(total)}, ${most}`
         : `only keeps ${grouped(kept)} of the description's ${operationCount(total)}, ${most}`;
   const { tagged, lines } = tagCounts(index);
   const listed = tagged
@@ -268,9 +276,12 @@ export function proposeWhat(p, { lifetime = "connection", operations } = {}) {
       ? null
       : p.only.length
         ? `${grouped(operations.kept)} of ${operationCount(operations.total)} ` +
-          `(${truncate(p.only.join(", "), ONLY_COLUMNS, "end")})`
+          // Each entry in quotes, so that one cannot pass for the line's own words.
+          `(${truncate(p.only.map((e) => JSON.stringify(e)).join(", "), ONLY_COLUMNS, "end")})`
         : operationCount(operations.kept);
-  const purpose = p.purpose === null ? "" : ` for ${JSON.stringify(p.purpose)}`;
+  // The agent's purpose comes after Vimma's own facts, so that it cannot pass for the base or the
+  // description (review of Delivery 11).
+  const purpose = p.purpose === null ? "" : ` · purpose ${JSON.stringify(p.purpose)}`;
   return {
     proposal: true,
     name: p.name,
@@ -281,8 +292,8 @@ export function proposeWhat(p, { lifetime = "connection", operations } = {}) {
     ...(count === null ? {} : { operations: count }),
     lifetime,
     detail:
-      `${p.name}${purpose} → ${p.base}${count === null ? "" : ` · ${count}`} · ` +
-      `description ${p.spec}`,
+      `${p.name} → ${p.base}${count === null ? "" : ` · ${count}`} · ` +
+      `description ${p.spec}${purpose}`,
   };
 }
 

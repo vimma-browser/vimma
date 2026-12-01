@@ -217,11 +217,12 @@ describe("apiItems", () => {
     });
   });
 
-  // Behaviours 34 and 36: a kept or tried service's purpose, as an escaped string after base.
+  // Behaviours 34 and 36: a kept or tried service's purpose, as an escaped string after base, in
+  // a first-strong isolate so that right-to-left letters in it leave the row's order alone.
   test("a service's purpose is shown after its base as an escaped string", () => {
     const [kept] = apiItems([{ ...KEPT, purpose: 'triage "bugs" in my repositories' }]);
     expect(kept?.detail).toBe(
-      'https://api.github.com · for "triage \\"bugs\\" in my repositories" · token set · ' +
+      'https://api.github.com · for \u2068"triage \\"bugs\\" in my repositories"\u2069 · token set · ' +
         "write off · 87 of 1,281 operations · ~/.config/vimma/apis/github.toml",
     );
     const tried0 = {
@@ -234,7 +235,9 @@ describe("apiItems", () => {
       base: "https://pets.example/v1",
     };
     const [tried] = apiItems([{ ...tried0, purpose: "list the pets" }]);
-    expect(tried?.detail).toMatch(/^https:\/\/pets\.example\/v1 · for "list the pets" · by /);
+    expect(tried?.detail).toMatch(
+      /^https:\/\/pets\.example\/v1 · for \u2068"list the pets"\u2069 · by /,
+    );
     expect(apiItems([{ ...KEPT, purpose: null }])[0]?.detail).not.toContain(" for ");
   });
 

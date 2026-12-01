@@ -87,8 +87,12 @@ export function apiItems(rows, today = "") {
     .map((r) => {
       const file = shownName(r.description ? `${r.file}, ${baseName(r.description)}` : r.file);
       const after = r.paused ? [pausedText(r.paused)] : [];
-      // Behaviours 34 and 36: the purpose as an escaped string, as the question showed it.
-      if (typeof r.purpose === "string") after.push(`for ${JSON.stringify(r.purpose)}`);
+      // Behaviours 34 and 36: the purpose as an escaped string, as the question showed it, in a
+      // first-strong isolate (U+2068 to U+2069), so that right-to-left letters in it do not
+      // reorder the row's other fields.
+      if (typeof r.purpose === "string") {
+        after.push(`for \u2068${JSON.stringify(r.purpose)}\u2069`);
+      }
       /** @type {string[]} */
       let parts;
       if (r.state === "error") parts = [shownName(r.error ?? "error"), file];

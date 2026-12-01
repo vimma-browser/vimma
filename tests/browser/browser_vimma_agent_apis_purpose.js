@@ -238,8 +238,8 @@ add_task(
       Assert.equal(await descriptions(), 1, "the description was read before the question");
       Assert.equal(
         textOf(asked),
-        `▲ purpose-agent proposes an API: "pets" for "${PURPOSE}" → requests go to ${BASE} · ` +
-          `1 operation · description ${SPEC} · reads only, no token`,
+        `▲ purpose-agent proposes an API: "pets" → requests go to ${BASE} · 1 operation · ` +
+          `description ${SPEC} · reads only, no token · purpose "${PURPOSE}"`,
         "the question counts its operations",
       );
       Assert.deepEqual(await cacheFiles(), [], "the index is in memory while the question waits");
@@ -337,7 +337,7 @@ add_task(async function a_large_service_without_only_is_refused_before_asking() 
     // A narrower one is asked, with what it keeps of the description's.
     const narrow = await proposeAsked(c, { ...PROPOSAL, only: ["pet", "pulls"] });
     const asked = /** @type {AskedQuestion} */ (narrow.q);
-    Assert.stringContains(textOf(asked), " · 21 of 151 operations (pet, pulls) · ");
+    Assert.stringContains(textOf(asked), ' · 21 of 151 operations ("pet", "pulls") · ');
     AgentGate.answer(asked.id, { kind: "deny" });
     await c.response(narrow.id);
     c.close();
@@ -374,7 +374,7 @@ add_task(async function the_kept_file_records_purpose_and_only() {
     // `:api` shows the purpose to the user.
     await runCommand("api");
     await until(() => listRows().length === 1, "the list shows the service");
-    Assert.stringContains(listRows()[0] ?? "", 'for "list the \\"open\\" pulls"');
+    Assert.stringContains(listRows()[0] ?? "", 'for \u2068"list the \\"open\\" pulls"\u2069');
     EventUtils.synthesizeKey("KEY_Escape", {});
     c.close();
   });
@@ -407,6 +407,69 @@ add_task(async function purpose_is_in_no_tool_result() {
       proposalRows().some((row) => JSON.stringify(row).includes("PURPOSE-MARK")),
       ":mcp log, which is the user's, has it",
     );
+    c.close();
+  });
+});
+
+// Review of Delivery 11: the user may turn proposals off, or the feature, while the description
+// downloads; the proposal is then refused with no question.
+add_task(async function proposals_turned_off_during_the_download_ask_nothing() {
+  await withApis(async ({ folder }) => {
+    const c = await agentClient();
+    await grant(c);
+    const dir = /** @type {string} */ (PathUtils.parent(folder));
+    try {
+      ApiHost._afterProposalDownloadForTests = async () => {
+        await IOUtils.writeUTF8(
+          PathUtils.join(dir, "config.toml"),
+          'schema = 2\n[mcp]\napi_propose = "off"\n',
+        );
+        await ConfigHost.reload();
+      };
+      const off = await proposeAsked(c, PROPOSAL);
+      Assert.equal(off.q, null, "no question once proposals are off");
+      Assert.stringContains((await c.response(off.id)).error?.message ?? "", 'api_propose = "off"');
+      await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+      await ConfigHost.reload();
+      ApiHost._afterProposalDownloadForTests = async () => {
+        Services.prefs.setBoolPref(AGENT_APIS_PREF, false);
+      };
+      const disabled = await proposeAsked(c, { ...PROPOSAL, name: "cats" });
+      Assert.equal(disabled.q, null, "no question once the feature is off");
+      Assert.stringContains(
+        (await c.response(disabled.id)).error?.message ?? "",
+        "agent APIs are off",
+      );
+      Assert.equal(await descriptions(), 2, "each was read before it was refused");
+    } finally {
+      ApiHost._afterProposalDownloadForTests = null;
+      Services.prefs.setBoolPref(AGENT_APIS_PREF, true);
+      c.close();
+    }
+  });
+});
+
+// Review of Delivery 11: a folder that holds 32 service files can take no more, so a proposal is
+// refused before its description is read and before the user is asked.
+add_task(async function a_full_folder_is_refused_before_the_download() {
+  await withApis(async ({ folder }) => {
+    await IOUtils.makeDirectory(folder, { ignoreExisting: true });
+    for (let i = 0; i < 32; i++) {
+      await IOUtils.writeUTF8(
+        PathUtils.join(folder, `s${String(i).padStart(2, "0")}.toml`),
+        "x = 1\n",
+      );
+    }
+    await ConfigHost.reload();
+    const c = await agentClient();
+    await grant(c);
+    const { id, q } = await proposeAsked(c, PROPOSAL);
+    Assert.equal(q, null, "no question");
+    Assert.stringContains(
+      (await c.response(id)).error?.message ?? "",
+      "apis/ holds 32 service files already",
+    );
+    Assert.equal(await descriptions(), 0, "the description was not read");
     c.close();
   });
 });

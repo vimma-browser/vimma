@@ -1148,9 +1148,21 @@ export const ApiHost = {
    * @returns {Promise<PreparedProposal | { error: string }>}
    */
   async prepareProposal(p) {
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    const off = { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (!ApiHost.enabled) return off;
+    // A keep could not be written: refused before the download and the question, as writeKept
+    // would refuse it after the user's `k`.
+    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
+    if (rows.length >= MAX_SERVICES) {
+      return {
+        error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
+      };
+    }
     const revoked = revokes;
     const indexed = await proposalIndex(p.spec);
+    if (Cu.isInAutomation) await ApiHost._afterProposalDownloadForTests?.();
+    // The download may have waited: the feature may be off now.
+    if (!ApiHost.enabled) return off;
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
     const { index } = indexed.entry;
     if (!namesBase(index, p)) {
@@ -1666,6 +1678,13 @@ export const ApiHost = {
    * @type {(() => Promise<void>) | null}
    */
   _beforeReadAgainForTests: null,
+
+  /**
+   * Tests only: run once a proposal's description is downloaded, before its checks, so a test can
+   * change a setting while the download runs.
+   * @type {(() => Promise<void>) | null}
+   */
+  _afterProposalDownloadForTests: null,
 
   /**
    * The service in force named `name`, or null.

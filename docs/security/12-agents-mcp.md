@@ -2252,8 +2252,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `spec`, a `base`, a `purpose` and an optional `only`, and nothing that sets a token, `auth`,
   `write`, `read_ops`, `sites` or any other key: the socket's validator refuses any other
   argument. `purpose` is 1 to 120 characters on one line, without a control, format character,
-  line or paragraph separator; `only` is at most 16 tags or paths, each as a service file takes
-  it (decision 26). Both are refused before anything is asked when they are of another shape.
+  line or paragraph separator, or a filler that draws nothing (`FILL_INVISIBLE`); `only` is at
+  most 16 tags or paths of the same characters, each as a service file takes it (decision 26).
+  Both are refused before anything is asked when they are of another shape.
   It is refused before anything is asked while
   `[mcp] api_propose` is `"off"` (default `"ask"`), after 3 proposals of one connection in a
   minute or 10 on one connection (counted before any check, so a refused one counts), for a name
@@ -2270,8 +2271,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `base` whole with its host in bold and `spec` whole, never cut, and that the service is
   read-only, without a token; the hint names the two answers that allow it with their lifetimes
   (`t try until this agent quits` or `t try in this conversation`, `k keep`). The question
-  also shows the purpose as an escaped string in quotes and the operations `only` keeps of the
-  description's; the purpose is shown to the user, in the question, `:api` and `:mcp log`, and
+  also shows the operations `only` keeps of the description's, each entry in quotes, and last,
+  after Vimma's own facts, the purpose as an escaped string in quotes in a bidirectional
+  isolate, so that the agent's words cannot pass for the base, the count or the description;
+  every entry of `only` must keep an operation of the description, so no entry is the agent's
+  own text. The purpose is shown to the user, in the question, `:api` and `:mcp log`, and
   **never** in a tool result, so that text a steered agent wrote does not reach later models.
   [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts)
@@ -2285,15 +2289,20 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the description's address whole, since the download is a request to an address the agent
   chose; under a grant it runs as an open would, an anonymous `https` request through the
   channel that refuses a local peer. The index is held in memory and reaches the profile's
-  cache only when the service is kept. A description that does not index, does not name
-  `base`'s origin, or holds no operation or more than 100 once cut to `only`, is refused with
-  nothing more asked; the refusal of more than 100 lists the description's tags with their
-  counts (at most 40) inside the untrusted-content delimiters, since they are the description's
-  text. `[mcp] api_propose` and the connection are checked again after the download.
+  cache only when the service is kept. A folder that holds 32 service files, or cannot be
+  written yet, refuses the proposal before the download. A description that does not index,
+  does not name `base`'s origin, holds more than 100 operations once cut to `only`, or has no
+  operation for an entry of `only`, is refused with nothing more asked; the refusal lists the
+  description's tags with their counts (at most 40) inside the untrusted-content delimiters,
+  since they are the description's text. `[mcp] api_propose`, `vimma.feature.agent_apis` and the
+  connection are checked again after the download.
   [`an_agent_without_a_grant_is_asked_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`the_description_is_downloaded_before_the_question_and_cached_only_when_kept`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a_base_the_description_does_not_name_is_refused_without_a_question`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`a_large_service_without_only_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+  [`a_large_service_without_only_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`proposals_turned_off_during_the_download_ask_nothing`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_full_folder_is_refused_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`every entry of only keeps an operation, or the proposal is refused with the tags`](../../packages/vimma-core/test/api-propose.test.ts)
   After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` holds the service in memory only, for
   the proposing connection alone (Vimma's own agent: its conversation), exactly as its kept file
   would read (`write = false`, `auth = "none"`): nothing is written to `apis/` or the index

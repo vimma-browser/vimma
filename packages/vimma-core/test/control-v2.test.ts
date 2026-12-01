@@ -761,7 +761,8 @@ describe("agent commands: results and errors", () => {
       "purpose must be 1 to 120 printable characters on one line: what you mean to do with " +
       "the service";
     expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base"), purpose]);
-    for (const v of ["", " ", 1, "a\nb", "a\u202eb", "a\u2028b", "x".repeat(121)]) {
+    // A filler (U+3164) draws nothing, as vimma-ctl refuses it too (review of Delivery 11).
+    for (const v of ["", " ", 1, "a\nb", "a\u202eb", "a\u2028b", "\u3164", "x".repeat(121)]) {
       expect(propose({ ...base, purpose: v }), JSON.stringify(v)).toEqual([purpose]);
     }
     expect(propose({ ...base, purpose: "ä".repeat(120) })).toEqual([]);
@@ -773,6 +774,7 @@ describe("agent commands: results and errors", () => {
       [""],
       [1],
       ["a\nb"],
+      ["a\u3164"],
       ["x".repeat(201)],
       Array.from({ length: 17 }, (_, i) => `t${i}`),
     ]) {

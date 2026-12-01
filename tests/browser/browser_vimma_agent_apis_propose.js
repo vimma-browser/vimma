@@ -181,8 +181,8 @@ add_task(async function a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing()
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
-      `▲ api-agent proposes an API: "pets" for "${PURPOSE}" → requests go to ${BASE} · ` +
-        `1 operation · description ${SPEC} · reads only, no token`,
+      `▲ api-agent proposes an API: "pets" → requests go to ${BASE} · 1 operation · ` +
+        `description ${SPEC} · reads only, no token · purpose "${PURPOSE}"`,
       "the question shows the name, the purpose, base whole, the count and spec whole",
     );
     // Delivery 10, behaviours 30 and 55: tried or kept, each with its own key.

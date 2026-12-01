@@ -1932,14 +1932,22 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       what: {
         ...proposal.what,
         purpose: 'list the "sold" pets \\ today',
-        operations: "87 of 1,281 operations (pet, /store)",
+        operations: '87 of 1,281 operations ("pet", "/store")',
       },
     };
-    expect(text(questionLine(scoped, { grantMinutes: 0 }))).toBe(
-      '▲ claude-code proposes an API: "petstore" for "list the \\"sold\\" pets \\\\ today" → ' +
-        "requests go to https://petstore3.swagger.io/api/v3 · 87 of 1,281 operations (pet, /store) · " +
-        "description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token",
+    // Vimma's own facts come first and the agent's purpose last, in quotes and isolated, so that
+    // it cannot pass for the base or the description (review of Delivery 11).
+    const line = questionLine(scoped, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes an API: "petstore" → requests go to ' +
+        'https://petstore3.swagger.io/api/v3 · 87 of 1,281 operations ("pet", "/store") · ' +
+        "description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · " +
+        'purpose "list the \\"sold\\" pets \\\\ today"',
     );
+    expect(line.parts.at(-1)).toEqual({
+      text: '"list the \\"sold\\" pets \\\\ today"',
+      isolate: "auto",
+    });
   });
 
   // Decision 31 (Delivery 11): the description is read before the proposal's question, so an
@@ -1965,8 +1973,9 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
     expect(line.hint).toBe("y once · a until it quits · n deny · x mute");
     expect(deniedNotice(before, "user")).toBe("denied claude-code's vimma_api_propose");
+    // Review of Delivery 11: this question reads a description; it adds nothing.
     expect(agentAlertText(before)).toBe(
-      "claude-code asks to use Vimma's agent workspace (add a service's API)",
+      "claude-code asks to use Vimma's agent workspace (read an API's description)",
     );
     expect(stepText(before)).toBe('read the description of the API "petstore"');
   });

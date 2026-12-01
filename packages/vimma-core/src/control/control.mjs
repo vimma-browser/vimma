@@ -757,12 +757,19 @@ const isApiPurpose = (v) =>
   typeof v === "string" &&
   v.trim() !== "" &&
   [...v].length <= MAX_API_PURPOSE &&
-  PRINTABLE_LINE.test(v);
+  PRINTABLE_LINE.test(v) &&
+  !hasInvisible(v);
 /** @param {unknown} v @returns {v is string[]} */
 const isApiOnly = (v) =>
   Array.isArray(v) &&
   v.length <= MAX_API_ONLY &&
-  v.every((e) => typeof e === "string" && e.length <= MAX_API_ONLY_CHARS && PRINTABLE_LINE.test(e));
+  v.every(
+    (e) =>
+      typeof e === "string" &&
+      e.length <= MAX_API_ONLY_CHARS &&
+      PRINTABLE_LINE.test(e) &&
+      !hasInvisible(e),
+  );
 
 /**
  * `agent-api-propose` (agent-apis behaviours 22 and 35, decisions 21 and 30): a name, a `spec`,

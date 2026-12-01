@@ -246,16 +246,17 @@ function proposalParts(w) {
   return [
     { text: '"' },
     { text: clean(w.name), isolate: "ltr" },
-    { text: '"' },
-    ...(purpose === null
-      ? []
-      : [{ text: " for " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
-    { text: " → requests go to " },
+    { text: '" → requests go to ' },
     ...urlParts(exact(w.base), clean(w.host)),
     ...(operations ? [{ text: ` · ${operations}` }] : []),
     { text: " · description " },
     { text: exact(w.spec), isolate: "ltr" },
     { text: " · reads only, no token" },
+    // Last, after Vimma's own facts, so that the agent's words cannot pass for them (review of
+    // Delivery 11).
+    ...(purpose === null
+      ? []
+      : [{ text: " · purpose " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
   ];
 }
 
@@ -1081,7 +1082,9 @@ const ASKS = Object.freeze({
   vimma_console: "read a page's errors and failed requests",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
-  [API_PROPOSE]: "add a service's API",
+  // A proposal's own question has its own words (askedText); this one reads its description first
+  // (docs/specs/agent-apis.md decision 31).
+  [API_PROPOSE]: "read an API's description",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
 });

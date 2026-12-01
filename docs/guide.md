@@ -4161,15 +4161,17 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
 
 **Proposals.** An agent that finds a service's description can propose it, saying what it means
 to do with it:
-`▲ claude-code proposes an API: "petstore" for "list the pets that are sold" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token   t try until this agent quits · k keep · n no`.
+`▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no`.
 Vimma reads the description before it asks, so the question counts the operations the agent
 would reach and is never asked about a description that does not name that `base` as its
 server. An agent you have not allowed is first asked, as for any step, whether it may have
 Vimma read the description at its address. A large service is proposed for a part of it: the
-agent names the tags or paths it needs, and the question shows what they keep, such as
-`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`. A proposal of more than 100
+agent names the tags or paths it needs, each of which must keep an operation of the
+description, and the question shows what they keep, such as
+`87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`. A proposal of more than 100
 operations is refused before you are asked, and the agent is told the description's tags so it
-can choose fewer. The purpose is shown only to you, in the question and in `:api`, and never
+can choose fewer. The purpose comes last on the line, in quotes, after what Vimma itself checked,
+so that the agent's words cannot pass for the address or the count. The purpose is shown only to you, in the question and in `:api`, and never
 goes back to an agent. The proposal asks every time, and your answer picks how long the service
 lasts:
 
