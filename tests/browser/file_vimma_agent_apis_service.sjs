@@ -22,6 +22,7 @@
 //   (`elsewhere`), so a followed redirect would show.
 // A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
+// A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.js).
 // `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with
 // the Authorization and X-Api-Key headers the description's requests and `elsewhere` got.
 
@@ -136,14 +137,30 @@ function handleRequest(request, response) {
   if (request.method !== "GET") {
     const stream = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
     stream.setInputStream(request.bodyInputStream);
-    json(response, {
+    const echo = {
       method: request.method,
       body: stream.readBytes(stream.available()),
       contentType: header(request, "Content-Type"),
       origin: header(request, "Origin"),
       cookie: header(request, "Cookie"),
       authorization: header(request, "Authorization"),
-    });
+    };
+    if (!echo.body.includes("slow")) {
+      json(response, echo);
+      return;
+    }
+    response.processAsync();
+    const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+    timers.add(timer);
+    timer.init(
+      () => {
+        timers.delete(timer);
+        json(response, echo);
+        response.finish();
+      },
+      3000,
+      Ci.nsITimer.TYPE_ONE_SHOT,
+    );
     return;
   }
   const kind = params.get("case") ?? "";
