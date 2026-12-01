@@ -14,7 +14,7 @@
 
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
-/* global apisFolder, readApisFolder, writeApis -- from head_vimma_apis.js */
+/* global apisFolder, proposalQuestion, readApisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -452,8 +452,14 @@ add_task(async function rename_is_refused_for_a_taken_name_a_bad_name_an_unknown
 
       // A try has no file to move.
       const c = await agentClient();
-      const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
-      AgentGate.answer((await question()).id, { kind: "once", choice: "try" });
+      const id = c.request("agent-api-propose", {
+        name: "pets",
+        spec: SPEC,
+        base: BASE,
+        purpose: "list the pets",
+      });
+      const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      AgentGate.answer(asked.id, { kind: "once", choice: "try" });
       Assert.equal((await c.response(id)).result?.tried, "pets", "pets is tried");
       await refused(
         "api rename pets cats",

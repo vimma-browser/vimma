@@ -3479,6 +3479,8 @@ mod tests {
             name: "petstore".into(),
             spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
             base: "https://petstore3.swagger.io/api/v3".into(),
+            purpose: "list the pets that are sold".into(),
+            only: Some(vec!["pet".into()]),
         });
         let t = texts(&tool_result(
             &call,
@@ -3492,6 +3494,8 @@ mod tests {
                  operations with vimma_api_find."
             ]
         );
+        // agent-apis behaviour 36: the purpose is for the user, and never comes back to a model.
+        assert!(!t.concat().contains("sold"), "{t:?}");
         let r = tool_result(&call, Ok(&parse(r#"{"added":"petstore"}"#).unwrap()));
         assert!(tool_error_text(&r).contains("protocol"), "{r}");
     }
@@ -3504,6 +3508,8 @@ mod tests {
             name: "petstore".into(),
             spec: "https://petstore3.swagger.io/api/v3/openapi.json".into(),
             base: "https://petstore3.swagger.io/api/v3".into(),
+            purpose: "list the pets that are sold".into(),
+            only: Some(vec!["pet".into()]),
         });
         let t = texts(&tool_result(
             &call,

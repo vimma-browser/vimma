@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* exported apisFolder, apiFileTexts, readApisFolder, writeApis */
+/* exported apisFolder, apiFileTexts, proposalQuestion, readApisFolder, writeApis */
 
 /**
  * The folder of service files beside config.toml in `dir`.
@@ -78,4 +78,42 @@ async function readApisFolder(folder) {
     files.push({ fileName, path, text: await IOUtils.readUTF8(path) });
   }
   return { dir: folder, names, files, over: [] };
+}
+
+/**
+ * The question of the proposal `client` sent as request `id`, or null when the proposal was
+ * answered without one (docs/specs/agent-apis.md decision 31). Vimma reads the description before
+ * a proposal's own question, and an agent without a grant is first asked as for any command; that
+ * question is answered yes here.
+ * @param {{ messages: { type?: unknown, id?: unknown }[] }} client  a head_vimma_control.js Client
+ * @param {number} id
+ * @param {readonly number[]} [besides]  the ids of other connections' questions that wait
+ * @returns {Promise<AskedQuestion | null>}
+ */
+async function proposalQuestion(client, id, besides = []) {
+  const { AgentGate } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  );
+  const answered = () => client.messages.some((m) => m.type === "response" && m.id === id);
+  /** @param {number} [not] */
+  const asked = (not) =>
+    AgentGate.waiting.find(
+      (q) => q.tool === "vimma_api_propose" && q.id !== not && !besides.includes(q.id),
+    );
+  await TestUtils.waitForCondition(
+    () => asked() || answered(),
+    "the proposal is asked or answered",
+    50,
+    200,
+  );
+  const first = asked();
+  if (!first || first.what?.proposal === true) return first ?? null;
+  AgentGate.answer(first.id, { kind: "once" });
+  await TestUtils.waitForCondition(
+    () => asked(first.id) || answered(),
+    "the proposal is asked or refused once its description is read",
+    50,
+    200,
+  );
+  return asked(first.id) ?? null;
 }

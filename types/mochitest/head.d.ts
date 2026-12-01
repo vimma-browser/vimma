@@ -257,6 +257,26 @@ declare function readApisFolder(folder: string): Promise<{
     text: string;
   }[];
 }>;
+/**
+ * The question of the proposal `client` sent as request `id`, or null when the proposal was
+ * answered without one (docs/specs/agent-apis.md decision 31). Vimma reads the description before
+ * a proposal's own question, and an agent without a grant is first asked as for any command; that
+ * question is answered yes here.
+ * @param {{ messages: { type?: unknown, id?: unknown }[] }} client  a head_vimma_control.js Client
+ * @param {number} id
+ * @param {readonly number[]} [besides]  the ids of other connections' questions that wait
+ * @returns {Promise<AskedQuestion | null>}
+ */
+declare function proposalQuestion(
+  client: {
+    messages: {
+      type?: unknown;
+      id?: unknown;
+    }[];
+  },
+  id: number,
+  besides?: readonly number[],
+): Promise<AskedQuestion | null>;
 
 // tests/browser/head_vimma_aus.js
 

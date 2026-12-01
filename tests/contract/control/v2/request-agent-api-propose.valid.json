@@ -1,5 +1,5 @@
 {
-  "description": "A proposal of a service: a name, the description's address and the base requests go to (agent-apis behaviour 22)",
+  "description": "A proposal of a service: a name, the description's address, the base requests go to, what the agent means to do with it and the tags or paths it needs (agent-apis behaviours 22 and 35)",
   "kind": "request",
   "message": {
     "type": "request",
@@ -8,7 +8,9 @@
     "args": {
       "name": "petstore",
       "spec": "https://petstore3.swagger.io/api/v3/openapi.json",
-      "base": "https://petstore3.swagger.io/api/v3"
+      "base": "https://petstore3.swagger.io/api/v3",
+      "purpose": "list the pets that are sold",
+      "only": ["pet", "/store"]
     }
   }
 }
