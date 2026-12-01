@@ -232,6 +232,8 @@ export const McpHost = {
           waiting: gate.waiting.length,
           grants: gate.grants(),
           now: Date.now(),
+          // agent-apis behaviour 42: each standing write allowance with its count.
+          allowances: gate.writeAllowances(),
         });
         // Decision 29: full control's state too, since an agent could use it.
         return `${mcpStatus({ ...this.state, workspace: name })}${activity} · ${ControlHost.status()}`;

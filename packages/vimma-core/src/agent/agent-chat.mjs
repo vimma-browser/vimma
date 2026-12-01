@@ -30,8 +30,9 @@ import { formatConfigError } from "../config/config.mjs";
  *   with Enter in normal mode (#1696);
  *   `own`: a step an agent CLI took with a tool of its own, never in the browser, `id` its
  *   call's id in the CLI's stream; `hint`: how to go on, under an end line (agent-chat-v2 B12)
- * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered", tool: string,
- *   what: Record<string, unknown>, answer?: string }} ConvGateEvent
+ * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered" | "allowed", tool: string,
+ *   what: Record<string, unknown>, answer?: string, text?: string }} ConvGateEvent  `allowed`:
+ *   an API write a standing allowance covered, with its notice's `text` (agent-apis behaviour 42)
  *   one of AgentGate's events about this conversation's connection
  * @typedef {{ outcome: string, after?: ToolCall | null, exceeded?: Exceeded, error?: string,
  *   cost?: { usd: number, cli: string }, by?: string, status?: number, waited?: boolean,
@@ -258,6 +259,14 @@ export class Transcript {
     // it is the one that says what the user allowed.
     if (e.kind === "ran" && step.kind === "checkpoint") return;
     const asked = { tool: e.tool, label: null, what: e.what ?? {} };
+    // docs/specs/agent-apis.md behaviour 42: a write a standing allowance covered ran without a
+    // question; its line says so in its notice's words.
+    if (e.kind === "allowed") {
+      step.text = stepText(asked);
+      step.outcome = chatText(e.text ?? "");
+      this.version++;
+      return;
+    }
     // A form the grant covers (mcp-consequence K1, K5) has a checkpoint's shape but runs with
     // no question: its line is a step's, run under the grant, so that neither the transcript
     // nor the task's summary says the user refused it (#1783).
@@ -270,7 +279,10 @@ export class Transcript {
           : e.kind === "timeout"
             ? "→ no answer, stopped"
             : // `here`: `a` on a form checkpoint, which allows it (mcp-consequence K5).
-              e.answer === "once" || e.answer === "grant" || e.answer === "here"
+              e.answer === "once" ||
+                e.answer === "grant" ||
+                e.answer === "here" ||
+                e.answer === "more"
               ? "→ you said yes"
               : "→ you said no";
     } else {
@@ -295,7 +307,7 @@ export class Transcript {
    */
   cliGate(e) {
     // gate() gives the step its outcome, and does nothing without a step.
-    if (e.kind === "asked" || e.kind === "ran") {
+    if (e.kind === "asked" || e.kind === "ran" || e.kind === "allowed") {
       this.step = this.push({ kind: "step", text: toolName(e.tool), outcome: "…" });
     }
     this.gate(e);

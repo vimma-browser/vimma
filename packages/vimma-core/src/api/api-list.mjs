@@ -481,6 +481,8 @@ export function baseQuestion(b) {
  * @property {{ kept: number, total: number, truncated: boolean } | null} operations  when its
  *   index is cached or held
  * @property {boolean | undefined} write
+ * @property {boolean | undefined} [writeAllowance]  whether a write's question may offer the
+ *   standing allowance (behaviours 40 and 50)
  * @property {ServicePause | null} pause  the service's back-off (behaviour 48)
  * @property {readonly { agent: string, until: number, rule: string }[]} loops  each agent the
  *   loop breaker holds off it (behaviour 49)
@@ -612,6 +614,17 @@ export function serviceView(v, today) {
   line(
     "write",
     tried ? "off: a try reads only" : v.write === undefined ? notRead : v.write ? "on" : "off",
+  );
+  // agent-apis behaviours 40, 50 and 60: whether `m` on a write's question is offered.
+  line(
+    "write_allowance",
+    tried
+      ? "off: a try reads only"
+      : v.writeAllowance === undefined
+        ? notRead
+        : v.writeAllowance
+          ? "on: m on a write's question allows 10 more of its operation under a grant"
+          : "off",
   );
 
   // Behaviour 66: the service's pause for every agent, then each agent's own.

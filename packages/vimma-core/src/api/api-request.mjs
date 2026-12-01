@@ -103,7 +103,7 @@ function encode(s, name) {
  * anything outside RFC 3986's path characters, and a `%` not starting an escape, encoded.
  * @param {string} s
  */
-const encodeLiteral = (s) =>
+export const encodeLiteral = (s) =>
   s.replace(
     /%(?![0-9A-Fa-f]{2})|[^\w\-.~!$&'()*+,;=:@/%]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
