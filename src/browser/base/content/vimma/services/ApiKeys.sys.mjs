@@ -129,6 +129,43 @@ export const ApiKeys = {
   },
 
   /**
+   * Whether a token is stored under `service`, for any origin, without decrypting it: what
+   * `:api rename` checks so that it never moves a token over another (agent-apis behaviour 75).
+   * A locked store asks for the primary password, as `delete` does: only after the user's command.
+   * @param {string} service
+   */
+  async stored(service) {
+    return (await search(service)).length > 0;
+  },
+
+  /**
+   * Moves `from`'s token to `to` (agent-apis behaviour 75): the login's user name changes and its
+   * value, the token and its origin as OSKeyStore encrypted them, stays as it is, so the token is
+   * never decrypted and no keyring is asked. Refused when `to` has a token: the store
+   * refuses a second login of that name too (storage-json.sys.mjs, modifyLoginAsync).
+   * @param {string} from @param {string} to
+   * @returns {Promise<boolean>} whether there was a token to move
+   */
+  async rename(from, to) {
+    if (!from || !to) throw new Error("two service names are needed");
+    const old = await search(from);
+    if (!old.length) return false;
+    if ((await search(to)).length) throw new Error("a token is stored under the new name");
+    const first = /** @type {nsILoginInfo} */ (old[0]);
+    // The same encrypted value under the new name: the store keeps the login's guid and dates,
+    // and marks no password change since the value is unchanged (LoginHelper.buildModifiedLogin).
+    const login = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(Ci.nsILoginInfo);
+    login.init(TOKEN_ORIGIN, null, REALM, to, first.password, "", "");
+    await logins().modifyLoginAsync(first, login);
+    // `set` keeps one login a service; any second one is stale, as it would be there.
+    for (const extra of old.slice(1)) await logins().removeLoginAsync(extra);
+    const origin = known.get(from);
+    known.delete(from);
+    if (origin !== undefined) known.set(to, origin);
+    return true;
+  },
+
+  /**
    * @param {string} service
    * @returns {Promise<boolean>} whether there was a token
    */

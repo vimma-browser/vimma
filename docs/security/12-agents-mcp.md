@@ -2001,7 +2001,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   in place of the name may fit one), and no `:api token` line is kept in the command history.
   `--forget` removes the token of any name, in force or not, and `:api remove <name>` removes the
   service's token with its file (08-config-toml.md F10); a question that asks to remove one never
-  decrypts it, so it never asks for the primary password first. A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  decrypts it, so it never asks for the primary password first. `:api rename <old> <new>` moves
+  the token with its file (08-config-toml.md F10) by changing the login's user name alone, so the
+  encrypted token and the origin it is bound to stay as they are and it is never decrypted; it
+  is refused when a login of the new name exists, which the login store refuses too, so a token
+  is never replaced or sent to another service's `base`, and when the token cannot be moved the
+  file moves back, so a token and its service keep one name.
+  [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+  [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js) A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
   stored only as a `chrome://vimma-api` login holding the token and the origin of the
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
@@ -2174,11 +2181,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service at the origin of its `base` for the rest of the grant, with the same key as M71's
   cover, so a proposed token service asks once. The marker stays until the user deletes the line
   by hand; Vimma never removes it, and no agent command writes in `apis/` other than by creating
-  a new file. Removing a service (`:api remove`, `d` in `:api list`) and restoring it are the
-  user's alone (08-config-toml.md F10): no agent command or page reaches them, within what
-  `:control on` grants (S13). When a service leaves the services in force, by a removal, a file
-  deleted by hand or an error, every connection's allowance for it and each connection's record
-  of its proposal end, so a service added again under that name asks as a new one. A proposal comes only from an agent connection, whose questions are asked only in
+  a new file. Removing a service (`:api remove`, `d` in `:api list`), restoring it and renaming
+  it (`:api rename`) are the user's alone (08-config-toml.md F10): no agent command or page
+  reaches them, within what `:control on` grants (S13). When a service leaves the services in
+  force, by a removal, a rename, a file deleted by hand or an error, every connection's allowance
+  for it and each connection's record of its proposal end, so a service added again under that
+  name asks as a new one, and a question that waits for a call to it is denied as `changed` on
+  its yes, with nothing sent.
+  [`rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed`](../../tests/browser/browser_vimma_agent_apis_rename.js) A proposal comes only from an agent connection, whose questions are asked only in
   a normal window, so no proposal is written from a private window. Not covered: one yes, given
   without reading the question, makes a steered agent's entry last across sessions under a name
   chosen to look trusted and with a `base` that may be the attacker's; within its session it adds

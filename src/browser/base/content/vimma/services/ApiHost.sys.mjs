@@ -40,7 +40,7 @@ import {
   proposalFile,
   proposalFileText,
 } from "../core/api-propose.mjs";
-import { shownName } from "../core/api-list.mjs";
+import { checkRename, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { formatConfigError } from "../core/config.mjs";
@@ -155,7 +155,8 @@ let revokes = 0;
  * through an interface object), every step in ConfigHost's one edit queue: `create` writes a new
  * file from `compute` (handed "" when the name is taken, null when it is free) and never over one;
  * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
- * back; `reload` reads the folder again.
+ * back; `rename` moves one file to a free name when `check` accepts its text as read now;
+ * `reload` reads the folder again.
  * @typedef {{
  *   dir: () => string,
  *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string })
@@ -163,6 +164,8 @@ let revokes = 0;
  *   trash: (fileNames: string[]) => Promise<{ moved: [string, string][] } | { error: string }>,
  *   restore: (fileName: string, withIt: string[])
  *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
+ *   rename: (fromFile: string, toFile: string, check: ((text: string) => boolean) | null)
+ *     => Promise<{ ok: true } | { error: string }>,
  *   reload: () => Promise<void>,
  * }} ApisWriter
  * @type {ApisWriter | null}
@@ -1289,6 +1292,81 @@ export const ApiHost = {
     const kept = r.kept.length ? `; ${r.kept.join(", ")} stays aside (a file has its name)` : "";
     const token = ApiHost.service(stem)?.auth === "token" ? `; run :api token ${stem}` : "";
     return { text: `${stem}: restored${kept}${token}`, error: false };
+  },
+
+  /**
+   * `:api rename <from> <to>` (behaviour 75): a kept service's file moved to its new name, never
+   * over a file, then its stored token moved without being decrypted, and the file moved back
+   * when the token cannot be, so that a failure leaves the service as it was. The record of the
+   * files seen and a failed refresh's reason follow the name; the cached index, keyed by the
+   * description's address, needs nothing. Reading the folder again ends every allowance and
+   * record of the old name (folderRead's listeners, decision 59).
+   * @param {string} from @param {string} to  as parseApiCommand took them
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async rename(from, to) {
+    if (!ApiHost.enabled) {
+      return { text: "agent APIs are off (vimma.feature.agent_apis)", error: true };
+    }
+    if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
+    const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
+    if ("error" in plan) return { text: plan.error, error: true };
+    const asRead = /** @type {ApiService} */ (serviceNamed(from));
+    // Never over a token: it would send the other service's token to this one's base.
+    let taken;
+    try {
+      taken = await ApiKeys.stored(to);
+    } catch (e) {
+      console.error("vimma: the API tokens could not be listed", /** @type {Thrown} */ (e)?.name);
+      return {
+        text: `${from}: the stored tokens could not be read; nothing was renamed`,
+        error: true,
+      };
+    }
+    if (taken) {
+      return {
+        text: `${to}: a token is stored under that name (:api token ${to} --forget removes it); nothing was renamed`,
+        error: true,
+      };
+    }
+    const known = await loadSeen();
+    // Vimma writes the new name: no notice of a new file, also for a poll during the move.
+    const toWasSeen = known.has(plan.toFile);
+    known.add(plan.toFile);
+    const moved = await writer.rename(plan.fromFile, plan.toFile, (text) =>
+      sameService(parseServiceFile(plan.fromFile, text).service, asRead),
+    );
+    if ("error" in moved) {
+      if (!toWasSeen) known.delete(plan.toFile);
+      return { text: `${from}: ${moved.error}`, error: true };
+    }
+    try {
+      await ApiKeys.rename(from, to);
+    } catch (e) {
+      // A locked store whose primary password was refused, or a login of the new name made
+      // meanwhile: the file goes back, so the token and its service keep one name.
+      console.error("vimma: an API token could not be moved", /** @type {Thrown} */ (e)?.name);
+      const back = await writer.rename(plan.toFile, plan.fromFile, null);
+      if (!toWasSeen) known.delete(plan.toFile);
+      // A poll during the move may have dropped it: back in place, it is not a new file.
+      known.add(plan.fromFile);
+      await saveSeen();
+      await writer.reload();
+      if ("error" in back) {
+        return {
+          text: `${from}: its token could not be moved, and ${APIS_DIR}/${plan.toFile} could not be moved back (rename it to ${plan.fromFile} by hand)`,
+          error: true,
+        };
+      }
+      return { text: `${from}: its token could not be moved; nothing was renamed`, error: true };
+    }
+    known.delete(plan.fromFile);
+    await saveSeen();
+    const problem = problems.get(from);
+    problems.delete(from);
+    if (problem) problems.set(to, problem);
+    await writer.reload();
+    return { text: `${from} → ${to}: renamed`, error: false };
   },
 
   /**

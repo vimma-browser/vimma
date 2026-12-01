@@ -9,7 +9,8 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 `vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
 moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
 `:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
-the API tools beside the 100 others (behaviour 74); Delivery 10's first pull request builds
+the API tools beside the 100 others (behaviour 74), and `:api rename` moves a service's file
+and token (behaviour 75); Delivery 10's first pull request builds
 trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
 `:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
@@ -879,6 +880,35 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     oldest row of that kind, never one of the other, so a hundred page steps after a
     service's calls leave those calls in the log. Both kinds of row are held in memory only
     and cleared by `:mcp off`, as the rest of the log.
+75. `:api rename <old> <new>` renames a kept service in one step, because renaming its file by
+    hand leaves its token under the old name, where the service no longer finds it. It moves
+    `apis/<old>.toml` to `apis/<new>.toml` as it is, `proposed` and every other line with it;
+    the stored token, with the origin it is bound to, to the new name, without decrypting it,
+    so that the command never asks for a keyring; the record of the files seen (decision 61),
+    so that the renamed file is not said as a new one; and the reason of a failed refresh. The
+    cached index is keyed by the description's address and not the name, so the renamed
+    service uses it without a download. A description beside the file, such as `<old>.json`,
+    keeps its name and the file still names it, because rewriting `spec` would make the
+    command an edit of the file's lines; `:api remove <new>` then leaves that description in
+    the folder.
+
+    The new name follows behaviour 2's rule and is refused, and nothing moves, when a file of
+    the folder (one with an error included), a try (running or ended) or a stored token
+    already has it, so that nothing is replaced; the refusal for a token names
+    `:api token <new> --forget`. It is refused as well while the folder holds more than 32
+    service files, because a new name can move a service past the 32nd (behaviour 27). The
+    file moves first, never over another file, and moves back when the token cannot be moved,
+    so that a failure leaves the service as it was.
+
+    Once the file has moved, every allowance, record of a proposal and hint for the old name
+    ends, as for a removed service (decision 59), because they were given for a name the user
+    no longer sees; a question that waits for a call to the old name is denied as `changed`
+    when it is answered (behaviour 18), and nothing is sent; rows already in `:mcp log` keep
+    the old name. A tried service is refused with a message that names `:api keep <old>`,
+    because a try has no file to move, and so are a file with an error, a file that changed
+    since it was read, and a private window (behaviour 46's last paragraph). A name with no
+    file is refused with the names there are. The notice is `github → gh: renamed`, and
+    `:api ` completes `rename` with each kept service's name.
 
 ## Research
 
@@ -2385,6 +2415,15 @@ With Delivery 14:
 - `agent-gate.test.ts`:
   `keeps the last 500 API rows beside the last 100 others, both in one list by time`
   (behaviour 74)
+- `api-services.test.ts`: `rename takes the old name and a new one, each a service name`
+  (behaviour 75)
+- `api-list.test.ts`: `rename is refused for a try, a broken file, a taken name and a full folder`
+  (behaviour 75)
+- `browser_vimma_agent_apis_rename.js` (behaviour 75):
+  - `rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`
+  - `rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed`
+  - `rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`
+  - `a_token_that_cannot_be_moved_moves_the_file_back`
 - `browser_vimma_agent_apis_manage.js`:
   - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
   - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
@@ -2702,7 +2741,7 @@ Delivery 10 builds, none depends on Delivery 11 to 14, and each is small enough 
 alone. Each pull request first writes its behaviour, from 74 on, into "Additions to managing
 services" under Behaviour, with its tests.
 
-- **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723)) renames a kept service: it moves
+- **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723), behaviour 75) renames a kept service: it moves
   `apis/<old>.toml` to `apis/<new>.toml`, the token with its origin and the date it was
   entered, the cached index, the record of operations seen and the proposed marker, in one
   step, since renaming the file by hand leaves the token under the old name. The new name is
