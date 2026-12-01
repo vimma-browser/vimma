@@ -462,3 +462,37 @@ add_task(async function the_request_view_follows_its_question_and_stays_out_of_p
     c.close();
   });
 });
+
+// agent-apis behaviour 56, decision 49: a write whose body is longer than 500 characters says on
+// its question that the body is not shown whole; `:mcp request` shows it.
+add_task(async function a_long_body_says_it_is_not_shown_whole() {
+  await withApis(SERVICE_ENTRY, async () => {
+    const c = await agentClient();
+    const note = Array.from({ length: 70 }, (_, i) => `part ${i}`).join(", ");
+    const id = c.request("agent-api-call", { ...ADD, body: { name: "Rex", note } });
+    const q = await question();
+    const line = lineOf(q);
+    const text = line.parts.map((p) => p.text).join("");
+    const chars = JSON.stringify({ name: "Rex", note }).length;
+    Assert.greater(chars, 500);
+    Assert.ok(
+      text.endsWith(` · the body (${chars} characters) is not shown whole`),
+      `the question says so: ${text}`,
+    );
+    Assert.equal(line.hint, "y send it · n stop · :mcp request shows it whole");
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
+    // A short body says nothing of the kind.
+    const short = c.request("agent-api-call", ADD);
+    const sq = await question();
+    Assert.ok(
+      !lineOf(sq)
+        .parts.map((p) => p.text)
+        .join("")
+        .includes("not shown whole"),
+    );
+    AgentGate.answer(sq.id, { kind: "deny" });
+    await c.response(short);
+    c.close();
+  });
+});

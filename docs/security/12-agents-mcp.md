@@ -2238,7 +2238,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   rather than hide a field, and a body of more than 32 top-level fields is refused before
   anything is asked, so no field is sent behind a count. Only `y` sends it; `a` or a count is a yes for that one request and makes or
   lengthens no grant, `x` is a plain no, and three answers of no in a row mute the connection
-  as for every tool (M3). A service with `write = false` refuses every write before anything is
+  as for every tool (M3). A body longer than 500 characters adds a line to the question that says the body
+  (its count of characters) is not shown whole, and a batch's question says once how many of its bodies are,
+  since the line cuts each value at 40 columns and a yes would otherwise be given on a long
+  body's first words. A service with `write = false` refuses every write before anything is
   asked. Vimma builds the request before the question; the question and the `:mcp log` row are
   made from that frozen request, and the gate keeps its own frozen copy (M62). After the yes,
   `ApiHost` sends that same frozen request, byte for byte, only while the service's entry in
@@ -2262,6 +2265,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   A token removed and entered again for the same origin while the question waits is the one
   sent, since the question says only that the user's token goes.
   [`a_write_asks_under_a_grant_with_method_address_and_body`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`a_long_body_says_it_is_not_shown_whole`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`a write whose body is longer than 500 characters says it is not shown whole`](../../packages/vimma-core/test/api-batch.test.ts),
   [`its_yes_makes_no_grant_and_the_body_shown_is_the_body_sent`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`n_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`write_false_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_write.js),
@@ -2597,17 +2602,33 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   checkpoint (M28) with `y` and `n` only, and its no counts once towards the mute of M3. The
   question shows the count, whether the user's token goes, and each request numbered as M72
   shows a single write: the method, the whole address and every top-level field cut at 40
-  columns. The list of every request with its body whole (`:mcp request`, made from the same
-  frozen requests as M72's view) opens with the question each time the question shows, in any
-  window, since the line of 20 requests may be taller than the window, so that no request waits
-  behind a cut line; `q` closes it and the question is answered after, from the line. A `y`
+  columns. A batch of one operation is summed up instead, only when the summary shows every
+  value of every request: the method, the address with each argument that differs as
+  `{name}`, built by the request builder and checked against every request's address, then
+  each body field and each argument that differs with its one value, a range of whole numbers
+  that follow each other in the batch's order, or a list of values each shown whole within 40
+  columns; any other batch (two operations, other argument names or body keys, a form body, a
+  value that would be cut, a body key with the name of an argument, a summary longer than
+  twice the longest request's line) is shown one numbered line a request. The list of every request with its body whole (`:mcp request`, made from the same
+  frozen requests as M72's view) opens with the question of a batch that is not summed up each
+  time the question shows, in any window, since the line of 20 requests may be taller than the
+  window, so that no request waits behind a cut line; `q` closes it and the question is
+  answered after, from the line. A summed-up batch's line is at most twice the longest
+  request's line, and its list opens with `:mcp request`. A `y`
   sends exactly those requests, in that order, and nothing else, one a second for the service:
   two batches to one service share the pace. Before each request `ApiHost`
   checks again, as for a single write, that the service's entry is the one the requests were
   built from and that its token is bound to that origin: a change before the first request
   sends nothing and the call is denied as `changed`; a change later stops the batch there. The
   batch stops at the first request that fails (a status of 400 or above, a timeout, a refusal,
-  a pause of M81 or M82 that began meanwhile), and an agent that withdraws the call (MCP's
+  a pause of M81 or M82 that began meanwhile), but for one case: a request refused with 429, or
+  with 403 and `Retry-After`, whose reply names a wait of 60 seconds or less (`Retry-After`, or
+  a 429's rate headers' reset) is sent once more, the same frozen request, after the longer of
+  that wait and the service's pause, and after the same checks as any request of the batch;
+  the status says the service did not carry it out, so the re-send repeats no change. A second
+  refusal of it, a longer wait or a wait not named stops the batch, and M81's pause holds. The
+  re-send does not count again towards the write rate, since the item counted when the batch
+  was asked, and a withdrawal ends the wait at once; and an agent that withdraws the call (MCP's
   `notifications/cancelled`, or a stop of Vimma's own agent) or disconnects gets nothing more
   sent. The rest are not sent. The result has one header line an
   item, in order: `sent` with the status and the reply inside the delimiters (M7), `failed`
@@ -2615,7 +2636,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   share `max_chars` equally. A write that may have reached the service without a reply Vimma
   read, single or in a batch (a timeout, a connection that failed, a reply over 5 MiB), is
   reported as `outcome unknown`, saying that the service may have made the change and to read
-  it before sending the write again, so that an agent does not repeat a change blindly; a reply
+  it before sending the write again, so that an agent does not repeat a change blindly. Where
+  the operation declares an `Idempotency-Key` header, Vimma sends one it generates (a random
+  UUID that names nothing of the user's), and the same key only when the same connection sends
+  the byte-identical request (service, method, address, content type and body) again after an
+  outcome unknown or a status of 500 or above; only an answer below 500 forgets it, so two
+  writes meant to be alike are both carried out, and a try that never reached the service
+  leaves it as it was. A connection keeps at most 100 keys and 2 MiB of the requests they are
+  kept by, and they end with it; the
+  agent sets no header (agent-apis decision 8); a reply
   below 400 whose body Vimma cannot show says that the change was made; a write whose name did
   not resolve sent nothing and says so. When `vimma-ctl` stops waiting for a call of the API
   tools (its 390 seconds), it tells the agent that writes may have been made and to read before
@@ -2638,6 +2667,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`:mcp request shows every request's body whole, numbered`](../../packages/vimma-core/test/api-batch.test.ts),
   [`the results say sent, failed or not sent for each item, within max_chars`](../../packages/vimma-core/test/api-batch.test.ts),
   [`a timeout is reported as outcome unknown, for a single write and a batch's item`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a batch of one operation is summed up only when nothing is left out`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a range is shown only for whole numbers without a gap`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a 429 or a 403 that names a wait of a minute or less is waited out once`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a retry after an unknown outcome carries the same idempotency key, a new write a new one`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a_batch_of_one_operation_is_summed_up`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`a_429_with_a_short_wait_is_waited_out_and_the_request_sent_once_more`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`a_long_wait_or_a_second_refusal_stops_the_batch`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`an_idempotency_key_is_sent_where_the_operation_declares_one`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`a_withdrawal_ends_the_wait_after_a_429`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`a_batch_asks_once_under_a_grant_and_sends_every_request_in_order`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`a_batch_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`mcp_request_shows_every_body_of_the_batch`](../../tests/browser/browser_vimma_agent_apis_batch.js),

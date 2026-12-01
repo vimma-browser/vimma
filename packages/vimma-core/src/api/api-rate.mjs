@@ -199,6 +199,26 @@ function rateHeaders(headers, now) {
   };
 }
 
+/** The longest wait a batch waits out before it sends a refused request once more (decision 44). */
+export const BATCH_WAIT_MAX_MS = 60_000;
+
+/**
+ * How long a batch waits before it sends a refused request once more (behaviour 51, decision 44),
+ * or null when the batch stops: a 429 for its Retry-After or its rate headers' reset, a 403 for
+ * its Retry-After, when that wait is at most a minute. A wait the reply does not name stops the
+ * batch, since the service did not say when it would take the request.
+ * @param {{ status: number, headers: Record<string, string> }} reply  lower-case header names
+ * @param {number} now
+ * @returns {number | null}
+ */
+export function batchWaitOf({ status, headers }, now) {
+  if (status !== 429 && status !== 403) return null;
+  const retry = retryAfterMs(headers["retry-after"], now);
+  const named = status === 429 ? (retry ?? rateHeaders(headers, now).resetMs) : retry;
+  if (named === null || named > BATCH_WAIT_MAX_MS) return null;
+  return Math.max(0, named);
+}
+
 /**
  * The pause a reply asks for (behaviour 48, decision 40), or null: a 429 for its Retry-After, its
  * rate headers' reset or a minute; a 403 or 503 for its Retry-After; any reply whose rate headers
