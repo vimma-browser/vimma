@@ -63,7 +63,7 @@ export const MAX_TOKEN_CHARS = 4096;
  * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
  * address, its `spec` null, takes the selected tab's (behaviour 77): a word of a name's form is a
  * name, since an address starts with https://. `confirm <name>` and `set <name> write on|off` are
- * behaviours 43 and 44; `set <name> on|off` and the keys of behaviour 57 are decisions 50 and 51,
+ * behaviours 43 and 44, and `set <name> write_allowance on|off` comes with Delivery 13; `set <name> on|off` and the keys of behaviour 57 are decisions 50 and 51,
  * each value held to the file's own rules here, before anything is asked or written; `spec`,
  * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
  * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
@@ -77,6 +77,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "rename", name: string, to: string }
  *   | { kind: "confirm", name: string }
  *   | { kind: "set", name: string, key: "write", value: boolean }
+ *   | { kind: "set", name: string, key: "write_allowance", value: boolean }
  *   | { kind: "set", name: string, key: "enabled", value: boolean }
  *   | { kind: "set", name: string, key: "purpose", value: string }
  *   | { kind: "set", name: string, key: "base", value: string }
@@ -215,6 +216,13 @@ function parseSet(text, name, rest) {
     if ((value !== "on" && value !== "off") || more.length) return no("write takes on or off");
     return { kind: "set", name, key, value: value === "on" };
   }
+  // Delivery 13: whether a write's question may offer the standing allowance (behaviour 50).
+  if (key === "write_allowance") {
+    if ((value !== "on" && value !== "off") || more.length) {
+      return no("write_allowance takes on or off");
+    }
+    return { kind: "set", name, key, value: value === "on" };
+  }
   if (key === "purpose") {
     // Quotes around the whole text are the habit of a shell, not part of the purpose.
     const quoted = /^"([^"]*)"$/.exec(tail());
@@ -256,8 +264,9 @@ function parseSet(text, name, rest) {
     return { kind: "set", name, key, value: checked.base };
   }
   return no(
-    "takes on, off, write on|off, purpose <text>, sites <host> …, max_chars <n>, only +<entry>, " +
-      `only -<entry> or base <address>; change other keys in ${APIS_DIR}/${name}.toml`,
+    "takes on, off, write on|off, write_allowance on|off, purpose <text>, sites <host> …, " +
+      "max_chars <n>, only +<entry>, only -<entry> or base <address>; change other keys in " +
+      `${APIS_DIR}/${name}.toml`,
   );
 }
 

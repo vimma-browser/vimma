@@ -223,6 +223,13 @@ function onGate(event) {
       const line = sent ? recordLine({ kind: "api-write", method, url, status }) : null;
       if (line) addLine(c, generation, line);
     }
+  } else if (event?.kind === "allowed") {
+    // agent-apis behaviour 42: a write a standing allowance covered is a line of the transcript,
+    // with the text of its notice.
+    const c = [...conversations.values()].find((x) => x.conn === event.conn);
+    const e = { kind: event.kind, tool: event.tool, what: event.what, text: event.text };
+    if (c?.provider.kind === "cli") c.transcript.cliGate(e);
+    else c?.transcript.gate(e);
   } else if (event && event.kind !== "notice") {
     const q = event.kind === "ran" ? event : event.question;
     const c = [...conversations.values()].find((x) => x.conn === q.conn);
@@ -242,7 +249,11 @@ function onGate(event) {
           : null;
       if (line) addLine(c, asked, line);
       // An API write's yes makes its line when the call ends, with its status (wrote above).
-      if (event.kind === "answered" && event.answer === "once" && isApiWrite(q)) {
+      if (
+        event.kind === "answered" &&
+        (event.answer === "once" || event.answer === "more") &&
+        isApiWrite(q)
+      ) {
         c.writes.push({
           method: String(q.what.method),
           url: String(q.what.url),

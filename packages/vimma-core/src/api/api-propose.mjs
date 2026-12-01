@@ -718,6 +718,8 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     proposed,
     purpose: p.purpose,
     enabled: true,
+    // A proposal never writes write_allowance (decision 37): the user's file decides.
+    writeAllowance: true,
   };
   if (JSON.stringify(read.service) !== JSON.stringify(expected)) {
     return { error: `the service file would not read back as proposed${nothing}` };
