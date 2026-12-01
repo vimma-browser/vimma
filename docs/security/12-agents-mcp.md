@@ -2309,7 +2309,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   would read (`write = false`, `auth = "none"`): nothing is written to `apis/` or the index
   cache; other connections neither list nor call it; a write to it is refused before anything is
   asked; `:api token` refuses it; and the try ends with the connection, with `:mcp revoke`
-  (which counts it in its notice), `:api drop` and a restart, each ending every allowance for
+  (which counts it in its notice), `:api drop` or `:api remove` (behaviour 59) and a restart,
+  each ending every allowance for
   its name as a removal does. A try whose download began before a `:mcp revoke`, or whose
   connection closed during it, is not started; no `k` or `:api keep` writes a file while another
   try of that name runs; and `:api`'s list says who tried it from Vimma's own record (`agent
@@ -2383,6 +2384,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_tried_service_ends_with_its_connection_and_with_mcp_revoke`](../../tests/browser/browser_vimma_agent_apis_try.js),
   [`a_tried_service_reads_only_and_has_no_token`](../../tests/browser/browser_vimma_agent_apis_try.js),
   [`api_drop_ends_a_try_and_refuses_a_kept_service`](../../tests/browser/browser_vimma_agent_apis_try.js),
+  [`api_remove_ends_a_try_and_drop_is_the_same_command`](../../tests/browser/browser_vimma_agent_apis_set.js),
   [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_feature_off_has_no_propose_command`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
@@ -2456,6 +2458,32 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`names, agents, files and errors are shown escaped`](../../packages/vimma-core/test/api-list.test.ts)
+- M84. A service the user turned off ([agent-apis](../specs/agent-apis.md) behaviour 58,
+  decision 51): while its file says `enabled = false`, written by the user's
+  `:api set <name> off` or by hand, the service **must** be in force for no agent:
+  `vimma_api_find` with no arguments leaves it out, and a find or a call that names it **must**
+  be refused before anything is asked and without a request, with a message that the user
+  turned it off and that the agent should use the service's pages and not propose it again. Its
+  description **must not** be downloaded or revalidated (an agent's find or call, and the user's
+  `:api refresh <name>`, which says why), and the hint of behaviour 21 is not given for its
+  `sites`. A question that waits for a call to it when it is turned off is denied as `changed`
+  when it is answered, since the entry in force is checked again after the yes (M69), and
+  nothing is sent; a find or call that learns only after its question or the description's
+  download that the service is off gets the same refusal, and no operation. A download already
+  running when the service is turned off completes into the cache, which holds only the
+  description's index. Only the user turns a service off or on: `:api set` is typed on the command
+  line, which agent keys and pages do not reach (mcp-drive D9), within what `:control on`
+  grants (S13), and no agent command writes `enabled`. Its token, its cached index, its record
+  of operations seen and every agent's allowance for it stay, so that `:api set <name> on`
+  restores the service as it was; the allowances stay because they were given for that name
+  and origin, which did not change, and because a stop the user means to undo should not make
+  every agent ask again for what was allowed. Not covered: a grant or cover given before the
+  service was turned off applies again once it is on; the user who wants those gone ends them
+  with `:mcp revoke` or removes the service.
+  [`enabled is a boolean that defaults to true`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again
