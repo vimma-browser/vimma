@@ -53,7 +53,7 @@ import {
 import { TRIED_ID, checkRename, onlyNotice, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
-import { ApiRates, backOffOf } from "../core/api-rate.mjs";
+import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
@@ -1737,19 +1737,25 @@ export const ApiHost = {
    * sent for a token service without a token (behaviour 7).
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
-   *   maxChars?: number, serviceMax?: number, cap?: number }} options  `asked`: the entry the
-   *   request and its question were built from; `owner`: the connection that calls, which sees
-   *   its own tries; the rest as callResult takes them (`cap`: a batch item's share of the
-   *   batch's cap, behaviour 38)
+   *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string }} options
+   *   `asked`: the entry the request and its question were built from; `owner`: the connection
+   *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
+   *   value for a request whose operation declares it (behaviour 51); the rest as callResult
+   *   takes them (`cap`: a batch item's share of the batch's cap, behaviour 38)
    * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
-   *   & { pause?: ServicePause, status?: number, sent?: true }>}
+   *   & { pause?: ServicePause, status?: number, sent?: true, retryIn?: number }>}
+   *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
+   *   the request once more (behaviour 51);
    *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
    *   nothing was sent; `pause`: the pause the reply started (behaviours 48 and 66), to be said;
    *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures);
    *   `sent`: the request reached the network and may have gone out (agent-chat-v2 Behaviour 21's
    *   record), never for a refusal before it, the address check's included
    */
-  async call(request, { asked, owner = null, userContextId, fields, maxChars, serviceMax, cap }) {
+  async call(
+    request,
+    { asked, owner = null, userContextId, fields, maxChars, serviceMax, cap, idempotencyKey },
+  ) {
     if (!ApiHost.enabled)
       return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
     // What is asked is what is sent (decision 16): the entry the question was built from, and
@@ -1807,6 +1813,9 @@ export const ApiHost = {
       }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
     }
+    // Behaviour 51: Vimma's own key, only where the operation declares the header; the agent
+    // never sets a header (decision 8).
+    if (request.idempotent && idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
     // Behaviour 48: a pause that began during the waits above holds for this request too.
     if (rates.servicePause(service, Date.now())) {
       return { net: "paused", error: `${service.name} asked Vimma to wait; nothing was sent` };
@@ -1848,14 +1857,17 @@ export const ApiHost = {
     // can only pause calls to the service that sent them, at most 5 minutes.
     if (net.kind !== "reply") return shaped;
     const now = Date.now();
-    const backOff = backOffOf(
-      {
-        status: net.status,
-        headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
-      },
-      now,
-    );
-    const replied = { ...shaped, status: net.status };
+    const said = {
+      status: net.status,
+      headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
+    };
+    const backOff = backOffOf(said, now);
+    const retryIn = batchWaitOf(said, now);
+    const replied = {
+      ...shaped,
+      status: net.status,
+      ...(retryIn === null ? {} : { retryIn }),
+    };
     if (!backOff || !rates.pause(service, backOff, now)) return replied;
     const pause = rates.servicePause(service, now);
     return pause ? { ...replied, pause } : replied;

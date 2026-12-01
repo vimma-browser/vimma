@@ -172,9 +172,14 @@ export function callWhat(request, { token = false, proposed } = {}) {
     }
     const shown = write.fields.map((f) => `${f.name} ${f.value}`);
     if (write.more) shown.push(`+ ${write.more} more`);
+    // Behaviour 56, decision 49: a long body is said on the question, which cuts its values.
+    const long =
+      request.body !== null && request.body.length > LONG_BODY_CHARS
+        ? { long: request.body.length }
+        : {};
     return {
       ...head,
-      write,
+      write: { ...write, ...long },
       detail: `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
     };
   }
@@ -218,6 +223,8 @@ export function callAsk(service, request, { proposedHere }) {
 
 /** A write's body field value is cut at this many columns in its question (behaviour 17). */
 export const WRITE_VALUE_COLUMNS = 40;
+/** A body longer than this many characters is said on its write's question (behaviour 56). */
+export const LONG_BODY_CHARS = 500;
 /** A field's name is cut at this many columns. */
 const WRITE_NAME_COLUMNS = 40;
 /** The most top-level fields a write's body may have: its question shows every one. */
@@ -231,7 +238,7 @@ const PLAIN_NAME = /^[A-Za-z0-9_.[\]-]+$/;
  * value cannot pass for the end of it and the start of another field (Delivery 6's review).
  * @param {string} s
  */
-const escaped = (s) => ascii(JSON.stringify(s));
+export const escaped = (s) => ascii(JSON.stringify(s));
 
 /** JSON text with every character outside printable ASCII as a \\u escape. @param {string} json */
 const ascii = (json) =>
@@ -243,7 +250,7 @@ const ascii = (json) =>
  * escaped JSON, cut alike.
  * @param {unknown} value
  */
-function shownValue(value) {
+export function shownValue(value) {
   if (typeof value === "string") {
     const inner = escaped(value).slice(1, -1);
     const cut = truncate(inner, WRITE_VALUE_COLUMNS, "end");
@@ -256,11 +263,20 @@ function shownValue(value) {
 }
 
 /**
+ * Whether a body value is shown whole by shownValue, uncut. @param {unknown} value
+ */
+export function valueFits(value) {
+  const whole =
+    typeof value === "string" ? escaped(value) : ascii(JSON.stringify(value) ?? String(value));
+  return shownValue(value) === whole;
+}
+
+/**
  * A field's name as a write's question shows it: as it is when it is plain, else as an escaped
  * JSON string, so that `amount ` or `to` with a zero-width space never reads as `amount` or `to`.
  * @param {string} name
  */
-function shownName(name) {
+export function shownName(name) {
   const shown = PLAIN_NAME.test(name) ? name : escaped(name);
   return truncate(shown, WRITE_NAME_COLUMNS, "end");
 }

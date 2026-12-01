@@ -25,7 +25,7 @@
  */
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 3;
+export const INDEX_VERSION = 4;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -99,7 +99,9 @@ export class OpenApiError extends Error {
  * @typedef {{ media: "json" | "form" | "other", contentType: string, required: boolean,
  *   fields: Field[], moreFields: number }} Body
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
- *   tags: string[], params: Param[], body: Body | null, signature: string }} Operation
+ *   tags: string[], params: Param[], body: Body | null, signature: string,
+ *   idempotencyKey?: true }} Operation  `idempotencyKey`: it declares an `Idempotency-Key`
+ *   header, which Vimma sends (behaviour 51)
  * @typedef {{ kind: "bearer" | "header" | "query" | "basic" | "oauth" | "other", name: string }}
  *   Scheme  one of the description's securitySchemes: how a request signs in, and the header's or
  *   the query parameter's name ("" for any other kind, or a name that is not kept)
@@ -456,6 +458,31 @@ function paramsOf(root, itemParams, opParams, template) {
   return [...path, ...query];
 }
 
+/**
+ * Whether an operation declares a header parameter named `Idempotency-Key`, in any case
+ * (behaviour 51): Vimma then generates the header's value; the agent never sets a header
+ * (decision 8).
+ * @param {unknown} root @param {unknown} itemParams @param {unknown} opParams
+ */
+function declaresIdempotencyKey(root, itemParams, opParams) {
+  for (const list of [itemParams, opParams]) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list.slice(0, MAX_PARAMS * 2)) {
+      const p = deref(root, raw);
+      const name = isObj(p) ? own(p, "name") : undefined;
+      if (
+        isObj(p) &&
+        own(p, "in") === "header" &&
+        typeof name === "string" &&
+        name.toLowerCase() === "idempotency-key"
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** The media type part of a content key, in lower case. */
 const mediaOf = (/** @type {string} */ key) => (key.split(";")[0] ?? "").trim().toLowerCase();
 
@@ -642,6 +669,9 @@ function indexPaths(doc, version, paths) {
         })),
         body: body ? body.body : null,
         signature: detailOf(doc, params, body),
+        ...(declaresIdempotencyKey(doc, own(item, "parameters"), own(op, "parameters"))
+          ? { idempotencyKey: /** @type {const} */ (true) }
+          : {}),
       };
       size += JSON.stringify(entry).length + 2 * MAX_ID + 32;
       if (size > MAX_INDEX_CHARS) {

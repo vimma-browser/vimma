@@ -32,7 +32,7 @@ Delivery 11's first pull request builds a proposal's `purpose` and
 the count in the question (behaviours 35 and 36, decisions 30 and 31), and its second is to
 build the widening and the proposal's half of behaviour 54; Delivery 12's first pull request builds batches of writes under one question
 (behaviour 38, decision 34) with decision 44's pace, `outcome unknown` and the list that opens
-with the question, and its second is to build the summary, the wait after a 429, the
+with the question, and its second builds the summary, the wait after a 429, the
 idempotency key and behaviour 56's line for a long body; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
@@ -3151,7 +3151,50 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     read (a connection that failed, a reply over 5 MiB) is `outcome unknown` as a timeout is,
     and a reply below 400 whose body Vimma cannot show counts as sent, because the service
     carried it out; and a withdrawal of the call while it is sent stops it before the next
-    request.
+    request. The second is built with these choices, each within behaviours 51 and 56. The
+    summary shows the count, the method and the address with each argument that differs as
+    `{name}` (the guide shows `20× POST`, the address with `{issue_number}`, then `labels` and
+    `issue_number 31–50`), in place of the example's operation id and `in o/r`,
+    because the operation id is the description's text, which could name a write after what
+    it does not do, while a single write's question shows the method and the whole address
+    (behaviour 17); the address is built by the request builder with a marker in place of each
+    argument that differs and checked against every request's address, so that it is the one
+    each request goes to. The body's fields come first, then the arguments that differ, each
+    with its one value, its range or its list, separated by `·`, a list's values by `, ` in
+    the batch's order. A range is a run of whole numbers, each one more than the one before in
+    the batch's order: a body's JSON numbers, or an argument's text without a leading zero, since
+    text in quotes such as `"31"` is sent as text and is listed as it is. A list is shown only
+    when every value fits the 40 columns of behaviour 17, so that no two values look alike
+    once cut; a value equal in every request is shown once, cut as a single write's question
+    cuts it, since each request's own question would cut it alike. A batch is not summed up
+    when its items have other argument names or other body keys, a form body (whose question
+    shows the decoded fields, not the agent's object), an argument that differs and holds a
+    list of values, or a body key with the name of any argument, which the line could not tell
+    apart; nor when the summary would be longer than twice the longest request's line, since
+    a summary of long lists stands as tall as the numbered lines, whose list opens so that no
+    request waits behind a cut line (the security review's finding). The wait: a 429 names its wait with `Retry-After` or its rate headers'
+    reset, a 403 with `Retry-After` only, as behaviour 48 reads them; the batch waits the
+    longer of that wait and the service's pause, so the second try is not refused by the pause
+    it waited for; each item waits at most once, any item of the batch may, and the second try
+    passes the same checks as a first (the service's file and token, a pause, a withdrawal,
+    the pace) and does not count again towards the write rate, since the item counted when the
+    batch was asked. Its log row says `429, waiting 2 s`, and its item says that it was sent
+    after a wait of 2 s (429). A withdrawal ends the wait at once. A batch whose items wait may
+    outlast `vimma-ctl`'s wait of 390 seconds, which then withdraws it with the words M85
+    gives. The idempotency key: the header is
+    matched in any case and sent as `Idempotency-Key`, its value a random UUID; "the same
+    agent" is the same connection, and the request is the same when its service, method,
+    address, content type and body are, so that two services with one base (two accounts)
+    never share a key; a try that never reached the service (a name that did not resolve, a
+    refusal before the request was written) leaves a held key as it was, since only an answer
+    below 500 forgets it; a connection keeps at most 100 keys and 2 MiB of the requests they
+    are kept by, and they end with it; the
+    key goes with single writes and with each item of a batch, and the second try after a 429
+    gets a new key, because the 429 was an answer. The index records whether an operation
+    declares the header, so cached indexes are built again once. The line for a long body
+    says `the body (662 characters) is not shown whole` after a single write's fields, and
+    once after a batch's requests, summed up or not, how many bodies are over 500
+    characters, in the question's warning colour.
 13. **A standing allowance for writes.** `a` on a single write's question under a grant, its
     conditions and exclusions, the count, the checks before each covered write, its ends, the
     log rows, notices, transcript lines, the status bar's count and `:mcp`'s list (behaviours

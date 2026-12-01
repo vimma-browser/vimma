@@ -8,10 +8,14 @@
 // A yes sends exactly those requests, in order, one a second; Vimma checks the service again
 // before each, and the batch stops at the first request that fails. The result says what became
 // of each item. The fixture service logs each write with its number and when it came.
+// Behaviour 51 (Delivery 12's second pull request): a batch of one operation is summed up and
+// opens no list, a 429 with a short wait is waited out and its request sent once more, and an
+// operation that declares `Idempotency-Key` gets a key, the same one again after an unknown
+// outcome.
 
 "use strict";
 
-/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
 
@@ -24,6 +28,10 @@ const { ConfigHost } = ChromeUtils.importESModule(
 const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
+
+// The batches are sent one request a second, and three tasks wait out a service's Retry-After
+// (decision 44), so the file runs for about 45 s of real time.
+requestLongerTimeout(2);
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -110,7 +118,7 @@ async function withApis(apis, task) {
 
 /**
  * The writes the fixture got, in the order they came.
- * @returns {Promise<{ n: number, body: string, at: number }[]>}
+ * @returns {Promise<{ n: number, method: string, body: string, key: string, at: number }[]>}
  */
 async function served() {
   const r = await fetch(`${SERVICE}?log`, { cache: "no-store" });
@@ -140,16 +148,16 @@ async function grant(c) {
   await c.response(id);
 }
 
-/** @param {number} n @param {string} [label] */
-const item = (n, label = "triage") => ({
-  operation: "addLabel",
+/** @param {number} n @param {string} [label] @param {string} [operation] */
+const item = (n, label = "triage", operation = "addLabel") => ({
+  operation,
   args: { n },
   body: { labels: [label] },
 });
-/** @param {...[number, string?]} items */
+/** @param {...[number, string?, string?]} items */
 const batch = (...items) => ({
   service: "fixture",
-  calls: items.map(([n, label]) => item(n, label)),
+  calls: items.map(([n, label, operation]) => item(n, label, operation)),
 });
 /** @param {{ items?: { header: string }[] }} [result] */
 const headers = (result) => (result?.items ?? []).map((i) => i.header.replace(/ → .*$/, ""));
@@ -162,13 +170,14 @@ add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_
   await withApis(ENTRY, async () => {
     const c = await agentClient();
     await grant(c);
-    const id = c.request("agent-api-call", batch([1], [2, "bug"], [3]));
+    // Two operations: not summed up, so one numbered line a request (behaviour 51).
+    const id = c.request("agent-api-call", batch([1], [2, "bug", "setLabels"], [3]));
     const q = await question();
     Assert.ok(isCheckpoint(q), "the batch is asked under the grant, as a checkpoint");
     Assert.equal(
       lineText(q),
       `▲ api-agent wants to send 3 requests: fixture → 1. POST ${SERVICE_URL}?n=1  labels ` +
-        `["triage"] · 2. POST ${SERVICE_URL}?n=2  labels ["bug"] · 3. POST ${SERVICE_URL}?n=3  ` +
+        `["triage"] · 2. PUT ${SERVICE_URL}?n=2  labels ["bug"] · 3. POST ${SERVICE_URL}?n=3  ` +
         'labels ["triage"]',
     );
     Assert.equal((await served()).length, 0, "nothing is sent before the yes");
@@ -179,15 +188,15 @@ add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_
     Assert.equal(r.result?.summary, "all 3 requests sent");
     Assert.deepEqual(headers(r.result), [
       `1. sent: POST ${SERVICE_URL}?n=1`,
-      `2. sent: POST ${SERVICE_URL}?n=2`,
+      `2. sent: PUT ${SERVICE_URL}?n=2`,
       `3. sent: POST ${SERVICE_URL}?n=3`,
     ]);
     Assert.deepEqual(
-      (await served()).map((s) => [s.n, s.body]),
+      (await served()).map((s) => [s.n, s.method, s.body]),
       [
-        [1, '{"labels":["triage"]}'],
-        [2, '{"labels":["bug"]}'],
-        [3, '{"labels":["triage"]}'],
+        [1, "POST", '{"labels":["triage"]}'],
+        [2, "PUT", '{"labels":["bug"]}'],
+        [3, "POST", '{"labels":["triage"]}'],
       ],
       "exactly those requests, in that order",
     );
@@ -197,7 +206,10 @@ add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_
     );
     Assert.equal(rows.length, 3);
     for (const [i, row] of [...rows].reverse().entries()) {
-      Assert.stringMatches(row.detail, new RegExp(`^batch \\d+, ${i + 1} of 3: fixture POST`));
+      Assert.stringMatches(
+        row.detail,
+        new RegExp(`^batch \\d+, ${i + 1} of 3: fixture (POST|PUT) `),
+      );
       Assert.equal(row.why, "201");
     }
     // The next batch asks again.
@@ -232,7 +244,7 @@ add_task(async function mcp_request_shows_every_body_of_the_batch() {
   const viewOpen = () => view()?.hidden === false;
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    const id = c.request("agent-api-call", batch([1], [2, "bug"]));
+    const id = c.request("agent-api-call", batch([1], [2, "bug", "setLabels"]));
     const q = await question();
     AgentUi.answer(window);
     // Behaviour 51: a batch that is not summed up opens the list with its question.
@@ -248,7 +260,7 @@ add_task(async function mcp_request_shows_every_body_of_the_batch() {
         `1. POST ${SERVICE_URL}?n=1`,
         '{\n  "labels": [\n    "triage"\n  ]\n}',
         "",
-        `2. POST ${SERVICE_URL}?n=2`,
+        `2. PUT ${SERVICE_URL}?n=2`,
         '{\n  "labels": [\n    "bug"\n  ]\n}',
       ].join("\n"),
       "every request, numbered, with its body whole",
@@ -286,7 +298,19 @@ add_task(async function the_request_list_opens_with_a_batch_that_is_not_summed_u
     Assert.ok(!viewOpen(), "a single write opens no list");
     AgentGate.answer(single.id, { kind: "deny" });
     await c.response(one);
-    const id = c.request("agent-api-call", batch([1], [2]));
+    // A batch of one operation is summed up, and its question opens no list (behaviour 51).
+    const summed = c.request("agent-api-call", batch([1], [2]));
+    const sq = await question();
+    AgentUi.answer(window);
+    await until(
+      () => document.getElementById("vimma-agent-prompt")?.hidden === false,
+      "the summed-up batch's line opens",
+    );
+    Assert.stringContains(lineText(sq), `2× POST ${SERVICE_URL}?n={n}`);
+    Assert.ok(!viewOpen(), "a summed-up batch opens no list");
+    AgentGate.answer(sq.id, { kind: "deny" });
+    await c.response(summed);
+    const id = c.request("agent-api-call", batch([1], [2, "triage", "setLabels"]));
     const q = await question();
     AgentUi.answer(window);
     await until(viewOpen, "the batch's list opens with its question");
@@ -524,6 +548,153 @@ add_task(async function a_batch_to_a_turned_off_service_is_refused_unasked() {
     Assert.stringContains(r.error?.message ?? "", "is turned off by the user");
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     Assert.equal((await served()).length, 0, "nothing was sent");
+    c.close();
+  });
+});
+
+// Behaviour 51: a batch of one operation is summed up in its question, what is equal once and
+// what differs as a range or a list, and `:mcp log` keeps the same words.
+add_task(async function a_batch_of_one_operation_is_summed_up() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([31], [32], [33], [34]));
+    const q = await question();
+    Assert.equal(
+      lineText(q),
+      `▲ api-agent wants to send 4 requests: fixture → 4× POST ${SERVICE_URL}?n={n}  labels ` +
+        '["triage"] · n 31–34',
+    );
+    Assert.equal(
+      questionLine(q, { grantMinutes: 0 }).hint,
+      "y send all 4 · n stop · :mcp request shows them whole",
+    );
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
+    const row = AgentGate.log.find(
+      (/** @type {GateLogRow} */ e) =>
+        e.tool === "vimma_api_call" && /^batch \d+: /.test(e.detail ?? ""),
+    );
+    Assert.stringMatches(row?.detail ?? "", /^batch \d+: fixture 4 requests: 4× POST /);
+    // Labels that differ are listed, in order.
+    const two = c.request("agent-api-call", batch([1, "a"], [2, "b"]));
+    const listed = await question();
+    Assert.stringContains(lineText(listed), 'labels ["a"], ["b"] · n 1–2');
+    AgentGate.answer(listed.id, { kind: "deny" });
+    await c.response(two);
+    Assert.equal((await served()).length, 0, "nothing was sent");
+    c.close();
+  });
+});
+
+add_task(async function a_429_with_a_short_wait_is_waited_out_and_the_request_sent_once_more() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2, "busy-once"], [3]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.result?.complete, true, "the batch went on after the wait");
+    Assert.deepEqual(headers(r.result), [
+      `1. sent: POST ${SERVICE_URL}?n=1`,
+      `2. sent after a wait of 1 s (429): POST ${SERVICE_URL}?n=2`,
+      `3. sent: POST ${SERVICE_URL}?n=3`,
+    ]);
+    const log = await served();
+    Assert.deepEqual(
+      log.map((s) => s.n),
+      [1, 2, 2, 3],
+      "the refused request once more, then the rest",
+    );
+    Assert.greaterOrEqual(log[2].at - log[1].at, 950, "after the wait the service named");
+    c.close();
+  });
+});
+
+add_task(async function a_long_wait_or_a_second_refusal_stops_the_batch() {
+  /** @type {[string, number[], string][]} */
+  const cases = [
+    ["busy", [1, 2, 2], `2. failed after a wait of 1 s (429): POST ${SERVICE_URL}?n=2`],
+    ["busy-long", [1, 2], `2. failed: POST ${SERVICE_URL}?n=2`],
+    ["busy-unnamed", [1, 2], `2. failed: POST ${SERVICE_URL}?n=2`],
+  ];
+  for (const [label, sent, header] of cases) {
+    await withApis(ENTRY, async () => {
+      const c = await agentClient();
+      const id = c.request("agent-api-call", batch([1], [2, label], [3]));
+      AgentGate.answer((await question()).id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.result?.complete, false, `${label}: the batch stopped`);
+      Assert.deepEqual(headers(r.result), [
+        `1. sent: POST ${SERVICE_URL}?n=1`,
+        header,
+        "3. not sent",
+      ]);
+      Assert.deepEqual(
+        (await served()).map((s) => s.n),
+        sent,
+        `${label}: what the service got`,
+      );
+      // Behaviour 48: the service is paused, so the next call is refused unsent.
+      const next = await c.call("agent-api-call", batch([4], [5]));
+      Assert.equal(next.error?.reason, "busy", `${label}: the service is paused`);
+      c.close();
+    });
+  }
+});
+
+add_task(async function an_idempotency_key_is_sent_where_the_operation_declares_one() {
+  const before = ApiHost.limits.callTimeoutMs;
+  ApiHost.limits.callTimeoutMs = 1500;
+  try {
+    await withApis(ENTRY, async () => {
+      const c = await agentClient();
+      /** @param {object} args */
+      const write = async (args) => {
+        const id = c.request("agent-api-call", { service: "fixture", ...args });
+        AgentGate.answer((await question()).id, { kind: "once" });
+        return c.response(id);
+      };
+      // A write that timed out, sent again byte for byte, carries the same key.
+      Assert.stringContains((await write(item(1, "slow"))).error?.message ?? "", "outcome unknown");
+      await write(item(1, "slow"));
+      // Answered, the same write gets a new key the next time.
+      await write(item(2));
+      await write(item(2));
+      // An operation that declares no key gets none.
+      await write(item(3, "triage", "setLabels"));
+      const keys = (await served()).map((s) => s.key);
+      Assert.equal(keys.length, 5);
+      Assert.stringMatches(
+        keys[0],
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+      );
+      Assert.equal(keys[1], keys[0], "the same key after an unknown outcome");
+      Assert.notEqual(keys[2], keys[1], "another write, another key");
+      Assert.notEqual(keys[3], keys[2], "a new key after an answer");
+      Assert.equal(keys[4], "", "no key where none is declared");
+      c.close();
+    });
+  } finally {
+    ApiHost.limits.callTimeoutMs = before;
+  }
+});
+
+// Its review: a withdrawal while the batch waits out a 429 ends the wait at once, and nothing
+// more is sent.
+add_task(async function a_withdrawal_ends_the_wait_after_a_429() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1, "busy-30"], [2]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await until(async () => (await served()).length === 1, "the first request is refused");
+    const at = Date.now();
+    Assert.equal((await c.call("agent-cancel", { id })).result?.cancelled, true);
+    const r = await c.response(id);
+    Assert.less(Date.now() - at, 5000, "the wait ended at once");
+    Assert.deepEqual(headers(r.result), [
+      "1. failed after a wait of 30 s (429): the agent withdrew the call; nothing more was sent",
+      "2. not sent",
+    ]);
+    Assert.equal((await served()).length, 1, "nothing more was sent");
     c.close();
   });
 });

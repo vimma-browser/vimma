@@ -56,16 +56,18 @@ import {
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import {
   BATCH_PACE_MS,
+  IdempotencyKeys,
   batchCap,
   batchItemWhat,
   batchResult,
+  batchSummary,
   batchWhat,
   buildBatch,
 } from "../core/api-batch.mjs";
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
-import { pauseNotice } from "../core/api-rate.mjs";
+import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -682,8 +684,36 @@ async function batchTurn(service) {
   if (at > now) await sleep(at - now);
 }
 
+/** A batch's item after the agent withdrew the call or went away. */
+const WITHDRAWN = "the agent withdrew the call; nothing more was sent";
+
+/** A wait in whole seconds, as a log row says it. @param {number} ms */
+const seconds = (ms) => `${Math.ceil(ms / 1000)} s`;
+
 /** What ApiHost.call answers when a write may have reached the service (decision 44). */
 const MAYBE_SENT = new Set(["timeout", "error", "too-large"]);
+
+/**
+ * The idempotency keys of each connection's writes (agent-apis behaviour 51): a random UUID,
+ * the same one again for a byte-identical write sent after an unknown outcome or a status of 500
+ * or above.
+ */
+const idempotency = new IdempotencyKeys(() => Services.uuid.generateUUID().toString().slice(1, -1));
+
+/**
+ * Sends one write with its idempotency key, and keeps or forgets the key by how it ended.
+ * @param {Readonly<import("../core/api-request.mjs").ApiRequest>} request
+ * @param {Parameters<typeof ApiHost.call>[1] & { owner: ConnId }} options
+ */
+async function callWithKey(request, options) {
+  const idempotencyKey = request.read ? undefined : idempotency.key(options.owner, request);
+  const sent = await ApiHost.call(request, { ...options, idempotencyKey });
+  idempotency.settle(options.owner, request, idempotencyKey, {
+    unknown: MAYBE_SENT.has(sent.net) && sent.sent === true,
+    status: sent.status,
+  });
+  return sent;
+}
 
 /** A tried service reads only (agent-apis behaviour 31, decision 35). @param {string} name */
 const triedReadsOnly = (name, /** @type {string} */ what) =>
@@ -766,14 +796,32 @@ async function apiBatch(conn, state, args, rid) {
   // The question, `:mcp request`'s list and the log are made from the frozen requests that will
   // be sent, and the gate keeps its own frozen copy (M62): what is asked is what is sent.
   const number = ++batches;
-  const what = batchWhat(requests, { ...marks, batch: number });
+  // Behaviour 51: a batch of one operation is summed up when the summary leaves nothing out.
+  const summary = batchSummary(service, indexed.index, args.calls, requests) ?? undefined;
+  const what = batchWhat(requests, { ...marks, batch: number, summary });
   // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
   // no grant, and one no counts once towards the mute.
   await ask(conn, "agent-api-call", what, state, rid, undefined, true);
   // A withdrawal while the batch is sent (MCP's notifications/cancelled, the stop of Vimma's own
   // agent, which call the connection's cancels) stops it before the next request.
   let withdrawn = false;
-  if (rid !== undefined) (state.cancels ??= new Map()).set(rid, () => (withdrawn = true));
+  // Its review: a withdrawal ends a wait after a 429 at once, rather than after up to a minute.
+  let wake = () => {};
+  if (rid !== undefined) {
+    (state.cancels ??= new Map()).set(rid, () => {
+      withdrawn = true;
+      wake();
+    });
+  }
+  /** Waits `ms`, or less when the call is withdrawn meanwhile. @param {number} ms */
+  const wait = (ms) =>
+    new Promise((resolve) => {
+      const timer = lazy.setTimeout(resolve, ms);
+      wake = () => {
+        lazy.clearTimeout(timer);
+        resolve(undefined);
+      };
+    });
   try {
     return await sendBatch(
       conn,
@@ -782,6 +830,7 @@ async function apiBatch(conn, state, args, rid) {
       { service, requests, what, marks, number, maxChars },
       args.fields,
       () => withdrawn,
+      wait,
     );
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
@@ -796,8 +845,9 @@ async function apiBatch(conn, state, args, rid) {
  *   what: ReturnType<typeof batchWhat>, marks: { token: boolean, proposed?: string },
  *   number: number, maxChars: number }} batch
  * @param {string[] | undefined} fields @param {() => boolean} withdrawn
+ * @param {(ms: number) => Promise<unknown>} wait  sleeps, ended early by a withdrawal
  */
-async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
+async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
   const tool = "vimma_api_call";
   const { service, requests, what, marks, number, maxChars } = batch;
   const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
@@ -817,6 +867,11 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
   };
   const userContextId = agentWorkspace(conn, { create: true }).userContextId;
   const cap = batchCap(maxChars, requests.length);
+  /** The agent went away or withdrew the call. */
+  const gone = () =>
+    withdrawn() ||
+    !AgentGate.isConnected(conn) ||
+    (rid !== undefined && !!state.withdrawn?.has(rid));
   /** @type {import("../core/api-batch.mjs").BatchItem[]} */
   const items = [];
   for (const [i, request] of requests.entries()) {
@@ -830,12 +885,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
     // Decision 44: one request a second to the service, from the start of the one before.
     await batchTurn(service);
     // An agent that went away or withdrew the call gets nothing more sent for it.
-    if (
-      withdrawn() ||
-      !AgentGate.isConnected(conn) ||
-      (rid !== undefined && state.withdrawn?.has(rid))
-    ) {
-      items.push({ kind: "failed", error: "the agent withdrew the call; nothing more was sent" });
+    if (gone()) {
+      items.push({ kind: "failed", error: WITHDRAWN });
       AgentGate.note(conn, tool, row, "stopped", "withdrawn");
       continue;
     }
@@ -850,37 +901,75 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
       AgentGate.note(conn, tool, row, "busy");
       continue;
     }
-    const sent = await ApiHost.call(request, {
-      asked: service,
-      owner: conn,
-      userContextId,
-      fields,
-      cap,
-      serviceMax: service.maxChars,
-    });
-    // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
-    // batch that reached the network, as for a single write.
-    const wrote = isBuiltinConn(conn) ? writeRecord(request, sent) : null;
-    if (wrote) AgentGate.wrote(conn, wrote);
-    if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
-    if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+    /** @type {import("../core/api-batch.mjs").Waited | undefined} */
+    let waited;
+    /** @type {import("../core/api-batch.mjs").BatchItem | null} */
+    let stop = null;
+    /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
+    let sent;
+    for (;;) {
+      sent = await callWithKey(request, {
+        asked: service,
+        owner: conn,
+        userContextId,
+        fields,
+        cap,
+        serviceMax: service.maxChars,
+      });
+      // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
+      // batch that reached the network, as for a single write.
+      const wrote = isBuiltinConn(conn) ? writeRecord(request, sent) : null;
+      if (wrote) AgentGate.wrote(conn, wrote);
+      if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
+      if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+      // Behaviour 51, decision 44: a 429, or a 403 with Retry-After, that names a wait of a
+      // minute or less was not carried out, so the batch waits it out and sends that request
+      // once more under the same yes, after the same checks; a second refusal, a longer wait
+      // or one not named stops it, and behaviour 48 has paused the service.
+      if (waited || !("result" in sent) || sent.retryIn === undefined) break;
+      const pause = apiRates.servicePause(service, Date.now());
+      const ms = Math.max(sent.retryIn, pause ? pause.until - Date.now() : 0);
+      if (ms > BATCH_WAIT_MAX_MS) break;
+      waited = { status: sent.result.status, ms };
+      AgentGate.note(conn, tool, row, "replied", `${sent.result.status}, waiting ${seconds(ms)}`);
+      await wait(ms);
+      await batchTurn(service);
+      if (gone()) {
+        stop = { kind: "failed", error: WITHDRAWN, waited };
+        AgentGate.note(conn, tool, row, "stopped", "withdrawn");
+        break;
+      }
+      // A loop pause of behaviour 49 that began meanwhile holds for the second try too.
+      const again = apiRates.paused(conn, service, Date.now());
+      if (again) {
+        stop = { kind: "failed", error: again.message, waited };
+        AgentGate.note(conn, tool, row, "busy");
+        break;
+      }
+    }
+    if (stop) {
+      items.push(stop);
+      continue;
+    }
+    const after = waited ? { waited } : {};
     if ("result" in sent) {
       AgentGate.note(conn, tool, row, "replied", String(sent.result.status));
       items.push(
         sent.result.status >= 400
-          ? { kind: "failed", result: sent.result }
-          : { kind: "sent", result: sent.result },
+          ? { kind: "failed", result: sent.result, ...after }
+          : { kind: "sent", result: sent.result, ...after },
       );
       continue;
     }
     // Behaviour 18: the entry or its token changed while the question waited, so nothing at
-    // all was sent; the agent is told so as for a single write.
-    if (i === 0 && sent.net === "changed") {
+    // all was sent; the agent is told so as for a single write. A second try after a wait is
+    // past the first request.
+    if (i === 0 && !waited && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       noneSent();
       throw new AgentError("denied", sent.error, "changed");
     }
-    if (i === 0 && sent.net === "paused") {
+    if (i === 0 && !waited && sent.net === "paused") {
       noneSent();
       throw busy(
         apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
@@ -897,6 +986,7 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
           status: sent.status,
           problem: sent.error,
         },
+        ...after,
       });
       continue;
     }
@@ -911,8 +1001,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
     // large after it went out, may have been made.
     items.push(
       MAYBE_SENT.has(sent.net) && sent.sent === true
-        ? { kind: "unknown", error: sent.error }
-        : { kind: "failed", error: sent.error },
+        ? { kind: "unknown", error: sent.error, ...after }
+        : { kind: "failed", error: sent.error, ...after },
     );
   }
   return batchResult(items);
@@ -1130,7 +1220,9 @@ const COMMANDS = {
       if (late) throw busy(late);
       // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
       // the one the request was built from, checked again after the token is read (M8).
-      sent = await ApiHost.call(request, {
+      // Behaviour 51: a write of an operation that declares `Idempotency-Key` carries Vimma's
+      // key, the same one when the agent sends it again after an unknown outcome.
+      sent = await callWithKey(request, {
         asked: service,
         owner: conn,
         // A conversation's call carries its own container (agent-chat-v2 V27), made if it has
@@ -2750,6 +2842,7 @@ export function forgetAgentConnection(conn) {
   shotCalls.forget(conn);
   consoleCalls.forget(conn);
   apiRates.forget(conn);
+  idempotency.forget(conn);
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);

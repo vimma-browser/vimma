@@ -69,6 +69,8 @@ export class ApiRequestError extends Error {
  * @property {boolean} read           false: a write, asked every time (behaviour 17)
  * @property {string | null} contentType
  * @property {string | null} body
+ * @property {true} [idempotent]   the operation declares an `Idempotency-Key` header, whose value
+ *   Vimma generates when it sends the request (behaviour 51)
  */
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -356,5 +358,6 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     read,
     contentType,
     body: text,
+    ...(op.idempotencyKey ? { idempotent: /** @type {const} */ (true) } : {}),
   });
 }

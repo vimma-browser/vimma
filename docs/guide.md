@@ -4166,9 +4166,27 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   it, and `y` sends all of them, in order, one a second, while `n` sends none. Vimma checks the
   service's file and token again before each request, and stops at the first request that
   fails: the agent learns which were sent, which failed and why, and which were not sent.
+- A batch of one operation is summed up on one line, what is equal once and what differs as a
+  range or a list. It is summed up only when the line shows every value of every request; then
+  no list opens, and `:mcp request` still shows each request whole:
+
+  ```text
+  ▲ claude-code wants to send 20 requests: github → 20× POST https://api.github.com/repos/o/r/issues/{issue_number}/labels  labels ["triage"] · issue_number 31–50
+  ```
+
+- When the service refuses a request of a batch with 429 (too many requests), or with 403 and a
+  `Retry-After` header, and names a wait of a minute or less, Vimma waits, sends that request
+  once more and goes on; a longer wait, a refusal that names no wait, or a second refusal stops
+  the batch.
 - A write whose reply does not come within 30 seconds, or whose connection fails after it was
   sent, is reported to the agent as `outcome unknown`: the service may have made the change, so
-  the agent is told to read it before it sends the write again.
+  the agent is told to read it before it sends the write again. Where the service's description
+  declares an `Idempotency-Key` header, Vimma sends a key with each write, and the same key when
+  the agent sends the same write again after such an outcome, so that the service makes the
+  change once.
+- A write whose body is longer than 500 characters says so on its question
+  (`the body (662 characters) is not shown whole`), since the line cuts each value at 40
+  columns; `:mcp request` shows it whole.
 - Calls are limited by kind, for each agent and for each service, since two agents on one
   service spend one quota with it: 120 finds a minute; `[mcp] api_per_minute` reads a minute
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you

@@ -55,7 +55,7 @@ const MAX_COUNT_DIGITS = 4;
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
- *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown }} What
+ *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown, summary?: unknown, long?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -267,10 +267,18 @@ function proposalParts(w) {
  * @param {What} w
  * @returns {Part[]}
  */
-function writeParts(w) {
-  const write = /** @type {{ fields?: unknown, more?: unknown }} */ (
+function writeParts(w, { long = true } = {}) {
+  const write = /** @type {{ fields?: unknown, more?: unknown, long?: unknown }} */ (
     w.write && typeof w.write === "object" ? w.write : {}
   );
+  const chars = Number(write.long);
+  // Behaviour 56, decision 49: the values are cut at 40 columns, so a long body says that it is
+  // not shown whole, where the user looks before answering.
+  /** @type {Part[]} */
+  const longPart =
+    long && Number.isSafeInteger(chars) && chars > 0
+      ? [{ text: ` · the body (${count(chars)} characters) is not shown whole`, warn: true }]
+      : [];
   const fields = Array.isArray(write.fields) ? write.fields : [];
   /** @type {Part[]} */
   const parts = [
@@ -283,7 +291,7 @@ function writeParts(w) {
     ...urlParts(clean(w.url), clean(w.host)),
     { text: "  " },
   ];
-  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }];
+  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }, ...longPart];
   // Every field, however long the line: it wraps, and a field left out of sight would be sent
   // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
   const left = Number(write.more) || 0;
@@ -298,8 +306,11 @@ function writeParts(w) {
     said = true;
   }
   if (left) parts.push({ text: `${said ? ", " : ""}+ ${left} more` });
-  return parts;
+  return [...parts, ...longPart];
 }
+
+/** A count with a comma between each three digits, as the API results write it. */
+const count = (/** @type {number} */ n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
  * A batch's verb (agent-apis behaviour 38): how many requests, and whether the user's token goes
@@ -322,11 +333,73 @@ function batchParts(w) {
   const items = Array.isArray(w.batch) ? w.batch : [];
   /** @type {Part[]} */
   const parts = [{ text: clean(w.service), isolate: "auto" }, { text: " → " }];
-  for (const [i, item] of items.entries()) {
-    const one = item && typeof item === "object" ? item : {};
-    // writeParts starts with the service and its arrow, said once for the batch.
-    const shown = writeParts({ ...one, service: w.service }).slice(2);
-    parts.push(...(i ? [{ text: " · " }] : []), { text: `${i + 1}. ` }, ...shown);
+  const summary = summaryOf(w);
+  if (summary) parts.push(...summaryParts(summary));
+  else {
+    for (const [i, item] of items.entries()) {
+      const one = item && typeof item === "object" ? item : {};
+      // writeParts starts with the service and its arrow, said once for the batch; a long body
+      // is said once for the batch, after its requests.
+      const shown = writeParts({ ...one, service: w.service }, { long: false }).slice(2);
+      parts.push(...(i ? [{ text: " · " }] : []), { text: `${i + 1}. ` }, ...shown);
+    }
+  }
+  // Behaviour 56: how many bodies are longer than the line can show.
+  const long = Number(w.long);
+  if (Number.isSafeInteger(long) && long > 0) {
+    parts.push({
+      text: ` · ${long === 1 ? "1 body" : `${long} bodies`} over 500 characters ${long === 1 ? "is" : "are"} not shown whole`,
+      warn: true,
+    });
+  }
+  return parts;
+}
+
+/**
+ * A batch's summary when its `what` holds one (behaviour 51), as batchSummary made it: plain
+ * data, each value cleaned where it is shown.
+ * @param {What} w
+ */
+function summaryOf(w) {
+  const s = w.summary;
+  if (!s || typeof s !== "object") return null;
+  const v =
+    /** @type {{ count?: unknown, method?: unknown, url?: unknown, host?: unknown,
+     *   fields?: unknown }} */ (s);
+  return {
+    count: Number(v.count) || 0,
+    method: clean(v.method),
+    url: clean(v.url),
+    host: clean(v.host),
+    fields: Array.isArray(v.fields) ? v.fields : [],
+  };
+}
+
+/**
+ * A batch of one operation as its question sums it up (behaviour 51): the count, the method in
+ * bold and the address with its host in bold, each argument that differs as `{name}`, then each
+ * top-level field of the body and each argument that differs, with its one value, its range or
+ * its list, every one of them.
+ * @param {NonNullable<ReturnType<typeof summaryOf>>} s
+ * @returns {Part[]}
+ */
+function summaryParts(s) {
+  /** @type {Part[]} */
+  const parts = [
+    { text: `${s.count}× ` },
+    { text: s.method, strong: true },
+    { text: " " },
+    ...urlParts(s.url, s.host),
+    { text: "  " },
+  ];
+  if (!s.fields.length) return [...parts, { text: "no body" }];
+  for (const [i, f] of s.fields.entries()) {
+    parts.push(
+      ...(i ? [{ text: " · " }] : []),
+      { text: exact(f?.name), isolate: /** @type {const} */ ("auto") },
+      { text: " " },
+      { text: exact(f?.value), isolate: /** @type {const} */ ("auto") },
+    );
   }
   return parts;
 }
@@ -501,11 +574,12 @@ export function requestView(q) {
 
 /**
  * Whether `:mcp request`'s list opens with the question (agent-apis behaviour 51, decision 44): a
- * batch's, whose numbered lines a window may cut, so that no request waits behind a cut line.
+ * batch's, whose numbered lines a window may cut, so that no request waits behind a cut line; a
+ * summed-up batch's line says every value of every request, and opens none.
  * @param {Pick<Asked, "tool" | "what">} q
  */
 export const opensRequestList = (q) =>
-  q.tool === API_CALL && !!q.what?.write && Array.isArray(q.what?.batch);
+  q.tool === API_CALL && !!q.what?.write && Array.isArray(q.what?.batch) && !q.what?.summary;
 
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;

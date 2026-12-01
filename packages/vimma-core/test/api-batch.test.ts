@@ -14,14 +14,16 @@ import {
 } from "../src/agent/agent-prompt.mjs";
 import { ApiAgentError, callResult, callWhat } from "../src/api/api-agent.mjs";
 import {
+  IdempotencyKeys,
   MAX_BATCH,
   batchCap,
   batchItemWhat,
   batchResult,
+  batchSummary,
   batchWhat,
   buildBatch,
 } from "../src/api/api-batch.mjs";
-import { ApiRates, API_WRITE_PER_MINUTE } from "../src/api/api-rate.mjs";
+import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
@@ -47,6 +49,15 @@ const DESCRIPTION = {
             },
           },
         },
+      },
+      delete: {
+        operationId: "issues/remove-all-labels",
+        summary: "Remove all labels from an issue",
+        parameters: [
+          { name: "owner", in: "path", required: true, schema: { type: "string" } },
+          { name: "repo", in: "path", required: true, schema: { type: "string" } },
+          { name: "issue_number", in: "path", required: true, schema: { type: "integer" } },
+        ],
       },
       get: {
         operationId: "issues/list-labels",
@@ -374,5 +385,301 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
     );
     expect(r.items[1]?.header).toBe(`2. ${unknown}`);
     expect(valid(r)).toEqual([]);
+  });
+});
+
+// Delivery 12's second pull request: the summary of a batch of one operation (behaviour 51,
+// decision 44), the wait and second try after a 429, the idempotency key, and the line for a
+// long body (behaviour 56, decision 49).
+describe("a batch of one operation is summed up (behaviour 51)", () => {
+  const asked = (what: object) => ({
+    id: 1,
+    tool: "vimma_api_call",
+    label: { client: "claude-code" },
+    what,
+  });
+  const sum = (calls: ReturnType<typeof label>[]) =>
+    batchSummary(gh, index, calls, buildBatch(gh, index, calls));
+  const issue = (n: number, labels: unknown) => ({
+    ...label(7, labels),
+    args: { owner: "o", repo: "r", issue_number: n },
+  });
+
+  test("a batch of one operation is summed up only when nothing is left out", () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => label(31 + i));
+    const requests = buildBatch(gh, index, twenty);
+    const summary = batchSummary(gh, index, twenty, requests);
+    const template = "https://api.github.com/repos/o/r/issues/{issue_number}/labels";
+    expect(summary).toEqual({
+      count: 20,
+      method: "POST",
+      url: template,
+      host: "api.github.com",
+      fields: [
+        { name: "labels", value: '["triage"]' },
+        { name: "issue_number", value: "31–50" },
+      ],
+    });
+    const what = batchWhat(requests, { summary: summary ?? undefined });
+    const line = questionLine(asked(what), { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code wants to send 20 requests: github → 20× POST " +
+        `${template}  labels ["triage"] · issue_number 31–50`,
+    );
+    expect(line.hint).toBe("y send all 20 · n stop · :mcp request shows them whole");
+    // Summed up, it opens no list; `:mcp request` still shows every request whole.
+    expect(opensRequestList(asked(what))).toBe(false);
+    expect(requestView(asked(what))?.body.split("\n\n")).toHaveLength(20);
+    expect(what.detail).toBe(
+      `github 20 requests: 20× POST ${template}  labels ["triage"] · issue_number 31–50`,
+    );
+    // What differs in the body is listed in order when every value fits.
+    expect(sum([label(31, ["a"]), label(32, ["b"]), label(33, ["a"])])?.fields).toEqual([
+      { name: "labels", value: '["a"], ["b"], ["a"]' },
+      { name: "issue_number", value: "31–33" },
+    ]);
+    // An equal value is shown once, cut as a single write's question cuts it.
+    const long = "x".repeat(60);
+    const single = callWhat(buildRequest(gh, index, "issues/add-labels", label(31, long)));
+    expect(sum([label(31, long), label(32, long)])?.fields[0]).toEqual(
+      "write" in single ? single.write.fields[0] : null,
+    );
+    // Nothing is left out: no summary for two operations, other body keys, a value that would
+    // be cut, or a differing argument that a body key of the same name would hide.
+    const remove = { operation: "issues/remove-all-labels", args: label(32).args };
+    expect(sum([label(31), remove as ReturnType<typeof label>])).toBeNull();
+    expect(
+      sum([label(31), { ...label(32), body: { labels: ["a"], note: 1 } } as never]),
+    ).toBeNull();
+    expect(sum([label(31, "x".repeat(60)), label(32, "y".repeat(60))])).toBeNull();
+    expect(
+      sum([
+        { ...label(31), body: { labels: [], issue_number: 31 } } as never,
+        { ...label(32), body: { labels: [], issue_number: 31 } } as never,
+      ]),
+    ).toBeNull();
+    // Its review: a body key with the name of any argument, changed or not, could read as it.
+    expect(
+      sum([
+        { ...label(7), body: { labels: [], issue_number: 31 } } as never,
+        { ...label(7), body: { labels: [], issue_number: 32 } } as never,
+      ]),
+    ).toBeNull();
+    // Its review: a summary is at most twice one request's line, so that it never stands taller
+    // than the window where the numbered lines would open the list.
+    const wide = (n: number) => ({
+      ...label(n),
+      body: Object.fromEntries(
+        Array.from({ length: 12 }, (_, k) => [`f${k}`, `${n}-${k}-`.padEnd(30, "x")]),
+      ),
+    });
+    expect(sum(Array.from({ length: 20 }, (_, i) => wide(31 + i)) as never)).toBeNull();
+    // Any other batch is shown one numbered line a request, and its list opens.
+    const mixed = batchWhat(buildBatch(gh, index, [label(31), remove as never]));
+    expect(opensRequestList(asked(mixed))).toBe(true);
+    expect(text(questionLine(asked(mixed), { grantMinutes: 0 }))).toContain("1. POST ");
+  });
+
+  test("a range is shown only for whole numbers without a gap", () => {
+    const shown = (calls: ReturnType<typeof label>[]) =>
+      sum(calls)?.fields.map((f) => `${f.name} ${f.value}`);
+    expect(shown([label(31), label(32), label(34)])).toEqual([
+      'labels ["triage"]',
+      "issue_number 31, 32, 34",
+    ]);
+    expect(shown([label(33), label(32), label(31)])).toEqual([
+      'labels ["triage"]',
+      "issue_number 33, 32, 31",
+    ]);
+    expect(shown([label(5), label(5)])).toEqual(['labels ["triage"]']);
+    // Text that reads as a number is listed as it is sent, never made a range.
+    const padded = [
+      { ...label(1), args: { owner: "o", repo: "r", issue_number: "031" } },
+      { ...label(1), args: { owner: "o", repo: "r", issue_number: "032" } },
+    ];
+    expect(shown(padded as never)).toEqual(['labels ["triage"]', "issue_number 031, 032"]);
+    // A body's whole numbers make a range; its strings and fractions are listed.
+    expect(shown([issue(7, 1), issue(7, 2), issue(7, 3)])).toEqual(["labels 1–3"]);
+    expect(shown([issue(7, "1"), issue(7, "2")])).toEqual(['labels "1", "2"']);
+    expect(shown([issue(7, 1.5), issue(7, 2.5)])).toEqual(["labels 1.5, 2.5"]);
+    // An argument that is not plain text is shown escaped, as a JSON string.
+    const owners = [
+      { ...label(1), args: { owner: "o", repo: "r", issue_number: 1 } },
+      { ...label(1), args: { owner: "a b", repo: "r", issue_number: 1 } },
+    ];
+    // A parameter name may hold `$` (OData's `$top`): it is shown as it is, never read as a
+    // replacement pattern.
+    const odata = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "OData", version: "1" },
+      paths: {
+        "/items": {
+          post: {
+            operationId: "addItem",
+            parameters: [
+              { name: "$$top", in: "query", required: true, schema: { type: "integer" } },
+            ],
+          },
+        },
+      },
+    });
+    const svc = parseServiceFile(
+      "od.toml",
+      'spec = "https://example.com/o.json"\nbase = "https://od.example"\n',
+    ).service;
+    if (!svc) throw new Error("the fixture service file did not parse");
+    const tops = [1, 2].map((n) => ({ operation: "addItem", args: { $$top: n } }));
+    expect(batchSummary(svc, odata, tops, buildBatch(svc, odata, tops))).toMatchObject({
+      url: "https://od.example/items?%24%24top={$$top}",
+      fields: [{ name: "$$top", value: "1–2" }],
+    });
+    expect(sum(owners as never)).toMatchObject({
+      url: "https://api.github.com/repos/{owner}/r/issues/1/labels",
+      fields: [
+        { name: "labels", value: '["triage"]' },
+        { name: "owner", value: 'o, "a b"' },
+      ],
+    });
+  });
+});
+
+describe("a batch as it is sent (behaviour 51, decision 44)", () => {
+  test("a 429 or a 403 that names a wait of a minute or less is waited out once", () => {
+    const now = 1_000_000;
+    const wait = (status: number, headers: Record<string, string>) =>
+      batchWaitOf({ status, headers }, now);
+    expect(wait(429, { "retry-after": "2" })).toBe(2000);
+    expect(wait(429, { "retry-after": "0" })).toBe(0);
+    expect(wait(429, { "retry-after": "60" })).toBe(60_000);
+    expect(wait(429, { "x-ratelimit-reset": "5" })).toBe(5000);
+    expect(wait(403, { "retry-after": "3" })).toBe(3000);
+    // A longer wait, or none named, stops the batch.
+    expect(wait(429, { "retry-after": "61" })).toBeNull();
+    expect(wait(429, {})).toBeNull();
+    expect(wait(429, { "retry-after": "soon" })).toBeNull();
+    expect(wait(403, {})).toBeNull();
+    expect(wait(503, { "retry-after": "3" })).toBeNull();
+    expect(wait(500, { "retry-after": "3" })).toBeNull();
+    // The item says it waited, and how it ended.
+    const one = buildRequest(gh, index, "issues/add-labels", label(31));
+    const ok = callResult(one, reply(201, []), {});
+    const again = callResult(one, reply(429, { message: "slow down" }), {});
+    const r = batchResult([
+      { kind: "sent", result: ok, waited: { status: 429, ms: 2000 } },
+      { kind: "failed", result: again, waited: { status: 429, ms: 1000 } },
+      { kind: "not-sent" },
+    ]);
+    expect(r.items.map((i) => i.header.replace(/ → .*$/, ""))).toEqual([
+      `1. sent after a wait of 2 s (429): POST ${url(31)}`,
+      `2. failed after a wait of 1 s (429): POST ${url(31)}`,
+      "3. not sent",
+    ]);
+    expect(valid(r)).toEqual([]);
+  });
+
+  test("a retry after an unknown outcome carries the same idempotency key, a new write a new one", () => {
+    const stripe = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "Charges", version: "1" },
+      paths: {
+        "/v1/refunds": {
+          post: {
+            operationId: "PostRefunds",
+            parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
+            requestBody: {
+              content: { "application/json": { schema: { type: "object" } } },
+            },
+          },
+        },
+        "/v1/notes": {
+          post: {
+            operationId: "PostNotes",
+            parameters: [{ name: "idempotency-key", in: "header", schema: { type: "string" } }],
+            requestBody: {
+              content: { "application/json": { schema: { type: "object" } } },
+            },
+          },
+        },
+      },
+    });
+    const svc = parseServiceFile(
+      "stripe.toml",
+      'spec = "https://example.com/s.json"\nbase = "https://api.stripe.com"\n',
+    ).service;
+    if (!svc) throw new Error("the fixture service file did not parse");
+    const refund = (charge: string) =>
+      buildRequest(svc, stripe, "PostRefunds", { body: { charge } });
+    // The operation declares the header (any case): the request is marked for a key.
+    expect(refund("ch_1").idempotent).toBe(true);
+    expect(buildRequest(svc, stripe, "PostNotes", { body: {} }).idempotent).toBe(true);
+    // One that does not declare it gets none.
+    const labels = buildRequest(gh, index, "issues/add-labels", label(31));
+    expect(labels.idempotent).toBeUndefined();
+    let made = 0;
+    const keys = new IdempotencyKeys(() => `key-${++made}`);
+    expect(keys.key(1, labels)).toBeUndefined();
+    const first = keys.key(1, refund("ch_1"));
+    expect(first).toBe("key-1");
+    // Sent again byte for byte after an unknown outcome, or a status of 500 or above: the same.
+    keys.settle(1, refund("ch_1"), first, { unknown: true });
+    expect(keys.key(1, refund("ch_1"))).toBe("key-1");
+    keys.settle(1, refund("ch_1"), "key-1", { status: 502 });
+    expect(keys.key(1, refund("ch_1"))).toBe("key-1");
+    // Another agent, or another body, gets its own.
+    expect(keys.key(2, refund("ch_1"))).toBe("key-2");
+    expect(keys.key(1, refund("ch_2"))).toBe("key-3");
+    // A request that was answered gets a new key the next time.
+    keys.settle(1, refund("ch_1"), "key-1", { status: 201 });
+    expect(keys.key(1, refund("ch_1"))).toBe("key-4");
+    keys.settle(1, refund("ch_1"), "key-4", { status: 429 });
+    expect(keys.key(1, refund("ch_1"))).toBe("key-5");
+    // Its review: a second try that never reached the service (a name that did not resolve, a
+    // refusal before it was sent) keeps the key, since only an answer below 500 forgets it.
+    keys.settle(1, refund("ch_1"), "key-5", { unknown: true });
+    keys.settle(1, refund("ch_1"), "key-5", {});
+    expect(keys.key(1, refund("ch_1"))).toBe("key-5");
+    // Its review: two services with one base (two accounts) never share a key.
+    const other = parseServiceFile(
+      "stripe2.toml",
+      'spec = "https://example.com/s.json"\nbase = "https://api.stripe.com"\n',
+    ).service;
+    if (!other) throw new Error("the fixture service file did not parse");
+    const theirs = buildRequest(other, stripe, "PostRefunds", { body: { charge: "ch_1" } });
+    expect(keys.key(1, theirs)).not.toBe("key-5");
+    // The connection's keys go with it.
+    keys.settle(1, refund("ch_1"), "key-5", { unknown: true });
+    keys.forget(1);
+    expect(keys.key(1, refund("ch_1"))).not.toBe("key-5");
+  });
+});
+
+describe("a long body is said on a write's question (behaviour 56, decision 49)", () => {
+  test("a write whose body is longer than 500 characters says it is not shown whole", () => {
+    const asked = (what: object) => ({
+      id: 1,
+      tool: "vimma_api_call",
+      label: { client: "claude-code" },
+      what,
+    });
+    const long = Array.from({ length: 60 }, (_, i) => `label-${i}`);
+    const one = buildRequest(gh, index, "issues/add-labels", label(31, long));
+    expect(one.body?.length).toBe(662);
+    const single = questionLine(asked(callWhat(one)), { grantMinutes: 0 });
+    expect(text(single)).toMatch(/ · the body \(662 characters\) is not shown whole$/);
+    expect(single.hint).toBe("y send it · n stop · :mcp request shows it whole");
+    // 500 characters or fewer: no line.
+    const short = buildRequest(gh, index, "issues/add-labels", label(31));
+    expect(text(questionLine(asked(callWhat(short)), { grantMinutes: 0 }))).not.toContain(
+      "not shown whole",
+    );
+    // A batch says it once, after its requests, summed up or not.
+    const calls = [label(31, long), label(32, long), label(33)];
+    const requests = buildBatch(gh, index, calls);
+    const summary = batchSummary(gh, index, calls, requests) ?? undefined;
+    for (const what of [batchWhat(requests), batchWhat(requests, { summary })]) {
+      const t = text(questionLine(asked(what), { grantMinutes: 0 }));
+      expect(t).toMatch(/ · 2 bodies over 500 characters are not shown whole$/);
+      expect(t.match(/not shown whole/g)).toHaveLength(1);
+    }
   });
 });
