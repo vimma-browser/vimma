@@ -226,6 +226,10 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand('set pets purpose "list the pets"')).toMatchObject({
       value: "list the pets",
     });
+    // Quotes inside the text are the purpose's own.
+    expect(parseApiCommand('set pets purpose "a" and "b"')).toMatchObject({
+      value: '"a" and "b"',
+    });
     expect(parseApiCommand("set pets sites Pets.example shop.pets.example")).toEqual({
       kind: "set",
       name: "pets",

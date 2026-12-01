@@ -712,7 +712,9 @@ export function removedStems(present) {
 
 /**
  * The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45, 57 and
- * 58). `spec`, `read_ops` and `[headers]` stay edits of the file (decision 50).
+ * 58). `spec` and `read_ops` stay edits of the file (decision 50). A key the file lacks is added
+ * at its end, which is the top level only while a service file has no table: a table, once the
+ * file may hold one, makes such an edit fail its read-back check rather than write.
  */
 const EDITABLE = new Set([
   "proposed",

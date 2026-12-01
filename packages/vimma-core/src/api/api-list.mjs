@@ -251,6 +251,20 @@ export function confirmQuestion(s) {
 }
 
 /**
+ * `:api set <name> only +<entry>` or `-<entry>`'s notice (behaviour 57): the entry, escaped as
+ * every name is, and the operations in force before and after, counted from the cached index;
+ * null when no index is cached, since a command that edits a line downloads nothing.
+ * @param {string} name @param {boolean} add @param {string} entry
+ * @param {{ before: number, after: number } | null} counts
+ */
+export function onlyNotice(name, add, entry, counts) {
+  const what = `${name}: only ${add ? "+" : "-"}${shownName(entry)}`;
+  if (!counts) return `${what} (operations are counted once its description is downloaded)`;
+  const { before, after } = counts;
+  return `${what}, ${before} → ${after} operation${after === 1 ? "" : "s"}`;
+}
+
+/**
  * `:api set <name> base`'s y/N question (behaviour 57, decision 50): both addresses whole,
  * because the address is what a look-alike host would change, and, when the origin moves for a
  * service with a token, that the token stays bound to the old origin (decision 6).

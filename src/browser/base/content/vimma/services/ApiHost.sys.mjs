@@ -48,7 +48,7 @@ import {
   proposalFileText,
   signInOf,
 } from "../core/api-propose.mjs";
-import { TRIED_ID, checkRename, shownName } from "../core/api-list.mjs";
+import { TRIED_ID, checkRename, onlyNotice, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiRates, backOffOf } from "../core/api-rate.mjs";
@@ -2096,17 +2096,17 @@ export const ApiHost = {
       location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
     const r = await editKept(service, [{ key: "only", value: next.only }]);
     if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
-    const what = `${name}: only ${sign}${shownName(entry)}`;
-    if (!cachedEntry) {
-      return {
-        text: `${what} (operations are counted once its description is downloaded)`,
-        error: false,
-      };
-    }
-    const count = (/** @type {string[]} */ only) =>
-      selectOperations(cachedEntry.index, only).operations.length;
+    const count = (/** @type {string[]} */ only, /** @type {CacheEntry} */ e) =>
+      selectOperations(e.index, only).operations.length;
     return {
-      text: `${what}, ${count(service.only)} → ${count(next.only)} operations`,
+      text: onlyNotice(
+        name,
+        add,
+        entry,
+        cachedEntry
+          ? { before: count(service.only, cachedEntry), after: count(next.only, cachedEntry) }
+          : null,
+      ),
       error: false,
     };
   },

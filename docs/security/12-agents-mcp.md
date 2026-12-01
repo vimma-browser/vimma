@@ -2435,7 +2435,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `:api refresh <name>`, which says why), and the hint of behaviour 21 is not given for its
   `sites`. A question that waits for a call to it when it is turned off is denied as `changed`
   when it is answered, since the entry in force is checked again after the yes (M69), and
-  nothing is sent. Only the user turns a service off or on: `:api set` is typed on the command
+  nothing is sent; a find or call that learns only after its question or the description's
+  download that the service is off gets the same refusal, and no operation. A download already
+  running when the service is turned off completes into the cache, which holds only the
+  description's index. Only the user turns a service off or on: `:api set` is typed on the command
   line, which agent keys and pages do not reach (mcp-drive D9), within what `:control on`
   grants (S13), and no agent command writes `enabled`. Its token, its cached index, its record
   of operations seen and every agent's allowance for it stay, so that `:api set <name> on`

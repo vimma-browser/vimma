@@ -340,28 +340,26 @@ function askBase(name, base, say, ask) {
   const plan = ApiHost.basePlan(name, base);
   if ("error" in plan) return { text: plan.error, error: true, ms: OUTCOME_MS };
   const { service } = plan;
-  const asked = ask(
-    baseQuestion({
-      name,
-      from: service.base,
-      to: base,
-      token: plan.newOrigin && service.auth === "token" ? service.origin : null,
-    }),
-    () => {
-      ApiHost.setBase(service, base).then(tell, (e) => {
-        console.error("vimma: :api set base failed", e);
-        tell({ text: `${name}: base could not be set`, error: true });
-      });
-    },
-    () => tell({ text: `${name}: base unchanged`, error: false }),
-  );
-  if (!asked) {
-    return {
-      text: `${name}: leave full screen to answer; nothing was written`,
-      error: true,
-      ms: OUTCOME_MS,
-    };
-  }
+  // Without decrypting (ApiKeys.peek): the question must not ask for the primary password, and
+  // speaks of the token only when one may be stored for the origin the service leaves.
+  const token =
+    plan.newOrigin && service.auth === "token"
+      ? ApiHost.mayHaveToken(name).catch(() => true)
+      : Promise.resolve(false);
+  token.then((stays) => {
+    const asked = ask(
+      baseQuestion({ name, from: service.base, to: base, token: stays ? service.origin : null }),
+      () => {
+        ApiHost.setBase(service, base).then(tell, (e) => {
+          console.error("vimma: :api set base failed", e);
+          tell({ text: `${name}: base could not be set`, error: true });
+        });
+      },
+      () => tell({ text: `${name}: base unchanged`, error: false }),
+    );
+    if (!asked)
+      tell({ text: `${name}: leave full screen to answer; nothing was written`, error: true });
+  });
   return null;
 }
 

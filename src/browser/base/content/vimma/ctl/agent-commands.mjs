@@ -692,6 +692,9 @@ const COMMANDS = {
     }
     await ask(conn, "agent-api-find", what, state, rid);
     const indexed = await ApiHost.index(service.name, { owner: conn });
+    // Behaviour 58: turned off while the question waited or the description downloaded; the
+    // agent is told so in its own words, never the command that turns the service on.
+    if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) {
       throw new AgentError("failed", `${service.name}: ${indexed.error}`);
     }
@@ -762,6 +765,7 @@ const COMMANDS = {
       throw e;
     }
     const indexed = await ApiHost.index(service.name, { owner: conn });
+    if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
     const op = indexed.index.operations.find((o) => o.id === args.operation);
     if (op && !isRead(op, service.readOps)) {

@@ -189,7 +189,7 @@ function parseSet(text, name, rest) {
   }
   if (key === "purpose") {
     // Quotes around the whole text are the habit of a shell, not part of the purpose.
-    const quoted = /^"(.*)"$/s.exec(tail());
+    const quoted = /^"([^"]*)"$/.exec(tail());
     const purpose = quoted ? /** @type {string} */ (quoted[1]) : tail();
     if (serviceValueProblem("purpose", purpose)) {
       return no(

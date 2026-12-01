@@ -236,8 +236,14 @@ add_task(
   async function api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token() {
     const pets = `${PETS}auth = "token"\n`;
     await withApis({ "pets.toml": pets }, async ({ folder }) => {
-      Assert.ok(!(await ApiHost.storeToken("pets", TOKEN, ORIGIN)).error, "a token is stored");
       const elsewhere = "https://example.org/apis";
+      // Without a stored token the question has no token to speak of.
+      await runCommand(`api set pets base ${elsewhere}`);
+      await until(() => promptText().includes("change the base of API pets?"), "it asks");
+      Assert.ok(!promptText().includes("token stays"), promptText());
+      EventUtils.synthesizeKey("n", {});
+      await until(() => noticeText().includes("pets: base unchanged"), "n changes nothing");
+      Assert.ok(!(await ApiHost.storeToken("pets", TOKEN, ORIGIN)).error, "a token is stored");
       await runCommand(`api set pets base ${elsewhere}`);
       await until(() => promptText().includes("change the base of API pets?"), "it asks");
       Assert.stringContains(promptText(), `${BASE} → ${elsewhere}`, "both addresses whole");
@@ -412,6 +418,21 @@ add_task(async function a_question_that_waits_is_denied_when_its_service_is_turn
     const r = await c.response(id);
     Assert.equal(r.error?.reason, "changed", "denied as changed");
     Assert.equal(await calls(), 0, "nothing reached the service");
+
+    // A find whose question waits is told the service is off, in the agent's words, and gets no
+    // operation, nor the command that turns the service on.
+    await said("api set pets on", "pets: on");
+    const before = await downloads();
+    const find = c.request("agent-api-find", { service: "pets", query: "pets" });
+    const findAsked = await question();
+    await said("api set pets off", "pets: off");
+    AgentGate.answer(findAsked.id, { kind: "once" });
+    const found = await c.response(find);
+    Assert.equal(
+      found.error?.message,
+      "pets is turned off by the user: do not call or propose it; use the service's pages instead",
+    );
+    Assert.equal(await downloads(), before, "nothing downloaded");
     c.close();
   });
 });

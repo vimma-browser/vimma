@@ -490,8 +490,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     parsed again and must equal the old file with that change and read as a service, or
     nothing is written. `only -<entry>` never removes the last entry, because a file without
     `only` keeps every operation and a command that reads as narrowing must not widen;
-    `only +<entry>` and `base` are the forms that can widen what agents reach, and each says what is
-    now in force: `only`'s notice the operations before and after, `base`'s question both
+    `only +<entry>`, `base` and `on` are the forms that can widen what agents reach, and each
+    says what is now in force: `only`'s notice the operations before and after when the
+    description's index is cached (it is never downloaded for the notice), `on`'s notice that
+    agents can find and call the service again, `base`'s question both
     addresses whole and, when the origin moves, that the token stays bound to the old one
     (12-agents-mcp.md M71). The write runs in the
     one queue through `writeFileNow` (the file's mode kept, a symlink's target replaced through

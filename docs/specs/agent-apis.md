@@ -2516,7 +2516,8 @@ With Delivery 14:
   behaviour 4
 - `api-list.test.ts`: `its row says off after base, with the command that turns it on`,
   `a service that is off says so on its state line` and
-  `shows both addresses whole and, for a new origin, that the token stays behind`
+  `shows both addresses whole and, for a new origin, that the token stays behind`, and
+  `names the entry and the operations before and after, or that none are counted yet`
 - `browser_vimma_agent_apis_set.js` (behaviours 57 to 59):
   - `api_set_writes_purpose_sites_max_chars_and_only_with_a_notice` (`write_allowance`'s form
     with Delivery 13)
@@ -2980,7 +2981,8 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     starts `change the base of API github?`, shows
     `https://api.github.com → https://api.github.example`, says
     `the token stays bound to https://api.github.com: github has no token until :api token github`
-    only for a service with `auth = "token"` whose origin moves, and ends
+    only for a service with `auth = "token"` whose origin moves and that may have a token stored,
+    read without decrypting so that the question never asks for the primary password, and ends
     `y writes base in apis/github.toml y/N`; `n` says `github: base unchanged`, and
     the notice after `y` adds `; run :api token github` when the origin moved for such a
     service, as `:api restore`'s notice does.
@@ -2997,7 +2999,10 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     because decision 51 wants an agent that used the service to stop trying rather than
     propose it again. `:api refresh github` on a service that is off is refused with
     `github is off: its description is not downloaded (:api set github on)`, because behaviour
-    58 downloads nothing for it, and behaviour 65's refresh of every service leaves it out.
+    58 downloads nothing for it, and behaviour 65's refresh of every service, when it is built,
+    leaves it out. An agent's find or call that learns only after its question or the
+    description's download that the service was turned off gets the same tool error, never
+    the command that turns it on, and no operation.
     Every agent's allowance for a service that is off stays, with its token, index and record
     of operations seen, because decision 51 keeps everything else: they were given for a name
     and an origin that have not changed, and a stop the user means to undo should not make

@@ -7,6 +7,7 @@ import {
   addQuestion,
   apiItems,
   baseQuestion,
+  onlyNotice,
   checkRename,
   confirmQuestion,
   removeQuestion,
@@ -138,6 +139,23 @@ describe(":api add's question with a way to sign in", () => {
 
 // Behaviour 43, decision 38: `:api confirm` shows base and spec whole, the purpose and the
 // operations, because the confirmation is the look at the origin.
+// Behaviour 57: `only`'s notice gives the operations before and after, from the cached index.
+describe(":api set only's notice", () => {
+  test("names the entry and the operations before and after, or that none are counted yet", () => {
+    expect(onlyNotice("github", true, "pulls", { before: 87, after: 111 })).toBe(
+      "github: only +pulls, 87 → 111 operations",
+    );
+    expect(onlyNotice("github", false, "issues", { before: 5, after: 1 })).toBe(
+      "github: only -issues, 5 → 1 operation",
+    );
+    expect(onlyNotice("github", true, "pulls", null)).toBe(
+      "github: only +pulls (operations are counted once its description is downloaded)",
+    );
+    // An entry is the user's text, shown escaped as every name is.
+    expect(onlyNotice("github", true, "a\u202eb", null)).toContain("only +a\\u202eb");
+  });
+});
+
 // Behaviour 57, decision 50: `:api set <name> base` asks with both addresses whole, and says when
 // the token stays bound to the old origin.
 describe(":api set base's question", () => {
