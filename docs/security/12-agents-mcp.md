@@ -2134,9 +2134,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   since it stores the same token. Each token has a generation, changed by each of these, and a
   reply to a request sent with an earlier token neither sets nor clears the mark. The agent's
   tool error is unchanged. An agent can clear the mark by calling an operation that does not
-  check the token, and can cause one notice for each token the user enters (on a service whose
-  `base` the user confirmed); it cannot make Vimma repeat the notice, and the mark never says
-  more than the 401 its own call got.
+  check the token, and can cause one notice for each token the user enters; it cannot make
+  Vimma repeat the notice, and the mark never says more than the 401 its own call got.
   `:api`'s list ends with "Tokens without a service" (behaviour 64): a stored token whose name
   has no service file and no try, or whose record names another origin than its service's
   `base` now does, with its name, that origin and the date it was entered. It is read from
