@@ -52,6 +52,7 @@ import {
   IDLE_MS,
   checkToken,
   checkExpiry,
+  dayBefore,
   expiryNotice,
   expiryStage,
   expiryStored,
@@ -1501,7 +1502,13 @@ export const ApiHost = {
     const checked = checkToken(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
     const day = today();
-    const dated = checkExpiry(expiresText ?? "", day);
+    // The field checked the date against its own day: one that passed at midnight since is
+    // still taken, so the token typed is not lost to the clock.
+    let dated = checkExpiry(expiresText ?? "", day);
+    if ("error" in dated) {
+      const late = checkExpiry(expiresText ?? "", dayBefore(day));
+      if (!("error" in late)) dated = late;
+    }
     if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
     const { expires } = dated;
     const stage = expires ? expiryStage(expires, day).stage : "none";
@@ -1527,7 +1534,10 @@ export const ApiHost = {
     }
     const stored = `api ${name}: token stored; it is sent only to ${origin}`;
     if (!dates && expires) {
-      return { text: `${stored}; its expiry date could not be kept`, error: true };
+      return {
+        text: `${stored}; its expiry date could not be saved in the profile and lasts until Vimma quits`,
+        error: true,
+      };
     }
     return { text: `${stored}${expiryStored(expires, day)}`, error: false };
   },
@@ -1785,10 +1795,14 @@ export const ApiHost = {
       if (!r?.expires || r.origin !== s.origin) continue;
       const { stage } = expiryStage(r.expires, day);
       if (stage === "none" || !laterStage(stage, r.said)) continue;
-      // A record left behind by a login removed elsewhere names no token.
-      if ((await ApiKeys.peek(s.name, s.origin)) === false) continue;
-      await ApiKeys.markSaid(s.name, stage);
-      said.push(expiryNotice(s.name, r.expires, day));
+      // A record left behind by a login removed elsewhere names no token: it goes, so that it
+      // is neither said nor looked up again.
+      if ((await ApiKeys.exists(s.name)) === false) {
+        await ApiKeys.dropRecord(s.name);
+        continue;
+      }
+      // Marked only while the record is the one read: a token entered meanwhile has its own.
+      if (await ApiKeys.markSaid(s.name, stage, r)) said.push(expiryNotice(s.name, r.expires, day));
     }
     return said.join(" · ");
   },

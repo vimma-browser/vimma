@@ -13,7 +13,7 @@
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
-import { checkExpiry, parseApiCommand } from "../core/api-services.mjs";
+import { checkExpiry, checkToken, parseApiCommand } from "../core/api-services.mjs";
 import { addQuestion, apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -329,8 +329,15 @@ export function runApi(win, text, say, ui = {}) {
           error: true,
           ms: OUTCOME_MS,
         }),
-      // The date line's check (behaviour 75), against the local date as the field closes.
-      (text) => checkExpiry(text, ApiHost.today()),
+      // The token's check, so a refusal comes before the date is asked, and the date line's
+      // (behaviour 75), against the local date as Enter is pressed.
+      {
+        token: (text) => {
+          const checked = checkToken(text);
+          return "error" in checked ? checked.error : null;
+        },
+        date: (text) => checkExpiry(text, ApiHost.today()),
+      },
     );
     if (!opened) {
       return {

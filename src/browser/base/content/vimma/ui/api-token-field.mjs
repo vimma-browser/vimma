@@ -41,9 +41,15 @@ const NO_REVEAL_SHEET =
  *   note?: string }} TokenTarget
  */
 /**
- * The date line's check: the date to keep (null: none typed) or why it is refused.
- * @typedef {(text: string) => { expires: string | null } | { error: string }} DateCheck
+ * The field's checks: the token's (why it would be refused, never repeating it), and the date
+ * line's (the date to keep, null when none was typed, or why it is refused).
+ * @typedef {{ token?: (text: string) => string | null,
+ *   date?: (text: string) => { expires: string | null } | { error: string } }} FieldChecks
  */
+/** What the date line takes, typed or pasted: anything else is refused before it shows. */
+const DATE_CHARS = /^[0-9-]*$/;
+const DATE_CHARS_ERROR =
+  "the expiry date takes digits and - only (YYYY-MM-DD); what was typed there was not used";
 
 export class ApiTokenField {
   /**
@@ -63,8 +69,8 @@ export class ApiTokenField {
     this.warn = null;
     /** @type {((token: string, expires: string | null) => void) | null} Enter, while open */
     this.store = null;
-    /** @type {DateCheck | null} while open */
-    this.checkDate = null;
+    /** @type {FieldChecks} while open */
+    this.checks = {};
     /** The token, between its Enter and the date's, never in an input meanwhile. */
     this.held = "";
     /** @type {HTMLElement | null} said in place of the token's input once it is taken */
@@ -73,8 +79,8 @@ export class ApiTokenField {
     this.dateRow = null;
     /** @type {HTMLInputElement | null} */
     this.dateInput = null;
-    /** @type {HTMLElement | null} why a date was refused */
-    this.dateError = null;
+    /** @type {HTMLElement | null} why a token or a date was refused */
+    this.error = null;
     /** @type {(() => void) | null} a focus move closed it with something typed, while open */
     this.lost = null;
     /** @type {Element | null} focused before open */
@@ -89,16 +95,16 @@ export class ApiTokenField {
 
   /**
    * Opens the field for `target`; Enter on the token asks for its expiry date, and Enter on
-   * that line hands the token and the date `checkDate` took to `store` once the field has closed
+   * that line hands the token and the date the date check took to `store` once the field has closed
    * and emptied. `lost` is called when focus moving elsewhere closed it with something typed, so
    * that the user is told nothing was stored.
    * @param {TokenTarget} target
    * @param {(token: string, expires: string | null) => void} store
    * @param {() => void} [lost]
-   * @param {DateCheck} [checkDate]  without one, the token's Enter stores it with no date
+   * @param {FieldChecks} [checks]  without a date check, the token's Enter stores it with no date
    * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
    */
-  open(target, store, lost, checkDate) {
+  open(target, store, lost, checks = {}) {
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.input) this.build();
     if (!this.isOpen) this.opener = Services.focus.focusedElement;
@@ -108,7 +114,7 @@ export class ApiTokenField {
     this.input = input;
     this.store = store;
     this.lost = lost ?? null;
-    this.checkDate = checkDate ?? null;
+    this.checks = checks;
     this.held = "";
     this.showDateLine(false);
     const where = `${target.file}:${target.line}`;
@@ -149,7 +155,7 @@ export class ApiTokenField {
     this.held = "";
     this.store = null;
     this.lost = null;
-    this.checkDate = null;
+    this.checks = {};
     this.showDateLine(false);
     const opener = this.opener;
     this.opener = null;
@@ -173,7 +179,7 @@ export class ApiTokenField {
     this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
     this.el = this.input = this.info = this.warn = null;
-    this.tokenTaken = this.dateRow = this.dateInput = this.dateError = null;
+    this.tokenTaken = this.dateRow = this.dateInput = this.error = null;
   }
 
   /**
@@ -186,8 +192,7 @@ export class ApiTokenField {
     const date = /** @type {HTMLInputElement} */ (this.dateInput);
     if (!shown) date.value = "";
     /** @type {HTMLElement} */ (this.dateRow).hidden = !shown;
-    /** @type {HTMLElement} */ (this.dateError).hidden = true;
-    /** @type {HTMLElement} */ (this.dateError).textContent = "";
+    this.say("");
     /** @type {HTMLInputElement} */ (this.input).hidden = shown;
     /** @type {HTMLElement} */ (this.tokenTaken).hidden = !shown;
   }
@@ -211,7 +216,19 @@ export class ApiTokenField {
   }
 
   /**
-   * Enter on the token: out of its input at once, then the date line, or, without a date check,
+   * A refusal on the field's own line, or none with "".
+   * @private
+   * @param {string} text
+   */
+  say(text) {
+    const error = /** @type {HTMLElement} */ (this.error);
+    error.textContent = text;
+    error.hidden = !text;
+  }
+
+  /**
+   * Enter on the token: out of its input at once; a token that would be refused stays on its
+   * line with the reason, before any date is asked; then the date line, or, without a date check,
    * stored as before.
    * @private
    */
@@ -220,7 +237,12 @@ export class ApiTokenField {
     const token = input.value;
     // Out of the field at once: it holds the token only while it is typed.
     input.value = "";
-    if (this.checkDate) {
+    const refused = this.checks.token?.(token) ?? null;
+    if (refused) {
+      this.say(refused);
+      return;
+    }
+    if (this.checks.date) {
       this.held = token;
       this.showDateLine(true);
       /** @type {HTMLInputElement} */ (this.dateInput).focus();
@@ -236,11 +258,9 @@ export class ApiTokenField {
    */
   takeDate() {
     const date = /** @type {HTMLInputElement} */ (this.dateInput);
-    const checked = this.checkDate?.(date.value) ?? { expires: null };
+    const checked = this.checks.date?.(date.value) ?? { expires: null };
     if ("error" in checked) {
-      const error = /** @type {HTMLElement} */ (this.dateError);
-      error.textContent = checked.error;
-      error.hidden = false;
+      this.say(checked.error);
       date.select();
       return;
     }
@@ -334,13 +354,28 @@ export class ApiTokenField {
     date.spellcheck = false;
     date.autocomplete = "off";
     date.setAttribute("inputmode", "numeric");
+    date.maxLength = 10;
+    // A token pasted or typed here by mistake would show in clear: only a date's characters go in.
+    date.addEventListener("beforeinput", (e) => {
+      if (e.data !== null && !DATE_CHARS.test(e.data)) {
+        e.preventDefault();
+        this.say(DATE_CHARS_ERROR);
+      }
+    });
+    date.addEventListener("paste", (e) => {
+      if (!DATE_CHARS.test(e.clipboardData?.getData("text/plain") ?? "")) {
+        e.preventDefault();
+        this.say(DATE_CHARS_ERROR);
+      }
+    });
+    date.addEventListener("drop", (e) => e.preventDefault());
     date.addEventListener("keydown", (e) => this.onKeyDown(e));
     date.addEventListener("focusout", () => this.onFocusOut());
     dateRow.append(datePrompt, date);
-    const dateError = el("div", "vimma-cmdline-error");
-    dateError.setAttribute("role", "alert");
-    dateError.hidden = true;
-    panel.append(info, warn, row, dateRow, dateError);
+    const error = el("div", "vimma-cmdline-error");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    panel.append(info, warn, row, dateRow, error);
     container.append(panel);
     const statusBar = doc.getElementById(STATUSBAR_ID);
     const browser = doc.getElementById("browser");
@@ -364,7 +399,7 @@ export class ApiTokenField {
     this.tokenTaken = taken;
     this.dateRow = dateRow;
     this.dateInput = date;
-    this.dateError = dateError;
+    this.error = error;
     return input;
   }
 

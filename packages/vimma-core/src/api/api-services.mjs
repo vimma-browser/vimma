@@ -157,6 +157,15 @@ function dayNumber(day) {
 }
 
 /**
+ * The day before `day` (`YYYY-MM-DD`), or `day` itself when it is not a calendar date.
+ * @param {string} day
+ */
+export function dayBefore(day) {
+  const n = dayNumber(day);
+  return n === null ? day : new Date((n - 1) * 86400000).toISOString().slice(0, 10);
+}
+
+/**
  * The local calendar's date of `date` as `YYYY-MM-DD`: the day a user means by a date, in the
  * time zone Vimma runs in (behaviour 75).
  * @param {Date} date

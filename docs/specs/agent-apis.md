@@ -894,7 +894,7 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     locale and is the form the service's view shows. It is a date of the local calendar, in the
     time zone Vimma runs in, because that is the day the user read in the service's settings.
     Today and any later date are taken. A text that is not a calendar date (`2027-02-30`,
-    `27.2.2027`) is refused on the field's own line with
+    `2027-2-27`) is refused on the field's own line with
     `the expiry date is not a calendar date: type it as YYYY-MM-DD, or leave it empty`, and a
     past date with `the expiry date 2026-11-30 has passed (today is 2026-12-01)`; the field stays
     open with the token held.
@@ -902,10 +902,17 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     Vimma keeps the date beside the token, never inside it: `vimma/api-tokens.json` in the
     profile holds, for each token entered since, the origin it is bound to, the date it was
     entered (behaviour 63), the expiry date or none, and the stage last said, never any part of
-    the token, readable by the user alone. It is read without decrypting anything or searching
-    the logins, because `:api`'s list and the daily check must never ask for the primary
-    password or a keyring (behaviour 64). It is replaced when a token is entered again and goes
-    when the token is forgotten (`--forget`, `:api remove`).
+    the token, readable by the user alone. It is read without decrypting anything, and the
+    logins are searched only while login storage is unlocked, because `:api`'s list and the
+    daily check must never ask for the primary password or a keyring (behaviour 64). It is
+    replaced when a token is entered again and goes when the token is forgotten (`--forget`,
+    `:api remove`) or its login is found gone. A stage said is held in memory as well, so that
+    a record that cannot be written never repeats its notice.
+
+    The date line takes at most ten characters, digits and `-` only, typed or pasted, because a
+    token pasted there by mistake would otherwise show in clear; a token that would be refused
+    (behaviour 5) is refused on its own line before the date is asked, so the user never types
+    a date for a token that cannot be stored.
 
     The row of `:api` says `token set, expires 2027-02-27`, from seven days before
     `token expires in 3 days`, on the day `token expires today`, and after it
@@ -2465,6 +2472,9 @@ With Delivery 14:
   - `the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed`
   - `esc_on_the_date_line_stores_nothing_and_enter_skips_the_date`
   - `each_stage_is_said_once_and_an_expired_token_is_still_sent`
+  - `a_refused_token_or_a_pasted_non_date_keeps_the_field_open`
+  - `a_stage_is_said_once_even_when_the_record_cannot_be_written`
+  - `a_record_whose_login_is_gone_says_nothing_and_goes`
 
 ### End to end
 

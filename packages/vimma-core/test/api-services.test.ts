@@ -16,6 +16,7 @@ import {
   expiryStored,
   localDay,
   laterStage,
+  dayBefore,
   parseApiCommand,
   readCacheEntry,
   specLocation,
@@ -206,6 +207,15 @@ describe("checkExpiry", () => {
       error: "the expiry date 2026-11-30 has passed (today is 2026-12-01)",
     });
     expect(checkExpiry("1999-01-01", TODAY)).toHaveProperty("error");
+  });
+});
+
+describe("dayBefore", () => {
+  test("the calendar's day before, across a month, a year and a leap day", () => {
+    expect(dayBefore("2026-12-01")).toBe("2026-11-30");
+    expect(dayBefore("2027-01-01")).toBe("2026-12-31");
+    expect(dayBefore("2028-03-01")).toBe("2028-02-29");
+    expect(dayBefore("not a day")).toBe("not a day");
   });
 });
 

@@ -54,8 +54,17 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SAID = new Set(["soon", "today", "expired"]);
 
 /**
- * The record, an entry for each token that has one; an entry that does not read as one Vimma
- * wrote is left out, since the profile's files are not checked otherwise.
+ * The record as this session holds it: read from the file once, then changed only by
+ * editRecords, since ApiKeys is the file's one writer. Kept in memory also when a write fails, so
+ * that a stage said is not said again on every poll (each is a notice that stays until a key).
+ * @type {Map<string, TokenRecord> | null}
+ */
+let cache = null;
+
+/**
+ * The record file, an entry for each token that has one; an entry that does not read as one
+ * Vimma wrote is left out, since the profile's files are not checked otherwise. Only a regular
+ * file is read: a FIFO put in its place would hold the poll that reads it.
  * @returns {Promise<Map<string, TokenRecord>>}
  */
 async function readRecords() {
@@ -64,8 +73,18 @@ async function readRecords() {
   /** @type {unknown} */
   let parsed;
   try {
-    parsed = JSON.parse(await IOUtils.readUTF8(recordPath()));
+    if ((await IOUtils.stat(recordPath())).type !== "regular") return all;
   } catch {
+    return all;
+  }
+  try {
+    parsed = JSON.parse(await IOUtils.readUTF8(recordPath()));
+  } catch (e) {
+    // The next write replaces it, and with it the dates it held: say so once.
+    console.warn(
+      "vimma: the API tokens' dates could not be read; they start empty",
+      /** @type {Thrown} */ (e)?.name,
+    );
     return all;
   }
   const tokens = /** @type {{ tokens?: unknown }} */ (parsed ?? {}).tokens;
@@ -94,14 +113,21 @@ async function readRecords() {
 /** The record's edits, one after another, so that none is lost to another's write. */
 let recordQueue = Promise.resolve();
 
+/** The record in memory, read from the file the first time. */
+async function loadRecords() {
+  cache ??= await readRecords();
+  return cache;
+}
+
 /**
- * Reads the record, lets `change` edit it, and writes it back when `change` returns true.
+ * Lets `change` edit the record in memory and writes it when `change` returns true, one edit
+ * after another.
  * @param {(all: Map<string, TokenRecord>) => boolean} change
- * @returns {Promise<boolean>} whether the record now holds the change
+ * @returns {Promise<boolean>} whether the file now holds the change (memory always does)
  */
 function editRecords(change) {
   const run = recordQueue.then(async () => {
-    const all = await readRecords();
+    const all = await loadRecords();
     if (!change(all)) return true;
     try {
       const path = recordPath();
@@ -110,10 +136,12 @@ function editRecords(change) {
         permissions: RECORD_DIR_MODE,
       });
       const tokens = Object.fromEntries([...all].sort(([a], [b]) => (a < b ? -1 : 1)));
-      await IOUtils.writeUTF8(path, JSON.stringify({ version: 1, tokens }, null, 2), {
-        tmpPath: `${path}.tmp`,
-      });
-      await IOUtils.setPermissions(path, RECORD_MODE);
+      // The temporary file gets its mode before it takes the record's name, so the record is
+      // never readable by others, even for a moment.
+      const tmp = `${path}.tmp`;
+      await IOUtils.writeUTF8(tmp, JSON.stringify({ version: 1, tokens }, null, 2));
+      await IOUtils.setPermissions(tmp, RECORD_MODE);
+      await IOUtils.move(tmp, path);
       return true;
     } catch (e) {
       console.error(
@@ -205,21 +233,50 @@ export const ApiKeys = {
    * @returns {Promise<Map<string, TokenRecord>>}
    */
   records() {
-    return recordQueue.then(readRecords);
+    return recordQueue.then(loadRecords).then((all) => new Map(all));
   },
 
   /**
-   * Notes that the notice of `stage` was said for `service`'s token, so that it is said once,
-   * also across a restart.
+   * Notes that the notice of `stage` is said for `service`'s token, so that it is said once,
+   * also across a restart; only while the record is still the one `seen` was read from, since a
+   * token entered meanwhile has its own dates.
    * @param {string} service @param {SaidStage} stage
+   * @param {TokenRecord} seen
+   * @returns {Promise<boolean>} whether it was marked: false when the record changed meanwhile
    */
-  async markSaid(service, stage) {
+  async markSaid(service, stage, seen) {
+    let marked = false;
     await editRecords((all) => {
       const r = all.get(service);
-      if (!r) return false;
-      r.said = stage;
+      if (!r || r.entered !== seen.entered || r.expires !== seen.expires || r.said !== seen.said) {
+        return false;
+      }
+      all.set(service, { ...r, said: stage });
+      marked = true;
       return true;
     });
+    return marked;
+  },
+
+  /**
+   * Drops `service`'s record without touching a login: for a record whose token is gone.
+   * @param {string} service
+   */
+  async dropRecord(service) {
+    await editRecords((all) => all.delete(service));
+  },
+
+  /**
+   * Whether a login is stored for `service` now, for any origin, without decrypting it: false
+   * when none is, null while login storage is locked, so that it never asks for the primary
+   * password. Unlike peek, it does not answer from what this session stored, since a login can be
+   * removed outside Vimma (about:logins).
+   * @param {string} service
+   * @returns {Promise<boolean | null>}
+   */
+  async exists(service) {
+    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+    return (await search(service)).length > 0;
   },
 
   /**
