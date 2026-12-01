@@ -135,6 +135,15 @@ let filePath = "";
 let seen = null;
 /** @type {string[]} the notices of new files not yet said */
 let newFiles = [];
+/**
+ * The service files Vimma is writing, moving or removing now, with how many writes hold each
+ * (decision 61). A poll can list the folder before the write and hand its read in after the seen
+ * record changed, as late as just before the write's own read of the folder; that read must
+ * neither drop such a name from the record, which made the file new to the next read, nor say a
+ * file of that name, which may be the one Vimma just moved away.
+ * @type {Map<string, number>}
+ */
+const writing = new Map();
 /** @type {Set<(name: string) => void>} told when the user removes a service (decision 59) */
 const removedListeners = new Set();
 /** @type {Map<string, { entry: CacheEntry, used: number }>} indexes in memory, by cache key */
@@ -256,6 +265,43 @@ async function sweepOldCache() {
     if (CACHE_FILE.test(PathUtils.filename(f))) await IOUtils.remove(f, { ignoreAbsent: true });
   }
   if (!(await IOUtils.getChildren(old)).length) await IOUtils.remove(old, { ignoreAbsent: true });
+}
+
+/**
+ * Runs `write`, which ends by reading the folder again (readAgain), with `fileNames` held as
+ * Vimma's own (`writing`). A file of those names that a read meanwhile found and that is not seen
+ * once the write is done is not Vimma's, one that took the name while Vimma wrote it: the folder
+ * is read again, so it is said once.
+ * @template T
+ * @param {string[]} fileNames @param {() => Promise<T>} write
+ * @returns {Promise<T>}
+ */
+async function asVimmaWrite(fileNames, write) {
+  for (const f of fileNames) writing.set(f, (writing.get(f) ?? 0) + 1);
+  try {
+    return await write();
+  } finally {
+    for (const f of fileNames) {
+      const n = (writing.get(f) ?? 1) - 1;
+      if (n > 0) writing.set(f, n);
+      else writing.delete(f);
+    }
+    const known = await loadSeen();
+    const heldBack = fileNames.some(
+      (f) => !writing.has(f) && !known.has(f) && rows.some((r) => r.fileName === f),
+    );
+    if (heldBack && writer) await writer.reload();
+  }
+}
+
+/**
+ * Reads the folder again at the end of one of Vimma's writes.
+ * @param {ApisWriter} w
+ */
+async function readAgain(w) {
+  // Tests: a poll that listed the folder before the write lands here, as one in flight would.
+  if (Cu.isInAutomation) await ApiHost._beforeReadAgainForTests?.();
+  await w.reload();
 }
 
 /** Where the seen service files are kept: the profile's, not the user's folder (decision 61). */
@@ -794,18 +840,24 @@ async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
       error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
     };
   }
-  // Vimma writes it: no notice of a new file (decision 61), also for a poll during the write.
-  (await loadSeen()).add(fileName);
+  const w = writer;
   const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
-  const written = await writer.create(fileName, (text) => {
-    hook?.();
-    return proposalFile(text, p, { proposed, signIn });
+  // Vimma writes it: no notice of a new file (decision 61), also for a poll during the write. It
+  // is seen only once written: a file that took the name meanwhile is not Vimma's.
+  const written = await asVimmaWrite([fileName], async () => {
+    const r = await w.create(fileName, (text) => {
+      hook?.();
+      return proposalFile(text, p, { proposed, signIn });
+    });
+    if ("error" in r) return r;
+    (await loadSeen()).add(fileName);
+    await saveSeen();
+    // The entry's first use reads the index from here rather than downloading it again.
+    await save(entry);
+    await readAgain(w);
+    return r;
   });
   if ("error" in written) return { error: written.error };
-  await saveSeen();
-  // The entry's first use reads the index from here rather than downloading it again.
-  await save(entry);
-  await writer.reload();
   return { ok: true };
 }
 
@@ -844,6 +896,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   // Vimma writes the new name: no notice of a new file, also for a poll during the move.
   const toWasSeen = known.has(toFile);
   known.add(toFile);
+  if (Cu.isInAutomation) ApiHost._duringRenameForTests?.();
   const moved = await w.rename(fromFile, toFile, asNamed);
   if ("error" in moved) {
     if (!toWasSeen) known.delete(toFile);
@@ -866,7 +919,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
       known.delete(fromFile);
     }
     await saveSeen();
-    await w.reload();
+    await readAgain(w);
     if ("error" in back) {
       return {
         text: `${from}: its token could not be moved, and ${APIS_DIR}/${toFile} could not be moved back (rename it to ${fromFile} by hand)`,
@@ -880,7 +933,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   const problem = problems.get(from);
   problems.delete(from);
   if (problem) problems.set(to, problem);
-  await w.reload();
+  await readAgain(w);
   return { text: `${from} → ${to}: renamed`, error: false };
 }
 
@@ -1015,11 +1068,12 @@ export const ApiHost = {
     errors = next.flatMap((r) => r.errors);
     prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
     // Decision 61: a service file Vimma did not write is said once, when it first appears. The
-    // names seen are only those present, so a file that goes and comes back is said again.
+    // names seen are only those present, so a file that goes and comes back is said again; a
+    // file Vimma is writing is left to its write (`writing`).
     const known = await loadSeen();
     const present = new Set(next.map((r) => r.fileName));
-    const fresh = next.filter((r) => !known.has(r.fileName));
-    const gone = [...known].filter((f) => !present.has(f));
+    const fresh = next.filter((r) => !known.has(r.fileName) && !writing.has(r.fileName));
+    const gone = [...known].filter((f) => !present.has(f) && !writing.has(f));
     for (const f of gone) known.delete(f);
     for (const r of fresh) known.add(r.fileName);
     if (fresh.length) {
@@ -1451,25 +1505,31 @@ export const ApiHost = {
     if (!plan) return { text: `${shown}: no such file in ${APIS_DIR}/`, error: true };
     // Only the files the question named: a spec changed while it waited moves nothing more.
     const files = asked ? plan.files.filter((f) => asked.includes(f)) : plan.files;
-    const moved = await writer.trash(files);
-    if ("error" in moved) return { text: `${shown}: ${moved.error}`, error: true };
+    const w = writer;
     const name = serviceStem(fileName);
     let tokenKept = false;
-    if (name && isServiceName(name)) {
-      try {
-        await ApiKeys.delete(name);
-      } catch (e) {
-        // A locked store whose primary password was refused, or a keyring that failed: the token
-        // stays, and a restore would bring it back, so the user is told (review of Delivery 9).
-        console.error("vimma: a removed service's token could not be forgotten", e);
-        tokenKept = true;
+    const moved = await asVimmaWrite([fileName], async () => {
+      const r = await w.trash(files);
+      if ("error" in r) return r;
+      if (name && isServiceName(name)) {
+        try {
+          await ApiKeys.delete(name);
+        } catch (e) {
+          // A locked store whose primary password was refused, or a keyring that failed: the
+          // token stays, and a restore would bring it back, so the user is told (review of
+          // Delivery 9).
+          console.error("vimma: a removed service's token could not be forgotten", e);
+          tokenKept = true;
+        }
+        problems.delete(name);
       }
-      problems.delete(name);
-    }
-    // Moved aside, a file is no longer seen: one copied back by hand is said again.
-    (await loadSeen()).delete(fileName);
-    await saveSeen();
-    await writer.reload();
+      // Moved aside, a file is no longer seen: one copied back by hand is said again.
+      (await loadSeen()).delete(fileName);
+      await saveSeen();
+      await readAgain(w);
+      return r;
+    });
+    if ("error" in moved) return { text: `${shown}: ${moved.error}`, error: true };
     if (tokenKept) {
       return {
         text: `${shown}: removed, but its token could not be forgotten (:api token ${name} --forget)`,
@@ -1495,11 +1555,16 @@ export const ApiHost = {
         error: true,
       };
     }
-    const r = await writer.restore(fileName, [`${stem}.json`]);
+    const w = writer;
+    const r = await asVimmaWrite([fileName], async () => {
+      const back = await w.restore(fileName, [`${stem}.json`]);
+      if ("error" in back) return back;
+      (await loadSeen()).add(fileName);
+      await saveSeen();
+      await readAgain(w);
+      return back;
+    });
     if ("error" in r) return { text: `${stem}: ${r.error}`, error: true };
-    (await loadSeen()).add(fileName);
-    await saveSeen();
-    await writer.reload();
     const kept = r.kept.length ? `; ${r.kept.join(", ")} stays aside (a file has its name)` : "";
     const token = ApiHost.service(stem)?.auth === "token" ? `; run :api token ${stem}` : "";
     return { text: `${stem}: restored${kept}${token}`, error: false };
@@ -1532,7 +1597,9 @@ export const ApiHost = {
     // while the file and the token move (review of behaviour 75).
     renaming.add(to);
     try {
-      return await renameNow(from, to, plan, /** @type {ApiService} */ (serviceNamed(from)));
+      return await asVimmaWrite([plan.fromFile, plan.toFile], () =>
+        renameNow(from, to, plan, /** @type {ApiService} */ (serviceNamed(from))),
+      );
     } finally {
       renaming.delete(to);
     }
@@ -1571,6 +1638,19 @@ export const ApiHost = {
    * @type {(() => void) | null}
    */
   _duringProposalWriteForTests: null,
+
+  /**
+   * Tests only: runs as `:api rename` starts to move the file, before it has moved.
+   * @type {(() => void) | null}
+   */
+  _duringRenameForTests: null,
+
+  /**
+   * Tests only: awaited at the end of a write, move or removal of a service file, after the
+   * seen record changed and before the folder is read again (readAgain).
+   * @type {(() => Promise<void>) | null}
+   */
+  _beforeReadAgainForTests: null,
 
   /**
    * The service in force named `name`, or null.

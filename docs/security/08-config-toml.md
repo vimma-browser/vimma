@@ -495,7 +495,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said
     again. A change to a seen file's content is not said: the file is the user's, as
-    `config.toml` is. One notice names at most five files and counts the rest; the files past the
+    `config.toml` is. The files Vimma writes, moves or removes (a kept proposal, `:api add`,
+    `:api keep`, `:api rename`'s two names, `:api remove`, `:api restore`) are held until the
+    write has read the folder again: a poll that listed the folder before the write and lands
+    during it neither drops such a name from the seen record nor says a file of that name. A
+    file the write did not make, one that took the name meanwhile, is not in the record once the
+    write ends, so the folder is read again and that file is said once. One notice names at most five files and counts the rest; the files past the
     32nd are listed up to 32 more, then counted in one row. The folder is trusted as `config.toml` is: a file put there by hand, a sync or
     a repository is in force at once, which the guide says, with the advice to bring such files
     only from a repository one controls.
@@ -517,4 +522,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.js),
     [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
     [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.js)
+    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_poll_in_flight_says_nothing_of_vimmas_own_writes`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.js)

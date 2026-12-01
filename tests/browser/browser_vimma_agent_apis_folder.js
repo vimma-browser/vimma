@@ -15,7 +15,7 @@
 
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
-/* global apisFolder, writeApis -- from head_vimma_apis.js */
+/* global apisFolder, readApisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -159,6 +159,29 @@ async function question() {
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
+/**
+ * Every new-file notice (decision 61) ConfigHost takes from ApiHost while `task` runs, with what
+ * is left after it.
+ * @param {() => Promise<void>} task
+ */
+async function newFileNotices(task) {
+  /** @type {string[]} */
+  const said = [];
+  const real = ApiHost.takeNewFilesNotice;
+  ApiHost.takeNewFilesNotice = () => {
+    const text = real.call(ApiHost);
+    if (text) said.push(text);
+    return text;
+  };
+  try {
+    await task();
+    ApiHost.takeNewFilesNotice();
+  } finally {
+    ApiHost.takeNewFilesNotice = real;
+  }
+  return said;
+}
+
 // Behaviour 27: each `.toml` file of apis/ is a service named after it; a description beside
 // it is not a service.
 add_task(async function each_file_in_apis_is_a_service() {
@@ -287,6 +310,120 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     Assert.stringContains(refused.error?.message ?? "", "apis/cats.toml exists now");
     Assert.equal(await IOUtils.readUTF8(PathUtils.join(folder, "cats.toml")), mine, "kept");
     c.close();
+  });
+});
+
+// Decision 61: a poll whose read of apis/ lands while Vimma writes a kept service's file, the
+// folder listed before the file was there, neither makes that file new nor keeps a file of that
+// name that Vimma did not write from being said.
+add_task(async function a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write() {
+  await withApis(service("one"), async ({ folder }) => {
+    ApiHost.takeNewFilesNotice(); // one.toml, said at the first read
+    const c = await agentClient();
+    /** @type {Promise<void>[]} */
+    const polls = [];
+    /**
+     * A poll that read `read` lands inside the next write, before the file is there.
+     * @param {Awaited<ReturnType<typeof readApisFolder>>} read
+     */
+    const pollDuringWrite = (read) => {
+      ApiHost._duringProposalWriteForTests = () => {
+        ApiHost._duringProposalWriteForTests = null;
+        polls.push(ApiHost.folderRead(read));
+      };
+    };
+    try {
+      pollDuringWrite(await readApisFolder(folder));
+      const said = await newFileNotices(async () => {
+        const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
+        AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+        Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
+        await Promise.all(polls);
+        await ConfigHost.reload();
+      });
+      Assert.equal(polls.length, 1, "the poll ran during the write");
+      Assert.deepEqual(said, [], "the file Vimma wrote is not said");
+      Assert.ok(ApiHost.service("pets"), "and is in force");
+      const seen = JSON.parse(
+        await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, "vimma", "apis-seen.json")),
+      );
+      Assert.deepEqual(seen.files, ["one.toml", "pets.toml"], "the seen record has it");
+
+      // A file of that name made while the question waited, which the poll saw: the keep is
+      // refused and the file, not Vimma's, is said once.
+      const id2 = c.request("agent-api-propose", { name: "cats", spec: SPEC, base: BASE });
+      const q = await question();
+      const mine = `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
+      await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
+      pollDuringWrite(await readApisFolder(folder));
+      const saidMine = await newFileNotices(async () => {
+        AgentGate.answer(q.id, { kind: "once", choice: "keep" });
+        const refused = await c.response(id2);
+        Assert.stringContains(refused.error?.message ?? "", "apis/cats.toml exists now");
+        await Promise.all(polls);
+      });
+      Assert.equal(polls.length, 2, "the poll ran during the second write");
+      Assert.deepEqual(saidMine, [`new API file cats.toml → ${BASE}`], "said");
+      Assert.deepEqual(await newFileNotices(() => ConfigHost.reload()), [], "and only once");
+    } finally {
+      ApiHost._duringProposalWriteForTests = null;
+      c.close();
+    }
+  });
+});
+
+// Decision 61: a poll that listed apis/ before one of Vimma's own writes and lands just before the
+// write reads the folder again, as one in flight does, says nothing: not the file a kept proposal
+// wrote, not the file `:api remove` moved aside, not the file `:api restore` brought back.
+add_task(async function a_poll_in_flight_says_nothing_of_vimmas_own_writes() {
+  await withApis(service("one"), async ({ folder }) => {
+    ApiHost.takeNewFilesNotice(); // one.toml, said at the first read
+    let polls = 0;
+    /** The folder as it is now, read in by a poll that lands at the end of the next write. */
+    const pollInFlight = async () => {
+      const read = await readApisFolder(folder);
+      ApiHost._beforeReadAgainForTests = async () => {
+        ApiHost._beforeReadAgainForTests = null;
+        polls++;
+        await ApiHost.folderRead(read);
+      };
+    };
+    const c = await agentClient();
+    try {
+      await pollInFlight();
+      const kept = await newFileNotices(async () => {
+        const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
+        AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+        Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
+        await ConfigHost.reload();
+      });
+      Assert.deepEqual(kept, [], "the file a kept proposal wrote is not said");
+      Assert.ok(ApiHost.service("pets"), "and is in force");
+
+      await pollInFlight();
+      const removed = await newFileNotices(async () => {
+        await runCommand("api remove one");
+        await until(() => promptText().includes("remove API one?"), "it asks");
+        EventUtils.synthesizeKey("y", {});
+        await until(() => noticeText().includes("one: removed"), "removed");
+        await ConfigHost.reload();
+      });
+      Assert.deepEqual(removed, [], "the file moved aside is not said");
+      Assert.equal(ApiHost.service("one"), null, "and is out of force");
+
+      await pollInFlight();
+      const restored = await newFileNotices(async () => {
+        await runCommand("api restore one");
+        await until(() => noticeText().includes("one: restored"), "restored");
+        await ConfigHost.reload();
+      });
+      Assert.deepEqual(restored, [], "the file brought back is not said");
+      Assert.ok(ApiHost.service("one"), "and is in force");
+      Assert.equal(polls, 3, "a poll landed at the end of each write");
+    } finally {
+      ApiHost._beforeReadAgainForTests = null;
+      c.close();
+    }
   });
 });
 

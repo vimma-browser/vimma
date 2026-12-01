@@ -14,7 +14,7 @@
 
 /* global focusContent -- from head.js */
 /* global Client -- from head_vimma_control.js */
-/* global apisFolder, writeApis -- from head_vimma_apis.js */
+/* global apisFolder, readApisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -57,7 +57,7 @@ const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const NOTICE_ID = "vimma-notice";
 const TOKEN = "vimma-rename-test-token-5c1e";
 /** Every name a task stores a token under, forgotten after each. */
-const TOKEN_NAMES = ["github", "gh", "free", "one", "two", "pets", "cats"];
+const TOKEN_NAMES = ["github", "gh", "hub", "free", "one", "two", "pets", "cats"];
 
 /** @param {string} name @param {string} [more] */
 const service = (name, more = "") =>
@@ -245,6 +245,96 @@ add_task(async function rename_moves_the_file_its_token_and_its_seen_record_and_
       Assert.equal(await ApiHost.cachedCount("gh"), operations, "and serves the new name");
     },
   );
+});
+
+// Behaviour 75, decision 61: a poll whose read of apis/ lands during the move, the folder listed
+// before it, does not make the renamed file new.
+add_task(async function a_poll_during_the_move_does_not_say_the_renamed_file() {
+  await withApis(`${service("github")}${service("two")}`, async ({ folder }) => {
+    ApiHost.takeNewFilesNotice(); // said once already when the folder was first read
+    const before = await readApisFolder(folder);
+    /** @type {Promise<void>[]} */
+    const polls = [];
+    ApiHost._duringRenameForTests = () => {
+      ApiHost._duringRenameForTests = null;
+      polls.push(ApiHost.folderRead(before));
+    };
+    try {
+      const notices = await newFileNotices(async () => {
+        await runCommand("api rename github gh");
+        await until(() => noticeText().includes("github → gh: renamed"), "the notice says so");
+        await Promise.all(polls);
+        await ConfigHost.reload();
+      });
+      Assert.equal(polls.length, 1, "the poll ran during the move");
+      Assert.deepEqual(notices, [], "the renamed file is not said as new");
+      Assert.deepEqual(await filesOf(folder), ["gh.toml", "two.toml"], "the file has moved");
+      Assert.ok(ApiHost.service("gh"), "in force under its new name");
+
+      // A poll that listed the folder before the move and lands just before the rename reads it
+      // again, as one in flight does: neither the old name nor the new one is said.
+      const listed = await readApisFolder(folder);
+      ApiHost._beforeReadAgainForTests = async () => {
+        ApiHost._beforeReadAgainForTests = null;
+        const landed = ApiHost.folderRead(listed);
+        polls.push(landed);
+        await landed;
+      };
+      const back = await newFileNotices(async () => {
+        await runCommand("api rename gh hub");
+        await until(() => noticeText().includes("gh → hub: renamed"), "the notice says so");
+        await ConfigHost.reload();
+      });
+      Assert.equal(polls.length, 2, "the poll landed at the end of the rename");
+      Assert.deepEqual(back, [], "neither name is said as new");
+      Assert.deepEqual(await filesOf(folder), ["hub.toml", "two.toml"], "the file has moved");
+      Assert.ok(ApiHost.service("hub"), "in force under its new name");
+    } finally {
+      ApiHost._duringRenameForTests = null;
+      ApiHost._beforeReadAgainForTests = null;
+    }
+  });
+});
+
+// Decision 61: a file that takes the new name while the rename runs, which a poll during it read,
+// is not Vimma's: the rename is refused and the file is said.
+add_task(async function a_file_that_takes_the_new_name_during_the_rename_is_said() {
+  await withApis(`${service("github")}${service("two")}`, async ({ folder }) => {
+    ApiHost.takeNewFilesNotice(); // said once already when the folder was first read
+    const before = await readApisFolder(folder);
+    const path = PathUtils.join(folder, "gh.toml");
+    const made = service("gh").split("\n").slice(1).join("\n");
+    /** @type {Promise<void>[]} */
+    const polls = [];
+    ApiHost._duringRenameForTests = () => {
+      ApiHost._duringRenameForTests = null;
+      // Synchronous, as a sync or an editor making the file between Vimma's check and its move.
+      const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      f.initWithPath(path);
+      const out = Cc["@mozilla.org/network/file-output-stream;1"].createInstance(
+        Ci.nsIFileOutputStream,
+      );
+      out.init(f, 0x02 | 0x08 | 0x20, 0o600, 0); // PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE
+      out.write(made, made.length);
+      out.close();
+      const files = [...before.files, { fileName: "gh.toml", path, text: made }];
+      polls.push(ApiHost.folderRead({ ...before, names: [...before.names, "gh.toml"], files }));
+    };
+    try {
+      const notices = await newFileNotices(async () => {
+        await runCommand("api rename github gh");
+        await until(() => noticeText().includes("apis/gh.toml exists now"), "refused");
+        await Promise.all(polls);
+      });
+      Assert.equal(polls.length, 1, "the poll ran during the rename");
+      Assert.deepEqual(notices, [`new API file gh.toml → ${BASE}`], "the file made is said");
+      Assert.deepEqual(await newFileNotices(() => ConfigHost.reload()), [], "and only once");
+      Assert.equal(await IOUtils.readUTF8(path), made, "it is kept");
+      Assert.ok(ApiHost.service("github"), "the old name stays in force");
+    } finally {
+      ApiHost._duringRenameForTests = null;
+    }
+  });
 });
 
 // Behaviour 76: a token's expiry date and the stage already said move with it.
