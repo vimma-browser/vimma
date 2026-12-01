@@ -240,6 +240,23 @@ declare function writeApis(
     mode?: number;
   },
 ): Promise<string>;
+/**
+ * The folder apis/ in `folder` as a poll of ConfigHost reads it now, to hand to
+ * ApiHost.folderRead later: a poll whose read lands in the middle of one of Vimma's writes.
+ * @param {string} folder
+ * @returns {Promise<{ dir: string, names: string[], over: string[],
+ *   files: { fileName: string, path: string, text: string }[] }>}
+ */
+declare function readApisFolder(folder: string): Promise<{
+  dir: string;
+  names: string[];
+  over: string[];
+  files: {
+    fileName: string;
+    path: string;
+    text: string;
+  }[];
+}>;
 
 // tests/browser/head_vimma_aus.js
 

@@ -307,7 +307,8 @@ for the user.
   of Vimma's with fixed text, added beside the drawn links. The parse is bounded against a reply a page wrote: quotes and emphasis nest at most four deep, a
   list's depth is clamped, a table keeps 24 columns and 200 rows, a reply draws at most 5,000
   table cells in all, and the parse runs in linear time, every search for a closing mark and
-  every pattern included; each reply is parsed and built once and copied on later redraws.
+  every pattern included, without garbage for each mark that stays text; each reply is parsed
+  and built once and copied on later redraws.
   URLs, code spans and table cells are bidi-isolated, so right-to-left letters in them cannot
   reorder the characters the window puts around them. An agent CLI's own tool step shows the tool and one argument cut to 60
   characters, and its whole input only on `Enter`, as indented JSON, plain and cut.
@@ -320,6 +321,7 @@ for the user.
   [`quotes and emphasis nested past MAX_DEPTH are read as text, without deep recursion`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`unmatched marks parse in linear time, up to 3,200,000 characters`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`marks closed only at the reply's end, and a heading's trailing spaces, parse in linear time`](../../packages/vimma-core/test/agent-markdown.test.ts),
+  [`a reply of marks that stay text parses without garbage per mark`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`a reply of many full tables draws at most MAX_CELLS cells; the rest stays text`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`test_gx_opens_a_replys_link_as_the_conversations_agent_tab`](../../tests/browser/browser_vimma_agent_chat.js),
   [`test_gx_never_opens_a_javascript_or_relative_link`](../../tests/browser/browser_vimma_agent_chat.js),

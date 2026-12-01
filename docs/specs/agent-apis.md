@@ -2360,6 +2360,9 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`
   - `api_remove_and_restore_move_the_file_and_its_description`
   - `a_new_file_vimma_did_not_write_is_said_once`
+  - `a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`
+  - `a_poll_in_flight_says_nothing_of_vimmas_own_writes`
+  - `a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`
   - `the_index_cache_never_touches_the_service_files`
   - `a_file_deleted_by_hand_ends_its_records_and_allowances`
   - `a_token_that_cannot_be_forgotten_is_said`
@@ -2532,6 +2535,8 @@ With Delivery 14:
   - `a_token_is_never_moved_over_another`
   - `a_failed_move_back_is_said_and_the_newcomer_is_announced`
   - `a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`
+  - `a_poll_during_the_move_does_not_say_the_renamed_file`
+  - `a_file_that_takes_the_new_name_during_the_rename_is_said`
 - `api-services.test.ts` (behaviour 77):
   `add without an address, or with a name alone, takes the tab's address`, and `tabAddSpec`'s
   `takes the address of a JSON document, without its fragment`,
