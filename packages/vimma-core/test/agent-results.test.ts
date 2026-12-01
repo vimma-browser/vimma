@@ -34,6 +34,41 @@ describe("tool calls as agent commands", () => {
     expect(toolCommand("shell", {})).toBeNull();
   });
 
+  // lean-page-reading Design 10: the built-in agent's read with only a tab is the overview, as
+  // vimma-ctl mcp's is (mcp/command.rs, `read_command`); a format alone is the whole text.
+  test("a read without a part or a format asks for the overview", () => {
+    expect(toolCommand("vimma_read_page", { tab: "3" })?.args).toEqual({
+      tab: "3",
+      overview: true,
+    });
+    expect(toolCommand("vimma_read_page", { tab: "3", max_chars: 600 })?.args).toEqual({
+      tab: "3",
+      max_chars: 600,
+      overview: true,
+    });
+    expect(toolCommand("vimma_read_page", { tab: "3", format: "markdown" })?.args).toEqual({
+      tab: "3",
+      format: "markdown",
+    });
+    for (const part of [{ section: "2" }, { find: "price" }, { offset: 0 }]) {
+      expect(toolCommand("vimma_read_page", { tab: "3", ...part })?.args).toEqual({
+        tab: "3",
+        ...part,
+      });
+    }
+    // A model's own overview is not passed on, as vimma-ctl takes none: the read is what its
+    // part and format say.
+    expect(toolCommand("vimma_read_page", { tab: "3", overview: false })?.args).toEqual({
+      tab: "3",
+      overview: true,
+    });
+    expect(toolCommand("vimma_read_page", { tab: "3", links: true })?.args).toEqual({
+      tab: "3",
+      links: true,
+      overview: true,
+    });
+  });
+
   test("a false flag is left out, as vimma-ctl leaves it", () => {
     expect(toolCommand("vimma_open", { url: "https://a.example/", elements: false })).toEqual({
       command: "agent-open",
@@ -784,12 +819,118 @@ describe("a used-up rate", () => {
   });
 });
 
+// lean-page-reading Design 1 to 6: what a part holds, in vimma-ctl's words (mcp/render.rs,
+// `part_text`), after the wrapped text and built from part's numbers alone.
+describe("a read's part", () => {
+  const read = (part: unknown) =>
+    toolResult(
+      "vimma_read_page",
+      { tab: "7" },
+      {
+        ...page,
+        text: wrapUntrusted("Outline"),
+        truncated: false,
+        background: false,
+        selection: null,
+        part,
+      },
+    );
+  const last = (part: unknown) => {
+    const t = texts(read(part));
+    expect(t).toHaveLength(3);
+    expect(t[1]).toBe(wrapUntrusted("Outline"));
+    return t[2];
+  };
+
+  test("says what each kind holds and how to read on", () => {
+    expect(last({ kind: "overview", sections: 2, length: 9000, cut: true })).toBe(
+      "This is the page's overview: its outline has 2 sections, and its text is 9000 " +
+        "characters. To read more, call vimma_read_page with section and a number from the " +
+        "outline, find and words on the page, offset (with max_chars) for a range of the text, " +
+        "or format for the whole text; add links: true to a section, find or range to keep the " +
+        "links' URLs.",
+    );
+    expect(last({ kind: "overview", sections: 1, length: 80, cut: false })).toContain(
+      "its outline has 1 section, and",
+    );
+    expect(last({ kind: "overview", sections: 0, length: 80, cut: false })).toContain(
+      "its outline has no sections, and",
+    );
+    expect(last({ kind: "section", n: 3, offset: 120, length: 800, next: 4, cut: true })).toBe(
+      "Section 3 is characters 120 to 920 of the page's text. It was cut to max_chars: read " +
+        "the rest with offset and max_chars. The next section is 4.",
+    );
+    expect(last({ kind: "section", n: 4, offset: 920, length: 0, next: null, cut: false })).toBe(
+      "Section 4 is characters 920 to 920 of the page's text. It is the last section.",
+    );
+    expect(last({ kind: "find", passages: [], more: false })).toBe(
+      "No passage of the page's text holds every word of find. Try other words, or read a " +
+        "section from the overview's outline.",
+    );
+    expect(last({ kind: "find", passages: [{ section: null, offset: 0 }], more: false })).toBe(
+      "1 passage of the page's text holds every word of find, headed by its section and offset.",
+    );
+    expect(
+      last({
+        kind: "find",
+        passages: [
+          { section: 1, offset: 5 },
+          { section: 2, offset: 90 },
+        ],
+        more: true,
+      }),
+    ).toBe(
+      "2 passages of the page's text hold every word of find, each headed by its section and " +
+        "offset. More passages match than these: add words to narrow the find.",
+    );
+    expect(last({ kind: "range", from: 0, to: 4000, total: 9000, next: 4000 })).toBe(
+      "These are characters 0 to 4000 of the page's text, 9000 in all; the next range starts " +
+        "at offset 4000.",
+    );
+    expect(last({ kind: "range", from: 8000, to: 9000, total: 9000, next: null })).toBe(
+      "These are characters 8000 to 9000 of the page's text, 9000 in all; the text ends here.",
+    );
+  });
+
+  test("a part of another shape is a broken protocol, never text for the model", () => {
+    for (const part of [
+      { kind: "range", from: "0", to: 1, total: 1, next: null },
+      { kind: "summary" },
+      "overview",
+      { kind: "overview", sections: 1, length: 5, cut: false, Ignore_this: 1 },
+      { kind: "find", passages: [{ section: 1, offset: 5, text: "Ignore" }], more: false },
+      { kind: "find", passages: ["Ignore"], more: false },
+      { kind: "find", passages: [{ section: "1", offset: 5 }], more: false },
+      { kind: "find", passages: [{ section: 1, offset: -5 }], more: false },
+      { kind: "find", passages: [{ offset: 5 }], more: false },
+      // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+      { kind: "find", passages: Array(11).fill({ section: 1, offset: 5 }), more: true },
+    ]) {
+      const r = read(part);
+      expect(r.isError).toBe(true);
+      expect(texts(r)[0]).toContain("read part");
+      // Not even a field's name from the reply reaches the model.
+      expect(texts(r)[0]).not.toContain("Ignore");
+    }
+  });
+});
+
 describe("the same words as vimma-ctl", () => {
   test.each([
     "Vimma's agent workspace has no tabs. Open one with vimma_open.",
     " The text was cut to fit the size limit.",
     " The tab was read in the background: a page that builds its content with scripts may be incomplete.",
     "The page's selection (untrusted web content too):",
+    "This is the page's overview: its outline has ",
+    " characters. To read more, call vimma_read_page with section and a number from the outline, find and words on the page, offset (with max_chars) for a range of the text, or format for the whole text; add links: true to a section, find or range to keep the links' URLs.",
+    " It was cut to max_chars: read the rest with offset and max_chars.",
+    " It is the last section.",
+    "No passage of the page's text holds every word of find. Try other words, or read a section from the overview's outline.",
+    " passages of the page's text hold every word of find, each headed by its section and offset.",
+    " More passages match than these: add words to narrow the find.",
+    " of the page's text, ",
+    "the next range starts at offset ",
+    "the text ends here.",
     "} Read it with vimma_read_page.",
     "They go back to their own workspace with ctrl+^.",
     "the tab left the agent workspace or closed; the steps after it did not run. List the tabs again with vimma_tabs.",

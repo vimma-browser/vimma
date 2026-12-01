@@ -8,7 +8,9 @@
 // how it ended, `wait-for-profile-file` waits for a file the browser writes into its profile
 // (an internal service's own signal that it is ready, which state does not show), and `sleep` waits for a time-based rule (the 1.5 s quiet, the 1 s arming). For
 // `vimma-ctl mcp` (sub-PR 3): `mcp` sends one JSON-RPC message to it over stdio (a request when
-// it names its answer with `as`, else a notification) and `mcp-result` checks the response.
+// it names its answer with `as`, else a notification) and `mcp-result` checks the response,
+// with `maxChars` the most characters its text items may hold together and `contains` words
+// that one of them must hold (docs/specs/lean-page-reading.md, "Tests": a read's budget).
 // For the built-in agent's CLI mode (docs/specs/builtin-agent-cli.md, "e2e"): `programs` names
 // files in the checkout the browser finds on its PATH under a given name, a pref value
 // `checkout:<path>` is that path in the checkout, and `type` types a text into the focused input.
@@ -38,7 +40,7 @@ export type Step = {
   ctl?: { run: string[]; as: string };
   "ctl-result"?: { of: string; expect: unknown };
   mcp?: McpSend;
-  "mcp-result"?: { of: string; expect: unknown };
+  "mcp-result"?: { of: string; expect: unknown; maxChars?: number; contains?: string[] };
   "wait-for-profile-file"?: string;
   type?: string;
   external?: string[];
@@ -400,6 +402,20 @@ export function validateScenario(s: unknown, fileName: string | undefined): stri
         errors.push(`${at}: ${k}: no ${what} step before it is named "${value.of}"`);
       }
     }
+    if (kind === "mcp-result" && isObject(value)) {
+      const extra = Object.keys(value).filter((k) => !MCP_RESULT_FIELDS.includes(k));
+      if (extra.length) errors.push(`${at}: mcp-result: unknown field(s) ${extra.join(", ")}`);
+      const { maxChars, contains } = value;
+      if (maxChars !== undefined && !(Number.isInteger(maxChars) && (maxChars as number) > 0)) {
+        errors.push(`${at}: mcp-result: maxChars is a positive integer`);
+      }
+      if (
+        contains !== undefined &&
+        !(Array.isArray(contains) && contains.every((w) => typeof w === "string"))
+      ) {
+        errors.push(`${at}: mcp-result: contains is a list of strings`);
+      }
+    }
     if ((kind === "serve-update" || kind === "wait-for-install") && !("update" in s)) {
       errors.push(`${at}: ${kind} needs the scenario's "update" field`);
     }
@@ -605,10 +621,13 @@ export async function runSteps(
         const params = step.mcp.params && substitute(step.mcp.params, answers);
         needControl("mcp").mcpSend({ ...step.mcp, ...(params ? { params } : {}) });
       } else if (step["mcp-result"] !== undefined) {
-        const { of, expect } = step["mcp-result"];
+        const { of, expect, maxChars, contains } = step["mcp-result"];
         const answer = await needControl("mcp-result").mcpResult(of);
         answers[of] = answer;
-        const mismatches = matchState(expect, answer, of);
+        const mismatches = [
+          ...matchState(expect, answer, of),
+          ...textBudget(of, answer, maxChars, contains),
+        ];
         if (mismatches.length) throw new Error(mismatches.join("; "));
       } else if (step.ctl !== undefined) {
         needControl("ctl").ctlSpawn(step.ctl.run, step.ctl.as);
@@ -668,6 +687,37 @@ export async function runSteps(
     }
   }
   if (shots.length) throw new Error(shots.join("\n"));
+}
+
+/** The fields of an `mcp-result` step. */
+const MCP_RESULT_FIELDS = ["of", "expect", "maxChars", "contains"];
+
+/**
+ * An MCP answer's text items held to a budget (lean-page-reading, "Tests"): at most `maxChars`
+ * characters together, and each of `contains` in one of them.
+ * @returns mismatches, empty when it holds
+ */
+function textBudget(
+  of: string,
+  answer: unknown,
+  maxChars: number | undefined,
+  contains: string[] | undefined,
+): string[] {
+  const content = (answer as { result?: { content?: unknown } } | undefined)?.result?.content;
+  const texts = Array.isArray(content)
+    ? content.flatMap((c) => (typeof c?.text === "string" ? [c.text as string] : []))
+    : [];
+  const out: string[] = [];
+  const chars = texts.reduce((n, t) => n + t.length, 0);
+  if (maxChars !== undefined && chars > maxChars) {
+    out.push(`${of}: ${chars} characters of text, over its budget of ${maxChars}`);
+  }
+  for (const word of contains ?? []) {
+    if (!texts.some((t) => t.includes(word))) {
+      out.push(`${of}: no text item contains ${JSON.stringify(word)}`);
+    }
+  }
+  return out;
 }
 
 /**

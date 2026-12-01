@@ -4,7 +4,9 @@
 
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
-use super::types::{FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ToolCall};
+use super::types::{
+    FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart, ToolCall,
+};
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -577,8 +579,27 @@ pub(super) fn exact_f64(n: u64) -> f64 {
     f64::from(high) * 4_294_967_296.0 + f64::from(low)
 }
 
+/// The highest section number: an outline holds at most 50 entries (vimma-core's
+/// `MAX_READ_SECTION`).
+const MAX_READ_SECTION: u8 = 50;
+
+/// `vimma_read_page`'s arguments (lean-page-reading Design 1, 2, 9, 10), checked as vimma-core's
+/// `checkAgentReadArgs` checks `agent-read`'s; the browser checks again. With none of `section`,
+/// `find`, `offset` and `format` the read is the overview, which the socket's `agent-read`
+/// returns only when asked, so that agents get the short result and scripts keep the whole text.
 pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "format", "max_chars"])?;
+    only(
+        arguments,
+        &[
+            "tab",
+            "format",
+            "max_chars",
+            "section",
+            "find",
+            "offset",
+            "links",
+        ],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let format = match arguments.get("format") {
         None => None,
@@ -596,10 +617,71 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
                 })?,
         ),
     };
+    let mut parts = Vec::new();
+    match arguments.get("section") {
+        None => {}
+        Some(Value::String(n))
+            // vimma-core's /^[1-9][0-9]?$/: digits only, since u8's parser takes a "+".
+            if !n.starts_with('0')
+                && (1..=2).contains(&n.len())
+                && n.bytes().all(|b| b.is_ascii_digit())
+                && n.parse::<u8>().is_ok_and(|n| n <= MAX_READ_SECTION) =>
+        {
+            parts.push(ReadPart::Section(n.clone()));
+        }
+        Some(_) => {
+            return Err(format!(
+                "section must be a section number from 1 to {MAX_READ_SECTION}, as a string"
+            ));
+        }
+    }
+    match arguments.get("find") {
+        None => {}
+        Some(Value::String(q))
+            if !q.trim().is_empty()
+                && q.chars().count() <= usize::from(MAX_LIST_QUERY)
+                && !q.chars().any(|c| c == '\t' || keys_control(c)) =>
+        {
+            parts.push(ReadPart::Find(q.clone()));
+        }
+        Some(_) => {
+            return Err(format!(
+                "find must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    }
+    match arguments.get("offset") {
+        None => {}
+        Some(n) => parts.push(ReadPart::Offset(
+            n.as_u64()
+                .filter(|n| *n <= MAX_READ_CHARS)
+                .ok_or_else(|| format!("offset must be an integer from 0 to {MAX_READ_CHARS}"))?,
+        )),
+    }
+    let links = match arguments.get("links") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err("links must be a boolean".into()),
+    };
+    if parts.len() > 1 {
+        return Err("only one of section, find and offset".into());
+    }
+    // The overview and the whole text write links as the page's own read does: the overview
+    // without URLs, the whole text with them, so links has nothing to change there.
+    if parts.is_empty() && arguments.contains_key("links") {
+        return Err("links comes only with section, find or offset".into());
+    }
+    let part = match (parts.pop(), format) {
+        (Some(part), _) => part,
+        (None, Some(_)) => ReadPart::Whole,
+        (None, None) => ReadPart::Overview,
+    };
     Ok(ToolCall::Read {
         tab,
         format,
         max_chars,
+        part,
+        links,
     })
 }
 
@@ -864,6 +946,97 @@ mod tests {
                 name: "Readability".into()
             })
         );
+    }
+
+    /// lean-page-reading Design 1, 2, 10: a read with only a tab asks for the overview, a format
+    /// alone for the whole text, and a section, a find or a range for that part.
+    #[test]
+    fn a_read_asks_for_the_overview_unless_a_part_or_a_format_is_given() {
+        let read = |json: &str| {
+            let Value::Object(map) = crate::json::parse(json).unwrap() else {
+                panic!("{json}")
+            };
+            read_args(&map)
+        };
+        let call = |format, max_chars, part, links| ToolCall::Read {
+            tab: "3".into(),
+            format,
+            max_chars,
+            part,
+            links,
+        };
+        assert_eq!(
+            read(r#"{"tab":"3"}"#),
+            Ok(call(None, None, ReadPart::Overview, false))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","max_chars":800}"#),
+            Ok(call(None, Some(800), ReadPart::Overview, false))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","format":"markdown"}"#),
+            Ok(call(Some(Format::Markdown), None, ReadPart::Whole, false))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","section":"12","links":true}"#),
+            Ok(call(None, None, ReadPart::Section("12".into()), true))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","find":"opening hours","format":"text"}"#),
+            Ok(call(
+                Some(Format::Text),
+                None,
+                ReadPart::Find("opening hours".into()),
+                false
+            ))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","offset":0,"max_chars":4000,"links":false}"#),
+            Ok(call(None, Some(4000), ReadPart::Offset(0), false))
+        );
+    }
+
+    /// lean-page-reading Design 9: the protocol's limits on a read's part, checked before Vimma
+    /// is asked (vimma-core's `checkAgentReadArgs` checks them again).
+    #[test]
+    fn bad_read_parts_are_tool_errors_and_never_reach_vimma() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let long = format!(r#"{{"tab":"1","find":"{}"}}"#, "a".repeat(201));
+        for (arguments, says) in [
+            (r#"{"tab":"1","section":3}"#, "section must be"),
+            (r#"{"tab":"1","section":"0"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"51"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"03"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"+5"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","find":""}"#, "find must be"),
+            (r#"{"tab":"1","find":"  "}"#, "find must be"),
+            (&long, "1 to 200"),
+            (r#"{"tab":"1","find":"a\nb"}"#, "one line"),
+            (r#"{"tab":"1","find":"a\u200bb"}"#, "one line"),
+            (r#"{"tab":"1","offset":-1}"#, "offset must be"),
+            (r#"{"tab":"1","offset":1.5}"#, "offset must be"),
+            (r#"{"tab":"1","offset":500001}"#, "0 to 500000"),
+            (r#"{"tab":"1","links":"yes"}"#, "links must be"),
+            (r#"{"tab":"1","links":true}"#, "links comes only with"),
+            (
+                r#"{"tab":"1","format":"text","links":true}"#,
+                "links comes only with",
+            ),
+            (
+                r#"{"tab":"1","section":"1","find":"x"}"#,
+                "only one of section, find and offset",
+            ),
+            (
+                r#"{"tab":"1","find":"x","offset":0}"#,
+                "only one of section, find and offset",
+            ),
+            (r#"{"tab":"1","overview":true}"#, "unknown argument"),
+        ] {
+            let r = reply(&mut p, &call_line(5, "vimma_read_page", arguments));
+            let text = tool_error_text(&r);
+            assert!(text.contains(says), "{arguments}: {text}");
+        }
     }
 
     // mcp-drive D15 (security.md M20): the keys' limits, checked before Vimma is asked.

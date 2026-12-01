@@ -312,7 +312,11 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
      `max_chars` defaults to `[mcp] max_read_chars` (200,000) and is capped there. The server
      cuts the text (and the selection) so that the whole reply line fits the protocol's 1 MiB,
      and then sets `truncated`. A page without the actor (an error page, a PDF in the viewer) is
-     `failed` with a reason.
+     `failed` with a reason. (Since changed: `agent-read` also takes `overview`, `section`,
+     `find`, `offset` and `links` and returns the part asked for with a `part` field, and
+     `vimma_read_page` asks for the overview when given none of them and no `format`, because a
+     page's whole text with its link URLs filled an agent's context;
+     [lean-page-reading](lean-page-reading.md) Design 1 to 10.)
    - A request waits for the user's answer, not the 5 s default. The server answers a denial or
      a timeout as `ok: false` with the code `denied` and a reason: `user`, `timeout`, `busy`,
      `muted`, `changed` or `cancelled` (a request whose connection or call ended). (Since
@@ -838,8 +842,12 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     asked: `tab` is 1 to 20 digits, as a string or a non-negative integer; `url` is http or https
     (any case), with no spaces or control characters, at most 65,536 UTF-16 code units (as the
     browser counts); `format` is `markdown` or `text`; `max_chars` an integer from 1 to 500,000;
-    an unknown argument is refused. An unknown tool, a missing `name`, or `arguments` that is not
-    an object is `-32602`. The browser checks everything again; this only fails early.
+    an unknown argument is refused. (Since changed: `vimma_read_page` also takes `section`, a
+    number from 1 to 50 as a string; `find`, 1 to 200 characters of one line; `offset`, an
+    integer from 0 to 500,000; and `links`, a boolean, only with one of the other three; at most
+    one of `section`, `find` and `offset` comes in a call;
+    [lean-page-reading](lean-page-reading.md) Design 9.) An unknown tool, a missing `name`, or
+    `arguments` that is not an object is `-32602`. The browser checks everything again; this only fails early.
 39. **Failures are tool errors that say what to do.**
 
     | Failure                                     | Text (start)                                                                                               |

@@ -67,8 +67,18 @@ export function toolCommand(name, args) {
   const out = Object.fromEntries(
     Object.entries(args).filter(([k, v]) => !(FLAGS.has(k) && v === false)),
   );
+  // lean-page-reading Design 10: a read with no part and no format is the overview, which the
+  // socket's agent-read returns only when asked (mcp/command.rs, `read_command`).
+  if (command === "agent-read") {
+    // vimma-ctl takes no overview argument: the read is what its part and format say.
+    delete out.overview;
+    if (!READ_WHOLE_OR_PART.some((k) => Object.hasOwn(args, k))) out.overview = true;
+  }
   return { command, args: out };
 }
+
+/** The arguments of a read that ask for something other than the overview. */
+const READ_WHOLE_OR_PART = ["section", "find", "offset", "format"];
 
 /** @param {string} text @returns {ToolContent} */
 const item = (text) => ({ type: "text", text });
@@ -96,6 +106,121 @@ function flag(v, key) {
   const value = /** @type {Part} */ (v)?.[key];
   if (typeof value !== "boolean") throw new Broken(`Vimma's result has no boolean ${key}`);
   return value;
+}
+
+/**
+ * A find's passage: a section number (or null) and an offset, nothing else.
+ * @param {unknown} p
+ */
+function passageOk(p) {
+  if (typeof p !== "object" || p === null || Array.isArray(p)) return false;
+  const { section, offset } = /** @type {Record<string, unknown>} */ (p);
+  const count = (/** @type {unknown} */ v) =>
+    Number.isSafeInteger(v) && /** @type {number} */ (v) >= 0;
+  return (
+    Object.keys(p).length === 2 &&
+    Object.hasOwn(p, "section") &&
+    (section === null || count(section)) &&
+    count(offset)
+  );
+}
+
+/** The fields of each kind of read part (control.mjs, `READ_PARTS`; mcp/render.rs). */
+const PART_FIELDS = /** @type {Record<string, string[]>} */ ({
+  overview: ["kind", "sections", "length", "cut"],
+  section: ["kind", "n", "offset", "length", "next", "cut"],
+  find: ["kind", "passages", "more"],
+  range: ["kind", "from", "to", "total", "next"],
+});
+
+/**
+ * What a part of a read holds and how to read on (lean-page-reading Design 1 to 6), in
+ * vimma-ctl's words (mcp/render.rs, `part_text`): Vimma's own line after the closing delimiter,
+ * built from `part`'s numbers and flags alone, so that nothing of the page's stands outside the
+ * delimiters (security.md M7).
+ * @param {unknown} raw
+ */
+function partText(raw) {
+  const part = /** @type {Part} */ (raw);
+  const kind = part?.kind;
+  if (typeof kind !== "string") throw new Broken("Vimma's read part has no kind");
+  const fields = (Object.hasOwn(PART_FIELDS, kind) && PART_FIELDS[kind]) || [];
+  // The field's name is the reply's, so it is left out of a message the model reads.
+  if (Object.keys(/** @type {object} */ (part)).some((k) => !fields.includes(k))) {
+    throw new Broken("Vimma's read part has a field it does not know");
+  }
+  const count = (/** @type {string} */ key) => {
+    const v = part?.[key];
+    if (!Number.isSafeInteger(v) || /** @type {number} */ (v) < 0) {
+      throw new Broken(`Vimma's read part has no count ${key}`);
+    }
+    return /** @type {number} */ (v);
+  };
+  const next = (/** @type {string} */ key) => (part?.[key] === null ? null : count(key));
+  const partFlag = (/** @type {string} */ key) => {
+    const v = part?.[key];
+    if (typeof v !== "boolean") throw new Broken(`Vimma's read part has no boolean ${key}`);
+    return v;
+  };
+  switch (kind) {
+    case "overview": {
+      const n = count("sections");
+      const sections = n === 0 ? "no sections" : n === 1 ? "1 section" : `${n} sections`;
+      const length = count("length");
+      partFlag("cut");
+      return (
+        `This is the page's overview: its outline has ${sections}, and its text is ${length} ` +
+        "characters. To read more, call vimma_read_page with section and a number from the " +
+        "outline, find and words on the page, offset (with max_chars) for a range of the text, " +
+        "or format for the whole text; add links: true to a section, find or range to keep the " +
+        "links' URLs."
+      );
+    }
+    case "section": {
+      const n = count("n");
+      const offset = count("offset");
+      const end = offset + count("length");
+      const cut = partFlag("cut")
+        ? " It was cut to max_chars: read the rest with offset and max_chars."
+        : "";
+      const after = next("next");
+      const then = after === null ? " It is the last section." : ` The next section is ${after}.`;
+      return `Section ${n} is characters ${offset} to ${end} of the page's text.${cut}${then}`;
+    }
+    case "find": {
+      const passages = part?.passages;
+      // Only their number is written, but each is checked as the protocol's validator does
+      // (control.mjs, checkReadPart), so that the part is refused whole or not at all.
+      if (!Array.isArray(passages) || passages.length > 10 || !passages.every(passageOk)) {
+        throw new Broken("Vimma's read part has no passages");
+      }
+      const more = partFlag("more")
+        ? " More passages match than these: add words to narrow the find."
+        : "";
+      if (passages.length === 0) {
+        return (
+          "No passage of the page's text holds every word of find. Try other words, or read a " +
+          "section from the overview's outline."
+        );
+      }
+      return passages.length === 1
+        ? "1 passage of the page's text holds every word of find, headed by its section and " +
+            `offset.${more}`
+        : `${passages.length} passages of the page's text hold every word of find, each headed ` +
+            `by its section and offset.${more}`;
+    }
+    case "range": {
+      const from = count("from");
+      const to = count("to");
+      const total = count("total");
+      const after = next("next");
+      const then =
+        after === null ? "the text ends here." : `the next range starts at offset ${after}.`;
+      return `These are characters ${from} to ${to} of the page's text, ${total} in all; ${then}`;
+    }
+    default:
+      throw new Broken("Vimma's read part is of no kind it knows");
+  }
 }
 
 /** One string inside the untrusted-content delimiters, each exactly once (security.md M7). */
@@ -384,6 +509,7 @@ function success(name, args, result) {
       if (typeof result.selection === "string") {
         items.push(item(`The page's selection (untrusted web content too):\n${result.selection}`));
       }
+      if (result.part !== undefined) items.push(item(partText(result.part)));
       return items;
     }
     case "vimma_open":

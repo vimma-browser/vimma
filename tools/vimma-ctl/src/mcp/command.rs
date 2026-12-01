@@ -5,7 +5,7 @@
 //! A checked [`ToolCall`]'s translation into one control-protocol agent command.
 
 use super::args::exact_f64;
-use super::types::{FillField, FillSubmit, FillValue, Format, ListFilters, ToolCall};
+use super::types::{FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, ToolCall};
 use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -122,6 +122,49 @@ fn api_command(tool: &ToolCall) -> (&'static str, Value) {
     }
 }
 
+/// `agent-read`'s args for a read (lean-page-reading Design 9, 10): the overview is asked for
+/// by name, since the socket's read without a part is the whole text.
+fn read_command(
+    tab: &str,
+    format: Option<Format>,
+    max_chars: Option<u64>,
+    part: &ReadPart,
+    links: bool,
+) -> Value {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    match part {
+        ReadPart::Whole => {}
+        ReadPart::Overview => {
+            args.insert("overview".into(), Value::Bool(true));
+        }
+        ReadPart::Section(n) => {
+            args.insert("section".into(), text(n));
+        }
+        ReadPart::Find(words) => {
+            args.insert("find".into(), text(words));
+        }
+        ReadPart::Offset(n) => {
+            // At most MAX_READ_CHARS, exact in a double.
+            args.insert("offset".into(), Value::Number(f64::from(cap_u32(*n))));
+        }
+    }
+    if links {
+        args.insert("links".into(), Value::Bool(true));
+    }
+    if let Some(format) = format {
+        let format = match format {
+            Format::Markdown => "markdown",
+            Format::Text => "text",
+        };
+        args.insert("format".into(), text(format));
+    }
+    if let Some(max) = max_chars {
+        // At most MAX_READ_CHARS, exact in a double.
+        args.insert("max_chars".into(), Value::Number(f64::from(cap_u32(max))));
+    }
+    Value::Object(args)
+}
+
 impl ToolCall {
     /// The MCP tool's name.
     #[must_use]
@@ -167,21 +210,12 @@ impl ToolCall {
                 tab,
                 format,
                 max_chars,
-            } => {
-                let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-                if let Some(format) = format {
-                    let format = match format {
-                        Format::Markdown => "markdown",
-                        Format::Text => "text",
-                    };
-                    args.insert("format".into(), text(format));
-                }
-                if let Some(max) = max_chars {
-                    // At most MAX_READ_CHARS, exact in a double.
-                    args.insert("max_chars".into(), Value::Number(f64::from(cap_u32(*max))));
-                }
-                ("agent-read", Value::Object(args))
-            }
+                part,
+                links,
+            } => (
+                "agent-read",
+                read_command(tab, *format, *max_chars, part, *links),
+            ),
             ToolCall::Open {
                 url,
                 tab,
@@ -292,6 +326,8 @@ mod tests {
                     tab: tab(),
                     format: None,
                     max_chars: None,
+                    part: ReadPart::Overview,
+                    links: false,
                 },
                 "vimma_read_page",
                 "agent-read",
@@ -356,7 +392,9 @@ mod tests {
             ToolCall::Read {
                 tab: tab(),
                 format: Some(Format::Text),
-                max_chars: Some(5000)
+                max_chars: Some(5000),
+                part: ReadPart::Whole,
+                links: false,
             }
             .command()
             .1
@@ -379,6 +417,53 @@ mod tests {
         assert_eq!(
             ToolCall::Show { tab: tab() }.command().1.to_string(),
             r#"{"tab":"12"}"#
+        );
+    }
+
+    /// lean-page-reading Design 9, 10: `agent-read` gets `overview: true` for a read with only a
+    /// tab, nothing more for a format alone, and the part and `links` otherwise.
+    #[test]
+    fn a_read_asks_agent_read_for_its_part() {
+        let read = |format, max_chars, part, links| {
+            ToolCall::Read {
+                tab: "12".into(),
+                format,
+                max_chars,
+                part,
+                links,
+            }
+            .command()
+            .1
+            .to_string()
+        };
+        assert_eq!(
+            read(None, None, ReadPart::Overview, false),
+            r#"{"overview":true,"tab":"12"}"#
+        );
+        assert_eq!(
+            read(None, Some(600), ReadPart::Overview, false),
+            r#"{"max_chars":600,"overview":true,"tab":"12"}"#
+        );
+        assert_eq!(
+            read(Some(Format::Markdown), None, ReadPart::Whole, false),
+            r#"{"format":"markdown","tab":"12"}"#
+        );
+        assert_eq!(
+            read(None, None, ReadPart::Section("3".into()), true),
+            r#"{"links":true,"section":"3","tab":"12"}"#
+        );
+        assert_eq!(
+            read(
+                Some(Format::Text),
+                None,
+                ReadPart::Find("price".into()),
+                false
+            ),
+            r#"{"find":"price","format":"text","tab":"12"}"#
+        );
+        assert_eq!(
+            read(None, Some(4000), ReadPart::Offset(8000), false),
+            r#"{"max_chars":4000,"offset":8000,"tab":"12"}"#
         );
     }
 
@@ -408,6 +493,8 @@ mod tests {
                     tab: "12".into(),
                     format: Some(Format::Text),
                     max_chars: Some(5000),
+                    part: ReadPart::Whole,
+                    links: false,
                 },
             ),
             (
@@ -417,6 +504,8 @@ mod tests {
                     tab: "12".into(),
                     format: None,
                     max_chars: None,
+                    part: ReadPart::Overview,
+                    links: false,
                 },
             ),
             (
@@ -689,6 +778,77 @@ mod tests {
 
     // The agent commands vimma-ctl mcp sends and the results it decodes are the shared v2
     // fixtures' (tests/contract/control/v2), which vimma-core's validator also runs.
+    /// The arguments of the tool call a request fixture stands for. They are the command's own,
+    /// but `overview`, which `vimma_read_page` asks for when the read has no part and no format
+    /// (lean-page-reading Design 10) and does not take.
+    fn tool_args(tool: &str, args: &Value) -> Value {
+        let Value::Object(mut out) = args.clone() else {
+            panic!("{args}")
+        };
+        if tool == "vimma_read_page" {
+            out.remove("overview");
+        }
+        Value::Object(out)
+    }
+
+    /// What `vimma_read_page` sends for those arguments: the overview when they hold no part and
+    /// no format, and the fixture's own arguments otherwise.
+    fn mcp_sends(tool: &str, args: &Value) -> Value {
+        let Value::Object(mut out) = tool_args(tool, args) else {
+            unreachable!()
+        };
+        if tool == "vimma_read_page"
+            && !["section", "find", "offset", "format"]
+                .iter()
+                .any(|k| out.contains_key(*k))
+        {
+            out.insert("overview".into(), Value::Bool(true));
+        }
+        Value::Object(out)
+    }
+
+    /// One request fixture's tool call: it reaches Vimma as the fixture's command and args, its
+    /// invalid twin never does, and its responses (with `responses`) decode, the invalid one as
+    /// a tool error. Returns the fixture's command.
+    fn fixture_maps(p: &mut Protocol, name: &str, tool: &str, responses: bool) -> String {
+        let request = v2_fixture(&format!("request-{name}.valid.json"));
+        let message = request.get("message").unwrap();
+        let command = match message.get("command") {
+            Some(Value::String(c)) => c.clone(),
+            _ => panic!("{name}: no command"),
+        };
+        let args = message.get("args").unwrap();
+        let Action::Call(call) = handle(p, &call_line(1, tool, &tool_args(tool, args).to_string()))
+        else {
+            panic!("{name}: not a call");
+        };
+        assert_eq!(
+            call.tool.command(),
+            (command.as_str(), mcp_sends(tool, args)),
+            "{name}"
+        );
+        let invalid = v2_fixture(&format!("request-{name}.invalid.json"));
+        let bad_args = invalid.get("message").unwrap().get("args").unwrap();
+        assert!(
+            matches!(
+                handle(p, &call_line(1, tool, &bad_args.to_string())),
+                Action::Reply(_)
+            ),
+            "{name}: the invalid fixture's args never reach Vimma"
+        );
+        if !responses {
+            return command;
+        }
+        for (validity, is_error) in [("valid", false), ("invalid", true)] {
+            let response = v2_fixture(&format!("response-{name}.{validity}.json"));
+            let result = response.get("message").unwrap().get("result").unwrap();
+            let r = tool_result(&call, Ok(result));
+            let flagged = r.get("result").unwrap().get("isError") == Some(&Value::Bool(true));
+            assert_eq!(flagged, is_error, "{name} {validity}: {r}");
+        }
+        command
+    }
+
     #[test]
     fn agent_command_fixtures_match_what_mcp_sends_and_decodes() {
         let mut p = Protocol::new();
@@ -710,30 +870,8 @@ mod tests {
             ("agent-api-call", "vimma_api_call"),
             ("agent-api-propose", "vimma_api_propose"),
         ] {
-            let request = v2_fixture(&format!("request-{command}.valid.json"));
-            let message = request.get("message").unwrap();
-            let args = message.get("args").unwrap();
             // The tools take the agent commands' own argument names.
-            let Action::Call(call) = handle(&mut p, &call_line(1, tool, &args.to_string())) else {
-                panic!("{command}: not a call");
-            };
-            assert_eq!(call.tool.command(), (command, args.clone()), "{command}");
-            let invalid = v2_fixture(&format!("request-{command}.invalid.json"));
-            let bad_args = invalid.get("message").unwrap().get("args").unwrap();
-            assert!(
-                matches!(
-                    handle(&mut p, &call_line(1, tool, &bad_args.to_string())),
-                    Action::Reply(_)
-                ),
-                "{command}: the invalid fixture's args never reach Vimma"
-            );
-            for (validity, is_error) in [("valid", false), ("invalid", true)] {
-                let response = v2_fixture(&format!("response-{command}.{validity}.json"));
-                let result = response.get("message").unwrap().get("result").unwrap();
-                let r = tool_result(&call, Ok(result));
-                let flagged = r.get("result").unwrap().get("isError") == Some(&Value::Bool(true));
-                assert_eq!(flagged, is_error, "{command} {validity}: {r}");
-            }
+            assert_eq!(fixture_maps(&mut p, command, tool, true), command);
         }
         // Issue #584: the steps that return an element list, and the full-size screenshot.
         for (name, tool, responses) in [
@@ -750,41 +888,12 @@ mod tests {
             ("agent-api-find-signature", "vimma_api_find", true),
             // agent-apis behaviour 21: a page tool's result naming the API set up for its site.
             ("agent-read-api", "vimma_read_page", true),
+            // lean-page-reading Design 1 to 6, 10: the overview, which a read with only a tab
+            // asks for, and a section with its links.
+            ("agent-read-overview", "vimma_read_page", true),
+            ("agent-read-part", "vimma_read_page", true),
         ] {
-            let request = v2_fixture(&format!("request-{name}.valid.json"));
-            let message = request.get("message").unwrap();
-            let command = match message.get("command") {
-                Some(Value::String(c)) => c.clone(),
-                _ => panic!("{name}: no command"),
-            };
-            let args = message.get("args").unwrap();
-            let Action::Call(call) = handle(&mut p, &call_line(1, tool, &args.to_string())) else {
-                panic!("{name}: not a call");
-            };
-            assert_eq!(
-                call.tool.command(),
-                (command.as_str(), args.clone()),
-                "{name}"
-            );
-            let invalid = v2_fixture(&format!("request-{name}.invalid.json"));
-            let bad_args = invalid.get("message").unwrap().get("args").unwrap();
-            assert!(
-                matches!(
-                    handle(&mut p, &call_line(1, tool, &bad_args.to_string())),
-                    Action::Reply(_)
-                ),
-                "{name}: the invalid fixture's args never reach Vimma"
-            );
-            if !responses {
-                continue;
-            }
-            for (validity, is_error) in [("valid", false), ("invalid", true)] {
-                let response = v2_fixture(&format!("response-{name}.{validity}.json"));
-                let result = response.get("message").unwrap().get("result").unwrap();
-                let r = tool_result(&call, Ok(result));
-                let flagged = r.get("result").unwrap().get("isError") == Some(&Value::Bool(true));
-                assert_eq!(flagged, is_error, "{name} {validity}: {r}");
-            }
+            fixture_maps(&mut p, name, tool, responses);
         }
         let cancel = v2_fixture("request-agent-cancel.valid.json");
         assert_eq!(
