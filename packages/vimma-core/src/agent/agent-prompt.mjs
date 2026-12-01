@@ -1054,7 +1054,9 @@ export function promptKey(
   if (dangerous) return key === "!" ? say({ kind: "once" }) : { kind: "ignore" };
   if (key === "y" || key === "Y" || key === "shift+y") return say({ kind: "once" });
   if (here && !full && key === "a") return say({ kind: "here" });
-  if (more && !plain && key === "m") return say({ kind: "more" });
+  // An API write is a checkpoint, which the window reads as `noGrant`: `m` is checked before
+  // that makes every other key plain (review of Delivery 13).
+  if (more && !full && key === "m") return say({ kind: "more" });
   if (plain) return { kind: "ignore" };
   if (key === "a") return say({ kind: "grant", minutes: count ? Number(count) : null });
   if (/^[0-9]$/.test(key)) {

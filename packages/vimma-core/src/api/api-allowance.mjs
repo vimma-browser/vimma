@@ -11,6 +11,7 @@
  * a later write against it. Nothing here reaches the network.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
+import { encodeLiteral } from "./api-request.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { Operation } from "./openapi-index.mjs" */
@@ -140,8 +141,9 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
 /**
  * What a write is shaped like, for decision 42: its service and operation, the path arguments
  * in order with their values as the address holds them, the query's parameter names, the body's
- * top-level keys (null for no body) and its length.
- * @typedef {{ key: string, service: string, op: string, method: string,
+ * top-level keys (null for no body) and its length; `matched`: the address fits the operation's
+ * path, so the arguments were read from it.
+ * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
  *   chars: number }} WriteShape
  */
@@ -190,15 +192,19 @@ export function writeShape(op, request, service) {
   const url = new URL(request.url);
   const basePath = service.base.slice(service.origin.length);
   const names = [...op.path.matchAll(/\{([^{}]*)\}/g)].map((m) => /** @type {string} */ (m[1]));
+  // The literal parts as buildRequest writes them into the address (encodeLiteral), so that a
+  // path with `|` or `[` in it still matches; one that does not match has no arguments to fix,
+  // and is never covered (review of Delivery 13).
   const pattern = new RegExp(
     `^${escapeRe(basePath)}${op.path
       .split(/\{[^{}]*\}/)
-      .map((part) => escapeRe(part))
+      .map((part) => escapeRe(encodeLiteral(part)))
       .join("([^/]*)")}$`,
   );
   const m = pattern.exec(url.pathname);
   const args = names.map((name, i) => ({ name, value: m?.[i + 1] ?? "" }));
   return {
+    matched: !!m,
     key: writeKey(service, op.id),
     service: service.name,
     op: op.id,
@@ -225,7 +231,7 @@ export function writeShape(op, request, service) {
  * allow: only under a grant, on a single write (never a batch's question) of a kept service whose
  * file does not set `write_allowance = false`, never for `DELETE` or an operation that reads as
  * lasting or paying.
- * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance">} service
+ * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">} service
  * @param {Pick<Operation, "id" | "method" | "path" | "summary">} op
  * @param {Readonly<ApiRequest>} request
  * @param {{ granted: boolean, tried: boolean, batch: boolean }} where  `granted`: the connection
@@ -234,8 +240,12 @@ export function writeShape(op, request, service) {
  */
 export function allowanceOffer(service, op, request, { granted, tried, batch }) {
   if (request.read || !granted || tried || batch || !service.writeAllowance) return null;
+  // A kept service an agent proposed has a description the agent chose, whose operation ids,
+  // summaries and paths could steer clear of the word list: no `m` until `:api confirm`.
+  if (service.proposed) return null;
   if (request.method === "DELETE" || readsAsLasting(op)) return null;
   const shape = writeShape(op, request, service);
+  if (!shape.matched) return null;
   return {
     key: shape.key,
     service: service.name,
@@ -265,7 +275,7 @@ const sameList = (a, b) =>
  * @param {WriteShape} shape
  */
 export function fitsAllowance(allowance, shape) {
-  if (shape.key !== allowance.key) return false;
+  if (!shape.matched || shape.key !== allowance.key) return false;
   if (!sameList(shape.query, allowance.query) || !sameList(shape.body, allowance.body)) {
     return false;
   }
@@ -275,6 +285,29 @@ export function fitsAllowance(allowance, shape) {
     return false;
   }
   return shape.chars <= allowance.maxChars;
+}
+
+/**
+ * Whether the allowance `held` (as `m` stored it, with the service's revision `rev` when its
+ * question was made) covers the write `request` now (behaviours 41 and 50): the service is at
+ * the same revision, the entry in force would still offer `m` for this write, and the write is
+ * shaped like the one asked. The entry is checked again because a revision read late, or an
+ * entry read before a wait, must not stand for the file as it is (review of Delivery 13).
+ * @param {unknown} held
+ * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">} service
+ *   the entry in force
+ * @param {Pick<Operation, "id" | "method" | "path" | "summary">} op
+ * @param {Readonly<ApiRequest>} request
+ * @param {number} rev  the service's revision now
+ */
+export function coveredBy(held, service, op, request, rev) {
+  if (!held || typeof held !== "object") return false;
+  const a = /** @type {AllowanceOffer & { rev?: unknown }} */ (held);
+  if (typeof a.rev !== "number" || a.rev !== rev) return false;
+  if (!allowanceOffer(service, op, request, { granted: true, tried: false, batch: false })) {
+    return false;
+  }
+  return fitsAllowance(a, writeShape(op, request, service));
 }
 
 /**

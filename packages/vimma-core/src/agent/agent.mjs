@@ -1030,7 +1030,7 @@ export class AgentQueue {
   /**
    * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42): counted
    * under `key` while `conn`'s grant is in force and the connection is not muted, at most
-   * WRITE_ALLOWANCE times; the allowance is gone after the last. The caller has checked that the
+   * WRITE_ALLOWANCE times; after the last it covers nothing. The caller has checked that the
    * write is shaped like the one asked (decision 42) before it takes one.
    * @param {ConnId} conn @param {string} key @param {number} now
    * @returns {{ used: number, of: number, data: unknown } | null}  `used`: which of the
@@ -1043,8 +1043,22 @@ export class AgentQueue {
     const a = c.writes?.get(key);
     if (!c.grant || !a || c.mutedUntil > now || a.used >= WRITE_ALLOWANCE) return null;
     a.used++;
-    if (a.used >= WRITE_ALLOWANCE) c.writes?.delete(key);
+    // Kept while spent, so that a write a pause then stopped can give its count back
+    // (returnWrite); a spent one is listed nowhere and covers nothing.
     return { used: a.used, of: WRITE_ALLOWANCE, data: a.data };
+  }
+
+  /**
+   * Gives back the count of a covered write that was never sent: a pause the service asked for
+   * stopped it (behaviour 50: a `busy` refusal leaves the allowance as it was).
+   * @param {ConnId} conn @param {string} key
+   * @returns {boolean} whether a count was given back
+   */
+  returnWrite(conn, key) {
+    const a = this.conns.get(conn)?.writes?.get(key);
+    if (!a || a.used <= 0) return false;
+    a.used--;
+    return true;
   }
 
   /**
@@ -1089,7 +1103,9 @@ export class AgentQueue {
     for (const [conn, c] of this.conns) {
       if (!(c.grant > now) || c.mutedUntil > now) continue;
       for (const [key, a] of c.writes ?? []) {
-        out.push({ conn, key, left: WRITE_ALLOWANCE - a.used, data: a.data });
+        if (a.used < WRITE_ALLOWANCE) {
+          out.push({ conn, key, left: WRITE_ALLOWANCE - a.used, data: a.data });
+        }
       }
     }
     return out;

@@ -12,6 +12,7 @@ import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
   writeKey,
+  coveredBy,
   allowanceNotice,
   allowanceOffer,
   allowanceOutcome,
@@ -559,5 +560,124 @@ describe("Vimma's chat (behaviour 42)", () => {
     expect(t.entries[1]?.text).toBe("called the github API at api.github.com");
     // The stored record: `m` is a yes, whose line comes with the write's status.
     expect(recordLine({ kind: "answered", tool: CALL, what, answer: "more" })).toBeNull();
+  });
+});
+
+// The review of Delivery 13: each finding with its test.
+describe("the review's findings", () => {
+  test("m answers a write's question as the window reads its keys, a checkpoint without a grant count", () => {
+    // host/agent-ui.mjs passes noGrant for every checkpoint, and an API write is one.
+    expect(promptKey({ count: "" }, "m", { noGrant: true, more: true })).toEqual({
+      kind: "answer",
+      answer: { kind: "more" },
+    });
+    expect(promptKey({ count: "" }, "m", { full: true, more: true })).toEqual({ kind: "ignore" });
+  });
+
+  test("a path whose literal parts the address encodes still fixes its arguments", () => {
+    const odd = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x", version: "1" },
+      paths: {
+        "/repos/{owner}/{repo}/la|bels[x]/{n}": {
+          post: {
+            operationId: "label",
+            summary: "Label it",
+            parameters: pathParams("owner", "repo", "n"),
+            requestBody: jsonBody,
+          },
+        },
+      },
+    });
+    const op = odd.operations.find((o) => o.id === "label");
+    if (!op) throw new Error("no operation");
+    const r = (repo: string, n: number) =>
+      buildRequest(gh, odd, "label", { args: { owner: "o", repo, n }, body: { labels: ["x"] } });
+    const offer = allowanceOffer(gh, op, r("r", 1), { granted: true, tried: false, batch: false });
+    expect(offer?.fixed).toEqual([
+      { name: "owner", value: "o" },
+      { name: "repo", value: "r" },
+    ]);
+    if (!offer) throw new Error("no offer");
+    expect(fitsAllowance(offer, writeShape(op, r("r", 2), gh))).toBe(true);
+    expect(fitsAllowance(offer, writeShape(op, r("secret", 2), gh))).toBe(false);
+  });
+
+  test("an address the operation's path does not match offers no m and fits nothing", () => {
+    const request = labels(31);
+    const other = { ...request, url: "https://api.github.com/elsewhere/entirely" };
+    expect(offerFor(other)).toBeNull();
+    const offer = offerFor(request);
+    if (!offer) throw new Error("no offer");
+    expect(fitsAllowance(offer, writeShape(opOf(request.operation), other, gh))).toBe(false);
+  });
+
+  test("a kept service an agent proposed offers no m until the user confirms it", () => {
+    const proposed = serviceOf("proposed = true\n");
+    expect(offerFor(labels(31), {}, proposed)).toBeNull();
+  });
+
+  test("a form body's field names are compared as a JSON body's keys are", () => {
+    const arr = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "x", version: "1" },
+      paths: {
+        "/items/{id}/tags": {
+          post: {
+            operationId: "tagItem",
+            summary: "Tag an item",
+            parameters: pathParams("id"),
+            requestBody: {
+              content: { "application/x-www-form-urlencoded": { schema: { type: "object" } } },
+            },
+          },
+        },
+      },
+    });
+    const op = arr.operations.find((o) => o.id === "tagItem");
+    if (!op) throw new Error("no operation");
+    const form = (body: Record<string, unknown>) =>
+      buildRequest(gh, arr, "tagItem", { args: { id: "1" }, body });
+    const offer = allowanceOffer(gh, op, form({ tag: "a" }), {
+      granted: true,
+      tried: false,
+      batch: false,
+    });
+    if (!offer) throw new Error("no offer");
+    expect(offer.body).toEqual(["tag"]);
+    expect(fitsAllowance(offer, writeShape(op, form({ tag: "b" }), gh))).toBe(true);
+    expect(fitsAllowance(offer, writeShape(op, form({ tag: "b", more: "c" }), gh))).toBe(false);
+  });
+
+  test("a held allowance covers a write only while the service is as it was and still offers it", () => {
+    const first = labels(31);
+    const offer = offerFor(first);
+    if (!offer) throw new Error("no offer");
+    const held = { ...offer, rev: 3 };
+    const next = labels(32);
+    const op = opOf(next.operation);
+    expect(coveredBy(held, gh, op, next, 3)).toBe(true);
+    // The file or token changed: another revision.
+    expect(coveredBy(held, gh, op, next, 4)).toBe(false);
+    // The entry in force no longer offers it, whatever the revision says.
+    expect(coveredBy(held, serviceOf("write_allowance = false\n"), op, next, 3)).toBe(false);
+    expect(coveredBy(held, serviceOf("proposed = true\n"), op, next, 3)).toBe(false);
+    // Another shape.
+    expect(coveredBy(held, gh, op, labels(32, { labels: ["x"] }, "other"), 3)).toBe(false);
+    // A held allowance without a revision, or of another shape of data, covers nothing.
+    expect(coveredBy({ ...offer }, gh, op, next, 3)).toBe(false);
+    expect(coveredBy(null, gh, op, next, 3)).toBe(false);
+  });
+
+  test("a covered write a pause stopped gives its count back", () => {
+    const q = granted();
+    more(q, 1000);
+    expect(q.takeWrite(1, KEY, 1000)?.used).toBe(1);
+    expect(q.returnWrite(1, KEY)).toBe(true);
+    expect(q.writeAllowances(1000)).toEqual([{ conn: 1, key: KEY, left: 10, data: { key: KEY } }]);
+    // Never past a fresh count, and not for an allowance that is gone.
+    expect(q.returnWrite(1, KEY)).toBe(false);
+    q.endWrite(1, KEY);
+    expect(q.returnWrite(1, KEY)).toBe(false);
   });
 });

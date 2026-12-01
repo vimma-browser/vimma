@@ -628,6 +628,14 @@ export const AgentGate = {
   },
 
   /**
+   * Gives back the count of a covered write a pause stopped before it was sent (behaviour 50).
+   * @param {ConnId} conn @param {string} key
+   */
+  returnWrite(conn, key) {
+    if (queue.returnWrite(conn, key)) changed();
+  },
+
+  /**
    * Ends `conn`'s write allowance under `key`: a covered write failed (behaviour 41).
    * @param {ConnId} conn @param {string} key
    */

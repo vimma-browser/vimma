@@ -458,3 +458,33 @@ add_task(async function covered_writes_count_towards_the_write_rate() {
     c.close();
   });
 });
+
+// Review of Delivery 13: `m` pressed in the window, as a user answers, makes the allowance; the
+// window reads every checkpoint's keys without a grant count, and `m` must still answer it.
+add_task(async function m_pressed_in_the_window_makes_the_allowance() {
+  await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const { id } = await asked(c, write(1));
+    AgentUi.answer(window);
+    await until(
+      () => document.getElementById("vimma-agent-prompt")?.hidden === false,
+      "the line opens",
+    );
+    Assert.stringContains(
+      document.getElementById("vimma-agent-prompt")?.textContent ?? "",
+      "m this and 10 more addLabels",
+      "its hint offers m",
+    );
+    // The arming delay is 0 here, which still waits for its timer.
+    await TestUtils.waitForTick();
+    await TestUtils.waitForTick();
+    EventUtils.synthesizeKey("m", {});
+    Assert.equal((await c.response(id)).result?.status, 201, "m sends it");
+    Assert.deepEqual(allowances(), ["fixture addLabels 10"], "and makes the allowance");
+    Assert.equal((await unasked(c, write(2))).result?.status, 201, "the next runs unasked");
+    c.close();
+  });
+  await SpecialPowers.popPrefEnv();
+});

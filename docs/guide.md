@@ -4230,7 +4230,7 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   stop of a task of Vimma's own agent), when the service's file or its token changes, when one
   of its writes fails, and when Vimma quits; pressing `m` again starts a new count of 10. A count
   typed before `m` is ignored. `m` is never offered without a grant, on a tried service, on a
-  batch's question, for a `DELETE`, for an operation whose name or summary reads as deleting,
+  service still marked `proposed` (until `:api confirm`), on a batch's question, for a `DELETE`, for an operation whose name or summary reads as deleting,
   removing, cancelling, revoking, transferring, archiving, merging, publishing, inviting,
   sending or paying, or for a service whose file sets `write_allowance = false`. `a` on a
   write's question sends that one write only. Covered writes count towards the write limit

@@ -43,7 +43,9 @@ body; Delivery 13 builds the standing allowance for writes of one operation with
 exclusions and word list, the shape a covered write must have, its count and its ends, the log
 rows, notices, transcript lines, the status bar's count and `:mcp`'s list, `write_allowance` in
 the service file with its form of `:api set` and its line in the service's view (behaviours 39
-to 42 and 50, decisions 37, 42 and 43); Deliveries 10 to 15
+to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service still marked
+`proposed`, because until `:api confirm` its description, whose operation ids, paths and
+summaries the word list reads, is the agent's choice; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in

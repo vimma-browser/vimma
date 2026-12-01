@@ -69,9 +69,8 @@ import {
   allowanceNotice,
   allowanceOffer,
   allowanceOutcome,
-  fitsAllowance,
+  coveredBy,
   writeKey,
-  writeShape,
 } from "../core/api-allowance.mjs";
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
@@ -1172,6 +1171,10 @@ const COMMANDS = {
     // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
     apiRates.name(conn, state.agent?.client ?? "");
     const service = ApiHost.serviceFor(args.service, conn);
+    // agent-apis behaviour 41: the revision of the entry this call is built from, read with it,
+    // so that a change during the waits below is never taken for the entry as it was (review
+    // of Delivery 13).
+    const rev = service ? ApiHost.revision(service.name) : 0;
     if (!service) {
       // Counted for the connection, so that even a loop of calls to no service is bounded.
       const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
@@ -1269,22 +1272,29 @@ const COMMANDS = {
     let covered = null;
     if (op && key) {
       const held = AgentGate.writeAllowances().find((a) => a.conn === conn && a.key === key);
-      const allowance =
-        /** @type {import("../core/api-allowance.mjs").AllowanceOffer & { rev?: unknown }} */ (
-          held?.data
-        );
-      if (held && allowance.rev !== ApiHost.revision(service.name)) {
+      const now = ApiHost.revision(service.name);
+      const heldRev = /** @type {{ rev?: unknown } | undefined} */ (held?.data)?.rev;
+      // The entry in force, not the one this call read before its waits.
+      const current = ApiHost.serviceFor(service.name, conn);
+      if (held && (heldRev !== now || rev !== now || !current)) {
         AgentGate.endWrite(conn, key);
-      } else if (held && fitsAllowance(allowance, writeShape(op, request, service))) {
+      } else if (
+        held &&
+        current &&
+        coveredBy(held.data, current, op, request, now) &&
+        // Behaviour 50: a pause sends nothing and leaves the allowance as it was, so it is
+        // checked before a write is counted.
+        !apiRates.paused(conn, service, Date.now())
+      ) {
         covered = AgentGate.takeWrite(conn, key);
       }
-      if (!covered) {
+      if (!covered && rev === now) {
         const offer = allowanceOffer(service, op, request, {
           granted: AgentGate.grants().some((g) => g.conn === conn),
           tried,
           batch: false,
         });
-        if (offer) what = { ...what, more: { ...offer, rev: ApiHost.revision(service.name) } };
+        if (offer) what = { ...what, more: { ...offer, rev } };
       }
     }
     // Behaviour 49: the fourth read of the same bytes in a minute is refused before it is asked,
@@ -1355,7 +1365,9 @@ const COMMANDS = {
       same?.release();
       told(undefined);
       // Behaviour 50: a `busy` refusal sends nothing and leaves the allowance as it was.
-      if (covered && key && !(e instanceof AgentError && e.reason === "busy")) {
+      if (covered && key && e instanceof AgentError && e.reason === "busy") {
+        AgentGate.returnWrite(conn, key);
+      } else if (covered && key) {
         AgentGate.endWrite(conn, key);
       }
       throw e;
@@ -1364,7 +1376,8 @@ const COMMANDS = {
     // Behaviour 41: a covered write that fails (a status of 400 or above, a timeout, a refusal)
     // ends the allowance, so that the next write asks with the failure in view; a pause the
     // service asked for sent nothing, and leaves it.
-    if (covered && key && sent.net !== "paused") {
+    if (covered && key && sent.net === "paused") AgentGate.returnWrite(conn, key);
+    else if (covered && key) {
       const fine = "result" in sent && sent.status !== undefined && sent.status < 400;
       if (!fine) AgentGate.endWrite(conn, key);
     }

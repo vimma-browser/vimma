@@ -2696,7 +2696,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   behaviours 39 to 42 and 50, decisions 37, 42 and 43) is the one exception to M72's write that
   asks every time. The question of a single write **must** offer `m` only when all of these hold:
   the connection has a grant in force when the question is made; the service is kept (a tried
-  service has no writes, M73); its file does not set `write_allowance = false`; the method is not
+  service has no writes, M73) and no longer marked `proposed` (its description, which names the
+  operations the word list reads, is the agent's until `:api confirm`); its file does not set
+  `write_allowance = false`; the request's address fits the operation's path, with its literal
+  parts as the request builder encodes them, so that every path argument is read from it; the method is not
   `DELETE`; the operation's id, path and summary, split into words at every character that is
   not a letter and at every change of case, hold none of the payment phrases of
   [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 and none of the words delete, remove,
@@ -2715,14 +2718,17 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   most twice the length of the one asked or 2,000 characters when that is more; any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
   be built and checked as any write is (M69, M72), count towards the write rate of M70 before
-  anything else (a `busy` refusal sends nothing and leaves the allowance as it was), and run
-  only while the service's revision is the one recorded when the question was made: the
+  anything else (a `busy` refusal or a pause the service asked for sends nothing and leaves the
+  allowance as it was), and run only while the service's revision is the one read with the
+  entry the question was built from, and while the entry in force would still offer `m` for it:
+  the
   revision moves whenever the service's entry reads differently or goes and whenever its token
   is entered, forgotten or moved, and a change ends the allowance at once, so the next write
   asks; `ApiHost` still sends only while the entry is the one the request was built from
   (M69). The allowance **must** end after its 10th write, with the grant (its time, `ctrl+b
 shift+a`, `:mcp revoke`, `ctrl+Enter`, the end or stop of a task of Vimma's own agent,
-  `:mcp off`, the connection's close; a grant made later never brings it back), with `x`'s
+  `:mcp off` for an MCP client's connection (a conversation of Vimma's own agent keeps its grant
+  then), the connection's close; a grant made later never brings it back), with `x`'s
   mute, with a change to the service's file or token, with the service's removal (`:api remove`), with
   a covered write that fails (a status of 400 or above, a timeout, a refusal, `outcome
 unknown`), and when Vimma quits: it lives in the gate's queue in memory beside the grant
@@ -2764,6 +2770,12 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a second m on the same operation starts a new count and never adds to one`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`the allowance ends with the grant, a file or token change and a failed write`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`an allowance never makes or lengthens a grant`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`a path whose literal parts the address encodes still fixes its arguments`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an address the operation's path does not match offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a kept service an agent proposed offers no m until the user confirms it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a held allowance covers a write only while the service is as it was and still offers it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`the_eleventh_write_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
