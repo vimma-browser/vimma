@@ -2150,7 +2150,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   synchronised while the question waited is never the one removed. For a row whose record names
   another origin than `base`, the token is decrypted once after the yes, which may ask for the
   keyring, and kept when it is in fact bound to `base`'s origin (a record whose write failed is
-  out of date); its record is then dropped. No agent command, key or question reaches the list
+  out of date; its record is then dropped) or cannot be read (a keyring refused). No agent command, key or question reaches the list
   or the forget.
   [`a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`](../../tests/browser/browser_vimma_agent_apis_manage.js),

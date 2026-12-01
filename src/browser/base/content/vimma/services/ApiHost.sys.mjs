@@ -2449,12 +2449,21 @@ export const ApiHost = {
     }
     // A record that says the token is bound elsewhere may be out of date (its write failed when
     // the token was entered again), and the token then works: checked after the yes, the one
-    // step here that decrypts, before a working token is forgotten (review of behaviour 64).
-    if (asked.now !== null && (await ApiKeys.get(asked.name, asked.now)) !== null) {
+    // step here that decrypts, before a working token is forgotten, and kept when it cannot be
+    // read (review of behaviour 64).
+    const base = asked.now;
+    const bound = base === null ? false : await ApiKeys.boundTo(asked.name, base);
+    if (bound === null) {
+      return {
+        text: `api ${name}: its token could not be read to check where it is bound; nothing was forgotten`,
+        error: true,
+      };
+    }
+    if (bound && base !== null) {
       const record = (await ApiKeys.records()).get(asked.name);
       if (record) await ApiKeys.dropRecord(asked.name, record);
       return {
-        text: `api ${name}: its token is bound to ${shownName(asked.now)}, the origin its base names; nothing was forgotten`,
+        text: `api ${name}: its token is bound to ${shownName(base)}, the origin its base names; nothing was forgotten`,
         error: true,
       };
     }

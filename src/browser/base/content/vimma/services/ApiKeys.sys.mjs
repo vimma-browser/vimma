@@ -352,6 +352,22 @@ export const ApiKeys = {
   },
 
   /**
+   * Whether `service`'s stored token is bound to `origin`: true or false, or null when it could
+   * not be read (a keyring refused or cancelled), so that a caller about to forget a token keeps
+   * it when unsure (behaviour 64). It decrypts: only after the user's yes.
+   * @param {string} service @param {string} origin
+   * @returns {Promise<boolean | null>}
+   */
+  async boundTo(service, origin) {
+    const [login] = await search(service);
+    if (!login) return false;
+    const stored = await open(login);
+    if (!stored) return null;
+    known.set(service, stored.origin);
+    return stored.origin === origin;
+  },
+
+  /**
    * Whether `service` may have a token for `origin`, without decrypting anything, so that it
    * never asks for the primary password or a keyring (it runs before an agent's question): false
    * when none is stored or this session knows it was stored for another origin, true when this

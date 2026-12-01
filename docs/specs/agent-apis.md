@@ -2989,8 +2989,9 @@ a forgotten token cannot be restored y/N`, and on `y` forgets the token only whi
     is never the one forgotten; the notice is `api old: token forgotten`. A row whose record
     names another origin than `base` has its token decrypted once after the yes, and the token
     is kept when it is in fact bound to `base`'s origin, because a record whose write failed
-    when the token was entered again is out of date; its record is then dropped. The row's id
-    starts with `token:/`, which no file name has, because a login's name may end in `.toml`.
+    when the token was entered again is out of date; its record is then dropped. A token that
+    cannot be read then (a keyring refused) is kept, because a forgotten token cannot be restored and Vimma could not check that this
+    one is unused. The row's id starts with `token:/`, which no file name has, because a login's name may end in `.toml`.
     The list's hint says `d remove (a token: forget)`.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
