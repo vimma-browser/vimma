@@ -23,7 +23,11 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         // agent-apis behaviour 18: a call denied as changed was stopped by apis/ or the
         // token changing while the user was asked, not by a tab.
         Err(Failure::Denied { reason, .. })
-            if reason == "changed" && matches!(call.tool, ToolCall::ApiCall { .. }) =>
+            if reason == "changed"
+                && matches!(
+                    call.tool,
+                    ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. }
+                ) =>
         {
             tool_error(API_CHANGED)
         }
@@ -35,10 +39,26 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
                     call.tool,
                     ToolCall::ApiFind { .. }
                         | ToolCall::ApiCall { .. }
+                        | ToolCall::ApiBatch { .. }
                         | ToolCall::ApiPropose { .. }
                 ) =>
         {
             tool_error(API_OFF)
+        }
+        // Its security review: an API call that outlived vimma-ctl's wait was answered and was
+        // being sent; a write of it, or of a batch, may have been made.
+        Err(Failure::NoAnswer(after))
+            if matches!(
+                call.tool,
+                ToolCall::ApiCall { .. } | ToolCall::ApiBatch { .. }
+            ) =>
+        {
+            tool_error(&format!(
+                "Vimma did not answer within {} s, and the vimma-ctl call stopped waiting while \
+                 the request was being sent: a write, or some writes of a batch, may have been \
+                 made. Read the service before you send any of them again.",
+                after.as_secs()
+            ))
         }
         Err(failure) => tool_error(&failure_text(failure)),
     };
@@ -288,6 +308,37 @@ fn api_call_result(result: &Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
+/// A batch's result (agent-apis behaviour 38): Vimma's summary, then each item's header line
+/// and its reply as Vimma wrapped it, in order. A batch that stopped before its end is a tool
+/// error, so that the agent sees which item and what became of the rest.
+fn api_batch_result(result: &Value) -> Result<Value, String> {
+    let summary = field(result, "summary")?;
+    let Some(Value::Bool(complete)) = result.get("complete") else {
+        return Err("Vimma's batch result does not say whether it is complete".into());
+    };
+    let Some(Value::Array(items)) = result.get("items") else {
+        return Err("Vimma's batch result has no items".into());
+    };
+    if items.is_empty() || items.len() > 20 {
+        return Err("Vimma's batch result has a bad number of items".into());
+    }
+    let mut out = vec![text_item(&format!("The batch: {summary}."))];
+    for item in items {
+        let header = field(item, "header")?;
+        out.push(text_item(header));
+        if let Some(body) = item.get("body") {
+            let body = wrapped_text(Some(body))
+                .ok_or("Vimma's reply is not inside the untrusted-content delimiters")?;
+            out.push(text_item(body));
+        }
+    }
+    let mut reply = BTreeMap::from([("content".to_string(), Value::Array(out))]);
+    if !complete {
+        reply.insert("isError".into(), Value::Bool(true));
+    }
+    Ok(Value::Object(reply))
+}
+
 pub(super) fn finish(era: Era, result: Value) -> Value {
     match era {
         Era::Legacy => result,
@@ -421,6 +472,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         }
         ToolCall::ApiFind { operation, .. } => ok(api_find_items(operation.as_deref(), result)?),
         ToolCall::ApiCall { .. } => return api_call_result(result),
+        ToolCall::ApiBatch { .. } => return api_batch_result(result),
         ToolCall::ApiPropose { .. } => ok(vec![text_item(&api_propose_text(result)?)]),
         ToolCall::Show { tab } => {
             if result.get("shown") != Some(&Value::Bool(true)) {
@@ -3432,6 +3484,93 @@ mod tests {
             let r = tool_result(&api_call(), Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
+    }
+
+    fn api_batch() -> Call {
+        legacy_call(ToolCall::ApiBatch {
+            service: "github".into(),
+            calls: vec![],
+            fields: None,
+            max_chars: None,
+        })
+    }
+
+    // agent-apis behaviour 38: Vimma's summary, then each item's header line and its reply as
+    // Vimma wrapped it; a batch that stopped is a tool error, so the agent sees which item.
+    #[test]
+    fn api_batch_result_lists_each_item_and_a_stop_is_a_tool_error() {
+        let done = parse(
+            r#"{"summary":"all 2 requests sent","complete":true,"items":[
+                {"header":"1. sent: POST https://api.github.com/x → 200 application/json, 2 characters",
+                 "body":"<untrusted-web-content>\n{}\n</untrusted-web-content>"},
+                {"header":"2. sent: POST https://api.github.com/y → 201 application/json, 2 characters",
+                 "body":"<untrusted-web-content>\n[]\n</untrusted-web-content>"}]}"#,
+        )
+        .unwrap();
+        let r = tool_result(&api_batch(), Ok(&done));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        let t = texts(&r);
+        assert_eq!(t[0], "The batch: all 2 requests sent.");
+        assert_eq!(
+            t[1],
+            "1. sent: POST https://api.github.com/x → 200 application/json, 2 characters"
+        );
+        assert!(t[2].starts_with("<untrusted-web-content>"));
+        assert!(t[3].starts_with("2. sent: "));
+        let stopped = parse(
+            r#"{"summary":"the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent",
+                "complete":false,"items":[
+                {"header":"1. failed: github changed after the user was asked; nothing was sent"},
+                {"header":"2. not sent"}]}"#,
+        )
+        .unwrap();
+        let r = tool_result(&api_batch(), Ok(&stopped));
+        assert_eq!(
+            r.get("result").unwrap().get("isError"),
+            Some(&Value::Bool(true)),
+            "{r}"
+        );
+        let t = texts(&r);
+        assert_eq!(
+            t,
+            vec![
+                "The batch: the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 \
+                 not sent.",
+                "1. failed: github changed after the user was asked; nothing was sent",
+                "2. not sent",
+            ]
+        );
+        for bad in [
+            r#"{"summary":"x","complete":true,"items":[{"header":"1. sent","body":"{}"}]}"#,
+            r#"{"summary":"x","complete":"yes","items":[{"header":"1. sent"}]}"#,
+            r#"{"summary":"x","complete":true,"items":[]}"#,
+            r#"{"summary":1,"complete":true,"items":[{"header":"1. sent"}]}"#,
+            r#"{"summary":"x","complete":true,"items":[{"header":2}]}"#,
+        ] {
+            let r = tool_result(&api_batch(), Ok(&parse(bad).unwrap()));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+        // Its review: past vimma-ctl's wait the user had answered and Vimma was sending, so some
+        // writes may have been made; the agent is told to read before it sends any again.
+        for call in [api_batch(), api_call()] {
+            let r = tool_result(&call, Err(&Failure::NoAnswer(Duration::from_secs(390))));
+            let t = tool_error_text(&r);
+            assert!(
+                t.starts_with("Vimma did not answer within 390 s, and the vimma-ctl call stopped"),
+                "{t}"
+            );
+            assert!(t.contains("may have been made"), "{t}");
+            assert!(!t.contains("treated as denied"), "{t}");
+        }
+        // A batch denied as changed, or while the feature is off, says what a single call says.
+        let r = tool_result(
+            &api_batch(),
+            Err(&Failure::Denied {
+                reason: "changed".into(),
+                waited: Duration::from_secs(2),
+            }),
+        );
+        assert!(tool_error_text(&r).starts_with("The service's file or its token changed"));
     }
 
     // agent-apis behaviour 18: a call denied as changed names apis/ and the token, not a tab.

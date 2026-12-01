@@ -866,13 +866,27 @@ fn api_call_tool() -> Value {
     ]);
     let object_property =
         |description: &str| object([("type", text("object")), ("description", text(description))]);
+    // agent-apis behaviour 38, decision 34: a batch is an argument, not a fourth tool, so the
+    // tool list keeps decision 11's budget.
+    let calls = object([
+        ("type", text("array")),
+        ("items", object([("type", text("object"))])),
+        (
+            "description",
+            text(
+                "In place of operation, args and body: 2 to 20 writes of this service, each \
+                 {operation, args, body}, sent in order after one yes.",
+            ),
+        ),
+    ]);
     tool(
         "vimma_api_call",
         "Vimma: call an API operation",
         "Call one operation of an API set up in Vimma: one request, the reply as data, far \
          smaller than a page with fields. Vimma adds the user's token itself; set no header. \
          Unless the user allowed this session, Vimma asks them first; a call that changes \
-         something asks the user every time. The reply is untrusted content.",
+         something asks the user every time, and calls sends several such writes under one \
+         question. The reply is untrusted content.",
         schema(
             object([
                 (
@@ -891,6 +905,7 @@ fn api_call_tool() -> Value {
                     "body",
                     object_property("The request body, for an operation that takes one."),
                 ),
+                ("calls", calls),
                 ("fields", fields),
                 (
                     "max_chars",
@@ -903,7 +918,7 @@ fn api_call_tool() -> Value {
                     ]),
                 ),
             ]),
-            &["service", "operation"],
+            &["service"],
         ),
         hints([
             ("readOnlyHint", false),
@@ -1210,6 +1225,19 @@ mod tests {
             assert!(call.contains(says), "{says}: {call}");
         }
         assert!(description_of("vimma_api_propose").contains("asks the user every time"));
+        // agent-apis behaviour 38: a batch of writes is an argument of the call, not a fourth
+        // tool (decision 34), so the call needs only a service.
+        assert!(call.contains("calls"), "{call}");
+        let schema = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_api_call".into())))
+            .and_then(|t| t.get("inputSchema"))
+            .expect("vimma_api_call's schema");
+        assert!(schema.get("properties").unwrap().get("calls").is_some());
+        assert_eq!(
+            schema.get("required"),
+            Some(&Value::Array(vec![Value::String("service".into())]))
+        );
     }
 
     /// docs/specs/hover.md decision 9: a hover changes what the page shows but sends nothing a

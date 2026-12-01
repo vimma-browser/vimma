@@ -54,6 +54,14 @@ import {
   proposeWhat,
 } from "../core/api-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import {
+  BATCH_PACE_MS,
+  batchCap,
+  batchItemWhat,
+  batchResult,
+  batchWhat,
+  buildBatch,
+} from "../core/api-batch.mjs";
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -634,7 +642,7 @@ const offApi = (name) =>
   `${name} is turned off by the user: do not call or propose it; use the service's pages instead`;
 
 /** What ApiHost.call answers when no request went out: such a read is not counted as sent. */
-const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused"]);
+const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused", "unresolved"]);
 
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
 const stopWhy = (kind) =>
@@ -643,8 +651,272 @@ const stopWhy = (kind) =>
     unchecked: "local network check off",
     "too-large": "over 5 MiB",
     timeout: "timeout",
+    unresolved: "did not resolve",
     "no-token": "no token",
   })[kind] ?? "failed";
+
+/** Batches asked this session, which numbers each in `:mcp log` (agent-apis behaviour 38). */
+let batches = 0;
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
+
+/**
+ * When each service may get the next request of a batch, by name and origin: the pace of one a
+ * second (decision 44) holds for the service, so two batches to it share it.
+ * @type {Map<string, number>}
+ */
+const batchNext = new Map();
+
+/**
+ * Waits for the service's next turn of the pace, and takes it.
+ * @param {{ name: string, origin: string }} service
+ */
+async function batchTurn(service) {
+  const key = `${service.name} ${service.origin}`;
+  const now = Date.now();
+  const at = Math.max(now, batchNext.get(key) ?? 0);
+  batchNext.set(key, at + BATCH_PACE_MS);
+  // Entries of services idle for longer than the pace go, so the map holds only busy ones.
+  for (const [k, t] of batchNext) if (t < now) batchNext.delete(k);
+  if (at > now) await sleep(at - now);
+}
+
+/** What ApiHost.call answers when a write may have reached the service (decision 44). */
+const MAYBE_SENT = new Set(["timeout", "error", "too-large"]);
+
+/** A tried service reads only (agent-apis behaviour 31, decision 35). @param {string} name */
+const triedReadsOnly = (name, /** @type {string} */ what) =>
+  `${name} is tried and reads only: ${what} changes something. Tell the user to keep it with ` +
+  `:api keep ${name} and turn on its writes, if they want this`;
+
+/**
+ * A batch of writes of one service under one question (docs/specs/agent-apis.md behaviour 38,
+ * decisions 34 and 44; Delivery 12). Every item is built and checked before anything is asked,
+ * and one that fails refuses the batch; the items count towards the write rate together, and a
+ * batch over it is refused before its question. The question is asked every time, under any
+ * grant, with y and n only, and its list of every body opens with it (host/agent-ui.mjs). After
+ * the yes the items are sent in order, one a second, each through ApiHost.call, which checks the
+ * service's entry and its token again before each; the batch stops at the first request that
+ * fails (400 or above, a timeout, a refusal), and the rest are not sent. Each item is a
+ * `:mcp log` row with its batch's number.
+ * @param {ConnId} conn @param {AgentConn} state
+ * @param {{ service: string, calls: { operation: string, args?: Record<string, unknown>,
+ *   body?: Record<string, unknown> }[], fields?: string[], max_chars?: number }} args
+ * @param {number | undefined} rid
+ */
+async function apiBatch(conn, state, args, rid) {
+  const tool = "vimma_api_call";
+  const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
+    AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
+    return apiBusy(conn, refusal);
+  };
+  // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
+  apiRates.name(conn, state.agent?.client ?? "");
+  const service = ApiHost.serviceFor(args.service, conn);
+  if (!service) {
+    const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) throw busy(taken);
+    // Behaviour 58 (M84): a service the user turned off says so, as for a single call.
+    throw new AgentError(
+      "failed",
+      ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+    );
+  }
+  const paused = apiRates.paused(conn, service, Date.now());
+  if (paused) throw busy(paused);
+  // Counted as a read until the index has built the items, as a single call is (behaviour 47).
+  const readKind = service.proposed ? "proposed-read" : "read";
+  let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
+  if (!("slot" in taken)) throw busy(taken);
+  // A batch holds writes only, and a tried service reads only (behaviour 31).
+  if (ApiHost.isTried(service.name, conn)) {
+    throw new AgentError("invalid-args", triedReadsOnly(service.name, "a batch of writes"));
+  }
+  const withToken = service.auth === "token";
+  if (withToken && !(await ApiHost.mayHaveToken(service.name, conn))) {
+    throw new AgentError("failed", noToken(service.name));
+  }
+  let maxChars;
+  try {
+    parseFields(args.fields);
+    maxChars = replyCap(service.maxChars, args.max_chars);
+  } catch (e) {
+    if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
+    throw e;
+  }
+  const indexed = await ApiHost.index(service.name, { owner: conn });
+  // Turned off while its description downloaded: refused before the question (M84).
+  if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
+  if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+  /** @type {readonly Readonly<import("../core/api-request.mjs").ApiRequest>[]} */
+  let requests;
+  try {
+    requests = buildBatch(service, indexed.index, args.calls);
+  } catch (e) {
+    if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
+    throw e;
+  }
+  // Behaviours 38 and 47: each item is a write, counted before anything is asked, so a batch
+  // that would pass the write rate is refused whole.
+  apiRates.release(taken.slot);
+  taken = apiRates.take("write", conn, service, Date.now(), apiPerMinute(), requests.length);
+  if (!("slot" in taken)) throw busy(taken);
+  const marks = { token: withToken, ...(service.proposed ? { proposed: service.base } : {}) };
+  // The question, `:mcp request`'s list and the log are made from the frozen requests that will
+  // be sent, and the gate keeps its own frozen copy (M62): what is asked is what is sent.
+  const number = ++batches;
+  const what = batchWhat(requests, { ...marks, batch: number });
+  // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
+  // no grant, and one no counts once towards the mute.
+  await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+  // A withdrawal while the batch is sent (MCP's notifications/cancelled, the stop of Vimma's own
+  // agent, which call the connection's cancels) stops it before the next request.
+  let withdrawn = false;
+  if (rid !== undefined) (state.cancels ??= new Map()).set(rid, () => (withdrawn = true));
+  try {
+    return await sendBatch(
+      conn,
+      state,
+      rid,
+      { service, requests, what, marks, number, maxChars },
+      args.fields,
+      () => withdrawn,
+    );
+  } finally {
+    if (rid !== undefined) state.cancels?.delete(rid);
+  }
+}
+
+/**
+ * The sending half of apiBatch, after the yes.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {{ service: import("../core/apis-file.mjs").ApiService,
+ *   requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[],
+ *   what: ReturnType<typeof batchWhat>, marks: { token: boolean, proposed?: string },
+ *   number: number, maxChars: number }} batch
+ * @param {string[] | undefined} fields @param {() => boolean} withdrawn
+ */
+async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
+  const tool = "vimma_api_call";
+  const { service, requests, what, marks, number, maxChars } = batch;
+  const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
+    AgentGate.note(conn, tool, { service: service.name, detail: service.name }, "busy");
+    return apiBusy(conn, refusal);
+  };
+  const rows = requests.map((request, i) =>
+    batchItemWhat(callWhat(request, marks), {
+      batch: number,
+      index: i + 1,
+      count: requests.length,
+    }),
+  );
+  /** Every item's row as not sent, before a refusal of the whole batch. */
+  const noneSent = () => {
+    for (const row of rows) AgentGate.note(conn, tool, row, "stopped", "not sent");
+  };
+  const userContextId = agentWorkspace(conn, { create: true }).userContextId;
+  const cap = batchCap(maxChars, requests.length);
+  /** @type {import("../core/api-batch.mjs").BatchItem[]} */
+  const items = [];
+  for (const [i, request] of requests.entries()) {
+    const row = /** @type {(typeof rows)[number]} */ (rows[i]);
+    const stopped = items.some((it) => it.kind !== "sent");
+    if (stopped) {
+      items.push({ kind: "not-sent" });
+      AgentGate.note(conn, tool, row, "stopped", "not sent");
+      continue;
+    }
+    // Decision 44: one request a second to the service, from the start of the one before.
+    await batchTurn(service);
+    // An agent that went away or withdrew the call gets nothing more sent for it.
+    if (
+      withdrawn() ||
+      !AgentGate.isConnected(conn) ||
+      (rid !== undefined && state.withdrawn?.has(rid))
+    ) {
+      items.push({ kind: "failed", error: "the agent withdrew the call; nothing more was sent" });
+      AgentGate.note(conn, tool, row, "stopped", "withdrawn");
+      continue;
+    }
+    // Behaviours 48 and 49: a pause that began meanwhile holds for the rest of the batch.
+    const late = apiRates.paused(conn, service, Date.now());
+    if (late && i === 0) {
+      noneSent();
+      throw busy(late);
+    }
+    if (late) {
+      items.push({ kind: "failed", error: late.message });
+      AgentGate.note(conn, tool, row, "busy");
+      continue;
+    }
+    const sent = await ApiHost.call(request, {
+      asked: service,
+      owner: conn,
+      userContextId,
+      fields,
+      cap,
+      serviceMax: service.maxChars,
+    });
+    // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
+    // batch that reached the network, as for a single write.
+    const wrote = isBuiltinConn(conn) ? writeRecord(request, sent) : null;
+    if (wrote) AgentGate.wrote(conn, wrote);
+    if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
+    if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+    if ("result" in sent) {
+      AgentGate.note(conn, tool, row, "replied", String(sent.result.status));
+      items.push(
+        sent.result.status >= 400
+          ? { kind: "failed", result: sent.result }
+          : { kind: "sent", result: sent.result },
+      );
+      continue;
+    }
+    // Behaviour 18: the entry or its token changed while the question waited, so nothing at
+    // all was sent; the agent is told so as for a single write.
+    if (i === 0 && sent.net === "changed") {
+      AgentGate.note(conn, tool, what, "changed");
+      noneSent();
+      throw new AgentError("denied", sent.error, "changed");
+    }
+    if (i === 0 && sent.net === "paused") {
+      noneSent();
+      throw busy(
+        apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+      );
+    }
+    // Its review: a reply below 400 whose body Vimma refused was carried out.
+    if (sent.status !== undefined && sent.status < 400) {
+      AgentGate.note(conn, tool, row, "replied", String(sent.status));
+      items.push({
+        kind: "sent",
+        result: {
+          header: `${request.method} ${request.url} → ${sent.status}`,
+          body: wrapUntrusted(""),
+          status: sent.status,
+          problem: sent.error,
+        },
+      });
+      continue;
+    }
+    AgentGate.note(
+      conn,
+      tool,
+      row,
+      sent.net === "changed" ? "changed" : "stopped",
+      stopWhy(sent.net),
+    );
+    // Decision 44: a write that timed out, or whose connection failed or whose reply was too
+    // large after it went out, may have been made.
+    items.push(
+      MAYBE_SENT.has(sent.net) && sent.sent === true
+        ? { kind: "unknown", error: sent.error }
+        : { kind: "failed", error: sent.error },
+    );
+  }
+  return batchResult(items);
+}
 
 const COMMANDS = {
   /**
@@ -721,6 +993,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-api-call"(conn, state, args, rid) {
+    if (args.calls) return apiBatch(conn, state, { ...args, calls: args.calls }, rid);
     const tool = "vimma_api_call";
     const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
       AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
@@ -778,11 +1051,7 @@ const COMMANDS = {
     // agent-apis behaviour 31, decision 35: a tried service reads only; a write to it is refused
     // before anything is asked, with what the user does to give it writes.
     if (tried && op && !isRead(op, service.readOps)) {
-      throw new AgentError(
-        "invalid-args",
-        `${service.name} is tried and reads only: ${op.id} changes something. Tell the user ` +
-          `to keep it with :api keep ${service.name} and turn on its writes, if they want this`,
-      );
+      throw new AgentError("invalid-args", triedReadsOnly(service.name, op.id));
     }
     /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
     let request;

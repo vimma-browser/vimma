@@ -795,6 +795,62 @@ describe("the API tools", () => {
     expect(outside.isError).toBe(true);
   });
 
+  // agent-apis behaviour 38 (mcp/render.rs, api_batch_result): the summary, each item's header
+  // and its reply; a batch that stopped is a tool error.
+  test("vimma_api_call with calls gives each item's header and reply", () => {
+    const calls = [{ operation: "x" }, { operation: "x" }];
+    expect(toolCommand("vimma_api_call", { service: "github", calls })).toEqual({
+      command: "agent-api-call",
+      args: { service: "github", calls },
+    });
+    const sent = "1. sent: POST https://api.github.com/x → 200 application/json, 2 characters";
+    const done = toolResult(
+      "vimma_api_call",
+      { service: "github", calls },
+      {
+        summary: "all 2 requests sent",
+        complete: true,
+        items: [
+          { header: sent, body: wrapped("{}") },
+          { header: sent.replace("1.", "2."), body: wrapped("{}") },
+        ],
+      },
+    );
+    expect(done.isError).toBeUndefined();
+    expect(texts(done)).toEqual([
+      "The batch: all 2 requests sent.",
+      sent,
+      wrapped("{}"),
+      sent.replace("1.", "2."),
+      wrapped("{}"),
+    ]);
+    const stopped = toolResult(
+      "vimma_api_call",
+      { service: "github", calls },
+      {
+        summary: "the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent",
+        complete: false,
+        items: [{ header: "1. failed: a reason" }, { header: "2. not sent" }],
+      },
+    );
+    expect(stopped.isError).toBe(true);
+    expect(texts(stopped)).toEqual([
+      "The batch: the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent.",
+      "1. failed: a reason",
+      "2. not sent",
+    ]);
+    for (const bad of [
+      { summary: "x", complete: true, items: [{ header: "1. sent", body: "{}" }] },
+      { summary: "x", complete: "yes", items: [{ header: "1. sent" }] },
+      { summary: "x", complete: true, items: [] },
+      { summary: "x", complete: true, items: [{ header: 2 }] },
+    ]) {
+      const r = toolResult("vimma_api_call", { service: "github", calls }, bad);
+      expect(r.isError, JSON.stringify(bad)).toBe(true);
+      expect(texts(r)[0]).toContain("protocol");
+    }
+  });
+
   // agent-apis behaviours 31 and 55 (Delivery 10): a try is for this conversation alone.
   test("vimma_api_propose says a tried service lasts for this conversation", () => {
     expect(

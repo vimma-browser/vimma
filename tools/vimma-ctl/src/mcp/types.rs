@@ -151,6 +151,14 @@ pub enum ToolCall {
         fields: Option<Vec<String>>,
         max_chars: Option<u64>,
     },
+    /// agent-apis behaviour 38: 2 to 20 writes of one service under one question, each an
+    /// operation with its arguments and body, the fields to keep and the cap they share.
+    ApiBatch {
+        service: String,
+        calls: Vec<ApiItem>,
+        fields: Option<Vec<String>>,
+        max_chars: Option<u64>,
+    },
     /// agent-apis behaviour 22: a service for apis/, as exactly a name, a spec and a base.
     ApiPropose {
         name: String,
@@ -165,6 +173,15 @@ pub enum ToolCall {
 /// checks against the operation (vimma-core's api-request.mjs).
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsonObject(pub BTreeMap<String, Value>);
+
+/// One write of a batch (agent-apis behaviour 38): an operation, its path and query arguments by
+/// name, and its body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiItem {
+    pub operation: String,
+    pub args: Option<JsonObject>,
+    pub body: Option<JsonObject>,
+}
 
 // Parsed JSON holds no NaN, so equality is total.
 impl Eq for JsonObject {}

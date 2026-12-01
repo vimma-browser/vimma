@@ -1769,9 +1769,10 @@ export const ApiHost = {
    * sent for a token service without a token (behaviour 7).
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
-   *   maxChars?: number, serviceMax?: number }} options  `asked`: the entry the request and its
-   *   question were built from; `owner`: the connection that calls, which sees its own tries;
-   *   the rest as callResult takes them
+   *   maxChars?: number, serviceMax?: number, cap?: number }} options  `asked`: the entry the
+   *   request and its question were built from; `owner`: the connection that calls, which sees
+   *   its own tries; the rest as callResult takes them (`cap`: a batch item's share of the
+   *   batch's cap, behaviour 38)
    * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
    *   & { pause?: ServicePause, status?: number, sent?: true }>}
    *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
@@ -1780,7 +1781,7 @@ export const ApiHost = {
    *   `sent`: the request reached the network and may have gone out (agent-chat-v2 Behaviour 21's
    *   record), never for a refusal before it, the address check's included
    */
-  async call(request, { asked, owner = null, userContextId, fields, maxChars, serviceMax }) {
+  async call(request, { asked, owner = null, userContextId, fields, maxChars, serviceMax, cap }) {
     if (!ApiHost.enabled)
       return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
     // What is asked is what is sent (decision 16): the entry the question was built from, and
@@ -1827,6 +1828,15 @@ export const ApiHost = {
         ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       );
       if (!still()) return { net: "changed", error: changed(service) };
+      // A lookup that ran out of time or found nothing sent nothing, so it is no outcome
+      // unknown (decision 44).
+      if (refused?.kind === "timeout" || refused?.kind === "error") {
+        const host = new URL(request.url).host;
+        return {
+          net: "unresolved",
+          error: `${host} did not resolve${refused.kind === "timeout" ? " in time" : ""}; nothing was sent`,
+        };
+      }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
     }
     // Behaviour 48: a pause that began during the waits above holds for this request too.
@@ -1860,6 +1870,7 @@ export const ApiHost = {
         fields,
         maxChars,
         serviceMax,
+        cap,
         token: token ?? undefined,
       }),
       ...(sent ? { sent: /** @type {const} */ (true) } : {}),
@@ -1885,7 +1896,8 @@ export const ApiHost = {
   /**
    * What `call` returns for what the network answered: the result, or the tool error.
    * @param {Readonly<ApiRequest>} request @param {NetResult} net
-   * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
+   * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
+   *   token?: string }} shape
    * @returns {{ net: string, result: CallResult } | { net: string, error: string }}
    */
   shaped(request, net, shape) {
