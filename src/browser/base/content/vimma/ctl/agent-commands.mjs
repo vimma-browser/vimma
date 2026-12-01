@@ -1044,7 +1044,7 @@ const COMMANDS = {
       sufficientLength: extracted,
       sourceUrl: what.url,
     };
-    const until = Date.now() + EXTRACT_TIMEOUT_MS;
+    const extractBy = Date.now() + EXTRACT_TIMEOUT_MS;
     /** @type {unknown} */
     let result;
     try {
@@ -1055,7 +1055,7 @@ const COMMANDS = {
       // The text alone, then, read again in the page's process, within the same time.
       const name = e && typeof e === "object" && "name" in e ? e.name : null;
       if (name !== "DataCloneError" && name !== "TypeError") throw e;
-      const left = Math.max(0, until - Date.now());
+      const left = Math.max(0, extractBy - Date.now());
       result = { text: await within(left, AgentActors.agentText(wg, options)) };
     }
     // The page's process's answer (PageExtractorChild), checked as any.
