@@ -288,7 +288,7 @@ add_task(async function api_set_write_rewrites_one_line_and_is_refused_before_co
     Assert.equal(await mineFile(), `${mine}write = true\n`);
 
     // Another key is an edit of the file.
-    await runCommand("api set mine only pets");
+    await runCommand("api set mine spec https://example.org/x.json");
     await until(() => noticeText().includes("change other keys in apis/mine.toml"), "other keys");
 
     await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
@@ -542,6 +542,8 @@ add_task(async function no_agent_command_runs_confirm_set_or_keep() {
     for (const keys of [
       ":api confirm pets<CR>",
       ":api set pets write on<CR>",
+      ":api set pets off<CR>",
+      ":api set pets base https://example.org<CR>",
       ":api keep pets<CR>",
       ":",
     ]) {

@@ -30,6 +30,7 @@ import {
   MAX_SERVICES,
   editServiceFile,
   isServiceName,
+  onlyAfter,
   overError,
   parseServiceFile,
   removedStems,
@@ -49,7 +50,7 @@ import {
   scopeProblem,
   signInOf,
 } from "../core/api-propose.mjs";
-import { TRIED_ID, checkRename, shownName } from "../core/api-list.mjs";
+import { TRIED_ID, checkRename, onlyNotice, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiRates, backOffOf } from "../core/api-rate.mjs";
@@ -755,6 +756,8 @@ function underBase(url, service) {
 }
 /** @param {string} name */
 const noService = (name) => `no service ${name} in ${APIS_DIR}/ (:api lists them)`;
+/** @param {string} name */
+const offText = (name) => `${name} is off: its description is not downloaded (:api set ${name} on)`;
 
 /**
  * The index of a proposal's or `:api add`'s description, downloaded before its question as a
@@ -1480,7 +1483,20 @@ export const ApiHost = {
    */
   serviceFor(name, owner) {
     if (!ApiHost.enabled) return null;
-    return serviceNamed(name) ?? liveTry(name, owner)?.service ?? null;
+    const kept = serviceNamed(name);
+    // Behaviour 58: a service the user turned off is in force for no agent; a try never has a
+    // kept service's name, so nothing takes its place.
+    if (kept) return kept.enabled ? kept : null;
+    return liveTry(name, owner)?.service ?? null;
+  },
+
+  /**
+   * Whether `name` is a kept service the user turned off (behaviour 58, decision 51): an agent's
+   * find or call that names it is told so, before anything is asked or sent.
+   * @param {string} name
+   */
+  isOff(name) {
+    return ApiHost.enabled && serviceNamed(name)?.enabled === false;
   },
 
   /**
@@ -1490,7 +1506,9 @@ export const ApiHost = {
    */
   servicesFor(owner) {
     if (!ApiHost.enabled) return [];
-    const kept = services.map((service) => ({ service, tried: false }));
+    const kept = services.flatMap((service) =>
+      service.enabled ? [{ service, tried: false }] : [],
+    );
     const tried = [...tries.keys()].flatMap((name) => {
       const t = liveTry(name, owner);
       return t && !serviceNamed(name) ? [{ service: t.service, tried: true }] : [];
@@ -2039,6 +2057,134 @@ export const ApiHost = {
   },
 
   /**
+   * `:api set <name> off|on` (behaviour 58, decision 51): `enabled = false` or `enabled = true`
+   * written, and nothing else. The token, the cached index and the record of operations seen
+   * stay; agents' allowances stay too, since a stop the user means to undo should not make every
+   * agent ask again for what the user had allowed. A question that waits is denied as `changed`
+   * when it is answered (ApiHost.call), since the service is then no longer in force for it.
+   * @param {string} name @param {boolean} on
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setEnabled(name, on) {
+    const kept = keptToEdit(name, `then :api set ${name} ${on ? "on" : "off"}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    if (service.enabled === on)
+      return { text: `${name}: ${on ? "on" : "off"} already`, error: false };
+    const r = await editKept(service, [{ key: "enabled", value: on }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return {
+      text: on
+        ? `${name}: on; agents can find and call it`
+        : `${name}: off; agents cannot find or call it (:api set ${name} on)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> purpose|sites|max_chars <value>` (behaviour 57, decision 50): one line
+   * rewritten, added or, for `sites` without a host, removed, and a notice with the new value.
+   * The value was held to the file's rules by parseApiCommand, and is again by editServiceFile.
+   * @param {string} name
+   * @param {{ key: "purpose", value: string } | { key: "sites", value: string[] }
+   *   | { key: "max_chars", value: number }} set
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setValue(name, set) {
+    const kept = keptToEdit(name, `then :api set ${name} ${set.key}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    /** @type {ServiceLineEdit} */
+    let edit;
+    let shown;
+    if (set.key === "purpose") {
+      edit = { key: "purpose", value: set.value };
+      shown = `purpose ${shownName(JSON.stringify(set.value))}`;
+    } else if (set.key === "sites") {
+      edit = { key: "sites", value: set.value.length ? set.value : null };
+      shown = set.value.length
+        ? `sites ${set.value.join(", ")}`
+        : "sites removed; no page names it";
+    } else {
+      edit = { key: "max_chars", value: BigInt(set.value) };
+      shown = `max_chars ${set.value}`;
+    }
+    const r = await editKept(kept.service, [edit]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return { text: `${name}: ${shown}`, error: false };
+  },
+
+  /**
+   * `:api set <name> only +<entry>` or `-<entry>` (behaviour 57): one entry of `only` added or
+   * removed, and the operations in force before and after, counted from the cached index alone,
+   * since a command that edits a line makes no request. The last entry is never removed
+   * (onlyAfter).
+   * @param {string} name @param {boolean} add @param {string} entry
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setOnly(name, add, entry) {
+    const sign = add ? "+" : "-";
+    const kept = keptToEdit(name, `then :api set ${name} only ${sign}<entry>`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    const next = onlyAfter(service.only, add, entry, serviceFileName(name));
+    if ("same" in next) return { text: `${name}: ${shownName(next.same)}`, error: false };
+    if ("error" in next) return { text: `${name}: ${shownName(next.error)}`, error: true };
+    const location = locate(service);
+    const cachedEntry =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
+    const r = await editKept(service, [{ key: "only", value: next.only }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    const count = (/** @type {string[]} */ only, /** @type {CacheEntry} */ e) =>
+      selectOperations(e.index, only).operations.length;
+    return {
+      text: onlyNotice(
+        name,
+        add,
+        entry,
+        cachedEntry
+          ? { before: count(service.only, cachedEntry), after: count(next.only, cachedEntry) }
+          : null,
+      ),
+      error: false,
+    };
+  },
+
+  /**
+   * What `:api set <name> base <address>` asks (behaviour 57, decision 50): the service as it is
+   * read now, and whether the new address moves the origin, which leaves the stored token bound
+   * to the old one (decision 6).
+   * @param {string} name @param {string} base  as checkBase wrote it
+   * @returns {{ service: ApiService, base: string, origin: string, newOrigin: boolean }
+   *   | { error: string }}
+   */
+  basePlan(name, base) {
+    const kept = keptToEdit(name, `then :api set ${name} base`);
+    if ("error" in kept) return kept;
+    const { service } = kept;
+    if (service.base === base) return { error: `${name}: base is ${base} already` };
+    const origin = new URL(base).origin;
+    return { service, base, origin, newOrigin: origin !== service.origin };
+  },
+
+  /**
+   * `y` on `:api set <name> base`'s question: the `base` line rewritten, only while the file
+   * still reads as the service the question showed. The token is not moved: it stays bound to
+   * the origin it was entered for, so a new origin gets nothing of the user's until a token is
+   * entered for it (behaviour 6).
+   * @param {ApiService} asked @param {string} base
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setBase(asked, base) {
+    const r = await editKept(asked, [{ key: "base", value: base }]);
+    if ("error" in r) return { text: `${asked.name}: ${r.error}`, error: true };
+    const token =
+      asked.auth === "token" && new URL(base).origin !== asked.origin
+        ? `; run :api token ${asked.name}`
+        : "";
+    return { text: `${asked.name}: base ${base}${token}`, error: false };
+  },
+
+  /**
    * Stores the token the masked field took for `name` (behaviour 5), bound to the origin of the
    * service's `base` as it was when the field opened: a `base` that changed meanwhile stores
    * nothing. What it says never holds the token.
@@ -2186,6 +2332,8 @@ export const ApiHost = {
       };
     }
     if (!service) return { error: noService(name) };
+    // Behaviour 58: nothing is downloaded or revalidated for a service that is off.
+    if (!service.enabled) return { error: offText(name) };
     const location = locate(service);
     if (location.kind === "error") return { error: location.message };
     const key = cacheKeySource(location);
@@ -2245,6 +2393,7 @@ export const ApiHost = {
   async refresh(name) {
     const service = serviceNamed(name);
     if (!service) return { text: noService(name), error: true };
+    if (ApiHost.isOff(name)) return { text: offText(name), error: true };
     const location = locate(service);
     const before =
       location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
@@ -2368,6 +2517,7 @@ export const ApiHost = {
           token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
           write: s.write,
+          off: !s.enabled,
           operations,
           unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
@@ -2478,6 +2628,7 @@ export const ApiHost = {
       name,
       state: s ? "kept" : "error",
       proposed: p.proposed ?? false,
+      off: s ? !s.enabled : false,
       base: p.base,
       spec: p.spec,
       auth: p.auth,

@@ -625,6 +625,13 @@ const noToken = (name) =>
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
   `no service ${name} in Vimma: vimma_api_find with no arguments lists the services`;
+/**
+ * agent-apis behaviour 58, decision 51: a service the user turned off, said so that an agent that
+ * used it earlier stops instead of proposing it again.
+ * @param {string} name
+ */
+const offApi = (name) =>
+  `${name} is turned off by the user: do not call or propose it; use the service's pages instead`;
 
 /** What ApiHost.call answers when no request went out: such a read is not counted as sent. */
 const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused"]);
@@ -678,9 +685,17 @@ const COMMANDS = {
       return { services };
     }
     const service = ApiHost.serviceFor(args.service, conn);
-    if (!service) throw new AgentError("failed", noApi(args.service));
+    if (!service) {
+      throw new AgentError(
+        "failed",
+        ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+      );
+    }
     await ask(conn, "agent-api-find", what, state, rid);
     const indexed = await ApiHost.index(service.name, { owner: conn });
+    // Behaviour 58: turned off while the question waited or the description downloaded; the
+    // agent is told so in its own words, never the command that turns the service on.
+    if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) {
       throw new AgentError("failed", `${service.name}: ${indexed.error}`);
     }
@@ -718,7 +733,10 @@ const COMMANDS = {
       // Counted for the connection, so that even a loop of calls to no service is bounded.
       const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
       if (!("slot" in taken)) throw busy(taken);
-      throw new AgentError("failed", noApi(args.service));
+      throw new AgentError(
+        "failed",
+        ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+      );
     }
     // agent-apis behaviours 48 and 49: a service that asked Vimma to wait, and a connection the
     // loop breaker paused, are refused before anything is counted, asked or sent.
@@ -748,6 +766,7 @@ const COMMANDS = {
       throw e;
     }
     const indexed = await ApiHost.index(service.name, { owner: conn });
+    if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
     const op = indexed.index.operations.find((o) => o.id === args.operation);
     if (op && !isRead(op, service.readOps)) {
@@ -2708,9 +2727,11 @@ function withApiHint(conn, request, result) {
   const shown = /** @type {{ url?: unknown } | null} */ (result)?.url;
   const opened = /** @type {{ url?: unknown }} */ (request.args).url;
   const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
-  if (typeof url !== "string" || !ApiHost.services.length) return result;
+  // Behaviour 58: no hint for a service the user turned off.
+  const on = ApiHost.services.filter((s) => s.enabled);
+  if (typeof url !== "string" || !on.length) return result;
   let told = apiHinted.get(conn);
   if (!told) apiHinted.set(conn, (told = new Set()));
-  const api = siteServices(ApiHost.services, url, told);
+  const api = siteServices(on, url, told);
   return api.length ? { ...result, api } : result;
 }

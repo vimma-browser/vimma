@@ -59,6 +59,12 @@ const notices = () =>
 const entry = (name, spec, more = "") =>
   `[api.${name}]\nspec = ${JSON.stringify(spec)}\nbase = "${BASE}"\n${more}`;
 
+/** How many descriptions the fixture served (file_vimma_agent_apis.sjs `count`). */
+async function served() {
+  const r = await fetch(`${SJS}?count`, { cache: "no-store" });
+  return /** @type {{ count: number }} */ (await r.json());
+}
+
 /** `flip`'s version from now on: 1, 2 or down (file_vimma_agent_apis.sjs). */
 const flip = (/** @type {string} */ version) =>
   fetch(`${SJS}?flip=${version}`, { cache: "no-store" });
@@ -195,18 +201,21 @@ add_task(async function a_failed_refresh_keeps_the_index_and_marks_the_row() {
   });
 });
 
-// Behaviour 65: `:api refresh` with no name refreshes every kept service, one after the other,
-// and each ends in its own notice, which `:messages` keeps.
+// Behaviour 65: `:api refresh` with no name refreshes every kept service that is on, one after
+// the other, and each ends in its own notice, which `:messages` keeps.
 add_task(async function api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice() {
   const three = [
     entry("alpha", `${SJS}?flip`),
     entry("beta", `${SJS}?ok`, 'only = ["pet"]\n'),
     entry("gamma", `${SJS}?missing`),
+    // Behaviour 58: a service that is off downloads nothing, and is left out.
+    entry("delta", `${SJS}?ok`, "enabled = false\n"),
   ].join("\n");
   await withApis(three, async () => {
     await ApiHost.refresh("alpha");
     await flip("2");
     const before = notices().length;
+    const asked = (await served()).count;
     await runCommand("api refresh");
     await until(() => notices().length >= before + 4, "a notice for each service");
     Assert.deepEqual(notices().slice(before), [
@@ -215,6 +224,7 @@ add_task(async function api_refresh_without_a_name_refreshes_all_and_each_ends_i
       "beta: 2 operations (of 3; only)",
       "gamma: description unreachable (the description's server answered 404)",
     ]);
+    Assert.equal((await served()).count, asked + 3, "one download each, none for delta");
   });
   await withApis("", async () => {
     await runCommand("api refresh");

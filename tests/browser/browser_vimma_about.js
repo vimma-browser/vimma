@@ -302,8 +302,8 @@ add_task(async function the_report_counts_open_tabs_beside_the_workspace_model()
 });
 
 /**
- * A config folder whose apis/ holds a kept service with a purpose, a proposed one and a file with
- * an error, and a service tried with `:api add`, in force for `task` with vimma.feature.agent_apis
+ * A config folder whose apis/ holds a kept service with a purpose, a proposed one, one turned off
+ * and a file with an error, and a service tried with `:api add`, in force for `task` with vimma.feature.agent_apis
  * on (docs/specs/agent-apis.md behaviour 67). Each name, address, purpose and the file's error is
  * one the page and the report must never show.
  * @param {() => Promise<void>} task
@@ -325,6 +325,8 @@ async function withApiServices(task) {
       'base = "https://api.secretshop.example"\npurpose = "find my hidden gifts"\n',
       '[api.quietpets]\nspec = "https://quietpets.example/openapi.json"',
       'base = "https://api.quietpets.example"\nproposed = true\n',
+      '[api.offthing]\nspec = "https://offthing.example/openapi.json"',
+      'base = "https://api.offthing.example"\nenabled = false\n',
       '[api.brokenthing]\nspec = "https://brokenthing.example/openapi.json"',
       'base = "http://brokenthing.example"\n',
     ].join("\n"),
@@ -371,6 +373,7 @@ const API_SECRETS = [
   "secretshop",
   "quietpets",
   "brokenthing",
+  "offthing",
   "triedpets",
   "example",
   "hidden gifts",
@@ -388,7 +391,7 @@ add_task(async function the_apis_section_counts_services_and_names_none() {
     const doc = docOf(tab.linkedBrowser);
     Assert.equal(doc.getElementById("apis-heading")?.textContent, "APIs", "the heading");
     const text = section(tab.linkedBrowser, "apis");
-    Assert.stringContains(text, "2 kept, 1 tried, 0 off, 1 file with an error, 0 paused");
+    Assert.stringContains(text, "2 kept, 1 tried, 1 off, 1 file with an error, 0 paused");
     Assert.stringContains(text, ":api lists them");
     const html = doc.documentElement.outerHTML;
     for (const secret of API_SECRETS) {
@@ -423,7 +426,7 @@ add_task(async function the_report_holds_no_service_name_purpose_or_address() {
     const text = AboutVimma.report(await AboutVimma.collect(window));
     Assert.stringContains(
       text,
-      "\nAPIs: 2 kept, 1 tried, 0 off, 1 file with an error, 0 paused\n",
+      "\nAPIs: 2 kept, 1 tried, 1 off, 1 file with an error, 0 paused\n",
       "the counts",
     );
     for (const secret of API_SECRETS) {

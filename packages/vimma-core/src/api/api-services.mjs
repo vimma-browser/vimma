@@ -14,7 +14,14 @@
  */
 import { closest } from "../keys/actions.mjs";
 import { INDEX_VERSION, MAX_INDEX_CHARS, MAX_SCHEMES, SCHEME_NAME } from "./openapi-index.mjs";
-import { APIS_DIR, isLocalHost } from "../config/apis-file.mjs";
+import {
+  APIS_DIR,
+  MAX_PURPOSE_CHARS,
+  checkBase,
+  isLocalHost,
+  serviceValueProblem,
+} from "../config/apis-file.mjs";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
@@ -32,7 +39,7 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
-  "drop <name>, confirm <name>, set <name> write on|off, refresh [<name>], " +
+  "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh [<name>], " +
   "token <name> [--forget], remove <name>, restore <name> or rename <name> <new name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
@@ -48,8 +55,10 @@ export const MAX_TOKEN_CHARS = 4096;
  * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
  * address, its `spec` null, takes the selected tab's (behaviour 77): a word of a name's form is a
  * name, since an address starts with https://. `confirm <name>` and `set <name> write on|off` are
- * behaviours 43 and 44; every other key of `set` is an edit of the file (decision 38).
- * `refresh` without a name refreshes every kept service (behaviour 65, decision 56).
+ * behaviours 43 and 44; `set <name> on|off` and the keys of behaviour 57 are decisions 50 and 51,
+ * each value held to the file's own rules here, before anything is asked or written; `spec`,
+ * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
+ * every kept service that is on (behaviour 65, decision 56).
  * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
@@ -58,6 +67,12 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "rename", name: string, to: string }
  *   | { kind: "confirm", name: string }
  *   | { kind: "set", name: string, key: "write", value: boolean }
+ *   | { kind: "set", name: string, key: "enabled", value: boolean }
+ *   | { kind: "set", name: string, key: "purpose", value: string }
+ *   | { kind: "set", name: string, key: "base", value: string }
+ *   | { kind: "set", name: string, key: "sites", value: string[] }
+ *   | { kind: "set", name: string, key: "max_chars", value: number }
+ *   | { kind: "only", name: string, add: boolean, entry: string }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -96,23 +111,7 @@ export function parseApiCommand(text) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
-  if (verb === "set") {
-    if (name === undefined || !NAME.test(name) || !rest.length) {
-      return { kind: "refuse", text: ":api set takes a service name and write on or write off" };
-    }
-    const [key, value, ...more] = rest;
-    if (key !== "write") {
-      return {
-        kind: "refuse",
-        // The word is not repeated: a token pasted there by mistake would show again.
-        text: `:api set takes write on or write off; change other keys in ${APIS_DIR}/${name}.toml`,
-      };
-    }
-    if ((value !== "on" && value !== "off") || more.length) {
-      return { kind: "refuse", text: `:api set ${name} write takes on or off` };
-    }
-    return { kind: "set", name, key, value: value === "on" };
-  }
+  if (verb === "set") return parseSet(text ?? "", name, rest);
   if (verb === "rename") {
     const [to, ...more] = rest;
     if (
@@ -156,6 +155,84 @@ export function parseApiCommand(text) {
     "rename",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
+}
+
+/**
+ * `:api set <name> …` (behaviours 44, 57 and 58). `purpose` and `only` take the rest of the line
+ * as typed, inner spaces kept, since a purpose is a sentence and a tag may have spaces. A word
+ * that is no form is not repeated: a token pasted there by mistake would show again.
+ * @param {string} text  the whole argument of `:api`
+ * @param {string | undefined} name  @param {string[]} rest  the words after the name
+ * @returns {ReturnType<typeof parseApiCommand>}
+ */
+function parseSet(text, name, rest) {
+  if (name === undefined || !NAME.test(name) || !rest.length) {
+    return {
+      kind: "refuse",
+      text: ":api set takes a service name and what to set (on, off, write on|off, purpose, …)",
+    };
+  }
+  /** @param {string} why */
+  const no = (why) => ({ kind: /** @type {const} */ ("refuse"), text: `:api set ${name} ${why}` });
+  const [key = "", value, ...more] = rest;
+  // The rest of the line after `<key>`, as typed.
+  const tail = () =>
+    text
+      .trim()
+      .replace(/^set\s+\S+\s+\S+/, "")
+      .trim();
+  if (key === "on" || key === "off") {
+    if (value !== undefined) return no(`${key} takes nothing more`);
+    return { kind: "set", name, key: "enabled", value: key === "on" };
+  }
+  if (key === "write") {
+    if ((value !== "on" && value !== "off") || more.length) return no("write takes on or off");
+    return { kind: "set", name, key, value: value === "on" };
+  }
+  if (key === "purpose") {
+    // Quotes around the whole text are the habit of a shell, not part of the purpose.
+    const quoted = /^"([^"]*)"$/.exec(tail());
+    const purpose = quoted ? /** @type {string} */ (quoted[1]) : tail();
+    if (serviceValueProblem("purpose", purpose)) {
+      return no(
+        `purpose takes 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the ` +
+          "service is for",
+      );
+    }
+    return { kind: "set", name, key, value: purpose };
+  }
+  if (key === "sites") {
+    const hosts = [...new Set(rest.slice(1).map((h) => h.toLowerCase()))];
+    if (serviceValueProblem("sites", hosts)) {
+      return no("sites takes host names, such as github.com, or none to remove the line");
+    }
+    return { kind: "set", name, key, value: hosts };
+  }
+  if (key === "max_chars") {
+    const n = /^\d{1,7}$/.test(value ?? "") && !more.length ? Number(value) : NaN;
+    if (!(n >= MIN_MAX_CHARS && n <= MAX_MAX_CHARS)) {
+      return no(`max_chars takes a whole number from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
+    }
+    return { kind: "set", name, key, value: n };
+  }
+  if (key === "only") {
+    const m = /^([+-])\s*(\S.*)$/s.exec(tail());
+    if (!m) return no("only takes +<entry> or -<entry>");
+    const entry = /** @type {string} */ (m[2]).trim();
+    const problem = serviceValueProblem("only", [entry]);
+    if (problem) return no(`only: ${problem}`);
+    return { kind: "only", name, add: m[1] === "+", entry };
+  }
+  if (key === "base") {
+    if (value === undefined || more.length) return no("base takes one https:// address");
+    const checked = checkBase(value);
+    if (!checked.ok) return no(`base: ${checked.message}`);
+    return { kind: "set", name, key, value: checked.base };
+  }
+  return no(
+    "takes on, off, write on|off, purpose <text>, sites <host> …, max_chars <n>, only +<entry>, " +
+      `only -<entry> or base <address>; change other keys in ${APIS_DIR}/${name}.toml`,
+  );
 }
 
 /**
