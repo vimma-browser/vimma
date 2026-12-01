@@ -743,7 +743,7 @@ export function hostRunners(host, page) {
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (/** @type {WindowState} */ s) =>
       Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget|log|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // `:mcp [on|off|forget|log [<text>]|request]` (docs/specs/vimma-mcp.md): agents and the agent
     // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
       s.notice.hide();
@@ -751,7 +751,7 @@ export function hostRunners(host, page) {
         text,
         (question, yes) => s.rename.ask(question, yes),
         (t) => s.notice.show(t),
-        () => s.mcpLog.open(),
+        (filter) => s.mcpLog.openWith(filter),
         (view, waits) =>
           s.request.open(view, waits, () =>
             s.notice.show("mcp: that question is no longer waiting"),
@@ -761,7 +761,8 @@ export function hostRunners(host, page) {
       if (said) s.notice.show(said);
     },
     // `:api [list | add [<address>] [<name>] | keep <name> | drop <name> | refresh <name> |
-    // token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`
+    // token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name> |
+    // log <name>]`
     // (docs/specs/agent-apis.md behaviours 5, 26, 32 to 34, 75 and 77, decisions 59 and 60), behind
     // its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
@@ -769,6 +770,7 @@ export function hostRunners(host, page) {
       const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {
         field: s.apiToken,
         openList: () => s.apiList.open(),
+        openLog: (service) => s.mcpLog.openWith({ service }),
         ask: (question, yes, no) => s.rename.ask(question, yes, no),
         choose: (question, choices, options) => s.rename.choose(question, choices, options),
         clear: () => s.notice.hide(),

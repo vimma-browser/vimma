@@ -2458,6 +2458,34 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`names, agents, files and errors are shown escaped`](../../packages/vimma-core/test/api-list.test.ts)
+- M83. The keys of `:api`'s list and of a service's view ([agent-apis](../specs/agent-apis.md)
+  behaviours 61 and 62, decisions 53 and 54) **must** add no way in for an agent: `t`, `w`, `c`,
+  `r`, `l`, `o`, `y` and `Y` reach the list only as keys the user presses in Vimma's own
+  interface, which no agent key, page or tool reaches (mcp-drive D9), within what `:control on`
+  grants (S13). Each runs the user's own command (`:api token`, `:api set <name> write`,
+  `:api confirm`, `:api refresh`, `:api log`) through the same code, so it keeps that
+  command's question and refusals: `t` opens the masked field only on the user's key (decision
+  22), `w` still waits for `:api confirm` on a proposed service (M73), and `c` asks the same
+  question with `base` and `spec` whole, after Firefox's dialog delay
+  (`security.dialog_enable_delay`), so that a key typed as the list closes, such as its `y`,
+  does not answer it. A key that does not apply says why and changes nothing.
+  `o` opens the service's file read-only, as `:config` opens `config.toml`, and is refused
+  while the selected tab is in the agent workspace or a conversation's container, since the tab
+  would open there and an agent can read those tabs; Vimma never writes a token into a service's
+  file. `y` and `Y` copy the
+  service's name and its file's path to the clipboard, nothing else, and only for a file whose
+  name is a service's name, so that no control or bidi character of a synced file's name is
+  pasted. `:mcp log <text>`,
+  `:api log <name>` and `l` only filter the log the user can already open: each row keeps its
+  service and host as its question named them (an API call's service and the host of its
+  address, a proposal's name and the host of its `base`, a page step's tab address), never a
+  token or a body, and the filter is the user's own text.
+  [`a kept service: each key runs its command, opens the file, opens the log or copies`](../../packages/vimma-core/test/api-list.test.ts),
+  [`a file with an error: the file opens and copies, the log opens, the rest says why`](../../packages/vimma-core/test/api-list.test.ts),
+  [`the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`o_opens_the_service_file_as_a_read_only_view`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`the log filter matches a row's service, agent or host without case`](../../packages/vimma-core/test/agent.test.ts),
+  [`mcp_log_with_text_and_api_log_list_only_matching_rows`](../../tests/browser/browser_vimma_agent_apis_manage.js)
 - M84. A service the user turned off ([agent-apis](../specs/agent-apis.md) behaviour 58,
   decision 51): while its file says `enabled = false`, written by the user's
   `:api set <name> off` or by hand, the service **must** be in force for no agent:
