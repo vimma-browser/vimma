@@ -40,7 +40,7 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
   "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh [<name>], " +
-  "token <name> [--forget], remove <name>, restore <name> or rename <name> <new name>";
+  "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name> or log <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -58,8 +58,10 @@ export const MAX_TOKEN_CHARS = 4096;
  * behaviours 43 and 44; `set <name> on|off` and the keys of behaviour 57 are decisions 50 and 51,
  * each value held to the file's own rules here, before anything is asked or written; `spec`,
  * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
- * every kept service that is on (behaviour 65, decision 56).
+ * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
+ * rows of `:mcp log` for that service.
  * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
+ *   | { kind: "log", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
@@ -106,7 +108,8 @@ export function parseApiCommand(text) {
     verb === "restore" ||
     verb === "keep" ||
     verb === "drop" ||
-    verb === "confirm"
+    verb === "confirm" ||
+    verb === "log"
   ) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
@@ -153,6 +156,7 @@ export function parseApiCommand(text) {
     "remove",
     "restore",
     "rename",
+    "log",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }

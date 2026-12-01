@@ -10,6 +10,7 @@ import {
   planMcpSwitch,
   mcpState,
 } from "../src/agent/agent.mjs";
+import { logMatches, logPlace } from "../src/agent/agent-prompt.mjs";
 import { workspaceItems } from "../src/ui/picker.mjs";
 import { parseCommandLine as parseCommand } from "../src/keys/cmdline.mjs";
 import { ACTIONS, getAction } from "../src/keys/actions.mjs";
@@ -25,12 +26,84 @@ describe(":mcp words", () => {
     expect(parseMcpCommand("revoke")).toEqual({ kind: "revoke" });
     // docs/specs/mcp-drive.md D14: the last 100 agent calls.
     expect(parseMcpCommand("log")).toEqual({ kind: "log" });
+    // docs/specs/agent-apis.md behaviour 62: the rows whose service, agent or host has the text.
+    expect(parseMcpCommand("log  Shop ")).toEqual({ kind: "log", filter: "Shop" });
+    expect(parseMcpCommand("LOG claude  code")).toEqual({ kind: "log", filter: "claude code" });
+    expect(parseMcpCommand("on now")).toEqual({
+      kind: "refuse",
+      text: ":mcp takes on, off, revoke, forget, log [<text>] or request",
+    });
     // docs/specs/agent-apis.md Delivery 8: the waiting write through an API, whole.
     expect(parseMcpCommand("request")).toEqual({ kind: "request" });
     expect(parseMcpCommand("maybe")).toEqual({
       kind: "refuse",
-      text: ":mcp takes on, off, revoke, forget, log or request",
+      text: ":mcp takes on, off, revoke, forget, log [<text>] or request",
     });
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 62, decision 54: one log, filtered.
+describe(":mcp log <text> and :api log <name>", () => {
+  const row = {
+    at: 0,
+    client: "Claude-Code",
+    tool: "vimma_api_call",
+    title: "",
+    detail: "shop GET https://api.shop.example/items",
+    outcome: "replied" as const,
+    why: "200",
+    service: "shop",
+    host: "api.shop.example",
+  };
+  const page = {
+    ...row,
+    client: "",
+    tool: "vimma_keys",
+    detail: "3j",
+    outcome: "yes" as const,
+    service: undefined,
+    host: "news.example",
+  };
+
+  test("the log filter matches a row's service, agent or host without case", () => {
+    expect(logMatches(row, { text: "SHOP" })).toBe(true);
+    expect(logMatches(row, { text: "claude" })).toBe(true);
+    expect(logMatches(row, { text: "api.shop.EX" })).toBe(true);
+    // The detail, the tool and the outcome are not what the filter reads.
+    expect(logMatches(row, { text: "items" })).toBe(false);
+    expect(logMatches(row, { text: "vimma_api" })).toBe(false);
+    expect(logMatches(row, { text: "200" })).toBe(false);
+    expect(logMatches(page, { text: "news" })).toBe(true);
+    expect(logMatches(page, { text: "shop" })).toBe(false);
+    // A row without a client is "an agent", as the log shows it.
+    expect(logMatches(page, { text: "an agent" })).toBe(true);
+  });
+
+  test(":api log <name> lists the rows of that service alone", () => {
+    expect(logMatches(row, { service: "shop" })).toBe(true);
+    // Not a part of a name, an agent or a host: `git` is not `github`'s rows.
+    expect(logMatches({ ...row, service: "github" }, { service: "git" })).toBe(false);
+    expect(logMatches(row, { service: "claude-code" })).toBe(false);
+    expect(logMatches(page, { service: "news" })).toBe(false);
+  });
+
+  test("a row's service and host come from what its question showed", () => {
+    expect(
+      logPlace({ service: "shop", host: "api.shop.example", url: "https://x.example/" }),
+    ).toEqual({ service: "shop", host: "api.shop.example" });
+    expect(logPlace({ service: "shop" })).toEqual({ service: "shop" });
+    // A proposal names its service, and its base's host.
+    expect(logPlace({ proposal: true, name: "pets", host: "pets.example" })).toEqual({
+      service: "pets",
+      host: "pets.example",
+    });
+    // A page step names its tab's address.
+    expect(logPlace({ tab: 3, title: "News", url: "https://news.example:8443/a?b" })).toEqual({
+      host: "news.example:8443",
+    });
+    expect(logPlace({ url: "about:blank" })).toEqual({});
+    expect(logPlace({ url: "not a url" })).toEqual({});
+    expect(logPlace({ name: "pets" })).toEqual({});
   });
 });
 
