@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* exported apisFolder, apiFileTexts, writeApis */
+/* exported apisFolder, apiFileTexts, readApisFolder, writeApis */
 
 /**
  * The folder of service files beside config.toml in `dir`.
@@ -61,4 +61,21 @@ async function writeApis(dir, toml, { mode } = {}) {
     if (mode !== undefined) await IOUtils.setPermissions(path, mode);
   }
   return folder;
+}
+
+/**
+ * The folder apis/ in `folder` as a poll of ConfigHost reads it now, to hand to
+ * ApiHost.folderRead later: a poll whose read lands in the middle of one of Vimma's writes.
+ * @param {string} folder
+ * @returns {Promise<{ dir: string, names: string[], over: string[],
+ *   files: { fileName: string, path: string, text: string }[] }>}
+ */
+async function readApisFolder(folder) {
+  const names = (await IOUtils.getChildren(folder)).map((p) => PathUtils.filename(p)).sort();
+  const files = [];
+  for (const fileName of names.filter((n) => n.endsWith(".toml") && !n.startsWith("."))) {
+    const path = PathUtils.join(folder, fileName);
+    files.push({ fileName, path, text: await IOUtils.readUTF8(path) });
+  }
+  return { dir: folder, names, files, over: [] };
 }
