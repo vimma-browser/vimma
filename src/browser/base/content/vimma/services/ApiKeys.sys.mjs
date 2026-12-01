@@ -142,26 +142,36 @@ export const ApiKeys = {
    * Moves `from`'s token to `to` (agent-apis behaviour 75): the login's user name changes and its
    * value, the token and its origin as OSKeyStore encrypted them, stays as it is, so the token is
    * never decrypted and no keyring is asked. Refused when `to` has a token: the store
-   * refuses a second login of that name too (storage-json.sys.mjs, modifyLoginAsync).
+   * refuses a second login of that name too (storage-json.sys.mjs, modifyLoginAsync). Listing the
+   * logins decrypts the login store, so a locked one asks for its primary password, as `delete`.
    * @param {string} from @param {string} to
    * @returns {Promise<boolean>} whether there was a token to move
    */
   async rename(from, to) {
     if (!from || !to) throw new Error("two service names are needed");
+    // Checked first, also when `from` has none: a file renamed to `to` would take that token.
+    if ((await search(to)).length) throw new Error("a token is stored under the new name");
     const old = await search(from);
     if (!old.length) return false;
-    if ((await search(to)).length) throw new Error("a token is stored under the new name");
     const first = /** @type {nsILoginInfo} */ (old[0]);
     // The same encrypted value under the new name: the store keeps the login's guid and dates,
     // and marks no password change since the value is unchanged (LoginHelper.buildModifiedLogin).
     const login = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(Ci.nsILoginInfo);
     login.init(TOKEN_ORIGIN, null, REALM, to, first.password, "", "");
     await logins().modifyLoginAsync(first, login);
-    // `set` keeps one login a service; any second one is stale, as it would be there.
-    for (const extra of old.slice(1)) await logins().removeLoginAsync(extra);
     const origin = known.get(from);
     known.delete(from);
+    known.delete(to);
     if (origin !== undefined) known.set(to, origin);
+    // `set` keeps one login a service; any second one is stale, as it would be there. The token
+    // has moved by now, so a failure here is logged and the rename stands.
+    for (const extra of old.slice(1)) {
+      await logins()
+        .removeLoginAsync(extra)
+        .catch((/** @type {Thrown} */ e) =>
+          console.error("vimma: a stale API token login could not be removed", e?.name),
+        );
+    }
     return true;
   },
 

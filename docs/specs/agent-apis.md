@@ -884,7 +884,8 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     hand leaves its token under the old name, where the service no longer finds it. It moves
     `apis/<old>.toml` to `apis/<new>.toml` as it is, `proposed` and every other line with it;
     the stored token, with the origin it is bound to, to the new name, without decrypting it,
-    so that the command never asks for a keyring; the record of the files seen (decision 61),
+    so that the command never asks for a keyring (a locked login store still asks for its
+    primary password, as `:api remove` does); the record of the files seen (decision 61),
     so that the renamed file is not said as a new one; and the reason of a failed refresh. The
     cached index is keyed by the description's address and not the name, so the renamed
     service uses it without a download. A description beside the file, such as `<old>.json`,
@@ -896,8 +897,8 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     the folder (one with an error included), a try (running or ended) or a stored token
     already has it, so that nothing is replaced; the refusal for a token names
     `:api token <new> --forget`. It is refused as well while the folder holds more than 32
-    service files, because a new name can move a service past the 32nd (behaviour 27). The
-    file moves first, never over another file, and moves back when the token cannot be moved,
+    service files, because a new name can move a service past the 32nd (behaviour 27). While
+    it runs, its new name is taken for proposals, tries and `:api add`. The file moves first, never over another file, and moves back when the token cannot be moved,
     so that a failure leaves the service as it was.
 
     Once the file has moved, every allowance, record of a proposal and hint for the old name
@@ -2424,6 +2425,9 @@ With Delivery 14:
   - `rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed`
   - `rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`
   - `a_token_that_cannot_be_moved_moves_the_file_back`
+  - `a_token_is_never_moved_over_another`
+  - `a_failed_move_back_is_said_and_the_newcomer_is_announced`
+  - `a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`
 - `browser_vimma_agent_apis_manage.js`:
   - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
   - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`

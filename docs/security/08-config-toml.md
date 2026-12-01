@@ -430,14 +430,19 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     the rule for a service's name, so the move stays in the folder; it is refused when any file
     of the folder, a try or a stored token already has it, and while the folder holds more than
     32 service files. The file's content and mode are unchanged, `proposed` included; a link is
-    moved as a link. When the token cannot be moved (12-agents-mcp.md M71), the file is moved
-    back, and a notice that names both files says so if that fails too. The old name's
+    moved as a link, and a link at the new name, one to nothing included, is never replaced (up
+    to the same check-then-rename window as a proposal's file). When the token cannot be moved
+    (12-agents-mcp.md M71), the file is moved back, with the same check, and a notice that names
+    both files says so if that fails; a file that took the old name meanwhile is then said as a
+    new file. The old name's
     allowances and records end as for a removal, since its name leaves the services in force;
     the new file is added to `vimma/apis-seen.json` before the move, so the rename is not said
     as a new file.
     [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never

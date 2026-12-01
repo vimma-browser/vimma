@@ -146,6 +146,29 @@ async function agentClient() {
   return c;
 }
 
+/**
+ * Every new-file notice (decision 61) ConfigHost takes from ApiHost while `task` runs, with what
+ * is left after it.
+ * @param {() => Promise<void>} task
+ */
+async function newFileNotices(task) {
+  /** @type {string[]} */
+  const said = [];
+  const real = ApiHost.takeNewFilesNotice;
+  ApiHost.takeNewFilesNotice = () => {
+    const text = real.call(ApiHost);
+    if (text) said.push(text);
+    return text;
+  };
+  try {
+    await task();
+    ApiHost.takeNewFilesNotice();
+  } finally {
+    ApiHost.takeNewFilesNotice = real;
+  }
+  return said;
+}
+
 /** The oldest waiting question, once there is one. */
 async function question() {
   await until(() => AgentGate.waiting.length > 0, "a question waits");
@@ -175,12 +198,16 @@ add_task(async function rename_moves_the_file_its_token_and_its_seen_record_and_
         decrypted++;
         return decrypt.apply(OSKeyStore, args);
       };
+      let notices;
       try {
-        await runCommand("api rename github gh");
-        await until(() => noticeText().includes("github → gh: renamed"), "the notice says so");
+        notices = await newFileNotices(async () => {
+          await runCommand("api rename github gh");
+          await until(() => noticeText().includes("github → gh: renamed"), "the notice says so");
+        });
       } finally {
         OSKeyStore.decrypt = decrypt;
       }
+      Assert.deepEqual(notices, [], "the renamed file is not said as new");
       Assert.equal(decrypted, 0, "the token moved without being decrypted");
 
       Assert.deepEqual(await filesOf(folder), ["gh.toml", "two.toml"], "the file has moved");
@@ -210,7 +237,6 @@ add_task(async function rename_moves_the_file_its_token_and_its_seen_record_and_
         await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, "vimma", "apis-seen.json")),
       );
       Assert.deepEqual(seen.files, ["gh.toml", "two.toml"], "the seen record has the new name");
-      Assert.equal(ApiHost.takeNewFilesNotice(), "", "the renamed file is not said as new");
 
       Assert.deepEqual(await IOUtils.getChildren(ApiHost.cacheDir), cache, "the cache stays");
       Assert.equal(await ApiHost.cachedCount("gh"), operations, "and serves the new name");
@@ -238,6 +264,12 @@ add_task(async function rename_ends_the_old_names_allowance_and_a_waiting_questi
       text: "one → two: renamed",
       error: false,
     });
+    // Nothing given for the old name carries over to the new one.
+    const renamed = c.request("agent-api-call", { service: "two", operation: "listPets" });
+    const q2 = await question();
+    Assert.equal(q2.what.service, "two", "the new name asks");
+    AgentGate.answer(q2.id, { kind: "deny" });
+    await c.response(renamed);
     Assert.deepEqual(await ApiHost.rename("two", "one"), {
       text: "two → one: renamed",
       error: false,
@@ -338,5 +370,94 @@ add_task(async function a_token_that_cannot_be_moved_moves_the_file_back() {
     Assert.deepEqual(await filesOf(folder), ["github.toml"], "the file is back");
     Assert.ok(ApiHost.service("github"), "in force under its name");
     Assert.deepEqual(await tokenNames(), ["github"], "with its token");
+  });
+});
+
+// Review of behaviour 75: the login store refuses a token moved over another, also when the old
+// name has none, and leaves both as they were.
+add_task(async function a_token_is_never_moved_over_another() {
+  await withApis(null, async () => {
+    await ApiKeys.set("one", TOKEN, ORIGIN);
+    await ApiKeys.set("two", "another-token", ORIGIN);
+    await Assert.rejects(ApiKeys.rename("one", "two"), /new name/, "refused");
+    await Assert.rejects(ApiKeys.rename("free", "two"), /new name/, "also with none to move");
+    Assert.deepEqual(await tokenNames(), ["one", "two"]);
+    Assert.equal(await ApiKeys.get("one", ORIGIN), TOKEN, "one keeps its token");
+    Assert.equal(await ApiKeys.get("two", ORIGIN), "another-token", "and two its own");
+  });
+});
+
+// Review of behaviour 75: when the move back finds a file that took the old name meanwhile, the
+// renamed file stays, the notice says so, and the newcomer is said as a new file.
+add_task(async function a_failed_move_back_is_said_and_the_newcomer_is_announced() {
+  await withApis(service("github", 'auth = "token"\n'), async ({ folder }) => {
+    await ApiKeys.set("github", TOKEN, ORIGIN);
+    ApiHost.takeNewFilesNotice();
+    const real = ApiKeys.rename;
+    ApiKeys.rename = async () => {
+      await IOUtils.writeUTF8(
+        PathUtils.join(folder, "github.toml"),
+        `spec = "${SERVICE}?description"\nbase = "https://example.org"\n`,
+      );
+      throw new Error("the primary password was refused");
+    };
+    let notices;
+    try {
+      notices = await newFileNotices(async () => {
+        Assert.deepEqual(await ApiHost.rename("github", "gh"), {
+          text: "github: its token could not be moved, and apis/gh.toml could not be moved back (rename it to github.toml by hand)",
+          error: true,
+        });
+      });
+    } finally {
+      ApiKeys.rename = real;
+    }
+    Assert.deepEqual(await filesOf(folder), ["gh.toml", "github.toml"], "nothing replaced");
+    Assert.deepEqual(
+      notices,
+      ["new API file github.toml → https://example.org"],
+      "the file Vimma did not write is said, the one it moved is not",
+    );
+    Assert.deepEqual(await tokenNames(), ["github"], "the token kept its name");
+  });
+});
+
+// Behaviour 75 and 08-config-toml.md F10: a link is moved as a link, and a link at the new name,
+// even one to nothing, is never replaced.
+add_task(async function a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced() {
+  await withApis(null, async ({ dir, folder }) => {
+    const target = PathUtils.join(dir, "elsewhere.toml");
+    await IOUtils.makeDirectory(folder, { ignoreExisting: true });
+    await IOUtils.writeUTF8(target, `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`);
+    const linked = (/** @type {string} */ at) => {
+      const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      f.initWithPath(at);
+      return f.isSymlink();
+    };
+    // IOUtils makes no links: the system's `ln`, run without a shell.
+    const ln = (/** @type {string} */ to, /** @type {string} */ at) => {
+      const exe = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      exe.initWithPath("/bin/ln");
+      const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+      p.init(exe);
+      p.run(true, ["-s", to, at], 3);
+      Assert.ok(linked(at), `ln -s ${to} ${at}`);
+    };
+    ln(target, PathUtils.join(folder, "one.toml"));
+    ln(PathUtils.join(dir, "nothing.toml"), PathUtils.join(folder, "dangling.toml"));
+    await ConfigHost.reload();
+    Assert.ok(ApiHost.service("one"), "the linked service is in force");
+
+    const refused = await ApiHost.rename("one", "dangling");
+    Assert.ok(refused.error, refused.text);
+    Assert.ok(linked(PathUtils.join(folder, "dangling.toml")), "the link at the new name stays");
+
+    Assert.deepEqual(await ApiHost.rename("one", "two"), {
+      text: "one → two: renamed",
+      error: false,
+    });
+    Assert.ok(linked(PathUtils.join(folder, "two.toml")), "moved as a link");
+    Assert.ok(await exists(target), "the file it points to stays where it was");
+    Assert.ok(ApiHost.service("two"), "in force under the new name");
   });
 });

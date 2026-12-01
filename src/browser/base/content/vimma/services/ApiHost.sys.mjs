@@ -142,6 +142,12 @@ let sweepTimer = null;
  */
 const tries = new Map();
 /**
+ * The new names of the renames that run (behaviour 75): taken for a proposal, a try and `:api add`
+ * until the folder is read again, so that none starts under a name a rename is moving a file to.
+ * @type {Set<string>}
+ */
+const renaming = new Set();
+/**
  * Bumped by `:mcp revoke`: a try whose download began before a revoke is not started after it
  * (decision 36, review of Delivery 10).
  */
@@ -721,6 +727,81 @@ async function writeKept(p, entry, { proposed, keeping }) {
   return { ok: true };
 }
 
+/**
+ * The steps of `:api rename` once its names are checked (ApiHost.rename): the file, then the
+ * token, the file back when the token cannot move, then the seen record and a failed refresh's
+ * reason under the new name, and the folder read again.
+ * @param {string} from @param {string} to
+ * @param {{ fromFile: string, toFile: string }} plan
+ * @param {ApiService} asRead  the service in force when the command ran
+ * @returns {Promise<{ text: string, error: boolean }>}
+ */
+async function renameNow(from, to, { fromFile, toFile }, asRead) {
+  const w = /** @type {ApisWriter} */ (writer);
+  // Never over a token: it would send the other service's token to this one's base. Listing
+  // decrypts nothing of OSKeyStore, but a locked login store asks for its primary password.
+  let taken;
+  try {
+    taken = await ApiKeys.stored(to);
+  } catch (e) {
+    console.error("vimma: the API tokens could not be listed", /** @type {Thrown} */ (e)?.name);
+    return {
+      text: `${from}: the stored tokens could not be read; nothing was renamed`,
+      error: true,
+    };
+  }
+  if (taken) {
+    return {
+      text: `${to}: a token is stored under that name (:api token ${to} --forget removes it); nothing was renamed`,
+      error: true,
+    };
+  }
+  /** The file at `name` still reads as the service the command named. @param {string} text */
+  const asNamed = (text) => sameService(parseServiceFile(fromFile, text).service, asRead);
+  const known = await loadSeen();
+  // Vimma writes the new name: no notice of a new file, also for a poll during the move.
+  const toWasSeen = known.has(toFile);
+  known.add(toFile);
+  const moved = await w.rename(fromFile, toFile, asNamed);
+  if ("error" in moved) {
+    if (!toWasSeen) known.delete(toFile);
+    return { text: `${from}: ${moved.error}`, error: true };
+  }
+  try {
+    await ApiKeys.rename(from, to);
+  } catch (e) {
+    // A locked store whose primary password was refused, or a login of the new name made
+    // meanwhile: the file goes back, so the token and its service keep one name.
+    console.error("vimma: an API token could not be moved", /** @type {Thrown} */ (e)?.name);
+    const back = await w.rename(toFile, fromFile, asNamed);
+    if ("ok" in back) {
+      if (!toWasSeen) known.delete(toFile);
+      // Back in place, it is the file Vimma read, even if a poll dropped it meanwhile.
+      known.add(fromFile);
+    } else {
+      // The file stays at the new name, which Vimma wrote; a file that took the old name
+      // meanwhile is not Vimma's and is said once (decision 61).
+      known.delete(fromFile);
+    }
+    await saveSeen();
+    await w.reload();
+    if ("error" in back) {
+      return {
+        text: `${from}: its token could not be moved, and ${APIS_DIR}/${toFile} could not be moved back (rename it to ${fromFile} by hand)`,
+        error: true,
+      };
+    }
+    return { text: `${from}: its token could not be moved; nothing was renamed`, error: true };
+  }
+  known.delete(fromFile);
+  await saveSeen();
+  const problem = problems.get(from);
+  problems.delete(from);
+  if (problem) problems.set(to, problem);
+  await w.reload();
+  return { text: `${from} → ${to}: renamed`, error: false };
+}
+
 export const ApiHost = {
   /** Whether the feature is on (decision 18): off, apis/ is not read and `:api` is hidden. */
   get enabled() {
@@ -1150,7 +1231,11 @@ export const ApiHost = {
    * @returns {string[]}
    */
   get takenNames() {
-    return [...ApiHost.fileNames, ...[...tries].flatMap(([name, t]) => (t.ended ? [] : [name]))];
+    return [
+      ...ApiHost.fileNames,
+      ...[...tries].flatMap(([name, t]) => (t.ended ? [] : [name])),
+      ...renaming,
+    ];
   },
 
   /**
@@ -1311,62 +1396,20 @@ export const ApiHost = {
     if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
     const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
     if ("error" in plan) return { text: plan.error, error: true };
-    const asRead = /** @type {ApiService} */ (serviceNamed(from));
-    // Never over a token: it would send the other service's token to this one's base.
-    let taken;
-    try {
-      taken = await ApiKeys.stored(to);
-    } catch (e) {
-      console.error("vimma: the API tokens could not be listed", /** @type {Thrown} */ (e)?.name);
+    if (renaming.has(to)) {
       return {
-        text: `${from}: the stored tokens could not be read; nothing was renamed`,
+        text: `${to}: another rename is moving a file to that name; nothing was renamed`,
         error: true,
       };
     }
-    if (taken) {
-      return {
-        text: `${to}: a token is stored under that name (:api token ${to} --forget removes it); nothing was renamed`,
-        error: true,
-      };
-    }
-    const known = await loadSeen();
-    // Vimma writes the new name: no notice of a new file, also for a poll during the move.
-    const toWasSeen = known.has(plan.toFile);
-    known.add(plan.toFile);
-    const moved = await writer.rename(plan.fromFile, plan.toFile, (text) =>
-      sameService(parseServiceFile(plan.fromFile, text).service, asRead),
-    );
-    if ("error" in moved) {
-      if (!toWasSeen) known.delete(plan.toFile);
-      return { text: `${from}: ${moved.error}`, error: true };
-    }
+    // Held until the folder is read again: no try or proposal may start under the new name
+    // while the file and the token move (review of behaviour 75).
+    renaming.add(to);
     try {
-      await ApiKeys.rename(from, to);
-    } catch (e) {
-      // A locked store whose primary password was refused, or a login of the new name made
-      // meanwhile: the file goes back, so the token and its service keep one name.
-      console.error("vimma: an API token could not be moved", /** @type {Thrown} */ (e)?.name);
-      const back = await writer.rename(plan.toFile, plan.fromFile, null);
-      if (!toWasSeen) known.delete(plan.toFile);
-      // A poll during the move may have dropped it: back in place, it is not a new file.
-      known.add(plan.fromFile);
-      await saveSeen();
-      await writer.reload();
-      if ("error" in back) {
-        return {
-          text: `${from}: its token could not be moved, and ${APIS_DIR}/${plan.toFile} could not be moved back (rename it to ${plan.fromFile} by hand)`,
-          error: true,
-        };
-      }
-      return { text: `${from}: its token could not be moved; nothing was renamed`, error: true };
+      return await renameNow(from, to, plan, /** @type {ApiService} */ (serviceNamed(from)));
+    } finally {
+      renaming.delete(to);
     }
-    known.delete(plan.fromFile);
-    await saveSeen();
-    const problem = problems.get(from);
-    problems.delete(from);
-    if (problem) problems.set(to, problem);
-    await writer.reload();
-    return { text: `${from} → ${to}: renamed`, error: false };
   },
 
   /**

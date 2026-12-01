@@ -4098,7 +4098,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api drop <name>`            | Ends a try at once.                                                                                        |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                    |
-| `:api rename <name> <new>`    | Renames a kept service: its file, its token and its cached description move together.                      |
+| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                              |
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                                 |
 | `:api token <name>`           | Opens the masked field for the service's token.                                                            |
 | `:api token <name> --forget`  | Removes the service's token.                                                                               |
@@ -4175,9 +4175,11 @@ file of the folder.
 **Renaming a service.** `:api rename github gh` moves `github.toml` to `gh.toml` and its token
 with it, so you need not enter the token again, as you would after renaming the file by hand. It
 never replaces anything: a name that a file, a tried service or a stored token already has is
-refused. Agents that were allowed to use `github` are asked again for `gh`, since the allowance
-was given for the old name. A description file beside it, such as `github.json`, keeps its name.
-A tried service has no file to rename: keep it first with `:api keep`.
+refused. What you allowed an agent for `github`, such as reading it with your token, is not
+carried over to `gh`, since it was given for the old name. The description Vimma cached is used
+under the new name without a new download, and a description file beside it, such as
+`github.json`, keeps its name. A tried service has no file to rename: keep it first with
+`:api keep`.
 
 - **`[mcp] api_propose = "off"`** in `config.toml` refuses every proposal before anything is
   asked.

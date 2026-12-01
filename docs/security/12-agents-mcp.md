@@ -2003,12 +2003,16 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service's token with its file (08-config-toml.md F10); a question that asks to remove one never
   decrypts it, so it never asks for the primary password first. `:api rename <old> <new>` moves
   the token with its file (08-config-toml.md F10) by changing the login's user name alone, so the
-  encrypted token and the origin it is bound to stay as they are and it is never decrypted; it
-  is refused when a login of the new name exists, which the login store refuses too, so a token
-  is never replaced or sent to another service's `base`, and when the token cannot be moved the
-  file moves back, so a token and its service keep one name.
+  encrypted token and the origin it is bound to stay as they are and OSKeyStore never decrypts
+  it (listing the logins decrypts the login store, so a locked one asks for its primary
+  password, as `:api remove` does); it is refused when a login of the new name exists, checked
+  before the move and again when the login moves, which the login store refuses too, so a
+  token is never replaced or sent to another service's `base`, and when the token cannot be
+  moved the file moves back, so a token and its service keep one name. While a rename runs,
+  its new name is taken for proposals and tries.
   [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-  [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js) A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+  [`a_token_is_never_moved_over_another`](../../tests/browser/browser_vimma_agent_apis_rename.js) A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
   stored only as a `chrome://vimma-api` login holding the token and the origin of the
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
