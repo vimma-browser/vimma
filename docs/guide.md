@@ -3691,6 +3691,12 @@ text with link addresses.
 - **Sections follow the page's headings,** matched in order in the text that Reader View keeps.
   A heading it leaves out (a page title it moves into its own title, a sidebar heading) is listed
   with length 0; `find` and `offset` still reach the text around it.
+- **With a step:** `read: true` on `vimma_open`, `vimma_activate` or `vimma_fill` adds the
+  overview of the page the step leaves the tab on to its result, so the agent sees where an open
+  or a click took it without a second call. The read is asked, or runs under your grant, as
+  `vimma_read_page` is: without a grant you are asked about the step, then about the read, which
+  names the page it reads. A no to the read leaves the step done. A click that may pay or sends a
+  form asks first as always, and nothing is read before you answer.
 
 #### Moving around a page
 

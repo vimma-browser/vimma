@@ -49,6 +49,20 @@ fn elements_property(after: &str) -> Value {
     ])
 }
 
+/// A page-changing step's `read` (lean-page-reading Design 13).
+fn read_property() -> Value {
+    object([
+        ("type", text("boolean")),
+        (
+            "description",
+            text(
+                "Also return the overview of the page the call leaves the tab on, as \
+                 vimma_read_page with only a tab gives it. Default false.",
+            ),
+        ),
+    ])
+}
+
 /// `vimma_elements`' `query` (builtin-agent B2). Its limits are checked on the call: a schema
 /// keyword costs every request its characters (agent-speed S3).
 fn query_property() -> Value {
@@ -270,8 +284,8 @@ fn open_tool() -> Value {
          existing agent tab when tab is given. Unless the user allowed this session, Vimma shows \
          them the whole URL and asks first, so the call may wait for their answer and be denied. \
          Returns the tab's id; read the \
-         page with vimma_read_page. With elements set to true, the call waits until the page \
-         is ready and also returns its element list. A URL that serves a file starts a download, which Vimma asks \
+         page with vimma_read_page. With elements or read set to true, the call waits until the \
+         page is ready and also returns its element list or its overview. A URL that serves a file starts a download, which Vimma asks \
          about separately and saves in its agent download folder without opening it. Never put \
          data in a URL that the user has not asked you to send.",
         schema(
@@ -285,6 +299,7 @@ fn open_tool() -> Value {
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
                 ("hrefs", step_filter_property("hrefs", "boolean")),
+                ("read", read_property()),
             ]),
             &["url"],
         ),
@@ -487,6 +502,7 @@ fn activate_tool() -> Value {
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
                 ("hrefs", step_filter_property("hrefs", "boolean")),
+                ("read", read_property()),
             ]),
             &["tab", "label"],
         ),
@@ -581,6 +597,7 @@ fn fill_tool() -> Value {
                 ("query", step_filter_property("query", "string")),
                 ("kinds", step_filter_property("kinds", "array")),
                 ("hrefs", step_filter_property("hrefs", "boolean")),
+                ("read", read_property()),
             ]),
             &["tab", "fields"],
         ),
@@ -997,6 +1014,37 @@ mod tests {
         for says in ["without its URL", "site", "hrefs: true"] {
             assert!(text.contains(says), "{says}: {text}");
         }
+    }
+
+    /// lean-page-reading Design 13: the steps that change a page take `read`, a boolean, and
+    /// no other tool does; the instructions say what it saves.
+    #[test]
+    fn the_page_changing_steps_take_read() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let props = |name: &str| {
+            let tool = list
+                .iter()
+                .find(|t| t.get("name") == Some(&s(name)))
+                .unwrap();
+            at(tool, &["inputSchema", "properties"]).clone()
+        };
+        for name in ["vimma_open", "vimma_activate", "vimma_fill"] {
+            assert_eq!(at(&props(name), &["read", "type"]), &s("boolean"), "{name}");
+        }
+        for name in [
+            "vimma_hover",
+            "vimma_elements",
+            "vimma_keys",
+            "vimma_read_page",
+        ] {
+            assert!(props(name).get("read").is_none(), "{name}");
+        }
+        assert!(
+            super::super::instructions::INSTRUCTIONS.contains("read: true to get its overview"),
+            "the instructions name read"
+        );
     }
 
     /// lean-page-reading Design 1, 2: `vimma_read_page` lists its parts as optional arguments,

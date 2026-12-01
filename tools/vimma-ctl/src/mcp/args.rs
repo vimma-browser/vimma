@@ -147,17 +147,21 @@ fn flag_arg(arguments: &BTreeMap<String, Value>, name: &str) -> Result<bool, Str
 pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["tab", "label", "elements", "query", "kinds", "hrefs"],
+        &[
+            "tab", "label", "elements", "query", "kinds", "hrefs", "read",
+        ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let label = label_arg(arguments.get("label"))?;
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Activate {
         tab,
         label,
         elements,
         filters,
+        read,
     })
 }
 
@@ -264,7 +268,7 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     only(
         arguments,
         &[
-            "tab", "fields", "submit", "elements", "query", "kinds", "hrefs",
+            "tab", "fields", "submit", "elements", "query", "kinds", "hrefs", "read",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
@@ -309,12 +313,14 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     };
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Fill {
         tab,
         fields,
         submit,
         elements,
         filters,
+        read,
     })
 }
 
@@ -705,7 +711,7 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["url", "tab", "elements", "query", "kinds", "hrefs"],
+        &["url", "tab", "elements", "query", "kinds", "hrefs", "read"],
     )?;
     let Some(Value::String(url)) = arguments.get("url") else {
         return Err("url must be a string".into());
@@ -726,11 +732,13 @@ pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     };
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Open {
         url: url.clone(),
         tab,
         elements,
         filters,
+        read,
     })
 }
 
@@ -1547,6 +1555,93 @@ mod tests {
                 "vimma_screenshot",
                 r#"{"tab":"12","hrefs":true}"#,
                 "unknown argument \"hrefs\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, tool, arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // docs/specs/lean-page-reading.md Design 13: read on vimma_open, vimma_activate and
+    // vimma_fill asks for the overview of the page the step leaves the tab on, with or without
+    // the step's list; a false read is left out, as a false flag is, and no other tool takes it.
+    #[test]
+    fn read_on_a_step_is_checked_and_passed_on() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (tool, arguments, sent) in [
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","read":true}"#,
+                r#"{"read":true,"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","tab":"4","read":false}"#,
+                r#"{"tab":"4","url":"https://a/"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","read":true,"elements":true,"query":"oat"}"#,
+                r#"{"elements":true,"hrefs":false,"query":"oat","read":true,"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","read":true}"#,
+                r#"{"label":"sd","read":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","read":true,"elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"hrefs":true,"label":"sd","read":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"submit":true,"read":true}"#,
+                r#"{"fields":[{"label":"sd","value":"x"}],"read":true,"submit":true,"tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, tool, arguments)) else {
+                panic!("{tool} {arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let flag = "read must be true or false";
+        for (tool, arguments, says) in [
+            ("vimma_open", r#"{"url":"https://a/","read":"yes"}"#, flag),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","read":1}"#,
+                flag,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"read":null}"#,
+                flag,
+            ),
+            // The list's own arguments still come only with the list.
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","read":true,"hrefs":true}"#,
+                "hrefs comes only with elements: true",
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","label":"sd","read":true}"#,
+                "unknown argument \"read\"",
+            ),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","read":true}"#,
+                "unknown argument \"read\"",
+            ),
+            (
+                "vimma_read_page",
+                r#"{"tab":"12","read":true}"#,
+                "unknown argument \"read\"",
             ),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, tool, arguments)) else {

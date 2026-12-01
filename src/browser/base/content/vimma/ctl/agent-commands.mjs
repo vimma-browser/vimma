@@ -478,6 +478,54 @@ async function stepList(conn, tool, what, agent, win, tab, ready, filters) {
 }
 
 /**
+ * A step's read, asked with `read` (lean-page-reading Design 13; security.md M7, M8): once
+ * `ready` says the page the step left `tab` on is ready, its overview, made by `agent-read`
+ * itself, so that it asks its own question naming that page, or runs under the grant, exactly as
+ * `vimma_read_page` would. It starts only once the step's own question was answered and its work
+ * done, so it never outruns a checkpoint. Or why there is none, in STEP_UNREAD's words:
+ * `loading`, `error` (Firefox's error page, named in `loadError`), `denied` (the read's question
+ * was answered no or not at all; the step stands), `changed` (the page moved on while the read
+ * was asked or made) or `failed`. A tab that left the agent workspace meanwhile is a `failed`
+ * refusal that says nothing of its page, as for a step's list (M23).
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {string} tool @param {GateWhat} what  the step's, for the log
+ * @param {AgentWorkspace} agent @param {Win} win @param {Tab} tab
+ * @param {() => Promise<boolean>} ready
+ */
+async function stepRead(conn, state, rid, tool, what, agent, win, tab, ready) {
+  const still = () => {
+    if (!(sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn))) {
+      AgentGate.note(conn, tool, what, "stopped", "changed");
+      throw new AgentError("failed", "the tab left the agent workspace before its page was read");
+    }
+  };
+  const isReady = await ready();
+  still();
+  if (!isReady) return { unread: "loading" };
+  const loadError = AgentAct.loadError(tab.linkedBrowser);
+  if (loadError) return { unread: "error", loadError };
+  try {
+    const read = await COMMANDS["agent-read"](
+      conn,
+      state,
+      { tab: tabId(tab), overview: true },
+      rid,
+    );
+    return { read };
+  } catch (e) {
+    // A call the agent withdrew ends whole, as any call it withdraws.
+    if (e instanceof AgentError && e.reason === "cancelled") throw e;
+    if (e instanceof AgentError && e.code === "denied") {
+      return { unread: e.reason === "changed" ? "changed" : "denied" };
+    }
+    // The step ran whatever the read met (a page the extractor cannot answer for, say): it is
+    // said as done, with fixed words for the read, never the error's, which may hold the page's.
+    if (!(e instanceof AgentError)) console.error("vimma step read:", e);
+    return { unread: "failed" };
+  }
+}
+
+/**
  * The release of a raise of the agent tab an agent names by `id`, or null when it names none
  * that `conn` may see: a command that refuses it then runs as it would.
  * @param {ConnId} conn @param {unknown} id
@@ -1060,7 +1108,12 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-open"]} args
    * @param {number | undefined} rid
    */
-  async "agent-open"(conn, state, { url, tab: id, elements = false, query, kinds, hrefs }, rid) {
+  async "agent-open"(
+    conn,
+    state,
+    { url, tab: id, elements = false, query, kinds, hrefs, read = false },
+    rid,
+  ) {
     let agent = agentWorkspace(conn);
     const uri = agentUri(url);
     const into = id === undefined ? null : findAgentTab(agent, id, conn);
@@ -1085,11 +1138,12 @@ const COMMANDS = {
       throw rateDenied(rate, conn, calls);
     }
     /**
-     * The open's result: with `elements`, once the page it loaded is ready, its list too.
+     * The open's result: with `elements`, once the page it loaded is ready, its list too; with
+     * `read`, then its overview (lean-page-reading Design 13).
      * @param {Win} win @param {Tab} tab @param {number} before  the top document it replaces
      */
     const opened = async (win, tab, before, from = "") => {
-      if (!elements) return { tab: tabId(tab) };
+      if (!elements && !read) return { tab: tabId(tab) };
       const browser = tab.linkedBrowser;
       const until = Date.now() + LOAD_TIMEOUT_MS;
       // A URL that differs from the page's only by its fragment stays in the same document.
@@ -1103,27 +1157,32 @@ const COMMANDS = {
         tab.addEventListener("TabClose", onClose, { once: true });
         unlisten = () => tab.removeEventListener("TabClose", onClose);
       });
-      const list = await stepList(
-        conn,
-        "vimma_open",
-        what,
-        agent,
-        win,
-        tab,
-        () =>
-          Promise.race([
-            AgentAct.ready(
-              browser,
-              (wg) =>
-                !wg.isInitialDocument &&
-                (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)),
-              until,
-            ),
-            /** @type {Promise<boolean>} */ (closed),
-          ]),
-        { query, kinds, hrefs },
-      ).finally(unlisten);
-      return { tab: tabId(tab), ...list };
+      const ready = () =>
+        Promise.race([
+          AgentAct.ready(
+            browser,
+            (wg) =>
+              !wg.isInitialDocument &&
+              (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)),
+            until,
+          ),
+          /** @type {Promise<boolean>} */ (closed),
+        ]);
+      try {
+        const list = elements
+          ? await stepList(conn, "vimma_open", what, agent, win, tab, ready, {
+              query,
+              kinds,
+              hrefs,
+            })
+          : null;
+        const page = read
+          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready)
+          : null;
+        return { tab: tabId(tab), ...list, ...page };
+      } finally {
+        unlisten();
+      }
     };
     if (current) {
       const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
@@ -1159,7 +1218,7 @@ const COMMANDS = {
       usedTab(tab, conn);
     }
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-    if (!elements) return opened(win, tab, 0);
+    if (!elements && !read) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.
     const release = raisePriority(tab.linkedBrowser);
     return opened(win, tab, 0).finally(release);
@@ -1596,7 +1655,7 @@ const COMMANDS = {
   async "agent-activate"(
     conn,
     state,
-    { tab: id, label, elements = false, query, kinds, hrefs },
+    { tab: id, label, elements = false, query, kinds, hrefs, read = false },
     rid,
   ) {
     const agent = agentWorkspace(conn);
@@ -1747,10 +1806,17 @@ const COMMANDS = {
           hrefs,
         })
       : null;
+    // Then its overview (lean-page-reading Design 13), asked as a read of that page.
+    const page = read
+      ? await stepRead(conn, state, rid, "vimma_activate", what, agent, win, tab, async () =>
+          notLoading(tab),
+        )
+      : null;
     return {
       url: pageUrl(tabUrl(tab)),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...list,
+      ...page,
       loading: result.loading,
       navigated: result.navigated,
       ...(result.dialog ? { dialog: result.dialog } : {}),
@@ -1921,7 +1987,7 @@ const COMMANDS = {
   async "agent-fill"(
     conn,
     state,
-    { tab: id, fields, submit: submitArg, elements = false, query, kinds, hrefs },
+    { tab: id, fields, submit: submitArg, elements = false, query, kinds, hrefs, read = false },
     rid,
   ) {
     const agent = agentWorkspace(conn);
@@ -2139,10 +2205,17 @@ const COMMANDS = {
           hrefs,
         })
       : null;
+    // Then its overview (lean-page-reading Design 13), asked as a read of that page.
+    const page = read
+      ? await stepRead(conn, state, rid, "vimma_fill", what, agent, win, tab, async () =>
+          notLoading(tab),
+        )
+      : null;
     return {
       url: pageUrl(tabUrl(tab)),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...list,
+      ...page,
       filled: result.filled,
       ...(result.reset ? { reset: result.reset } : {}),
       loading: result.loading,

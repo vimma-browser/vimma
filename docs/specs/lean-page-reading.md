@@ -1,9 +1,6 @@
 # Spec: lean-page-reading
 
-Status: accepted (Delivery 1, the in-page link fix, Delivery 2, `page-parts.mjs` and
-`agent-read`'s optional fields, Delivery 3, the outline actor message and `agent-read`'s parts,
-Delivery 4, `vimma_read_page`'s parts and the overview as its default, and Delivery 5, element
-lists without `href`, built) · Area: `src/browser/base/content/vimma/`
+Status: implemented · Area: `src/browser/base/content/vimma/`
 (`ctl/agent-commands.mjs`: `agent-read`; `actors/`: a page outline read from the live document);
 `packages/vimma-core/src/` (new `agent/page-parts.mjs`: sections, find and paging over extracted
 text; `agent/agent-act.mjs`: element lists without `href`; `control/control.mjs`: `agent-read`'s
@@ -305,6 +302,16 @@ reference pages.
     results. The read asks, or runs under a grant, as `vimma_read_page` does. Rejected: no flag,
     because every page change would cost a second call; the outline added to `elements: true`,
     because it mixes two results and gives the headings without the forms and the opening text.
+    The browser makes the read with `agent-read`'s own handler, after the step and its list, and
+    the step's result carries it as `read` (agent-read's result, an overview only) or why there is
+    none as `unread` (`loading`, `changed`, `failed`, `error` with `loadError`, or `denied`),
+    because one command keeps one reply for vimma-ctl and the built-in agent alike, and a read
+    that starts only once the step is done can never run while the step's question, a checkpoint
+    included, waits. A no to the read, or a read that fails, leaves the step's result standing,
+    because the step has run and an agent told it failed would run it again. `read` needs no
+    list and takes no `max_chars`, because the overview's opening is already short. `vimma_open`
+    with `read` waits for its page as with `elements`. `vimma_hover` takes no `read`, because a
+    hover rarely loads a page and its result says what changed in place.
 
 ## Security and privacy
 
@@ -354,6 +361,15 @@ Mochitest (`tests/browser/browser_vimma_mcp_agent.js`):
 - `test_agent_read_writes_in_page_links_with_the_page_url` (red today: `moz-nullprincipal:`)
 - `test_agent_read_with_a_format_returns_the_whole_text`
 - `test_agent_read_over_the_socket_without_a_part_returns_the_whole_text`
+
+Mochitest (`tests/browser/browser_vimma_mcp_step_read.js`), for Design 13:
+
+- `test_open_with_read_gives_the_overview_of_the_page_it_loaded`
+- `test_a_read_after_a_click_that_left_the_site_asks_of_the_new_page`
+- `test_fill_with_read_reads_the_page_after_the_fill`
+- `test_a_read_never_outruns_a_checkpoint`
+- `test_a_page_that_moves_on_during_the_reads_question_is_not_read`
+- `test_read_is_a_boolean_of_the_steps_that_change_a_page`
 
 e2e: a scenario that opens `fixture:article.html` and a long fixture with headings over
 `vimma-ctl mcp`, reads the overview, a section and a find, and checks each result's size against
