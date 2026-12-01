@@ -11,6 +11,12 @@
 // OSKeyStore layer those copies are useless without the desktop keyring (or, without one, the
 // profile's key4.db). Never a pref, apis/ or a file of Vimma's.
 //
+// Beside each login, never inside it, `<profile>/vimma/api-tokens.json` keeps what is no secret:
+// the origin, the date the token was entered, the expiry date the user typed with it and the
+// expiry notice last said (behaviour 76). It is read without decrypting anything or searching
+// the logins, so that `:api`'s list and the daily check never ask for the primary password or a
+// keyring (behaviour 64), and it holds no part of the token.
+//
 // A restricted module (tools/layering/layers.ts): ApiHost is its one importer, and it hands the
 // token only to the request it attaches it to and to the reply's scrub.
 
@@ -32,6 +38,125 @@ const TRIGGER = "vimma_api_token";
  * @type {Map<string, string>}
  */
 const known = new Map();
+
+/** @typedef {"soon" | "today" | "expired"} SaidStage */
+/**
+ * What the record keeps of a token: never the token.
+ * @typedef {{ origin: string, entered: string, expires: string | null, said: SaidStage | null }}
+ *   TokenRecord
+ */
+
+const RECORD_MODE = 0o600;
+const RECORD_DIR_MODE = 0o700;
+const recordPath = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-tokens.json");
+const SERVICE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const SAID = new Set(["soon", "today", "expired"]);
+
+/**
+ * The record as this session holds it: read from the file once, then changed only by
+ * editRecords, since ApiKeys is the file's one writer. Kept in memory also when a write fails, so
+ * that a stage said is not said again on every poll (each is a notice that stays until a key).
+ * @type {Map<string, TokenRecord> | null}
+ */
+let cache = null;
+
+/**
+ * The record file, an entry for each token that has one; an entry that does not read as one
+ * Vimma wrote is left out, since the profile's files are not checked otherwise. Only a regular
+ * file is read: a FIFO put in its place would hold the poll that reads it.
+ * @returns {Promise<Map<string, TokenRecord>>}
+ */
+async function readRecords() {
+  /** @type {Map<string, TokenRecord>} */
+  const all = new Map();
+  /** @type {unknown} */
+  let parsed;
+  try {
+    if ((await IOUtils.stat(recordPath())).type !== "regular") return all;
+  } catch {
+    return all;
+  }
+  try {
+    parsed = JSON.parse(await IOUtils.readUTF8(recordPath()));
+  } catch (e) {
+    // The next write replaces it, and with it the dates it held: say so once.
+    console.warn(
+      "vimma: the API tokens' dates could not be read; they start empty",
+      /** @type {Thrown} */ (e)?.name,
+    );
+    return all;
+  }
+  const tokens = /** @type {{ tokens?: unknown }} */ (parsed ?? {}).tokens;
+  if (!tokens || typeof tokens !== "object") return all;
+  for (const [name, r] of Object.entries(tokens)) {
+    const e = /** @type {Record<string, unknown>} */ (r ?? {});
+    if (
+      SERVICE_NAME.test(name) &&
+      typeof e.origin === "string" &&
+      typeof e.entered === "string" &&
+      DAY.test(e.entered) &&
+      (e.expires === null || (typeof e.expires === "string" && DAY.test(e.expires))) &&
+      (e.said === null || SAID.has(/** @type {string} */ (e.said)))
+    ) {
+      all.set(name, {
+        origin: e.origin,
+        entered: e.entered,
+        expires: /** @type {string | null} */ (e.expires),
+        said: /** @type {SaidStage | null} */ (e.said),
+      });
+    }
+  }
+  return all;
+}
+
+/** The record's edits, one after another, so that none is lost to another's write. */
+let recordQueue = Promise.resolve();
+
+/** The record in memory, read from the file the first time. */
+async function loadRecords() {
+  cache ??= await readRecords();
+  return cache;
+}
+
+/**
+ * Lets `change` edit the record in memory and writes it when `change` returns true, one edit
+ * after another.
+ * @param {(all: Map<string, TokenRecord>) => boolean} change
+ * @returns {Promise<boolean>} whether the file now holds the change (memory always does)
+ */
+function editRecords(change) {
+  const run = recordQueue.then(async () => {
+    const all = await loadRecords();
+    if (!change(all)) return true;
+    try {
+      const path = recordPath();
+      await IOUtils.makeDirectory(PathUtils.parent(path) ?? "/", {
+        createAncestors: true,
+        permissions: RECORD_DIR_MODE,
+      });
+      const tokens = Object.fromEntries([...all].sort(([a], [b]) => (a < b ? -1 : 1)));
+      // The temporary file gets its mode before it takes the record's name, so the record is
+      // never readable by others, even for a moment.
+      const tmp = `${path}.tmp`;
+      await IOUtils.writeUTF8(tmp, JSON.stringify({ version: 1, tokens }, null, 2));
+      await IOUtils.setPermissions(tmp, RECORD_MODE);
+      await IOUtils.move(tmp, path);
+      return true;
+    } catch (e) {
+      console.error(
+        "vimma: the API tokens' dates could not be written",
+        /** @type {Thrown} */ (e)?.name,
+      );
+      return false;
+    }
+  });
+  recordQueue = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
 
 /** Login storage (nsILoginManager), which the Services typings leave out. */
 const logins = () => Services.logins;
@@ -66,12 +191,16 @@ async function open(login) {
 
 export const ApiKeys = {
   /**
-   * Store `token` for `service`, bound to `origin`, replacing any token it had.
+   * Store `token` for `service`, bound to `origin`, replacing any token it had and its record.
    * @param {string} service  a name of apis/
    * @param {string} token  as checkToken accepted it
    * @param {string} origin  the origin of the service's base
+   * @param {{ entered: string, expires?: string | null, said?: SaidStage | null }} [dates]
+   *   the local date it was entered, the expiry date typed with it (checkExpiry) and the stage
+   *   the store's notice says
+   * @returns {Promise<boolean>} whether the record of its dates was written too
    */
-  async set(service, token, origin) {
+  async set(service, token, origin, dates) {
     if (!service || !token || !origin)
       throw new Error("a service, a token and an origin are needed");
     const cipher = await lazy.OSKeyStore.encrypt(JSON.stringify({ token, origin }));
@@ -85,6 +214,69 @@ export const ApiKeys = {
       await logins().addLoginAsync(login);
     }
     known.set(service, origin);
+    if (!dates) return true;
+    const record = {
+      origin,
+      entered: dates.entered,
+      expires: dates.expires ?? null,
+      said: dates.said ?? null,
+    };
+    return editRecords((all) => {
+      all.set(service, record);
+      return true;
+    });
+  },
+
+  /**
+   * The record of each stored token's dates (behaviour 76), read without decrypting anything or
+   * searching the logins; never a token.
+   * @returns {Promise<Map<string, TokenRecord>>}
+   */
+  records() {
+    return recordQueue.then(loadRecords).then((all) => new Map(all));
+  },
+
+  /**
+   * Notes that the notice of `stage` is said for `service`'s token, so that it is said once,
+   * also across a restart; only while the record is still the one `seen` was read from, since a
+   * token entered meanwhile has its own dates.
+   * @param {string} service @param {SaidStage} stage
+   * @param {TokenRecord} seen
+   * @returns {Promise<boolean>} whether it was marked: false when the record changed meanwhile
+   */
+  async markSaid(service, stage, seen) {
+    let marked = false;
+    await editRecords((all) => {
+      const r = all.get(service);
+      if (!r || r.entered !== seen.entered || r.expires !== seen.expires || r.said !== seen.said) {
+        return false;
+      }
+      all.set(service, { ...r, said: stage });
+      marked = true;
+      return true;
+    });
+    return marked;
+  },
+
+  /**
+   * Drops `service`'s record without touching a login: for a record whose token is gone.
+   * @param {string} service
+   */
+  async dropRecord(service) {
+    await editRecords((all) => all.delete(service));
+  },
+
+  /**
+   * Whether a login is stored for `service` now, for any origin, without decrypting it: false
+   * when none is, null while login storage is locked, so that it never asks for the primary
+   * password. Unlike peek, it does not answer from what this session stored, since a login can be
+   * removed outside Vimma (about:logins).
+   * @param {string} service
+   * @returns {Promise<boolean | null>}
+   */
+  async exists(service) {
+    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+    return (await search(service)).length > 0;
   },
 
   /**
@@ -163,6 +355,16 @@ export const ApiKeys = {
     known.delete(from);
     known.delete(to);
     if (origin !== undefined) known.set(to, origin);
+    // The token's dates go with it (agent-apis behaviour 76), so a renamed service keeps its
+    // expiry date and the stage already said.
+    await editRecords((all) => {
+      const r = all.get(from);
+      const had = all.delete(to);
+      if (!r) return had;
+      all.delete(from);
+      all.set(to, r);
+      return true;
+    });
     // `set` keeps one login a service; any second one is stale, as it would be there. The token
     // has moved by now, so a failure here is logged and the rename stands.
     for (const extra of old.slice(1)) {
@@ -183,6 +385,7 @@ export const ApiKeys = {
     known.delete(service);
     const old = await search(service);
     for (const login of old) await logins().removeLoginAsync(login);
+    await editRecords((all) => all.delete(service));
     return old.length > 0;
   },
 };

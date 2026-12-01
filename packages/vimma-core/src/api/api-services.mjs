@@ -148,6 +148,147 @@ export function checkToken(text) {
 }
 
 /**
+ * The days before a token's expiry date from which its row and a notice say so (behaviour 76).
+ */
+export const EXPIRY_SOON_DAYS = 7;
+
+/** @typedef {"none" | "soon" | "today" | "expired"} ExpiryStage */
+/** The stages in the order they come; each is said once (laterStage). */
+const STAGES = /** @type {const} */ (["none", "soon", "today", "expired"]);
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * The days from the epoch of a `YYYY-MM-DD` that is a calendar date, or null. Counted in UTC so
+ * that a change of daylight saving time never makes a day 23 or 25 hours long.
+ * @param {string} day
+ */
+function dayNumber(day) {
+  const m = ISO_DAY.exec(day);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  // Date.UTC rolls 2027-02-30 over to 2027-03-02: only a date that reads back as typed is one.
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+    return null;
+  }
+  return t / 86400000;
+}
+
+/**
+ * The day before `day` (`YYYY-MM-DD`), or `day` itself when it is not a calendar date.
+ * @param {string} day
+ */
+export function dayBefore(day) {
+  const n = dayNumber(day);
+  return n === null ? day : new Date((n - 1) * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * The local calendar's date of `date` as `YYYY-MM-DD`: the day a user means by a date, in the
+ * time zone Vimma runs in (behaviour 76).
+ * @param {Date} date
+ */
+export function localDay(date) {
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * The expiry date typed on the token field's second line (behaviour 76): an ISO calendar date
+ * from `today` on, because it reads the same in every locale; an empty line is no date. A
+ * refusal names the form, or today, so the user can retype it without the token.
+ * @param {string} text  @param {string} today  as localDay gives it
+ * @returns {{ expires: string | null } | { error: string }}
+ */
+export function checkExpiry(text, today) {
+  const day = text.trim();
+  if (!day) return { expires: null };
+  const n = dayNumber(day);
+  if (n === null) {
+    return {
+      error: "the expiry date is not a calendar date: type it as YYYY-MM-DD, or leave it empty",
+    };
+  }
+  const now = dayNumber(today);
+  if (now !== null && n < now)
+    return { error: `the expiry date ${day} has passed (today is ${today})` };
+  return { expires: day };
+}
+
+/**
+ * Where `expires` stands on `today`: `none` more than EXPIRY_SOON_DAYS before, `soon` from then,
+ * `today` on the day, `expired` after; `days` is the whole days left (negative after).
+ * @param {string} expires  @param {string} today
+ * @returns {{ stage: ExpiryStage, days: number }}
+ */
+export function expiryStage(expires, today) {
+  const a = dayNumber(expires);
+  const b = dayNumber(today);
+  if (a === null || b === null) return { stage: "none", days: 0 };
+  const days = a - b;
+  const stage =
+    days > EXPIRY_SOON_DAYS ? "none" : days > 0 ? "soon" : days === 0 ? "today" : "expired";
+  return { stage, days };
+}
+
+/**
+ * Whether `stage` comes after the one last said (null: none said), so that each is said once and
+ * never an earlier one again.
+ * @param {ExpiryStage} stage  @param {ExpiryStage | null} said
+ */
+export function laterStage(stage, said) {
+  return STAGES.indexOf(stage) > STAGES.indexOf(said ?? "none");
+}
+
+/** @param {number} n */
+const inDays = (n) => `in ${n} day${n === 1 ? "" : "s"}`;
+
+/**
+ * The notice of a stage (behaviour 76), naming the command that enters a new token.
+ * @param {string} name  @param {string} expires  @param {string} today
+ */
+export function expiryNotice(name, expires, today) {
+  const { stage, days } = expiryStage(expires, today);
+  const when =
+    stage === "expired"
+      ? `expired ${expires}`
+      : stage === "today"
+        ? "expires today"
+        : stage === "soon"
+          ? `expires ${inDays(days)}`
+          : `expires ${expires}`;
+  return `${name}: token ${when}, run :api token ${name}`;
+}
+
+/**
+ * What the store's notice adds for a date (behaviour 76): the date, with the days when they are
+ * EXPIRY_SOON_DAYS or fewer, so that this stage needs no notice of its own.
+ * @param {string | null} expires  @param {string} today
+ */
+export function expiryStored(expires, today) {
+  if (!expires) return "";
+  const { stage, days } = expiryStage(expires, today);
+  if (stage === "today") return "; it expires today";
+  if (stage === "soon") return `; it expires ${inDays(days)} (${expires})`;
+  return `; it expires ${expires}`;
+}
+
+/**
+ * The row's words for a token's state (behaviour 76): the date while it is far, the days from
+ * EXPIRY_SOON_DAYS before, and after it the command that enters a new one.
+ * @param {string} name  @param {string | null} expires  @param {string} today
+ */
+export function tokenSetText(name, expires, today) {
+  if (!expires) return "token set";
+  const { stage, days } = expiryStage(expires, today);
+  if (stage === "expired") return `token expired ${expires} (:api token ${name})`;
+  if (stage === "today") return "token expires today";
+  if (stage === "soon") return `token expires ${inDays(days)}`;
+  return `token set, expires ${expires}`;
+}
+
+/**
  * @typedef {{ kind: "url", url: string } | { kind: "file", path: string }} SpecLocation
  */
 

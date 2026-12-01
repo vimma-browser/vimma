@@ -9,8 +9,10 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 `vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
 moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
 `:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
-the API tools beside the 100 others (behaviour 74), and `:api rename` moves a service's file
-and token (behaviour 75); Delivery 10's first pull request builds
+the API tools beside the 100 others (behaviour 74), `:api rename` moves a service's file
+and token (behaviour 76), and the token field takes an expiry date that `:api`'s row and a
+notice a stage show (behaviour 76; the service's view, behaviour 60, is not built yet);
+Delivery 10's first pull request builds
 trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
 `:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
@@ -777,7 +779,8 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     token is entered again or forgotten; it is held in memory, so after a restart the next
     401 sets it again. The agent's tool error is unchanged (behaviour 14). Neither the date,
     the mark nor the notice holds any part of the token. An expiry date typed with the token
-    is left for later (Delivery).
+    is left for later (Delivery). (Since changed: behaviour 76 takes an expiry date after the
+    token and records the date it was entered beside it.)
 64. The list ends with a section "Tokens without a service" when there is such a token
     (decision 55): a token stored under a name that has no service file and no try, as
     behaviour 29 leaves one when a file is removed, and a token stored for another origin
@@ -910,6 +913,59 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     since it was read, and a private window (behaviour 46's last paragraph). A name with no
     file is refused with the names there are. The notice is `github → gh: renamed`, and
     `:api ` completes `rename` with each kept service's name.
+
+76. After the token, `Enter` in the masked field of `:api token <name>` takes the token out of
+    its input and asks for an expiry date on a second line, `expires (YYYY-MM-DD, Enter skips):`,
+    which shows what is typed, because a date is no secret. The token's line then says
+    `typed (not shown)`, and Vimma holds the token in memory until the field closes, so that a
+    refused date is typed again without typing the token again. `Enter` on the empty line stores
+    the token without a date, as before; `Esc`, and focus moving elsewhere in the window, store
+    nothing, as on the token's line.
+
+    The date is an ISO 8601 calendar date, `2027-02-27`, because it reads the same in every
+    locale and is the form the service's view shows. It is a date of the local calendar, in the
+    time zone Vimma runs in, because that is the day the user read in the service's settings.
+    Today and any later date are taken. A text that is not a calendar date (`2027-02-30`,
+    `2027-2-27`) is refused on the field's own line with
+    `the expiry date is not a calendar date: type it as YYYY-MM-DD, or leave it empty`, and a
+    past date with `the expiry date 2026-11-30 has passed (today is 2026-12-01)`; the field stays
+    open with the token held.
+
+    Vimma keeps the date beside the token, never inside it: `vimma/api-tokens.json` in the
+    profile holds, for each token entered since, the origin it is bound to, the date it was
+    entered (behaviour 63), the expiry date or none, and the stage last said, never any part of
+    the token, readable by the user alone. It is read without decrypting anything, and the
+    logins are searched only while login storage is unlocked, because `:api`'s list and the
+    daily check must never ask for the primary password or a keyring (behaviour 64). It is
+    replaced when a token is entered again and goes when the token is forgotten (`--forget`,
+    `:api remove`) or its login is found gone, and `:api rename` (behaviour 75) moves it with the
+    token, so a renamed service keeps its date and the stage already said. A stage said is held in memory as well, so that
+    a record that cannot be written never repeats its notice.
+
+    The date line takes at most ten characters, digits and `-` only, typed or pasted, because a
+    token pasted there by mistake would otherwise show in clear; a token that would be refused
+    (behaviour 5) is refused on its own line before the date is asked, so the user never types
+    a date for a token that cannot be stored.
+
+    The row of `:api` says `token set, expires 2027-02-27`, from seven days before
+    `token expires in 3 days`, on the day `token expires today`, and after it
+    `token expired 2027-02-27 (:api token github)`. The service's view (behaviour 60) says
+    `token entered 2026-11-29, expires 2027-02-27`. A notice, kept until a key and by
+    `:messages`, says each of the three stages once for a token:
+    `github: token expires in 3 days, run :api token github`, then
+    `github: token expires today, run :api token github`, then
+    `github: token expired 2027-02-27, run :api token github`. Only the stage in force is said,
+    not one that passed while Vimma was not running, and the stage said is kept with the date,
+    so a restart does not say it again. Vimma checks each time it reads `apis/` (every two
+    seconds while a window is open, and at start), not on a daily timer, because a timer's
+    clock does not count a suspend and the first check after waking must see the new day.
+    Storing a token whose date is seven days away or less says that stage in the store's
+    notice (`token stored; it is sent only to https://api.github.com; it expires in 3 days
+(2026-12-04)`), which is then not said again. Only a service in force with `auth = "token"`
+    whose token is bound to the origin its `base` names now has a date shown or said.
+
+    An expired token is still sent, because the date is the user's note and the service decides;
+    a 401 is handled as behaviour 63 has it.
 
 ## Research
 
@@ -2450,6 +2506,22 @@ With Delivery 14:
   - `the_apis_section_counts_services_and_names_none`
   - `the_report_holds_no_service_name_purpose_or_address`
 
+### Additions to managing services (Delivery 10)
+
+- `api-services.test.ts` (behaviour 76): `checkExpiry`, `localDay`, `expiryStage` and
+  `expiryNotice`: an ISO calendar date from today on is taken and an empty line means none; a
+  text that is not a calendar date, and a past date, are refused; the stages by whole local
+  days; each stage said once; the store's notice names the date.
+- `api-list.test.ts`: `a token's expiry date on its row (behaviour 76)`.
+- `browser_vimma_agent_apis_token.js` (behaviour 76):
+  - `the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed`
+  - `esc_on_the_date_line_stores_nothing_and_enter_skips_the_date`
+  - `each_stage_is_said_once_and_an_expired_token_is_still_sent`
+  - `a_refused_token_or_a_pasted_non_date_keeps_the_field_open`
+  - `a_stage_is_said_once_even_when_the_record_cannot_be_written`
+  - `a_record_whose_login_is_gone_says_nothing_and_goes`
+- `browser_vimma_agent_apis_rename.js`: `a_renamed_token_keeps_its_expiry_date` (behaviour 76)
+
 ### End to end
 
 - One scenario with a `fixture:` description and server: the built-in agent's scripted
@@ -2777,7 +2849,7 @@ services" under Behaviour, with its tests.
   says each once (`github: token expires in 7 days, run :api token github`). An expired token
   is still sent, because the date is the user's note and the service decides; a 401 is
   handled as behaviour 63 has it. A date that is not a calendar date, or is in the past, is
-  refused in the field without closing it.
+  refused in the field without closing it. Behaviour 76 specifies it.
 
 **Exported API results** are specified in [agent-export](agent-export.md) (`save_as` on
 `vimma_api_call`, its Delivery 3, after Delivery 12 here): the file appears in the downloads

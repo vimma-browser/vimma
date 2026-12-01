@@ -112,7 +112,11 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `spec` address or path and nothing else of the user's; an index whose service leaves
   `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
   folder when the feature turns off. The indexes earlier builds kept in `<profile>/vimma/apis/`
-  (only the files named by a hash) are deleted at the first read.
+  (only the files named by a hash) are deleted at the first read. Beside the stored tokens,
+  `<profile>/vimma/api-tokens.json` (mode 0600) keeps for each token entered the origin it is
+  bound to, the date it was entered, the expiry date the user typed and the expiry notice last
+  said, never any part of the token (12-agents-mcp.md M71); an entry goes when its token is
+  forgotten.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
   [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),

@@ -14,7 +14,7 @@
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
-import { parseApiCommand } from "../core/api-services.mjs";
+import { checkExpiry, checkToken, parseApiCommand } from "../core/api-services.mjs";
 import { addQuestion, apiItems, removeQuestion, shownName } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -59,7 +59,7 @@ export function apiCommandOn() {
  * @returns {Promise<import("../core/api-list.mjs").ApiItem[]>}
  */
 export async function apiListRows() {
-  return apiItems(await ApiHost.list());
+  return apiItems(await ApiHost.list(), ApiHost.today());
 }
 
 /**
@@ -327,8 +327,8 @@ export function runApi(win, text, say, ui = {}) {
             }
           : {}),
       },
-      (token) => {
-        ApiHost.storeToken(name, token, service.origin).then(
+      (token, expires) => {
+        ApiHost.storeToken(name, token, service.origin, expires).then(
           (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
           (e) => {
             console.error("vimma: :api token failed", /** @type {Thrown} */ (e)?.name);
@@ -343,6 +343,15 @@ export function runApi(win, text, say, ui = {}) {
           error: true,
           ms: OUTCOME_MS,
         }),
+      // The token's check, so a refusal comes before the date is asked, and the date line's
+      // (behaviour 76), against the local date as Enter is pressed.
+      {
+        token: (text) => {
+          const checked = checkToken(text);
+          return "error" in checked ? checked.error : null;
+        },
+        date: (text) => checkExpiry(text, ApiHost.today()),
+      },
     );
     if (!opened) {
       return {
