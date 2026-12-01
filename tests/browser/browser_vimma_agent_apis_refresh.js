@@ -49,6 +49,13 @@ registerCleanupFunction(() => {
 /** @param {() => unknown} cond @param {string} msg */
 const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
+/**
+ * This window's notice history, which `:messages` lists, oldest first. It keeps the last 50
+ * (NOTICE_HISTORY), so an earlier file of a full run can leave it full; withApis empties it, so
+ * that a count of new notices grows.
+ */
+const hostNotice = () =>
+  /** @type {{ notice: { history: { text: string }[] } }} */ (VimmaHost._state(window)).notice;
 /** What `:messages` lists: this window's notices, oldest first. */
 const notices = () =>
   /** @type {{ notice: { history: { text: string }[] } }} */ (
@@ -89,6 +96,7 @@ async function withApis(apis, task) {
   });
   await ApiHost.clearCacheForTests();
   await fetch(`${SJS}?reset`, { cache: "no-store" });
+  hostNotice().history = [];
   try {
     await ConfigHost.reload();
     await task({ dir, apis: apisFolder(dir) });
