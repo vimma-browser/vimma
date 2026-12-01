@@ -2176,9 +2176,33 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   certified peer. The token **must never** appear in a result, a question, a notice,
   `:mcp log`, `:api`'s list or the browser console; a reply that echoes it has each spelling
   replaced by `[token]` (as sent and folded, each character as itself, percent-encoded in either
-  case or JSON-escaped, in any mix, letters in either case; not base64, as in a `Basic` header
-  or a `user:token` pair, nor HTML entities) in its body, its header line, its next page's
-  address and a redirect's target, each scrubbed whole before it is cut. The first read of a token service on a connection **must** ask
+  case or JSON-escaped, in any mix, letters in either case; not the base64 of a pair Vimma did
+  not make, as in a `user:token` pair a service builds, nor HTML entities) in its body, its
+  header line, its next page's address and a redirect's target, each scrubbed whole before it
+  is cut.
+  With `token_query` (behaviour 53, decision 46) the token goes as that query parameter instead
+  of a header. The request's address, as built, ends with `<name>=[token]`, and that address is
+  the only one any question, notice, `:mcp log` row, `:mcp request` view, result's header line,
+  error or stored conversation record shows or keeps; `ApiHost` puts the token, percent-encoded,
+  in that place only as it hands the address to the network (`sentUrl`, which refuses an
+  address that does not end with it), after the checks above. An agent's argument of that name
+  is a tool error, also for an operation that does not declare it, so an agent can neither
+  choose the value sent nor learn the token from a reply that echoes a value of its own; a
+  parameter the description requires under that name is not asked of the agent. `token_query`
+  is a name of RFC 3986 unreserved characters (`apis-file.mjs`, `tokenQueryProblem`) and is an
+  error beside `token_header`. The request carries no `Referer` (a channel of the parent's,
+  following no redirect) and adds nothing to the history.
+  With `auth = "basic"` the field takes a user name and a password as `user name:password` (a
+  user name of at least one character, then a colon; the password may be empty), held to the
+  token's rules and stored as a token is; `ApiHost` sends `Authorization: Basic` with its
+  base64 form. Basic authentication is a mode of its own, never a `Basic …` value typed into
+  `token_header`, because the scrub must know the password: the pair, its base64 form and the
+  password are each replaced by `[token]` in every spelling above, the longest first; the user
+  name alone is not, since replies name the user who signed in, except when the password is
+  empty and the user name is the key. `token_header` and `token_query` beside
+  `auth = "basic"` are errors at their line. To an agent, a basic service lists as
+  `auth: "token"`, since it needs only whether the service signs in with the user's
+  credential, and its first read asks as a token service's does. The first read of a token service on a connection **must** ask
   even under a grant, saying that it reads with the user's token; `y` allows that read, and
   `a` covers that service at the origin of its `base`, and nothing else, for the rest of the
   connection's grant, making the grant when there is none and keeping the end of one in force.
@@ -2193,7 +2217,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   above); a `GET` that changes something on a service that misuses the method runs as a read;
   `about:logins` lists the login and shows the token to a user who passes its OS check; the
   Browser Toolbox's network monitor and `about:logging`'s HTTP log show request headers, and
-  Firefox redacts `Authorization` there but not a `token_header` such as `X-Api-Key`; and
+  Firefox redacts `Authorization` there but not a `token_header` such as `X-Api-Key`, nor a
+  `token_query` value, which is in the address; a token in a query parameter is in the address
+  the service and any proxy on the way see and may log, and a reply or redirect that echoes it
+  in a spelling the scrub does not know (base64, HTML entities) keeps it; and
   "the agent never sees the token" is a statement about Vimma's replies, since an agent host
   with a shell runs as the user (§11).
   [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
@@ -2207,6 +2234,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_reply_echoing_the_token_is_scrubbed`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`the_token_is_in_no_result_log_or_console_line`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`a_token_service_asks_once_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`basic_authentication_is_sent_and_scrubbed_in_each_form`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`an agent's argument named as token_query is refused`](../../packages/vimma-core/test/api-request.test.ts),
+  [`the token takes the place of [token] only at the end of the address`](../../packages/vimma-core/test/api-request.test.ts),
+  [`token_query and token_header exclude each other`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`each of several secrets becomes [token]`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`the pair, its encoded form and the password are each a secret`](../../packages/vimma-core/test/api-services.test.ts),
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),

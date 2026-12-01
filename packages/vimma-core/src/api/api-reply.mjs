@@ -234,22 +234,42 @@ function spellingPattern(token) {
 }
 
 /**
- * `text` with every spelling of `token` replaced by TOKEN_MARK. If any is left after that
- * (only a token that contains the mark itself could do it), nothing of the text is kept.
- * @param {string} text @param {string | undefined} token
+ * The secret or secrets a request carried: one token, or the forms of a basic authentication's
+ * user name and password (behaviour 53), each scrubbed alike.
+ * @typedef {string | readonly string[]} Secrets
+ */
+
+/**
+ * `text` with every spelling of each secret replaced by TOKEN_MARK, the longest first, so that
+ * a password inside its pair is not replaced before the pair. If any is left after that (only a
+ * secret that contains the mark itself could do it), nothing of the text is kept.
+ * @param {string} text @param {Secrets | undefined} token
  */
 function scrub(text, token) {
-  if (!token) return text;
-  const pattern = spellingPattern(token);
-  const out = text.replace(pattern, TOKEN_MARK);
-  pattern.lastIndex = 0;
-  return pattern.test(out) ? "(withheld: the reply contains the service's token)" : out;
+  const secrets = (typeof token === "string" ? [token] : (token ?? []))
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  let out = text;
+  for (const secret of secrets) out = out.replace(spellingPattern(secret), TOKEN_MARK);
+  for (const secret of secrets) {
+    if (spellingPattern(secret).test(out)) {
+      return "(withheld: the reply contains the service's token)";
+    }
+  }
+  return out;
 }
+
+/**
+ * The longest secret's length, for the bound of what is folded before the scrub.
+ * @param {Secrets | undefined} token
+ */
+const longest = (token) =>
+  typeof token === "string" ? token.length : Math.max(0, ...(token ?? []).map((t) => t.length));
 
 /**
  * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result
  * carries outside the reply's body, a redirect's target and a next page's address.
- * @param {string} text @param {string | undefined} token
+ * @param {string} text @param {Secrets | undefined} token
  */
 export function scrubToken(text, token) {
   return scrub(nfkc(text), token);
@@ -305,9 +325,9 @@ function shapeOf(value) {
  * the agent can ask again with `fields`. Any status is shaped alike: a 4xx reply's body usually
  * says which argument was wrong (behaviour 14).
  * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, maxChars?: number, token?: string }} reply
- *   `url` is the address as sent; `maxChars` a cap from replyCap; `token` the service's token,
- *   when it has one
+ *   fields?: unknown, maxChars?: number, token?: Secrets }} reply
+ *   `url` is the address as shown (a token in its query reads `[token]`); `maxChars` a cap from
+ *   replyCap; `token` the service's token, or a basic authentication's forms, when it has one
  * @returns {{ header: string, body: string }}
  * @throws {ApiReplyError} for a reply that is not JSON or text, one over MAX_REPLY_BYTES, and
  *   fields parseFields refuses
@@ -359,7 +379,7 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
   // jamo), so four times the cap and the token still covers the cap, and a token cut at that
   // bound lies past the cap.
   const whole = out.length;
-  const bound = 4 * (cap + (token?.length ?? 0)) + 16;
+  const bound = 4 * (cap + longest(token)) + 16;
   out = scrub(nfkc(whole > bound ? out.slice(0, bound) : out), token);
 
   const shown = shownMedia(media);

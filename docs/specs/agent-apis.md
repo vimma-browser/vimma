@@ -39,7 +39,8 @@ a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's 
 request builds batches of writes under one question (behaviour 38, decision 34) with decision
 44's pace, `outcome unknown` and the list that opens with the question, and its second
 builds the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
-body; Deliveries 10 to 15
+body; Delivery 14 builds `token_query` and `auth = "basic"` (behaviour 53, decision 46), with
+`:api add` keeping them; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -669,7 +670,14 @@ left`, and `:mcp` lists each allowance in force with its count.
     password that `:api token <name>` takes in the masked field; the pair, the password and
     the encoded form are each scrubbed from replies. A service that takes only OAuth works
     with an access token the user pastes, until that token expires; the 401 after that says to
-    enter a new one.
+    enter a new one. The field takes the pair as `user name:password`, the form RFC 7617 and
+    `curl -u` use, because one field then serves both modes; the password may be empty, and
+    the user name is then scrubbed too, because it is the key. `token_header` or `token_query`
+    beside `auth = "basic"` is an error at its line, because a place for a token beside basic
+    authentication would read as sending one. `token_query` is a name of RFC 3986 unreserved
+    characters, because the address must hold `<name>=[token]` the same encoded or not. To an
+    agent a basic service lists as `auth: "token"`, because the agent needs only whether the
+    service signs in with the user's credential, and the control protocol keeps its two values.
 54. `:api add <description-address> [<name>] [<base>]`. With a third argument, `base` is that
     address, held to behaviour 4. Without one, a description whose `servers` hold one usable
     address gives it as before (behaviour 33); one that holds several, or a template with

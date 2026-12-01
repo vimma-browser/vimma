@@ -383,10 +383,13 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     same lines without `proposed`, since the address came from the user (Delivery 10,
     behaviours 32 and 33), and `auth = "token"` with the `token_header` the description's
     `securitySchemes` name when they name a bearer token, an OAuth or OpenID Connect access token
-    or a key in a header (behaviour 46): the converter keeps only each scheme's kind and a
-    header name that is an RFC 9110 token of at most 64 characters, `token_header` is held to
-    the file's own rule (no header that routes or frames the request or that the browser sets),
-    and the question shows it before `k`. These decide where in a request the user's token
+    or a key in a header (behaviour 46), `auth = "token"` with the `token_query` they name for a
+    key in a query parameter, or `auth = "basic"` for basic authentication (behaviour 53): the
+    converter keeps only each scheme's kind and a header or parameter name that is an RFC 9110
+    token of at most 64 characters, `token_header` is held to the file's own rule (no header
+    that routes or frames the request or that the browser sets), `token_query` to its own (RFC
+    3986 unreserved characters, at most 64), and the question shows it before `k`.
+    [`a kept file holds the auth and token_header it shows, and a proposal never does`](../../packages/vimma-core/test/api-propose.test.ts) These decide where in a request the user's token
     goes, never where the request goes, which stays `base`; a proposal never writes them
     (`proposalFile` refuses `auth` with `proposed`). A `t` writes nothing: the tried service lives in memory only, and so
     does its index; and no `k` or `:api keep` writes a file while another try of that name

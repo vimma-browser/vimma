@@ -10,6 +10,8 @@ import {
   cacheKeySource,
   operationsText,
   checkToken,
+  checkBasic,
+  basicSecrets,
   checkExpiry,
   expiryNotice,
   tokenRefusedNotice,
@@ -365,6 +367,33 @@ describe("parseApiCommand: token", () => {
       const bad = parseApiCommand(text);
       expect(bad.kind, text).toBe("refuse");
     }
+  });
+});
+
+// Behaviour 53: basic authentication's user name and password, typed in the masked field as
+// `user name:password`, and the forms of it a reply could echo.
+describe("checkBasic", () => {
+  test("a user name and a password with a colon between are kept as one pair", () => {
+    expect(checkBasic("  ann:s3cret:with:colons  ")).toEqual({ token: "ann:s3cret:with:colons" });
+    expect(checkBasic("sk_live_key:")).toEqual({ token: "sk_live_key:" });
+    for (const text of ["", "ann", ":pw", "ann s:pw", "ann:pwä"]) {
+      const r = checkBasic(text);
+      expect("error" in r, JSON.stringify(text)).toBe(true);
+      if ("error" in r && text.trim()) expect(r.error).not.toContain(text.trim());
+    }
+    expect(checkBasic("ann")).toEqual({
+      error: "type the user name and the password as user name:password",
+    });
+  });
+
+  test("the pair, its encoded form and the password are each a secret", () => {
+    expect(basicSecrets("ann:s3cret")).toEqual(["ann:s3cret", btoa("ann:s3cret"), "s3cret"]);
+    // Without a password the user name is the key (as some services take one), so it is the secret.
+    expect(basicSecrets("sk_live_key:")).toEqual([
+      "sk_live_key:",
+      btoa("sk_live_key:"),
+      "sk_live_key",
+    ]);
   });
 });
 

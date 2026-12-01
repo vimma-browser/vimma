@@ -57,6 +57,11 @@ export const isServiceName = (name) => NAME.test(name);
 const OPERATION_ID = /^[\w./:-]{1,100}$/;
 /** A header name: an RFC 9110 token. */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/;
+/**
+ * `token_query`'s value (behaviour 53): RFC 3986's unreserved characters only, so the name reads
+ * the same encoded or not and the request's `<name>=[token]` is found at its end exactly.
+ */
+const QUERY_NAME = /^[A-Za-z0-9._~-]{1,64}$/;
 /** Printable ASCII and any letter, without controls: `only`'s tags and paths. */
 const PRINTABLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u;
 /** One DNS label: letters, digits and inner hyphens, 63 at most. */
@@ -106,6 +111,7 @@ const KEYS = [
   "base",
   "auth",
   "token_header",
+  "token_query",
   "only",
   "read_ops",
   "write",
@@ -125,8 +131,9 @@ const KEYS = [
  * @property {boolean} specIsUrl
  * @property {string} base          as checkBase writes it: no trailing slash
  * @property {string} origin        `base`'s origin, which a token is bound to
- * @property {"none" | "token"} auth
- * @property {string | null} tokenHeader  null: `Authorization: Bearer`
+ * @property {ApiAuth} auth
+ * @property {string | null} tokenHeader  null: `Authorization: Bearer`, or `token_query`'s place
+ * @property {string | null} tokenQuery  the query parameter the token goes in (behaviour 53)
  * @property {string[]} only
  * @property {string[]} readOps
  * @property {boolean} write
@@ -138,11 +145,17 @@ const KEYS = [
  */
 
 /**
+ * How a service signs in: with nothing, a token (in `Authorization: Bearer`, `token_header` or
+ * `token_query`), or a user name and password as basic authentication (behaviour 53).
+ * @typedef {"none" | "token" | "basic"} ApiAuth
+ */
+
+/**
  * The values of a file with an error that passed their own checks, for the service's view
  * (behaviour 60): a key left out has its default, and `undefined` is a value that was not read.
- * @typedef {{ spec?: string, base?: string, origin?: string, auth?: "none" | "token",
- *   tokenHeader?: string | null, only?: string[], write?: boolean, proposed?: boolean,
- *   purpose?: string | null }} ServicePartial
+ * @typedef {{ spec?: string, base?: string, origin?: string, auth?: ApiAuth,
+ *   tokenHeader?: string | null, tokenQuery?: string | null, only?: string[], write?: boolean,
+ *   proposed?: boolean, purpose?: string | null }} ServicePartial
  */
 
 /**
@@ -292,6 +305,31 @@ export function tokenHeaderProblem(name) {
   }
   return null;
 }
+
+/**
+ * Why `name` cannot be `token_query`, or null (behaviour 53). `:api add` holds a description's
+ * query parameter to the same rule (behaviour 46).
+ * @param {unknown} name
+ */
+export function tokenQueryProblem(name) {
+  return typeof name === "string" && QUERY_NAME.test(name)
+    ? null
+    : "token_query is a query parameter's name of letters, digits and - . _ ~, such as api_key";
+}
+
+/**
+ * Whether a service signs in with something of the user's, a token or a password, which Vimma
+ * stores and attaches (behaviours 5 to 8 and 53).
+ * @param {Pick<ApiService, "auth">} service
+ */
+export const signsIn = (service) => service.auth !== "none";
+
+/**
+ * What a service that signs in needs from the user, as a refusal says it.
+ * @param {ApiAuth} auth
+ */
+export const needsWords = (auth) =>
+  auth === "basic" ? 'a user name and password (auth = "basic")' : 'a token (auth = "token")';
 
 /**
  * `base` checked and in its one form (behaviour 4, decision 4), or why it is refused.
@@ -472,12 +510,34 @@ function readService(raw) {
   if (base && !base.ok) bad("base", base.message);
 
   const auth = own(raw, "auth") ?? "none";
-  if (auth !== "none" && auth !== "token") bad("auth", 'auth is "none" or "token"');
+  if (auth !== "none" && auth !== "token" && auth !== "basic") {
+    bad("auth", 'auth is "none", "token" or "basic"');
+  }
 
   const tokenHeader = own(raw, "token_header");
   if (tokenHeader !== undefined) {
     const problem = tokenHeaderProblem(tokenHeader);
     if (problem) bad("token_header", problem);
+  }
+  const tokenQuery = own(raw, "token_query");
+  if (tokenQuery !== undefined) {
+    const problem = tokenQueryProblem(tokenQuery);
+    if (problem) bad("token_query", problem);
+    else if (tokenHeader !== undefined) {
+      bad(
+        "token_query",
+        "token_query cannot stand beside token_header: the token goes in one place",
+      );
+    }
+  }
+  // Basic authentication is a mode of its own (decision 46): a place for a token beside it would
+  // read as sending one.
+  if (auth === "basic") {
+    for (const key of ["token_header", "token_query"]) {
+      if (own(raw, key) !== undefined) {
+        bad(key, `auth = "basic" sends Authorization: Basic, and ${key} is for auth = "token"`);
+      }
+    }
   }
 
   /** @type {Record<string, string[]>} */
@@ -555,9 +615,12 @@ function readService(raw) {
     spec: spec && typeof spec !== "string" ? spec.spec : undefined,
     base: base?.ok ? base.base : undefined,
     origin: base?.ok ? base.origin : undefined,
-    auth: fine("auth") ? /** @type {"none" | "token"} */ (auth) : undefined,
+    auth: fine("auth") ? /** @type {ApiAuth} */ (auth) : undefined,
     tokenHeader: fine("token_header")
       ? (/** @type {string | undefined} */ (tokenHeader) ?? null)
+      : undefined,
+    tokenQuery: fine("token_query")
+      ? (/** @type {string | undefined} */ (tokenQuery) ?? null)
       : undefined,
     only: fine("only") ? (lists.only ?? []) : undefined,
     write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? true : undefined,
@@ -575,8 +638,9 @@ function readService(raw) {
       specIsUrl: spec.specIsUrl,
       base: base.base,
       origin: base.origin,
-      auth: /** @type {"none" | "token"} */ (auth),
+      auth: /** @type {ApiAuth} */ (auth),
       tokenHeader: /** @type {string | undefined} */ (tokenHeader) ?? null,
+      tokenQuery: /** @type {string | undefined} */ (tokenQuery) ?? null,
       only: lists.only ?? [],
       readOps: lists.read_ops ?? [],
       write: own(raw, "write") !== false,

@@ -297,6 +297,38 @@ export function checkToken(text) {
 }
 
 /**
+ * A user name and password for `auth = "basic"` as the masked field took them (behaviour 53):
+ * typed as `user name:password`, held to checkToken's rules, with a user name, since RFC 7617
+ * splits the pair at its first colon. The password may be empty, for a service that takes a key
+ * as the user name (basicSecrets). A refusal never repeats what was typed.
+ * @param {string} text
+ * @returns {{ token: string } | { error: string }}
+ */
+export function checkBasic(text) {
+  const checked = checkToken(text);
+  const how = "type the user name and the password as user name:password";
+  if ("error" in checked) {
+    return { error: text.trim() ? `${checked.error.replace(/^a token/, "it")}: ${how}` : how };
+  }
+  return checked.token.indexOf(":") > 0 ? checked : { error: how };
+}
+
+/**
+ * What a reply could echo of a basic authentication's pair (behaviour 53, decision 46): the pair,
+ * its encoded form as `Authorization: Basic` carries it, and the password, or the user name when
+ * the password is empty, since the name is then the key. The user name beside a password is no
+ * secret: replies name the user who signed in, and scrubbing it would hide that.
+ * @param {string} pair  as checkBasic took it
+ * @returns {string[]}
+ */
+export function basicSecrets(pair) {
+  const colon = pair.indexOf(":");
+  const password = pair.slice(colon + 1);
+  // checkBasic took printable ASCII only, which btoa encodes as is.
+  return [pair, btoa(pair), password || pair.slice(0, colon)];
+}
+
+/**
  * The days before a token's expiry date from which its row and a notice say so (behaviour 76).
  */
 export const EXPIRY_SOON_DAYS = 7;

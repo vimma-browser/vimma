@@ -58,6 +58,7 @@ describe("parseServiceFile", () => {
       origin: "https://api.github.com",
       auth: "token",
       tokenHeader: null,
+      tokenQuery: null,
       only: ["issues", "/repos/{owner}/{repo}/labels"],
       readOps: [],
       write: true,
@@ -117,7 +118,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites, proposed, purpose and enabled",
+      "3 bsae: unknown key; a service has spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, purpose and enabled",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -221,8 +222,8 @@ describe("parseServiceFile", () => {
 
   test("every value is checked, at its line", () => {
     const bad: [string, RegExp][] = [
-      ['auth = "cookies"', /auth is "none" or "token"/],
-      ['auth = "Token"', /auth is "none" or "token"/],
+      ['auth = "cookies"', /auth is "none", "token" or "basic"/],
+      ['auth = "Token"', /auth is "none", "token" or "basic"/],
       ["write = 1", /write is true or false/],
       ['proposed = "yes"', /proposed is true or false/],
       ["max_chars = 999", /max_chars is an integer from 1000 to 500000/],
@@ -536,6 +537,7 @@ describe("parseServiceFile", () => {
       origin: undefined,
       auth: "token",
       tokenHeader: undefined,
+      tokenQuery: null,
       only: ["issues"],
       write: false,
       proposed: false,
@@ -548,6 +550,7 @@ describe("parseServiceFile", () => {
       origin: "https://a.example",
       auth: "none",
       tokenHeader: null,
+      tokenQuery: null,
       only: [],
       write: undefined,
       proposed: false,
@@ -897,5 +900,54 @@ describe("onlyAfter", () => {
         "issues is only's one entry, and a file without only keeps every operation: add " +
         "another entry first, or remove only in apis/github.toml",
     });
+  });
+});
+
+// Behaviour 53, decision 46: a token in a query parameter, or a user name and password sent as
+// basic authentication.
+describe("token_query and auth = basic", () => {
+  test("token_query and token_header exclude each other", () => {
+    expect(
+      errorsOf(
+        oneEntry([
+          'base = "https://a.example"',
+          'auth = "token"',
+          'token_header = "X-Api-Key"',
+          'token_query = "api_key"',
+        ]),
+      ),
+    ).toEqual([
+      "5 token_query: token_query cannot stand beside token_header: the token goes in one place",
+    ]);
+    // Basic authentication sends Authorization: Basic, so neither has a meaning beside it.
+    for (const key of ["token_header", "token_query"]) {
+      expect(
+        errorsOf(oneEntry(['base = "https://a.example"', 'auth = "basic"', `${key} = "X-Key"`])),
+      ).toEqual([
+        `4 ${key}: auth = "basic" sends Authorization: Basic, and ${key} is for auth = "token"`,
+      ]);
+    }
+  });
+
+  test("token_query is a query parameter's name, and auth may be basic", () => {
+    const r = parseOne(
+      oneEntry(['base = "https://a.example"', 'auth = "token"', 'token_query = "api_key"']),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.service).toMatchObject({ auth: "token", tokenHeader: null, tokenQuery: "api_key" });
+    expect(parseOne(oneEntry(['base = "https://a.example"'])).service?.tokenQuery).toBeNull();
+    expect(
+      parseOne(oneEntry(['base = "https://a.example"', 'auth = "basic"'])).service,
+    ).toMatchObject({ auth: "basic", tokenHeader: null, tokenQuery: null });
+    for (const name of ["", "api key", "a&b", "a=b", "a#b", "ä", "a[b]", "x".repeat(65)]) {
+      expect(
+        errorsOf(oneEntry(['base = "https://a.example"', `token_query = ${JSON.stringify(name)}`])),
+        name,
+      ).toEqual([
+        "3 token_query: token_query is a query parameter's name of letters, digits and - . _ ~, " +
+          "such as api_key",
+      ]);
+    }
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "token_query = 1"]))).toHaveLength(1);
   });
 });

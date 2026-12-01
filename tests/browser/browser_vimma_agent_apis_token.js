@@ -116,14 +116,19 @@ async function withApis({ apis }, task) {
   }
 }
 
-/** The fixture's counters: operation requests, and what the description and elsewhere got. */
+/**
+ * @typedef {{ count: number, description: string, elsewhere: number, key: string,
+ *   authorization: string }} Served
+ */
+
+/**
+ * The fixture's counters: operation requests, what the description and elsewhere got, and the
+ * `key` parameter and Authorization header of the last operation request.
+ */
 async function served() {
   const count = await (await fetch(`${SERVICE}?count`, { cache: "no-store" })).json();
   const seen = await (await fetch(`${SERVICE}?seen`, { cache: "no-store" })).json();
-  return /** @type {{ count: number, description: string, elsewhere: number }} */ ({
-    ...count,
-    ...seen,
-  });
+  return /** @type {Served} */ ({ ...count, ...seen });
 }
 
 /** An agent connection after its hello, with MCP on. */
@@ -953,4 +958,206 @@ add_task(async function a_write_asks_under_the_cover_and_a_token_gone_meanwhile_
     Assert.equal((await served()).count, before, "nothing was sent");
     c.close();
   });
+});
+
+const { requestView } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/agent-prompt.mjs",
+);
+
+/** Every place a call's address is shown or kept, as text: the checks below look in each. */
+async function shownEverywhere(/** @type {AskedQuestion} */ q, /** @type {unknown} */ r) {
+  return {
+    question: JSON.stringify(q),
+    "question line": document.getElementById("vimma-agent-prompt")?.textContent ?? "",
+    ":mcp request": JSON.stringify(requestView(q)),
+    result: JSON.stringify(r),
+    ":mcp log": JSON.stringify(AgentGate.log),
+    notice: noticeText(),
+    console: consoleText(),
+  };
+}
+
+// Behaviour 53, decision 46: `token_query` sends the token as that query parameter, which only
+// the service sees: every address Vimma shows or keeps reads `[token]` in its place, an agent's
+// argument of that name is refused, and a reply, a redirect's target or a next page that echoes
+// it has it scrubbed. The request carries no referrer and leaves no history.
+add_task(
+  async function a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error() {
+    await withApis({ apis: tokenEntry("gq", 'token_query = "key"\n') }, async () => {
+      await storeToken("gq");
+      const c = await agentClient();
+      const sentUrl = `${SERVICE}?case=echo&key=${encodeURIComponent(TOKEN)}`;
+      const shownUrl = `${SERVICE}?case=echo&key=[token]`;
+
+      const read = await callAsked(c, {
+        service: "gq",
+        operation: "listPets",
+        args: { case: "echo" },
+      });
+      Assert.equal((await served()).key, TOKEN, "the service got the token in its parameter");
+      Assert.equal((await served()).authorization, "", "and no Authorization header");
+      Assert.equal(read.q.what.url, shownUrl, "the question shows [token] in its place");
+      Assert.equal(read.q.what.token, true, "and says the token goes with it");
+      Assert.stringContains(String(read.r.result?.header), `GET ${shownUrl} → 200`);
+      const echoed = JSON.parse(String(read.r.result?.body).split("\n")[1]);
+      Assert.equal(echoed.query, "[token]", "the echo is scrubbed");
+      Assert.stringContains(String(read.r.result?.next), "[token]", "the next page too");
+      await until(() => AgentGate.log.length > 0, "the call is logged");
+      for (const [where, text] of Object.entries(await shownEverywhere(read.q, read.r))) {
+        Assert.ok(!holdsToken(text), `not in the ${where}`);
+      }
+      Assert.stringContains(JSON.stringify(AgentGate.log), shownUrl, "the log row has [token]");
+
+      // A write's question, its notice and its row.
+      const write = await callAsked(c, {
+        service: "gq",
+        operation: "addPet",
+        body: { name: "Rex" },
+      });
+      Assert.equal(write.q.what.url, `${SERVICE}?key=[token]`);
+      Assert.equal((await served()).key, TOKEN);
+      for (const [where, text] of Object.entries(await shownEverywhere(write.q, write.r))) {
+        Assert.ok(!holdsToken(text), `the write: not in the ${where}`);
+      }
+
+      // A redirect whose target echoes the token, a refused token, a failure and a slow reply.
+      const away = await callAsked(c, {
+        service: "gq",
+        operation: "listPets",
+        args: { case: "away" },
+      });
+      Assert.equal(away.r.result?.status, 302);
+      Assert.stringContains(String(away.r.result?.body), "t=[token]", "the target is scrubbed");
+      Assert.equal((await served()).elsewhere, 0, "nothing reached the redirect's target");
+      const refused = await callAsked(c, {
+        service: "gq",
+        operation: "listPets",
+        args: { case: "status", code: 401 },
+      });
+      Assert.equal(
+        refused.r.result?.problem,
+        "the token was refused (401): tell the user to run :api token gq",
+      );
+      const failed = await callAsked(c, {
+        service: "gq",
+        operation: "listPets",
+        args: { case: "status", code: 500 },
+      });
+      const before = ApiHost.limits.callTimeoutMs;
+      ApiHost.limits.callTimeoutMs = 1000;
+      let slow;
+      try {
+        slow = await callAsked(c, { service: "gq", operation: "listPets", args: { case: "slow" } });
+      } finally {
+        ApiHost.limits.callTimeoutMs = before;
+      }
+      Assert.stringContains(slow.r.error?.message ?? "", "did not answer within 1 s");
+      for (const got of [away, refused, failed, slow]) {
+        for (const [where, text] of Object.entries(await shownEverywhere(got.q, got.r))) {
+          Assert.ok(!holdsToken(text), `${got.q.what.url}: not in the ${where}`);
+        }
+      }
+
+      // The agent cannot set the parameter, so it can neither read nor replace the token.
+      const own = await c.call("agent-api-call", {
+        service: "gq",
+        operation: "listPets",
+        args: { key: "mine" },
+      });
+      Assert.equal(
+        own.error?.message,
+        "key is the service's token parameter, which Vimma sets; leave it out",
+      );
+
+      // No referrer, and the address with the token is in no history.
+      const headers = await callAsked(c, {
+        service: "gq",
+        operation: "listPets",
+        args: { case: "headers" },
+      });
+      Assert.equal(JSON.parse(String(headers.r.result?.body).split("\n")[1]).referer, "");
+      Assert.ok(!(await PlacesUtils.history.hasVisits(sentUrl)), "no visit with the token");
+      Assert.ok(!(await PlacesUtils.history.hasVisits(shownUrl)), "no visit at all");
+      Assert.ok(!holdsToken(consoleText()), "no console line holds the token");
+      c.close();
+    });
+  },
+);
+
+const PAIR = "ann:s3cret/+=~Pw";
+const PASSWORD = "s3cret/+=~Pw";
+
+/** Whether `text` holds the pair, the password or the encoded form in a spelling a check could miss. */
+const holdsBasic = (/** @type {string} */ text) =>
+  [PAIR, PASSWORD, btoa(PAIR)].some(
+    (s) =>
+      text.includes(s) ||
+      text.includes(encodeURIComponent(s)) ||
+      text.includes(s.replaceAll("/", "\\/")),
+  );
+
+// Behaviour 53, decision 46: `auth = "basic"` sends `Authorization: Basic` made from the user
+// name and password `:api token` took as `user:password`; the pair, the password and the encoded
+// form are each scrubbed from a reply, a next page and a redirect's target.
+add_task(async function basic_authentication_is_sent_and_scrubbed_in_each_form() {
+  await withApis(
+    { apis: tokenEntry("gb").replace('auth = "token"', 'auth = "basic"') },
+    async () => {
+      const s = /** @type {{ origin: string }} */ (ApiHost.service("gb"));
+      // The field says what it takes.
+      await runCommand("api token gb");
+      await until(() => fieldBox() && !fieldBox()?.hidden, "the field opens");
+      Assert.stringContains(fieldBox()?.textContent ?? "", "user name:password for gb");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => fieldBox()?.hidden, "the field closes");
+      // The field takes a user name and a password, with a colon between.
+      const bad = await ApiHost.storeToken("gb", "ann", s.origin);
+      Assert.ok(bad.error, "a value without a colon is refused");
+      Assert.stringContains(bad.text, "user name:password");
+      Assert.ok(!(await ApiHost.hasToken("gb")), "nothing was stored");
+      const said = await ApiHost.storeToken("gb", PAIR, s.origin);
+      Assert.ok(!said.error, said.text);
+      Assert.ok(!holdsBasic(said.text), "the notice holds none of it");
+
+      const c = await agentClient();
+      for (const as of ["json", "text"]) {
+        const got = await callAsked(c, {
+          service: "gb",
+          operation: "listPets",
+          args: { case: "echo", as },
+        });
+        Assert.equal(got.q.what.token, true, "the question says the user's sign-in goes with it");
+        Assert.equal((await served()).authorization, `Basic ${btoa(PAIR)}`, "sent as basic");
+        for (const [where, text] of Object.entries(await shownEverywhere(got.q, got.r))) {
+          Assert.ok(!holdsBasic(text), `${as}: not in the ${where}`);
+        }
+        Assert.stringContains(String(got.r.result?.next), "[token]", `${as}: the next page`);
+        if (as === "json") {
+          const echoed = JSON.parse(String(got.r.result?.body).split("\n")[1]);
+          Assert.equal(echoed.authorization, "Basic [token]", "the encoded form");
+          Assert.equal(echoed.pair, "[token]", "the pair");
+          Assert.equal(echoed.password, "[token]", "the password");
+          Assert.equal(echoed.user, "ann", "the user name alone is no secret");
+        }
+      }
+      const away = await callAsked(c, {
+        service: "gb",
+        operation: "listPets",
+        args: { case: "away" },
+      });
+      Assert.ok(!holdsBasic(JSON.stringify(away.r)), "the redirect's target is scrubbed");
+      Assert.equal((await served()).elsewhere, 0, "nothing reached the redirect's target");
+      // The agent's list says the service signs in, as a token service does.
+      const findId = c.request("agent-api-find", {});
+      AgentGate.answer((await question()).id, { kind: "once" });
+      const listed = await c.response(findId);
+      Assert.deepEqual(
+        /** @type {{ services: { auth: string, token: boolean }[] }} */ (
+          /** @type {unknown} */ (listed.result)
+        ).services.map((x) => [x.auth, x.token]),
+        [["token", true]],
+      );
+      c.close();
+    },
+  );
 });

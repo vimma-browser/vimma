@@ -382,6 +382,28 @@ describe("what the agent must never see", () => {
     }
   });
 
+  // Behaviour 53: basic authentication's pair, its encoded form and its password, each in every
+  // spelling, the longest first so that the pair is marked whole.
+  test("each of several secrets becomes [token]", () => {
+    const pair = "ann:s3cret/+=~Pw";
+    const token = [pair, btoa(pair), "s3cret/+=~Pw"];
+    const text = JSON.stringify({
+      header: `Basic ${btoa(pair)}`,
+      pair,
+      password: "s3cret/+=~Pw",
+      encoded: encodeURIComponent(pair),
+      user: "ann",
+    });
+    const { body } = reply({ text, token });
+    expect(JSON.parse(inner(body))).toEqual({
+      header: "Basic [token]",
+      pair: "[token]",
+      password: "[token]",
+      encoded: "[token]",
+      user: "ann",
+    });
+  });
+
   test("every occurrence of the token becomes [token]", () => {
     const token = "ghp_S3cretT0kenValue1234567890";
     const text = JSON.stringify({

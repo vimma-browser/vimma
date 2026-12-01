@@ -149,7 +149,7 @@ export function apiItems(rows, today = "") {
         // after the try ended still works until Vimma quits (behaviour 32).
         // Behaviour 45: a try after `:api add` may hold a token in memory until it ends.
         const token =
-          r.auth === "token"
+          r.auth === "token" || r.auth === "basic"
             ? r.token
               ? r.refused
                 ? refusedText(r.name, r.refused, today)
@@ -169,7 +169,7 @@ export function apiItems(rows, today = "") {
         ];
       } else {
         const token =
-          r.auth === "token"
+          r.auth === "token" || r.auth === "basic"
             ? r.token
               ? r.refused
                 ? refusedText(r.name, r.refused, today)
@@ -471,8 +471,10 @@ export function baseQuestion(b) {
  * @property {string} [by]  a try's: `agent <name>` or `you (:api add)`, from Vimma's own record
  * @property {string | undefined} base
  * @property {string | undefined} spec
- * @property {"none" | "token" | undefined} auth
+ * @property {import("../config/apis-file.mjs").ApiAuth | undefined} auth
  * @property {string | null | undefined} tokenHeader  null: `Authorization: Bearer`
+ * @property {string | null | undefined} [tokenQuery]  the query parameter the token goes in
+ *   (behaviour 53); left out is none, and `undefined` given is a value that was not read
  * @property {ViewToken} token
  * @property {number | null} [refused]  when a 401 last refused its token, while the mark holds
  *   (behaviour 63)
@@ -550,13 +552,16 @@ export function serviceView(v, today) {
   // Where the token goes (decision 7): the header's name, or the Authorization header's form.
   let auth = notRead;
   if (v.auth === "none") auth = "none";
+  else if (v.auth === "basic") auth = "user name and password, sent as Authorization: Basic";
   else if (v.auth === "token") {
     auth =
-      v.tokenHeader === undefined
+      v.tokenHeader === undefined || ("tokenQuery" in v && v.tokenQuery === undefined)
         ? "token, header not read"
-        : v.tokenHeader === null
-          ? "token, sent as Authorization: Bearer"
-          : `token, sent in the header ${shownName(v.tokenHeader)}`;
+        : typeof v.tokenQuery === "string" && v.tokenHeader === null
+          ? `token, sent in the query parameter ${shownName(v.tokenQuery)}`
+          : v.tokenHeader === null
+            ? "token, sent as Authorization: Bearer"
+            : `token, sent in the header ${shownName(v.tokenHeader)}`;
   }
   line("auth", auth);
 
