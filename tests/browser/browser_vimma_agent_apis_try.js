@@ -187,11 +187,17 @@ async function runCommand(line) {
   EventUtils.synthesizeKey("KEY_Enter", {});
 }
 
-/** The list's rows' text, one string a row. */
-const listRows = () =>
-  [...(document.getElementById("vimma-api-list")?.querySelectorAll(".vimma-picker-row") ?? [])].map(
-    (r) => r.textContent ?? "",
-  );
+/**
+ * The open list's rows' text, one string a row; none while it is closed. A closed list keeps
+ * its last rows in the DOM, and `:api` opens it only once the new rows are read, so rows read
+ * from it before then are an earlier list's, and an Escape sent then reaches the page instead.
+ */
+const listRows = () => {
+  const list = /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
+  return list?.open
+    ? [...list.querySelectorAll(".vimma-picker-row")].map((r) => r.textContent ?? "")
+    : [];
+};
 
 /** @param {AskedQuestion} q */
 const textOf = (q) =>
@@ -524,6 +530,7 @@ add_task(async function api_lists_kept_tried_and_ended_services() {
     Assert.stringContains(example, "by you (:api add)");
     Assert.stringContains(fixture, "kept");
     Assert.stringContains(pets, "tried");
+    Assert.ok(!pets.includes("ended"), "its try runs while its connection is open");
     Assert.stringContains(pets, "by agent lister");
     Assert.stringContains(pets, ":api keep pets");
     EventUtils.synthesizeKey("KEY_Escape", {});
