@@ -204,8 +204,9 @@ _Pages_ and _extensions_ cannot reach it.
   signing and checked against the signed size and SHA-512. A serial that is not newer than the
   published manifest's, a serial more than a day ahead of the clock, and an offer older than the
   published one are refused. The urgency comes from the labels of each commit's pull request:
-  a Firefox bump whose pull request has the `security` label, or any pull request with the
-  `security-fix` label, makes the release urgent; the `security` label on any other change only
+  a Firefox bump (known by its subject or its pull request's `upstream` label) whose pull request
+  has the `security` label, or any pull request with the `security-fix` label, makes the release
+  urgent, with label names matched without case; the `security` label on any other change only
   routes it to a fresh review and **must not** make the release urgent, because a prompt to
   restart for a release that fixes nothing teaches users to ignore it
   [`the security label alone on a change that is not a Firefox bump is normal`](../../tools/update/test/manifest.test.ts).

@@ -259,11 +259,14 @@ The urgency is `security` when a commit since the previous published release is 
 (`upstream: firefox …`) whose subject names advisories (they go into `vimmaAdvisories`) or whose
 pull request has the `security` label (the autopilot puts it on a bump whose advisories it could
 not read), a `fix(security)` commit, or any change whose pull request has the `security-fix`
-label. Installs then show the update in red (`⇡ X.Y.Z security: :update`) and ask to restart
-once it is installed. The `security` label on a change that is not a Firefox bump does not count:
-it routes the change to a fresh review, and features that touch a security area carry it too. Put
-`security-fix` on a pull request that fixes a vulnerability in Vimma, before the release that
-carries it is published: the label is read when the manifest is built.
+label. A pull request with the `upstream` label counts as a bump whatever its subject, and label
+names are matched without case. Installs then show the update in red (`⇡ X.Y.Z security:
+:update`) and ask to restart once it is installed. The `security` label on a change that is not a
+Firefox bump does not count: it routes the change to a fresh review, and features that touch a
+security area carry it too. Put `security-fix` on a pull request that fixes a vulnerability in
+Vimma before the release that carries it is published: the label is read when the manifest is
+built, and the run warns ("Counted as normal") about each change labelled `security` it did not
+count.
 
 `prepare` reads the published releases (to find the previous one) and then those labels with
 `gh api`, one call per commit, and parses each raw JSON response itself. A call that fails with

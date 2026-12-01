@@ -64,7 +64,9 @@ is offered as a security update (shown in red, with a restart question once it i
 pull request can carry both. Only a Firefox bump also counts with `security` alone, because the
 upstream autopilot uses that label for a bump whose advisories it could not read
 ([docs/runbook/ci-update-keys-and-update-host.md](docs/runbook/ci-update-keys-and-update-host.md),
-step 7).
+step 7). On the issues the autopilot opens (a Firefox release with advisories, a release-key
+change, drift past the limit), `security` means the issue needs action within days, as the
+label's description says.
 
 [CONTRIBUTORS.md](CONTRIBUTORS.md) thanks the people whose reports, proposals and fixes shaped
 Vimma.
