@@ -57,6 +57,7 @@ import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { pauseNotice } from "../core/api-rate.mjs";
+import { tokenRefusedNotice } from "../core/api-services.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -858,6 +859,9 @@ const COMMANDS = {
     // cause, never an address or a token.
     if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
     if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+    // Behaviour 63: a 401 that marked the token refused is said once, with the command that
+    // enters it again; the agent's error stays as behaviour 14 has it.
+    if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
     if ("error" in sent && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       throw new AgentError("denied", sent.error, "changed");

@@ -280,6 +280,18 @@ export const ApiKeys = {
   },
 
   /**
+   * The name of every stored token, without decrypting one (behaviour 64): null while login
+   * storage is locked, so that listing never asks for the primary password; a store without one
+   * is never locked. OSKeyStore, which would ask for the desktop keyring, is not touched.
+   * @returns {Promise<Set<string> | null>}
+   */
+  async names() {
+    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+    const all = await logins().searchLoginsAsync({ origin: TOKEN_ORIGIN, httpRealm: REALM });
+    return new Set(all.map((/** @type {nsILoginInfo} */ l) => l.username));
+  },
+
+  /**
    * `service`'s token for a request to `origin`, or null: none stored, or stored for another
    * origin. Only for the request it goes with and that request's scrub.
    * @param {string} service @param {string} origin

@@ -4113,6 +4113,15 @@ another origin and the service has no token until you enter one again. No agent,
 result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
 `:api token github --forget` removes it.
 
+When the service refuses the token (a reply with status `401`), a notice says so once,
+`github: token refused (401), run :api token github`, and `:api` marks the service
+`token refused 14:02` on its line and in its view, until a call with the token works again or
+you enter or remove the token; the mark lasts until Vimma quits. A token that no service uses
+(its file was removed, or its `base` now names another origin) is listed at the end of `:api`
+under "Tokens without a service", with the origin it is bound to and the date you entered it.
+`d` on that line asks, then forgets the token; a forgotten token cannot be brought back, so
+you would enter it again. Opening the list never asks for your primary password or keyring.
+
 | Command                       | What it does                                                                                     |
 | ----------------------------- | ------------------------------------------------------------------------------------------------ |
 | `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.  |

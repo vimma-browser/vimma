@@ -328,6 +328,13 @@ export function expiryNotice(name, expires, today) {
 }
 
 /**
+ * The notice when a reply with status 401 refuses a service's token (behaviour 63): the service's
+ * name and the command that enters a new token, never the token or an address.
+ * @param {string} name
+ */
+export const tokenRefusedNotice = (name) => `${name}: token refused (401), run :api token ${name}`;
+
+/**
  * What the store's notice adds for a date (behaviour 76): the date, with the days when they are
  * EXPIRY_SOON_DAYS or fewer, so that this stage needs no notice of its own.
  * @param {string | null} expires  @param {string} today

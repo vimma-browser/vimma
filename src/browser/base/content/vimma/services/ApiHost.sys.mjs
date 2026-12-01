@@ -47,7 +47,7 @@ import {
   proposalFileText,
   signInOf,
 } from "../core/api-propose.mjs";
-import { TRIED_ID, checkRename, shownName } from "../core/api-list.mjs";
+import { TRIED_ID, checkRename, shownName, unusedTokens } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiRates, backOffOf } from "../core/api-rate.mjs";
@@ -83,7 +83,7 @@ import {
 /** @import { Proposal, SignIn } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
-/** @import { ApiListRow, ApiViewData, ViewToken } from "../core/api-list.mjs" */
+/** @import { ApiListRow, ApiViewData, UnusedToken, ViewToken } from "../core/api-list.mjs" */
 /** @import { ServicePartial } from "../core/apis-file.mjs" */
 /** @import { ConnId } from "../core/agent.mjs" */
 /** @import { ServicePause } from "../core/api-rate.mjs" */
@@ -176,6 +176,39 @@ const tries = new Map();
  * @type {Set<string>}
  */
 const renaming = new Set();
+/**
+ * The services whose token a reply with status 401 refused (behaviour 63), by name: the origin
+ * the refused request went to and when the last 401 came. Held in memory only, so after a
+ * restart the next 401 sets it again; it holds no part of the token.
+ * @type {Map<string, { origin: string, at: number }>}
+ */
+const refusals = new Map();
+
+/**
+ * When a 401 last refused the token of `service` (behaviour 63), or null: only for the origin
+ * its `base` names now.
+ * @param {{ name: string, origin: string }} service
+ */
+function refusedAt(service) {
+  const r = refusals.get(service.name);
+  return r && r.origin === service.origin ? r.at : null;
+}
+
+/**
+ * Notes the status of a reply to a request that carried `service`'s token (behaviour 63): a 401
+ * marks the service, and any status below 400 ends the mark; other failures leave it.
+ * @param {{ name: string, origin: string }} service @param {number} status @param {number} now
+ * @returns {boolean} whether this reply set the mark, which is then said once
+ */
+function noteTokenStatus(service, status, now) {
+  const was = refusedAt(service);
+  if (status === 401) {
+    refusals.set(service.name, { origin: service.origin, at: now });
+    return was === null;
+  }
+  if (status < 400 && was !== null) refusals.delete(service.name);
+  return false;
+}
 /**
  * Bumped by `:mcp revoke`: a try whose download began before a revoke is not started after it
  * (decision 36, review of Delivery 10).
@@ -679,9 +712,11 @@ function endTries(which) {
   for (const [name, t] of tries) {
     if (t.ended || !which(t)) continue;
     t.ended = true;
-    // Behaviour 45: a token typed for a try ends with it.
+    // Behaviour 45: a token typed for a try ends with it, and so does its refusal (behaviour
+    // 63), unless a kept service of that name holds the mark.
     t.token = null;
     t.dates = null;
+    if (!serviceNamed(name)) refusals.delete(name);
     n++;
     for (const listener of removedListeners) {
       try {
@@ -941,6 +976,11 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   const problem = problems.get(from);
   problems.delete(from);
   if (problem) problems.set(to, problem);
+  // The token moved, and its refusal with it (behaviour 63).
+  const refusal = refusals.get(from);
+  refusals.delete(from);
+  refusals.delete(to);
+  if (refusal) refusals.set(to, refusal);
   await readAgain(w);
   return { text: `${from} → ${to}: renamed`, error: false };
 }
@@ -1544,6 +1584,7 @@ export const ApiHost = {
       if (name && isServiceName(name)) {
         try {
           await ApiKeys.delete(name);
+          refusals.delete(name);
         } catch (e) {
           // A locked store whose primary password was refused, or a keyring that failed: the
           // token stays, and a restore would bring it back, so the user is told (review of
@@ -1705,10 +1746,12 @@ export const ApiHost = {
    *   question were built from; `owner`: the connection that calls, which sees its own tries;
    *   the rest as callResult takes them
    * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
-   *   & { pause?: ServicePause, status?: number }>}
+   *   & { pause?: ServicePause, status?: number, tokenRefused?: boolean }>}
    *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
    *   nothing was sent; `pause`: the pause the reply started (behaviours 48 and 66), to be said;
-   *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures)
+   *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures);
+   *   `tokenRefused`: this reply's 401 marked the service's token refused (behaviour 63), to be
+   *   said once
    */
   async call(request, { asked, owner = null, userContextId, fields, maxChars, serviceMax }) {
     if (!ApiHost.enabled)
@@ -1783,12 +1826,16 @@ export const ApiHost = {
         status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
       });
     }
-    const shaped = ApiHost.shaped(request, net, {
-      fields,
-      maxChars,
-      serviceMax,
-      token: token ?? undefined,
-    });
+    // Behaviour 63: only a reply to a request that carried the token says anything about it.
+    const refused =
+      token !== null &&
+      (net.kind === "reply" || net.kind === "redirect") &&
+      noteTokenStatus(service, net.status, Date.now());
+    const said = refused ? { tokenRefused: true } : {};
+    const shaped = {
+      ...ApiHost.shaped(request, net, { fields, maxChars, serviceMax, token: token ?? undefined }),
+      ...said,
+    };
     if (net.kind === "redirect") return { ...shaped, status: net.status };
     // Behaviour 48: the back-off the service asks for holds for every connection. Its headers
     // can only pause calls to the service that sent them, at most 5 minutes.
@@ -1922,6 +1969,8 @@ export const ApiHost = {
     }
     t.token = checked.token;
     t.dates = { expires: dated.expires };
+    // Behaviour 63: a token entered again ends its refusal.
+    refusals.delete(name);
     return {
       text: `api ${name}: token held until the try ends; it is sent only to ${origin} (:api keep ${name} stores it)`,
       error: false,
@@ -2063,6 +2112,8 @@ export const ApiHost = {
       console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);
       return { text: `api ${name}: the token could not be stored${authSet}`, error: true };
     }
+    // Behaviour 63: a token entered again ends its refusal.
+    refusals.delete(name);
     const stored = `api ${name}: token stored${authSet}; it is sent only to ${origin}`;
     if (!dates && expires) {
       return {
@@ -2087,6 +2138,7 @@ export const ApiHost = {
       t.dates = null;
     }
     const had = (await ApiKeys.delete(name)) || held;
+    refusals.delete(name);
     // A service in force is named; any other name may be a token typed in its place.
     const who = serviceNamed(name) ? `api ${name}` : "api";
     return { text: had ? `${who}: token removed` : `${who}: no token was stored`, error: false };
@@ -2221,6 +2273,7 @@ export const ApiHost = {
               base: t.service.base,
               auth: t.service.auth,
               token: !!t.token,
+              refused: t.token ? refusedAt(t.service) : null,
               write: false,
               operations: operationsText({
                 kept: selectOperations(t.entry.index, t.service.only).operations.length,
@@ -2280,6 +2333,7 @@ export const ApiHost = {
           auth: s.auth,
           token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
+          refused: s.auth === "token" ? refusedAt(s) : null,
           write: s.write,
           operations,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
@@ -2288,6 +2342,56 @@ export const ApiHost = {
       }),
     );
     return [...files, ...tried];
+  },
+
+  /**
+   * The stored tokens that no service uses (behaviour 64, decision 55), for the section after
+   * `:api`'s services: read from the record beside each token and the logins' names, never
+   * decrypting one, so that the list never asks for a keyring; while login storage is locked,
+   * from the record alone. A record whose login is found gone is dropped.
+   * @returns {Promise<UnusedToken[]>}
+   */
+  async unusedTokens() {
+    if (!ApiHost.enabled) return [];
+    const [records, logins] = await Promise.all([ApiKeys.records(), ApiKeys.names()]);
+    const found = unusedTokens({
+      records,
+      logins,
+      services: new Map(services.filter((s) => s.auth === "token").map((s) => [s.name, s.origin])),
+      files: new Set(ApiHost.fileNames),
+      tries: new Set(tries.keys()),
+    });
+    for (const name of found.gone) await ApiKeys.dropRecord(name);
+    return found.unused;
+  },
+
+  /**
+   * `y` on the question of `d` on a token without a service (behaviour 64): the token forgotten,
+   * only while it is still unused and its record is the one the question showed, so that a token
+   * entered meanwhile is never the one forgotten.
+   * @param {UnusedToken} asked
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async forgetUnused(asked) {
+    const name = shownName(asked.name);
+    const now = (await ApiHost.unusedTokens()).find((t) => t.name === asked.name);
+    if (
+      !now ||
+      now.origin !== asked.origin ||
+      now.entered !== asked.entered ||
+      now.now !== asked.now
+    ) {
+      return {
+        text: `api ${name}: the token changed after the question; nothing was forgotten`,
+        error: true,
+      };
+    }
+    const had = await ApiKeys.delete(asked.name);
+    refusals.delete(asked.name);
+    return {
+      text: had ? `api ${name}: token forgotten` : `api ${name}: no token was stored`,
+      error: false,
+    };
   },
 
   /**
@@ -2321,6 +2425,7 @@ export const ApiHost = {
         auth: s.auth,
         tokenHeader: s.tokenHeader,
         token: s.auth === "token" ? (t.token ? "held" : "missing") : "none",
+        refused: t.token ? refusedAt(s) : null,
         purpose: s.purpose,
         only: s.only,
         operations: {
@@ -2390,6 +2495,7 @@ export const ApiHost = {
       auth: p.auth,
       tokenHeader: p.tokenHeader,
       token,
+      refused: s && token !== "missing" ? refusedAt(s) : null,
       purpose: p.purpose,
       only: p.only,
       operations,
@@ -2480,6 +2586,7 @@ export const ApiHost = {
     problems.clear();
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
+    refusals.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
   },
 };

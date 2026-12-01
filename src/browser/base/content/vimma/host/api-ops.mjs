@@ -23,9 +23,11 @@ import {
   addQuestion,
   apiItems,
   confirmQuestion,
+  forgetTokenQuestion,
   removeQuestion,
   serviceView,
   shownName,
+  tokenItems,
 } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -67,11 +69,56 @@ export function apiCommandOn() {
 }
 
 /**
- * The rows of `:api list` (decision 60).
+ * The rows of `:api list` (decision 60), then the stored tokens that no service uses
+ * (behaviour 64).
  * @returns {Promise<import("../core/api-list.mjs").ApiItem[]>}
  */
 export async function apiListRows() {
-  return apiItems(await ApiHost.list(), ApiHost.today());
+  const [rows, unused] = await Promise.all([ApiHost.list(), ApiHost.unusedTokens()]);
+  return [...apiItems(rows, ApiHost.today()), ...tokenItems(unused)];
+}
+
+/**
+ * `d` on a token without a service (behaviour 64): asks y/N with its name, origin and date, and
+ * forgets it on `y`, since a forgotten token cannot be restored as a removed file can. Nothing is
+ * decrypted before the answer.
+ * @param {string} name
+ * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
+ * @param {ApiUi["ask"]} ask
+ * @param {() => void} [after]  runs once the question is answered or refused, either way
+ */
+export async function askForgetUnused(name, say, ask, after = () => {}) {
+  const shown = shownName(name);
+  const token = (await ApiHost.unusedTokens()).find((t) => t.name === name);
+  if (!token) {
+    say(`${shown}: no longer a token without a service; the list is read again`, {
+      error: true,
+      ms: OUTCOME_MS,
+    });
+    after();
+    return;
+  }
+  const asked = ask?.(
+    forgetTokenQuestion(token),
+    () => {
+      ApiHost.forgetUnused(token).then(
+        (said) => {
+          say(said.text, { error: said.error, ms: OUTCOME_MS });
+          after();
+        },
+        (e) => {
+          console.error("vimma: a token without a service could not be forgotten", e?.name);
+          say(`api ${shown}: the token could not be forgotten`, { error: true, ms: OUTCOME_MS });
+          after();
+        },
+      );
+    },
+    after,
+  );
+  if (!asked) {
+    say(`${shown}: no question line in this window`, { error: true, ms: OUTCOME_MS });
+    after();
+  }
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   checkToken,
   checkExpiry,
   expiryNotice,
+  tokenRefusedNotice,
   expiryStage,
   expiryStored,
   localDay,
@@ -394,6 +395,14 @@ describe("expiryStage", () => {
     expect(laterStage("soon", "soon")).toBe(false);
     expect(laterStage("soon", "today")).toBe(false);
     expect(laterStage("none", null)).toBe(false);
+  });
+});
+
+// Behaviour 63 (Delivery 10): the notice of a 401 names the service and the command, and holds
+// no token and no address.
+describe("tokenRefusedNotice", () => {
+  test("names the status, the service and the command that enters a new token", () => {
+    expect(tokenRefusedNotice("github")).toBe("github: token refused (401), run :api token github");
   });
 });
 

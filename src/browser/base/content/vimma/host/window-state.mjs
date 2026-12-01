@@ -33,8 +33,8 @@ import {
 } from "../ui/picker.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
-import { apiCompletions, apiListRows, apiView, askRemove } from "./api-ops.mjs";
-import { TRIED_ID } from "../core/api-list.mjs";
+import { apiCompletions, apiListRows, apiView, askForgetUnused, askRemove } from "./api-ops.mjs";
+import { TOKEN_ID, TRIED_ID, shownName } from "../core/api-list.mjs";
 import { RequestView } from "../ui/request-view.mjs";
 import { focusOpener } from "../ui/toolbar.mjs";
 import { SidePanel } from "../ui/side-panel.mjs";
@@ -456,6 +456,29 @@ export function newWindowState(host, win, keymap, env) {
       select: () => {},
       notice: (text) => state.notice.show(text, { error: true }),
       api: (key, id) => {
+        // Behaviour 64: a token without a service has no view, and `d` forgets it. Its id starts
+        // with `token:`, which no file name does (a file's ends in `.toml`).
+        if (id.startsWith(TOKEN_ID) && !id.endsWith(".toml")) {
+          const name = id.slice(TOKEN_ID.length);
+          if (key === "enter") {
+            state.notice.show(
+              `${shownName(name)}: a token without a service has no view; d forgets it`,
+              {
+                error: true,
+              },
+            );
+            return;
+          }
+          if (key !== "d") return;
+          state.apiList.close();
+          askForgetUnused(
+            name,
+            (text, options) => state.notice.show(text, options),
+            (question, yes, no) => state.rename.ask(question, yes, no),
+            () => state.apiList.open(),
+          ).catch((e) => console.error("vimma: api forget", e));
+          return;
+        }
         // Behaviour 60: Enter shows the row's view in place of the list.
         if (key === "enter") {
           state.apiList.openView(id).catch((e) => {
