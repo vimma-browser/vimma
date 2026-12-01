@@ -331,6 +331,33 @@ add_task(async function the_loop_breakers_pause_is_in_the_service_view() {
   });
 });
 
+// Behaviour 60: a call that ApiNet refuses before it opens a connection (Firefox's local network
+// check changed, so nothing is sent) is no call to the service, while one sent is.
+add_task(async function a_call_refused_before_it_is_sent_is_not_the_last_call() {
+  const fixture = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+  await withApis(fixture, {}, async () => {
+    const a = await grantedClient("agent-a");
+    Assert.equal(await read(a, { as: "sent" }), 200, "a read is sent");
+    await SpecialPowers.pushPrefEnv({ set: [["network.lna.skip-domains", "unrelated.invalid"]] });
+    try {
+      Assert.notEqual(await read(a, { as: "unsent" }), 200, "nothing is sent while it is changed");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
+    await openList("fixture");
+    const lines = await enterView();
+    Assert.ok(
+      lines.some((l) => /^last call \| \d\d:\d\d GET 200, by agent-a$/.test(l)),
+      `the read sent stays the last call: ${lines.join("; ")}`,
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(view()), "Esc returns to the list");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !list()?.open, "the list closes");
+    a.close();
+  });
+});
+
 // Behaviour 60: a try has a view too, from its row: who tried it, reads only, no file.
 add_task(async function a_tried_service_has_a_view() {
   await withApis("", {}, async () => {

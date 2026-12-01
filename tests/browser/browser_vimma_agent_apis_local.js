@@ -463,5 +463,5 @@ add_task(async function a_request_firefox_refuses_to_open_resolves_as_failed() {
     maxBytes: 1024,
     timeoutMs: 10_000,
   });
-  Assert.deepEqual(r, { kind: "error" });
+  Assert.deepEqual(r, { kind: "error", unsent: true });
 });

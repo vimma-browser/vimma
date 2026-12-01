@@ -1774,12 +1774,15 @@ export const ApiHost = {
       userContextId,
     });
     // Behaviour 60: the service's view shows its last call, recorded here where the request went
-    // out, so that a call refused before it was sent (a write to a local name above) is none.
-    rates.called(owner ?? "", service, {
-      at: Date.now(),
-      method: request.method,
-      status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
-    });
+    // out, so that a call refused before it was sent (a write to a local name above, Firefox's
+    // check changed, its refusal before connecting, a port it never opens) is none.
+    if (net.kind !== "unchecked" && !("unsent" in net && net.unsent)) {
+      rates.called(owner ?? "", service, {
+        at: Date.now(),
+        method: request.method,
+        status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
+      });
+    }
     const shaped = ApiHost.shaped(request, net, {
       fields,
       maxChars,

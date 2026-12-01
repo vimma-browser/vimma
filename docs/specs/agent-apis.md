@@ -2565,6 +2565,7 @@ With Delivery 14:
   - `the_loop_breakers_pause_is_in_the_service_view`
   - `a_tried_service_has_a_view`
   - `the_view_makes_no_request_and_decrypts_nothing`
+  - `a_call_refused_before_it_is_sent_is_not_the_last_call`
   - `new_operations_under_only_show_a_notice` (with Delivery 14's count)
 - `browser_vimma_about.js`:
   - `the_apis_section_counts_services_and_names_none`
