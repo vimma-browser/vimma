@@ -138,8 +138,10 @@ def call(name, arguments):
     tab = re.search(r"\bin tab (\d+) of Vimma's agent workspace", text)
     if tab:
         last_tab[0] = tab.group(1)
+    # 2,000 characters keeps a read's own text in the report: since a read with only a tab is
+    # the page's overview (lean-page-reading Design 10), the page's text comes after the outline.
     report["calls"].append({"name": name, "isError": bool(result.get("isError")),
-                            "text": text[:500], "at": time.time()})
+                            "text": text[:2000], "at": time.time()})
     save()
     out({"type": "user", "message": {"content": [{"type": "tool_result", "content": text}]}})
 
