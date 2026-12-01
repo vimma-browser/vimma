@@ -165,9 +165,11 @@ add_task(async function without_service_files_nothing_is_in_force_or_downloaded(
       "no service pets in apis/ (:api lists them)",
     );
     await runCommand("api");
-    const list = () => document.getElementById("vimma-api-list");
+    const list = () =>
+      /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
+    // Only the open list: a closed one keeps its last rows until `:api` has read new ones.
     await until(
-      () => list()?.textContent?.includes("No APIs added"),
+      () => list()?.open && list()?.textContent?.includes("No APIs added"),
       ":api opens the list, which says none is added",
     );
     EventUtils.synthesizeKey("KEY_Escape");

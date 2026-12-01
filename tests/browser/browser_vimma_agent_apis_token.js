@@ -508,13 +508,17 @@ add_task(async function the_field_asks_for_an_expiry_date_after_the_token_shown_
       Assert.ok(!noticeText().includes("token expires"), "no second notice for the same stage");
       // The list's row says it.
       await runCommand("api list");
-      const list = () =>
-        [
-          ...(document.getElementById("vimma-api-list")?.querySelectorAll(".vimma-picker-row") ??
-            []),
-        ]
-          .map((r) => r.textContent ?? "")
-          .join("\n");
+      // Only the open list: a closed one keeps its last rows until `:api list` has read new ones.
+      const list = () => {
+        const dialog = /** @type {HTMLDialogElement | null} */ (
+          document.getElementById("vimma-api-list")
+        );
+        return dialog?.open
+          ? [...dialog.querySelectorAll(".vimma-picker-row")]
+              .map((r) => r.textContent ?? "")
+              .join("\n")
+          : "";
+      };
       await until(() => list().includes("token expires in 3 days"), "the row says it");
       EventUtils.synthesizeKey("KEY_Escape");
       // Forgetting the token forgets its date.
