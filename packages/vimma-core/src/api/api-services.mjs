@@ -39,7 +39,7 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
-  "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh <name>, " +
+  "drop <name>, confirm <name>, set <name> on|off or <key> <value>, refresh [<name>], " +
   "token <name> [--forget], remove <name>, restore <name>, rename <name> <new name> or log <name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
@@ -57,9 +57,11 @@ export const MAX_TOKEN_CHARS = 4096;
  * name, since an address starts with https://. `confirm <name>` and `set <name> write on|off` are
  * behaviours 43 and 44; `set <name> on|off` and the keys of behaviour 57 are decisions 50 and 51,
  * each value held to the file's own rules here, before anything is asked or written; `spec`,
- * `auth`, `read_ops` and the rest stay edits of the file. `log <name>` is behaviour 62: the rows
- * of `:mcp log` for that service.
- * @returns {{ kind: "list" } | { kind: "refresh", name: string } | { kind: "log", name: string }
+ * `auth`, `read_ops` and the rest stay edits of the file. `refresh` without a name refreshes
+ * every kept service that is on (behaviour 65, decision 56). `log <name>` is behaviour 62: the
+ * rows of `:mcp log` for that service.
+ * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
+ *   | { kind: "log", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
@@ -99,6 +101,7 @@ export function parseApiCommand(text) {
     }
     return { kind: "add", spec: name, name: named ?? null };
   }
+  if (verb === "refresh" && name === undefined) return { kind: "refresh", name: null };
   if (
     verb === "refresh" ||
     verb === "remove" ||
@@ -622,4 +625,37 @@ export function operationsText({ kept, total, truncated }) {
   const words = `${kept} operation${kept === 1 ? "" : "s"}`;
   if (kept !== total) return `${words} (of ${total}; only)`;
   return truncated ? `${words} (the description had more)` : words;
+}
+
+/**
+ * The operations a refresh added and those it no longer found, by id (behaviour 65), each list in
+ * the order of the index it comes from.
+ * @param {readonly { id: string }[]} before  the operations in force before the refresh
+ * @param {readonly { id: string }[]} after  those in force after it
+ */
+export function operationChanges(before, after) {
+  const had = new Set(before.map((o) => o.id));
+  const has = new Set(after.map((o) => o.id));
+  return {
+    added: after.filter((o) => !had.has(o.id)).map((o) => o.id),
+    gone: before.filter((o) => !has.has(o.id)).map((o) => o.id),
+  };
+}
+
+/**
+ * The notice a refreshed service ends in (behaviour 65, decision 56): `unchanged`, what is new
+ * and gone, the count in force when there was no index to compare with, or the failure with its
+ * reason, which keeps the last good index in force.
+ * @param {string} name
+ * @param {{ kind: "changes", added: number, gone: number } | { kind: "first", operations: string }
+ *   | { kind: "failed", reason: string }} found
+ */
+export function refreshNotice(name, found) {
+  if (found.kind === "failed") return `${name}: description unreachable (${found.reason})`;
+  if (found.kind === "first") return `${name}: ${found.operations}`;
+  const parts = [
+    ...(found.added ? [`${found.added} new`] : []),
+    ...(found.gone ? [`${found.gone} gone`] : []),
+  ];
+  return `${name}: ${parts.length ? parts.join(", ") : "unchanged"}`;
 }

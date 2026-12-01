@@ -7,6 +7,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -20,6 +21,8 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 
 const ABOUT = "about:vimma";
 const PAGE = "https://example.com/";
@@ -296,6 +299,140 @@ add_task(async function the_report_counts_open_tabs_beside_the_workspace_model()
     window.dispatchEvent(new window.Event("SSWindowStateReady"));
   }
   BrowserTestUtils.removeTab(page);
+});
+
+/**
+ * A config folder whose apis/ holds a kept service with a purpose, a proposed one, one turned off
+ * and a file with an error, and a service tried with `:api add`, in force for `task` with vimma.feature.agent_apis
+ * on (docs/specs/agent-apis.md behaviour 67). Each name, address, purpose and the file's error is
+ * one the page and the report must never show.
+ * @param {() => Promise<void>} task
+ */
+async function withApiServices(task) {
+  const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+  );
+  const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/api-net.mjs",
+  );
+  const at = PathUtils.join(dir, "apis-counts");
+  await IOUtils.makeDirectory(at, { createAncestors: true });
+  await IOUtils.writeUTF8(PathUtils.join(at, "config.toml"), "schema = 2\n");
+  await writeApis(
+    at,
+    [
+      '[api.secretshop]\nspec = "https://api.secretshop.example/openapi.json"',
+      'base = "https://api.secretshop.example"\npurpose = "find my hidden gifts"\n',
+      '[api.quietpets]\nspec = "https://quietpets.example/openapi.json"',
+      'base = "https://api.quietpets.example"\nproposed = true\n',
+      '[api.offthing]\nspec = "https://offthing.example/openapi.json"',
+      'base = "https://api.offthing.example"\nenabled = false\n',
+      '[api.brokenthing]\nspec = "https://brokenthing.example/openapi.json"',
+      'base = "http://brokenthing.example"\n',
+    ].join("\n"),
+  );
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(at, "config.toml")],
+      ["vimma.config.pollMs", 600000],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  try {
+    await ConfigHost.reload();
+    // A description an address without a query serves, its server on its own path (the
+    // fixture's `servers=`), as `:api add` takes it.
+    const folder = getRootDirectory(gTestPath).replace(
+      "chrome://mochitests/content",
+      "https://example.com",
+    );
+    const spec = `${folder}file_vimma_agent_apis_propose.sjs`;
+    await fetch(`${spec}?reset`, { cache: "no-store" });
+    await fetch(`${spec}?servers=${encodeURIComponent(new URL(folder).pathname)}`, {
+      cache: "no-store",
+    });
+    const prepared = await ApiHost.prepareAdd(spec, "triedpets");
+    if ("error" in prepared) throw new Error(prepared.error);
+    Assert.ok(!ApiHost.tryAdded(prepared).error, "a service is tried");
+    await task();
+  } finally {
+    ApiHost.forgetTriesForTests();
+    // The agent APIs' request principal keeps session-only denies (api-net.mjs).
+    for (const p of Services.perms.all) {
+      if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+    }
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(at, { recursive: true });
+  }
+}
+
+/** What no part of about:vimma's APIs section or the report may hold. */
+const API_SECRETS = [
+  "secretshop",
+  "quietpets",
+  "brokenthing",
+  "offthing",
+  "triedpets",
+  "example",
+  "hidden gifts",
+  "/apis/",
+  "must start with",
+];
+
+// docs/specs/agent-apis.md behaviour 67, decision 58: the section counts the services kept, tried
+// and off, the files with an error and the services paused, says that :api lists them, and names
+// none; in a private window it says that APIs are not used there.
+add_task(async function the_apis_section_counts_services_and_names_none() {
+  await withApiServices(async () => {
+    const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${ABOUT}#apis`);
+    await ready(tab.linkedBrowser);
+    const doc = docOf(tab.linkedBrowser);
+    Assert.equal(doc.getElementById("apis-heading")?.textContent, "APIs", "the heading");
+    const text = section(tab.linkedBrowser, "apis");
+    Assert.stringContains(text, "2 kept, 1 tried, 1 off, 1 file with an error, 0 paused");
+    Assert.stringContains(text, ":api lists them");
+    const html = doc.documentElement.outerHTML;
+    for (const secret of API_SECRETS) {
+      Assert.ok(!html.includes(secret), `the page does not hold "${secret}"`);
+    }
+    BrowserTestUtils.removeTab(tab);
+
+    const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+    try {
+      const priv = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, `${ABOUT}#apis`);
+      await ready(priv.linkedBrowser);
+      Assert.equal(
+        section(priv.linkedBrowser, "apis"),
+        "APIsAPIs are not used in a private window.",
+        "a private window says that APIs are not used there",
+      );
+    } finally {
+      await BrowserTestUtils.closeWindow(win);
+    }
+  });
+});
+
+// Behaviour 67, decision 58: `:bug`'s report holds the same counts, and no service's name,
+// purpose, address or file path, and no text of a file's error; with the feature off, it says so.
+add_task(async function the_report_holds_no_service_name_purpose_or_address() {
+  const { AboutVimma } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
+  );
+  const off = AboutVimma.report(await AboutVimma.collect(window));
+  Assert.stringContains(off, "\nAPIs: off (vimma.feature.agent_apis)\n");
+  await withApiServices(async () => {
+    const text = AboutVimma.report(await AboutVimma.collect(window));
+    Assert.stringContains(
+      text,
+      "\nAPIs: 2 kept, 1 tried, 1 off, 1 file with an error, 0 paused\n",
+      "the counts",
+    );
+    for (const secret of API_SECRETS) {
+      Assert.ok(!text.includes(secret), `the report does not hold "${secret}"`);
+    }
+  });
 });
 
 add_task(async function vim_keys_scroll_it() {

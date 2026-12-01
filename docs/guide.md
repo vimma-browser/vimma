@@ -4135,11 +4135,22 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
-| `:api refresh <name>`         | Downloads the service's description again and converts it.                                             |
+| `:api refresh [<name>]`       | Downloads the service's description again (every kept one without a name) and says what changed.       |
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
 | `:api token <name> --forget`  | Removes the service's token.                                                                           |
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
 | `:mcp request`                | Shows the waiting write through an API whole (every request of a batch): address and every body field. |
+
+**Keeping descriptions current.** Vimma checks a description it has cached at most once a day,
+while the service is used, and `:api refresh github` checks it at once. Each refresh ends in a
+notice that counts the operations an agent can reach: `github: unchanged`, `github: 9 new, 3 gone`,
+or why it failed, `github: description unreachable (the description's server answered 503)`.
+`:api refresh` alone refreshes every service you kept that is on, one after the other, each with its own
+notice; `:messages` keeps them all. When a refresh fails, your own or the daily check, agents
+keep the operations of the last description that worked, since a server that is down for an hour
+says nothing about the API, and `:api` marks the service `description unreachable since 14:02`
+until a refresh succeeds. A description in a file beside the service's own (`spec = "github.json"`)
+is yours to fix: when it no longer converts, the service has no operations until it does.
 
 **What asks.**
 
@@ -6007,6 +6018,10 @@ Refresh for the current state. It is an ordinary page, so `j` / `k` scroll it.
 - **Control socket:** on or off, and its port. The token is never shown.
 - **Agents (MCP):** on or off (and whether `config.toml` or `:mcp on` decides), and the
   [agent workspace](#agent-workspace) with its tab count; never its addresses or titles.
+- **APIs** (while `vimma.feature.agent_apis` is on): how many [APIs for agents](#apis-for-agents)
+  are kept, tried and off, how many service files have an error and how many services are
+  paused, as `2 kept, 1 tried, 0 off, 1 file with an error, 0 paused`. It names no service,
+  because the services you set up say which ones you use; `:api` lists them.
 
 **Copy redacted report** (or `:bug`) copies all of that as text, without the binding table's
 defaults, with every URL replaced by `<url>` and your home directory by `~`. It never contains

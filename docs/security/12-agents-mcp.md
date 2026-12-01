@@ -2499,7 +2499,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   be refused before anything is asked and without a request, with a message that the user
   turned it off and that the agent should use the service's pages and not propose it again. Its
   description **must not** be downloaded or revalidated (an agent's find or call, and the user's
-  `:api refresh <name>`, which says why), and the hint of behaviour 21 is not given for its
+  `:api refresh <name>`, which says why, and `:api refresh` with no name, which leaves it out),
+  and the hint of behaviour 21 is not given for its
   `sites`. A question that waits for a call to it when it is turned off is denied as `changed`
   when it is answered, since the entry in force is checked again after the yes (M69), and
   nothing is sent; a find or call that learns only after its question or the description's

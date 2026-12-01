@@ -501,6 +501,9 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_apis_refresh.js"]
+support-files = ["file_vimma_agent_apis.sjs", "head_vimma_apis.js"]
+
 ["browser_vimma_agent_apis_rename.js"]
 support-files = [
   "file_vimma_agent_apis_propose.sjs",
@@ -709,6 +712,7 @@ run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 
 ["browser_vimma_about.js"]
+support-files = ["file_vimma_agent_apis_propose.sjs", "head_vimma_apis.js"]
 
 ["browser_vimma_licence.js"]
 
