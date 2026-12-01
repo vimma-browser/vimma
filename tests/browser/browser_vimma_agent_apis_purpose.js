@@ -473,3 +473,289 @@ add_task(async function a_full_folder_is_refused_before_the_download() {
     c.close();
   });
 });
+
+/** The names and operation counts of `vimma_api_find`'s list for `c`. @param {Client} c */
+async function listed(c) {
+  const r = await c.call("agent-api-find", {});
+  const services = r.result && "services" in r.result ? r.result.services : [];
+  return Object.fromEntries(services.map((s) => [s.name, s.operations]));
+}
+
+/** The text of the last notice, once one is shown. */
+async function notice() {
+  await until(() => document.getElementById(NOTICE_ID)?.textContent, "a notice");
+  return document.getElementById(NOTICE_ID)?.textContent ?? "";
+}
+
+// Behaviours 37 and 55, decision 48 (Delivery 11): a proposal that names a service in force,
+// with its spec and base and an only that adds operations, widens it. The widening is always a
+// try, for a file an agent's proposal wrote and for one the user wrote: `k` answers nothing, and
+// the file is left as it is.
+add_task(async function a_widening_offers_only_a_try_for_every_file() {
+  await withApis(async ({ folder }) => {
+    await fetch(`${SPEC}?large`, { cache: "no-store" });
+    const c = await agentClient();
+    await grant(c);
+    const kept = await proposeAsked(c, { ...PROPOSAL, only: ["pet"] });
+    AgentGate.answer(/** @type {AskedQuestion} */ (kept.q).id, { kind: "once", choice: "keep" });
+    Assert.deepEqual((await c.response(kept.id)).result, { added: "pets", operations: 1 });
+    await IOUtils.writeUTF8(
+      PathUtils.join(folder, "cats.toml"),
+      `spec = "${SPEC}"\nbase = "${BASE}"\nonly = ["pet"]\n`,
+    );
+    await ConfigHost.reload();
+    const purpose = "list the pulls too";
+    // The question says what the service may do as its file has it: a file without `write`
+    // allows writes, each asked.
+    const access = { pets: "reads only, no token", cats: "writes asked each time, no token" };
+    for (const name of /** @type {const} */ (["pets", "cats"])) {
+      const file = PathUtils.join(folder, `${name}.toml`);
+      const before = await IOUtils.readUTF8(file);
+      const { id, q } = await proposeAsked(c, { ...PROPOSAL, name, purpose, only: ["pulls"] });
+      const asked = /** @type {AskedQuestion} */ (q);
+      Assert.equal(
+        textOf(asked),
+        `▲ purpose-agent proposes to widen an API: "${name}" → requests go to ${BASE} · adds 20 ` +
+          `operations ("pulls") to the 1 in force · description ${SPEC} · ${access[name]} · ` +
+          `purpose "${purpose}"`,
+        `${name}: the question counts what the widening adds`,
+      );
+      Assert.equal(
+        questionLine(asked, { grantMinutes: 0 }).hint,
+        "t try until this agent quits · n no",
+        `${name}: a try alone is offered`,
+      );
+      AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
+      Assert.ok(
+        AgentGate.waiting.some((w) => w.id === asked.id),
+        `${name}: k is no answer, the question still waits`,
+      );
+      AgentGate.answer(asked.id, { kind: "once", choice: "try" });
+      Assert.deepEqual((await c.response(id)).result, { widened: name, operations: 21 });
+      Assert.equal(await IOUtils.readUTF8(file), before, `${name}: the file is as it was`);
+    }
+    // The widened lists are this agent's alone.
+    Assert.deepEqual(await listed(c), { cats: 21, pets: 21 });
+    const other = await agentClient("other-agent");
+    await grant(other);
+    Assert.deepEqual(await listed(other), { cats: 1, pets: 1 });
+    const op = { service: "pets", operation: "pulls0" };
+    Assert.ok((await c.call("agent-api-find", op)).result, "the widening agent finds pulls0");
+    Assert.equal((await other.call("agent-api-find", op)).error?.code, "failed", "no other does");
+    // Another spec or base, or an only that adds nothing, is refused as taken, before any
+    // question and any download (another agent, since each may propose 3 times a minute).
+    const fetched = await descriptions();
+    const same = await proposeAsked(other, { ...PROPOSAL, only: ["pet"] });
+    Assert.equal(same.q, null, "no question for a widening that adds nothing");
+    Assert.equal(
+      (await other.response(same.id)).error?.message,
+      "Vimma already has a service named pets, and your only adds no operation to the 1 in " +
+        "force: use it (vimma_api_find)",
+    );
+    const elsewhere = await proposeAsked(other, {
+      ...PROPOSAL,
+      base: `${BASE}/v2`,
+      only: ["repos"],
+    });
+    Assert.equal(elsewhere.q, null, "no question for another base");
+    Assert.stringContains(
+      (await other.response(elsewhere.id)).error?.message ?? "",
+      "Vimma already has a service named pets, with another spec or base",
+    );
+    Assert.equal(await descriptions(), fetched, "nothing was downloaded for either");
+    // It ends with the connection; `:api keep` can still write it until Vimma quits.
+    c.close();
+    await until(
+      async () => (await ApiHost.list()).filter((r) => r.widened?.ended).length === 2,
+      "both widenings ended with the connection",
+    );
+    Assert.deepEqual(await listed(other), { cats: 1, pets: 1 });
+    await runCommand("api");
+    await until(() => listRows().length === 2, "the list shows both services");
+    Assert.stringContains(
+      listRows()[1] ?? "",
+      "widening by agent purpose-agent ended (:api keep pets writes it until Vimma quits)",
+    );
+    EventUtils.synthesizeKey("KEY_Escape", {});
+    other.close();
+  });
+});
+
+// Behaviour 55, decision 48: `:api keep` writes a widening to any service file, one the user
+// wrote included, by rewriting its `only` and `purpose` lines and no other; a file changed since
+// the widening was asked is not written.
+add_task(async function api_keep_writes_a_widening_to_a_hand_written_file() {
+  await withApis(async ({ folder }) => {
+    await fetch(`${SPEC}?large`, { cache: "no-store" });
+    const file = PathUtils.join(folder, "cats.toml");
+    await IOUtils.makeDirectory(folder, { ignoreExisting: true });
+    await IOUtils.writeUTF8(
+      file,
+      `# my cats\nspec = "${SPEC}"\nbase = "${BASE}"  # the API\nonly = [\n  "pet", # pets\n]\n` +
+        "write = false\n",
+    );
+    await ConfigHost.reload();
+    const c = await agentClient();
+    await grant(c);
+    const purpose = 'label the "stale" pulls';
+    const { id, q } = await proposeAsked(c, {
+      ...PROPOSAL,
+      name: "cats",
+      purpose,
+      only: ["pulls"],
+    });
+    AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+    Assert.deepEqual((await c.response(id)).result, { widened: "cats", operations: 21 });
+    await runCommand("api keep cats");
+    Assert.equal(
+      await notice(),
+      "cats: widening kept in apis/cats.toml, its only and purpose lines rewritten",
+    );
+    Assert.equal(
+      await IOUtils.readUTF8(file),
+      `# my cats\nspec = "${SPEC}"\nbase = "${BASE}"  # the API\nonly = ["pet", "pulls"]\n` +
+        `write = false\npurpose = "label the \\"stale\\" pulls"\n`,
+      "only and purpose are rewritten, every other line kept, and no marker added",
+    );
+    Assert.deepEqual(ApiHost.service("cats")?.only, ["pet", "pulls"]);
+    Assert.equal(ApiHost.service("cats")?.proposed, false);
+    const other = await agentClient("other-agent");
+    await grant(other);
+    Assert.deepEqual(await listed(other), { cats: 21 }, "kept, it is in force for every agent");
+    // A file the user changed after the widening's question is not written.
+    const again = await proposeAsked(c, { ...PROPOSAL, name: "cats", purpose, only: ["issues"] });
+    AgentGate.answer(/** @type {AskedQuestion} */ (again.q).id, { kind: "once", choice: "try" });
+    Assert.deepEqual((await c.response(again.id)).result, { widened: "cats", operations: 81 });
+    const edited = (await IOUtils.readUTF8(file)).replace("write = false", "write = true");
+    await IOUtils.writeUTF8(file, edited);
+    await ConfigHost.reload();
+    await runCommand("api keep cats");
+    // The edit ended the widening for good: the file is the user's as it is.
+    Assert.equal(await notice(), "cats: kept already, in apis/cats.toml");
+    Assert.equal(await IOUtils.readUTF8(file), edited, "the file is as the user left it");
+    Assert.deepEqual(await listed(c), { cats: 21 }, "the widening no longer applies");
+    c.close();
+    other.close();
+  });
+});
+
+// Behaviour 37: an agent's own try is widened in place, and `:api keep` writes it whole.
+add_task(async function a_widened_try_is_kept_with_its_widened_list() {
+  await withApis(async ({ folder }) => {
+    await fetch(`${SPEC}?large`, { cache: "no-store" });
+    const c = await agentClient();
+    await grant(c);
+    const tried = await proposeAsked(c, { ...PROPOSAL, only: ["pet"] });
+    AgentGate.answer(/** @type {AskedQuestion} */ (tried.q).id, { kind: "once", choice: "try" });
+    Assert.deepEqual((await c.response(tried.id)).result, { tried: "pets", operations: 1 });
+    const purpose = "list the pulls too";
+    const { id, q } = await proposeAsked(c, { ...PROPOSAL, purpose, only: ["pulls"] });
+    Assert.stringContains(textOf(/** @type {AskedQuestion} */ (q)), 'adds 20 operations ("pulls")');
+    AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+    Assert.deepEqual((await c.response(id)).result, { widened: "pets", operations: 21 });
+    await runCommand("api keep pets");
+    await notice();
+    Assert.equal(
+      await IOUtils.readUTF8(PathUtils.join(folder, "pets.toml")),
+      `spec = "${SPEC}"\nbase = "${BASE}"\npurpose = "${purpose}"\nonly = ["pet", "pulls"]\n` +
+        "write = false\nproposed = true\n",
+    );
+    c.close();
+  });
+});
+
+// Behaviour 55: the hint names how long a try lasts, for a proposal and for a widening.
+add_task(async function the_hint_names_the_lifetime_of_the_try() {
+  await withApis(async () => {
+    await fetch(`${SPEC}?large`, { cache: "no-store" });
+    const c = await agentClient();
+    await grant(c);
+    const first = await proposeAsked(c, { ...PROPOSAL, only: ["pet"] });
+    const asked = /** @type {AskedQuestion} */ (first.q);
+    Assert.equal(
+      questionLine(asked, { grantMinutes: 0 }).hint,
+      "t try until this agent quits · k keep · n no",
+    );
+    AgentGate.answer(asked.id, { kind: "once", choice: "try" });
+    await c.response(first.id);
+    const wider = await proposeAsked(c, { ...PROPOSAL, only: ["pulls"] });
+    const widening = /** @type {AskedQuestion} */ (wider.q);
+    Assert.equal(
+      questionLine(widening, { grantMinutes: 0 }).hint,
+      "t try until this agent quits · n no",
+    );
+    AgentGate.answer(widening.id, { kind: "deny" });
+    await c.response(wider.id);
+    c.close();
+  });
+});
+
+// Behaviour 54, the proposal's half, decision 47: a base passes behaviour 24's check when it
+// fits a servers template that fixes the host's registrable domain.
+add_task(async function a_base_may_fit_a_servers_template_within_its_registrable_domain() {
+  await withApis(async () => {
+    const path = new URL(BASE).pathname;
+    const templates = [
+      {
+        url: `https://{sub}.example.com${path}`,
+        variables: { sub: { default: "test1", enum: ["test1", "www"] } },
+      },
+      { url: `https://{host}${path}`, variables: { host: { default: "example.org" } } },
+    ];
+    await fetch(`${SPEC}?templates=${encodeURIComponent(JSON.stringify(templates))}`);
+    const c = await agentClient();
+    await grant(c);
+    const base = `https://test1.example.com${path}`;
+    const fits = await proposeAsked(c, { ...PROPOSAL, base });
+    Assert.ok(fits.q, "a base that fits the first template is asked about");
+    Assert.stringContains(textOf(/** @type {AskedQuestion} */ (fits.q)), `requests go to ${base}`);
+    AgentGate.answer(/** @type {AskedQuestion} */ (fits.q).id, { kind: "deny" });
+    await c.response(fits.id);
+    for (const other of [`https://test2.example.com${path}`, `https://example.org${path}`]) {
+      const r = await proposeAsked(c, { ...PROPOSAL, base: other });
+      Assert.equal(r.q, null, `${other}: no question`);
+      Assert.stringContains(
+        (await c.response(r.id)).error?.message ?? "",
+        "does not name",
+        `${other}: refused as a base the description does not name`,
+      );
+    }
+    c.close();
+  });
+});
+
+// Review of Delivery 11: `:api drop` ends a widening of a kept file, and a file edited and then
+// put back as it was does not bring an ended widening back.
+add_task(async function api_drop_ends_a_widening_and_an_edit_ends_it_for_good() {
+  await withApis(async ({ folder }) => {
+    await fetch(`${SPEC}?large`, { cache: "no-store" });
+    const file = PathUtils.join(folder, "cats.toml");
+    const text = `spec = "${SPEC}"\nbase = "${BASE}"\nonly = ["pet"]\nwrite = false\n`;
+    await IOUtils.makeDirectory(folder, { ignoreExisting: true });
+    await IOUtils.writeUTF8(file, text);
+    await ConfigHost.reload();
+    const c = await agentClient();
+    await grant(c);
+    const widen = async () => {
+      const { id, q } = await proposeAsked(c, { ...PROPOSAL, name: "cats", only: ["pulls"] });
+      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      Assert.deepEqual((await c.response(id)).result, { widened: "cats", operations: 21 });
+    };
+    await widen();
+    await runCommand("api drop cats");
+    Assert.equal(
+      await notice(),
+      "cats: widening ended (:api keep cats writes it until Vimma quits)",
+    );
+    Assert.deepEqual(await listed(c), { cats: 1 }, "dropped, the file's list is in force");
+    await widen();
+    await IOUtils.writeUTF8(file, text.replace("write = false", "write = true"));
+    await ConfigHost.reload();
+    await IOUtils.writeUTF8(file, text);
+    await ConfigHost.reload();
+    Assert.deepEqual(await listed(c), { cats: 1 }, "the file put back does not bring it back");
+    await runCommand("api keep cats");
+    Assert.equal(await notice(), "cats: kept already, in apis/cats.toml");
+    c.close();
+  });
+});

@@ -40,6 +40,9 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {string | null} operations  the count when its index is cached
  * @property {ServicePause | null} [paused]  the back-off in force (behaviours 48 and 66)
  * @property {string | null} [purpose]  what it was set up for (behaviours 34 and 36)
+ * @property {{ by: string, ended: boolean, operations: string } | null} [widened]  a kept
+ *   service an agent widened (behaviour 55): who, whether that widening ended, and the operations
+ *   it holds
  * @property {boolean} [off]  the user turned it off (behaviour 58)
  * @property {number | null} [unreachable]  when a refresh of its description first failed, the
  *   last good index staying in force, until one succeeds (behaviour 65)
@@ -151,11 +154,26 @@ export function apiItems(rows, today = "") {
               ? tokenSetText(r.name, r.expires ?? null, today)
               : `token not set (:api token ${r.name})`
             : "no token";
+        // Behaviour 55, decision 48: a widening is tried in memory until `:api keep` writes it.
+        const w = r.widened;
+        const widened = !w
+          ? []
+          : w.ended
+            ? [
+                `widening by ${shownName(w.by)} ended (:api keep ${r.name} writes it until ` +
+                  "Vimma quits)",
+              ]
+            : [
+                `widened by ${shownName(w.by)}${w.operations ? ` to ${w.operations}` : ""} ` +
+                  `(:api keep ${r.name} writes it)`,
+              ];
         parts = [
           r.base ?? "",
           // Behaviour 58: next to base, where an eye looking for why an agent cannot reach the
           // service starts, with the command that undoes it.
           ...(r.off ? [`off (:api set ${r.name} on)`] : []),
+          // Behaviour 55: near base too, so that a long row cut at the window's edge still shows it.
+          ...widened,
           ...after,
           token,
           r.write ? "write on" : "write off",

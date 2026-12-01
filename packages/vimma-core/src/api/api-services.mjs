@@ -566,6 +566,17 @@ const isScheme = (s) =>
   (s.name === "" || SCHEME_NAME.test(s.name));
 
 /**
+ * Whether `t` has the shape the converter gives a server template (openapi-index.mjs,
+ * ServerTemplate): an address, and for each variable a list of strings or null.
+ * @param {unknown} t
+ */
+const isTemplate = (t) =>
+  isObj(t) &&
+  typeof t.url === "string" &&
+  isObj(t.variables) &&
+  Object.values(t.variables).every((v) => v === null || isStringArray(v));
+
+/**
  * A cache file's entry, or null when it is for another key, another converter version, or not
  * what cacheEntryText writes.
  * @param {string} text @param {string} key
@@ -590,6 +601,8 @@ export function readCacheEntry(text, key) {
     typeof index.openapi !== "string" ||
     typeof index.title !== "string" ||
     !isStringArray(index.servers) ||
+    !Array.isArray(index.templates) ||
+    !index.templates.every(isTemplate) ||
     !Array.isArray(index.schemes) ||
     index.schemes.length > MAX_SCHEMES ||
     !index.schemes.every(isScheme) ||

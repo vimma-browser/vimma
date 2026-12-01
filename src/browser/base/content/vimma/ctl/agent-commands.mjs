@@ -52,6 +52,7 @@ import {
   PROPOSE_RATE,
   checkProposal,
   proposeWhat,
+  takenAs,
 } from "../core/api-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import {
@@ -618,6 +619,71 @@ async function loadedPage(win, tab, url, userContextId) {
 
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
+
+/**
+ * The rest of a proposal that names a service in force for this agent (docs/specs/agent-apis.md
+ * behaviours 37 and 55, decision 48), after the question of any command for an agent without a
+ * grant: refused as taken when it adds nothing, refused with the description's tags above 100
+ * operations or for an entry that keeps none, and otherwise asked every time, under any grant,
+ * with `t` and `n` alone (a checkpoint), showing the operations it adds, what the service may do
+ * and the purpose. After `t` the widened service is in force for this connection alone, as a try
+ * is; `:api keep` writes it.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {import("../core/api-propose.mjs").Proposal} proposal
+ * @param {Record<string, unknown>} before  the question asked before, for the log
+ * @returns {Promise<{ widened: string, operations: number, tried?: undefined,
+ *   added?: undefined }>}
+ */
+async function widenService(conn, state, rid, proposal, before) {
+  const tool = "vimma_api_propose";
+  const off = () => (McpHost.config?.apiPropose ?? "ask") === "off";
+  const prepared = await ApiHost.prepareWidening(proposal, conn);
+  if (off()) {
+    AgentGate.note(conn, tool, before, "stopped", "proposals off");
+    throw new AgentError("failed", PROPOSE_OFF);
+  }
+  if ("taken" in prepared) {
+    AgentGate.note(conn, tool, before, "stopped", "not asked");
+    throw new AgentError("invalid-args", prepared.taken);
+  }
+  if ("error" in prepared) {
+    AgentGate.note(conn, tool, before, "stopped", "not asked");
+    throw new AgentError("failed", prepared.error);
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was asked");
+  }
+  const what = proposeWhat(proposal, {
+    lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
+    widen: prepared.widen,
+    access: prepared.access,
+  });
+  const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+  if (off()) {
+    AgentGate.note(conn, tool, what, "stopped", "proposals off");
+    throw new AgentError("failed", PROPOSE_OFF);
+  }
+  // Decision 48: only `t` answers a widening (the gate refuses `k` there too).
+  if (outcome.choice !== "try") {
+    AgentGate.note(conn, tool, what, "stopped", "no answer");
+    throw new AgentError("failed", "the user did not answer whether to try it");
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was tried");
+  }
+  const done = ApiHost.tryWidening(proposal, prepared, conn, state.agent?.client ?? "an agent");
+  if ("error" in done) {
+    AgentGate.note(conn, tool, what, "stopped", "not tried");
+    throw new AgentError("failed", done.error);
+  }
+  AgentGate.note(conn, tool, what, "tried");
+  // Behaviour 25: the question showed base whole, so this connection is not asked again at the
+  // service's first call.
+  let mine = proposedHere.get(conn);
+  if (!mine) proposedHere.set(conn, (mine = new Set()));
+  mine.add(`${proposal.name} ${proposal.origin}`);
+  return { widened: proposal.name, operations: done.operations };
+}
 
 /** The agent commands of the agent APIs, which exist only while their feature is on. */
 const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
@@ -1295,10 +1361,15 @@ const COMMANDS = {
       );
     }
     proposalCounts.set(conn, made + 1);
+    // agent-apis behaviours 37 and 55: a name in force for this agent (a kept service, or its
+    // own try) is not taken here; the proposal may widen it, checked once its values are.
+    const widens = typeof args.name === "string" && ApiHost.widenable(args.name, conn);
     let proposal;
     try {
       // A name a running try holds is taken too (agent-apis behaviour 31).
-      proposal = checkProposal(args, { taken: ApiHost.takenNames });
+      proposal = checkProposal(args, {
+        taken: ApiHost.takenNames.filter((n) => !widens || n !== args.name),
+      });
     } catch (e) {
       if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
       throw e;
@@ -1317,11 +1388,17 @@ const COMMANDS = {
       specHost: new URL(proposal.spec).host,
       detail: `${proposal.name} · description ${proposal.spec}`,
     };
+    // Another spec or base is another service: refused as taken before anything is asked
+    // (behaviour 37).
+    const inForce = widens ? ApiHost.serviceFor(proposal.name, conn) : null;
+    const taken = inForce ? takenAs(inForce, proposal) : null;
+    if (taken) throw new AgentError("invalid-args", taken);
     await ask(conn, "agent-api-propose", before, state, rid);
     if (off()) {
       AgentGate.note(conn, tool, before, "stopped", "proposals off");
       throw new AgentError("failed", PROPOSE_OFF);
     }
+    if (widens) return widenService(conn, state, rid, proposal, before);
     const prepared = await ApiHost.prepareProposal(proposal);
     // The setting may have changed while the description downloaded.
     if (off()) {
