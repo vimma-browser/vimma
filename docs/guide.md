@@ -1204,11 +1204,12 @@ Edit menu's Find in Page, and there `Enter` goes to the next match.
   line by line. Case follows ripgrep's smart case: all lower case ignores case, a capital letter
   matches it. Text that is not a valid expression, such as `c++(`, is searched as typed and the
   prompt says `literal`.
-- **Keys.** You type into the prompt. `ctrl+n` / `↓` move down the list, toward the best result,
-  `ctrl+p` / `↑` up; `Tab` / `shift+Tab` jump to the next / previous tab's first result.
-  `ctrl+d` / `ctrl+u` scroll the preview (without a preview, `ctrl+u` clears the prompt;
-  `ctrl+w` and `Backspace` always edit it). `Esc` leaves the prompt for browsing: `j` / `k`,
-  `gg` (top) and `G` (the best result), `/` or `i` back to the prompt, and `Esc` or `q` close.
+- **Keys.** You type into the prompt. `ctrl+n`, `ctrl+j` or `↓` move down the list, toward the
+  best result, `ctrl+p`, `ctrl+k` or `↑` up; `Tab` / `shift+Tab` jump to the next / previous
+  tab's first result. `ctrl+d` / `ctrl+u` scroll the preview (without a preview, `ctrl+u` clears
+  the prompt; `ctrl+w` and `Backspace` always edit it). `Esc` leaves the prompt for browsing:
+  `j` / `k`, `gg` (top) and `G` (the best result), `/` or `i` back to the prompt, and `Esc` or
+  `q` close.
 - **`ctrl+space`** keeps the results and filters them by fuzzy matching, as Telescope's refine:
   the prompt says `fuzzy`, and `Esc` goes back to the search.
 - **The scope box** above the results says what is being searched, before you type: its title
@@ -5353,11 +5354,11 @@ Vimma quits.
 title in this tab, as `Enter` in the panel does; `:bookmarktab` opens it in a new tab in front.
 `Tab` completes both names. Case does not matter, and it finds bookmarks in every folder, whatever
 the panel shows. When part of a title matches, or several bookmarks share the title, a picker
-opens with your text typed: keep typing to narrow it, `ctrl+n` / `ctrl+p` to move, `Enter` to
-open, `Esc` to close. `:bookmarkopen` alone lists every bookmark. A bookmarklet opened this way
-follows the `bookmarklets` setting above, as in the panel; `:bookmarktab` never runs one. The
-text you type only picks among your bookmarks by title: it is never opened as an address, and a
-bookmark without a title is reached through the picker.
+opens with your text typed: keep typing to narrow it, `ctrl+n` / `ctrl+p` (or `ctrl+j` /
+`ctrl+k`) to move, `Enter` to open, `Esc` to close. `:bookmarkopen` alone lists every bookmark.
+A bookmarklet opened this way follows the `bookmarklets` setting above, as in the panel;
+`:bookmarktab` never runs one. The text you type only picks among your bookmarks by title: it is
+never opened as an address, and a bookmark without a title is reached through the picker.
 
 To reach a bookmark with one key, bind the command in [config.toml](#configtoml); quote a title
 with spaces:
@@ -5590,8 +5591,9 @@ while open, so nothing reaches the page.
   still match without them, lower down (`ka` finds it after "Kalenteri"). Every term must
   match something: `jira 412`, `work mail`. `Backspace`, `ctrl+w` and `ctrl+u` delete a letter,
   a word, everything.
-- `ctrl+n` / `ctrl+p` and `Down` / `Up` move; `Tab` / `shift+Tab` jump to the next or previous
-  section. Every letter types, `j`, `k` and `q` too.
+- `ctrl+n` / `ctrl+p`, `ctrl+j` / `ctrl+k` and `Down` / `Up` move, as in Vimma's other pickers;
+  `Tab` / `shift+Tab` jump to the next or previous section. Every letter types, `j`, `k` and `q`
+  too.
 - `Enter` goes to the selected tab: its window comes to the front and its workspace becomes
   current. On a recently closed tab it reopens it, with its history, in its workspace, and
   goes there; on a closed window it reopens the window.
