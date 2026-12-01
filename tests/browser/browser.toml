@@ -90,6 +90,9 @@ support-files = ["file_vimma_copy_motions.html"]
 ["browser_vimma_copy_mouse.js"]
 support-files = ["file_vimma_copy_motions.html"]
 
+["browser_vimma_context_menu_keys.js"]
+support-files = ["file_vimma_context_menu_keys.html"]
+
 ["browser_vimma_branding.js"]
 
 ["browser_vimma_branding_files.js"]

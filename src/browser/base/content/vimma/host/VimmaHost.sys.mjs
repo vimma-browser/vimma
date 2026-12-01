@@ -82,6 +82,7 @@ export { CONFIG_EDIT_TOPIC, CONFIG_RELOAD_TOPIC } from "./runners.mjs";
 export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.mjs";
 
 /** @import { PageFirstQueue } from "../core/page-first.mjs" */
+/** @import { OpenMenus } from "./open-menus.mjs" */
 /** @import { CommandLine } from "../ui/cmdline.mjs" */
 /** @import { HelpOverlay } from "../ui/help-overlay.mjs" */
 /** @import { HintOverlay } from "../ui/hint-overlay.mjs" */
@@ -195,6 +196,7 @@ const isRemoteBrowserTarget = (target) =>
  *   parent-process page or a chrome field had it
  * @property {PageFirstQueue<DispatchResult>} pageFirst  bindings waiting for the page to leave
  *   their key alone (core page-first.mjs)
+ * @property {OpenMenus} menus  the open menus, which take every key while open (#1862)
  * @property {FirefoxKeys | null} firefoxKeys  Firefox's own shortcuts off (key-handling-batch)
  * @property {() => void} onTabSelect
  * @property {Element | null} focusNow  the element focus last went to in this window
@@ -954,6 +956,7 @@ export const VimmaHost = {
     win.removeEventListener("dialogopen", state.onDialogOpen, true);
     win.removeEventListener("dialogclose", state.onDialogClose, true);
     state.firefoxKeys?.destroy();
+    state.menus.destroy();
     win.removeEventListener("resize", state.onCancelHints);
     win.removeEventListener("mousedown", state.onMouseDown, true);
     win.removeEventListener("wheel", state.onWheel, { capture: true });
@@ -1585,6 +1588,8 @@ export const VimmaHost = {
     if (/** @type {ChromeKeyEvent} */ (e).isReplyEventFromRemoteContent) return;
     // An Enter or arrow key Vimma pressed itself (enter-key.mjs) is the page's.
     if (pressingKey()) return;
+    // An open menu takes every key, the prefix too, as Firefox's own keys wait for it (#1862).
+    if (state.menus.takesKeys()) return;
     // A notice shown until the next key goes on any key but a bare modifier, before the key's
     // own action can show another (docs/specs/multiple-splits.md, decision 4).
     if (chordFromEvent(e)) state.notice.keyPressed();

@@ -898,6 +898,11 @@ In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focuse
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
 or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus.
 
+While one of Firefox's menus is open (a context menu, a toolbar button's menu, a `<select>`
+list), every key is the menu's, as in Firefox: an underlined letter runs its item (`p` on a
+link's menu opens it in a private window), the arrows move, `Esc` closes it, and Vimma's keys
+and the prefix work again once it has closed. Panels such as the main menu keep Vimma's keys.
+
 Clicking into a page that is editable as a whole (a `designMode` document, such as some rich
 text editors' frames) also enters insert.
 
