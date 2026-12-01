@@ -571,6 +571,17 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     expect(press(s, ["d", "o", "c", "s", "backspace"]).state.query).toBe("doc");
   });
 
+  test("ctrl+j and ctrl+k move as ctrl+n and ctrl+p do, typing nothing (issue #1847)", () => {
+    const s = openPicker(list, { activeId: "t3", typeFirst: true });
+    expect(selectedTab(press(s, ["ctrl+j"]).state)).toBe("t4");
+    expect(selectedTab(press(s, ["ctrl+j", "ctrl+j"]).state)).toBe("t1");
+    expect(selectedTab(press(s, ["ctrl+j", "ctrl+j", "ctrl+k"]).state)).toBe("t4");
+    expect(press(s, ["ctrl+j", "ctrl+k"]).state.query).toBe("");
+    const browse = openPicker(items, { activeId: "t2" });
+    expect(selectedTab(press(browse, ["ctrl+j"]).state)).toBe("t3");
+    expect(selectedTab(press(browse, ["ctrl+k"]).state)).toBe("t1");
+  });
+
   test("tab and shift+tab jump sections, with a query and in search mode too", () => {
     const s = openPicker(list, { activeId: "t3" });
     const ids = (x: PickerState) => selectedTab(x);
