@@ -504,6 +504,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_agent_read_section_find_and_range_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`the outline reply from the page is checked: unknown entries and fields are dropped`](../../packages/vimma-core/test/page-parts.test.ts),
   [`sections are found in linear time, whatever marks a line holds`](../../packages/vimma-core/test/page-parts.test.ts),
+  [`a line of marks is read as a heading without garbage per mark`](../../packages/vimma-core/test/page-parts.test.ts),
   [`a part of another kind, with a string for a number or an extra field, is refused`](../../packages/vimma-core/test/control-v2.test.ts),
   [`a_read_part_ends_with_what_it_holds_after_the_delimiters`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_read_part_of_another_shape_is_a_broken_protocol`](../../tools/vimma-ctl/src/mcp/render.rs),
