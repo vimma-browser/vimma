@@ -9,6 +9,7 @@
 // method, its body, its idempotency key and when it came (`?log`, a JSON list; `?reset` empties
 // it), and answered by its body's `labels`:
 // - `["fail"]`: 422 with a JSON error, which stops a batch;
+// - `["refused"]`: 401, as a service that no longer takes the token answers;
 // - `["slow"]`: answered after 5 s, so a test's short time limit makes it a timeout;
 // - `["busy"]`: 429 with `Retry-After: 1`, every time;
 // - `["busy-once"]`: 429 with `Retry-After: 1` the first time its number comes, then as below;
@@ -57,11 +58,16 @@ const DESCRIPTION = {
 /** Timers kept alive until they fire: a collected nsITimer never fires. */
 const timers = new Set();
 
-const REASONS = { 201: "Created", 422: "Unprocessable", 429: "Too Many Requests" };
+const REASONS = {
+  201: "Created",
+  401: "Unauthorized",
+  422: "Unprocessable",
+  429: "Too Many Requests",
+};
 
 /** @param {nsIHttpResponse} response @param {number} status @param {unknown} value */
 function json(response, status, value) {
-  response.setStatusLine("1.1", status, REASONS[/** @type {201 | 422 | 429} */ (status)]);
+  response.setStatusLine("1.1", status, REASONS[/** @type {201 | 401 | 422 | 429} */ (status)]);
   response.setHeader("Content-Type", "application/json", false);
   response.write(JSON.stringify(value));
 }
@@ -113,6 +119,10 @@ function handleRequest(request, response) {
   if (typeof busy === "string") {
     if (busy) response.setHeader("Retry-After", busy, false);
     json(response, 429, { message: "slow down" });
+    return;
+  }
+  if (first === "refused") {
+    json(response, 401, { message: "Bad credentials" });
     return;
   }
   if (first === "slow") {

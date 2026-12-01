@@ -511,11 +511,13 @@ export function markerWords({ playing, muted, pinned, agent, closed }) {
 
 /**
  * The section an item is listed under: a window's workspace, or recently closed; a download's
- * `active` or `recent`.
+ * `active` or `recent`; an API row's `tokens` or none.
  * @param {AnyItem} item
  */
 export function sectionOf(item) {
   if ("kind" in item && item.kind === "download") return item.section;
+  // `:api`'s tokens without a service, after the services (agent-apis behaviour 64).
+  if ("kind" in item && item.kind === "api") return item.section ?? "";
   if ("closed" in item && item.closed) return "closed";
   const window = "window" in item ? (item.window ?? 1) : 1;
   return "workspaceId" in item ? `${window}/${item.workspaceId}` : "";

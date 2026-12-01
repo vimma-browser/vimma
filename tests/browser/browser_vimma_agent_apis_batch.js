@@ -357,6 +357,34 @@ add_task(async function a_changed_file_or_token_while_the_batch_waits_sends_noth
   });
 });
 
+// agent-apis behaviour 63: a write of a batch whose 401 refuses the token marks the service and
+// says so once, as a single call does.
+add_task(async function a_401_in_a_batch_marks_the_token_refused_with_its_notice() {
+  await withApis(TOKEN_ENTRY, async () => {
+    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
+    document.getElementById("vimma-notice")?.replaceChildren();
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1, "refused"], [2]));
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.equal(r.result?.complete, false, "the batch stops at the 401");
+    await until(
+      () =>
+        (document.getElementById("vimma-notice")?.textContent ?? "").includes(
+          "fixture: token refused (401), run :api token fixture",
+        ),
+      "the notice names the service and the command",
+    );
+    Assert.ok(
+      (await ApiHost.list()).find((row) => row.name === "fixture")?.refused,
+      "the service is marked",
+    );
+    await ApiHost.forgetToken("fixture");
+    c.close();
+  });
+});
+
 add_task(async function a_change_during_the_batch_stops_it_there() {
   await withApis(ENTRY, async (dir) => {
     const c = await agentClient();

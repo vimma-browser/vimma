@@ -167,6 +167,18 @@ const search = (service) =>
     .searchLoginsAsync({ origin: TOKEN_ORIGIN, httpRealm: REALM })
     .then((/** @type {nsILoginInfo[]} */ all) => all.filter((l) => l.username === service));
 
+/**
+ * A login's id and the time its value last changed, which a new token entered under the same
+ * login changes (modifyLoginAsync keeps the id): never its value.
+ * @param {nsILoginInfo} login
+ */
+const stampOf = (login) => {
+  const meta = /** @type {nsILoginInfo & { guid?: string, timePasswordChanged?: number }} */ (
+    login
+  );
+  return `${meta.guid ?? ""}:${meta.timePasswordChanged ?? 0}`;
+};
+
 /** OSKeyStore encrypts UTF-8 bytes and decrypts to them, one character a byte. */
 const fromBytes = (/** @type {string} */ s) =>
   new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
@@ -259,11 +271,23 @@ export const ApiKeys = {
   },
 
   /**
-   * Drops `service`'s record without touching a login: for a record whose token is gone.
-   * @param {string} service
+   * Drops `service`'s record without touching a login: for a record whose token is gone. With
+   * `seen`, only while the record is still the one read, since a token entered meanwhile has its
+   * own.
+   * @param {string} service @param {TokenRecord} [seen]
    */
-  async dropRecord(service) {
-    await editRecords((all) => all.delete(service));
+  async dropRecord(service, seen) {
+    await editRecords((all) => {
+      const r = all.get(service);
+      if (!r) return false;
+      if (
+        seen &&
+        (r.origin !== seen.origin || r.entered !== seen.entered || r.expires !== seen.expires)
+      ) {
+        return false;
+      }
+      return all.delete(service);
+    });
   },
 
   /**
@@ -280,6 +304,40 @@ export const ApiKeys = {
   },
 
   /**
+   * The name of every stored token, with a stamp of its login (its id and when its value last
+   * changed), without decrypting one (behaviour 64): null while login storage is locked, so that
+   * listing never asks for the primary password; a store without one is never locked.
+   * OSKeyStore, which would ask for the desktop keyring, is not touched.
+   * @returns {Promise<Map<string, string> | null>}
+   */
+  async names() {
+    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+    const all = await logins().searchLoginsAsync({ origin: TOKEN_ORIGIN, httpRealm: REALM });
+    /** @type {Map<string, string[]>} */
+    const by = new Map();
+    for (const l of /** @type {nsILoginInfo[]} */ (all)) {
+      by.set(l.username, [...(by.get(l.username) ?? []), stampOf(l)]);
+    }
+    return new Map([...by].map(([name, stamps]) => [name, stamps.sort().join(" ")]));
+  },
+
+  /**
+   * Forgets `service`'s token only while its logins are the ones `stamp` (from `names`) was
+   * made of, so that a token entered or synchronised meanwhile is never the one removed
+   * (behaviour 64). Nothing is decrypted.
+   * @param {string} service @param {string} stamp
+   * @returns {Promise<boolean>} whether it was forgotten: false when the logins changed
+   */
+  async deleteIf(service, stamp) {
+    const old = await search(service);
+    if (old.map(stampOf).sort().join(" ") !== stamp) return false;
+    known.delete(service);
+    for (const login of old) await logins().removeLoginAsync(login);
+    await editRecords((all) => all.delete(service));
+    return true;
+  },
+
+  /**
    * `service`'s token for a request to `origin`, or null: none stored, or stored for another
    * origin. Only for the request it goes with and that request's scrub.
    * @param {string} service @param {string} origin
@@ -291,6 +349,22 @@ export const ApiKeys = {
     const stored = await open(login);
     if (stored) known.set(service, stored.origin);
     return stored && stored.origin === origin ? stored.token : null;
+  },
+
+  /**
+   * Whether `service`'s stored token is bound to `origin`: true or false, or null when it could
+   * not be read (a keyring refused or cancelled), so that a caller about to forget a token keeps
+   * it when unsure (behaviour 64). It decrypts: only after the user's yes.
+   * @param {string} service @param {string} origin
+   * @returns {Promise<boolean | null>}
+   */
+  async boundTo(service, origin) {
+    const [login] = await search(service);
+    if (!login) return false;
+    const stored = await open(login);
+    if (!stored) return null;
+    known.set(service, stored.origin);
+    return stored.origin === origin;
   },
 
   /**

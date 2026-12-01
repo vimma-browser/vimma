@@ -504,6 +504,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_agent_read_section_find_and_range_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`the outline reply from the page is checked: unknown entries and fields are dropped`](../../packages/vimma-core/test/page-parts.test.ts),
   [`sections are found in linear time, whatever marks a line holds`](../../packages/vimma-core/test/page-parts.test.ts),
+  [`a line of marks is read as a heading without garbage per mark`](../../packages/vimma-core/test/page-parts.test.ts),
   [`a part of another kind, with a string for a number or an extra field, is refused`](../../packages/vimma-core/test/control-v2.test.ts),
   [`a_read_part_ends_with_what_it_holds_after_the_delimiters`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_read_part_of_another_shape_is_a_broken_protocol`](../../tools/vimma-ctl/src/mcp/render.rs),
@@ -2126,6 +2127,35 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   their `base`; a stage said is kept in memory also when the file cannot be written, so it is
   never said again on each poll. The date is the user's note: an expired token is still sent,
   as before it.
+  A reply with status 401 to a request that carried a service's token (behaviour 63, decision 55) marks that service `token refused <time>` on `:api`'s row and in its view, held in
+  `ApiHost`'s memory by the service's name (a try's token apart from a kept service's) and its
+  `base`'s origin, and says `<name>: token refused (401), run :api token <name>` once for each
+  token entered: no token, no address and no part of the reply. A reply below 400 to a request
+  that carried the token, the token entered again or forgotten, the service removed and a try's
+  end clear the mark; `:api rename` moves it with the token, and `:api keep` keeps a try's,
+  since it stores the same token. Each token has a generation, changed by each of these, and a
+  reply to a request sent with an earlier token neither sets nor clears the mark. The agent's
+  tool error is unchanged. An agent can clear the mark by calling an operation that does not
+  check the token, and can cause one notice for each token the user enters; it cannot make
+  Vimma repeat the notice, and the mark never says more than the 401 its own call got.
+  `:api`'s list ends with "Tokens without a service" (behaviour 64): a stored token whose name
+  has no service file and no try, or whose record names another origin than its service's
+  `base` now does, with its name, that origin and the date it was entered. It is read from
+  `api-tokens.json` and the logins' names alone (`ApiKeys.names`, skipped while login storage
+  is locked); OSKeyStore is never called, so opening the list never asks for the primary
+  password or a keyring. A login stored before the record existed is listed only when no file
+  has its name, as `origin not known`, since its origin is inside the encrypted value. `d` on
+  such a row asks y/N, naming the name, the origin and the date, and after the yes forgets the
+  token only while it is still unused with the record the question showed and its login has the
+  id and the change time it had when listed (`ApiKeys.deleteIf`), so a token entered or
+  synchronised while the question waited is never the one removed. For a row whose record names
+  another origin than `base`, the token is decrypted once after the yes, which may ask for the
+  keyring, and kept when it is in fact bound to `base`'s origin (a record whose write failed is
+  out of date; its record is then dropped) or cannot be read (a keyring refused). No agent command, key or question reaches the list
+  or the forget.
+  [`a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`no file and no try, or a token bound to another origin than base names now`](../../packages/vimma-core/test/api-list.test.ts)
   `services/ApiKeys.sys.mjs` reads and writes these logins, and only `ApiHost` imports it
   (`RESTRICTED` in `tools/layering/layers.ts`). `ApiHost` **must** attach a token only to a
   request of M69 for its own service, only when the request's address is under the service's

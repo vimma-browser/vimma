@@ -69,6 +69,7 @@ import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
+import { tokenRefusedNotice } from "../core/api-services.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -988,6 +989,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
       if (wrote) AgentGate.wrote(conn, wrote);
       if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
       if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+      // Behaviour 63, as for a single call: a write of the batch whose 401 marked the token.
+      if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
       // Behaviour 51, decision 44: a 429, or a 403 with Retry-After, that names a wait of a
       // minute or less was not carried out, so the batch waits it out and sends that request
       // once more under the same yes, after the same checks; a second refusal, a longer wait
@@ -1317,6 +1320,9 @@ const COMMANDS = {
     // cause, never an address or a token.
     if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
     if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+    // Behaviour 63: a 401 that marked the token refused is said once, with the command that
+    // enters it again; the agent's error stays as behaviour 14 has it.
+    if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
     if ("error" in sent && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       throw new AgentError("denied", sent.error, "changed");

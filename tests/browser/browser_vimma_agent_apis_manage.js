@@ -473,7 +473,7 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
     Assert.equal(
       list()?.querySelector(".vimma-picker-hint")?.textContent,
       "j/k move · / search · Enter view · t token · w write · c confirm · r refresh · l log · " +
-        "o file · y name · Y path · d remove · Esc close",
+        "o file · y name · Y path · d remove (a token: forget) · Esc close",
       "the hint names the keys",
     );
 
@@ -698,4 +698,202 @@ add_task(async function mcp_log_with_text_and_api_log_list_only_matching_rows() 
     a.close();
     b.close();
   });
+});
+
+const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
+
+/**
+ * Runs `task` with OSKeyStore's decrypt counted: what would ask for a keyring.
+ * @param {(decrypted: () => number) => Promise<void>} task
+ */
+async function countingDecrypts(task) {
+  const decrypt = OSKeyStore.decrypt;
+  let n = 0;
+  OSKeyStore.decrypt = async (...args) => {
+    n++;
+    return decrypt.apply(OSKeyStore, args);
+  };
+  try {
+    await task(() => n);
+  } finally {
+    OSKeyStore.decrypt = decrypt;
+  }
+}
+
+/** The rows of the open list as `state | name | detail`, and its section headings. */
+function listLines() {
+  return [...(list()?.querySelectorAll(".vimma-picker-heading, [role='option']") ?? [])].map(
+    (li) =>
+      li.classList.contains("vimma-picker-heading")
+        ? `# ${li.textContent}`
+        : [...li.querySelectorAll("span")].map((s) => s.textContent ?? "").join(" | "),
+  );
+}
+
+// Behaviour 63, decision 55: a 401 to a request that carried the token marks the service
+// `token refused <time>` on its row and in its view, with one notice that names the command; a
+// second 401 says nothing more, a reply below 400 ends the mark, and so does entering the token
+// again. The agent's error is unchanged, and nothing shown holds the token.
+add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it() {
+  const fixture =
+    `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n` +
+    `auth = "token"\n`;
+  await withApis(fixture, {}, async () => {
+    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error, "a token is stored");
+    const a = await grantedClient("agent-a");
+    const rowOf = async () => (await ApiHost.list()).find((r) => r.name === "fixture");
+    // A token service's read asks under a grant until `a` covers the service (behaviour 16).
+    const covered = a.request("agent-api-call", { service: "fixture", operation: "listPets" });
+    await until(() => AgentGate.waiting.length > 0, "the first read asks");
+    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      kind: "grant",
+      minutes: null,
+    });
+    Assert.equal((await a.response(covered)).result?.status, 200, "covered");
+    Assert.ok(!(await rowOf())?.refused, "no mark before a 401");
+
+    document.getElementById("vimma-notice")?.replaceChildren();
+    Assert.equal(await read(a, { case: "status", code: 401 }), 401, "the agent sees the 401");
+    await until(
+      () => noticeText().includes("fixture: token refused (401), run :api token fixture"),
+      "the notice names the service and the command",
+    );
+    await openList("fixture");
+    const row = listLines().find((l) => l.includes("| fixture |")) ?? "";
+    Assert.stringMatches(row, /· token refused \d\d:\d\d \(:api token fixture\) ·/, row);
+    const lines = await enterView();
+    const token = lines.find((l) => l.startsWith("token | ")) ?? "";
+    Assert.stringMatches(
+      token,
+      /^token \| refused \d\d:\d\d, entered \d{4}-\d\d-\d\d \(:api token fixture\) !$/,
+      "the view says when, the date entered, the command, in the error colour",
+    );
+    Assert.ok(!list()?.textContent?.includes(TOKEN), "the token is never shown");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(view()), "Esc returns to the list");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !list()?.open, "the list closes");
+
+    // A second 401 keeps the mark and says nothing more.
+    document.getElementById("vimma-notice")?.replaceChildren();
+    Assert.equal(await read(a, { case: "status", code: 401, as: "again" }), 401);
+    Assert.ok((await rowOf())?.refused, "still marked");
+    Assert.ok(!noticeText().includes("token refused"), "no second notice");
+    // Another failure is not the token's refusal: the mark stays.
+    Assert.equal(await read(a, { case: "status", code: 404 }), 404);
+    Assert.ok((await rowOf())?.refused, "a 404 leaves the mark");
+    // A reply below 400 ends it.
+    Assert.equal(await read(a, { as: "ok" }), 200);
+    Assert.ok(!(await rowOf())?.refused, "a 200 ends the mark");
+
+    // The notice is said once for a token entered: a 401 after a 200 marks it again silently, so
+    // an agent cannot make Vimma repeat it.
+    document.getElementById("vimma-notice")?.replaceChildren();
+    Assert.equal(await read(a, { case: "status", code: 401, as: "third" }), 401);
+    Assert.ok((await rowOf())?.refused, "marked again");
+    Assert.ok(!noticeText().includes("token refused"), "and not said again");
+    // The token entered again ends it, and its first 401 is said.
+    Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
+    Assert.ok(!(await rowOf())?.refused, "entering the token again ends the mark");
+    // Forgetting it ends it as well.
+    document.getElementById("vimma-notice")?.replaceChildren();
+    Assert.equal(await read(a, { case: "status", code: 401, as: "fourth" }), 401);
+    Assert.ok((await rowOf())?.refused, "marked again");
+    await until(
+      () => noticeText().includes("token refused (401)"),
+      "a new token's refusal is said",
+    );
+    await ApiHost.forgetToken("fixture");
+    Assert.ok(!(await rowOf())?.refused, "forgetting the token ends the mark");
+    a.close();
+  });
+});
+
+// Behaviour 64, decision 55: a stored token that no service uses is listed after the services
+// under "Tokens without a service", with its name, the origin it is bound to and the date it was
+// entered, read without decrypting anything; `d` forgets it after a y/N question.
+add_task(async function tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one() {
+  const entry = (/** @type {string} */ base) =>
+    `[api.gh]\nspec = "${SERVICE}?description"\nbase = "${base}"\nauth = "token"\n`;
+  const gh = entry(SERVICE_BASE);
+  ApiHost.setTodayForTests("2026-12-01");
+  try {
+    await withApis(gh, {}, async () => {
+      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      Assert.ok(!(await ApiHost.storeToken("gh", TOKEN, s.origin)).error, "gh's token");
+      // A token whose file was removed, and one stored before Vimma kept its record.
+      await ApiKeys.set("old", TOKEN, "https://api.old.example", { entered: "2026-10-02" });
+      await ApiKeys.set("legacy", TOKEN, "https://legacy.example");
+      // gh's base moves to another origin: its token is bound to the old one.
+      const other = SERVICE_BASE.replace("example.com", "example.org");
+      await writeApis(PathUtils.parent(ApiHost.file) ?? "", entry(other));
+      await ConfigHost.reload();
+      try {
+        await countingDecrypts(async (decrypted) => {
+          await openList("old");
+          Assert.deepEqual(listLines(), [
+            `kept | gh | ${other} · token not set (:api token gh) · write on · not indexed yet · ${(await ApiHost.list())[0]?.file}`,
+            "# Tokens without a service · 3",
+            "token | gh | bound to https://example.com · entered 2026-12-01 · its base is on https://example.org now · d forgets it",
+            "token | legacy | origin not known (stored before Vimma kept its date) · no service file · d forgets it",
+            "token | old | bound to https://api.old.example · entered 2026-10-02 · no service file · d forgets it",
+          ]);
+          Assert.ok(!list()?.textContent?.includes(TOKEN), "no token is shown");
+
+          // Enter has no view to open on such a row.
+          EventUtils.synthesizeKey("KEY_Enter");
+          await until(
+            () => noticeText().includes("old: a token without a service has no view; d forgets it"),
+            "Enter says why",
+          );
+          Assert.ok(!shown(view()), "no view");
+          // The row keys act on a service, which such a row has none of.
+          EventUtils.synthesizeKey("w");
+          await until(
+            () => noticeText().includes("old: a token without a service; only d applies"),
+            "w says why",
+          );
+          Assert.ok(list()?.open, "the list stays open");
+
+          EventUtils.synthesizeKey("d");
+          await until(() => promptText().includes("forget the token stored under old"), "d asks");
+          Assert.stringContains(
+            promptText(),
+            "(bound to https://api.old.example, entered 2026-10-02)? a forgotten token cannot be restored y/N",
+          );
+          EventUtils.synthesizeKey("n");
+          await until(
+            () => list()?.open && !promptText() && listLines().some((l) => l.includes("| old |")),
+            "n: the list again",
+          );
+          Assert.ok(await ApiKeys.exists("old"), "n keeps the token");
+
+          await selectRow("old");
+          EventUtils.synthesizeKey("d");
+          await until(() => promptText().includes("forget the token stored under old"), "again");
+          EventUtils.synthesizeKey("y");
+          await until(() => noticeText().includes("api old: token forgotten"), "forgotten");
+          await until(
+            () =>
+              list()?.open &&
+              listLines().length === 4 &&
+              !listLines().some((l) => l.includes("| old |")),
+            "the list again, without it",
+          );
+          Assert.equal(await ApiKeys.exists("old"), false, "its login is gone");
+          Assert.ok(!(await ApiKeys.records()).has("old"), "and its record");
+          Assert.ok(await ApiKeys.exists("legacy"), "the others stay");
+          EventUtils.synthesizeKey("KEY_Escape");
+          await until(() => !list()?.open, "the list closes");
+          Assert.equal(decrypted(), 0, "listing, asking and forgetting decrypted no token");
+        });
+      } finally {
+        await ApiKeys.delete("old");
+        await ApiKeys.delete("legacy");
+      }
+    });
+  } finally {
+    ApiHost.setTodayForTests(null);
+  }
 });

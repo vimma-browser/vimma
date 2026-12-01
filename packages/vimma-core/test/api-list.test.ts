@@ -14,11 +14,14 @@ import {
   onlyNotice,
   checkRename,
   confirmQuestion,
+  forgetTokenQuestion,
   removeQuestion,
   serviceView,
   shownName,
+  tokenItems,
+  unusedTokens,
 } from "../src/api/api-list.mjs";
-import { pickerKey, openPicker } from "../src/ui/picker.mjs";
+import { pickerKey, openPicker, sectionOf } from "../src/ui/picker.mjs";
 
 const KEPT = {
   fileName: "github.toml",
@@ -872,6 +875,178 @@ describe("the service's view", () => {
     expect(named).toContain("loop | write paused until 14:06: five failures in a row");
     expect(named.filter((l) => l.startsWith("write | "))).toEqual(["write | on"]);
     expect(named).toContain("last call | 14:02 GET 500, by x POST 201");
+  });
+});
+
+// Behaviour 63 (Delivery 10): a 401 to a request that carried the token marks the service, on
+// its row and in its view, with the time; never the token.
+describe("a refused token", () => {
+  const at = (h: number, m: number) => new Date(2026, 11, 1, h, m).getTime();
+  const TODAY = "2026-12-01";
+
+  test("its row says refused and when, in place of the token's dates, with the command", () => {
+    const row = (more: object) =>
+      apiItems([{ ...KEPT, expires: "2027-02-27", ...more }], TODAY)[0]?.detail ?? "";
+    expect(row({ refused: at(14, 2) })).toContain(" · token refused 14:02 (:api token github) · ");
+    expect(row({ refused: at(14, 2) })).not.toContain("2027-02-27");
+    // A refusal of another day says its date.
+    expect(row({ refused: new Date(2026, 10, 30, 9, 7).getTime() })).toContain(
+      " · token refused 2026-11-30 09:07 (:api token github) · ",
+    );
+    expect(row({ refused: null })).toContain(" · token set, expires 2027-02-27 · ");
+  });
+
+  test("a try's row says its held token was refused", () => {
+    const [item] = apiItems(
+      [
+        {
+          ...KEPT,
+          fileName: "",
+          file: "",
+          name: "pets",
+          state: "tried" as const,
+          by: "you (:api add)",
+          refused: at(9, 30),
+        },
+      ],
+      TODAY,
+    );
+    expect(item?.detail).toContain("reads only, token refused 09:30 (:api token pets)");
+  });
+
+  test("the view says refused and when, then the token's dates, and the command once", () => {
+    const VIEW = {
+      name: "github",
+      state: "kept" as const,
+      proposed: false,
+      base: "https://api.github.com",
+      spec: "https://example.com/api.json",
+      auth: "token" as const,
+      tokenHeader: null,
+      token: { entered: "2026-11-29", expires: "2027-02-27" },
+      purpose: null,
+      only: [],
+      operations: null,
+      write: false,
+      pause: null,
+      loops: [],
+      lastCall: null,
+      file: "~/.config/vimma/apis/github.toml",
+      description: null,
+      error: null,
+    };
+    const token = (v: Partial<Parameters<typeof serviceView>[0]>) =>
+      serviceView({ ...VIEW, ...v }, TODAY).lines.find((l) => l.label === "token");
+    expect(token({ refused: at(14, 2) })).toEqual({
+      label: "token",
+      text: "refused 14:02, entered 2026-11-29, expires 2027-02-27 (:api token github)",
+      problem: true,
+    });
+    expect(
+      token({ refused: at(14, 2), token: { entered: "2026-11-29", expires: "2026-11-30" } })?.text,
+    ).toBe("refused 14:02, entered 2026-11-29, expired 2026-11-30 (:api token github)");
+    expect(token({ refused: at(14, 2), token: "unknown" })?.text).toBe(
+      "refused 14:02, date not known (:api token github)",
+    );
+    // Without a refusal the line is as before, not in the error colour.
+    expect(token({ refused: null })).toEqual({
+      label: "token",
+      text: "entered 2026-11-29, expires 2027-02-27",
+    });
+  });
+});
+
+// Behaviour 64 (Delivery 10): a stored token that no service uses is listed after the services,
+// read from the record beside the token and the logins' names, never from the token.
+describe("tokens without a service", () => {
+  const records = new Map([
+    ["old", { origin: "https://api.old.example", entered: "2026-10-02" }],
+    ["github", { origin: "https://api.github.com", entered: "2026-11-29" }],
+    ["moved", { origin: "https://api.before.example", entered: "2026-11-01" }],
+    ["pets", { origin: "https://pets.example", entered: "2026-11-20" }],
+    ["broken", { origin: "https://broken.example", entered: "2026-11-21" }],
+    ["gone", { origin: "https://gone.example", entered: "2026-11-22" }],
+  ]);
+  const services = new Map([
+    ["github", "https://api.github.com"],
+    ["moved", "https://api.after.example"],
+  ]);
+  const files = new Set(["github", "moved", "broken", "legacy-kept"]);
+  const tries = new Set(["pets"]);
+  const logins = new Set(["old", "github", "moved", "pets", "broken", "legacy", "legacy-kept"]);
+
+  test("no file and no try, or a token bound to another origin than base names now", () => {
+    const found = unusedTokens({ records, logins, services, files, tries });
+    expect(found.unused).toEqual([
+      // Stored before Vimma kept its record: listed only when no file has its name.
+      { name: "legacy", origin: null, entered: null, now: null },
+      {
+        name: "moved",
+        origin: "https://api.before.example",
+        entered: "2026-11-01",
+        now: "https://api.after.example",
+      },
+      { name: "old", origin: "https://api.old.example", entered: "2026-10-02", now: null },
+    ]);
+    // A record whose login is gone names no token: it goes.
+    expect(found.gone).toEqual(["gone"]);
+  });
+
+  test("the logins' names may come with a stamp of each login", () => {
+    const stamped = new Map([...logins].map((n) => [n, `guid-${n}:1`]));
+    expect(unusedTokens({ records, logins: stamped, services, files, tries })).toEqual(
+      unusedTokens({ records, logins, services, files, tries }),
+    );
+  });
+
+  test("with login storage locked, only the records are read and none is said gone", () => {
+    const found = unusedTokens({ records, logins: null, services, files, tries });
+    expect(found.unused.map((t) => t.name)).toEqual(["gone", "moved", "old"]);
+    expect(found.gone).toEqual([]);
+  });
+
+  test("their rows come after the services, under their own heading, never with a token", () => {
+    const { unused } = unusedTokens({ records, logins, services, files, tries });
+    const items = [...apiItems([KEPT]), ...tokenItems(unused)];
+    expect(items.map((i) => [i.display, i.state, sectionOf(i)])).toEqual([
+      ["github", "kept", ""],
+      ["legacy", "token", "tokens"],
+      ["moved", "token", "tokens"],
+      ["old", "token", "tokens"],
+    ]);
+    expect(items.slice(1).map((i) => [i.apiId, i.detail])).toEqual([
+      [
+        "token:/legacy",
+        "origin not known (stored before Vimma kept its date) · no service file · d forgets it",
+      ],
+      [
+        "token:/moved",
+        "bound to https://api.before.example · entered 2026-11-01 · its base is on https://api.after.example now · d forgets it",
+      ],
+      [
+        "token:/old",
+        "bound to https://api.old.example · entered 2026-10-02 · no service file · d forgets it",
+      ],
+    ]);
+    // d on such a row is the list's d, with the row's id.
+    const state = pickerKey(openPicker(items, { activeId: null }), "j").state;
+    expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "token:/legacy" });
+  });
+
+  test("the question names the token's name, origin and date, and that it cannot be restored", () => {
+    expect(
+      forgetTokenQuestion({
+        name: "old",
+        origin: "https://api.old.example",
+        entered: "2026-10-02",
+        now: null,
+      }),
+    ).toBe(
+      "forget the token stored under old (bound to https://api.old.example, entered 2026-10-02)? a forgotten token cannot be restored y/N",
+    );
+    expect(forgetTokenQuestion({ name: "legacy", origin: null, entered: null, now: null })).toBe(
+      "forget the token stored under legacy (origin not known)? a forgotten token cannot be restored y/N",
+    );
   });
 });
 

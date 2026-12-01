@@ -603,14 +603,21 @@ addTidyTask(async function test_p_from_a_user_workspace_reopens_signed_out_in_th
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
   Assert.equal(await sentCookie(tab), "sent: basket=user", "the user is signed in there");
-  gBrowser.selectedTab = tab;
-  await until(() => gBrowser.selectedTab === tab, "the user's tab is selected");
+  // The tab switch focuses the page when it ends, which closes a y/N question asked before then
+  // (focus leaving the prompt answers no) and sends the y to the page. On the slower macOS
+  // runner it could end after P asked (#1866), so P waits for it.
+  await BrowserTestUtils.switchTab(gBrowser, tab);
   chat().open({ conversation: c.id, focus: false });
   await until(() => chat().isOpen, "the window opened");
   chat().give();
-  const prompt = () => document.getElementById("vimma-rename")?.textContent ?? "";
-  await until(() => /Move this tab to "/.test(prompt()), `P asks first: ${prompt()}`);
+  const rename = () => document.getElementById("vimma-rename");
+  const prompt = () => rename()?.textContent ?? "";
+  await until(
+    () => rename()?.hidden === false && /Move this tab to "/.test(prompt()),
+    `P asks first: ${prompt()}`,
+  );
   await TestUtils.waitForTick();
+  Assert.ok(rename()?.hidden === false, "the question is still open for the y");
   EventUtils.synthesizeKey("y");
   await until(
     () => transcriptText(c.id).includes('you gave tab "Cookie shop" (reopened signed out)'),
