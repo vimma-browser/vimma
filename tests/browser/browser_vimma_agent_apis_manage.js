@@ -1,0 +1,429 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/agent-apis.md, Delivery 10, "Managing services from Vimma", behaviour 60 and
+// decision 53. `Enter` on a row of `:api` shows that service's view in place of the list, one line
+// each: its state, `base` and `spec` whole, where the token goes and the dates it was entered and
+// expires (never the token), the purpose, the operations under `only`, a pause, each agent the
+// loop breaker holds off it, the last call, and its file; a file with an error shows what could
+// still be read, then its error. `Esc` or `q` returns to the list.
+
+"use strict";
+
+/* global add_setup -- the browser-chrome harness (browser-test.js) */
+/* global focusContent -- from head.js */
+/* global Client -- from head_vimma_control.js */
+/* global apisFolder, writeApis -- from head_vimma_apis.js */
+
+const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
+);
+const { ConfigHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/api-net.mjs",
+);
+const { ApiKeys } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiKeys.sys.mjs",
+);
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
+const SERVICE_BASE = DIR.replace(/\/$/, "");
+/** A description `:api add` takes: its server is set to SERVICE_BASE's path before each use. */
+const ADD_SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
+const TOKEN = "ghp_Vimma0View1Token2/+=~xyz";
+const LIST_ID = "vimma-api-list";
+const CLOCK = /^\d\d:\d\d$/;
+
+add_setup(async () => {
+  OSKeyStoreTestUtils.setup();
+  registerCleanupFunction(async () => {
+    for (const p of Services.perms.all) {
+      if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+    }
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+    await VimmaControl.settled();
+    for (const l of await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" })) {
+      await Services.logins.removeLoginAsync(l);
+    }
+    await OSKeyStoreTestUtils.cleanup();
+  });
+});
+
+/** @param {() => unknown} cond @param {string} msg */
+const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
+
+/**
+ * A throwaway config folder with the services of `apis` (head_vimma_apis.js) and, beside them,
+ * the files of `extra` as written, in force for `task` with the feature on; the cache, the rates,
+ * the stored tokens and the fixture's counters are emptied before and after.
+ * @param {string} apis @param {Record<string, string>} extra
+ * @param {() => Promise<void>} task
+ */
+async function withApis(apis, extra, task) {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-manage");
+  await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await writeApis(dir, apis);
+  for (const [name, text] of Object.entries(extra)) {
+    await IOUtils.writeUTF8(PathUtils.join(apisFolder(dir), name), text);
+  }
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      // The tasks read the folder with ConfigHost.reload(); a timer's poll in the middle of a
+      // write to apis/ would read the folder half changed (#1824).
+      ["vimma.config.pollMs", 600000],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  await ApiHost.clearCacheForTests();
+  await fetch(`${SERVICE}?reset`, { cache: "no-store" });
+  try {
+    await ConfigHost.reload();
+    await task();
+  } finally {
+    AgentGate.revoke();
+    for (const s of ApiHost.services) await ApiHost.forgetToken(s.name);
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+}
+
+/**
+ * `:line` Enter in the selected page, in normal mode.
+ * @param {string} line
+ */
+async function runCommand(line) {
+  const browser = gBrowser.selectedBrowser;
+  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await focusContent(browser);
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString(line);
+  EventUtils.synthesizeKey("KEY_Enter");
+}
+
+const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
+const view = () => /** @type {HTMLElement | null} */ (list()?.querySelector(".vimma-api-view"));
+const shown = (/** @type {HTMLElement | null | undefined} */ el) => !!el && !el.hidden;
+
+/**
+ * The view's lines as `label | text`, each with ` !` when it is in the error colour.
+ * @returns {string[]}
+ */
+function viewLines() {
+  return [...(view()?.querySelectorAll("li") ?? [])].map((li) => {
+    const [label, text] = [...li.querySelectorAll("span")].map((s) => s.textContent ?? "");
+    return `${label} | ${text}${li.classList.contains("vimma-picker-problem") ? " !" : ""}`;
+  });
+}
+
+/** Opens `:api` and waits for the row of `name`, then selects it with `j`. */
+async function openList(/** @type {string} */ name) {
+  await runCommand("api");
+  await until(() => list()?.open && list()?.textContent?.includes(name), ":api lists the service");
+  const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
+  for (let i = 0; i < rows().length; i++) {
+    const selected = rows().find((r) => r.getAttribute("aria-selected") === "true");
+    if (selected?.querySelector(".vimma-picker-title")?.textContent === name) return;
+    EventUtils.synthesizeKey("j");
+  }
+  Assert.ok(false, `the row of ${name} is selected`);
+}
+
+/** Enter on the selected row, and the view's lines once it shows. */
+async function enterView() {
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => shown(view()), "Enter shows the service's view");
+  return viewLines();
+}
+
+/**
+ * An agent connection after its hello, with MCP on, and a grant made on a find answered `a`, so
+ * that its reads run unasked.
+ * @param {string} name
+ */
+async function grantedClient(name) {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+  await VimmaControl.settled();
+  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name } });
+  const id = c.request("agent-api-find", {});
+  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    kind: "grant",
+    minutes: null,
+  });
+  await c.response(id);
+  return c;
+}
+
+/**
+ * One read of the fixture under the connection's grant: its status, or its error's reason.
+ * @param {Client} c @param {Record<string, unknown>} [args]
+ */
+async function read(c, args = {}) {
+  const r = await c.call("agent-api-call", { service: "fixture", operation: "listPets", args });
+  return r.error
+    ? r.error.reason
+    : /** @type {{ status: number }} */ (/** @type {unknown} */ (r.result)).status;
+}
+
+// Behaviour 60, decision 53: a kept token service's view, with base and spec whole, where the
+// token goes, the dates it was entered and expires and never the token, the purpose, the count
+// under `only`, no call yet, and the file; Esc returns to the list as it was, and a broken file's
+// view shows what could still be read, then its error with its line in the error colour.
+add_task(
+  async function enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file() {
+    const gh =
+      `[api.gh]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\nauth = "token"\n` +
+      `purpose = "list the pets"\nonly = ["pet"]\nproposed = true\n`;
+    const broken =
+      'spec = "https://example.com/openapi.json"\nbase = "http://a.example"\nwrite = false\n';
+    ApiHost.setTodayForTests("2026-12-01");
+    try {
+      await withApis(gh, { "broken.toml": broken }, async () => {
+        const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+        const said = await ApiHost.storeToken("gh", TOKEN, s.origin, "2027-02-27");
+        Assert.ok(!said.error, said.text);
+        Assert.ok(!("error" in (await ApiHost.index("gh"))), "the description is indexed");
+
+        await openList("gh");
+        const listHint = list()?.querySelector(".vimma-picker-hint")?.textContent;
+        const lines = await enterView();
+        Assert.deepEqual(lines, [
+          "state | kept, proposed",
+          `base | ${SERVICE_BASE}`,
+          `spec | ${SERVICE}?description`,
+          "auth | token, sent as Authorization: Bearer",
+          "token | entered 2026-12-01, expires 2027-02-27",
+          'purpose | "list the pets"',
+          "only | 3 of 3 operations (pet)",
+          "write | on",
+          "last call | none since Vimma started",
+          `file | ${(await ApiHost.list()).find((r) => r.name === "gh")?.file}`,
+        ]);
+        Assert.equal(list()?.querySelector("h1")?.textContent, "API gh", "the heading names it");
+        Assert.equal(list()?.getAttribute("aria-label"), "API gh");
+        Assert.equal(
+          list()?.querySelector(".vimma-picker-hint")?.textContent,
+          "j/k scroll · Esc or q back to the list",
+        );
+        Assert.equal(view()?.getAttribute("role"), "list", "a list of lines, nothing selected");
+        Assert.ok(!shown(list()?.querySelector('[role="listbox"]')), "in place of the list");
+        Assert.equal(document.activeElement, view(), "the view has focus");
+        Assert.ok(!list()?.textContent?.includes(TOKEN), "the token is never shown");
+
+        // A letter of the list's does nothing in the view: `d` asks nothing and removes nothing.
+        EventUtils.synthesizeKey("d");
+        Assert.ok(shown(view()) && list()?.open, "d leaves the view as it is");
+        Assert.ok(ApiHost.service("gh"), "and removes nothing");
+
+        EventUtils.synthesizeKey("KEY_Escape");
+        await until(() => !shown(view()), "Esc returns to the list");
+        Assert.ok(list()?.open, "the list stays open");
+        Assert.equal(list()?.querySelector("h1")?.textContent, "APIs for agents");
+        Assert.equal(list()?.querySelector(".vimma-picker-hint")?.textContent, listHint);
+        // The view's lines go with it, so that the list's rows are the only rows in the dialog.
+        Assert.equal(viewLines().length, 0, "no line of the view stays behind");
+        Assert.equal(
+          list()?.querySelectorAll(".vimma-picker-row").length,
+          2,
+          "the list's two rows",
+        );
+        const selected = list()?.querySelector('[aria-selected="true"] .vimma-picker-title');
+        Assert.equal(selected?.textContent, "gh", "the same row is selected");
+
+        EventUtils.synthesizeKey("k");
+        const brokenLines = await enterView();
+        Assert.deepEqual(brokenLines.slice(0, -2), [
+          "state | error, not in force",
+          "base | not read",
+          "spec | https://example.com/openapi.json",
+          "auth | none",
+          "token | none",
+          "purpose | none",
+          "only | none: every operation (not indexed yet)",
+          "write | off",
+          "last call | none since Vimma started",
+        ]);
+        Assert.stringMatches(brokenLines.at(-1) ?? "", /^error \| broken\.toml:2: base: .* !$/);
+        EventUtils.synthesizeKey("q");
+        await until(() => !shown(view()), "q returns to the list");
+        EventUtils.synthesizeKey("KEY_Escape");
+        await until(() => !list()?.open, "Esc in the list closes it");
+      });
+    } finally {
+      ApiHost.setTodayForTests(null);
+    }
+  },
+);
+
+// Behaviours 60, 66 and 49, decision 57: the loop breaker's pause holds one connection, so it has
+// no notice and is shown in the service's view with the agent and the rule; the service's own
+// pause and the last call, with its agent, method and status, are there too.
+add_task(async function the_loop_breakers_pause_is_in_the_service_view() {
+  const fixture = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+  await withApis(fixture, {}, async () => {
+    const a = await grantedClient("agent-a");
+    const b = await grantedClient("agent-b");
+    for (let i = 0; i < 3; i++) Assert.equal(await read(a, { as: "same" }), 200);
+    Assert.equal(await read(a, { as: "same" }), "busy", "the fourth identical read is refused");
+    Assert.equal(await read(b, { case: "status", code: 429 }), 429, "b's read pauses the service");
+    // A call refused before it was sent is no call to the service: the 429 stays the last.
+    Assert.equal(await read(a, { as: "other" }), "busy", "a is held off");
+    Assert.equal(await read(b, { as: "later" }), "busy", "b waits for the pause");
+
+    await openList("fixture");
+    const lines = await enterView();
+    const at = (/** @type {string} */ label) =>
+      lines.find((l) => l.startsWith(`${label} | `))?.slice(label.length + 3) ?? "";
+    Assert.stringMatches(at("paused"), /^until \d\d:\d\d \(429\)$/, "the service's pause");
+    Assert.stringMatches(
+      at("loop"),
+      /^agent-a paused until \d\d:\d\d: the same read four times$/,
+      "agent-a's pause, its end and the rule",
+    );
+    Assert.equal(lines.filter((l) => l.startsWith("loop | ")).length, 1, "b is not held off");
+    const call = /^(\d\d:\d\d) GET 429, by agent-b$/.exec(at("last call"));
+    Assert.ok(call, "the last call: its time, method, status and agent");
+    Assert.stringMatches(call?.[1] ?? "", CLOCK);
+    Assert.ok(
+      lines.indexOf(`paused | ${at("paused")}`) < lines.findIndex((l) => l.startsWith("loop |")),
+      "the service's pause comes first",
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(view()), "Esc returns to the list");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !list()?.open, "the list closes");
+
+    // A closed connection's pause goes with it.
+    a.close();
+    await until(async () => {
+      const v = await ApiHost.view("fixture.toml");
+      return v && !v.loops.length;
+    }, "agent-a's pause goes when it disconnects");
+    b.close();
+  });
+});
+
+// Behaviour 60: a call that ApiNet refuses before it opens a connection (Firefox's local network
+// check changed, so nothing is sent) is no call to the service, while one sent is.
+add_task(async function a_call_refused_before_it_is_sent_is_not_the_last_call() {
+  const fixture = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
+  await withApis(fixture, {}, async () => {
+    const a = await grantedClient("agent-a");
+    Assert.equal(await read(a, { as: "sent" }), 200, "a read is sent");
+    await SpecialPowers.pushPrefEnv({ set: [["network.lna.skip-domains", "unrelated.invalid"]] });
+    try {
+      Assert.notEqual(await read(a, { as: "unsent" }), 200, "nothing is sent while it is changed");
+    } finally {
+      await SpecialPowers.popPrefEnv();
+    }
+    await openList("fixture");
+    const lines = await enterView();
+    Assert.ok(
+      lines.some((l) => /^last call \| \d\d:\d\d GET 200, by agent-a$/.test(l)),
+      `the read sent stays the last call: ${lines.join("; ")}`,
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(view()), "Esc returns to the list");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !list()?.open, "the list closes");
+    a.close();
+  });
+});
+
+// Behaviour 60: a try has a view too, from its row: who tried it, reads only, no file.
+add_task(async function a_tried_service_has_a_view() {
+  await withApis("", {}, async () => {
+    await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
+    const server = encodeURIComponent(new URL(SERVICE_BASE).pathname);
+    await fetch(`${ADD_SPEC}?servers=${server}`, { cache: "no-store" });
+    const prepared = await ApiHost.prepareAdd(ADD_SPEC, "pets");
+    Assert.ok(!("error" in prepared), JSON.stringify(prepared));
+    if ("error" in prepared) return;
+    Assert.ok(!ApiHost.tryAdded(prepared).error, "tried");
+    await openList("pets");
+    const lines = await enterView();
+    Assert.equal(lines[0], "state | tried · by you (:api add)");
+    Assert.ok(lines.includes("write | off: a try reads only"), lines.join("\n"));
+    Assert.ok(lines.includes("only | none: every operation (1)"), lines.join("\n"));
+    Assert.ok(
+      lines.includes("file | none: a try has no file (:api keep pets writes one)"),
+      lines.join("\n"),
+    );
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !shown(view()), "Esc returns to the list");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !list()?.open, "the list closes");
+    ApiHost.drop("pets");
+    ApiHost.forgetTriesForTests();
+    await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
+  });
+});
+
+// Behaviour 60, docs/security/12-agents-mcp.md M82: opening the view of a token service whose
+// description is not indexed downloads nothing and decrypts nothing; it says `not indexed yet`.
+add_task(async function the_view_makes_no_request_and_decrypts_nothing() {
+  await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
+  const counted = `[api.counted]\nspec = "${ADD_SPEC}"\nbase = "${SERVICE_BASE}"\nauth = "token"\n`;
+  await withApis(counted, {}, async () => {
+    const s = /** @type {{ origin: string }} */ (ApiHost.service("counted"));
+    Assert.ok(!(await ApiHost.storeToken("counted", TOKEN, s.origin)).error, "a token is stored");
+    const fetched = async () =>
+      /** @type {{ count: number }} */ (
+        await (await fetch(`${ADD_SPEC}?count`, { cache: "no-store" })).json()
+      ).count;
+    const before = await fetched();
+    const get = ApiKeys.get;
+    let decrypted = 0;
+    ApiKeys.get = async (...args) => {
+      decrypted++;
+      return get.apply(ApiKeys, args);
+    };
+    try {
+      await openList("counted");
+      const lines = await enterView();
+      Assert.ok(lines.includes("only | none: every operation (not indexed yet)"), lines.join("\n"));
+      Assert.stringMatches(
+        lines.find((l) => l.startsWith("token | ")) ?? "",
+        /^token \| entered \d{4}-\d\d-\d\d$/,
+      );
+      Assert.ok(!list()?.textContent?.includes(TOKEN), "the token is never shown");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !shown(view()), "Esc returns to the list");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !list()?.open, "the list closes");
+    } finally {
+      ApiKeys.get = get;
+    }
+    Assert.equal(await fetched(), before, "the description was not downloaded");
+    Assert.equal(decrypted, 0, "no token was decrypted");
+  });
+  await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
+});

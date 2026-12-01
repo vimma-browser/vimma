@@ -513,6 +513,50 @@ describe("parseServiceFile", () => {
     ]);
   });
 
+  // Behaviour 60: the service's view of a file with an error shows what could still be read.
+  test("a file with an error keeps the values that passed their own checks", () => {
+    const r = parseOne(
+      [
+        'spec = "https://example.com/openapi.json"',
+        'base = "http://a.example"',
+        'auth = "token"',
+        'token_header = "X Key"',
+        'only = ["issues"]',
+        "write = false",
+        'purpose = "read the issues"',
+      ].join("\n"),
+      "bad.toml",
+    );
+    expect(r.service).toBeNull();
+    expect(r.partial).toEqual({
+      spec: "https://example.com/openapi.json",
+      base: undefined,
+      origin: undefined,
+      auth: "token",
+      tokenHeader: undefined,
+      only: ["issues"],
+      write: false,
+      proposed: false,
+      purpose: "read the issues",
+    });
+    // A key left out takes its default; one with a bad value is not read.
+    expect(parseOne('base = "https://a.example"\nwrite = 3\npurpose = ""\n').partial).toEqual({
+      spec: undefined,
+      base: "https://a.example",
+      origin: "https://a.example",
+      auth: "none",
+      tokenHeader: null,
+      only: [],
+      write: undefined,
+      proposed: false,
+      purpose: undefined,
+    });
+    // A file that is not TOML, or is not read at all, keeps nothing; a file that reads has none.
+    expect(parseOne('base = "https://a.example"\nspec = "x.json\n').partial).toEqual({});
+    expect(parseOne("x = 1", "Bad Name.toml").partial).toEqual({});
+    expect(parseOne(GITHUB, "github.toml").partial).toBeUndefined();
+  });
+
   test("a file that is not TOML gives the parser's error with its line", () => {
     const r = parseOne('base = "https://a.example"\nspec = "x.json\n');
     expect(r.service).toBeNull();

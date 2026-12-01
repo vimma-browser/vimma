@@ -50,7 +50,10 @@ maintainer's one click.
   for a draft, so `"force-tag-creation": true` makes release-please create `vX.Y.Z` first;
   without the tag, the next release PR would not find this release and would list every commit
   since the first one, and `release.yml` would have nothing to build. To ship a draft once its
-  build is green: Releases → the draft → Edit → "Publish release". Publishing builds nothing;
+  build is green: Releases → the draft → Edit → "Publish release". Before the click, check that
+  each pull request in it that fixes a vulnerability in Vimma has the `security-fix` label: the
+  update's urgency is read from the labels when the release is published, and the manifest run
+  warns about each change labelled `security` that it counted as normal. Publishing builds nothing;
   it starts `aur.yml`, which pushes the AUR package (below, "Release packages").
   Once a release is published, `update-rehearsal.yml` checks each day that the release before
   it updates to it from `updates.vimma.dev` (docs/runbook/ci-update-keys-and-update-host.md,

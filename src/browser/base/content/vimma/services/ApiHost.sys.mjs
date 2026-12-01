@@ -49,7 +49,7 @@ import {
   scopeProblem,
   signInOf,
 } from "../core/api-propose.mjs";
-import { checkRename, shownName } from "../core/api-list.mjs";
+import { TRIED_ID, checkRename, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiRates, backOffOf } from "../core/api-rate.mjs";
@@ -85,7 +85,8 @@ import {
 /** @import { Proposal, ProposalValues, SignIn } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
-/** @import { ApiListRow } from "../core/api-list.mjs" */
+/** @import { ApiListRow, ApiViewData, ViewToken } from "../core/api-list.mjs" */
+/** @import { ServicePartial } from "../core/apis-file.mjs" */
 /** @import { ConnId } from "../core/agent.mjs" */
 /** @import { ServicePause } from "../core/api-rate.mjs" */
 
@@ -115,9 +116,9 @@ const DIR_MODE = 0o700;
  */
 /**
  * One file of the folder, as `:api list` shows it (decision 60): its service when it reads, or its
- * errors.
+ * errors, with what could still be read for the service's view (behaviour 60).
  * @typedef {{ fileName: string, path: string, service: ApiService | null,
- *   errors: ConfigError[] }} ServiceRow
+ *   errors: ConfigError[], partial?: ServicePartial }} ServiceRow
  */
 
 /**
@@ -959,6 +960,13 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
  * connections. agent-commands counts and checks; `call` records a reply's back-off.
  */
 const rates = new ApiRates();
+/** What the last call's line says when no status came back (behaviour 60). */
+const SENT_WORDS = /** @type {Record<string, string>} */ ({
+  timeout: "timeout",
+  "too-large": "reply too large",
+  local: "local address",
+  error: "network error",
+});
 
 export const ApiHost = {
   rates,
@@ -1047,7 +1055,13 @@ export const ApiHost = {
         continue;
       }
       const r = parseServiceFile(f.fileName, f.text);
-      next.push({ fileName: f.fileName, path: f.path, service: r.service, errors: r.errors });
+      next.push({
+        fileName: f.fileName,
+        path: f.path,
+        service: r.service,
+        errors: r.errors,
+        ...(r.partial ? { partial: r.partial } : {}),
+      });
     }
     // Past the 32nd, a row each for the next 32 and one that counts the rest, so a folder of
     // thousands of files neither floods the list nor the notice.
@@ -1777,6 +1791,16 @@ export const ApiHost = {
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
     });
+    // Behaviour 60: the service's view shows its last call, recorded here where the request went
+    // out, so that a call refused before it was sent (a write to a local name above, Firefox's
+    // check changed, its refusal before connecting, a port it never opens) is none.
+    if (net.kind !== "unchecked" && !("unsent" in net && net.unsent)) {
+      rates.called(owner ?? "", service, {
+        at: Date.now(),
+        method: request.method,
+        status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
+      });
+    }
     const shaped = ApiHost.shaped(request, net, {
       fields,
       maxChars,
@@ -2284,6 +2308,119 @@ export const ApiHost = {
       }),
     );
     return [...files, ...tried];
+  },
+
+  /**
+   * What the view of the list's row `id` shows (behaviour 60, decision 53): a service file's, by
+   * its file's name, or a try's, by `tried:<name>`; null when it is no longer there. Like the
+   * list it never downloads a description and never decrypts a token, so that opening it never
+   * makes a request or asks for the primary password or a keyring.
+   * @param {string} id  the row's ApiItem.apiId
+   * @returns {Promise<ApiViewData | null>}
+   */
+  async view(id) {
+    const now = Date.now();
+    /** @param {{ name: string, origin: string }} s */
+    const activity = (s) => ({
+      pause: rates.servicePause(s, now),
+      loops: rates.connectionPauses(s, now),
+      lastCall: rates.lastCall(s),
+    });
+    if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
+      const name = id.slice(TRIED_ID.length);
+      const t = tries.get(name);
+      if (!t || serviceNamed(name)) return null;
+      const s = t.service;
+      return {
+        name,
+        state: t.ended ? "tried, ended" : "tried",
+        proposed: t.proposed,
+        by: t.owner === null ? "you (:api add)" : `agent ${t.by}`,
+        base: s.base,
+        spec: s.spec,
+        auth: s.auth,
+        tokenHeader: s.tokenHeader,
+        token: s.auth === "token" ? (t.token ? "held" : "missing") : "none",
+        purpose: s.purpose,
+        only: s.only,
+        operations: {
+          kept: selectOperations(t.entry.index, s.only).operations.length,
+          total: t.entry.index.operations.length,
+          truncated: t.entry.index.truncated,
+        },
+        write: false,
+        ...activity(s),
+        file: "",
+        description: null,
+        error: null,
+      };
+    }
+    const row = rows.find((r) => r.fileName === id);
+    if (!row) return null;
+    const stem = serviceStem(row.fileName);
+    const name = stem ?? (row.fileName || APIS_DIR);
+    const s = row.service;
+    /** @type {ServicePartial} */
+    const p = s ?? row.partial ?? {};
+    const origin = s?.origin ?? row.partial?.origin;
+    /**
+     * Read without decrypting (ApiKeys.peek and the readable records of behaviour 76).
+     * @type {ViewToken}
+     */
+    let token = null;
+    if (p.auth === "none") token = "none";
+    else if (p.auth === "token" && origin && stem && isServiceName(stem)) {
+      if ((await ApiKeys.peek(stem, origin)) === false) token = "missing";
+      else {
+        const record = (await ApiKeys.records()).get(stem);
+        token =
+          record && record.origin === origin
+            ? { entered: record.entered, expires: record.expires }
+            : "unknown";
+      }
+    }
+    /** @type {ApiViewData["operations"]} */
+    let operations = null;
+    let error = null;
+    if (!s) {
+      error = formatConfigError(/** @type {ConfigError} */ (row.errors[0]), row.fileName);
+    } else {
+      const location = locate(s);
+      const problem = problems.get(s.name);
+      if (problem?.spec === s.spec) error = problem.message;
+      if (location.kind === "error") error = location.message;
+      else {
+        const entry = await cached(cacheKeySource(location), { keep: false });
+        if (entry) {
+          operations = {
+            kept: selectOperations(entry.index, s.only).operations.length,
+            total: entry.index.operations.length,
+            truncated: entry.index.truncated,
+          };
+        }
+      }
+    }
+    const json = s ? ownDescription(s) : null;
+    return {
+      name,
+      state: s ? "kept" : "error",
+      proposed: p.proposed ?? false,
+      base: p.base,
+      spec: p.spec,
+      auth: p.auth,
+      tokenHeader: p.tokenHeader,
+      token,
+      purpose: p.purpose,
+      only: p.only,
+      operations,
+      write: p.write,
+      ...(s && origin
+        ? activity({ name: s.name, origin })
+        : { pause: null, loops: [], lastCall: null }),
+      file: shownPath(row.path),
+      description: json ? shownPath(PathUtils.join(filePath, json)) : null,
+      error,
+    };
   },
 
   /**

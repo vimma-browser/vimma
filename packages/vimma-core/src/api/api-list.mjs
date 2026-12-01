@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 68 and 69, decision 60): the
- * service files of the folder `apis/` and the services tried in memory as picker rows, one line
- * each, and the question `d` and `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the
- * folder and holds the tries.
+ * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 60, 68 and 69, decisions 53
+ * and 60): the service files of the folder `apis/` and the services tried in memory as picker
+ * rows, one line each, the view of one service that `Enter` opens, and the question `d` and
+ * `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the folder and holds the tries.
  */
 import {
   APIS_DIR,
@@ -16,10 +16,10 @@ import {
   serviceFiles,
   serviceStem,
 } from "../config/apis-file.mjs";
-import { tokenSetText } from "./api-services.mjs";
-import { pausedText } from "./api-rate.mjs";
+import { expiryStage, localDay, tokenSetText } from "./api-services.mjs";
+import { clockTime, pausedText } from "./api-rate.mjs";
 
-/** @import { ServicePause } from "./api-rate.mjs" */
+/** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -53,7 +53,10 @@ import { pausedText } from "./api-rate.mjs";
  * @property {boolean} active   never
  */
 
-/** The list's keys on a row in browse mode; the others of decision 53 come later. */
+/**
+ * The list's keys on a row in browse mode; `Enter` opens the row's view (behaviour 60), and the
+ * other keys of decision 53 come later.
+ */
 export const API_LIST_KEYS = Object.freeze(["d"]);
 
 /** The start of a tried service's row id, which no file name has (a file's ends in `.toml`). */
@@ -248,4 +251,171 @@ export function confirmQuestion(s) {
     `${s.operations ?? "not indexed yet"} · y removes proposed = true from ` +
     `${APIS_DIR}/${serviceFileName(s.name)} y/N`
   );
+}
+
+/**
+ * A token's state in the service's view (behaviours 60 and 76): `none` for a service without
+ * `auth = "token"`, `missing`, `held` for a try's token in memory, `unknown` for one stored
+ * before Vimma kept its dates, the dates of one entered since, or null when the file's `base` or
+ * `auth` could not be read. Never the token.
+ * @typedef {"none" | "missing" | "held" | "unknown" | { entered: string, expires: string | null }
+ *   | null} ViewToken
+ */
+
+/**
+ * What the view of one service shows (behaviour 60), as ApiHost gathers it. For a file with an
+ * error, a value left `undefined` could not be read (ServicePartial).
+ * @typedef {object} ApiViewData
+ * @property {string} name
+ * @property {"kept" | "error" | "tried" | "tried, ended"} state
+ * @property {boolean} proposed
+ * @property {string} [by]  a try's: `agent <name>` or `you (:api add)`, from Vimma's own record
+ * @property {string | undefined} base
+ * @property {string | undefined} spec
+ * @property {"none" | "token" | undefined} auth
+ * @property {string | null | undefined} tokenHeader  null: `Authorization: Bearer`
+ * @property {ViewToken} token
+ * @property {string | null | undefined} purpose
+ * @property {readonly string[] | undefined} only
+ * @property {{ kept: number, total: number, truncated: boolean } | null} operations  when its
+ *   index is cached or held
+ * @property {boolean | undefined} write
+ * @property {ServicePause | null} pause  the service's back-off (behaviour 48)
+ * @property {readonly { agent: string, until: number, rule: string }[]} loops  each agent the
+ *   loop breaker holds off it (behaviour 49)
+ * @property {LastCall | null} lastCall
+ * @property {string} file  its path, `~/…` under the home folder; "" for a try
+ * @property {string | null} description  its own `<name>.json` beside it
+ * @property {string | null} error  the file's first error with its line, or a download's failure
+ */
+
+/** One line of the view: a word that says what it is, and its value. */
+/** @typedef {{ label: string, text: string, problem?: true }} ViewLine */
+
+/** The width the entries of `only` are cut at, as a proposal's question cuts them (behaviour 36). */
+const ONLY_COLUMNS = 80;
+
+/** @param {number} n  `1,281` */
+const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * `only`'s entries on one line, cut at ONLY_COLUMNS code points.
+ * @param {readonly string[]} only
+ */
+function onlyEntries(only) {
+  const chars = [...shownName(only.join(", "))];
+  return chars.length > ONLY_COLUMNS
+    ? `${chars.slice(0, ONLY_COLUMNS - 1).join("")}…`
+    : chars.join("");
+}
+
+/**
+ * The view of one service (behaviour 60, decision 53): one line each for what a row has no room
+ * for. `base` and `spec` are whole, because an address cut short is where a look-alike host
+ * hides; the token is never shown, only whether one is there and its dates; every name a file,
+ * a sync or an agent chose is escaped as the list escapes it.
+ * @param {ApiViewData} v
+ * @param {string} today  the local date (localDay): a token's expiry, a last call's day
+ * @returns {{ title: string, lines: ViewLine[] }}
+ */
+export function serviceView(v, today) {
+  const name = shownName(v.name);
+  const tried = v.state === "tried" || v.state === "tried, ended";
+  const notRead = "not read";
+  /** @param {string | undefined} value */
+  const read = (value) => (value === undefined ? notRead : shownName(value));
+  /** @type {ViewLine[]} */
+  const lines = [];
+  /** @param {string} label @param {string} text */
+  const line = (label, text) => lines.push({ label, text });
+
+  const state =
+    v.state === "error"
+      ? "error, not in force"
+      : [v.state, ...(v.proposed ? ["proposed"] : [])].join(", ");
+  line("state", v.by ? `${state} · by ${shownName(v.by)}` : state);
+  line("base", read(v.base));
+  line("spec", read(v.spec));
+
+  // Where the token goes (decision 7): the header's name, or the Authorization header's form.
+  let auth = notRead;
+  if (v.auth === "none") auth = "none";
+  else if (v.auth === "token") {
+    auth =
+      v.tokenHeader === undefined
+        ? "token, header not read"
+        : v.tokenHeader === null
+          ? "token, sent as Authorization: Bearer"
+          : `token, sent in the header ${shownName(v.tokenHeader)}`;
+  }
+  line("auth", auth);
+
+  let token = notRead;
+  if (v.token === "none") token = "none";
+  else if (v.token === "missing") token = `not set (:api token ${name})`;
+  else if (v.token === "held") token = `held until the try ends (:api keep ${name} stores it)`;
+  else if (v.token === "unknown") token = "set, date not known";
+  else if (v.token) {
+    const { entered, expires } = v.token;
+    token = `entered ${entered}`;
+    if (expires) {
+      token +=
+        expiryStage(expires, today).stage === "expired"
+          ? `, expired ${expires} (:api token ${name})`
+          : `, expires ${expires}`;
+    }
+  }
+  line("token", token);
+
+  // Behaviour 36's form, as a proposal's question showed the purpose and the operations.
+  line(
+    "purpose",
+    v.purpose === undefined
+      ? notRead
+      : v.purpose === null
+        ? "none"
+        : shownName(JSON.stringify(v.purpose)),
+  );
+  const ops = v.operations;
+  const cut = ops?.truncated ? ", the description had more" : "";
+  let only = notRead;
+  if (v.only && v.only.length) {
+    only = ops
+      ? `${grouped(ops.kept)} of ${grouped(ops.total)} operation${ops.total === 1 ? "" : "s"} ` +
+        `(${onlyEntries(v.only)})${cut}`
+      : `${onlyEntries(v.only)} (not indexed yet)`;
+  } else if (v.only) {
+    only = `none: every operation (${ops ? `${grouped(ops.total)}${cut}` : "not indexed yet"})`;
+  }
+  line("only", only);
+  line(
+    "write",
+    tried ? "off: a try reads only" : v.write === undefined ? notRead : v.write ? "on" : "off",
+  );
+
+  // Behaviour 66: the service's pause for every agent, then each agent's own.
+  if (v.pause) line("paused", `until ${clockTime(v.pause.until)} (${shownName(v.pause.cause)})`);
+  // A fixed word: an agent's name is its own choice, and must not pass for one of the view's.
+  for (const loop of v.loops) {
+    const agent = shownName(loop.agent || "an agent");
+    line("loop", `${agent} paused until ${clockTime(loop.until)}: ${loop.rule}`);
+  }
+
+  const call = v.lastCall;
+  if (call) {
+    const day = localDay(new Date(call.at));
+    const when = day === today ? clockTime(call.at) : `${day} ${clockTime(call.at)}`;
+    // The agent's name last, after `by`, so that a name with spaces cannot pass for the status.
+    const agent = shownName(call.agent || "an agent");
+    line("last call", `${when} ${shownName(call.method)} ${shownName(call.status)}, by ${agent}`);
+  } else line("last call", "none since Vimma started");
+
+  line(
+    "file",
+    tried
+      ? `none: a try has no file (:api keep ${name} writes one)`
+      : shownName(v.description ? `${v.file}, ${baseName(v.description)}` : v.file),
+  );
+  if (v.error) lines.push({ label: "error", text: shownName(v.error), problem: true });
+  return { title: `API ${name}`, lines };
 }

@@ -2117,8 +2117,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   token was entered, the origin it is bound to and the expiry stage last said are kept in
   `<profile>/vimma/api-tokens.json` (mode 0600, set before the file takes its name), never any
   part of the token. The record is read once a session and never decrypted; the logins are
-  searched only when login storage is unlocked (`ApiKeys.peek` for the list, a search when a
-  stage is due for the expiry check), so neither asks for the primary password or a keyring. An
+  searched only when login storage is unlocked (`ApiKeys.peek` for the list and the service's
+  view, a search when a stage is due for the expiry check), so none of them asks for the
+  primary password or a keyring. An
   entry that does not read as one Vimma wrote is ignored, an entry whose login is gone is
   dropped, `:api rename` moves an entry with its token, and the notices name only services in force whose token is bound to the origin of
   their `base`; a stage said is kept in memory also when the file cannot be written, so it is
@@ -2435,10 +2436,26 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   model reads the refusal. It is a guard against a
   model that has lost its way, not against an agent that means harm: closing the connection
   forgets its records, as it does its rates (M70), so a reconnecting agent starts anew, while
-  the service's counts of M70 still hold across connections.
+  the service's counts of M70 still hold across connections. The pause is shown in the
+  service's view of `:api` (behaviour 60) under the fixed word `loop`, with the agent's name as
+  Vimma labels it (the hello's name, `(mcp)` added to a reserved one), escaped as the list
+  escapes a file's name, the time it ends and the rule; the name is a label only, never one of
+  the view's own words, and the connection's record of it goes with the connection. The view
+  also shows the service's last call, recorded where Vimma sends the request, so a call refused
+  before sending is not one (a write to a local name, Firefox's local network check changed,
+  its refusal before connecting, a port Firefox never opens): its time, the method, the status
+  and, last, the agent's name as it was then, never the address, a body or a token, held in
+  memory by the service's name and origin until Vimma quits. Opening the view makes no request
+  and decrypts nothing.
   [`the fourth identical read in a minute and a call after five failures are refused`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a reply below 400 ends a run of failures`](../../packages/vimma-core/test/api-rate.test.ts),
-  [`a_looping_agent_is_paused_and_another_agent_is_not`](../../tests/browser/browser_vimma_agent_apis_rate.js)
+  [`a_looping_agent_is_paused_and_another_agent_is_not`](../../tests/browser/browser_vimma_agent_apis_rate.js),
+  [`the service's loop pauses name each agent, the time they end and the rule`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`the_loop_breakers_pause_is_in_the_service_view`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`a_call_refused_before_it_is_sent_is_not_the_last_call`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`names, agents, files and errors are shown escaped`](../../packages/vimma-core/test/api-list.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again

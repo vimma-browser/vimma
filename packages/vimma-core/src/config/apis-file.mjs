@@ -136,9 +136,19 @@ const KEYS = [
  */
 
 /**
+ * The values of a file with an error that passed their own checks, for the service's view
+ * (behaviour 60): a key left out has its default, and `undefined` is a value that was not read.
+ * @typedef {{ spec?: string, base?: string, origin?: string, auth?: "none" | "token",
+ *   tokenHeader?: string | null, only?: string[], write?: boolean, proposed?: boolean,
+ *   purpose?: string | null }} ServicePartial
+ */
+
+/**
  * @typedef {object} ServiceFile
  * @property {ApiService | null} service  null when the file has errors
  * @property {ConfigError[]} errors       each with `file: "apis/<file name>"`, in file order
+ * @property {ServicePartial} [partial]   with errors only: what could still be read, `{}` for a
+ *   file that is not TOML or not read at all
  */
 
 /**
@@ -437,7 +447,7 @@ export function isPurpose(v) {
  * A service's problems, and the service when it has none. Its keys are the file's top level.
  * @param {Record<string, unknown>} raw
  * @returns {{ problems: { path: Path, message: string }[],
- *   service: Omit<ApiService, "name" | "file" | "line"> | null }}
+ *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
  */
 function readService(raw) {
   /** @type {{ path: Path, message: string }[]} */
@@ -534,11 +544,30 @@ function readService(raw) {
       message: "base is required: the https address requests go to",
     });
   }
+  /** @param {string} key */
+  const fine = (key) => !problems.some((p) => p.path[0] === key);
+  const rawWrite = own(raw, "write");
+  const rawProposed = own(raw, "proposed");
+  /** @type {ServicePartial} */
+  const partial = {
+    spec: spec && typeof spec !== "string" ? spec.spec : undefined,
+    base: base?.ok ? base.base : undefined,
+    origin: base?.ok ? base.origin : undefined,
+    auth: fine("auth") ? /** @type {"none" | "token"} */ (auth) : undefined,
+    tokenHeader: fine("token_header")
+      ? (/** @type {string | undefined} */ (tokenHeader) ?? null)
+      : undefined,
+    only: fine("only") ? (lists.only ?? []) : undefined,
+    write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? true : undefined,
+    proposed: rawProposed === true,
+    purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
+  };
   if (problems.length || !spec || typeof spec === "string" || !base?.ok) {
-    return { problems, service: null };
+    return { problems, service: null, partial };
   }
   return {
     problems,
+    partial,
     service: {
       spec: spec.spec,
       specIsUrl: spec.specIsUrl,
@@ -601,8 +630,8 @@ export const overError = (fileName) => ({
  */
 export function parseServiceFile(fileName, text) {
   const file = `${APIS_DIR}/${fileName}`;
-  /** @param {ConfigError[]} errors @returns {ServiceFile} */
-  const failed = (errors) => ({ service: null, errors });
+  /** @param {ConfigError[]} errors @param {ServicePartial} [partial] @returns {ServiceFile} */
+  const failed = (errors, partial = {}) => ({ service: null, errors, partial });
   const name = serviceStem(fileName) ?? "";
   if (!NAME.test(name)) {
     return failed([
@@ -635,6 +664,7 @@ export function parseServiceFile(fileName, text) {
           };
         })
         .sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity)),
+      r.partial,
     );
   }
   return { service: { name, file, line: 1, ...r.service }, errors: [] };

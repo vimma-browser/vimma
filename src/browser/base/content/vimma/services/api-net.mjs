@@ -87,14 +87,15 @@ const RATE_HEADERS = Object.freeze([
  * @typedef {{ kind: "reply", status: number, contentType: string, bytes: Uint8Array,
  *     retryAfter: string, link: string, etag: string, rate: Record<string, string> }
  *   | { kind: "redirect", status: number, location: string }
- *   | { kind: "local" }
+ *   | { kind: "local", unsent?: true }
  *   | { kind: "unchecked", pref: string }
  *   | { kind: "too-large", maxBytes: number }
  *   | { kind: "timeout", ms: number }
- *   | { kind: "error" }} NetResult
- *   `local`: the peer was a local address, refused before the request was written or, for a
- *   range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off or
- *   has an exception (`pref`), so nothing was sent
+ *   | { kind: "error", unsent?: true }} NetResult
+ *   `local`: the peer was a local address, refused before the request was written (`unsent`) or,
+ *   for a range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off
+ *   or has an exception (`pref`), so nothing was sent; `unsent` on `error`: refused before the
+ *   channel opened
  */
 
 /**
@@ -420,7 +421,7 @@ export const ApiNet = {
             return;
           }
           if (status === Cr.NS_ERROR_LOCAL_NETWORK_ACCESS_DENIED) {
-            resolve({ kind: "local" });
+            resolve({ kind: "local", unsent: true });
             return;
           }
           // A redirect ends the request before onStartRequest's check: the peer is checked here
@@ -471,7 +472,7 @@ export const ApiNet = {
         // Refused before it opened (a port Firefox never connects to, NS_CheckPortSafety):
         // nothing was sent.
         lazy.clearTimeout(timer);
-        resolve({ kind: "error" });
+        resolve({ kind: "error", unsent: true });
       }
     });
   },

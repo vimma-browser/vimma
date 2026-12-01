@@ -4113,22 +4113,22 @@ another origin and the service has no token until you enter one again. No agent,
 result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
 `:api token github --forget` removes it.
 
-| Command                       | What it does                                                                                               |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried: state, base, token, write, operations, file. |
-| `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                     |
-| `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                    |
-| `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.                        |
-| `:api drop <name>`            | Ends a try at once.                                                                                        |
-| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.           |
-| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                             |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.            |
-| `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                    |
-| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                              |
-| `:api refresh <name>`         | Downloads the service's description again and converts it.                                                 |
-| `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).                  |
-| `:api token <name> --forget`  | Removes the service's token.                                                                               |
-| `:mcp request`                | Shows the waiting write through an API whole: its address and every field of its body.                     |
+| Command                       | What it does                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.  |
+| `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.           |
+| `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                          |
+| `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.              |
+| `:api drop <name>`            | Ends a try at once.                                                                              |
+| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line. |
+| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                   |
+| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.  |
+| `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                          |
+| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                    |
+| `:api refresh <name>`         | Downloads the service's description again and converts it.                                       |
+| `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).        |
+| `:api token <name> --forget`  | Removes the service's token.                                                                     |
+| `:mcp request`                | Shows the waiting write through an API whole: its address and every field of its body.           |
 
 **What asks.**
 
@@ -4157,7 +4157,8 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   notice says so, `github paused until 14:05 (429)`, and `:api` marks the service `paused`.
 - An agent that sends the same read a fourth time in a minute, or calls after five failed
   replies in a row, has its calls to that service refused for a minute, with a message that
-  tells it to change the request or use the service's pages. Other agents carry on.
+  tells it to change the request or use the service's pages. Other agents carry on. The
+  service's view in `:api` shows which agent is paused, until when and why.
 
 **Proposals.** An agent that finds a service's description can propose it, saying what it means
 to do with it:
@@ -4171,9 +4172,9 @@ description, and the question shows what they keep, such as
 `87 of 1,281 operations ("issues", "/repos/{owner}/{repo}/labels")`. A proposal of more than 100
 operations is refused before you are asked, and the agent is told the description's tags so it
 can choose fewer. The purpose comes last on the line, in quotes, after what Vimma itself checked,
-so that the agent's words cannot pass for the address or the count. The purpose is shown only to you, in the question and in `:api`, and never
-goes back to an agent. The proposal asks every time, and your answer picks how long the service
-lasts:
+so that the agent's words cannot pass for the address or the count. The purpose is shown only to
+you, in the question and in `:api`, and never goes back to an agent. The proposal asks every
+time, and your answer picks how long the service lasts:
 
 - **`t` tries it** for that agent alone, while you see whether it helps: the service is held in
   memory, read-only and without a token, and nothing is written. The try lasts until the agent
@@ -4233,10 +4234,18 @@ one line for each file of the folder and each service tried, by name: whether it
 proposed, has an error (with the error and its line), is `tried` (by which agent, or
 `:api add`) or `tried, ended`, its base, its purpose, whether a token is set, whether writes are
 on, its operation count once its description is downloaded, and the file; a tried service's line
-says how to keep it. `j` and `k` move, `/` searches, and `Esc` or `q` closes. `d` removes the
-selected service: it asks once, naming the files, then moves `github.toml` (and `github.json`
-when that is its description) aside to `github.toml.removed`, forgets its token, and ends any
-agent's allowance for it.
+says how to keep it. `j` and `k` move, `/` searches, and `Esc` or `q` closes. `Enter` opens the
+selected service's view in place of the list, one line each: its state, its base and
+description address whole, how the token is sent and the dates it was entered and expires
+(never the token), its purpose, its operations under `only`
+(`87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels)`), whether writes are on, a
+pause with the time it ends, each agent paused for a loop
+(`claude-code paused until 14:06: the same read four times`), the last call with its time,
+agent, method and status, and the file; a file with an error shows what could still be read,
+then the error with its line. `j` and `k` scroll it, and `Esc` or `q` returns to the list. `d`
+removes the selected service: it asks once, naming the files, then moves `github.toml` (and
+`github.json` when that is its description) aside to `github.toml.removed`, forgets its token,
+and ends any agent's allowance for it.
 `:api remove github` does the same from the command line, and `:api restore github` brings the
 file back; enter its token again then. Vimma moves only that service's files, never another
 file of the folder.
@@ -6298,9 +6307,9 @@ another key, one for another channel or platform, or one older than a file it al
 Except for the AppImage and such a tarball, it installs nothing; it tells you.
 
 - **A newer version:** the status bar's right side shows `⇡ 0.3.1 available`, dim. A release that
-  carries a Firefox security fix shows `⇡ 0.3.1 security: :update` in the error colour. The
-  version you are running is never offered: once it is installed, the notice goes at the next
-  start.
+  carries a security fix, Firefox's or Vimma's own, shows `⇡ 0.3.1 security: :update` in the error
+  colour. The version you are running is never offered: once it is installed, the notice goes at
+  the next start.
 - **The first time a version is offered**, a message above the status bar says
   `Vimma 0.3.1 is available · :update shows the command` (or `fixes security issues` for a
   security release) for a few seconds. It takes no focus and no keys, and is not shown again

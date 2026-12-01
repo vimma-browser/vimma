@@ -56,6 +56,18 @@ scope with a reason, and removes `needs-triage`. An issue moves onto the
 Labels are set by the maintainer only: a reporter's issue gets the form's labels and nothing
 more, and no workflow reads labels from an issue's title or text.
 
+Two labels concern security, and they mean different things. `security` routes a change: it
+touches an area [docs/security/](docs/security/README.md) covers and gets a separate review by a
+fresh session before it merges, whether it is a feature or a fix. `security-fix` sets the
+update's urgency: it marks a fix users should be urged to install, so the release that carries it
+is offered as a security update (shown in red, with a restart question once it is installed). A
+pull request can carry both. Only a Firefox bump also counts with `security` alone, because the
+upstream autopilot uses that label for a bump whose advisories it could not read
+([docs/runbook/ci-update-keys-and-update-host.md](docs/runbook/ci-update-keys-and-update-host.md),
+step 7). On the issues the autopilot opens (a Firefox release with advisories, a release-key
+change, drift past the limit), `security` means the issue needs action within days, as the
+label's description says.
+
 [CONTRIBUTORS.md](CONTRIBUTORS.md) thanks the people whose reports, proposals and fixes shaped
 Vimma.
 
