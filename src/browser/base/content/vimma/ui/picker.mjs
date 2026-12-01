@@ -222,7 +222,7 @@ const APIS = {
   id: API_LIST_ID,
   title: "APIs for agents",
   listLabel: "Service files in apis/ and tried services, by name",
-  hint: "j/k move · / search · Enter view · d remove · :api restore <name> brings one back · Esc close",
+  hint: "j/k move · / search · Enter view · d remove (a token: forget) · :api restore <name> brings a file back · Esc close",
   cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
   // Behaviour 64: the stored tokens that no service uses, after the services, under a heading.

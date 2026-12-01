@@ -457,8 +457,8 @@ export function newWindowState(host, win, keymap, env) {
       notice: (text) => state.notice.show(text, { error: true }),
       api: (key, id) => {
         // Behaviour 64: a token without a service has no view, and `d` forgets it. Its id starts
-        // with `token:`, which no file name does (a file's ends in `.toml`).
-        if (id.startsWith(TOKEN_ID) && !id.endsWith(".toml")) {
+        // with `token:/`, which no file name does.
+        if (id.startsWith(TOKEN_ID)) {
           const name = id.slice(TOKEN_ID.length);
           if (key === "enter") {
             state.notice.show(

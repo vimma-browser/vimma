@@ -2950,16 +2950,23 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     to any request that carried the token, a try's token held in memory included, because the
     try sends it as a kept service does; it is held by the service's name and its `base`'s
     origin, as a pause is, so that a `base` moved to another origin shows no mark of the old
-    one. Only a 401 sets it, because a 403 is as often a scope, a rate or a resource the token
-    may not reach as a token the service no longer takes; other failures leave it as it is. The
-    time shown is the last 401's, so that a row read later shows the token still refused, while
-    the notice is said only when the mark is set; it reads `HH:MM`, with the date before it when
-    it was not today, as the last call does. On the row the refusal takes the place of the
+    one, and a try's token apart from a kept service's of the same name, so that a try's
+    refusal never shows on a stored token. Only a 401 sets it, because a 403 is as often a
+    scope, a rate or a resource the token may not reach as a token the service no longer takes;
+    other failures leave it as it is. Each token has a generation, changed when it is entered,
+    forgotten, moved or ends, and a reply to a request sent with an earlier token neither sets
+    nor clears the mark, so that a late 401 never marks a token just entered. The time shown is
+    the last 401's, so that a row read later shows the token still refused; the notice is said
+    once for each token entered, not each time the mark is set, because an agent could
+    otherwise make Vimma repeat it by clearing the mark with a call that does not check the
+    token. The time reads `HH:MM`, with the date before it when it was not today, as the last
+    call does. On the row the refusal takes the place of the
     token's dates (`token refused 14:02 (:api token github)`), because a row has room for one
     state; in the view it comes first, then the dates, then the command once, in the error
     colour (`refused 14:02, entered 2026-11-29, expires 2027-02-27 (:api token github)`),
     because the date entered is what the user compares with the service's own. `:api rename`
-    moves the mark with the token, and a try's end clears it with the try's token.
+    moves the mark with the token, `:api keep` keeps a try's, since it stores the same token,
+    and a try's end clears it with the try's token.
 
     The section "Tokens without a service" has a heading, `Tokens without a service · 3`, only
     in the list without a search, as the downloads picker's sections; the services have no
@@ -2977,8 +2984,14 @@ date)`, because its origin is inside the encrypted value; while login storage is
     `Enter` on such a row says that it has no view and that `d` forgets it. `d` asks
     `forget the token stored under old (bound to https://api.old.example, entered 2026-10-02)?
 a forgotten token cannot be restored y/N`, and on `y` forgets the token only while it is
-    still unused with the record the question showed, so that a token entered while the
-    question waited is never the one forgotten; the notice is `api old: token forgotten`.
+    still unused with the record the question showed and its login has the id and the change
+    time it had when listed, so that a token entered or synchronised while the question waited
+    is never the one forgotten; the notice is `api old: token forgotten`. A row whose record
+    names another origin than `base` has its token decrypted once after the yes, and the token
+    is kept when it is in fact bound to `base`'s origin, because a record whose write failed
+    when the token was entered again is out of date; its record is then dropped. The row's id
+    starts with `token:/`, which no file name has, because a login's name may end in `.toml`.
+    The list's hint says `d remove (a token: forget)`.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in

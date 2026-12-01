@@ -177,36 +177,74 @@ const tries = new Map();
  */
 const renaming = new Set();
 /**
- * The services whose token a reply with status 401 refused (behaviour 63), by name: the origin
- * the refused request went to and when the last 401 came. Held in memory only, so after a
- * restart the next 401 sets it again; it holds no part of the token.
+ * The tokens a reply with status 401 refused (behaviour 63), by tokenKey: the origin the refused
+ * request went to and when the last 401 came. Held in memory only, so after a restart the next
+ * 401 sets it again; it holds no part of the token.
  * @type {Map<string, { origin: string, at: number }>}
  */
 const refusals = new Map();
+/**
+ * Each token's generation, by tokenKey: bumped whenever the token is entered, forgotten, moved
+ * or ends, so that a reply to a request sent with the token before cannot mark or clear the one
+ * after it (review of behaviour 63).
+ * @type {Map<string, number>}
+ */
+const tokenGens = new Map();
+/**
+ * The generation whose refusal was said, by tokenKey: the notice is said once for a token
+ * entered, so that an agent cannot make Vimma repeat it by clearing the mark with a reply below
+ * 400 and setting it again (review of behaviour 63).
+ * @type {Map<string, number>}
+ */
+const refusalSaid = new Map();
 
 /**
- * When a 401 last refused the token of `service` (behaviour 63), or null: only for the origin
- * its `base` names now.
- * @param {{ name: string, origin: string }} service
+ * The key of a service's token: its name for a stored token, `tried:<name>` for a try's held in
+ * memory, so that a try's refusal never shows on a kept service of the same name.
+ * @param {string} name @param {boolean} tried
  */
-function refusedAt(service) {
-  const r = refusals.get(service.name);
-  return r && r.origin === service.origin ? r.at : null;
+const tokenKey = (name, tried) => (tried ? `${TRIED_ID}${name}` : name);
+
+/** @param {string} key */
+const tokenGen = (key) => tokenGens.get(key) ?? 0;
+
+/**
+ * A token entered, forgotten, moved or ended: its refusal goes, and a reply to a request sent
+ * with it before says nothing about the one after.
+ * @param {string} key
+ */
+function tokenChanged(key) {
+  tokenGens.set(key, tokenGen(key) + 1);
+  refusals.delete(key);
 }
 
 /**
- * Notes the status of a reply to a request that carried `service`'s token (behaviour 63): a 401
- * marks the service, and any status below 400 ends the mark; other failures leave it.
- * @param {{ name: string, origin: string }} service @param {number} status @param {number} now
- * @returns {boolean} whether this reply set the mark, which is then said once
+ * When a 401 last refused the token under `key` (behaviour 63), or null: only for the origin
+ * its service's `base` names now.
+ * @param {string} key @param {string} origin
  */
-function noteTokenStatus(service, status, now) {
-  const was = refusedAt(service);
+function refusedAt(key, origin) {
+  const r = refusals.get(key);
+  return r && r.origin === origin ? r.at : null;
+}
+
+/**
+ * Notes the status of a reply to a request that carried the token under `key` (behaviour 63),
+ * sent while the token was of generation `gen`: a 401 marks it, and any status below 400 ends
+ * the mark; other failures leave it, and a reply to an older token says nothing.
+ * @param {string} key @param {string} origin @param {number} gen @param {number} status
+ * @param {number} now
+ * @returns {boolean} whether to say the refusal: the first time for this token
+ */
+function noteTokenStatus(key, origin, gen, status, now) {
+  if (gen !== tokenGen(key)) return false;
   if (status === 401) {
-    refusals.set(service.name, { origin: service.origin, at: now });
-    return was === null;
+    refusals.set(key, { origin, at: now });
+    if (refusalSaid.get(key) === gen) return false;
+    refusalSaid.set(key, gen);
+    return true;
   }
-  if (status < 400 && was !== null) refusals.delete(service.name);
+  if (status < 400 && refusedAt(key, origin) !== null) refusals.delete(key);
   return false;
 }
 /**
@@ -713,10 +751,10 @@ function endTries(which) {
     if (t.ended || !which(t)) continue;
     t.ended = true;
     // Behaviour 45: a token typed for a try ends with it, and so does its refusal (behaviour
-    // 63), unless a kept service of that name holds the mark.
+    // 63).
     t.token = null;
     t.dates = null;
-    if (!serviceNamed(name)) refusals.delete(name);
+    tokenChanged(tokenKey(name, true));
     n++;
     for (const listener of removedListeners) {
       try {
@@ -976,11 +1014,15 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   const problem = problems.get(from);
   problems.delete(from);
   if (problem) problems.set(to, problem);
-  // The token moved, and its refusal with it (behaviour 63).
+  // The token moved, and its refusal with it (behaviour 63), said already; a reply to a request
+  // sent under the old name says nothing.
   const refusal = refusals.get(from);
-  refusals.delete(from);
-  refusals.delete(to);
-  if (refusal) refusals.set(to, refusal);
+  tokenChanged(from);
+  tokenChanged(to);
+  if (refusal) {
+    refusals.set(to, refusal);
+    refusalSaid.set(to, tokenGen(to));
+  }
   await readAgain(w);
   return { text: `${from} → ${to}: renamed`, error: false };
 }
@@ -1402,6 +1444,8 @@ export const ApiHost = {
     }
     // Taken now: the try may end while the file is written, which drops its token.
     const { token, dates } = t;
+    // Behaviour 63: keeping stores the same token, so a refusal of the try's stays with it.
+    const refusal = refusals.get(tokenKey(name, true));
     const written = await writeKept(t.service, t.entry, {
       proposed: t.proposed,
       keeping: t,
@@ -1409,7 +1453,10 @@ export const ApiHost = {
     });
     if ("error" in written) return { text: `${name}: ${written.error}`, error: true };
     // The file is in force now (writeKept read the folder again), so the try goes.
-    if (tries.get(name) === t) tries.delete(name);
+    if (tries.get(name) === t) {
+      tries.delete(name);
+      tokenChanged(tokenKey(name, true));
+    }
     // An ended try's name is free, so another try may have taken its place before this keep:
     // the notice names where requests go, so the user sees what was written.
     const kept = `${name}: kept in ${APIS_DIR}/${name}.toml; requests go to ${t.service.base}`;
@@ -1425,6 +1472,10 @@ export const ApiHost = {
     const expires = dates?.expires ?? null;
     const passed = expires !== null && expiryStage(expires, dayBefore(today())).stage === "expired";
     const said = await ApiHost.storeToken(name, token, t.service.origin, passed ? null : expires);
+    if (!said.error && refusal?.origin === t.service.origin) {
+      refusals.set(name, refusal);
+      refusalSaid.set(name, tokenGen(name));
+    }
     if (said.error)
       return { text: `${kept}; ${said.text.replace(/^api [^:]+: /, "")}`, error: true };
     const note = passed ? ` without its expiry date ${expires}, which has passed` : "";
@@ -1584,7 +1635,7 @@ export const ApiHost = {
       if (name && isServiceName(name)) {
         try {
           await ApiKeys.delete(name);
-          refusals.delete(name);
+          tokenChanged(name);
         } catch (e) {
           // A locked store whose primary password was refused, or a keyring that failed: the
           // token stays, and a restore would bring it back, so the user is told (review of
@@ -1771,6 +1822,8 @@ export const ApiHost = {
     /** @type {Record<string, string>} */
     const headers = { Accept: "application/json, text/*;q=0.5" };
     let token = null;
+    let key = "";
+    let gen = 0;
     if (service.auth === "token") {
       // The address is checked again here, beside the token, rather than trusted from
       // buildRequest: the token goes to `base` and nowhere else (behaviour 8).
@@ -1782,6 +1835,10 @@ export const ApiHost = {
       }
       // A try of `:api add` holds its token in memory (behaviour 45); a kept service's is stored.
       const t = serviceNamed(service.name) ? null : liveTry(service.name, owner);
+      // Taken before the token is read: a token entered meanwhile is a newer generation, and a
+      // reply to this request says nothing about it (behaviour 63).
+      key = tokenKey(service.name, !!t);
+      gen = tokenGen(key);
       token = t ? t.token : await ApiKeys.get(service.name, service.origin);
       if (token === null) return { net: "no-token", error: noToken(service) };
       // The store may have waited (a keyring): apis/ may have changed meanwhile.
@@ -1830,7 +1887,7 @@ export const ApiHost = {
     const refused =
       token !== null &&
       (net.kind === "reply" || net.kind === "redirect") &&
-      noteTokenStatus(service, net.status, Date.now());
+      noteTokenStatus(key, service.origin, gen, net.status, Date.now());
     const said = refused ? { tokenRefused: true } : {};
     const shaped = {
       ...ApiHost.shaped(request, net, { fields, maxChars, serviceMax, token: token ?? undefined }),
@@ -1970,7 +2027,7 @@ export const ApiHost = {
     t.token = checked.token;
     t.dates = { expires: dated.expires };
     // Behaviour 63: a token entered again ends its refusal.
-    refusals.delete(name);
+    tokenChanged(tokenKey(name, true));
     return {
       text: `api ${name}: token held until the try ends; it is sent only to ${origin} (:api keep ${name} stores it)`,
       error: false,
@@ -2113,7 +2170,7 @@ export const ApiHost = {
       return { text: `api ${name}: the token could not be stored${authSet}`, error: true };
     }
     // Behaviour 63: a token entered again ends its refusal.
-    refusals.delete(name);
+    tokenChanged(name);
     const stored = `api ${name}: token stored${authSet}; it is sent only to ${origin}`;
     if (!dates && expires) {
       return {
@@ -2138,7 +2195,8 @@ export const ApiHost = {
       t.dates = null;
     }
     const had = (await ApiKeys.delete(name)) || held;
-    refusals.delete(name);
+    tokenChanged(name);
+    if (held) tokenChanged(tokenKey(name, true));
     // A service in force is named; any other name may be a token typed in its place.
     const who = serviceNamed(name) ? `api ${name}` : "api";
     return { text: had ? `${who}: token removed` : `${who}: no token was stored`, error: false };
@@ -2273,7 +2331,7 @@ export const ApiHost = {
               base: t.service.base,
               auth: t.service.auth,
               token: !!t.token,
-              refused: t.token ? refusedAt(t.service) : null,
+              refused: t.token ? refusedAt(tokenKey(name, true), t.service.origin) : null,
               write: false,
               operations: operationsText({
                 kept: selectOperations(t.entry.index, t.service.only).operations.length,
@@ -2333,7 +2391,7 @@ export const ApiHost = {
           auth: s.auth,
           token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
-          refused: s.auth === "token" ? refusedAt(s) : null,
+          refused: s.auth === "token" ? refusedAt(s.name, s.origin) : null,
           write: s.write,
           operations,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
@@ -2349,7 +2407,8 @@ export const ApiHost = {
    * `:api`'s services: read from the record beside each token and the logins' names, never
    * decrypting one, so that the list never asks for a keyring; while login storage is locked,
    * from the record alone. A record whose login is found gone is dropped.
-   * @returns {Promise<UnusedToken[]>}
+   * @returns {Promise<(UnusedToken & { stamp: string | null })[]>}  `stamp`: its logins' stamp,
+   *   which `d` checks again after the yes; null when login storage is locked
    */
   async unusedTokens() {
     if (!ApiHost.enabled) return [];
@@ -2361,37 +2420,52 @@ export const ApiHost = {
       files: new Set(ApiHost.fileNames),
       tries: new Set(tries.keys()),
     });
-    for (const name of found.gone) await ApiKeys.dropRecord(name);
-    return found.unused;
+    for (const name of found.gone) await ApiKeys.dropRecord(name, records.get(name));
+    return found.unused.map((t) => ({ ...t, stamp: logins?.get(t.name) ?? null }));
   },
 
   /**
    * `y` on the question of `d` on a token without a service (behaviour 64): the token forgotten,
    * only while it is still unused and its record is the one the question showed, so that a token
    * entered meanwhile is never the one forgotten.
-   * @param {UnusedToken} asked
+   * @param {UnusedToken & { stamp: string | null }} asked  as unusedTokens listed it
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async forgetUnused(asked) {
     const name = shownName(asked.name);
+    const changed = {
+      text: `api ${name}: the token changed after the question; nothing was forgotten`,
+      error: true,
+    };
     const now = (await ApiHost.unusedTokens()).find((t) => t.name === asked.name);
     if (
       !now ||
       now.origin !== asked.origin ||
       now.entered !== asked.entered ||
-      now.now !== asked.now
+      now.now !== asked.now ||
+      now.stamp !== asked.stamp
     ) {
+      return changed;
+    }
+    // A record that says the token is bound elsewhere may be out of date (its write failed when
+    // the token was entered again), and the token then works: checked after the yes, the one
+    // step here that decrypts, before a working token is forgotten (review of behaviour 64).
+    if (asked.now !== null && (await ApiKeys.get(asked.name, asked.now)) !== null) {
+      const record = (await ApiKeys.records()).get(asked.name);
+      if (record) await ApiKeys.dropRecord(asked.name, record);
       return {
-        text: `api ${name}: the token changed after the question; nothing was forgotten`,
+        text: `api ${name}: its token is bound to ${shownName(asked.now)}, the origin its base names; nothing was forgotten`,
         error: true,
       };
     }
-    const had = await ApiKeys.delete(asked.name);
-    refusals.delete(asked.name);
-    return {
-      text: had ? `api ${name}: token forgotten` : `api ${name}: no token was stored`,
-      error: false,
-    };
+    // No stamp: login storage was locked, and the record alone listed it.
+    const forgotten =
+      asked.stamp === null
+        ? await ApiKeys.delete(asked.name)
+        : await ApiKeys.deleteIf(asked.name, asked.stamp);
+    if (!forgotten) return changed;
+    tokenChanged(asked.name);
+    return { text: `api ${name}: token forgotten`, error: false };
   },
 
   /**
@@ -2425,7 +2499,7 @@ export const ApiHost = {
         auth: s.auth,
         tokenHeader: s.tokenHeader,
         token: s.auth === "token" ? (t.token ? "held" : "missing") : "none",
-        refused: t.token ? refusedAt(s) : null,
+        refused: t.token ? refusedAt(tokenKey(name, true), s.origin) : null,
         purpose: s.purpose,
         only: s.only,
         operations: {
@@ -2495,7 +2569,7 @@ export const ApiHost = {
       auth: p.auth,
       tokenHeader: p.tokenHeader,
       token,
-      refused: s && token !== "missing" ? refusedAt(s) : null,
+      refused: s && token !== "missing" ? refusedAt(s.name, s.origin) : null,
       purpose: p.purpose,
       only: p.only,
       operations,
@@ -2558,7 +2632,7 @@ export const ApiHost = {
       // A record left behind by a login removed elsewhere names no token: it goes, so that it
       // is neither said nor looked up again.
       if ((await ApiKeys.exists(s.name)) === false) {
-        await ApiKeys.dropRecord(s.name);
+        await ApiKeys.dropRecord(s.name, r);
         continue;
       }
       // Marked only while the record is the one read: a token entered meanwhile has its own.
@@ -2587,6 +2661,8 @@ export const ApiHost = {
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
     refusals.clear();
+    tokenGens.clear();
+    refusalSaid.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
   },
 };

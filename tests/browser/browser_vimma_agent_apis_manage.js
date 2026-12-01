@@ -527,14 +527,23 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
     Assert.equal(await read(a, { as: "ok" }), 200);
     Assert.ok(!(await rowOf())?.refused, "a 200 ends the mark");
 
-    // The token entered again ends it too, and the next 401 says the notice once more.
+    // The notice is said once for a token entered: a 401 after a 200 marks it again silently, so
+    // an agent cannot make Vimma repeat it.
+    document.getElementById(NOTICE_ID)?.replaceChildren();
     Assert.equal(await read(a, { case: "status", code: 401, as: "third" }), 401);
     Assert.ok((await rowOf())?.refused, "marked again");
+    Assert.ok(!noticeText().includes("token refused"), "and not said again");
+    // The token entered again ends it, and its first 401 is said.
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
     Assert.ok(!(await rowOf())?.refused, "entering the token again ends the mark");
     // Forgetting it ends it as well.
+    document.getElementById(NOTICE_ID)?.replaceChildren();
     Assert.equal(await read(a, { case: "status", code: 401, as: "fourth" }), 401);
     Assert.ok((await rowOf())?.refused, "marked again");
+    await until(
+      () => noticeText().includes("token refused (401)"),
+      "a new token's refusal is said",
+    );
     await ApiHost.forgetToken("fixture");
     Assert.ok(!(await rowOf())?.refused, "forgetting the token ends the mark");
     a.close();

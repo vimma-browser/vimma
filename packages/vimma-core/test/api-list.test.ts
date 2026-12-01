@@ -722,6 +722,13 @@ describe("tokens without a service", () => {
     expect(found.gone).toEqual(["gone"]);
   });
 
+  test("the logins' names may come with a stamp of each login", () => {
+    const stamped = new Map([...logins].map((n) => [n, `guid-${n}:1`]));
+    expect(unusedTokens({ records, logins: stamped, services, files, tries })).toEqual(
+      unusedTokens({ records, logins, services, files, tries }),
+    );
+  });
+
   test("with login storage locked, only the records are read and none is said gone", () => {
     const found = unusedTokens({ records, logins: null, services, files, tries });
     expect(found.unused.map((t) => t.name)).toEqual(["gone", "moved", "old"]);
@@ -739,21 +746,21 @@ describe("tokens without a service", () => {
     ]);
     expect(items.slice(1).map((i) => [i.apiId, i.detail])).toEqual([
       [
-        "token:legacy",
+        "token:/legacy",
         "origin not known (stored before Vimma kept its date) · no service file · d forgets it",
       ],
       [
-        "token:moved",
+        "token:/moved",
         "bound to https://api.before.example · entered 2026-11-01 · its base is on https://api.after.example now · d forgets it",
       ],
       [
-        "token:old",
+        "token:/old",
         "bound to https://api.old.example · entered 2026-10-02 · no service file · d forgets it",
       ],
     ]);
     // d on such a row is the list's d, with the row's id.
     const state = pickerKey(openPicker(items, { activeId: null }), "j").state;
-    expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "token:legacy" });
+    expect(pickerKey(state, "d").effect).toEqual({ type: "api", key: "d", id: "token:/legacy" });
   });
 
   test("the question names the token's name, origin and date, and that it cannot be restored", () => {

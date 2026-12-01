@@ -67,8 +67,11 @@ export const API_LIST_KEYS = Object.freeze(["d"]);
 /** The start of a tried service's row id, which no file name has (a file's ends in `.toml`). */
 export const TRIED_ID = "tried:";
 
-/** The start of the row id of a token without a service (behaviour 64), as TRIED_ID. */
-export const TOKEN_ID = "token:";
+/**
+ * The start of the row id of a token without a service (behaviour 64): with a `/`, which no file
+ * name of the folder has, since a login's name, unlike a service's, may end in `.toml`.
+ */
+export const TOKEN_ID = "token:/";
 
 /**
  * A file name from the folder as Vimma's interface shows it: controls, format and bidi characters
@@ -474,7 +477,8 @@ export function serviceView(v, today) {
  * nothing is decrypted. A token without a record is listed only when no file has its name, since
  * its origin cannot be read without decrypting it.
  * @param {{ records: ReadonlyMap<string, { origin: string, entered: string }>,
- *   logins: ReadonlySet<string> | null, services: ReadonlyMap<string, string>,
+ *   logins: { has(name: string): boolean, keys(): Iterable<string> } | null,
+ *   services: ReadonlyMap<string, string>,
  *   files: ReadonlySet<string>, tries: ReadonlySet<string> }} stored
  *   `logins`: the name of each stored login, null while login storage is locked;
  *   `services`: the origin of each token service in force, by name; `files`: the name of every
@@ -486,7 +490,7 @@ export function unusedTokens({ records, logins, services, files, tries }) {
   const unused = [];
   /** @type {string[]} */
   const gone = [];
-  const names = new Set([...records.keys(), ...(logins ?? [])]);
+  const names = new Set([...records.keys(), ...(logins?.keys() ?? [])]);
   for (const name of [...names].sort()) {
     const record = records.get(name) ?? null;
     if (logins && !logins.has(name)) {
