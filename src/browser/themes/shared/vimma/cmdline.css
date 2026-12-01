@@ -185,7 +185,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Behaviour 75: once the token is taken the date line asks for its expiry, and the token's line
+/* Behaviour 76: once the token is taken the date line asks for its expiry, and the token's line
    says it was typed, never what. */
 .vimma-api-token-taken {
   color: var(--vimma-fg-dim, GrayText);

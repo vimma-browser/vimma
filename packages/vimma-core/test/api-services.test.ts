@@ -101,6 +101,38 @@ describe("parseApiCommand", () => {
     expect(near.kind === "refuse" && near.text).toContain('did you mean "keep"');
   });
 
+  // Behaviour 75: rename takes the old name and the new one, each held to the rule for a
+  // service's name, and nothing more.
+  test("rename takes the old name and a new one, each a service name", () => {
+    expect(parseApiCommand("rename github gh")).toEqual({
+      kind: "rename",
+      name: "github",
+      to: "gh",
+    });
+    expect(parseApiCommand(" rename  my-api  my-api-2 ")).toEqual({
+      kind: "rename",
+      name: "my-api",
+      to: "my-api-2",
+    });
+    for (const text of [
+      "rename",
+      "rename github",
+      "rename github gh x",
+      "rename github Gh",
+      "rename github 1gh",
+      `rename github ${"a".repeat(33)}`,
+      "rename Bad_Name gh",
+      "rename github ../gh",
+      "rename github gh.toml",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api rename takes /);
+    }
+    const near = parseApiCommand("renmae github gh");
+    expect(near.kind === "refuse" && near.text).toContain('did you mean "rename"');
+  });
+
   test("anything else is refused with what :api takes", () => {
     for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "lst"]) {
       const r = parseApiCommand(text);
@@ -167,7 +199,7 @@ describe("checkToken", () => {
   });
 });
 
-// Behaviour 75: the date typed after a token is the user's note of when it expires, a local
+// Behaviour 76: the date typed after a token is the user's note of when it expires, a local
 // calendar date that is not in the past; from seven days before, the row and one notice a stage
 // say so, and the token is still sent after it.
 describe("checkExpiry", () => {

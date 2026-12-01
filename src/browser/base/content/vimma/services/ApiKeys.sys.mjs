@@ -13,7 +13,7 @@
 //
 // Beside each login, never inside it, `<profile>/vimma/api-tokens.json` keeps what is no secret:
 // the origin, the date the token was entered, the expiry date the user typed with it and the
-// expiry notice last said (behaviour 75). It is read without decrypting anything or searching
+// expiry notice last said (behaviour 76). It is read without decrypting anything or searching
 // the logins, so that `:api`'s list and the daily check never ask for the primary password or a
 // keyring (behaviour 64), and it holds no part of the token.
 //
@@ -228,7 +228,7 @@ export const ApiKeys = {
   },
 
   /**
-   * The record of each stored token's dates (behaviour 75), read without decrypting anything or
+   * The record of each stored token's dates (behaviour 76), read without decrypting anything or
    * searching the logins; never a token.
    * @returns {Promise<Map<string, TokenRecord>>}
    */
@@ -318,6 +318,63 @@ export const ApiKeys = {
    */
   async has(service, origin) {
     return (await this.get(service, origin)) !== null;
+  },
+
+  /**
+   * Whether a token is stored under `service`, for any origin, without decrypting it: what
+   * `:api rename` checks so that it never moves a token over another (agent-apis behaviour 75).
+   * A locked store asks for the primary password, as `delete` does: only after the user's command.
+   * @param {string} service
+   */
+  async stored(service) {
+    return (await search(service)).length > 0;
+  },
+
+  /**
+   * Moves `from`'s token to `to` (agent-apis behaviour 75): the login's user name changes and its
+   * value, the token and its origin as OSKeyStore encrypted them, stays as it is, so the token is
+   * never decrypted and no keyring is asked. Refused when `to` has a token: the store
+   * refuses a second login of that name too (storage-json.sys.mjs, modifyLoginAsync). Listing the
+   * logins decrypts the login store, so a locked one asks for its primary password, as `delete`.
+   * @param {string} from @param {string} to
+   * @returns {Promise<boolean>} whether there was a token to move
+   */
+  async rename(from, to) {
+    if (!from || !to) throw new Error("two service names are needed");
+    // Checked first, also when `from` has none: a file renamed to `to` would take that token.
+    if ((await search(to)).length) throw new Error("a token is stored under the new name");
+    const old = await search(from);
+    if (!old.length) return false;
+    const first = /** @type {nsILoginInfo} */ (old[0]);
+    // The same encrypted value under the new name: the store keeps the login's guid and dates,
+    // and marks no password change since the value is unchanged (LoginHelper.buildModifiedLogin).
+    const login = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(Ci.nsILoginInfo);
+    login.init(TOKEN_ORIGIN, null, REALM, to, first.password, "", "");
+    await logins().modifyLoginAsync(first, login);
+    const origin = known.get(from);
+    known.delete(from);
+    known.delete(to);
+    if (origin !== undefined) known.set(to, origin);
+    // The token's dates go with it (agent-apis behaviour 76), so a renamed service keeps its
+    // expiry date and the stage already said.
+    await editRecords((all) => {
+      const r = all.get(from);
+      const had = all.delete(to);
+      if (!r) return had;
+      all.delete(from);
+      all.set(to, r);
+      return true;
+    });
+    // `set` keeps one login a service; any second one is stale, as it would be there. The token
+    // has moved by now, so a failure here is logged and the rename stands.
+    for (const extra of old.slice(1)) {
+      await logins()
+        .removeLoginAsync(extra)
+        .catch((/** @type {Thrown} */ e) =>
+          console.error("vimma: a stale API token login could not be removed", e?.name),
+        );
+    }
+    return true;
   },
 
   /**

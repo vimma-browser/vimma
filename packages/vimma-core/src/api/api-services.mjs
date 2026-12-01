@@ -32,7 +32,8 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add <description address> [<name>], keep <name>, " +
-  "drop <name>, refresh <name>, token <name> [--forget], remove <name> or restore <name>";
+  "drop <name>, refresh <name>, token <name> [--forget], remove <name>, restore <name> or " +
+  "rename <name> <new name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -44,12 +45,13 @@ export const MAX_TOKEN_CHARS = 4096;
  * @param {string | undefined} text
  * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60; `add <address> [<name>]`,
  * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
- * proposal's `spec` is.
+ * proposal's `spec` is. `rename <name> <new name>` is behaviour 75.
  * @returns {{ kind: "list" } | { kind: "refresh", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
  *   | { kind: "add", spec: string, name: string | null }
+ *   | { kind: "rename", name: string, to: string }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -82,6 +84,22 @@ export function parseApiCommand(text) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
+  if (verb === "rename") {
+    const [to, ...more] = rest;
+    if (
+      name === undefined ||
+      to === undefined ||
+      more.length ||
+      !NAME.test(name) ||
+      !NAME.test(to)
+    ) {
+      return {
+        kind: "refuse",
+        text: ":api rename takes a service's name and its new name, each of a-z, 0-9 and -, starting with a letter",
+      };
+    }
+    return { kind: "rename", name, to };
+  }
   if (verb === "token") {
     if (name === undefined || !NAME.test(name)) {
       return { kind: "refuse", text: ":api token takes one service name (:api lists them)" };
@@ -104,6 +122,7 @@ export function parseApiCommand(text) {
     "token",
     "remove",
     "restore",
+    "rename",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
@@ -129,7 +148,7 @@ export function checkToken(text) {
 }
 
 /**
- * The days before a token's expiry date from which its row and a notice say so (behaviour 75).
+ * The days before a token's expiry date from which its row and a notice say so (behaviour 76).
  */
 export const EXPIRY_SOON_DAYS = 7;
 
@@ -167,7 +186,7 @@ export function dayBefore(day) {
 
 /**
  * The local calendar's date of `date` as `YYYY-MM-DD`: the day a user means by a date, in the
- * time zone Vimma runs in (behaviour 75).
+ * time zone Vimma runs in (behaviour 76).
  * @param {Date} date
  */
 export function localDay(date) {
@@ -176,7 +195,7 @@ export function localDay(date) {
 }
 
 /**
- * The expiry date typed on the token field's second line (behaviour 75): an ISO calendar date
+ * The expiry date typed on the token field's second line (behaviour 76): an ISO calendar date
  * from `today` on, because it reads the same in every locale; an empty line is no date. A
  * refusal names the form, or today, so the user can retype it without the token.
  * @param {string} text  @param {string} today  as localDay gives it
@@ -226,7 +245,7 @@ export function laterStage(stage, said) {
 const inDays = (n) => `in ${n} day${n === 1 ? "" : "s"}`;
 
 /**
- * The notice of a stage (behaviour 75), naming the command that enters a new token.
+ * The notice of a stage (behaviour 76), naming the command that enters a new token.
  * @param {string} name  @param {string} expires  @param {string} today
  */
 export function expiryNotice(name, expires, today) {
@@ -243,7 +262,7 @@ export function expiryNotice(name, expires, today) {
 }
 
 /**
- * What the store's notice adds for a date (behaviour 75): the date, with the days when they are
+ * What the store's notice adds for a date (behaviour 76): the date, with the days when they are
  * EXPIRY_SOON_DAYS or fewer, so that this stage needs no notice of its own.
  * @param {string | null} expires  @param {string} today
  */
@@ -256,7 +275,7 @@ export function expiryStored(expires, today) {
 }
 
 /**
- * The row's words for a token's state (behaviour 75): the date while it is far, the days from
+ * The row's words for a token's state (behaviour 76): the date while it is far, the days from
  * EXPIRY_SOON_DAYS before, and after it the command that enters a new one.
  * @param {string} name  @param {string | null} expires  @param {string} today
  */

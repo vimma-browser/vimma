@@ -9,9 +9,10 @@ service grant and the reply scrub, writes, each asked every time, and proposals:
 `vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
 moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
 `:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
-the API tools beside the 100 others (behaviour 74), and the token field takes an expiry date
-that `:api`'s row and a notice a stage show (behaviour 75; the service's view, behaviour 60, is
-not built yet); Delivery 10's first pull request builds
+the API tools beside the 100 others (behaviour 74), `:api rename` moves a service's file
+and token (behaviour 76), and the token field takes an expiry date that `:api`'s row and a
+notice a stage show (behaviour 76; the service's view, behaviour 60, is not built yet);
+Delivery 10's first pull request builds
 trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
 `:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
@@ -778,7 +779,7 @@ Vimma's own interface, neither of which agent keys reach (mcp-drive D9).
     token is entered again or forgotten; it is held in memory, so after a restart the next
     401 sets it again. The agent's tool error is unchanged (behaviour 14). Neither the date,
     the mark nor the notice holds any part of the token. An expiry date typed with the token
-    is left for later (Delivery). (Since changed: behaviour 75 takes an expiry date after the
+    is left for later (Delivery). (Since changed: behaviour 76 takes an expiry date after the
     token and records the date it was entered beside it.)
 64. The list ends with a section "Tokens without a service" when there is such a token
     (decision 55): a token stored under a name that has no service file and no try, as
@@ -882,7 +883,38 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     oldest row of that kind, never one of the other, so a hundred page steps after a
     service's calls leave those calls in the log. Both kinds of row are held in memory only
     and cleared by `:mcp off`, as the rest of the log.
-75. After the token, `Enter` in the masked field of `:api token <name>` takes the token out of
+75. `:api rename <old> <new>` renames a kept service in one step, because renaming its file by
+    hand leaves its token under the old name, where the service no longer finds it. It moves
+    `apis/<old>.toml` to `apis/<new>.toml` as it is, `proposed` and every other line with it;
+    the stored token, with the origin it is bound to, to the new name, without decrypting it,
+    so that the command never asks for a keyring (a locked login store still asks for its
+    primary password, as `:api remove` does); the record of the files seen (decision 61),
+    so that the renamed file is not said as a new one; and the reason of a failed refresh. The
+    cached index is keyed by the description's address and not the name, so the renamed
+    service uses it without a download. A description beside the file, such as `<old>.json`,
+    keeps its name and the file still names it, because rewriting `spec` would make the
+    command an edit of the file's lines; `:api remove <new>` then leaves that description in
+    the folder.
+
+    The new name follows behaviour 2's rule and is refused, and nothing moves, when a file of
+    the folder (one with an error included), a try (running or ended) or a stored token
+    already has it, so that nothing is replaced; the refusal for a token names
+    `:api token <new> --forget`. It is refused as well while the folder holds more than 32
+    service files, because a new name can move a service past the 32nd (behaviour 27). While
+    it runs, its new name is taken for proposals, tries and `:api add`. The file moves first, never over another file, and moves back when the token cannot be moved,
+    so that a failure leaves the service as it was.
+
+    Once the file has moved, every allowance, record of a proposal and hint for the old name
+    ends, as for a removed service (decision 59), because they were given for a name the user
+    no longer sees; a question that waits for a call to the old name is denied as `changed`
+    when it is answered (behaviour 18), and nothing is sent; rows already in `:mcp log` keep
+    the old name. A tried service is refused with a message that names `:api keep <old>`,
+    because a try has no file to move, and so are a file with an error, a file that changed
+    since it was read, and a private window (behaviour 46's last paragraph). A name with no
+    file is refused with the names there are. The notice is `github → gh: renamed`, and
+    `:api ` completes `rename` with each kept service's name.
+
+76. After the token, `Enter` in the masked field of `:api token <name>` takes the token out of
     its input and asks for an expiry date on a second line, `expires (YYYY-MM-DD, Enter skips):`,
     which shows what is typed, because a date is no secret. The token's line then says
     `typed (not shown)`, and Vimma holds the token in memory until the field closes, so that a
@@ -906,7 +938,8 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     logins are searched only while login storage is unlocked, because `:api`'s list and the
     daily check must never ask for the primary password or a keyring (behaviour 64). It is
     replaced when a token is entered again and goes when the token is forgotten (`--forget`,
-    `:api remove`) or its login is found gone. A stage said is held in memory as well, so that
+    `:api remove`) or its login is found gone, and `:api rename` (behaviour 75) moves it with the
+    token, so a renamed service keeps its date and the stage already said. A stage said is held in memory as well, so that
     a record that cannot be written never repeats its notice.
 
     The date line takes at most ten characters, digits and `-` only, typed or pasted, because a
@@ -2439,6 +2472,18 @@ With Delivery 14:
 - `agent-gate.test.ts`:
   `keeps the last 500 API rows beside the last 100 others, both in one list by time`
   (behaviour 74)
+- `api-services.test.ts`: `rename takes the old name and a new one, each a service name`
+  (behaviour 75)
+- `api-list.test.ts`: `rename is refused for a try, a broken file, a taken name and a full folder`
+  (behaviour 75)
+- `browser_vimma_agent_apis_rename.js` (behaviour 75):
+  - `rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`
+  - `rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed`
+  - `rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`
+  - `a_token_that_cannot_be_moved_moves_the_file_back`
+  - `a_token_is_never_moved_over_another`
+  - `a_failed_move_back_is_said_and_the_newcomer_is_announced`
+  - `a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`
 - `browser_vimma_agent_apis_manage.js`:
   - `api_set_writes_purpose_sites_max_chars_only_and_write_allowance_with_a_notice`
   - `api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`
@@ -2463,18 +2508,19 @@ With Delivery 14:
 
 ### Additions to managing services (Delivery 10)
 
-- `api-services.test.ts` (behaviour 75): `checkExpiry`, `localDay`, `expiryStage` and
+- `api-services.test.ts` (behaviour 76): `checkExpiry`, `localDay`, `expiryStage` and
   `expiryNotice`: an ISO calendar date from today on is taken and an empty line means none; a
   text that is not a calendar date, and a past date, are refused; the stages by whole local
   days; each stage said once; the store's notice names the date.
-- `api-list.test.ts`: `a token's expiry date on its row (behaviour 75)`.
-- `browser_vimma_agent_apis_token.js` (behaviour 75):
+- `api-list.test.ts`: `a token's expiry date on its row (behaviour 76)`.
+- `browser_vimma_agent_apis_token.js` (behaviour 76):
   - `the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed`
   - `esc_on_the_date_line_stores_nothing_and_enter_skips_the_date`
   - `each_stage_is_said_once_and_an_expired_token_is_still_sent`
   - `a_refused_token_or_a_pasted_non_date_keeps_the_field_open`
   - `a_stage_is_said_once_even_when_the_record_cannot_be_written`
   - `a_record_whose_login_is_gone_says_nothing_and_goes`
+- `browser_vimma_agent_apis_rename.js`: `a_renamed_token_keeps_its_expiry_date` (behaviour 76)
 
 ### End to end
 
@@ -2771,7 +2817,7 @@ Delivery 10 builds, none depends on Delivery 11 to 14, and each is small enough 
 alone. Each pull request first writes its behaviour, from 74 on, into "Additions to managing
 services" under Behaviour, with its tests.
 
-- **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723)) renames a kept service: it moves
+- **`:api rename <old> <new>`** ([#1723](https://github.com/vimma-browser/vimma/issues/1723), behaviour 75) renames a kept service: it moves
   `apis/<old>.toml` to `apis/<new>.toml`, the token with its origin and the date it was
   entered, the cached index, the record of operations seen and the proposed marker, in one
   step, since renaming the file by hand leaves the token under the old name. The new name is
@@ -2803,7 +2849,7 @@ services" under Behaviour, with its tests.
   says each once (`github: token expires in 7 days, run :api token github`). An expired token
   is still sent, because the date is the user's note and the service decides; a 401 is
   handled as behaviour 63 has it. A date that is not a calendar date, or is in the past, is
-  refused in the field without closing it. Behaviour 75 specifies it.
+  refused in the field without closing it. Behaviour 76 specifies it.
 
 **Exported API results** are specified in [agent-export](agent-export.md) (`save_as` on
 `vimma_api_call`, its Delivery 3, after Delivery 12 here): the file appears in the downloads

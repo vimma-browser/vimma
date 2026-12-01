@@ -14,7 +14,8 @@
 // exists, else config.toml; routes-file decision 7), checked to parse first; the built-in agent's setup, `:siteunbind --save` / `:sitebind --delete` and the setup's
 // keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig);
 // a yes to an agent's proposal creates its own file in apis/, never over one (ApiHost.addProposed),
-// and `:api remove` / `:api restore` move a service's files aside and back.
+// `:api remove` / `:api restore` move a service's files aside and back, and `:api rename` moves
+// one to its new name.
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
 
@@ -835,7 +836,7 @@ function sayNewApiFiles() {
 }
 
 /**
- * The notice of a token whose expiry date nears or passed (docs/specs/agent-apis.md behaviour 75),
+ * The notice of a token whose expiry date nears or passed (docs/specs/agent-apis.md behaviour 76),
  * once a stage: checked on every poll, not on a daily timer, so that a new local day is seen
  * within one poll also after a suspend, which a timer's monotonic clock does not count.
  */
@@ -1331,9 +1332,40 @@ async function restoreFilesNow(fileName, withIt) {
 }
 
 /**
+ * Moves the service file `fromFile` of apis/ to `toFile` (`:api rename`, docs/specs/agent-apis.md
+ * behaviour 75), never over a file, and only when `check` accepts its text as read now: a file
+ * changed since the folder was read is not moved under a name given for what it was.
+ * A link is moved as a link. `check` null: the move back after a token that could not be moved.
+ * @param {string} fromFile @param {string} toFile
+ * @param {((text: string) => boolean) | null} check
+ * @returns {Promise<{ ok: true } | { error: string }>}
+ */
+async function renameFileNow(fromFile, toFile, check) {
+  const dir = apisDir();
+  const from = PathUtils.join(dir, fromFile);
+  const to = PathUtils.join(dir, toFile);
+  const taken = { error: `${APIS_DIR}/${toFile} exists now; nothing was renamed` };
+  if (isLink(to) || existsNow(to)) return taken;
+  if (check) {
+    const got = await readConfig(from, MAX_SERVICE_FILE_BYTES);
+    if (!("text" in got) || !check(got.text)) {
+      return { error: `${APIS_DIR}/${fromFile} changed since it was read; nothing was renamed` };
+    }
+  }
+  try {
+    await IOUtils.move(from, to, { noOverwrite: true });
+  } catch (e) {
+    if (isLink(to) || existsNow(to)) return taken;
+    console.error(`vimma: cannot rename ${from}`, e);
+    return { error: `cannot rename ${APIS_DIR}/${fromFile}; nothing was renamed` };
+  }
+  return { ok: true };
+}
+
+/**
  * The folder apis/'s one writer (docs/specs/agent-apis.md behaviour 24 and decisions 27 and 59;
  * docs/security/08-config-toml.md F1, F10): a proposal's new file after the user's yes, and the
- * moves of `:api remove` and `:api restore`, each run in the one edit queue so that none races
+ * moves of `:api remove`, `:api restore` and `:api rename`, each run in the one edit queue so that none races
  * another edit. ApiHost decides what is written (`compute`, which checks the text again); this
  * module only writes it.
  */
@@ -1355,6 +1387,7 @@ ApiHost.connectFile({
     }),
   trash: (fileNames) => edits.run(() => trashFilesNow(fileNames)),
   restore: (fileName, withIt) => edits.run(() => restoreFilesNow(fileName, withIt)),
+  rename: (fromFile, toFile, check) => edits.run(() => renameFileNow(fromFile, toFile, check)),
   reload: () => ConfigHost.reload(),
 });
 

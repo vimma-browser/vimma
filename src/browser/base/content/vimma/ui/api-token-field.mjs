@@ -9,7 +9,7 @@
 // agent proposed. Its input is a password field that never reveals what it holds, as the built-in
 // agent's key field (ui/agent-chat-key.mjs): no eye button, no copy, cut, drag or context menu.
 // What is typed goes only to the `store` callback on Enter; any way out of the field empties it.
-// After the token, a second line asks for its expiry date (behaviour 75), shown as typed, since a
+// After the token, a second line asks for its expiry date (behaviour 76), shown as typed, since a
 // date is no secret: the token leaves its input on the first Enter and is held only until the
 // field closes, so that a refused date is typed again without the token.
 // Only the user's own `:api token` opens it: no agent command, page or control-socket command
@@ -341,7 +341,7 @@ export class ApiTokenField {
     taken.textContent = "typed (not shown)";
     taken.hidden = true;
     row.append(prompt, input, taken);
-    // The expiry date's line (behaviour 75): a plain text input, since a date is no secret.
+    // The expiry date's line (behaviour 76): a plain text input, since a date is no secret.
     const dateRow = el("div", "vimma-cmdline-row");
     dateRow.id = API_TOKEN_DATE_ROW_ID;
     dateRow.hidden = true;

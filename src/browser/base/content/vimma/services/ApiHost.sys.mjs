@@ -40,7 +40,7 @@ import {
   proposalFile,
   proposalFileText,
 } from "../core/api-propose.mjs";
-import { shownName } from "../core/api-list.mjs";
+import { checkRename, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { formatConfigError } from "../core/config.mjs";
@@ -149,6 +149,12 @@ let sweepTimer = null;
  */
 const tries = new Map();
 /**
+ * The new names of the renames that run (behaviour 75): taken for a proposal, a try and `:api add`
+ * until the folder is read again, so that none starts under a name a rename is moving a file to.
+ * @type {Set<string>}
+ */
+const renaming = new Set();
+/**
  * Bumped by `:mcp revoke`: a try whose download began before a revoke is not started after it
  * (decision 36, review of Delivery 10).
  */
@@ -162,7 +168,8 @@ let revokes = 0;
  * through an interface object), every step in ConfigHost's one edit queue: `create` writes a new
  * file from `compute` (handed "" when the name is taken, null when it is free) and never over one;
  * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
- * back; `reload` reads the folder again.
+ * back; `rename` moves one file to a free name when `check` accepts its text as read now;
+ * `reload` reads the folder again.
  * @typedef {{
  *   dir: () => string,
  *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string })
@@ -170,6 +177,8 @@ let revokes = 0;
  *   trash: (fileNames: string[]) => Promise<{ moved: [string, string][] } | { error: string }>,
  *   restore: (fileName: string, withIt: string[])
  *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
+ *   rename: (fromFile: string, toFile: string, check: ((text: string) => boolean) | null)
+ *     => Promise<{ ok: true } | { error: string }>,
  *   reload: () => Promise<void>,
  * }} ApisWriter
  * @type {ApisWriter | null}
@@ -206,7 +215,7 @@ function locate(service) {
 
 /** Tests: the local date in place of the clock's (setTodayForTests). @type {string | null} */
 let todayForTests = null;
-/** The local calendar's date now, as a token's expiry date is typed (behaviour 75). */
+/** The local calendar's date now, as a token's expiry date is typed (behaviour 76). */
 const today = () => todayForTests ?? localDay(new Date());
 
 /** The new files one notice names; the rest are counted. */
@@ -730,6 +739,81 @@ async function writeKept(p, entry, { proposed, keeping }) {
   return { ok: true };
 }
 
+/**
+ * The steps of `:api rename` once its names are checked (ApiHost.rename): the file, then the
+ * token, the file back when the token cannot move, then the seen record and a failed refresh's
+ * reason under the new name, and the folder read again.
+ * @param {string} from @param {string} to
+ * @param {{ fromFile: string, toFile: string }} plan
+ * @param {ApiService} asRead  the service in force when the command ran
+ * @returns {Promise<{ text: string, error: boolean }>}
+ */
+async function renameNow(from, to, { fromFile, toFile }, asRead) {
+  const w = /** @type {ApisWriter} */ (writer);
+  // Never over a token: it would send the other service's token to this one's base. Listing
+  // decrypts nothing of OSKeyStore, but a locked login store asks for its primary password.
+  let taken;
+  try {
+    taken = await ApiKeys.stored(to);
+  } catch (e) {
+    console.error("vimma: the API tokens could not be listed", /** @type {Thrown} */ (e)?.name);
+    return {
+      text: `${from}: the stored tokens could not be read; nothing was renamed`,
+      error: true,
+    };
+  }
+  if (taken) {
+    return {
+      text: `${to}: a token is stored under that name (:api token ${to} --forget removes it); nothing was renamed`,
+      error: true,
+    };
+  }
+  /** The file at `name` still reads as the service the command named. @param {string} text */
+  const asNamed = (text) => sameService(parseServiceFile(fromFile, text).service, asRead);
+  const known = await loadSeen();
+  // Vimma writes the new name: no notice of a new file, also for a poll during the move.
+  const toWasSeen = known.has(toFile);
+  known.add(toFile);
+  const moved = await w.rename(fromFile, toFile, asNamed);
+  if ("error" in moved) {
+    if (!toWasSeen) known.delete(toFile);
+    return { text: `${from}: ${moved.error}`, error: true };
+  }
+  try {
+    await ApiKeys.rename(from, to);
+  } catch (e) {
+    // A locked store whose primary password was refused, or a login of the new name made
+    // meanwhile: the file goes back, so the token and its service keep one name.
+    console.error("vimma: an API token could not be moved", /** @type {Thrown} */ (e)?.name);
+    const back = await w.rename(toFile, fromFile, asNamed);
+    if ("ok" in back) {
+      if (!toWasSeen) known.delete(toFile);
+      // Back in place, it is the file Vimma read, even if a poll dropped it meanwhile.
+      known.add(fromFile);
+    } else {
+      // The file stays at the new name, which Vimma wrote; a file that took the old name
+      // meanwhile is not Vimma's and is said once (decision 61).
+      known.delete(fromFile);
+    }
+    await saveSeen();
+    await w.reload();
+    if ("error" in back) {
+      return {
+        text: `${from}: its token could not be moved, and ${APIS_DIR}/${toFile} could not be moved back (rename it to ${fromFile} by hand)`,
+        error: true,
+      };
+    }
+    return { text: `${from}: its token could not be moved; nothing was renamed`, error: true };
+  }
+  known.delete(fromFile);
+  await saveSeen();
+  const problem = problems.get(from);
+  problems.delete(from);
+  if (problem) problems.set(to, problem);
+  await w.reload();
+  return { text: `${from} → ${to}: renamed`, error: false };
+}
+
 export const ApiHost = {
   /** Whether the feature is on (decision 18): off, apis/ is not read and `:api` is hidden. */
   get enabled() {
@@ -1159,7 +1243,11 @@ export const ApiHost = {
    * @returns {string[]}
    */
   get takenNames() {
-    return [...ApiHost.fileNames, ...[...tries].flatMap(([name, t]) => (t.ended ? [] : [name]))];
+    return [
+      ...ApiHost.fileNames,
+      ...[...tries].flatMap(([name, t]) => (t.ended ? [] : [name])),
+      ...renaming,
+    ];
   },
 
   /**
@@ -1301,6 +1389,39 @@ export const ApiHost = {
     const kept = r.kept.length ? `; ${r.kept.join(", ")} stays aside (a file has its name)` : "";
     const token = ApiHost.service(stem)?.auth === "token" ? `; run :api token ${stem}` : "";
     return { text: `${stem}: restored${kept}${token}`, error: false };
+  },
+
+  /**
+   * `:api rename <from> <to>` (behaviour 75): a kept service's file moved to its new name, never
+   * over a file, then its stored token moved without being decrypted, and the file moved back
+   * when the token cannot be, so that a failure leaves the service as it was. The record of the
+   * files seen and a failed refresh's reason follow the name; the cached index, keyed by the
+   * description's address, needs nothing. Reading the folder again ends every allowance and
+   * record of the old name (folderRead's listeners, decision 59).
+   * @param {string} from @param {string} to  as parseApiCommand took them
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async rename(from, to) {
+    if (!ApiHost.enabled) {
+      return { text: "agent APIs are off (vimma.feature.agent_apis)", error: true };
+    }
+    if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
+    const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
+    if ("error" in plan) return { text: plan.error, error: true };
+    if (renaming.has(to)) {
+      return {
+        text: `${to}: another rename is moving a file to that name; nothing was renamed`,
+        error: true,
+      };
+    }
+    // Held until the folder is read again: no try or proposal may start under the new name
+    // while the file and the token move (review of behaviour 75).
+    renaming.add(to);
+    try {
+      return await renameNow(from, to, plan, /** @type {ApiService} */ (serviceNamed(from)));
+    } finally {
+      renaming.delete(to);
+    }
   },
 
   /**
@@ -1490,7 +1611,7 @@ export const ApiHost = {
    * Stores the token the masked field took for `name` (behaviour 5), bound to the origin of the
    * service's `base` as it was when the field opened: a `base` that changed meanwhile stores
    * nothing. What it says never holds the token.
-   * An expiry date typed after it (behaviour 75) is kept beside it, with the day it was entered;
+   * An expiry date typed after it (behaviour 76) is kept beside it, with the day it was entered;
    * when the date is seven days away or less, this notice says its stage, which is then not said
    * again.
    * @param {string} name @param {string} text  the field's value
@@ -1692,7 +1813,7 @@ export const ApiHost = {
             },
           ],
     );
-    // Read once, without decrypting (behaviour 75): the list never asks for a keyring.
+    // Read once, without decrypting (behaviour 76): the list never asks for a keyring.
     const records = services.some((s) => s.auth === "token") ? await ApiKeys.records() : new Map();
     const files = await Promise.all(
       rows.map(async (row) => {
@@ -1772,13 +1893,13 @@ export const ApiHost = {
     tries.clear();
   },
 
-  /** The local date a token's expiry date is compared with (behaviour 75). */
+  /** The local date a token's expiry date is compared with (behaviour 76). */
   today() {
     return today();
   },
 
   /**
-   * The notices of the tokens whose expiry date reached a stage not yet said (behaviour 75),
+   * The notices of the tokens whose expiry date reached a stage not yet said (behaviour 76),
    * joined, or "": each stage once a token, also across a restart, and only the stage in force,
    * not one passed while Vimma did not look. Only a service in force with `auth = "token"` whose
    * token is bound to the origin of its `base` now; nothing is decrypted. Called on each read of

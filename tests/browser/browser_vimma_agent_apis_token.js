@@ -9,7 +9,7 @@
 // `Authorization: Bearer` or in `token_header`; it never appears in a result, a question, a
 // notice, `:mcp log` or the console, and a reply that echoes it has it replaced by `[token]`. A
 // token service's read asks even under a grant, once per connection when `a` answers it.
-// Behaviour 75: after the token the field asks for an expiry date, shown as typed; the row and one
+// Behaviour 76: after the token the field asks for an expiry date, shown as typed; the row and one
 // notice a stage say when it nears and passes, and the token is still sent after it.
 
 "use strict";
@@ -96,6 +96,9 @@ async function withApis({ apis }, task) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
+      // The tasks read the folder with ConfigHost.reload() (pollNow): a timer's poll between a
+      // test's change of the day and its own read would say a notice the test then clears (#1827).
+      ["vimma.config.pollMs", 600000],
       [AGENT_APIS_PREF, true],
     ],
   });
@@ -187,7 +190,7 @@ const field = () =>
   /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-api-token-input"));
 const fieldBox = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
-/** The expiry date's line and its input (behaviour 75). */
+/** The expiry date's line and its input (behaviour 76). */
 const dateLine = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token-date-row"));
 const dateField = () =>
@@ -428,7 +431,7 @@ add_task(async function no_agent_command_opens_the_token_field() {
   });
 });
 
-/** The record of the tokens' dates in the profile (behaviour 75), by service name. */
+/** The record of the tokens' dates in the profile (behaviour 76), by service name. */
 async function tokenRecords() {
   const path = PathUtils.join(PathUtils.profileDir, "vimma", "api-tokens.json");
   if (!(await IOUtils.exists(path))) return { text: "", tokens: {} };

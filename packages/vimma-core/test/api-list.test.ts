@@ -6,6 +6,7 @@ import {
   API_LIST_KEYS,
   addQuestion,
   apiItems,
+  checkRename,
   removeQuestion,
   shownName,
 } from "../src/api/api-list.mjs";
@@ -147,7 +148,7 @@ describe("apiItems", () => {
   });
 });
 
-describe("a token's expiry date on its row (behaviour 75)", () => {
+describe("a token's expiry date on its row (behaviour 76)", () => {
   const row = (expires: string | null, today: string, token = true) =>
     apiItems([{ ...KEPT, token, expires }], today)[0]?.detail ?? "";
 
@@ -203,6 +204,78 @@ describe("the list's keys", () => {
 
 // Review of Delivery 9: a file name from a sync can hold controls or bidi overrides; the list, the
 // question and the notice show them escaped, so no name can disguise itself.
+// Behaviour 75: what `:api rename` refuses before anything moves. Every refusal says that nothing
+// was renamed or what to run instead; a valid rename names the two files.
+describe("checkRename", () => {
+  const svc = (name: string) => ({ name });
+  const folder = {
+    rows: [
+      // By name, as the host keeps them.
+      { fileName: "broken.toml", service: null, errors: [{ message: "x" }] },
+      { fileName: "github.toml", service: svc("github"), errors: [] },
+      { fileName: "used.toml", service: svc("used"), errors: [] },
+    ],
+    folderNames: ["github.toml", "broken.toml", "used.toml", "github.json", "old.toml.removed"],
+    tries: ["pets", "ended"],
+  };
+
+  test("a kept service to a free name names the two files", () => {
+    expect(checkRename("github", "gh", folder)).toEqual({
+      fromFile: "github.toml",
+      toFile: "gh.toml",
+    });
+    // A removed copy does not hold the name: `:api restore old` refuses while old.toml is there.
+    expect(checkRename("github", "old", folder)).toEqual({
+      fromFile: "github.toml",
+      toFile: "old.toml",
+    });
+  });
+
+  test("rename is refused for a try, a broken file, a taken name and a full folder", () => {
+    const refused = (from: string, to: string, f = folder) => {
+      const r = checkRename(from, to, f);
+      expect("error" in r, `${from} → ${to}`).toBe(true);
+      return "error" in r ? r.error : "";
+    };
+    expect(refused("pets", "p")).toBe(
+      "pets: a tried service has no file to rename; keep it with :api keep pets first",
+    );
+    expect(refused("nope", "x")).toBe("no service nope in apis/: broken, github, used");
+    expect(refused("broken", "fixed")).toBe(
+      "broken: apis/broken.toml has an error (:api lists it); nothing was renamed",
+    );
+    expect(refused("github", "github")).toBe("github: that is its name now; nothing was renamed");
+    expect(refused("github", "used")).toBe("used: apis/used.toml exists; nothing was renamed");
+    expect(refused("github", "broken")).toBe(
+      "broken: apis/broken.toml exists; nothing was renamed",
+    );
+    // A try that ended still holds its name: `:api keep` can write it until Vimma quits.
+    expect(refused("github", "pets")).toBe(
+      "pets: a tried service has that name; nothing was renamed",
+    );
+    expect(refused("github", "ended")).toBe(
+      "ended: a tried service has that name; nothing was renamed",
+    );
+    expect(refused("github", "Bad")).toBe(
+      "Bad: a service's name is 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
+    );
+    const full = {
+      ...folder,
+      folderNames: [
+        ...folder.folderNames,
+        ...Array.from({ length: 30 }, (_, i) => `s${String(i).padStart(2, "0")}.toml`),
+      ],
+    };
+    expect(refused("github", "gh", full)).toBe(
+      "apis/ holds more than 32 service files, and a new name can move one past the 32nd; " +
+        "nothing was renamed",
+    );
+    expect(
+      checkRename("github", "gh", { ...full, folderNames: full.folderNames.slice(0, -1) }),
+    ).toEqual({ fromFile: "github.toml", toFile: "gh.toml" });
+  });
+});
+
 describe("shownName", () => {
   test("controls, bidi and format characters are escaped; other names are as they are", () => {
     expect(shownName("github.toml")).toBe("github.toml");
