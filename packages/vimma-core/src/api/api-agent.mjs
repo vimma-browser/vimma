@@ -438,7 +438,7 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  * @param {Readonly<ApiRequest>} request  as sent
  * @param {{ kind: string, status?: number, location?: string, contentType?: string,
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
- *   pref?: string }} net
+ *   pref?: string, unsent?: boolean }} net
  * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
  *   token?: string }} shape
  *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
@@ -495,6 +495,8 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
   }
   if (net.kind !== "reply" || !net.bytes || net.status === undefined) {
     const failed = `the request to ${host} failed (network error)`;
+    // Refused before the request was written: nothing was sent.
+    if (net.unsent) throw new ApiAgentError(`${failed}; nothing was sent`);
     // A connection can fail after the request was written: a write may have been made.
     throw new ApiAgentError(
       request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,

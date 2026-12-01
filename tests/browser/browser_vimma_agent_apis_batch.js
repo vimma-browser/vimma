@@ -513,3 +513,17 @@ add_task(async function two_batches_to_one_service_share_the_pace() {
     d.close();
   });
 });
+
+// agent-apis behaviour 58 (M84) for a batch, as for a single call: a service the user turned
+// off is refused before anything is asked, with the words that say so.
+add_task(async function a_batch_to_a_turned_off_service_is_refused_unasked() {
+  await withApis(`${ENTRY}enabled = false\n`, async () => {
+    const c = await agentClient();
+    const r = await c.call("agent-api-call", batch([1], [2]));
+    Assert.equal(r.error?.code, "failed");
+    Assert.stringContains(r.error?.message ?? "", "is turned off by the user");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal((await served()).length, 0, "nothing was sent");
+    c.close();
+  });
+});

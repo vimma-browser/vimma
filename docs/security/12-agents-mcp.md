@@ -2498,8 +2498,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the batch's number this session, its place in the batch and its outcome, also the requests
   not sent, also when the whole batch is refused at its first request, and the question's row
   carries the same number; in a conversation of Vimma's own agent each write that reached the
-  network is a line of its task's record, as a single write is (M79). Not covered: a user who answers from the line after closing the
-  list answers for values cut at 40 columns and for a line the window may cut, as for a single
+  network is a line of its task's record, as a single write is (M79). Not covered: a user who
+  answers from the line after closing the list answers for values cut at 40 columns and for a line the window may cut, as for a single
   write (M72); a request that timed out may still be carried out by the service after the
   batch has stopped; a redirect counts as sent, as behaviour 38 has it, so a write a service
   answered with 307 or 308 was likely not made while the batch goes on (the redirect's target
@@ -2525,6 +2525,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_batch_over_the_write_rate_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`a_withdrawn_or_closed_batch_sends_nothing_more`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`two_batches_to_one_service_share_the_pace`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.js),
   [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.js),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M84. A service the user turned off ([agent-apis](../specs/agent-apis.md) behaviour 58,

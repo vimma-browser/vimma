@@ -711,11 +711,17 @@ async function apiBatch(conn, state, args, rid) {
     AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
     return apiBusy(conn, refusal);
   };
+  // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
+  apiRates.name(conn, state.agent?.client ?? "");
   const service = ApiHost.serviceFor(args.service, conn);
   if (!service) {
     const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
     if (!("slot" in taken)) throw busy(taken);
-    throw new AgentError("failed", noApi(args.service));
+    // Behaviour 58 (M84): a service the user turned off says so, as for a single call.
+    throw new AgentError(
+      "failed",
+      ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+    );
   }
   const paused = apiRates.paused(conn, service, Date.now());
   if (paused) throw busy(paused);
@@ -740,6 +746,8 @@ async function apiBatch(conn, state, args, rid) {
     throw e;
   }
   const indexed = await ApiHost.index(service.name, { owner: conn });
+  // Turned off while its description downloaded: refused before the question (M84).
+  if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
   if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
   /** @type {readonly Readonly<import("../core/api-request.mjs").ApiRequest>[]} */
   let requests;
@@ -902,7 +910,7 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
     // Decision 44: a write that timed out, or whose connection failed or whose reply was too
     // large after it went out, may have been made.
     items.push(
-      MAYBE_SENT.has(sent.net)
+      MAYBE_SENT.has(sent.net) && sent.sent === true
         ? { kind: "unknown", error: sent.error }
         : { kind: "failed", error: sent.error },
     );

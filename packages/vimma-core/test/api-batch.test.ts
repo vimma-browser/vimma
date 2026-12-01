@@ -356,6 +356,10 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
     ).toThrow(
       /^the service answered 201, so the change was made, but Vimma cannot show its reply: /,
     );
+    // A connection refused before the request was written sent nothing (#1854's `unsent`).
+    expect(() => callResult(one, { kind: "error", unsent: true }, {})).toThrow(
+      /^the request to api\.github\.com failed \(network error\); nothing was sent$/,
+    );
     // A read keeps its plain errors.
     expect(() => callResult(read, { kind: "error" }, {})).toThrow(
       /^the request to api\.github\.com failed \(network error\)$/,
