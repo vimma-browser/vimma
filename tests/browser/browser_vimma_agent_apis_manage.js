@@ -897,3 +897,76 @@ add_task(async function tokens_without_a_service_are_listed_without_decrypting_a
     ApiHost.setTodayForTests(null);
   }
 });
+
+// Behaviours 56 and 65, decisions 49 and 56: a refresh that adds operations under a service's
+// `only` says how many the user has not seen since they approved, in the notice of `:api
+// refresh` and, for the daily revalidation that otherwise says nothing, in a notice of its own,
+// once; a service without `only` keeps every operation and has no such count.
+add_task(async function new_operations_under_only_show_a_notice() {
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  /** What `:messages` lists: this window's notices, oldest first. */
+  const notices = () =>
+    /** @type {{ notice: { history: { text: string }[] } }} */ (
+      VimmaHost._state(window)
+    ).notice.history.map((n) => n.text);
+  const FLIP = `${DIR}file_vimma_agent_apis.sjs`;
+  /** @param {string} name @param {string} more */
+  const flipped = (name, more) =>
+    `[api.${name}]\nspec = "${FLIP}?flip"\nbase = "https://example.com/api/v3"\n${more}`;
+  await withApis(`${flipped("pets", 'only = ["pet"]\n')}${flipped("all", "")}`, {}, async () => {
+    await fetch(`${FLIP}?reset`, { cache: "no-store" });
+    try {
+      Assert.equal((await ApiHost.refresh("pets")).text, "pets: 2 operations (of 3; only)");
+      // The same description, so the same cached index: nothing to download for it.
+      Assert.equal((await ApiHost.refresh("all")).text, "all: unchanged");
+
+      await fetch(`${FLIP}?flip=2`, { cache: "no-store" });
+      await runCommand("api refresh pets");
+      await until(
+        () => noticeText() === "pets: 2 new, 1 gone; 2 new operations since you approved",
+        "the user's refresh says the count in its notice",
+      );
+      // The service without only takes the same second version in force, so that the first one
+      // coming back below would add an operation to it too.
+      Assert.ok("index" in (await ApiHost.index("all")));
+
+      // The daily revalidation, in an agent's call: deletePet comes back, which the user's
+      // confirmation of the second version did not see.
+      await runCommand("api confirm pets");
+      await until(
+        () =>
+          noticeText() ===
+          "pets: confirmed 2 new (addPet, findPetsByStatus) and 1 gone; 3 operations in force",
+        ":api confirm records them as seen",
+      );
+      await fetch(`${FLIP}?flip=1`, { cache: "no-store" });
+      for (const file of await IOUtils.getChildren(ApiHost.cacheDir)) {
+        const cached = await IOUtils.readJSON(file);
+        cached.checked = Date.now() - 2 * 24 * 60 * 60 * 1000;
+        await IOUtils.writeJSON(file, cached);
+      }
+      ApiHost.forgetMemoryForTests();
+      const before = notices().length;
+      Assert.ok("index" in (await ApiHost.index("pets")), "the revalidation serves the index");
+      Assert.equal(notices().length, before, "said by the next poll, not by the agent's call");
+      await ConfigHost.reload();
+      await until(() => notices().length > before, "the poll says it");
+      Assert.deepEqual(notices().slice(before), ["pets: 1 new operation since you approved"]);
+
+      // Said once: the same index again, and the next poll, say nothing more.
+      ApiHost.forgetMemoryForTests();
+      Assert.ok("index" in (await ApiHost.index("pets")));
+      await ConfigHost.reload();
+      Assert.equal(notices().length, before + 1, "the count is said once");
+      // The service without only, whose index the same download renewed, says nothing.
+      ApiHost.forgetMemoryForTests();
+      Assert.ok("index" in (await ApiHost.index("all")));
+      await ConfigHost.reload();
+      Assert.equal(notices().length, before + 1, "nothing for a service without only");
+    } finally {
+      await fetch(`${FLIP}?reset`, { cache: "no-store" });
+    }
+  });
+});

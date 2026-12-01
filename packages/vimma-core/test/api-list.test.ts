@@ -14,6 +14,7 @@ import {
   onlyNotice,
   checkRename,
   confirmQuestion,
+  confirmSeenNotice,
   forgetTokenQuestion,
   removeQuestion,
   serviceView,
@@ -398,6 +399,47 @@ describe("a service whose description could not be refreshed", () => {
   });
 });
 
+// Behaviour 56, decision 49: operations a refreshed description added under `only` since the
+// user last approved are in force, and the row counts them until `:api confirm`.
+describe("a service with operations added since they were approved", () => {
+  test("the row counts them after the operations in force", () => {
+    expect(apiItems([{ ...KEPT, unseen: 12 }])[0]?.detail).toBe(
+      "https://api.github.com · token set · write off · 87 of 1,281 operations · " +
+        "12 new operations since you approved · ~/.config/vimma/apis/github.toml",
+    );
+    expect(apiItems([{ ...KEPT, unseen: 1 }])[0]?.detail).toContain(
+      " · 1 new operation since you approved · ",
+    );
+    expect(apiItems([{ ...KEPT, unseen: 0 }])[0]?.detail).not.toContain("since you approved");
+  });
+});
+
+// Behaviour 56: the notice of `:api confirm` on a kept service names what it approved, so that an
+// operation a revalidation brought after the user looked shows there too.
+describe(":api confirm's notice of the operations seen", () => {
+  test("names the operations approved, then the count in force", () => {
+    expect(
+      confirmSeenNotice("pets", {
+        added: ["addPet", "find\u202ePets"],
+        gone: ["deletePet"],
+        inForce: 3,
+        later: 0,
+      }),
+    ).toBe("pets: confirmed 2 new (addPet, find\\u202ePets) and 1 gone; 3 operations in force");
+    expect(confirmSeenNotice("pets", { added: [], gone: ["a", "b"], inForce: 1, later: 0 })).toBe(
+      "pets: confirmed 2 gone; 1 operation in force",
+    );
+    const many = Array.from({ length: 22 }, (_, i) => `op${i}`);
+    expect(confirmSeenNotice("pets", { added: many, gone: [], inForce: 22, later: 0 })).toBe(
+      `pets: confirmed 22 new (${many.slice(0, 20).join(", ")} and 2 more); 22 operations in force`,
+    );
+    // One the revalidation brought after the command read the index stays counted.
+    expect(confirmSeenNotice("pets", { added: ["a"], gone: [], inForce: 2, later: 1 })).toBe(
+      "pets: confirmed 1 new (a); 2 operations in force; 1 newer since (:api lists it)",
+    );
+  });
+});
+
 describe("a token's expiry date on its row (behaviour 76)", () => {
   const row = (expires: string | null, today: string, token = true) =>
     apiItems([{ ...KEPT, token, expires }], today)[0]?.detail ?? "";
@@ -505,10 +547,9 @@ describe("apiRowKey", () => {
       copy: PATH,
       said: "copied the path ~/.config/vimma/apis/github.toml",
     });
-    // The command's own refusal, before the list closes for a question that would not come.
-    expect(apiRowKey("c", kept)).toEqual({
-      refuse: "github: not proposed by an agent; there is nothing to confirm",
-    });
+    // Behaviour 56: on a kept service, c records the operations in force as seen, which asks
+    // nothing, so the list stays open; the command says when there is nothing to confirm.
+    expect(apiRowKey("c", kept)).toEqual({ command: "confirm github" });
   });
 
   test("a proposed service is confirmed with c; w still runs the command, which waits for it", () => {
@@ -700,6 +741,31 @@ describe("the service's view", () => {
       "last call | 14:02 GET 429, by claude-code",
       "file | ~/.config/vimma/apis/github.toml",
     ]);
+  });
+
+  test("the operations added and gone since they were approved, by id, after only", () => {
+    const view = lines({
+      ...VIEW,
+      seen: { added: ["issues/create-x", "issues/\u202eevil"], gone: ["issues/lock"] },
+    });
+    const at = view.findIndex((l) => l.startsWith("only |"));
+    expect(view.slice(at + 1, at + 3)).toEqual([
+      "added | 2 since you approved: issues/create-x, issues/\\u202eevil (:api confirm github)",
+      "gone | 1 since you approved: issues/lock",
+    ]);
+    expect(lines({ ...VIEW, seen: { added: ["a"], gone: [] } })).toContain(
+      "added | 1 since you approved: a (:api confirm github)",
+    );
+    // A description that adds hundreds: the first 20, then how many more.
+    const many = Array.from({ length: 25 }, (_, i) => `op${i}`);
+    expect(lines({ ...VIEW, seen: { added: many, gone: [] } })).toContain(
+      `added | 25 since you approved: ${many.slice(0, 20).join(", ")} and 5 more (:api confirm github)`,
+    );
+    // Nothing added or gone, or no record: no line.
+    for (const seen of [{ added: [], gone: [] }, null, undefined]) {
+      const shown = lines({ ...VIEW, seen });
+      expect(shown.some((l) => /^(added|gone) \|/.test(l))).toBe(false);
+    }
   });
 
   test("a service that is off says so on its state line", () => {

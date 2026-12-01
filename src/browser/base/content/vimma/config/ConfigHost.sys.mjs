@@ -745,6 +745,8 @@ function poll(force = false) {
     .catch((e) => console.error("vimma: apis/ check failed", e))
     .then(() => sayTokenExpiry())
     .catch((e) => console.error("vimma: the API tokens' expiry check failed", e))
+    .then(() => sayNewOperations())
+    .catch((e) => console.error("vimma: the API new operations notice failed", e))
     .finally(() => {
       running = null;
       if (again) {
@@ -850,6 +852,18 @@ async function sayTokenExpiry() {
     ? [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w))
     : win;
   if (text && to) VimmaHost.say(to, text, { untilKey: true });
+}
+
+/**
+ * The notice of operations a daily revalidation added under a service's `only` since they were
+ * approved (docs/specs/agent-apis.md behaviours 56 and 65): the revalidation runs inside an
+ * agent's call, which has no window of its own, so the next poll says it.
+ */
+function sayNewOperations() {
+  const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
+  if (!win) return;
+  const text = ApiHost.takeNewOperationsNotices();
+  if (text) VimmaHost.say(win, text, { untilKey: true });
 }
 
 /**

@@ -344,7 +344,8 @@ function openTokenField(name, command, say, field, { target, store }) {
 
 /**
  * `:api confirm <name>` (behaviour 43, decision 38): `base` and `spec` whole, the purpose and the
- * operations in the question line, `y` removes the `proposed` line.
+ * operations in the question line, `y` removes the `proposed` line. On a kept service without
+ * it, the operations added under `only` are recorded as seen, with no question (behaviour 56).
  * @param {string} name
  * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
  * @param {ApiUi["ask"]} ask
@@ -358,11 +359,19 @@ function askConfirm(name, say, ask) {
         tell({ text: plan.error, error: true });
         return;
       }
-      const { service, operations } = plan;
+      // Behaviour 56: recording what the user has seen changes nothing an agent can call.
+      if ("seen" in plan) {
+        ApiHost.confirmSeen(plan.seen, plan.ids, plan).then(tell, (e) => {
+          console.error("vimma: :api confirm failed", e);
+          tell({ text: `${name}: could not be confirmed`, error: true });
+        });
+        return;
+      }
+      const { service, operations, ids } = plan;
       const asked = ask?.(
         confirmQuestion({ ...service, operations }),
         () => {
-          ApiHost.confirm(service).then(tell, (e) => {
+          ApiHost.confirm(service, ids).then(tell, (e) => {
             console.error("vimma: :api confirm failed", e);
             tell({ text: `${name}: could not be confirmed`, error: true });
           });
@@ -774,8 +783,9 @@ export function runApiRowKey(win, key, id, ui) {
   /** @type {ApiKeyUi["say"]} */
   const said = (text, options) => {
     ui.say(text, options);
-    if (key === "c") ui.reopen?.();
-    else if (!closes) ui.reread?.();
+    if (closes) {
+      if (key === "c") ui.reopen?.();
+    } else ui.reread?.();
   };
   // The question comes after the list closes and the plan is read: a key typed in that rhythm,
   // such as the list's `y`, must not answer it, so it waits Firefox's dialog delay first, as
