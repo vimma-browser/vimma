@@ -60,11 +60,14 @@ pub enum ToolCall {
         links: bool,
     },
     /// With `elements`, waits for the page and returns its element list (issue #584).
+    /// With `read`, the overview of the page it loaded too (lean-page-reading Design 13), as
+    /// for `Activate` and `Fill`.
     Open {
         url: String,
         tab: Option<String>,
         elements: bool,
         filters: ListFilters,
+        read: bool,
     },
     Close {
         tab: String,
@@ -92,6 +95,7 @@ pub enum ToolCall {
         label: String,
         elements: bool,
         filters: ListFilters,
+        read: bool,
     },
     /// mcp-forms F12: fields of the tab set by their labels from `Elements`, then perhaps the
     /// form submitted (F15).
@@ -101,6 +105,7 @@ pub enum ToolCall {
         submit: Option<FillSubmit>,
         elements: bool,
         filters: ListFilters,
+        read: bool,
     },
     /// mcp-forms F18: an image of the tab's viewport, with the labels of the last `Elements`
     /// drawn on it when `labels` (F20); full size when `full` (issue #584).

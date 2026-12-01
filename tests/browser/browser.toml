@@ -330,6 +330,17 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_mcp_step_read.js"]
+support-files = [
+  "file_vimma_agent_click.html",
+  "file_vimma_agent_fill.html",
+  "file_vimma_agent_outline.html",
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_shop.html",
+  "file_vimma_agent_slow.sjs",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_mcp_hover.js"]
 support-files = [
   "file_vimma_hover.html",

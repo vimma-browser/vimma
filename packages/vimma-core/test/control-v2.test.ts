@@ -1277,11 +1277,13 @@ describe("element lists in a step's result (#584)", () => {
         "result.loadError must be one of Firefox's error codes Vimma names, or other",
       ]);
       expect(errorsOf(ok({ ...result, unlisted: "error" }), cmd), command).toEqual([
-        "result.loadError comes with result.unlisted error, and only with it",
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
       ]);
       expect(
         errorsOf(ok({ ...result, unlisted: "failed", loadError: "dnsNotFound" }), cmd),
-      ).toEqual(["result.loadError comes with result.unlisted error, and only with it"]);
+      ).toEqual([
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
+      ]);
     }
   });
 
@@ -1486,5 +1488,143 @@ describe("agent-read's part", () => {
     ).not.toEqual([]);
     const eleven = Array.from({ length: 11 }, () => ({ section: 1, offset: 0 }));
     expect(check({ kind: "find", passages: eleven, more: true })).not.toEqual([]);
+  });
+});
+
+// docs/specs/lean-page-reading.md Design 13: `read` on a step returns the overview of the page
+// the step left the tab on, as agent-read gives it, or why there is none, in fixed words.
+describe("a step's read (lean-page-reading Design 13)", () => {
+  const wrap = (t: string) => `<untrusted-web-content>\n${t}\n</untrusted-web-content>`;
+  const overview = {
+    url: "https://b.example/",
+    title: "B",
+    text: wrap("Outline (2 sections)"),
+    truncated: false,
+    selection: null,
+    language: "en",
+    background: true,
+    part: { kind: "overview", sections: 2, length: 900, cut: false },
+  };
+  const fields = [{ label: "sd", value: "x" }];
+  const steps: [string, Record<string, unknown>][] = [
+    ["agent-open", { url: "https://a/" }],
+    ["agent-open", { url: "https://a/", tab: "4" }],
+    ["agent-activate", { tab: "12", label: "sd" }],
+    ["agent-fill", { tab: "12", fields }],
+    ["agent-fill", { tab: "12", fields, submit: true }],
+  ];
+
+  test("agent-open, agent-activate and agent-fill take read, a boolean, with or without a list", () => {
+    for (const [command, args] of steps) {
+      expect(errorsOf(req(command, { ...args, read: true })), command).toEqual([]);
+      expect(errorsOf(req(command, { ...args, read: false })), command).toEqual([]);
+      expect(
+        errorsOf(req(command, { ...args, read: true, elements: true, hrefs: true, query: "a" })),
+        command,
+      ).toEqual([]);
+      for (const read of ["yes", 1, null, {}]) {
+        expect(errorsOf(req(command, { ...args, read })), command).toEqual([
+          "read must be a boolean",
+        ]);
+      }
+      // A list's own arguments still come only with the list.
+      expect(errorsOf(req(command, { ...args, read: true, hrefs: true })), command).toEqual([
+        "hrefs comes only with elements: true",
+      ]);
+      expect(parseAgentRequest(command, { ...args, read: true })?.args, command).toEqual({
+        ...args,
+        read: true,
+      });
+      expect(parseAgentRequest(command, args)?.args, command).toEqual(args);
+    }
+    // No other command reads with its step: a hover's or a list's read is refused.
+    expect(errorsOf(req("agent-hover", { tab: "12", label: "sd", read: true }))).toEqual([
+      'unknown field "args.read"',
+    ]);
+    expect(errorsOf(req("agent-elements", { tab: "12", read: true }))).toEqual([
+      'unknown field "args.read"',
+    ]);
+    expect(errorsOf(req("agent-keys", { tab: "12", keys: "j", read: true }))).toEqual([
+      'unknown field "args.read"',
+    ]);
+  });
+
+  test("a step's read is an overview inside the delimiters, or why there is none", () => {
+    const after = { url: "https://a/", title: "A", loading: false, navigated: true };
+    const cases: [string, Record<string, unknown>][] = [
+      ["agent-activate", after],
+      ["agent-fill", { ...after, filled: 1 }],
+      ["agent-open", { tab: "13" }],
+      ["agent-open", { tab: "13", url: "https://a/", title: "A", unlisted: "loading" }],
+    ];
+    for (const [command, base] of cases) {
+      const cmd = { command };
+      expect(errorsOf(ok({ ...base, read: overview }), cmd), command).toEqual([]);
+      for (const unread of ["loading", "changed", "failed", "denied"]) {
+        expect(errorsOf(ok({ ...base, unread }), cmd), `${command} ${unread}`).toEqual([]);
+      }
+      for (const unread of ["the page said so", "", 1]) {
+        expect(errorsOf(ok({ ...base, unread }), cmd), String(unread)).toEqual([
+          "result.unread must be one of loading, changed, failed, error, denied",
+        ]);
+      }
+      expect(errorsOf(ok({ ...base, read: overview, unread: "denied" }), cmd)).toEqual([
+        "result.unread comes only without result.read",
+      ]);
+      // The page's text only inside the delimiters, and Vimma's numbers outside them.
+      expect(errorsOf(ok({ ...base, read: { ...overview, text: "x" } }), cmd)).toEqual([
+        "result.read.text must be inside the untrusted-content delimiters",
+      ]);
+      expect(errorsOf(ok({ ...base, read: { ...overview, selection: "x" } }), cmd)).toEqual([
+        "result.read.selection must be inside the untrusted-content delimiters",
+      ]);
+      expect(errorsOf(ok({ ...base, read: { ...overview, selection: wrap("Buy") } }), cmd)).toEqual(
+        [],
+      );
+      expect(errorsOf(ok({ ...base, read: { ...overview, note: "hi" } }), cmd)).toEqual([
+        'unknown field "result.read.note"',
+      ]);
+      expect(errorsOf(ok({ ...base, read: { ...overview, truncated: "no" } }), cmd)).toEqual([
+        "result.read.truncated must be a boolean",
+      ]);
+      // Only the overview: a step's read is never a section, a find or a range.
+      const section = { kind: "section", n: 2, offset: 10, length: 50, next: null, cut: false };
+      expect(errorsOf(ok({ ...base, read: { ...overview, part: section } }), cmd)).toEqual([
+        "result.read.part must be an overview",
+      ]);
+      const partless: Record<string, unknown> = { ...overview };
+      delete partless.part;
+      expect(errorsOf(ok({ ...base, read: partless }), cmd)).toEqual([
+        "result.read.part must be an overview",
+      ]);
+      expect(
+        errorsOf(
+          ok({ ...base, read: { ...overview, part: { ...overview.part, heading: "x" } } }),
+          cmd,
+        ),
+      ).toEqual(['unknown field "result.read.part.heading"']);
+      expect(errorsOf(ok({ ...base, read: "overview" }), cmd)).toEqual([
+        "result.read must be an object",
+      ]);
+    }
+  });
+
+  test("a step's read of Firefox's error page names its code, as a step's list does", () => {
+    const after = { url: "https://a/", title: "Server Not Found", loading: false, navigated: true };
+    for (const [command, base] of [
+      ["agent-open", { tab: "13" }],
+      ["agent-activate", after],
+      ["agent-fill", { ...after, filled: 1 }],
+    ] as [string, Record<string, unknown>][]) {
+      const cmd = { command };
+      const failed = { ...base, unread: "error", loadError: "dnsNotFound" };
+      expect(errorsOf(ok(failed), cmd), command).toEqual([]);
+      expect(errorsOf(ok({ ...base, unread: "error" }), cmd), command).toEqual([
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
+      ]);
+      expect(errorsOf(ok({ ...base, unread: "failed", loadError: "dnsNotFound" }), cmd)).toEqual([
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
+      ]);
+    }
   });
 });

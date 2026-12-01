@@ -450,6 +450,30 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   the field's name. A section request is refused only after the tab is checked again (M8), and
   the outline is asked of the document the text came from, never of whatever the tab shows by
   then.
+  A step's read (`read: true` on `vimma_open`, `vimma_activate` and `vimma_fill`;
+  [lean-page-reading](../specs/lean-page-reading.md) Design 13) **must** be that same overview,
+  made by `agent-read`'s own handler: it asks its own question as `vimma_read_page`, naming the
+  page the step left the tab on, which may be another site's, or runs under the grant, and it
+  starts only once the step's own question was answered and its work done, so it never runs
+  while a checkpoint waits or after a step that was refused. Its yes stands only for that page
+  (M8): a page that moved on while the read was asked or made is not read. A no to the read
+  leaves the step done and says only that the page was not read; any other failure of the read
+  is said in fixed words (`unread`), never in the error's. The read's question is withdrawn 330 s
+  after the step's call began, inside `vimma-ctl`'s 390 s for an answer, so that a step that ran
+  is never reported to the agent as unanswered; and a call the agent withdrew while no question
+  waited (between the step and its read) asks no more. The validator, `vimma-ctl mcp` and the
+  built-in agent take a step's read only when it was asked, only as an overview whose text and
+  selection are inside the delimiters, and a reason for none only from that fixed list.
+  [`test_open_with_read_gives_the_overview_of_the_page_it_loaded`](../../tests/browser/browser_vimma_mcp_step_read.js),
+  [`test_a_read_after_a_click_that_left_the_site_asks_of_the_new_page`](../../tests/browser/browser_vimma_mcp_step_read.js),
+  [`test_a_read_never_outruns_a_checkpoint`](../../tests/browser/browser_vimma_mcp_step_read.js),
+  [`test_a_page_that_moves_on_during_the_reads_question_is_not_read`](../../tests/browser/browser_vimma_mcp_step_read.js),
+  [`test_a_withdrawn_call_reads_nothing`](../../tests/browser/browser_vimma_mcp_step_read.js),
+  [`a step's read is an overview inside the delimiters, or why there is none`](../../packages/vimma-core/test/control-v2.test.ts),
+  [`a read other than asked, or of another shape, is a broken protocol`](../../packages/vimma-core/test/agent-results.test.ts),
+  [`a_steps_read_is_the_overview_after_the_step`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_steps_read_other_than_asked_is_a_broken_protocol`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`read_on_a_step_is_checked_and_passed_on`](../../tools/vimma-ctl/src/mcp/args.rs)
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out well-formed, with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`%j comes out well-formed, any look-alike in it broken`](../../packages/vimma-core/test/agent-gate.test.ts),

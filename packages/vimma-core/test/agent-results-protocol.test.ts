@@ -409,10 +409,10 @@ describe("a step whose page did not load", () => {
       );
     }
     expect(asked({ unlisted: "loading", loadError: "dnsNotFound" })).toEqual(
-      broke("Vimma's result has a load error without unlisted error"),
+      broke("Vimma's result has a load error without unlisted or unread error"),
     );
     expect(click({ ...step, loadError: "dnsNotFound" })).toEqual(
-      broke("Vimma's result has a load error without unlisted error"),
+      broke("Vimma's result has a load error without unlisted or unread error"),
     );
   });
 });

@@ -17,6 +17,7 @@ fn fill_command(
     submit: Option<&FillSubmit>,
     elements: bool,
     filters: &ListFilters,
+    read: bool,
 ) -> Value {
     let list = fields
         .iter()
@@ -42,6 +43,7 @@ fn fill_command(
         }
     }
     list_into(&mut args, elements, filters);
+    flag_into(&mut args, "read", read);
     Value::Object(args)
 }
 
@@ -199,6 +201,18 @@ impl ToolCall {
         }
     }
 
+    /// What a step asked for besides itself, `(elements, read)`: its element list (issue #584)
+    /// and the overview of the page it leaves the tab on (lean-page-reading Design 13).
+    pub(super) fn step_asked(&self) -> (bool, bool) {
+        match self {
+            ToolCall::Open { elements, read, .. }
+            | ToolCall::Activate { elements, read, .. }
+            | ToolCall::Fill { elements, read, .. } => (*elements, *read),
+            ToolCall::Hover { elements, .. } => (*elements, false),
+            _ => (false, false),
+        }
+    }
+
     /// The agent command and its `args`.
     #[must_use]
     pub fn command(&self) -> (&'static str, Value) {
@@ -219,12 +233,14 @@ impl ToolCall {
                 tab,
                 elements,
                 filters,
+                read,
             } => {
                 let mut args = BTreeMap::from([("url".to_string(), text(url))]);
                 if let Some(tab) = tab {
                     args.insert("tab".into(), text(tab));
                 }
                 list_into(&mut args, *elements, filters);
+                flag_into(&mut args, "read", *read);
                 ("agent-open", Value::Object(args))
             }
             ToolCall::Close { tab } => ("agent-close", object([("tab", text(tab))])),
@@ -240,12 +256,14 @@ impl ToolCall {
                 label,
                 elements,
                 filters,
+                read,
             } => {
                 let mut args = BTreeMap::from([
                     ("tab".to_string(), text(tab)),
                     ("label".into(), text(label)),
                 ]);
                 list_into(&mut args, *elements, filters);
+                flag_into(&mut args, "read", *read);
                 ("agent-activate", Value::Object(args))
             }
             ToolCall::Fill {
@@ -254,9 +272,10 @@ impl ToolCall {
                 submit,
                 elements,
                 filters,
+                read,
             } => (
                 "agent-fill",
-                fill_command(tab, fields, submit.as_ref(), *elements, filters),
+                fill_command(tab, fields, submit.as_ref(), *elements, filters, *read),
             ),
             ToolCall::Keys { tab, keys } => (
                 "agent-keys",
@@ -343,6 +362,7 @@ mod tests {
                     tab: None,
                     elements: false,
                     filters: ListFilters::default(),
+                    read: false,
                 },
                 "vimma_open",
                 "agent-open",
@@ -368,6 +388,7 @@ mod tests {
                     label: "sd".into(),
                     elements: false,
                     filters: ListFilters::default(),
+                    read: false,
                 },
                 "vimma_activate",
                 "agent-activate",
@@ -393,6 +414,11 @@ mod tests {
             assert_eq!(call.name(), name);
             assert_eq!(call.command().0, command);
         }
+    }
+
+    #[test]
+    fn commands_carry_their_calls_arguments() {
+        let tab = || "12".to_string();
         assert_eq!(
             ToolCall::Read {
                 tab: tab(),
@@ -412,6 +438,7 @@ mod tests {
                 tab: Some(tab()),
                 elements: false,
                 filters: ListFilters::default(),
+                read: false,
             }
             .command()
             .1
@@ -521,6 +548,7 @@ mod tests {
                     tab: None,
                     elements: false,
                     filters: ListFilters::default(),
+                    read: false,
                 },
             ),
             (
@@ -550,6 +578,7 @@ mod tests {
                     label: "sdf".into(),
                     elements: false,
                     filters: ListFilters::default(),
+                    read: false,
                 },
             ),
         ] {
@@ -686,6 +715,7 @@ mod tests {
             submit: None,
             elements: false,
             filters: ListFilters::default(),
+            read: false,
         };
         assert_eq!(call.name(), "vimma_fill");
         assert_eq!(call.command().0, "agent-fill");
@@ -705,6 +735,7 @@ mod tests {
                 submit: Some(FillSubmit::Button("sg".into())),
                 elements: false,
                 filters: ListFilters::default(),
+                read: false,
             }
             .command()
             .1
@@ -721,6 +752,7 @@ mod tests {
                 submit: Some(FillSubmit::Form),
                 elements: false,
                 filters: ListFilters::default(),
+                read: false,
             }
             .command()
             .1
@@ -752,6 +784,7 @@ mod tests {
                     submit: Some(FillSubmit::Form),
                     elements: false,
                     filters: ListFilters::default(),
+                    read: false,
                 },
             ),
             (
@@ -766,6 +799,7 @@ mod tests {
                     submit: Some(FillSubmit::Button("kl".into())),
                     elements: false,
                     filters: ListFilters::default(),
+                    read: false,
                 },
             ),
         ] {
@@ -904,6 +938,9 @@ mod tests {
             ("agent-read-part", "vimma_read_page", true),
             // lean-page-reading Design 12: a list with its links' hrefs, as an agent asks for it.
             ("agent-elements-hrefs", "vimma_elements", false),
+            // lean-page-reading Design 13: a step that reads the page it leaves the tab on.
+            ("agent-activate-read", "vimma_activate", true),
+            ("agent-open-read", "vimma_open", true),
         ] {
             fixture_maps(&mut p, name, tool, responses);
         }

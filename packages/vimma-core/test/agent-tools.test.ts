@@ -52,6 +52,23 @@ describe("agent tools", () => {
     expect(elements.description).toContain("hrefs: true");
   });
 
+  // lean-page-reading Design 13: the steps that change a page take read, a boolean, and the
+  // system text says what it saves.
+  test("agent-tools-data: vimma_open, vimma_activate and vimma_fill take read, a boolean", () => {
+    for (const name of ["vimma_open", "vimma_activate", "vimma_fill"]) {
+      const tool = AGENT_TOOL_LIST.find((t) => t.name === name)!;
+      const props = (tool.inputSchema as { properties: Record<string, { type: string }> })
+        .properties;
+      expect(props.read?.type, name).toBe("boolean");
+    }
+    for (const name of ["vimma_hover", "vimma_elements", "vimma_keys"]) {
+      const tool = AGENT_TOOL_LIST.find((t) => t.name === name)!;
+      const props = (tool.inputSchema as { properties: Record<string, unknown> }).properties;
+      expect(props.read, name).toBeUndefined();
+    }
+    expect(AGENT_INSTRUCTIONS).toContain("read: true to get its overview");
+  });
+
   test("the system text equals vimma-ctl's INSTRUCTIONS", () => {
     expect(AGENT_INSTRUCTIONS, regen).toBe(rustStringConst(mcpRs, "INSTRUCTIONS"));
     expect(AGENT_INSTRUCTIONS).toMatch(/^Vimma is the user's web browser\. These tools reach/);

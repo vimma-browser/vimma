@@ -49,7 +49,7 @@ export const TOOL_COMMANDS = Object.freeze({
 });
 
 /** Flags left out of the command when false, as mcp/command.rs's `flag_into` does. */
-const FLAGS = new Set(["elements", "labels", "full", "release"]);
+const FLAGS = new Set(["elements", "labels", "full", "release", "read"]);
 
 /**
  * The agent command for a tool call, or null for a tool that is not an agent tool. The
@@ -491,6 +491,8 @@ function apiCallResult(result) {
 function success(name, args, result) {
   const tab = String(args.tab ?? "");
   const elements = args.elements === true;
+  // lean-page-reading Design 13: only the steps that change a page take it.
+  const read = STEP_READS.has(name) && args.read === true;
   const filtered = args.query !== undefined || args.kinds !== undefined;
   switch (name) {
     case "vimma_tabs": {
@@ -511,24 +513,16 @@ function success(name, args, result) {
       }
       return [item(lines.join("\n"))];
     }
-    case "vimma_read_page": {
-      let header = untrustedHeader(field(result, "url"), field(result, "title"));
-      const body = field(result, "text");
-      if (flag(result, "truncated")) header += " The text was cut to fit the size limit.";
-      if (result.background === true) {
-        header +=
-          " The tab was read in the background: a page that builds its content with scripts " +
-          "may be incomplete.";
-      }
-      const items = [item(header), item(body)];
-      if (typeof result.selection === "string") {
-        items.push(item(`The page's selection (untrusted web content too):\n${result.selection}`));
-      }
-      if (result.part !== undefined) items.push(item(partText(result.part)));
-      return items;
-    }
+    case "vimma_read_page":
+      return readItems(result);
     case "vimma_open":
-      return openItems(String(args.url ?? ""), field(result, "tab"), elements, filtered, result);
+      return openItems(
+        String(args.url ?? ""),
+        field(result, "tab"),
+        { elements, read },
+        filtered,
+        result,
+      );
     case "vimma_close_tab":
       if (result?.closed !== true) throw new Broken("Vimma's result does not say closed");
       return [item(`Closed tab ${tab} of Vimma's agent workspace.`)];
@@ -539,7 +533,7 @@ function success(name, args, result) {
       return [item(header), ...listItems(tab, filtered, result)];
     }
     case "vimma_activate":
-      return afterStep(tab, elements, filtered, result, [
+      return afterStep(tab, { elements, read }, filtered, result, [
         `Clicked ${args.label} in tab ${tab} of Vimma's agent workspace, in the background.`,
       ]);
     case "vimma_hover":
@@ -548,7 +542,7 @@ function success(name, args, result) {
       return fillText(
         tab,
         Array.isArray(args.fields) ? args.fields.length : 0,
-        elements,
+        { elements, read },
         filtered,
         result,
       );
@@ -755,9 +749,10 @@ const LOAD_FAILED_REFUSAL = `Vimma could not do it: ${NOT_LOADED}`;
  * @returns {string | null}
  */
 function loadFailed(args, result) {
-  if (result.unlisted !== "error") {
+  // A step's list or its read (lean-page-reading Design 13) that met the error page says so.
+  if (result.unlisted !== "error" && result.unread !== "error") {
     if (result.loadError !== undefined) {
-      throw new Broken("Vimma's result has a load error without unlisted error");
+      throw new Broken("Vimma's result has a load error without unlisted or unread error");
     }
     return null;
   }
@@ -818,11 +813,14 @@ function stepList(tab, asked, filtered, result) {
 }
 
 /**
- * @param {string} url @param {string} tab @param {boolean} elements @param {boolean} filtered
+ * `vimma_open`'s result (mcp/render.rs, `open_items`): the tab; with `elements`, the page it
+ * loaded and its list or why there is none; with `read`, then its overview or why there is none.
+ * @param {string} url @param {string} tab @param {StepAsked} asked @param {boolean} filtered
  * @param {AgentResult} result
  */
-function openItems(url, tab, elements, filtered, result) {
+function openItems(url, tab, { elements, read }, filtered, result) {
   const opened = `Opened ${url} in tab ${tab} of Vimma's agent workspace, in the background.`;
+  const { reading, unread } = stepRead(read, result);
   if (!elements) {
     if (result.url !== undefined || result.title !== undefined) {
       throw new Broken("Vimma's result has a page other than asked");
@@ -834,13 +832,100 @@ function openItems(url, tab, elements, filtered, result) {
       false,
       result,
     );
-    return [item(`${opened} Read it with vimma_read_page.`)];
+    if (!read) return [item(`${opened} Read it with vimma_read_page.`)];
+    return [item([opened, ...(unread ? [unread] : [])].join("\n")), ...reading];
   }
   const page = field(result, "url");
   const title = field(result, "title");
   const { list, unlisted } = stepList(tab, true, filtered, result);
-  const lines = [opened, ...(unlisted ? [unlisted] : [])];
-  return [item(untrustedHeader(page, title)), item(lines.join("\n")), ...list];
+  const lines = [opened, ...(unlisted ? [unlisted] : []), ...(unread ? [unread] : [])];
+  return [item(untrustedHeader(page, title)), item(lines.join("\n")), ...list, ...reading];
+}
+
+/** The tools whose step reads the page it leaves the tab on with `read` (Design 13). */
+const STEP_READS = new Set(["vimma_open", "vimma_activate", "vimma_fill"]);
+
+/**
+ * What a step was asked to return besides its own result: its element list (issue #584) and
+ * its page's overview (lean-page-reading Design 13).
+ * @typedef {{ elements: boolean, read: boolean }} StepAsked
+ */
+
+const UNREAD = Object.freeze({
+  loading:
+    "The page was still loading, so it was not read: call vimma_read_page once it has loaded.",
+  changed: "The page changed while it was read, so it was not: call vimma_read_page.",
+  failed:
+    "Vimma could not read this page (an error page, a viewer, or a page that did not answer in " +
+    "time): call vimma_read_page to see why.",
+  denied:
+    "The page was not read: the user did not allow the read, or did not answer. The step " +
+    "itself ran.",
+});
+
+/**
+ * A read's result as items (mcp/render.rs, `read_items`): the page's URL and title under the
+ * untrusted header, its text as Vimma wrapped it, its selection, and what a part holds.
+ * @param {AgentResult} result
+ * @returns {ToolContent[]}
+ */
+function readItems(result) {
+  let header = untrustedHeader(field(result, "url"), field(result, "title"));
+  const body = field(result, "text");
+  if (flag(result, "truncated")) header += " The text was cut to fit the size limit.";
+  if (result.background === true) {
+    header +=
+      " The tab was read in the background: a page that builds its content with scripts " +
+      "may be incomplete.";
+  }
+  const items = [item(header), item(body)];
+  if (typeof result.selection === "string") {
+    items.push(item(`The page's selection (untrusted web content too):\n${result.selection}`));
+  }
+  if (result.part !== undefined) items.push(item(partText(result.part)));
+  return items;
+}
+
+/**
+ * A step's read (mcp/render.rs, `step_read`; security.md M7): when `asked`, the overview of the
+ * page the step left the tab on as items, or why there is none in fixed words; when not asked,
+ * none may come. Only an overview, its text and selection inside the delimiters.
+ * @param {boolean} asked @param {AgentResult} result
+ * @returns {{ reading: ToolContent[], unread: string | null }}
+ */
+function stepRead(asked, result) {
+  const { read, unread } = result;
+  if (!asked) {
+    if (read !== undefined || unread !== undefined) {
+      throw new Broken("Vimma's result has a read other than asked");
+    }
+    return { reading: [], unread: null };
+  }
+  if (read !== undefined && unread === undefined) {
+    const r = /** @type {Part} */ (read);
+    if (wrappedText(r?.text) === null) {
+      throw new Broken("Vimma's read is not inside the untrusted-content delimiters");
+    }
+    if (r?.selection != null && wrappedText(r.selection) === null) {
+      throw new Broken("Vimma's read selection is not inside the untrusted-content delimiters");
+    }
+    if (/** @type {Part} */ (r?.part)?.kind !== "overview") {
+      throw new Broken("Vimma's result has a read that is not an overview");
+    }
+    return { reading: readItems(/** @type {AgentResult} */ (r)), unread: null };
+  }
+  if (read === undefined && unread !== undefined) {
+    // Said first, by loadFailed, as the result's error.
+    if (unread === "error") return { reading: [], unread: null };
+    const why =
+      typeof unread === "string" && Object.hasOwn(UNREAD, unread)
+        ? /** @type {Record<string, string>} */ (UNREAD)[unread]
+        : null;
+    if (!why) throw new Broken("Vimma's result has an unknown reason for no read");
+    return { reading: [], unread: why };
+  }
+  if (read === undefined && unread === undefined) throw new Broken("Vimma's result has no read");
+  throw new Broken("Vimma's result has both a read and a reason for none");
 }
 
 /** @param {string} tab @param {AgentResult} result */
@@ -930,10 +1015,10 @@ function screenshotItems(tab, asked, result) {
 const LABEL = /^[asdfghjkl]{1,3}$/;
 
 /**
- * @param {string} tab @param {number} asked @param {boolean} elements @param {boolean} filtered
+ * @param {string} tab @param {number} asked @param {StepAsked} steps @param {boolean} filtered
  * @param {AgentResult} result
  */
-function fillText(tab, asked, elements, filtered, result) {
+function fillText(tab, asked, steps, filtered, result) {
   const filled = result?.filled;
   if (
     !Number.isInteger(filled) ||
@@ -964,7 +1049,7 @@ function fillText(tab, asked, elements, filtered, result) {
         "which Vimma does not send; tell the user.",
     );
   }
-  return afterStep(tab, elements, filtered, result, lines);
+  return afterStep(tab, steps, filtered, result, lines);
 }
 
 /**
@@ -992,7 +1077,7 @@ function hoverText(tab, label, elements, filtered, result) {
     : " The hover has already ended: the page went to another page or replaced the element.";
   return afterStep(
     tab,
-    elements,
+    { elements, read: false },
     filtered,
     result,
     [`Hovered ${label} in tab ${tab} of Vimma's agent workspace, in the background.${holds}`],
@@ -1053,17 +1138,20 @@ function inPlace(changed, listed, hover = false) {
 const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
 
 /**
- * The page after a click or a fill (mcp/render.rs, `after_step`).
- * @param {string} tab @param {boolean} elements @param {boolean} filtered @param {AgentResult} result
+ * The page after a click or a fill (mcp/render.rs, `after_step`), then the list and the
+ * overview asked for (issue #584; lean-page-reading Design 13).
+ * @param {string} tab @param {StepAsked} asked @param {boolean} filtered
+ * @param {AgentResult} result
  * @param {string[]} lines @param {boolean} [hover]  a hover's words for what changed in place
  * @returns {ToolContent[]}
  */
-function afterStep(tab, elements, filtered, result, lines, hover = false) {
+function afterStep(tab, { elements, read }, filtered, result, lines, hover = false) {
   const url = field(result, "url");
   const title = field(result, "title");
   const loading = flag(result, "loading");
   const navigated = flag(result, "navigated");
   const { list, unlisted } = stepList(tab, elements, filtered, result);
+  const { reading, unread } = stepRead(read, result);
   const listed = list.length > 0;
   const gone = listed
     ? "Labels of the old page are gone; the new page's are listed below."
@@ -1109,11 +1197,13 @@ function afterStep(tab, elements, filtered, result, lines, hover = false) {
     );
   }
   if (unlisted) lines.push(unlisted);
+  if (unread) lines.push(unread);
   return [
     item(untrustedHeader(url, title)),
     item(lines.join("\n")),
     ...(dialog === null ? [] : [item(dialog)]),
     ...list,
+    ...reading,
   ];
 }
 

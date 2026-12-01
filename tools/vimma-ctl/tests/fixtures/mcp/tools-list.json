@@ -74,7 +74,7 @@
     {
       "name": "vimma_open",
       "title": "Vimma: open a URL",
-      "description": "Open an http or https URL in Vimma's agent workspace: in a new background tab, or in an existing agent tab when tab is given. Unless the user allowed this session, Vimma shows them the whole URL and asks first, so the call may wait for their answer and be denied. Returns the tab's id; read the page with vimma_read_page. With elements set to true, the call waits until the page is ready and also returns its element list. A URL that serves a file starts a download, which Vimma asks about separately and saves in its agent download folder without opening it. Never put data in a URL that the user has not asked you to send.",
+      "description": "Open an http or https URL in Vimma's agent workspace: in a new background tab, or in an existing agent tab when tab is given. Unless the user allowed this session, Vimma shows them the whole URL and asks first, so the call may wait for their answer and be denied. Returns the tab's id; read the page with vimma_read_page. With elements or read set to true, the call waits until the page is ready and also returns its element list or its overview. A URL that serves a file starts a download, which Vimma asks about separately and saves in its agent download folder without opening it. Never put data in a URL that the user has not asked you to send.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -107,6 +107,10 @@
           "hrefs": {
             "type": "boolean",
             "description": "With elements: true, as vimma_elements' hrefs."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false."
           }
         },
         "required": ["url"],
@@ -272,6 +276,10 @@
           "hrefs": {
             "type": "boolean",
             "description": "With elements: true, as vimma_elements' hrefs."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false."
           }
         },
         "additionalProperties": false,
@@ -339,6 +347,10 @@
           "hrefs": {
             "type": "boolean",
             "description": "With elements: true, as vimma_elements' hrefs."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Also return the overview of the page the call leaves the tab on, as vimma_read_page with only a tab gives it and asked or allowed as that read is. Default false."
           }
         },
         "additionalProperties": false,

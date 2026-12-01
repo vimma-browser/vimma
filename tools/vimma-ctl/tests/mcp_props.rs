@@ -194,7 +194,8 @@ fn tool() -> impl Strategy<Value = ToolCall> {
             url,
             tab: None,
             elements: false,
-            filters: ListFilters::default()
+            filters: ListFilters::default(),
+            read: false,
         }),
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Close { tab }),
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Show { tab }),
@@ -219,6 +220,7 @@ fn tool() -> impl Strategy<Value = ToolCall> {
                 submit: None,
                 elements: false,
                 filters: ListFilters::default(),
+                read: false,
             }
         }),
     ]

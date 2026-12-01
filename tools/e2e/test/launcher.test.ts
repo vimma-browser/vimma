@@ -356,6 +356,7 @@ describe("browser command line and environment", () => {
       MOZ_ENABLE_WAYLAND: "0",
       GTK_THEME: "Adwaita",
       MOZ_CRASHREPORTER_DISABLE: "1",
+      DBUS_SESSION_BUS_ADDRESS: "disabled:",
     });
   });
 
@@ -373,7 +374,21 @@ describe("browser command line and environment", () => {
       XAUTHORITY: "/run/user/1000/xauth",
       GTK_THEME: "Adwaita",
       MOZ_CRASHREPORTER_DISABLE: "1",
+      DBUS_SESSION_BUS_ADDRESS: "disabled:",
     });
+  });
+
+  // Issue #1837: GLib falls back to $XDG_RUNTIME_DIR/bus, the desktop's session bus, when the
+  // address is unset, and the browser's notifications reached the developer's desktop that way.
+  it("keeps the browser off the desktop's D-Bus session bus, on any display", () => {
+    for (const opts of [{ display: ":99" }, {}, { headless: true }])
+      expect(browserEnv(desktop, opts).DBUS_SESSION_BUS_ADDRESS).toBe("disabled:");
+  });
+
+  // Firefox's own alert window, which alerts.useSystemBackend=false opens instead, would sit over
+  // the screenshots; without a bus the system backend shows nothing.
+  it("leaves Firefox's notification backend as it is in the profile", () => {
+    expect(Object.fromEntries(PROFILE_PREFS)["alerts.useSystemBackend"]).toBeUndefined();
   });
 
   // Issue #944: the desktop's fonts (JetBrainsMono Nerd Font as monospace on one) made 16 of 25
