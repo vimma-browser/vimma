@@ -511,25 +511,23 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
 }
 
 /**
- * What ApiHost.call answers when it sent nothing (behaviours 7, 16 and 48, decision 16): the
- * entry changed after the question, agent APIs are off, no token, the service's pause, or a
- * network check Firefox has turned off. Any other answer came from sending the request.
- */
-export const NOT_SENT = Object.freeze(
-  new Set(["changed", "off", "no-token", "unchecked", "paused"]),
-);
-
-/**
  * A write's entry for the stored record (docs/specs/agent-chat-v2.md Behaviour 21, V13), as
  * agent-store's `recordLine` takes it: its method, its address and its reply's status, null when
- * it may have gone out but no reply came (a timeout, a network error, a reply too large to read,
- * a local address met on connecting). Null for a read, and for a write Vimma did not send, so
- * that the record never says a service was written to when it was not.
- * @param {Pick<ApiRequest, "read" | "method" | "url">} request  as sent
- * @param {{ net: string, status?: number }} sent  ApiHost.call's answer
- * @returns {{ method: string, url: string, status: number | null } | null}
+ * none came. `sent` only when ApiHost.call says the request reached the network, so that a write
+ * stopped before it (the entry changed, no token, a pause, an address check that refused the
+ * name) never reads as one that may have gone out; it then makes no line. Null for a read.
+ * @param {Pick<ApiRequest, "read" | "method" | "url">} request  as asked and sent
+ * @param {{ net: string, status?: number, sent?: boolean } | undefined} outcome  ApiHost.call's
+ *   answer, undefined when it threw
+ * @returns {{ method: string, url: string, status: number | null, sent: boolean } | null}
  */
-export function writeRecord(request, sent) {
-  if (request.read || NOT_SENT.has(sent.net)) return null;
-  return { method: request.method, url: request.url, status: sent.status ?? null };
+export function writeRecord(request, outcome) {
+  if (request.read) return null;
+  const sent = outcome?.sent === true;
+  return {
+    method: request.method,
+    url: request.url,
+    status: sent ? (outcome?.status ?? null) : null,
+    sent,
+  };
 }

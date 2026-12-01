@@ -1691,10 +1691,12 @@ export const ApiHost = {
    *   question were built from; `owner`: the connection that calls, which sees its own tries;
    *   the rest as callResult takes them
    * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
-   *   & { pause?: ServicePause, status?: number }>}
+   *   & { pause?: ServicePause, status?: number, sent?: true }>}
    *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
    *   nothing was sent; `pause`: the pause the reply started (behaviours 48 and 66), to be said;
-   *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures)
+   *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures);
+   *   `sent`: the request reached the network and may have gone out (agent-chat-v2 Behaviour 21's
+   *   record), never for a refusal before it, the address check's included
    */
   async call(request, { asked, owner = null, userContextId, fields, maxChars, serviceMax }) {
     if (!ApiHost.enabled)
@@ -1759,12 +1761,18 @@ export const ApiHost = {
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
     });
-    const shaped = ApiHost.shaped(request, net, {
-      fields,
-      maxChars,
-      serviceMax,
-      token: token ?? undefined,
-    });
+    // A channel that never opened (the pref Vimma checks, or a port Firefox refuses) sent
+    // nothing; anything after it opened may have reached the service.
+    const opened = net.kind !== "unchecked" && !(net.kind === "error" && net.unopened);
+    const shaped = {
+      ...ApiHost.shaped(request, net, {
+        fields,
+        maxChars,
+        serviceMax,
+        token: token ?? undefined,
+      }),
+      ...(opened ? { sent: /** @type {const} */ (true) } : {}),
+    };
     if (net.kind === "redirect") return { ...shaped, status: net.status };
     // Behaviour 48: the back-off the service asks for holds for every connection. Its headers
     // can only pause calls to the service that sent them, at most 5 minutes.

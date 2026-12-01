@@ -72,10 +72,12 @@ const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
  *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
  *       until: number }
  *   | { kind: "notice", text: string, hold?: boolean }
- *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null }}
+ *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
+ *       sent: boolean }}
  *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
- *   download's, decision 31); `wrote`: an API write a conversation's yes sent, for its stored
- *   record (agent-chat-v2 Behaviour 21), its `status` null when no reply came
+ *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
+ *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
+ *   `status` null when no reply came
  */
 
 const queue = new AgentQueue();
@@ -617,13 +619,17 @@ export const AgentGate = {
   },
 
   /**
-   * An API write that a built-in conversation's yes sent (agent-chat-v2 Behaviour 21, V13): its
-   * method, address and reply's status, which AgentChat turns into the task's record line. It
-   * comes after the reply, since the question's answer does not say how the write went.
-   * @param {ConnId} conn @param {{ method: string, url: string, status: number | null }} write
+   * How an API write a built-in conversation allowed ended (agent-chat-v2 Behaviour 21, V13):
+   * its method and address as asked, whether it reached the network and its reply's status,
+   * which AgentChat turns into the record line of the task that asked it. It comes after the
+   * call, since the question's answer does not say how the write went. Only a conversation
+   * keeps a record, so no other connection's writes are told.
+   * @param {ConnId} conn
+   * @param {{ method: string, url: string, status: number | null, sent: boolean }} write
    */
-  wrote(conn, { method, url, status }) {
-    changed({ kind: "wrote", conn, method, url, status });
+  wrote(conn, { method, url, status, sent }) {
+    if (!isBuiltinConn(conn)) return;
+    changed({ kind: "wrote", conn, method, url, status, sent });
   },
 
   /** `:mcp log`'s rows, newest first (mcp-drive D14): frozen, the log's own (M62). */

@@ -300,7 +300,9 @@ function apiTarget(method, url) {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  if (!hostOf(parsed.host)) return null;
+  // A host the URL parser takes but a line does not show as is (an underscore, a name over 253
+  // characters) still names the write, without it or its path.
+  if (!hostOf(parsed.host)) return `${method.toUpperCase()} to a host not shown`;
   // The parser leaves `(`, `)`, `'`, `:`, `@` and others as they are: encoded here, so that a
   // path the model or an API description chose cannot close Vimma's note or read as words.
   const path = [
@@ -344,7 +346,9 @@ export function recordLine(e) {
     const target = apiTarget(e.method, e.url);
     if (!target) return null;
     if (e.status === null) return `${target} → no reply`;
-    if (!Number.isInteger(e.status) || e.status < 100 || e.status > 599) return null;
+    // Firefox reads any status up to 999 (nsHttpResponseHead::ParseStatusLine_locked): a write
+    // that went out is not left out because its service answered with one above HTTP's range.
+    if (!Number.isInteger(e.status) || e.status < 100 || e.status > 999) return null;
     return `${target} → ${e.status}`;
   }
   if (e.kind !== "answered") return null;

@@ -607,6 +607,142 @@ addTidyTask(async function test_an_api_write_is_recorded_with_its_status_and_sho
   });
 });
 
+/** The stored entries of conversation `id`, as `kind: text`, once saved. @param {number} id */
+async function storedLines(id) {
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(id);
+  if (!(await IOUtils.exists(PathUtils.join(AgentStore.dir, `${uid}.conv`)))) return [];
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(uid)).plain);
+  return record.entries.map((e) => `${e.kind}: ${e.text}`);
+}
+
+// agent-chat-v2 Behaviour 21 (M79): a write still out when its task is stopped and the next one
+// sent belongs to the task that asked it. The fixture answers a body with `slow` after 3 s.
+addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks_record() {
+  await withFixtureApi(async () => {
+    const c = AgentChat.create({ provider: PROVIDER });
+    const body = { name: "slow pet" };
+    await AgentChat.send(
+      c.id,
+      script([
+        { call: "vimma_api_call", args: { service: "fixture", operation: "addPet", body } },
+        { reply: "Added the slow pet." },
+      ]),
+    );
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the write asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    await TestUtils.waitForTick();
+    AgentChat.stop(c.id);
+    await AgentChat.send(c.id, script([{ reply: "Hello again." }]));
+    const line = `POST example.com${new URL(API_SERVICE).pathname} → 200`;
+    await until(() => !AgentChat.get(c.id).running, "the later task ended");
+    await until(
+      async () => (await storedLines(c.id)).some((l) => l.startsWith("summary: task stopped")),
+      "the stopped task's summary is stored once its write's reply came",
+    );
+    const lines = await storedLines(c.id);
+    const at = lines.indexOf(`record: ${line}`);
+    Assert.ok(
+      lines[at - 1]?.startsWith("summary: task stopped"),
+      `the line follows the stopped task's summary: ${JSON.stringify(lines)}`,
+    );
+    Assert.equal(
+      lines.filter((l) => l.startsWith("record:")).length,
+      1,
+      "and the later task has no line of it",
+    );
+  });
+});
+
+/** A name that resolves to 198.18.0.7, an address Vimma counts as local (agent-apis D25). */
+const LOCAL_NAME = "bench.vimma-test.example";
+
+// M79: a write Vimma refused before it opened a connection (its name resolves to a local
+// address) was not sent, so the record has no line for it.
+addTidyTask(async function test_a_write_refused_before_it_is_sent_leaves_no_line() {
+  const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
+    Ci.nsINativeDNSResolverOverride,
+  );
+  override.addIPOverride(LOCAL_NAME, "198.18.0.7");
+  Services.dns.clearCache(true);
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-store-local");
+  const path = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(path, "schema = 2\n");
+  await IOUtils.makeDirectory(PathUtils.join(dir, "apis"));
+  await IOUtils.writeUTF8(
+    PathUtils.join(dir, "apis", "pets.json"),
+    JSON.stringify({
+      openapi: "3.0.3",
+      info: { title: "Bench", version: "1" },
+      paths: {
+        "/pets": {
+          post: {
+            operationId: "addPet",
+            requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+          },
+        },
+      },
+    }),
+  );
+  await IOUtils.writeUTF8(
+    PathUtils.join(dir, "apis", "bench.toml"),
+    `spec = "pets.json"\nbase = "https://${LOCAL_NAME}"\n`,
+  );
+  // The harness's proxy would take the write past the address check (agent-apis decision 25).
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [CONFIG_PATH_PREF, path],
+      ["vimma.config.pollMs", 600000],
+      [AGENT_APIS_PREF, true],
+      ["network.proxy.type", 0],
+    ],
+  });
+  try {
+    await ConfigHost.reload();
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+    const c = AgentChat.create({ provider: PROVIDER });
+    await AgentChat.send(
+      c.id,
+      script([
+        { call: "vimma_api_call", args: { service: "bench", operation: "addPet", body: PET } },
+        { reply: "It did not go." },
+      ]),
+    );
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the write asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    const result = await AgentChat.done(c.id);
+    Assert.equal(result.outcome, "done", "the task ran to its reply");
+    Assert.stringContains(
+      JSON.stringify(found(found(requests.at(-1)).body).messages),
+      "is at a local address",
+      "the write was refused at its address",
+    );
+    Assert.deepEqual(
+      (await storedLines(c.id)).filter((l) => l.startsWith("record:")),
+      [],
+      "and the record has no line for it",
+    );
+  } finally {
+    override.clearHostOverride(LOCAL_NAME);
+    Services.dns.clearCache(true);
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+});
+
 // mcp-consequence K1: under the task's grant a form that sends only the page's own values runs
 // without a question. Its transcript line is the step's, run under the grant, and the task's
 // stored summary says it was done, not that it stopped at a checkpoint (issue #1783): the model

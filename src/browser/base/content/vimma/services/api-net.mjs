@@ -91,7 +91,8 @@ const RATE_HEADERS = Object.freeze([
  *   | { kind: "unchecked", pref: string }
  *   | { kind: "too-large", maxBytes: number }
  *   | { kind: "timeout", ms: number }
- *   | { kind: "error" }} NetResult
+ *   | { kind: "error", unopened?: true }} NetResult  `unopened`: refused before its channel
+ *   opened, so nothing was sent
  *   `local`: the peer was a local address, refused before the request was written or, for a
  *   range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off or
  *   has an exception (`pref`), so nothing was sent
@@ -471,7 +472,7 @@ export const ApiNet = {
         // Refused before it opened (a port Firefox never connects to, NS_CheckPortSafety):
         // nothing was sent.
         lazy.clearTimeout(timer);
-        resolve({ kind: "error" });
+        resolve({ kind: "error", unopened: true });
       }
     });
   },

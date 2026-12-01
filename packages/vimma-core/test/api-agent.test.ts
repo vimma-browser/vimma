@@ -6,7 +6,6 @@ import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
-  NOT_SENT,
   callResult,
   callWhat,
   findResult,
@@ -582,29 +581,44 @@ describe("a write (behaviours 17 and 19)", () => {
     });
 
     test("a reply's status, also a redirect's and one whose body the result refused", () => {
-      expect(writeRecord(write, { net: "reply", status: 201 })).toEqual({
+      expect(writeRecord(write, { net: "reply", status: 201, sent: true })).toEqual({
         method: "POST",
         url: "https://api.github.com/repos/o/r/issues",
         status: 201,
+        sent: true,
       });
-      expect(writeRecord(write, { net: "redirect", status: 302 })).toMatchObject({ status: 302 });
-      expect(writeRecord(write, { net: "reply", status: 500 })).toMatchObject({ status: 500 });
+      expect(writeRecord(write, { net: "redirect", status: 302, sent: true })).toMatchObject({
+        status: 302,
+        sent: true,
+      });
+      expect(writeRecord(write, { net: "reply", status: 500, sent: true })).toMatchObject({
+        status: 500,
+      });
     });
 
-    test("no status when the write may have gone out but no reply came", () => {
+    test("no status when the write went out but no reply came", () => {
       for (const net of ["timeout", "error", "too-large", "local"]) {
-        expect(writeRecord(write, { net })).toEqual({
+        expect(writeRecord(write, { net, sent: true })).toEqual({
           method: "POST",
           url: "https://api.github.com/repos/o/r/issues",
           status: null,
+          sent: true,
         });
       }
     });
 
-    test("nothing for a write Vimma did not send, nor for a read", () => {
-      for (const net of NOT_SENT) expect(writeRecord(write, { net })).toBeNull();
-      expect([...NOT_SENT].sort()).toEqual(["changed", "no-token", "off", "paused", "unchecked"]);
-      expect(writeRecord(request, { net: "reply", status: 200 })).toBeNull();
+    // ApiHost.call says `sent` only once the request reached the network: the address check
+    // before it (a local address, a name that does not resolve) sends nothing (M79).
+    test("not sent unless ApiHost.call says so, whatever the network's kind", () => {
+      for (const net of ["changed", "off", "no-token", "unchecked", "paused", "local", "error"]) {
+        expect(writeRecord(write, { net })).toMatchObject({ status: null, sent: false });
+        expect(writeRecord(write, { net, status: 200 })).toMatchObject({ sent: false });
+      }
+      expect(writeRecord(write, undefined)).toMatchObject({ status: null, sent: false });
+    });
+
+    test("nothing for a read", () => {
+      expect(writeRecord(request, { net: "reply", status: 200, sent: true })).toBeNull();
     });
   });
 });

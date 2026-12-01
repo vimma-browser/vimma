@@ -455,7 +455,8 @@ add_task(async function a_write_through_a_proxy_is_not_resolved_here() {
 });
 
 // A request Firefox refuses before it opens (a port it never connects to, NS_CheckPortSafety)
-// ends as a failed request, so its call still gets its :mcp log row (Delivery 4's review).
+// ends as a failed request, so its call still gets its :mcp log row (Delivery 4's review), and
+// says it never opened, so a write refused so leaves no line in a task's record (M79).
 add_task(async function a_request_firefox_refuses_to_open_resolves_as_failed() {
   const r = await ApiNet.send({
     url: "https://api.vimma-test.example:6000/pets",
@@ -463,5 +464,5 @@ add_task(async function a_request_firefox_refuses_to_open_resolves_as_failed() {
     maxBytes: 1024,
     timeoutMs: 10_000,
   });
-  Assert.deepEqual(r, { kind: "error" });
+  Assert.deepEqual(r, { kind: "error", unopened: true });
 });

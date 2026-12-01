@@ -42,7 +42,6 @@ import {
   findResult,
   findWhat,
   requestText,
-  NOT_SENT,
   serviceRow,
   siteServices,
   writeRecord,
@@ -627,6 +626,9 @@ const noToken = (name) =>
 const noApi = (name) =>
   `no service ${name} in Vimma: vimma_api_find with no arguments lists the services`;
 
+/** What ApiHost.call answers when no request went out: such a read is not counted as sent. */
+const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused"]);
+
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
 const stopWhy = (kind) =>
   ({
@@ -811,6 +813,14 @@ const COMMANDS = {
     if (same && !("release" in same)) throw busy(same);
     /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
     let sent;
+    // agent-chat-v2 Behaviour 21: a built-in conversation hears how each write it was allowed
+    // ended, sent with its status or not sent, so its record holds the line in the task that
+    // asked it; a write not sent makes no line.
+    let allowed = false;
+    const told = (/** @type {typeof sent | undefined} */ outcome) => {
+      const wrote = allowed && isBuiltinConn(conn) ? writeRecord(request, outcome) : null;
+      if (wrote) AgentGate.wrote(conn, wrote);
+    };
     try {
       await ask(
         conn,
@@ -823,6 +833,7 @@ const COMMANDS = {
         how.covered,
         how.grants ?? false,
       );
+      allowed = true;
       // Behaviours 48 and 49: a pause that began while the question waited holds for this call
       // too; ApiHost checks the service's once more right before it sends.
       const late = apiRates.paused(conn, service, Date.now());
@@ -841,12 +852,10 @@ const COMMANDS = {
       });
     } catch (e) {
       same?.release();
+      told(undefined);
       throw e;
     }
-    // agent-chat-v2 Behaviour 21: a conversation's task records the write it sent, with the
-    // reply's status, before any outcome below throws.
-    const wrote = writeRecord(request, sent);
-    if (wrote && isBuiltinConn(conn)) AgentGate.wrote(conn, wrote);
+    told(sent);
     // A read that went out counts towards behaviour 49's same-bytes limit; one never sent does not.
     if (NOT_SENT.has(sent.net)) same?.release();
     if (sent.net === "paused" && "error" in sent) {
