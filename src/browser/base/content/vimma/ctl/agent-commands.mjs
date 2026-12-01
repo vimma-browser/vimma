@@ -866,15 +866,9 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
         apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
       );
     }
-    AgentGate.note(
-      conn,
-      tool,
-      row,
-      sent.net === "changed" ? "changed" : "stopped",
-      stopWhy(sent.net),
-    );
     // Its review: a reply below 400 whose body Vimma refused was carried out.
     if (sent.status !== undefined && sent.status < 400) {
+      AgentGate.note(conn, tool, row, "replied", String(sent.status));
       items.push({
         kind: "sent",
         result: {
@@ -886,6 +880,13 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
       });
       continue;
     }
+    AgentGate.note(
+      conn,
+      tool,
+      row,
+      sent.net === "changed" ? "changed" : "stopped",
+      stopWhy(sent.net),
+    );
     // Decision 44: a write that timed out, or whose connection failed or whose reply was too
     // large after it went out, may have been made.
     items.push(
