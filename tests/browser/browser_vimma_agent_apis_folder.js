@@ -427,6 +427,45 @@ add_task(async function a_poll_in_flight_says_nothing_of_vimmas_own_writes() {
   });
 });
 
+// Decision 61: a file Vimma wrote that is deleted before the write reads the folder again leaves
+// the seen record, so a file of that name put there later, not Vimma's, is said.
+add_task(async function a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen() {
+  await withApis(null, async ({ folder }) => {
+    const pets = PathUtils.join(folder, "pets.toml");
+    let deleted = false;
+    ApiHost._beforeReadAgainForTests = async () => {
+      ApiHost._beforeReadAgainForTests = null;
+      await IOUtils.remove(pets);
+      deleted = true;
+    };
+    const c = await agentClient();
+    try {
+      const id = c.request("agent-api-propose", { name: "pets", spec: SPEC, base: BASE });
+      AgentGate.answer((await question()).id, { kind: "once", choice: "keep" });
+      Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
+      Assert.ok(deleted, "the file went before the write read the folder again");
+      Assert.equal(ApiHost.service("pets"), null, "nothing is in force under its name");
+      const seen = JSON.parse(
+        await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, "vimma", "apis-seen.json")),
+      );
+      Assert.deepEqual(seen.files, [], "the seen record does not keep it");
+
+      const said = await newFileNotices(async () => {
+        await IOUtils.writeUTF8(pets, `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`);
+        await ConfigHost.reload();
+      });
+      Assert.deepEqual(
+        said,
+        [`new API file pets.toml → ${BASE}`],
+        "a file put there later is said",
+      );
+    } finally {
+      ApiHost._beforeReadAgainForTests = null;
+      c.close();
+    }
+  });
+});
+
 // Decision 60: `:api list` lists each file by name, with its state; a proposed one says so and a
 // broken one shows its error with its line, never left out.
 add_task(async function api_list_shows_every_file_a_proposed_one_and_a_broken_one_with_its_error() {

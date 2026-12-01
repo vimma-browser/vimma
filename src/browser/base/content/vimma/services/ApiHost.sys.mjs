@@ -269,9 +269,11 @@ async function sweepOldCache() {
 
 /**
  * Runs `write`, which ends by reading the folder again (readAgain), with `fileNames` held as
- * Vimma's own (`writing`). A file of those names that a read meanwhile found and that is not seen
- * once the write is done is not Vimma's, one that took the name while Vimma wrote it: the folder
- * is read again, so it is said once.
+ * Vimma's own (`writing`). Once the write is done, the seen record must match the folder for
+ * each of them, which a held read does not check: a file a read meanwhile found and that is not
+ * seen took the name while Vimma wrote, and is not Vimma's; a name seen but gone from the folder
+ * would leave a later file of that name unsaid. Either way the folder is read again, so the first
+ * is said once and the second leaves the record.
  * @template T
  * @param {string[]} fileNames @param {() => Promise<T>} write
  * @returns {Promise<T>}
@@ -287,10 +289,13 @@ async function asVimmaWrite(fileNames, write) {
       else writing.delete(f);
     }
     const known = await loadSeen();
-    const heldBack = fileNames.some(
-      (f) => !writing.has(f) && !known.has(f) && rows.some((r) => r.fileName === f),
+    const differs = fileNames.some(
+      (f) => !writing.has(f) && known.has(f) !== rows.some((r) => r.fileName === f),
     );
-    if (heldBack && writer) await writer.reload();
+    // Caught here: a failed read must not replace the write's own result.
+    if (differs && writer) {
+      await writer.reload().catch((e) => console.error("vimma: apis/ not read again", e));
+    }
   }
 }
 

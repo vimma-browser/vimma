@@ -2356,6 +2356,7 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `a_new_file_vimma_did_not_write_is_said_once`
   - `a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`
   - `a_poll_in_flight_says_nothing_of_vimmas_own_writes`
+  - `a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`
   - `the_index_cache_never_touches_the_service_files`
   - `a_file_deleted_by_hand_ends_its_records_and_allowances`
   - `a_token_that_cannot_be_forgotten_is_said`
