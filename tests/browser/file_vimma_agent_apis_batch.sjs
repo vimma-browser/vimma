@@ -7,6 +7,7 @@
 // path to one file. Its base is this folder. Each write is logged with its number, its body and
 // when it came (`?log`, a JSON list; `?reset` empties it), and answered by its body's `labels`:
 // - `["fail"]`: 422 with a JSON error, which stops a batch;
+// - `["refused"]`: 401, as a service that no longer takes the token answers;
 // - `["slow"]`: answered after 5 s, so a test's short time limit makes it a timeout;
 // - anything else: 201 with the number and the labels back.
 
@@ -75,6 +76,10 @@ function handleRequest(request, response) {
   const first = Array.isArray(labels) ? labels[0] : null;
   if (first === "fail") {
     json(response, 422, { message: "no such label" });
+    return;
+  }
+  if (first === "refused") {
+    json(response, 401, { message: "Bad credentials" });
     return;
   }
   if (first === "slow") {

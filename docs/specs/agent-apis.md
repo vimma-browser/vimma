@@ -2547,6 +2547,8 @@ With Delivery 14:
   `the view takes the row keys but d, which removes only from the list`
 - `api-services.test.ts` (behaviour 63): `tokenRefusedNotice`
 - `api-list.test.ts` (behaviours 63 and 64): `a refused token` and `tokens without a service`
+- `browser_vimma_agent_apis_batch.js` (behaviour 63):
+  `a_401_in_a_batch_marks_the_token_refused_with_its_notice`
 - `api-list.test.ts` (behaviour 60): `the service's view`, with
   `a kept service: every line, the token never, only its dates`,
   `a tried service: who tried it, reads only, its token held, and no file` and

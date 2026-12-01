@@ -865,6 +865,8 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
     if (wrote) AgentGate.wrote(conn, wrote);
     if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
     if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+    // Behaviour 63, as for a single call: a write of the batch whose 401 marked the token.
+    if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
     if ("result" in sent) {
       AgentGate.note(conn, tool, row, "replied", String(sent.result.status));
       items.push(
