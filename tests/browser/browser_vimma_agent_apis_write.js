@@ -160,7 +160,13 @@ add_task(async function a_write_asks_under_a_grant_with_method_address_and_body(
         '  name "Rex", note "a good dog"',
       "the question shows the method, the whole address and each field",
     );
-    Assert.equal(line.hint, "y send it · n stop · :mcp request shows it whole", "y and n only");
+    // Delivery 13 (behaviour 50): under a grant the question also offers `m`, the standing
+    // allowance of browser_vimma_agent_apis_allowance.js; no other key sends it.
+    Assert.equal(
+      line.hint,
+      "y send it · m this and 10 more addPet · n stop · :mcp request shows it whole",
+      "y, m and n only",
+    );
     Assert.equal(await calls(), 0, "nothing is sent before the yes");
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);

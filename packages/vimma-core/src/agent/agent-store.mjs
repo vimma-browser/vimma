@@ -354,7 +354,12 @@ export function recordLine(e) {
   }
   if (e.kind !== "answered") return null;
   const w = e.what ?? {};
-  const yes = e.answer === "once" || e.answer === "grant" || e.answer === "here" ? "yes" : "no";
+  // `more`: `m` on an API write's question, a yes with a standing allowance (agent-apis
+  // behaviour 39).
+  const yes =
+    e.answer === "once" || e.answer === "grant" || e.answer === "here" || e.answer === "more"
+      ? "yes"
+      : "no";
   if (e.tool === "vimma_api_call" && w.write) {
     // A yes is recorded with the status the write got; a no is the user's answer alone.
     if (yes === "yes") return null;

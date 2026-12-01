@@ -20,7 +20,9 @@ import {
   isCheckpoint,
   isProposal,
   mayOpenByItself,
+  moreNotice,
   noGrant,
+  offersMore,
   promptKey,
   questionLine,
   RAN_MS,
@@ -32,6 +34,7 @@ import {
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
+import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
@@ -344,6 +347,9 @@ function onGate(event) {
     } else if (event.kind === "answered" && event.answer === "here") {
       // mcp-consequence Behaviour 4: that button on that site, for the rest of the grant.
       w.notice(checkpointNotice(event.question, true));
+    } else if (event.kind === "answered" && event.answer === "more") {
+      // agent-apis behaviour 39: the write sent, and what may follow it unasked.
+      w.notice(moreNotice(event.question));
     } else if (event.kind === "answered" && event.answer === "deny") {
       w.notice(deniedNotice(event.question, "user"));
     } else if (event.kind === "answered" && event.answer === "mute") {
@@ -352,13 +358,21 @@ function onGate(event) {
       w.notice(deniedNotice(event.question, "timeout"));
     } else if (event.kind === "ran") {
       w.notice(ranNotice(event, event.until, Date.now()));
+    } else if (event.kind === "allowed") {
+      // agent-apis behaviour 42: every write a standing allowance covers is said as it happens,
+      // a built-in conversation's too.
+      w.notice(event.text);
     } else if (event.kind === "notice" && event.hold) {
       held = event.text;
     } else if (event.kind === "notice") {
       w.notice(event.text);
     }
   }
-  if (event?.kind === "ran" || (event?.kind === "answered" && event.answer !== "deny")) {
+  if (
+    event?.kind === "ran" ||
+    event?.kind === "allowed" ||
+    (event?.kind === "answered" && event.answer !== "deny")
+  ) {
     // `◇ agent ·` for RAN_MS, then back.
     lazy.setTimeout(redraw, RAN_MS + 50);
   }
@@ -479,6 +493,8 @@ export const AgentUi = {
       dangerous: !!fieldsOf(q.what).danger,
       // mcp-consequence K5: a form checkpoint under a grant may offer `a`; a payment never.
       here: isCheckpoint(q) && !!fieldsOf(q.what).here && !fieldsOf(q.what).pay,
+      // agent-apis behaviour 50: a single API write under a grant may offer `m`.
+      more: offersMore(q),
       // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`); a widening is only
       // tried (decision 48).
       propose: isProposal(q),
@@ -563,7 +579,9 @@ export const AgentUi = {
     const running = HostServices.agentChat
       .list()
       .flatMap((c) => (c.running && c.budget ? [c.budget] : []));
-    return { ...state, builtin: builtinStatus(running) };
+    // agent-apis behaviour 42: a standing write allowance in force, with the writes it has left.
+    const allowance = allowanceStatus(AgentGate.writeAllowances());
+    return { ...state, builtin: builtinStatus(running), allowance };
   },
 
   /**

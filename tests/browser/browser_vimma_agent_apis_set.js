@@ -222,9 +222,23 @@ add_task(async function api_set_writes_purpose_sites_max_chars_and_only_with_a_n
         "entry first, or remove only in apis/pets.toml",
     );
     await said("api set pets only -nope", "pets: only has no entry nope; it has gone");
+
+    // Delivery 13: whether a write's question may offer the standing allowance (behaviour 50).
+    Assert.equal(ApiHost.service("pets")?.writeAllowance, true, "on by default");
+    await said("api set pets write_allowance off", "pets: write_allowance off; every write asks");
+    Assert.equal(ApiHost.service("pets")?.writeAllowance, false);
+    await said("api set pets write_allowance off", "pets: write_allowance is off already");
+    await said(
+      "api set pets write_allowance on",
+      "pets: write_allowance on; under a grant, m on a write's question sends it and 10 more of " +
+        "its operation without asking",
+    );
+    Assert.equal(ApiHost.service("pets")?.writeAllowance, true);
+    await said("api set pets write_allowance maybe", "write_allowance takes on or off");
     Assert.equal(
       await fileOf(folder),
-      `${PETS}purpose = "check the shop"\nmax_chars = 20000\nonly = ["gone"]\n`,
+      `${PETS}purpose = "check the shop"\nmax_chars = 20000\nonly = ["gone"]\n` +
+        "write_allowance = true\n",
       "every other line as it was",
     );
   });
