@@ -195,8 +195,8 @@ describe("parseApiCommand", () => {
     // there by mistake would show again.
     const other = parseApiCommand("set pets spec https://pets.example/b.json");
     expect(other.kind === "refuse" && other.text).toBe(
-      ":api set pets takes on, off, write on|off, purpose <text>, sites <host> …, " +
-        "max_chars <n>, only +<entry>, only -<entry> or base <address>; change other keys in " +
+      ":api set pets takes on, off, write on|off, write_allowance on|off, purpose <text>, " +
+        "sites <host> …, max_chars <n>, only +<entry>, only -<entry> or base <address>; change other keys in " +
         "apis/pets.toml",
     );
     const pasted = parseApiCommand("set pets ghp_0123456789abcdef");
@@ -232,6 +232,35 @@ describe("parseApiCommand", () => {
     });
     const more = parseApiCommand("set pets off now");
     expect(more.kind === "refuse" && more.text).toBe(":api set pets off takes nothing more");
+  });
+
+  // Behaviour 57 with Delivery 13: `write_allowance on|off`, whether a write's question may offer
+  // the standing allowance (behaviours 40 and 50).
+  test("set <name> write_allowance on and off", () => {
+    expect(parseApiCommand("set pets write_allowance off")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "write_allowance",
+      value: false,
+    });
+    expect(parseApiCommand("set pets write_allowance on")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "write_allowance",
+      value: true,
+    });
+    for (const bad of [
+      "set pets write_allowance",
+      "set pets write_allowance yes",
+      "set pets write_allowance on now",
+    ]) {
+      const r = parseApiCommand(bad);
+      expect(r.kind === "refuse" && r.text, bad).toBe(
+        ":api set pets write_allowance takes on or off",
+      );
+    }
+    const other = parseApiCommand("set pets nonsense 1");
+    expect(other.kind === "refuse" && other.text).toContain("write_allowance on|off");
   });
 
   // Behaviour 57, decision 50: each key a user changes once a service is set up, its value held

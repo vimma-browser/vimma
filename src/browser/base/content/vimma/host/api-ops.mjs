@@ -521,9 +521,11 @@ export function runApi(win, text, say, ui = {}) {
         ? ApiHost.setOnly(name, command.add, command.entry)
         : command.key === "write"
           ? ApiHost.setWrite(name, command.value)
-          : command.key === "enabled"
-            ? ApiHost.setEnabled(name, command.value)
-            : ApiHost.setValue(name, command);
+          : command.key === "write_allowance"
+            ? ApiHost.setWriteAllowance(name, command.value)
+            : command.key === "enabled"
+              ? ApiHost.setEnabled(name, command.value)
+              : ApiHost.setValue(name, command);
     set.then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {

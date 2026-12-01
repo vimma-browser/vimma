@@ -57,7 +57,7 @@ const MAX_COUNT_DIGITS = 4;
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
  *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
  *   summary?: unknown, long?: unknown, widen?: unknown, access?: unknown, only?: unknown,
- *   added?: unknown, cut?: unknown }} What
+ *   added?: unknown, cut?: unknown, more?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -69,9 +69,10 @@ const MAX_COUNT_DIGITS = 4;
  *   theme's warning colour (docs/specs/mcp-checkpoints.md C3)
  * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number | null }
- *   | { kind: "here" }} PromptAnswer  `here`: `a` on a form checkpoint that offers it
- *   (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question
- *   (docs/specs/agent-apis.md behaviour 30)
+ *   | { kind: "here" } | { kind: "more" }} PromptAnswer  `here`: `a` on a form checkpoint that
+ *   offers it (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question
+ *   (docs/specs/agent-apis.md behaviour 30); `more`: `m` on an API write's question that offers
+ *   a standing allowance (agent-apis behaviour 50)
  */
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
@@ -611,6 +612,53 @@ export const opensRequestList = (q) =>
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;
 
+/** An allowance's fixed path values are each cut at this many columns in its hint. */
+const MORE_VALUE_COLUMNS = 40;
+
+/**
+ * The `m` of a write's question that offers a standing allowance (docs/specs/agent-apis.md
+ * behaviour 50, decision 42): `· m this and 10 more issues/add-labels in o/r, any issue_number`.
+ * The fixed values are the agent's, cleaned to one line and cut; empty when `m` is not offered.
+ * @param {unknown} more  the question's `what.more`
+ */
+function moreHint(more) {
+  if (!more || typeof more !== "object") return "";
+  const m = /** @type {Record<string, unknown>} */ (more);
+  const fixed = Array.isArray(m.fixed)
+    ? m.fixed.map((f) => truncate(clean(f?.value), MORE_VALUE_COLUMNS, "end"))
+    : [];
+  const place = fixed.length ? ` in ${fixed.join("/")}` : "";
+  const free = typeof m.free === "string" ? `, any ${clean(m.free)}` : "";
+  return ` · m this and ${Number(m.count) || 0} more ${clean(m.op)}${place}${free}`;
+}
+
+/**
+ * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
+ * it allows without a question, and how to end it.
+ * @param {Pick<Asked, "what">} q
+ */
+export function moreNotice(q) {
+  const w = q.what ?? {};
+  return (
+    `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
+    `${moreHint(w.more).replace(/^ · m this and/, " and")} without asking, until the grant ends ` +
+    "(ctrl+b shift+a ends it)"
+  );
+}
+
+/**
+ * Whether a question offers `m` (docs/specs/agent-apis.md behaviours 39 and 50): a single API
+ * write's, asked under a grant with an allowance it may make.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const offersMore = (q) =>
+  q.tool === API_CALL &&
+  !!q.what?.write &&
+  !Array.isArray(q.what?.batch) &&
+  !!q.what?.more &&
+  typeof q.what.more === "object" &&
+  typeof (/** @type {Record<string, unknown>} */ (q.what.more).key) === "string";
+
 /**
  * A checkpoint's question (docs/specs/mcp-checkpoints.md Behaviour 2-4, C2, C3, C7): `▲` and
  * the verb in the warning colour; a payment names the button (the keys of a key step), the site
@@ -691,7 +739,9 @@ function checkpointLine(q, who, slot) {
         ...writeParts(w),
       ],
       // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
-      hint: "y send it · n stop · :mcp request shows it whole",
+      // agent-apis behaviour 50: under a grant, `m` allows 10 more writes of this operation,
+      // and the hint says which path arguments stay as they are and which one is free.
+      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
@@ -971,8 +1021,10 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * `here`: a form checkpoint that offers `a` for the rest of the grant (mcp-consequence K5); a
  * count before it means nothing there.
  * `tryOnly`: a widening's question, where `k` answers nothing (agent-apis decision 48).
+ * `more`: an API write's question that offers `m`, a standing allowance (agent-apis behaviour 50,
+ * decision 43); a count before it means nothing there, and `m` answers no other question.
  * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean,
- *   propose?: boolean, tryOnly?: boolean }} [options]
+ *   propose?: boolean, tryOnly?: boolean, more?: boolean }} [options]
  * @returns {{ kind: "answer", answer: PromptAnswer } | { kind: "count", count: string }
  *   | { kind: "ignore" }}
  */
@@ -986,6 +1038,7 @@ export function promptKey(
     here = false,
     propose = false,
     tryOnly = false,
+    more = false,
   } = {},
 ) {
   /** @param {PromptAnswer} answer */
@@ -1001,6 +1054,9 @@ export function promptKey(
   if (dangerous) return key === "!" ? say({ kind: "once" }) : { kind: "ignore" };
   if (key === "y" || key === "Y" || key === "shift+y") return say({ kind: "once" });
   if (here && !full && key === "a") return say({ kind: "here" });
+  // An API write is a checkpoint, which the window reads as `noGrant`: `m` is checked before
+  // that makes every other key plain (review of Delivery 13).
+  if (more && !full && key === "m") return say({ kind: "more" });
   if (plain) return { kind: "ignore" };
   if (key === "a") return say({ kind: "grant", minutes: count ? Number(count) : null });
   if (/^[0-9]$/.test(key)) {
@@ -1326,6 +1382,7 @@ const OUTCOMES = Object.freeze({
   "checkpoint-yes": "allowed (checkpoint)",
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
+  more: "allowed, and 10 more of its operation",
   added: "added to apis/",
   tried: "tried, not kept",
   failed: "failed",
@@ -1363,10 +1420,13 @@ export function logCells(e) {
       ? `stopped (${clean(e.why) || "early"})`
       : e.outcome === "replied"
         ? `replied ${clean(e.why)}`
-        : e.outcome === "changed" && e.tool === "vimma_api_call"
-          ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
-            "denied (its file or the token changed)"
-          : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+        : e.outcome === "allowance"
+          ? // agent-apis behaviour 42: a write a standing allowance covered, with its number.
+            `allowed (${clean(e.why)})`
+          : e.outcome === "changed" && e.tool === "vimma_api_call"
+            ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
+              "denied (its file or the token changed)"
+            : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 
