@@ -183,7 +183,6 @@ add_task(async function a_paused_service_sends_nothing_and_says_how_long() {
       () => /^fixture paused until \d\d:\d\d \(429\)$/.test(noticeText()),
       "a notice names the service, the time it resumes and the cause",
     );
-    Assert.ok(!noticeText().includes("example.com"), "the notice holds no address");
     const sent = await calls();
     for (const c of [a, b]) {
       const r = await read(c, { as: "later" });
@@ -220,11 +219,13 @@ add_task(async function api_lists_a_paused_service() {
     const list = () =>
       /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
     await until(() => list()?.textContent?.includes("fixture"), ":api lists the service");
+    // The base is found as text, not as a pattern, and what follows it is read.
+    const text = list()?.textContent ?? "";
+    const at = text.indexOf(SERVICE_BASE);
+    Assert.greater(at, -1, "the row shows the base");
     Assert.stringMatches(
-      list()?.textContent ?? "",
-      new RegExp(
-        `${SERVICE_BASE.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} · paused until \\d\\d:\\d\\d \\(429\\) · `,
-      ),
+      text.slice(at + SERVICE_BASE.length),
+      /^ · paused until \d\d:\d\d \(429\) · /,
       "its row says paused, until when and why, after its base",
     );
     EventUtils.synthesizeKey("KEY_Escape");
