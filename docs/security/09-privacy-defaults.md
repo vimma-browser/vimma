@@ -88,7 +88,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
   first used, again with its `ETag` at most once a day while it is used (after a failed
-  download, at most every 5 minutes until one succeeds), and on
+  revalidation of a cached index, at most every 5 minutes until one succeeds), and on
   `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
   **never** when the file is read, and nothing at all while
   `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
