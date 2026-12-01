@@ -41,8 +41,7 @@ fn fill_command(
             args.insert("submit".into(), text(label));
         }
     }
-    flag_into(&mut args, "elements", elements);
-    filters.insert_into(&mut args);
+    list_into(&mut args, elements, filters);
     Value::Object(args)
 }
 
@@ -53,8 +52,7 @@ fn hover_command(tab: &str, label: Option<&str>, elements: bool, filters: &ListF
     match label {
         Some(label) => {
             args.insert("label".into(), text(label));
-            flag_into(&mut args, "elements", elements);
-            filters.insert_into(&mut args);
+            list_into(&mut args, elements, filters);
         }
         None => flag_into(&mut args, "release", true),
     }
@@ -226,8 +224,7 @@ impl ToolCall {
                 if let Some(tab) = tab {
                     args.insert("tab".into(), text(tab));
                 }
-                flag_into(&mut args, "elements", *elements);
-                filters.insert_into(&mut args);
+                list_into(&mut args, *elements, filters);
                 ("agent-open", Value::Object(args))
             }
             ToolCall::Close { tab } => ("agent-close", object([("tab", text(tab))])),
@@ -248,8 +245,7 @@ impl ToolCall {
                     ("tab".to_string(), text(tab)),
                     ("label".into(), text(label)),
                 ]);
-                flag_into(&mut args, "elements", *elements);
-                filters.insert_into(&mut args);
+                list_into(&mut args, *elements, filters);
                 ("agent-activate", Value::Object(args))
             }
             ToolCall::Fill {
@@ -296,6 +292,15 @@ impl ToolCall {
                 api_command(self)
             }
         }
+    }
+}
+
+/// A step's list (issue #584): `elements: true` and the list's own arguments when one is asked
+/// for, nothing otherwise.
+fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListFilters) {
+    if elements {
+        flag_into(args, "elements", true);
+        filters.insert_into(args);
     }
 }
 
@@ -791,12 +796,17 @@ mod tests {
         Value::Object(out)
     }
 
-    /// What `vimma_read_page` sends for those arguments: the overview when they hold no part and
-    /// no format, and the fixture's own arguments otherwise.
+    /// What vimma-ctl sends for those arguments: for `vimma_read_page` the overview when they
+    /// hold no part and no format; for an element list, `hrefs: false` unless they hold hrefs
+    /// (lean-page-reading Design 12); and the fixture's own arguments otherwise.
     fn mcp_sends(tool: &str, args: &Value) -> Value {
         let Value::Object(mut out) = tool_args(tool, args) else {
             unreachable!()
         };
+        let listed = tool == "vimma_elements" || out.get("elements") == Some(&Value::Bool(true));
+        if listed && !out.contains_key("hrefs") {
+            out.insert("hrefs".into(), Value::Bool(false));
+        }
         if tool == "vimma_read_page"
             && !["section", "find", "offset", "format"]
                 .iter()
@@ -892,6 +902,8 @@ mod tests {
             // asks for, and a section with its links.
             ("agent-read-overview", "vimma_read_page", true),
             ("agent-read-part", "vimma_read_page", true),
+            // lean-page-reading Design 12: a list with its links' hrefs, as an agent asks for it.
+            ("agent-elements-hrefs", "vimma_elements", false),
         ] {
             fixture_maps(&mut p, name, tool, responses);
         }

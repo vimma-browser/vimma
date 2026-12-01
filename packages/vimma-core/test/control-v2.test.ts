@@ -503,7 +503,7 @@ describe("agent commands: args", () => {
     ]);
     // A release lists nothing: it only ends what the connection began.
     expect(hover({ tab: "12", release: true, elements: true })).toEqual([
-      "a release takes no elements, query or kinds",
+      "a release takes no elements, query, kinds or hrefs",
     ]);
     expect(parseAgentRequest("agent-hover", { tab: "12", label: "sd", elements: true })).toEqual({
       command: "agent-hover",
@@ -1099,6 +1099,53 @@ describe("element list filters and compact lists (agent-speed S4)", () => {
         'unknown field "args.full"',
       ]);
     }
+  });
+
+  // lean-page-reading Design 12: a list without its links' hrefs, as agents ask for it; the
+  // socket's list keeps them unless asked, as scripts read it.
+  test("an element list takes hrefs, a step's only with its list", () => {
+    const els = (args: Record<string, unknown>) =>
+      errorsOf(req("agent-elements", { tab: "12", ...args }));
+    expect(els({ hrefs: false })).toEqual([]);
+    expect(els({ hrefs: true, query: "oat", full: true })).toEqual([]);
+    for (const hrefs of ["no", 0, null, {}]) {
+      expect(els({ hrefs }), JSON.stringify(hrefs)).toEqual(["hrefs must be a boolean"]);
+    }
+    const fields = [{ label: "sd", value: "x" }];
+    const steps: [string, Record<string, unknown>][] = [
+      ["agent-open", { url: "https://a/" }],
+      ["agent-activate", { tab: "12", label: "sd" }],
+      ["agent-fill", { tab: "12", fields }],
+      ["agent-hover", { tab: "12", label: "sd" }],
+    ];
+    for (const [command, args] of steps) {
+      expect(errorsOf(req(command, { ...args, elements: true, hrefs: false })), command).toEqual(
+        [],
+      );
+      expect(errorsOf(req(command, { ...args, elements: true, hrefs: true })), command).toEqual([]);
+      expect(errorsOf(req(command, { ...args, hrefs: false })), command).toEqual([
+        "hrefs comes only with elements: true",
+      ]);
+      expect(errorsOf(req(command, { ...args, elements: true, hrefs: "no" })), command).toEqual([
+        "hrefs must be a boolean",
+      ]);
+    }
+    expect(errorsOf(req("agent-hover", { tab: "12", release: true, hrefs: false }))).toEqual([
+      "a release takes no elements, query, kinds or hrefs",
+    ]);
+    // The handler gets hrefs as sent, and nothing when none was sent.
+    expect(parseAgentRequest("agent-elements", { tab: "12", hrefs: false })?.args).toEqual({
+      tab: "12",
+      hrefs: false,
+    });
+    expect(parseAgentRequest("agent-elements", { tab: "12" })?.args).toEqual({ tab: "12" });
+    expect(
+      parseAgentRequest("agent-activate", { tab: "12", label: "sd", elements: true, hrefs: true })
+        ?.args,
+    ).toEqual({ tab: "12", label: "sd", elements: true, hrefs: true });
+    expect(
+      parseAgentRequest("agent-open", { url: "https://a/", elements: true, hrefs: false })?.args,
+    ).toEqual({ url: "https://a/", elements: true, hrefs: false });
   });
 
   test("a list's repeated labels come with it, each a label, at most once", () => {

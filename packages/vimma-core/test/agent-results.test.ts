@@ -69,6 +69,59 @@ describe("tool calls as agent commands", () => {
     });
   });
 
+  // lean-page-reading Design 12: the built-in agent's lists leave out hrefs unless asked, as
+  // vimma-ctl mcp's do (mcp/types.rs, `ListFilters::insert_into`); the socket's keep them.
+  test("an element list asks for no hrefs unless hrefs is true", () => {
+    expect(toolCommand("vimma_elements", { tab: "3" })?.args).toEqual({ tab: "3", hrefs: false });
+    expect(toolCommand("vimma_elements", { tab: "3", hrefs: true })?.args).toEqual({
+      tab: "3",
+      hrefs: true,
+    });
+    expect(toolCommand("vimma_elements", { tab: "3", hrefs: false })?.args).toEqual({
+      tab: "3",
+      hrefs: false,
+    });
+    const steps: [string, Record<string, unknown>][] = [
+      ["vimma_open", { url: "https://a.example/" }],
+      ["vimma_activate", { tab: "3", label: "sd" }],
+      ["vimma_fill", { tab: "3", fields: [{ label: "sd", value: "x" }] }],
+      ["vimma_hover", { tab: "3", label: "sd" }],
+    ];
+    for (const [name, args] of steps) {
+      expect(toolCommand(name, { ...args, elements: true })?.args, name).toEqual({
+        ...args,
+        elements: true,
+        hrefs: false,
+      });
+      expect(toolCommand(name, { ...args, elements: true, hrefs: true })?.args, name).toEqual({
+        ...args,
+        elements: true,
+        hrefs: true,
+      });
+      // No list, no hrefs: a step without one is sent as before.
+      expect(toolCommand(name, args)?.args, name).toEqual(args);
+      expect(toolCommand(name, { ...args, elements: false })?.args, name).toEqual(args);
+      // A model's hrefs without a list is passed on for the command's validator to refuse, as
+      // vimma-ctl refuses it.
+      expect(toolCommand(name, { ...args, hrefs: true })?.args, name).toEqual({
+        ...args,
+        hrefs: true,
+      });
+    }
+    expect(toolCommand("vimma_hover", { tab: "3", release: true })?.args).toEqual({
+      tab: "3",
+      release: true,
+    });
+    // A tool with no list gets no hrefs, whatever the model passes: its refusal names only what
+    // the model sent, as vimma-ctl's does.
+    for (const name of ["vimma_screenshot", "vimma_show", "vimma_keys", "vimma_console"]) {
+      expect(toolCommand(name, { tab: "3", elements: true })?.args, name).toEqual({
+        tab: "3",
+        elements: true,
+      });
+    }
+  });
+
   test("a false flag is left out, as vimma-ctl leaves it", () => {
     expect(toolCommand("vimma_open", { url: "https://a.example/", elements: false })).toEqual({
       command: "agent-open",
@@ -459,6 +512,7 @@ describe("results as the model reads them", () => {
       "tab",
       "query",
       "kinds",
+      "hrefs",
       "full",
     ]);
     for (const step of ["vimma_open", "vimma_activate", "vimma_fill"]) {

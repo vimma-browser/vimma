@@ -202,6 +202,31 @@ function linkWhere(browser, href) {
 }
 
 /**
+ * What an element list says of where a link goes without its href (lean-page-reading Design 12):
+ * the host of a link to another site, the scheme of one that is no web page, `invalid:` for an
+ * href that is no URL, or nothing for a link of the page's own site, as F10 decides it
+ * (`linkWhere`), so that the list tells the agent which links `vimma_activate` refuses. The host
+ * is the ASCII one, so that a name spelled in look-alike letters reads as what it is; the scheme
+ * is the parsed URL's, never words of the page's href.
+ * @param {MozTabBrowser} browser @param {string | undefined} href
+ * @returns {string | undefined}
+ */
+function linkSite(browser, href) {
+  if (href === undefined) return undefined;
+  const { crossSite, otherScheme } = linkWhere(browser, href);
+  if (!crossSite && !otherScheme) return undefined;
+  /** @type {nsIURI} */
+  let uri;
+  try {
+    uri = Services.io.newURI(href);
+  } catch {
+    // linkWhere refuses it as no web page; a scheme read off it would pass for one.
+    return "invalid:";
+  }
+  return crossSite ? uri.asciiHost : `${uri.scheme}:`;
+}
+
+/**
  * Each tab's running click, so that two calls on one tab never share its mark: the next waits
  * for the last to settle (F16).
  * @type {WeakMap<MozBrowser, Promise<unknown>>}
@@ -976,13 +1001,14 @@ export const AgentAct = {
    * which this one leaves out (agent-speed S4). `site` and `lines` are what the caller keeps for
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
    * changes another element's label; only the elements the list gave can be clicked by theirs.
+   * Without `hrefs`, links are listed without their hrefs (lean-page-reading Design 12).
    * @param {MozTabbrowserTab} tab
-   * @param {{ query?: string, kinds?: string[], seen?: (site: string) => Set<string> | undefined }}
-   *   [options]
+   * @param {{ query?: string, kinds?: string[], hrefs?: boolean,
+   *   seen?: (site: string) => Set<string> | undefined }} [options]
    * @returns {Promise<{ elements: string, dropped: number, repeated: string[], site: string,
    *   lines: string[], labels: Map<string, HintTarget> } | { refused: string }>}
    */
-  async elements(tab, { query, kinds, seen } = {}) {
+  async elements(tab, { query, kinds, hrefs = true, seen } = {}) {
     const browser = tab.linkedBrowser;
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
@@ -1020,6 +1046,13 @@ export const AgentAct = {
     });
     const labelled = labelAgentElements(items);
     const elements = filterAgentElements(labelled.elements, { query, kinds });
+    // Only for the elements the list keeps: a page may have thousands of links.
+    if (!hrefs) {
+      for (const { target } of elements) {
+        const site = linkSite(browser, target.href);
+        if (site) Object.assign(target, { site });
+      }
+    }
     // The origin, not the site: a list of another host of the same site may differ entirely.
     const origin = String(top?.documentPrincipal?.originNoSuffix ?? "");
     const listedAs = /^https?:\/\//.test(origin) ? origin : "";
@@ -1027,6 +1060,7 @@ export const AgentAct = {
       elements,
       AGENT_ELEMENTS.bytes,
       listedAs ? seen?.(listedAs) : undefined,
+      { hrefs },
     );
     // The reply is one line: elements past its room are left out, and their labels too.
     return {

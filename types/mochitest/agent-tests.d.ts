@@ -116,12 +116,13 @@ interface nsIEditor {
 /**
  * One element's line of an element list, as a model reads it (core/agent-act.mjs elementObject):
  * its label, what its frame said of it (core/agent-element.mjs AgentElementInfo), a link's
- * href and the site of the frame it is in.
+ * href, or without hrefs the site a link leaves for, and the site of the frame it is in.
  */
 type ListedElement =
   import("../../src/browser/base/content/vimma/core/agent-element.mjs").AgentElementInfo & {
     label: string;
     href?: string;
+    site?: string;
     frame?: string;
   };
 
