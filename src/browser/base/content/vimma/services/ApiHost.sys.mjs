@@ -158,6 +158,13 @@ const writing = new Map();
 const removedListeners = new Set();
 /** @type {Map<string, { entry: CacheEntry, used: number }>} indexes in memory, by cache key */
 const memory = new Map();
+/** How long a failed download of a stale description is not tried again for an agent's call. */
+const RETRY_MS = 5 * 60 * 1000;
+/**
+ * The last failed download of a description, by cache key: when, and why (P12, RETRY_MS).
+ * @type {Map<string, { at: number, reason: string }>}
+ */
+const failedAt = new Map();
 /**
  * The last failed fetch of each service's description, by name, until one succeeds: its `spec`,
  * why, and since when (behaviour 65). Held in memory, as a pause is.
@@ -665,14 +672,25 @@ async function fetchIndex(location, key, force) {
     return { entry: fresh, fetched: true };
   }
   if (!force && entry && !isStale(entry.checked, now)) return { entry };
+  // P12: while its server fails, a stale index is not downloaded again for each agent's call.
+  const last = failedAt.get(key);
+  if (!force && entry && last && now - last.at < RETRY_MS) return { entry, failed: last.reason };
   const r = await runJob({ location, etag: entry?.etag ?? null });
+  // A forced refresh that started later and succeeded first stays in force: an older job's
+  // outcome neither replaces its index nor marks the description unreachable after it.
+  const latest = await cached(key, { keep: false });
+  if (latest && latest.checked > now) return { entry: latest, fetched: true };
+  if ("error" in r) {
+    failedAt.set(key, { at: now, reason: r.error });
+    return entry ? { entry, failed: r.error } : r;
+  }
+  failedAt.delete(key);
   if ("notModified" in r) {
     if (!entry) return { error: "the description's server answered 304 to a first download" };
     const renewed = { ...entry, checked: now };
     await save(renewed);
     return { entry: renewed, fetched: true };
   }
-  if ("error" in r) return entry ? { entry, failed: r.error } : r;
   const fresh = { key, etag: r.etag, checked: now, index: r.index };
   await save(fresh);
   return { entry: fresh, fetched: true };
@@ -1041,6 +1059,7 @@ export const ApiHost = {
       newFiles = [];
       memory.clear();
       problems.clear();
+      failedAt.clear();
       running.clear();
       tries.clear();
       // The cache lists the services the user set up: nothing of it stays once the feature is off.
@@ -2490,7 +2509,11 @@ export const ApiHost = {
         /** @type {number | null} */
         let unreachable = null;
         if (location.kind === "error") error = location.message;
-        else {
+        else if (location.kind === "file" && problem) {
+          // Decision 27: a description file that no longer converts leaves no index in force,
+          // so neither its old count nor a last good index is claimed.
+          error = problem.message;
+        } else {
           const entry = await cached(cacheKeySource(location), { keep: false });
           if (entry) {
             operations = operationsText({
@@ -2607,11 +2630,14 @@ export const ApiHost = {
     } else {
       const location = locate(s);
       const problem = problems.get(s.name);
-      // Behaviour 65: since when, and why, after `spec`.
-      if (problem?.spec === s.spec && location.kind !== "error") {
-        unreachable = { since: problem.since, reason: problem.message };
+      const failed = problem?.spec === s.spec ? problem : null;
+      // Behaviour 65: since when, and why, after `spec`; a description file's error has no last
+      // good index (decision 27), so it is the error, without a count.
+      if (failed && location.kind === "url") {
+        unreachable = { since: failed.since, reason: failed.message };
       }
       if (location.kind === "error") error = location.message;
+      else if (location.kind === "file" && failed) error = failed.message;
       else {
         const entry = await cached(cacheKeySource(location), { keep: false });
         if (entry) {
@@ -2723,6 +2749,7 @@ export const ApiHost = {
   async clearCacheForTests() {
     memory.clear();
     problems.clear();
+    failedAt.clear();
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });

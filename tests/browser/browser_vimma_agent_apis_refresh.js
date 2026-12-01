@@ -198,6 +198,29 @@ add_task(async function a_failed_refresh_keeps_the_index_and_marks_the_row() {
     Assert.equal("index" in daily && daily.index.operations.length, 4, "the old index serves");
     Assert.stringContains(await rowOf("pets"), "description unreachable since");
     Assert.equal(notices().length, said, "the daily revalidation shows no notice");
+    // P12: while the server fails, an agent's next calls do not download it again each time.
+    const tried = (await served()).count;
+    ApiHost.forgetMemoryForTests();
+    Assert.ok("index" in (await ApiHost.index("pets")), "the old index still serves");
+    Assert.equal((await served()).count, tried, "no second download within minutes");
+    Assert.stringContains(await rowOf("pets"), "description unreachable since");
+  });
+});
+
+// Behaviour 65 and decision 27: a description file beside the service file is the user's own, so
+// one that no longer converts leaves no index in force, and its row says why with no count.
+add_task(async function a_broken_description_file_keeps_no_index_and_says_so() {
+  await withApis(entry("pets", "pets.json"), async ({ apis }) => {
+    const description = await (await fetch(`${SJS}?ok`, { cache: "no-store" })).text();
+    await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), description);
+    Assert.equal((await ApiHost.refresh("pets")).text, "pets: 3 operations");
+    await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), "openapi: 3.0.3\n");
+    Assert.stringContains((await ApiHost.refresh("pets")).text, "pets: description unreachable (");
+    Assert.ok("error" in (await ApiHost.index("pets")), "no index is in force");
+    const row = await rowOf("pets");
+    Assert.ok(!row.includes("unreachable since"), `no last good index is claimed: ${row}`);
+    Assert.ok(!row.includes("3 operations"), "nor its count");
+    Assert.stringContains(row, "not indexed yet");
   });
 });
 

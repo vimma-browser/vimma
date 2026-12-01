@@ -87,7 +87,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
-  first used, again with its `ETag` at most once a day while it is used, and on
+  first used, again with its `ETag` at most once a day while it is used (after a failed
+  download, at most every 5 minutes until one succeeds), and on
   `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
   **never** when the file is read, and nothing at all while
   `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
@@ -111,8 +112,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
   is the compiled operation index, in `<profile>/vimma/api-index/` (mode 0600), which holds the
   `spec` address or path and nothing else of the user's. A download that fails, or a
-  description that no longer converts, leaves the last good index in force and in the cache
-  (behaviour 65), and the time and reason of the failure are held in memory only; an index whose service leaves
+  downloaded description that no longer converts, leaves the last good index in force and in the
+  cache (behaviour 65), while a description file that no longer converts leaves none, and the time and reason of the failure are held in memory only; an index whose service leaves
   `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
   folder when the feature turns off. The indexes earlier builds kept in `<profile>/vimma/apis/`
   (only the files named by a hash) are deleted at the first read. Beside the stored tokens,
@@ -133,4 +134,5 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_failed_refresh_keeps_the_index_and_marks_the_row`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
+  [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)

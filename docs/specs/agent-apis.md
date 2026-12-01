@@ -2585,6 +2585,7 @@ With Delivery 14:
   needs a description that changes and goes down between two refreshes:
   - `a_failed_refresh_keeps_the_index_and_marks_the_row`
   - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
+  - `a_broken_description_file_keeps_no_index_and_says_so`
 - `api-services.test.ts` (behaviour 65): `what a refresh found`, and `refresh` without a name in
   `parseApiCommand`
 - `api-list.test.ts` (behaviours 65 and 67): `a service whose description could not be
@@ -3051,8 +3052,14 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     error colour, and a service with no index at all keeps the reason on its row too, since
     nothing else on the row then explains the missing count. A description file beside the
     service file has no last good index: an error there puts the service out of operations as
-    before, because the file is the user's own, as decision 27 has it for the service file, and
-    the cause decision 56 answers, a server that is down, does not apply to it. `:api refresh`
+    before, and its row and view show the error without the old count, because the file is the
+    user's own, as decision 27 has it for the service file, and the cause decision 56 answers, a
+    server that is down, does not apply to it. After a failed download of a day-old description,
+    an agent's next calls use the last good index without downloading it again for 5 minutes,
+    because a server that is down would otherwise be asked once for each call, each waiting up to
+    the minute of decision 9; `:api refresh` always tries. A download that started before a
+    refresh that has already succeeded neither replaces that refresh's index nor marks the
+    description unreachable, since its outcome is older than what is in force. `:api refresh`
     with no name refreshes the kept services that are on one after the other, proposed ones
     included, a service that is off downloading nothing (behaviour 58), so that
     a folder of large descriptions is not downloaded and converted all at once (decision 9); its
