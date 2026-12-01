@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 60, 68 and 69, decisions 53
- * and 60): the service files of the folder `apis/` and the services tried in memory as picker
- * rows, one line each, the view of one service that `Enter` opens, and the question `d` and
- * `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the folder and holds the tries.
+ * `:api` and `:api list` (docs/specs/agent-apis.md behaviours 34, 60, 61, 68 and 69, decisions
+ * 53 and 60): the service files of the folder `apis/` and the services tried in memory as picker
+ * rows, one line each, the view of one service that `Enter` opens, what the row keys do, and the
+ * question `d` and `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the folder and holds
+ * the tries.
  */
 import {
   APIS_DIR,
@@ -58,10 +59,17 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  */
 
 /**
- * The list's keys on a row in browse mode; `Enter` opens the row's view (behaviour 60), and the
- * other keys of decision 53 come later.
+ * The keys of behaviour 61 (decision 53) that act on a service from its row and from its view,
+ * as formatKey writes them; the letters follow the pickers Vimma already has.
  */
-export const API_LIST_KEYS = Object.freeze(["d"]);
+export const API_VIEW_KEYS = Object.freeze(["t", "w", "c", "r", "l", "o", "y", "shift+y"]);
+
+/**
+ * The list's keys on a row in browse mode: Delivery 9's `d`, then behaviour 61's. `Enter` opens
+ * the row's view (behaviour 60). `d` is not a key of the view, so that a service is never removed
+ * by a stray key while the user reads about it.
+ */
+export const API_LIST_KEYS = Object.freeze(["d", ...API_VIEW_KEYS]);
 
 /** The start of a tried service's row id, which no file name has (a file's ends in `.toml`). */
 export const TRIED_ID = "tried:";
@@ -169,6 +177,79 @@ export function apiItems(rows, today = "") {
         active: false,
       };
     });
+}
+
+/**
+ * A row as a key of behaviour 61 needs it, from the host's folder and tries.
+ * @typedef {object} ApiKeyRow
+ * @property {string} fileName  "" for a try
+ * @property {string} name      the file's name without `.toml`, or the try's name
+ * @property {"kept" | "proposed" | "error" | "tried" | "tried, ended"} state
+ * @property {boolean} write
+ * @property {string | null} path  the file's absolute path, null for a try
+ * @property {string} file      the path as the list shows it, `~/…` under the home folder
+ */
+
+/**
+ * What a key of behaviour 61 does on a row (decision 53): the `:api` command it runs (`closes`
+ * when the token field or the question line takes the keys, so the list closes first), the
+ * service whose rows `:mcp log` shows, the file to open, the text to copy, or why it does not
+ * apply, said before anything closes. Null for any other key.
+ * @param {string} key  as formatKey writes it
+ * @param {ApiKeyRow} row
+ * @returns {{ command: string, closes?: true } | { log: string } | { open: string }
+ *   | { copy: string, said: string } | { refuse: string } | null}
+ */
+export function apiRowKey(key, row) {
+  if (!API_VIEW_KEYS.includes(key)) return null;
+  const { name } = row;
+  const shown = shownName(name);
+  const tried = row.state === "tried" || row.state === "tried, ended";
+  if (key === "l") return { log: name };
+  // A file name a sync brought may hold controls or bidi characters, whose paste could run or
+  // reorder a command line: the name and the path are copied only for a service's name.
+  if ((key === "y" || key === "shift+y") && !isServiceName(name)) {
+    return {
+      refuse: `${shown}: its file name is not a service name, so it is not copied; :api lists it`,
+    };
+  }
+  if (key === "y") return { copy: name, said: `copied the name ${shown}` };
+  if (key === "o" || key === "shift+y") {
+    if (row.path === null) {
+      return { refuse: `${shown}: a tried service has no file (:api keep ${shown} writes one)` };
+    }
+    return key === "o"
+      ? { open: row.path }
+      : { copy: row.path, said: `copied the path ${shownName(row.file)}` };
+  }
+  // t, w, c and r act on a service in force: a file with an error is none (decision 27).
+  if (row.state === "error") {
+    return {
+      refuse: `${shown}: ${APIS_DIR}/${shownName(row.fileName)} has an error (Enter shows it); nothing was done`,
+    };
+  }
+  if (key === "t") return { command: `token ${name}`, closes: true };
+  if (key === "w") return { command: `set ${name} write ${row.write ? "off" : "on"}` };
+  if (key === "c") {
+    // As `:api confirm` refuses, but before the list closes for a question that would not come.
+    if (tried) {
+      return {
+        refuse: `${shown}: a tried service has no file; keep it with :api keep ${shown}, then :api confirm ${shown}`,
+      };
+    }
+    if (row.state !== "proposed") {
+      return { refuse: `${shown}: not proposed by an agent; there is nothing to confirm` };
+    }
+    return { command: `confirm ${name}`, closes: true };
+  }
+  // r: a try holds the index it was tried with in memory (behaviour 31), and has no file to
+  // refresh it for.
+  if (tried) {
+    return {
+      refuse: `${shown}: a try keeps the description it was tried with; keep it with :api keep ${shown}, then r refreshes it`,
+    };
+  }
+  return { command: `refresh ${name}` };
 }
 
 /**

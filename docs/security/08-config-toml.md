@@ -18,7 +18,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   `:api restore`, which move one service's files aside and back within `apis/` (F10), and the
   user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), and the
   user's `:api confirm`, `:api set` and `:api token` on a service without
-  `auth = "token"`, which each rewrite one line of a service's file in place, and the user's
+  `auth = "token"` (or `c`, `w` and `t` on its row of `:api` or in its view, which run those
+  commands), which each rewrite one line of a service's file in place, and the user's
   `:api keep` of a widening, which rewrites its `only` and `purpose` lines (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
