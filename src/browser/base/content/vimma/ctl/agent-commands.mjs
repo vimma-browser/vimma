@@ -971,6 +971,8 @@ const COMMANDS = {
       AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
       return apiBusy(conn, refusal);
     };
+    // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
+    apiRates.name(conn, state.agent?.client ?? "");
     const service = ApiHost.serviceFor(args.service, conn);
     if (!service) {
       // Counted for the connection, so that even a loop of calls to no service is bounded.

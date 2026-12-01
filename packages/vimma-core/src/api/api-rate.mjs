@@ -47,6 +47,12 @@
 /** A connection's pause on one service (behaviour 49): when it ends, and the rule that made it. */
 /** @typedef {{ until: number, rule: string }} LoopPause */
 
+/**
+ * A service's last call sent (behaviour 60): when, the agent's name as it said it, the method,
+ * and the reply's status or why none came (`timeout`).
+ * @typedef {{ at: number, agent: string, method: string, status: string }} LastCall
+ */
+
 const MINUTE = 60_000;
 /** `vimma_api_find` calls a minute (behaviour 47). */
 export const API_FIND_PER_MINUTE = 120;
@@ -120,10 +126,11 @@ function digest(text) {
 }
 
 /**
- * `HH:MM` of the local clock, as the notice and the list say when a pause ends (behaviour 66).
+ * `HH:MM` of the local clock, as the notice, the list and the service's view say when a pause
+ * ends (behaviours 60 and 66).
  * @param {number} ms
  */
-function clockTime(ms) {
+export function clockTime(ms) {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
@@ -233,6 +240,54 @@ export class ApiRates {
     this.reads = new Map();
     /** @type {Map<string, number>} replies of 400 or above in a row, by connection and service */
     this.failures = new Map();
+    /** @type {Map<ConnId, string>} each connection's agent, as it named itself, for the view */
+    this.names = new Map();
+    /** @type {Map<string, LastCall>} by service */
+    this.last = new Map();
+  }
+
+  /**
+   * The agent's name on connection `conn`, as its hello said it: what the service's view shows
+   * beside a loop pause and a last call (behaviour 60). Goes with the connection.
+   * @param {ConnId} conn @param {string} agent
+   */
+  name(conn, agent) {
+    this.names.set(conn, agent);
+  }
+
+  /**
+   * Records a call that was sent to the service, the latest of any connection (behaviour 60).
+   * @param {ConnId} conn @param {RatedService} service
+   * @param {Omit<LastCall, "agent">} call
+   */
+  called(conn, service, call) {
+    this.last.set(serviceKey(service), { ...call, agent: this.names.get(conn) ?? "" });
+  }
+
+  /**
+   * The service's last call sent since Vimma started, or null.
+   * @param {RatedService} service
+   * @returns {LastCall | null}
+   */
+  lastCall(service) {
+    return this.last.get(serviceKey(service)) ?? null;
+  }
+
+  /**
+   * Every connection the loop breaker holds off the service now (behaviours 49 and 66), with its
+   * agent's name ("" for one that gave none), in the order the pauses began.
+   * @param {RatedService} service @param {number} now
+   * @returns {{ agent: string, until: number, rule: string }[]}
+   */
+  connectionPauses(service, now) {
+    const suffix = `\n${serviceKey(service)}`;
+    return [...this.loops].flatMap(([key, p]) => {
+      if (!key.endsWith(suffix) || p.until <= now) return [];
+      // The key holds the connection as text; a ConnId is a number or a string.
+      const conn = key.slice(0, -suffix.length);
+      const agent = [...this.names].find(([c]) => String(c) === conn)?.[1] ?? "";
+      return [{ agent, until: p.until, rule: p.rule }];
+    });
   }
 
   /**
@@ -439,13 +494,15 @@ export class ApiRates {
     for (const map of [this.loops, this.reads, this.failures]) {
       for (const key of [...map.keys()]) if (key.startsWith(`${conn}\n`)) map.delete(key);
     }
+    this.names.delete(conn);
   }
 
   /** Every count, pause and record, as at a start (tests). */
   clear() {
-    for (const map of [this.times, this.pauses, this.loops, this.reads, this.failures]) {
+    for (const map of [this.times, this.pauses, this.loops, this.reads, this.failures, this.last]) {
       map.clear();
     }
+    this.names.clear();
   }
 
   /**
