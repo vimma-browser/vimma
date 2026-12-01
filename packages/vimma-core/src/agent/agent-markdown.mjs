@@ -354,7 +354,8 @@ function list(lines, start, out, depth) {
 }
 
 /**
- * A mark kind's key: its character's code and its length, at most MAX_TICKS.
+ * A mark kind's key: its character's code and its length, at most MAX_TICKS (a longer run would
+ * share another mark's key, so the caller checks the length first).
  * @param {string} ch @param {number} n
  */
 const kind = (ch, n) => ch.charCodeAt(0) * (MAX_TICKS + 1) + n;

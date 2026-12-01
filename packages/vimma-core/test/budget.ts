@@ -91,8 +91,16 @@ export function collector(): () => void {
 // runs (0.6 ms) never were: the pairs read up to 11.4 by the wall clock and at most 7.9 in CPU
 // time. A macOS time slice is 10 ms, and its runner gave 24.8, 15.9 and 21.7 for `[a]`. The
 // process's CPU time (process.cpuUsage) leaves that wait out but adds what V8's other threads
-// (the compiler, the collector's helpers) do meanwhile. Each clock can only overcount the run's
-// own work, so the smaller is the closer; a quadratic part is work that both clocks count.
+// (the compiler, the collector's helpers) and the collector's pauses take. The pauses come off
+// the wall clock alone: GCProfiler times them by the wall clock, so taken off the CPU time they
+// would also take off a wait inside a pause, and could leave less than the run's own work, even
+// below zero. Each reading can then only overcount the run's own work, so the smaller is the
+// closer; a quadratic part is work that both count. process.threadCpuUsage would leave the other
+// threads out, but on Linux it moves only at the scheduler's ticks (0.0 ms for a 0.4 ms run),
+// while the process's reading is exact for the thread that asks. It counts one test file's
+// threads only in a process of its own, as Vitest's default `forks` pool and Stryker's single
+// worker run them; in a `threads` pool it would include other files' work, and the wall clock
+// would count.
 
 /** `text` as one flat string, so that the code under test reads it without copying it first. */
 export function flat(text: string): string {
@@ -120,9 +128,8 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
     work();
     const wall = performance.now() - start;
     const used = process.cpuUsage(cpu);
-    const ms = Math.min(wall, (used.user + used.system) / 1000);
     const paused = profiler.stop().statistics.reduce((sum, gc) => sum + gc.cost, 0) / 1000;
-    return ms - paused;
+    return Math.min(wall - paused, (used.user + used.system) / 1000);
   };
   const small = Math.round(size / 8);
   timed(small);
@@ -148,12 +155,16 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
 // generation kept its size. Both of growth()'s clocks count a page fault. allocated() measures
 // that garbage, so that a test can keep it out of the code rather than out of the clock.
 
+// One collector for every call: a context made per call would be garbage that a collection
+// during `work` counts as freed.
+const collectBefore = collector();
+
 /**
  * The bytes `work` allocates on the JavaScript heap, from a collected heap: what is left at its
  * end, plus what the collector freed while it ran.
  */
 export function allocated(work: () => unknown): number {
-  collector()();
+  collectBefore();
   const profiler = new GCProfiler();
   profiler.start();
   const before = getHeapStatistics().used_heap_size;

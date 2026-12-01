@@ -295,14 +295,14 @@ describe("hostile replies (security.md M42)", () => {
   // reply of matched marks builds a tree as large as itself, whose collection, not the parse,
   // then leads the time.
   const units = ["**a ", "_a ", "~~a ", "*a ", "[a](", "<http", "![a]"];
-  const ticks = (size: number) => {
-    let md = "";
-    for (let n = 1; md.length < size; n++) md += `a${"`".repeat(n)}`;
-    return md;
-  };
   test(
     "unmatched marks parse in linear time, up to 3,200,000 characters",
     () => {
+      const ticks = (size: number) => {
+        let md = "";
+        for (let n = 1; md.length < size; n++) md += `a${"`".repeat(n)}`;
+        return md;
+      };
       const inputs = [...units.map((u) => (size: number) => u.repeat(size / u.length)), ticks];
       for (const make of inputs) {
         const g = growth((size) => {
@@ -348,7 +348,6 @@ describe("hostile replies (security.md M42)", () => {
     () => {
       const inputs = [
         ...units.map((u) => u.repeat(400_000 / u.length)),
-        ticks(400_000),
         `${"[a]".repeat(400_000 / 3)}(x)`,
         `${"[]]]]]]]".repeat(400_000 / 8)}](x)`,
       ].map(flat);
