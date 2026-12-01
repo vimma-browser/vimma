@@ -211,7 +211,10 @@ the [user guide](guide.md); planned work is on the
   so a service on your own network is reachable only through its pages, and the check of the
   address a name resolves to does not see through a proxy. `:mcp log` keeps the last 500 requests
   of the API tools (finding, calls and proposals) and the last 100 other agent requests, in
-  memory only; older rows are gone.
+  memory only; older rows are gone. The rates of API calls, a service's pause after it asks
+  Vimma to wait (at most 5 minutes) and the loop breaker's pause are held in memory: a restart
+  forgets them, and an agent that reconnects starts with fresh rates of its own, while each
+  service's rates hold across agents.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).

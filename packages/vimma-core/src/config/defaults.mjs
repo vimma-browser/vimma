@@ -1162,7 +1162,7 @@ export function configTables({ brief = false } = {}) {
           set(
             "api_per_minute",
             m.api_per_minute,
-            "API calls (apis/) an agent may make a minute (1–600)",
+            "API reads (apis/) of one agent or service a minute (1–600)",
           ),
           set(
             "api_propose",

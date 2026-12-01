@@ -4147,7 +4147,17 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   indented, every value uncut; `j`/`k` scroll it and
   `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
   the service's file or the token changes while the question waits, nothing is sent.
-- An agent makes at most `[mcp] api_per_minute` calls a minute (30) and 30 finds.
+- Calls are limited by kind, for each agent and for each service, since two agents on one
+  service spend one quota with it: 120 finds a minute; `[mcp] api_per_minute` reads a minute
+  (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you
+  confirm it; and 30 writes a minute. A call over a limit is refused with the wait, and nothing
+  is sent.
+- When a service asks Vimma to slow down (a `429`, a `Retry-After`, or rate headers that say
+  nothing is left), every agent's calls to it wait for the time it names, at most 5 minutes. A
+  notice says so, `github paused until 14:05 (429)`, and `:api` marks the service `paused`.
+- An agent that sends the same read a fourth time in a minute, or calls after five failed
+  replies in a row, has its calls to that service refused for a minute, with a message that
+  tells it to change the request or use the service's pages. Other agents carry on.
 
 **Proposals.** An agent that finds a service's description can propose it:
 `▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token   t try until this agent quits · k keep · n no`.
@@ -6124,7 +6134,7 @@ download_max_mb = 200           # agent downloads larger than this are refused, 
 clamav_max_age_days = 7         # days before ClamAV definitions stop counting a file clean (1–90)
 open_per_minute = 15            # new tabs an agent may open a minute (1–600)
 load_per_minute = 60            # pages an agent may load into its open tabs a minute (1–600)
-api_per_minute = 30             # API calls (apis/) an agent may make a minute (1–600)
+api_per_minute = 120            # API reads (apis/) of one agent or service a minute (1–600)
 api_propose = "ask"             # "off" refuses an agent's proposal of an API for apis/
 save_max_chars = 500000         # the most characters in a file the agent saves (1000–5000000)
 
