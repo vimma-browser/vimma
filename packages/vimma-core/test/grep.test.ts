@@ -618,6 +618,13 @@ describe("grepPickerKey", () => {
     expect(press(open(), ["esc", "k", "k", "j"]).state.selected).toBe(1);
   });
 
+  test("ctrl+j moves down as ctrl+n does, ctrl+k up as ctrl+p, typing nothing (issue #1847)", () => {
+    expect(press(open(), ["ctrl+k", "ctrl+k"]).state.selected).toBe(2);
+    expect(press(open(), ["ctrl+k", "ctrl+k", "ctrl+j"]).state.selected).toBe(1);
+    expect(press(open(), ["ctrl+k", "ctrl+j"]).state.query).toBe("x");
+    expect(press(open(), ["esc", "ctrl+k"]).state.selected).toBe(1);
+  });
+
   test("gg goes to the top (the last result), G to the best", () => {
     expect(press(open(), ["esc", "g", "g"]).state.selected).toBe(4);
     expect(press(open(), ["esc", "g", "g", "shift+g"]).state.selected).toBe(0);

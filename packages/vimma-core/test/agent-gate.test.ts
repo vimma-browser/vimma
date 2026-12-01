@@ -2185,3 +2185,47 @@ describe("the gate at its mutation edges", () => {
     expect(q.revoke()).toBe(1);
   });
 });
+
+// docs/specs/agent-apis.md behaviours 39 to 42 (Delivery 13): `m` on an API write's question
+// stores a standing write allowance beside the grant, which it neither makes nor lengthens.
+describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
+  const KEY = "api:github:https://api.github.com:issues/add-labels";
+  test("an allowance never makes or lengthens a grant", () => {
+    const step = fc.oneof(
+      fc.constant({ kind: "more" } as const),
+      fc.constant({ kind: "take" } as const),
+      fc.constant({ kind: "end" } as const),
+    );
+    fc.assert(
+      fc.property(fc.boolean(), fc.array(step, { maxLength: 30 }), (isGranted, steps) => {
+        const q = new AgentQueue();
+        q.connect(1);
+        if (isGranted) q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+        const before = q.grants(1);
+        let at = 1;
+        let taken = 0;
+        let since = 0;
+        for (const s of steps) {
+          if (s.kind === "more") {
+            const asked = waiting(q.ask(1, "vimma_api_call", at, { always: true }));
+            q.answer(asked.id, { kind: "more", key: KEY, data: {} }, at);
+            since = 0;
+          } else if (s.kind === "take") {
+            if (q.takeWrite(1, KEY, at)) {
+              taken++;
+              since++;
+            }
+          } else {
+            q.endWrite(1, KEY);
+          }
+          at++;
+          // At most 10 covered writes after each `m`.
+          expect(since).toBeLessThanOrEqual(10);
+        }
+        expect(q.grants(at)).toEqual(before);
+        // Without a grant, `m` is a yes to its write only: nothing runs unasked.
+        if (!isGranted) expect(taken).toBe(0);
+      }),
+    );
+  });
+});

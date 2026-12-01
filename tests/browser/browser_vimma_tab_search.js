@@ -231,6 +231,31 @@ add_task(async function it_opens_typing_and_esc_closes_at_once() {
   forgetClosed();
 });
 
+add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
+  const first = await openTitled("Kilo first");
+  const second = await openTitled("Kilo second");
+  await focusPage();
+  const current = gBrowser.selectedTab;
+  prefix("g");
+  await until(isOpen, "ctrl+b g opens tab search");
+  type("kilo");
+  const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
+  const top = /** @type {PickerRow} */ (selected()).dataset.id;
+  Assert.equal(top, options()[0].dataset.id, "the best match is selected");
+  EventUtils.synthesizeKey("j", { ctrlKey: true });
+  Assert.equal(selected()?.dataset.id, options()[1].dataset.id, "ctrl+j moves down");
+  EventUtils.synthesizeKey("k", { ctrlKey: true });
+  Assert.equal(selected()?.dataset.id, top, "ctrl+k moves up");
+  Assert.equal(query.textContent, "/kilo", "neither types into the query");
+  Assert.ok(isOpen(), "the picker stays open");
+  Assert.equal(gBrowser.selectedTab, current, "nothing reached Firefox or the page");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !isOpen(), "Esc closes it");
+  gBrowser.removeTab(first);
+  gBrowser.removeTab(second);
+  forgetClosed();
+});
+
 add_task(async function another_windows_tab_is_listed_as_w2_and_enter_goes_there() {
   const win2 = await BrowserTestUtils.openNewBrowserWindow();
   const far = await openTitled("Far away tab", { win: win2 });

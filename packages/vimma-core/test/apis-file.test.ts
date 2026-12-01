@@ -67,6 +67,7 @@ describe("parseServiceFile", () => {
       proposed: false,
       purpose: "triage the open issues of my repositories",
       enabled: true,
+      writeAllowance: true,
     });
     // A table, the old `[api.<name>]` form included, is an error at its line.
     expect(errorsOf('[api.s]\nspec = "x.json"\nbase = "https://a.example"\n')).toEqual([
@@ -118,7 +119,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, purpose and enabled",
+      "3 bsae: unknown key; a service has spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, purpose and enabled",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -540,6 +541,7 @@ describe("parseServiceFile", () => {
       tokenQuery: null,
       only: ["issues"],
       write: false,
+      writeAllowance: true,
       proposed: false,
       purpose: "read the issues",
     });
@@ -553,6 +555,7 @@ describe("parseServiceFile", () => {
       tokenQuery: null,
       only: [],
       write: undefined,
+      writeAllowance: true,
       proposed: false,
       purpose: undefined,
     });
@@ -844,6 +847,10 @@ describe("editServiceFile: the forms of :api set", () => {
       FILE.replace('"https://pets.example/v1"', '"https://pets.example/v2"'),
     );
     expect(textOf(edit(FILE, [{ key: "enabled", value: false }]))).toBe(`${FILE}enabled = false\n`);
+    // Delivery 13: `write_allowance`, added at the end and read back as the service's.
+    const allowance = textOf(edit(FILE, [{ key: "write_allowance", value: false }]));
+    expect(allowance).toBe(`${FILE}write_allowance = false\n`);
+    expect(parseOne(allowance, "pets.toml").service?.writeAllowance).toBe(false);
     // A key the file lacks is added at its end, an array as one line.
     const bare = 'spec = "https://pets.example/openapi.json"\nbase = "https://pets.example"\n';
     expect(textOf(edit(bare, [{ key: "only", value: ["a b", "/x"] }]))).toBe(

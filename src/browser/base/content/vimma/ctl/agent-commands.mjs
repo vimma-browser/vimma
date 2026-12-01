@@ -66,6 +66,13 @@ import {
   batchWhat,
   buildBatch,
 } from "../core/api-batch.mjs";
+import {
+  allowanceNotice,
+  allowanceOffer,
+  allowanceOutcome,
+  coveredBy,
+  writeKey,
+} from "../core/api-allowance.mjs";
 import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -285,6 +292,9 @@ ApiHost.onRemoved((name) => {
   for (const told of apiHinted.values()) told.delete(name);
   AgentGate.endApiAllowances(name);
 });
+// docs/specs/agent-apis.md behaviour 41: a standing write allowance ends when its service's file
+// or token changes, since `m` was pressed for the service as it stood.
+ApiHost.onChanged((name) => AgentGate.endWriteAllowances(name));
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -1166,6 +1176,10 @@ const COMMANDS = {
     // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
     apiRates.name(conn, state.agent?.client ?? "");
     const service = ApiHost.serviceFor(args.service, conn);
+    // agent-apis behaviour 41: the revision of the entry this call is built from, read with it,
+    // so that a change during the waits below is never taken for the entry as it was (review
+    // of Delivery 13).
+    const rev = service ? ApiHost.revision(service.name) : 0;
     if (!service) {
       // Counted for the connection, so that even a loop of calls to no service is bounded.
       const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
@@ -1253,6 +1267,41 @@ const COMMANDS = {
     // the key is the service's name and its base's origin, so a cover is never another
     // service's, nor this one's after its base moved to another origin.
     const how = callAsk(service, request, { proposedHere: here });
+    // agent-apis behaviours 39 to 42 and 50 (Delivery 13): a single write of an operation the
+    // user allowed with `m` runs without a question while its service's file and token are as
+    // they were, it is shaped like the write that was asked (decision 42), and the allowance
+    // has writes left under the grant; any other asks, and the allowance stays for those that
+    // fit. A write that asks under a grant may offer `m`.
+    const key = op && !request.read ? writeKey(service, op.id) : null;
+    /** @type {{ used: number, of: number, gen: number } | null} */
+    let covered = null;
+    if (op && key) {
+      const held = AgentGate.writeAllowances().find((a) => a.conn === conn && a.key === key);
+      const now = ApiHost.revision(service.name);
+      const heldRev = /** @type {{ rev?: unknown } | undefined} */ (held?.data)?.rev;
+      // The entry in force, not the one this call read before its waits.
+      const current = ApiHost.serviceFor(service.name, conn);
+      if (held && (heldRev !== now || rev !== now || !current)) {
+        AgentGate.endWrite(conn, key);
+      } else if (
+        held &&
+        current &&
+        coveredBy(held.data, current, op, request, now) &&
+        // Behaviour 50: a pause sends nothing and leaves the allowance as it was, so it is
+        // checked before a write is counted.
+        !apiRates.paused(conn, service, Date.now())
+      ) {
+        covered = AgentGate.takeWrite(conn, key);
+      }
+      if (!covered && rev === now) {
+        const offer = allowanceOffer(service, op, request, {
+          granted: AgentGate.grants().some((g) => g.conn === conn),
+          tried,
+          batch: false,
+        });
+        if (offer) what = { ...what, more: { ...offer, rev } };
+      }
+    }
     // Behaviour 49: the fourth read of the same bytes in a minute is refused before it is asked,
     // and pauses this connection's calls to the service. A read that is then not sent (a no, a
     // changed entry) is taken back, since only reads sent count.
@@ -1276,17 +1325,32 @@ const COMMANDS = {
       if (wrote) AgentGate.wrote(conn, wrote);
     };
     try {
-      await ask(
-        conn,
-        "agent-api-call",
-        what,
-        state,
-        rid,
-        undefined,
-        how.always ?? false,
-        how.covered,
-        how.grants ?? false,
-      );
+      if (covered && op) {
+        // A pause is checked before the write is said to run, so that no row says `allowed`
+        // for a write that was not sent (second review of Delivery 13).
+        const pause = apiRates.paused(conn, service, Date.now());
+        if (pause) throw busy(pause);
+        // Behaviour 42: shown as it happens, a log row, a notice, a transcript line.
+        AgentGate.allowed(
+          conn,
+          tool,
+          what,
+          allowanceOutcome(op.id, covered.used),
+          allowanceNotice(request, covered.used),
+        );
+      } else {
+        await ask(
+          conn,
+          "agent-api-call",
+          what,
+          state,
+          rid,
+          undefined,
+          how.always ?? false,
+          how.covered,
+          how.grants ?? false,
+        );
+      }
       allowed = true;
       // Behaviours 48 and 49: a pause that began while the question waited holds for this call
       // too; ApiHost checks the service's once more right before it sends.
@@ -1309,9 +1373,23 @@ const COMMANDS = {
     } catch (e) {
       same?.release();
       told(undefined);
+      // Behaviour 50: a `busy` refusal sends nothing and leaves the allowance as it was.
+      if (covered && key && e instanceof AgentError && e.reason === "busy") {
+        AgentGate.returnWrite(conn, key, covered.gen);
+      } else if (covered && key) {
+        AgentGate.endWrite(conn, key);
+      }
       throw e;
     }
     told(sent);
+    // Behaviour 41: a covered write that fails (a status of 400 or above, a timeout, a refusal)
+    // ends the allowance, so that the next write asks with the failure in view; a pause the
+    // service asked for sent nothing, and leaves it.
+    if (covered && key && sent.net === "paused") AgentGate.returnWrite(conn, key, covered.gen);
+    else if (covered && key) {
+      const fine = "result" in sent && sent.status !== undefined && sent.status < 400;
+      if (!fine) AgentGate.endWrite(conn, key);
+    }
     // A read that went out counts towards behaviour 49's same-bytes limit; one never sent does not.
     if (NOT_SENT.has(sent.net)) same?.release();
     if (sent.net === "paused" && "error" in sent) {

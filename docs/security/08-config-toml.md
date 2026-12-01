@@ -488,10 +488,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
   - **Line edits.** `:api confirm <name>` (after a `y` to a question in Vimma's own question
     line that shows `base` and `spec` whole), `:api set <name> write on|off`,
+    `:api set <name> write_allowance on|off`,
     `:api set <name> on|off`, `:api set <name> purpose|sites|max_chars|only|base` (`base` after a `y` to a
     question that shows the old and the new address whole), and the masked field of
     `:api token <name>` on a kept service without `auth = "token"` (once a token is entered)
-    each rewrite one line of that service's file: `proposed` removed, `write` or `enabled` set,
+    each rewrite one line of that service's file: `proposed` removed, `write`,
+    `write_allowance` or `enabled` set,
     one of the keys of behaviour 57 set or, for `sites` with no host, removed, or
     `auth = "token"` added (behaviours 43 to 45, 57 and 58, decisions 38, 50 and 51). They are
     the user's, typed on the command line or answered in Vimma's own interface, which agent
@@ -499,7 +501,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     agent command or question leads to one. Each value is held to the file's own rules
     (`serviceValueProblem`, `checkBase`) before anything is asked or written, and serialised by
     Vimma as a TOML string, integer, boolean or one-line array of strings. `editServiceFile`
-    changes only these keys (`proposed`, `write`, `enabled`, `auth`, `token_header`,
+    changes only these keys (`proposed`, `write`, `write_allowance`, `enabled`, `auth`, `token_header`,
     `purpose`, `sites`, `max_chars`, `only`, `base`), each on a plain `key = value` line, an
     array only when it is on one line, which it rewrites in place with its comment, removes
     whole, or adds at the file's end; `spec` and `read_ops` stay edits by hand. The result is
