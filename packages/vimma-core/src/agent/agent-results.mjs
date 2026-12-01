@@ -108,6 +108,23 @@ function flag(v, key) {
   return value;
 }
 
+/**
+ * A find's passage: a section number (or null) and an offset, nothing else.
+ * @param {unknown} p
+ */
+function passageOk(p) {
+  if (typeof p !== "object" || p === null || Array.isArray(p)) return false;
+  const { section, offset } = /** @type {Record<string, unknown>} */ (p);
+  const count = (/** @type {unknown} */ v) =>
+    Number.isSafeInteger(v) && /** @type {number} */ (v) >= 0;
+  return (
+    Object.keys(p).length === 2 &&
+    Object.hasOwn(p, "section") &&
+    (section === null || count(section)) &&
+    count(offset)
+  );
+}
+
 /** The fields of each kind of read part (control.mjs, `READ_PARTS`; mcp/render.rs). */
 const PART_FIELDS = /** @type {Record<string, string[]>} */ ({
   overview: ["kind", "sections", "length", "cut"],
@@ -128,8 +145,10 @@ function partText(raw) {
   const kind = part?.kind;
   if (typeof kind !== "string") throw new Broken("Vimma's read part has no kind");
   const fields = (Object.hasOwn(PART_FIELDS, kind) && PART_FIELDS[kind]) || [];
-  const extra = Object.keys(/** @type {object} */ (part)).find((k) => !fields.includes(k));
-  if (extra !== undefined) throw new Broken(`Vimma's read part has an unknown field ${extra}`);
+  // The field's name is the reply's, so it is left out of a message the model reads.
+  if (Object.keys(/** @type {object} */ (part)).some((k) => !fields.includes(k))) {
+    throw new Broken("Vimma's read part has a field it does not know");
+  }
   const count = (/** @type {string} */ key) => {
     const v = part?.[key];
     if (!Number.isSafeInteger(v) || /** @type {number} */ (v) < 0) {
@@ -170,7 +189,11 @@ function partText(raw) {
     }
     case "find": {
       const passages = part?.passages;
-      if (!Array.isArray(passages)) throw new Broken("Vimma's read part has no passages");
+      // Only their number is written, but each is checked as the protocol's validator does
+      // (control.mjs, checkReadPart), so that the part is refused whole or not at all.
+      if (!Array.isArray(passages) || passages.length > 10 || !passages.every(passageOk)) {
+        throw new Broken("Vimma's read part has no passages");
+      }
       const more = partFlag("more")
         ? " More passages match than these: add words to narrow the find."
         : "";

@@ -444,9 +444,11 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   delimiters (`part`) is numbers and flags only: `readPart` builds it from numbers, and the
   protocol's validator and contract fixtures pin its shape. `vimma-ctl mcp` and the built-in
   agent write the line after the closing delimiter that says what a part holds and how to read on
-  from those numbers alone, and refuse a `part` with any other field as a broken protocol. A
-  section request is refused only after the tab is checked again (M8), and the outline is asked
-  of the document the text came from, never of whatever the tab shows by then.
+  from those numbers alone (of a find's passages, only how many), and refuse as a broken protocol
+  a `part` with any other field or a passage other than a section and an offset, without echoing
+  the field's name. A section request is refused only after the tab is checked again (M8), and
+  the outline is asked of the document the text came from, never of whatever the tab shows by
+  then.
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out well-formed, with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`%j comes out well-formed, any look-alike in it broken`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -471,6 +473,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`sections are found in linear time, whatever marks a line holds`](../../packages/vimma-core/test/page-parts.test.ts),
   [`a part of another kind, with a string for a number or an extra field, is refused`](../../packages/vimma-core/test/control-v2.test.ts),
   [`a_read_part_ends_with_what_it_holds_after_the_delimiters`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_read_part_of_another_shape_is_a_broken_protocol`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a part of another shape is a broken protocol, never text for the model`](../../packages/vimma-core/test/agent-results.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded

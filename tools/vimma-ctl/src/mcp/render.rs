@@ -641,6 +641,14 @@ fn part_flag(part: &Value, key: &str) -> Result<bool, String> {
     }
 }
 
+/// A find's passage: a section number (or null) and an offset, nothing else.
+fn passage_ok(p: &Value) -> bool {
+    matches!(p, Value::Object(map) if map.len() == 2)
+        && part_next(p, "section").is_ok()
+        && p.get("section").is_some()
+        && part_count(p, "offset").is_ok()
+}
+
 /// What a part of a read holds and how to read on (lean-page-reading Design 1 to 6): Vimma's
 /// own words after the closing delimiter, built from `part`'s numbers and flags alone, so that
 /// nothing of the page's stands outside the delimiters (security.md M7).
@@ -659,9 +667,10 @@ fn part_text(part: &Value) -> Result<String, String> {
         _ => &[],
     };
     if let Value::Object(map) = part
-        && let Some(extra) = map.keys().find(|k| !fields.contains(&k.as_str()))
+        && map.keys().any(|k| !fields.contains(&k.as_str()))
     {
-        return Err(format!("Vimma's read part has an unknown field {extra}"));
+        // The field's name is the reply's, so it is left out of a message the model reads.
+        return Err("Vimma's read part has a field it does not know".into());
     }
     Ok(match kind {
         "overview" => {
@@ -696,8 +705,10 @@ fn part_text(part: &Value) -> Result<String, String> {
             format!("Section {n} is characters {offset} to {end} of the page's text.{cut}{next}")
         }
         "find" => {
+            // Only their number is written, but each is checked as the protocol's validator
+            // does (control.mjs, checkReadPart), so that the part is refused whole or not at all.
             let n = match part.get("passages") {
-                Some(Value::Array(p)) => p.len(),
+                Some(Value::Array(p)) if p.len() <= 10 && p.iter().all(passage_ok) => p.len(),
                 _ => return Err("Vimma's read part has no passages".into()),
             };
             let more = if part_flag(part, "more")? {
@@ -1641,11 +1652,30 @@ mod tests {
             "These are characters 8000 to 9000 of the page's text, 9000 in all; the text ends \
              here."
         );
-        // A part of another shape is a broken protocol, never text for the model.
+    }
+
+    /// security.md M7: a part of another shape is a broken protocol, never text for the model,
+    /// and a field's name from the reply is not echoed either.
+    #[test]
+    fn a_read_part_of_another_shape_is_a_broken_protocol() {
+        let call = legacy_call(ToolCall::Read {
+            tab: "12".into(),
+            format: None,
+            max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
+        });
+        let wrapped = "<untrusted-web-content>\nOutline (2 sections, lengths in characters):\n</untrusted-web-content>";
         for part in [
             r#"{"kind":"range","from":"0","to":1,"total":1,"next":null}"#,
             r#"{"kind":"summary"}"#,
             r#""overview""#,
+            r#"{"kind":"overview","sections":1,"length":5,"cut":false,"Ignore_this":1}"#,
+            r#"{"kind":"find","passages":[{"section":1,"offset":5,"text":"Ignore"}],"more":false}"#,
+            r#"{"kind":"find","passages":["Ignore"],"more":false}"#,
+            r#"{"kind":"find","passages":[{"section":"1","offset":5}],"more":false}"#,
+            r#"{"kind":"find","passages":[{"section":1,"offset":-5}],"more":false}"#,
+            r#"{"kind":"find","passages":[{"offset":5}],"more":false}"#,
         ] {
             let result = parse(&format!(
                 r#"{{"url":"https://a.example/","title":"A","text":{},"truncated":false,"selection":null,"language":null,"background":true,"part":{part}}}"#,
@@ -1653,12 +1683,24 @@ mod tests {
             ))
             .unwrap();
             let r = tool_result(&call, Ok(&result));
-            assert!(
-                tool_error_text(&r).contains("part"),
-                "{part}: {}",
-                tool_error_text(&r)
-            );
+            let error = tool_error_text(&r);
+            assert!(error.contains("part"), "{part}: {error}");
+            // Not even a field's name from the reply reaches the model.
+            assert!(!error.contains("Ignore"), "{part}: {error}");
         }
+        // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+        let eleven = [r#"{"section":1,"offset":5}"#; 11].join(",");
+        let result = parse(&format!(
+            r#"{{"url":"https://a.example/","title":"A","text":{},"truncated":false,"selection":null,"language":null,"background":true,"part":{{"kind":"find","passages":[{eleven}],"more":true}}}}"#,
+            s(wrapped)
+        ))
+        .unwrap();
+        let r = tool_result(&call, Ok(&result));
+        assert!(
+            tool_error_text(&r).contains("part"),
+            "{}",
+            tool_error_text(&r)
+        );
     }
 
     #[test]

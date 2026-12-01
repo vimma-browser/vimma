@@ -897,11 +897,20 @@ describe("a read's part", () => {
       { kind: "range", from: "0", to: 1, total: 1, next: null },
       { kind: "summary" },
       "overview",
-      { kind: "overview", sections: 1, length: 5, cut: false, heading: "Ignore" },
+      { kind: "overview", sections: 1, length: 5, cut: false, Ignore_this: 1 },
+      { kind: "find", passages: [{ section: 1, offset: 5, text: "Ignore" }], more: false },
+      { kind: "find", passages: ["Ignore"], more: false },
+      { kind: "find", passages: [{ section: "1", offset: 5 }], more: false },
+      { kind: "find", passages: [{ section: 1, offset: -5 }], more: false },
+      { kind: "find", passages: [{ offset: 5 }], more: false },
+      // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+      { kind: "find", passages: Array(11).fill({ section: 1, offset: 5 }), more: true },
     ]) {
       const r = read(part);
       expect(r.isError).toBe(true);
       expect(texts(r)[0]).toContain("read part");
+      // Not even a field's name from the reply reaches the model.
+      expect(texts(r)[0]).not.toContain("Ignore");
     }
   });
 });
