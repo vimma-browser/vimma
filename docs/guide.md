@@ -79,13 +79,14 @@ What works today, each with the section that explains it:
   [`:site`](#site-permissions).
 - **Scriptable** ([vimma-ctl](#scripting-with-vimma-ctl), shipped and updated with Vimma): a
   token-protected control socket; AI agents reach one [agent workspace](#agent-workspace)
-  through MCP, where they can read, open, scroll and search pages, follow their links, list and
-  click their buttons, fill their fields (never a password or card number), take a screenshot, read
-  a page's errors and show you a page. An agent asks you first, one answer lets it work through its
-  task until it quits, and paying or sending a form with text or personal details still asks,
-  showing what is sent or the total the page states, except for a form button you allow for the
-  grant, a button whose script sends data without a form, and a checkout Vimma does not recognise
-  as one ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
+  through MCP, where they can read pages (an overview first, then the part they need), open,
+  scroll and search them, follow their links, list and click their buttons, fill their fields
+  (never a password or card number), take a screenshot, read a page's errors and show you a page.
+  An agent asks you first, one answer lets it work through its task until it quits, and paying or
+  sending a form with text or personal details still asks, showing what is sent or the total the
+  page states, except for a form button you allow for the grant, a button whose script sends data
+  without a form, and a checkout Vimma does not recognise as one
+  ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
 - **[APIs for agents](#apis-for-agents)** (experimental, off unless you turn on
   `vimma.feature.agent_apis`): add a service as a file in `~/.config/vimma/apis/` by its OpenAPI
   description, or with `:api add` and its address, or try one an agent proposes for that agent
@@ -2989,7 +2990,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | Tool                | What the agent can do                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                              |
-| `vimma_read_page`   | Read a tab's text, as Markdown or plain text, marked as untrusted web content.                           |
+| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.    |
 | `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                      |
 | `vimma_close_tab`   | Close one of its tabs.                                                                                   |
 | `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys. |
@@ -3668,6 +3669,28 @@ with the rest of your computer.
   while (`:control on 15`) when you script Vimma yourself.
 - **Malware running as you** can do the same, with or without agents
   ([security model](security/)).
+
+#### Reading a page
+
+`vimma_read_page` gives an agent a page's overview first, so that it fills its context with the
+part of the page it needs rather than the whole text. The English Wikipedia article on web
+browsers, for example, reads as an overview of about 2,800 characters, against 46,000 for its whole
+text with link addresses.
+
+- **The overview**, what a read with only a tab returns: the page's outline, each section with a
+  number and its length; its forms and their fields (type and caption, never a value you typed);
+  how many links, buttons and fields it has; and its first 1,500 characters of text, with links
+  as their text alone. `max_chars` makes that opening shorter.
+- **More, when the agent asks:** `section` with a number from the outline gives that section;
+  `find` with some words gives up to 10 passages that hold all of them, each with its section
+  and position; `offset` with `max_chars` gives that range of the text, and says where the next
+  one starts. `links: true` keeps the links' addresses in any of these.
+- **The whole text** comes with `format` (`markdown` or `text`) and no part, as before.
+- **The built-in agent** reads the same way, and the questions and grants are the same whatever
+  part is read: a section is no less a read of the page than the whole text.
+- **Sections follow the page's headings,** matched in order in the text that Reader View keeps.
+  A heading it leaves out (a page title it moves into its own title, a sidebar heading) is listed
+  with length 0; `find` and `offset` still reach the text around it.
 
 #### Moving around a page
 

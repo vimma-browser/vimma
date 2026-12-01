@@ -637,7 +637,137 @@ fn read_items(result: &Value) -> Result<Vec<Value>, String> {
             "The page's selection (untrusted web content too):\n{selection}"
         )));
     }
+    if let Some(part) = result.get("part") {
+        items.push(text_item(&part_text(part)?));
+    }
     Ok(items)
+}
+
+/// A count of a read's `part`.
+fn part_count(part: &Value, key: &str) -> Result<u64, String> {
+    part.get(key)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| format!("Vimma's read part has no count {key}"))
+}
+
+/// A count of a read's `part` that is null at the end of the page.
+fn part_next(part: &Value, key: &str) -> Result<Option<u64>, String> {
+    match part.get(key) {
+        Some(Value::Null) => Ok(None),
+        _ => part_count(part, key).map(Some),
+    }
+}
+
+fn part_flag(part: &Value, key: &str) -> Result<bool, String> {
+    match part.get(key) {
+        Some(Value::Bool(b)) => Ok(*b),
+        _ => Err(format!("Vimma's read part has no boolean {key}")),
+    }
+}
+
+/// A find's passage: a section number (or null) and an offset, nothing else.
+fn passage_ok(p: &Value) -> bool {
+    matches!(p, Value::Object(map) if map.len() == 2)
+        && part_next(p, "section").is_ok()
+        && p.get("section").is_some()
+        && part_count(p, "offset").is_ok()
+}
+
+/// What a part of a read holds and how to read on (lean-page-reading Design 1 to 6): Vimma's
+/// own words after the closing delimiter, built from `part`'s numbers and flags alone, so that
+/// nothing of the page's stands outside the delimiters (security.md M7).
+fn part_text(part: &Value) -> Result<String, String> {
+    let kind = match part.get("kind") {
+        Some(Value::String(k)) => k.as_str(),
+        _ => return Err("Vimma's read part has no kind".into()),
+    };
+    // The fields of each kind, as vimma-core's `READ_PARTS`: any other field is refused, so
+    // that nothing but these numbers and flags is ever expected outside the delimiters.
+    let fields: &[&str] = match kind {
+        "overview" => &["kind", "sections", "length", "cut"],
+        "section" => &["kind", "n", "offset", "length", "next", "cut"],
+        "find" => &["kind", "passages", "more"],
+        "range" => &["kind", "from", "to", "total", "next"],
+        _ => &[],
+    };
+    if let Value::Object(map) = part
+        && map.keys().any(|k| !fields.contains(&k.as_str()))
+    {
+        // The field's name is the reply's, so it is left out of a message the model reads.
+        return Err("Vimma's read part has a field it does not know".into());
+    }
+    Ok(match kind {
+        "overview" => {
+            let sections = match part_count(part, "sections")? {
+                0 => "no sections".to_string(),
+                1 => "1 section".to_string(),
+                n => format!("{n} sections"),
+            };
+            let length = part_count(part, "length")?;
+            part_flag(part, "cut")?;
+            format!(
+                "This is the page's overview: its outline has {sections}, and its text is \
+                 {length} characters. To read more, call vimma_read_page with section and a \
+                 number from the outline, find and words on the page, offset (with max_chars) for \
+                 a range of the text, or format for the whole text; add links: true to a section, \
+                 find or range to keep the links' URLs."
+            )
+        }
+        "section" => {
+            let n = part_count(part, "n")?;
+            let offset = part_count(part, "offset")?;
+            let end = offset.saturating_add(part_count(part, "length")?);
+            let cut = if part_flag(part, "cut")? {
+                " It was cut to max_chars: read the rest with offset and max_chars."
+            } else {
+                ""
+            };
+            let next = match part_next(part, "next")? {
+                Some(next) => format!(" The next section is {next}."),
+                None => " It is the last section.".to_string(),
+            };
+            format!("Section {n} is characters {offset} to {end} of the page's text.{cut}{next}")
+        }
+        "find" => {
+            // Only their number is written, but each is checked as the protocol's validator
+            // does (control.mjs, checkReadPart), so that the part is refused whole or not at all.
+            let n = match part.get("passages") {
+                Some(Value::Array(p)) if p.len() <= 10 && p.iter().all(passage_ok) => p.len(),
+                _ => return Err("Vimma's read part has no passages".into()),
+            };
+            let more = if part_flag(part, "more")? {
+                " More passages match than these: add words to narrow the find."
+            } else {
+                ""
+            };
+            match n {
+                0 => "No passage of the page's text holds every word of find. Try other words, \
+                      or read a section from the overview's outline."
+                    .to_string(),
+                1 => format!(
+                    "1 passage of the page's text holds every word of find, headed by its \
+                     section and offset.{more}"
+                ),
+                n => format!(
+                    "{n} passages of the page's text hold every word of find, each headed by its \
+                     section and offset.{more}"
+                ),
+            }
+        }
+        "range" => {
+            let from = part_count(part, "from")?;
+            let to = part_count(part, "to")?;
+            let total = part_count(part, "total")?;
+            let next = match part_next(part, "next")? {
+                Some(next) => format!("the next range starts at offset {next}."),
+                None => "the text ends here.".to_string(),
+            };
+            format!(
+                "These are characters {from} to {to} of the page's text, {total} in all; {next}"
+            )
+        }
+        _ => return Err("Vimma's read part is of no kind it knows".into()),
+    })
 }
 
 /// What an element list is (agent-speed S3): how to read it is in `vimma_elements`'
@@ -1404,7 +1534,7 @@ mod tests {
     use super::*;
     use crate::json::parse;
     use crate::mcp::test_support::*;
-    use crate::mcp::{Action, FillField, FillValue, ListFilters, META_SERVER, Protocol};
+    use crate::mcp::{Action, FillField, FillValue, ListFilters, META_SERVER, Protocol, ReadPart};
     use std::time::Duration;
 
     // Spec: given an answer, two text items, the header first; the text is passed on as Vimma
@@ -1415,6 +1545,8 @@ mod tests {
             tab: "12".into(),
             format: None,
             max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
         });
         let wrapped = "<untrusted-web-content>\nSerde is a framework.\n</untrusted-web-content>";
         let result = parse(&format!(
@@ -1447,6 +1579,8 @@ mod tests {
             tab: "12".into(),
             format: None,
             max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
         });
         let title = "t".repeat(150);
         let result = parse(&format!(
@@ -1464,6 +1598,133 @@ mod tests {
         assert!(t[0].contains("background"), "{}", t[0]);
         assert!(t[2].starts_with("The page's selection"), "{}", t[2]);
         assert!(t[2].ends_with("</untrusted-web-content>"), "{}", t[2]);
+    }
+
+    /// lean-page-reading Design 1 to 6 and Security: a part's text stays as Vimma wrapped it,
+    /// and what it holds and how to read on is Vimma's own line, after the closing delimiter,
+    /// built from the numbers of `part` alone.
+    #[test]
+    fn a_read_part_ends_with_what_it_holds_after_the_delimiters() {
+        let call = legacy_call(ToolCall::Read {
+            tab: "12".into(),
+            format: None,
+            max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
+        });
+        let wrapped = "<untrusted-web-content>\nOutline (2 sections, lengths in characters):\n</untrusted-web-content>";
+        let last = |part: &str| {
+            let result = parse(&format!(
+                r#"{{"url":"https://a.example/","title":"A","text":{},"truncated":false,"selection":null,"language":null,"background":true,"part":{part}}}"#,
+                s(wrapped)
+            ))
+            .unwrap();
+            let t = texts(&tool_result(&call, Ok(&result)));
+            assert_eq!(t.len(), 3, "{t:?}");
+            assert_eq!(t[1], wrapped);
+            t[2].clone()
+        };
+        assert_eq!(
+            last(r#"{"kind":"overview","sections":2,"length":9000,"cut":true}"#),
+            "This is the page's overview: its outline has 2 sections, and its text is 9000 \
+             characters. To read more, call vimma_read_page with section and a number from the \
+             outline, find and words on the page, offset (with max_chars) for a range of the \
+             text, or format for the whole text; add links: true to a section, find or range to \
+             keep the links' URLs."
+        );
+        assert!(
+            last(r#"{"kind":"overview","sections":1,"length":80,"cut":false}"#)
+                .contains("its outline has 1 section, and")
+        );
+        assert!(
+            last(r#"{"kind":"overview","sections":0,"length":80,"cut":false}"#)
+                .contains("its outline has no sections, and")
+        );
+        assert_eq!(
+            last(r#"{"kind":"section","n":3,"offset":120,"length":800,"next":4,"cut":true}"#),
+            "Section 3 is characters 120 to 920 of the page's text. It was cut to max_chars: \
+             read the rest with offset and max_chars. The next section is 4."
+        );
+        assert_eq!(
+            last(r#"{"kind":"section","n":4,"offset":920,"length":0,"next":null,"cut":false}"#),
+            "Section 4 is characters 920 to 920 of the page's text. It is the last section."
+        );
+        assert_eq!(
+            last(r#"{"kind":"find","passages":[],"more":false}"#),
+            "No passage of the page's text holds every word of find. Try other words, or read a \
+             section from the overview's outline."
+        );
+        assert_eq!(
+            last(r#"{"kind":"find","passages":[{"section":null,"offset":0}],"more":false}"#),
+            "1 passage of the page's text holds every word of find, headed by its section and \
+             offset."
+        );
+        assert_eq!(
+            last(
+                r#"{"kind":"find","passages":[{"section":1,"offset":5},{"section":2,"offset":90}],"more":true}"#
+            ),
+            "2 passages of the page's text hold every word of find, each headed by its section \
+             and offset. More passages match than these: add words to narrow the find."
+        );
+        assert_eq!(
+            last(r#"{"kind":"range","from":0,"to":4000,"total":9000,"next":4000}"#),
+            "These are characters 0 to 4000 of the page's text, 9000 in all; the next range \
+             starts at offset 4000."
+        );
+        assert_eq!(
+            last(r#"{"kind":"range","from":8000,"to":9000,"total":9000,"next":null}"#),
+            "These are characters 8000 to 9000 of the page's text, 9000 in all; the text ends \
+             here."
+        );
+    }
+
+    /// security.md M7: a part of another shape is a broken protocol, never text for the model,
+    /// and a field's name from the reply is not echoed either.
+    #[test]
+    fn a_read_part_of_another_shape_is_a_broken_protocol() {
+        let call = legacy_call(ToolCall::Read {
+            tab: "12".into(),
+            format: None,
+            max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
+        });
+        let wrapped = "<untrusted-web-content>\nOutline (2 sections, lengths in characters):\n</untrusted-web-content>";
+        for part in [
+            r#"{"kind":"range","from":"0","to":1,"total":1,"next":null}"#,
+            r#"{"kind":"summary"}"#,
+            r#""overview""#,
+            r#"{"kind":"overview","sections":1,"length":5,"cut":false,"Ignore_this":1}"#,
+            r#"{"kind":"find","passages":[{"section":1,"offset":5,"text":"Ignore"}],"more":false}"#,
+            r#"{"kind":"find","passages":["Ignore"],"more":false}"#,
+            r#"{"kind":"find","passages":[{"section":"1","offset":5}],"more":false}"#,
+            r#"{"kind":"find","passages":[{"section":1,"offset":-5}],"more":false}"#,
+            r#"{"kind":"find","passages":[{"offset":5}],"more":false}"#,
+        ] {
+            let result = parse(&format!(
+                r#"{{"url":"https://a.example/","title":"A","text":{},"truncated":false,"selection":null,"language":null,"background":true,"part":{part}}}"#,
+                s(wrapped)
+            ))
+            .unwrap();
+            let r = tool_result(&call, Ok(&result));
+            let error = tool_error_text(&r);
+            assert!(error.contains("part"), "{part}: {error}");
+            // Not even a field's name from the reply reaches the model.
+            assert!(!error.contains("Ignore"), "{part}: {error}");
+        }
+        // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+        let eleven = [r#"{"section":1,"offset":5}"#; 11].join(",");
+        let result = parse(&format!(
+            r#"{{"url":"https://a.example/","title":"A","text":{},"truncated":false,"selection":null,"language":null,"background":true,"part":{{"kind":"find","passages":[{eleven}],"more":true}}}}"#,
+            s(wrapped)
+        ))
+        .unwrap();
+        let r = tool_result(&call, Ok(&result));
+        assert!(
+            tool_error_text(&r).contains("part"),
+            "{}",
+            tool_error_text(&r)
+        );
     }
 
     #[test]
@@ -2971,6 +3232,8 @@ mod tests {
             tab: "12".into(),
             format: None,
             max_chars: None,
+            part: ReadPart::Overview,
+            links: false,
         });
         let result = |api: &str| {
             parse(&format!(
