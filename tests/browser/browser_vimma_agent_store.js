@@ -637,9 +637,25 @@ addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks
       ),
     );
     AgentGate.answer(q.id, { kind: "once" });
-    await TestUtils.waitForTick();
+    // A checkpoint the same task asked while its write was out: its line is on disk at once.
+    AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
+    const form = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_activate"),
+        "the form asks",
+      ),
+    );
+    AgentGate.answer(form.id, { kind: "once" });
+    const sentForm = "record: send a form on example.com: yes";
+    await until(async () => (await storedLines(c.id)).includes(sentForm), "the form's line");
     AgentChat.stop(c.id);
-    await AgentChat.send(c.id, script([{ reply: "Hello again." }]));
+    await AgentChat.send(c.id, script([{ hold: true, reply: "Hello again." }]));
+    Assert.ok(
+      (await storedLines(c.id)).includes(sentForm),
+      "the stopped task's line stays on disk while it finishes and the next task runs",
+    );
+    for (const release of held.values()) release();
+    held.clear();
     const line = `POST example.com${new URL(API_SERVICE).pathname} → 200`;
     await until(() => !AgentChat.get(c.id).running, "the later task ended");
     await until(
@@ -647,15 +663,16 @@ addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks
       "the stopped task's summary is stored once its write's reply came",
     );
     const lines = await storedLines(c.id);
-    const at = lines.indexOf(`record: ${line}`);
-    Assert.ok(
-      lines[at - 1]?.startsWith("summary: task stopped"),
-      `the line follows the stopped task's summary: ${JSON.stringify(lines)}`,
+    const at = lines.findIndex((l) => l.startsWith("summary: task stopped"));
+    Assert.deepEqual(
+      lines.slice(at + 1),
+      [sentForm, `record: ${line}`],
+      `the stopped task's summary is followed by its own lines: ${JSON.stringify(lines)}`,
     );
     Assert.equal(
       lines.filter((l) => l.startsWith("record:")).length,
-      1,
-      "and the later task has no line of it",
+      2,
+      "and the later task has no line of them",
     );
   });
 });

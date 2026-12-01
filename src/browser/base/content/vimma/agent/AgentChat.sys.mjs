@@ -176,6 +176,17 @@ function changed() {
   }
 }
 
+/**
+ * What conversation `c`'s file holds: with the record lines of a stopped task still finishing,
+ * oldest first, before the running task's, so that a line on disk stays there until its task's
+ * summary takes it (M79).
+ * @param {Conversation} c
+ */
+function fileOf(c) {
+  const late = [...c.late.keys()].sort((a, b) => a - b).flatMap((g) => c.late.get(g) ?? []);
+  return storedRecord({ ...c, record: [...late, ...c.record] });
+}
+
 /** @param {{ tool: string, what?: Record<string, unknown> }} q */
 const isApiWrite = (q) => q.tool === "vimma_api_call" && !!q.what?.write;
 
@@ -358,7 +369,7 @@ function tellStored(c, where) {
 function persist(c) {
   // A deleted conversation's task may still end after its file went: nothing comes back.
   if (!c.stored.length || conversations.get(c.id) !== c) return;
-  const save = AgentStore.save(storedRecord(c)).then(
+  const save = AgentStore.save(fileOf(c)).then(
     (where) => tellStored(c, where),
     (e) => {
       const name = /** @type {Thrown} */ (e)?.name;
@@ -1254,7 +1265,7 @@ export const AgentChat = {
       last: c.used,
       // What the file of the store holds, cut to its newest entries as there, so an export
       // equals one after a restart.
-      entries: storedRecord(c).entries,
+      entries: fileOf(c).entries,
       running: isRunning(c),
     };
     return exportConversation(

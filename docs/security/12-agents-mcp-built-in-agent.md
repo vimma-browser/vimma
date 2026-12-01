@@ -496,14 +496,17 @@ for the user.
   allowed, when its call ends, from the request as asked and sent and the reply's status alone,
   carried to the conversation by the gate's `wrote` event, which only a built-in connection's
   write makes: the status, or `no reply` when the request reached the network and no reply came
-  (a timeout, a network error, a reply too large to read). A write that never reached the
+  (a timeout, a network error, a reply too large to read, also a connection Firefox refused
+  after the channel opened, before anything was written). A write that never reached the
   network (the entry changed, no token, the service's pause, an address check that refused its
   name, a port Firefox refuses) **must not** make one, so the record never says a service may
-  have been written to when it was not; one that did **must** make one, also with a status above
-  HTTP's range or a host a line cannot show (`PUT to a host not shown → 201`). The line goes to
-  the task that asked the write, also when that task was stopped and the next one began before
-  the call ended. A write's line is stored when its call ends, so a crash while it is out leaves
-  none. It
+  have been written to when it was not; one that did **must** make one, also with a status
+  outside HTTP's range (Firefox reads 000 to 999) or a host a line cannot show
+  (`PUT to a host not shown → 201`). The line goes to the task that asked the write, also when
+  that task was stopped and the next one began before the call ended, while the stopped task
+  has not ended; once it has, the line joins the record of the last task that ended, as a
+  download answered late does. A stopped task's lines stay in the file while it finishes. A
+  write's line is stored when its call ends, so a crash while it is out leaves none. It
   **must not** hold page text, the page's total, a button's text, a field's name or value, a
   download's or a save's name, a request body or text the model wrote. A task keeps at most 50
   lines, then `and N more`; a line is stored when the user answers, so it survives a crash,

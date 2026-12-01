@@ -638,7 +638,7 @@ describe("recordLine", () => {
 
   // M79: a write that went out is never left out of the record.
   test("a write that went out is a line whatever status Firefox read and whatever its host", () => {
-    for (const status of [600, 999]) {
+    for (const status of [0, 99, 600, 999]) {
       expect(
         recordLine({ kind: "api-write", method: "POST", url: "https://a.example/x", status }),
       ).toBe(`POST a.example/x → ${status}`);
@@ -673,8 +673,9 @@ describe("recordLine", () => {
       { method: "POST", url: "file:///etc/passwd", status: 200 },
       { method: "POST X", url: "https://a.example/", status: 200 },
       { method: "", url: "https://a.example/", status: 200 },
-      { method: "POST", url: "https://a.example/", status: 99 },
       { method: "POST", url: "https://a.example/", status: 200.5 },
+      { method: "POST", url: "https://a.example/", status: 1000 },
+      { method: "POST", url: "https://a.example/", status: -1 },
     ]) {
       expect(recordLine({ kind: "api-write", ...bad }), JSON.stringify(bad)).toBeNull();
     }

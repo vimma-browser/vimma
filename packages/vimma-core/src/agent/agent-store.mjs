@@ -346,9 +346,10 @@ export function recordLine(e) {
     const target = apiTarget(e.method, e.url);
     if (!target) return null;
     if (e.status === null) return `${target} → no reply`;
-    // Firefox reads any status up to 999 (nsHttpResponseHead::ParseStatusLine_locked): a write
-    // that went out is not left out because its service answered with one above HTTP's range.
-    if (!Number.isInteger(e.status) || e.status < 100 || e.status > 999) return null;
+    // Firefox reads any three digits as the status, 000 to 999 (nsHttpResponseHead's
+    // ParseStatusLine_locked): a write that went out is not left out because its service
+    // answered with one outside HTTP's range.
+    if (!Number.isInteger(e.status) || e.status < 0 || e.status > 999) return null;
     return `${target} → ${e.status}`;
   }
   if (e.kind !== "answered") return null;
