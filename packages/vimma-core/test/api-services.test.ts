@@ -258,6 +258,7 @@ describe("tabAddSpec", () => {
       agent: true,
     });
     expect("refuse" in r && r.refuse).toMatch(/agent workspace/);
+    expect("refuse" in r && r.refuse).toContain("let the agent propose the service");
     expect("refuse" in r && r.refuse).toContain(":api add <address>");
   });
 });

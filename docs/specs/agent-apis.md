@@ -922,8 +922,8 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     as `text/plain`, a documentation page and a tab still without a document are refused with
     `:api add needs an address: this tab shows no JSON description`, and nothing is downloaded
     or asked. The address is the tab's own, as the browser holds it, without its fragment,
-    which never reaches the server; nothing the page shows or says is read, and a JSON document
-    runs no page script that could change the address. It is then held to `spec`'s rules as a
+    which never reaches the server; nothing the page shows or says is read, and a document in
+    Firefox's JSON viewer runs no page script that could change the address. It is then held to `spec`'s rules as a
     typed address is (behaviour 33), with the same refusals: an `http` address, a local host, a
     query, a user name. Vimma downloads the description itself, as for a typed address, and
     never takes what the tab shows, because a page may show a signed-in user another document
@@ -935,7 +935,9 @@ These add to "Managing services from Vimma" and to the list above, one pull requ
     chosen its address, and an address an agent chooses goes through a proposal, whose file
     keeps `proposed` and whose first call on each connection asks (behaviours 24 and 25), while
     `:api add`'s keep writes none and its try is unasked for every agent (behaviour 33). A
-    private window has no APIs (decision 18) and refuses `:api add` before it looks at a tab.
+    private window has no APIs (decision 18) and refuses `:api add` before it looks at a tab. A
+    tab the user moved out of the agent workspace (`:wsmove`, `m` in the picker) is reopened in
+    the user's container and counts as the user's choice, because moving it is the user's act.
 
 ## Research
 

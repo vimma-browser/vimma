@@ -233,21 +233,34 @@ add_task(async function api_add_without_an_address_refuses_an_agent_tab_and_a_pr
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
     });
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SPEC);
+    // A conversation's container of Vimma's own agent is the agent workspace's too.
+    const uid = Services.uuid.generateUUID().toString().slice(1, -1);
+    const conversation = WorkspaceStore.createConversationContainer(uid);
+    const chatTab = BrowserTestUtils.addTab(gBrowser, SPEC, {
+      userContextId: conversation,
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    });
+    await BrowserTestUtils.browserLoaded(chatTab.linkedBrowser, false, SPEC);
     const before = gBrowser.selectedTab;
-    gBrowser.selectedTab = tab;
     /** @type {string[]} */
     const said = [];
     let asked = false;
-    const r = runApi(window, "add", (text) => said.push(text), {
-      choose: () => (asked = true),
-    });
+    for (const t of [tab, chatTab]) {
+      gBrowser.selectedTab = t;
+      Assert.equal(gBrowser.selectedBrowser.documentContentType, "application/json");
+      const r = runApi(window, "add", (text) => said.push(text), {
+        choose: () => (asked = true),
+      });
+      Assert.stringContains(r?.text ?? "", "agent workspace", "refused");
+      Assert.stringContains(r?.text ?? "", "let the agent propose", "and says what to do");
+      Assert.equal(r?.error, true);
+    }
     gBrowser.selectedTab = before;
-    Assert.stringContains(r?.text ?? "", "agent workspace", "refused");
-    Assert.stringContains(r?.text ?? "", ":api add <address>", "and says to type the address");
-    Assert.equal(r?.error, true);
     Assert.ok(!asked, "nothing was asked");
     Assert.deepEqual(said, [], "nothing was downloaded");
     BrowserTestUtils.removeTab(tab);
+    BrowserTestUtils.removeTab(chatTab);
+    await WorkspaceStore.deleteConversationContainer(uid);
     Services.prefs.setBoolPref(MCP_ENABLED_PREF, false);
     await VimmaControl.settled();
 

@@ -2190,8 +2190,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   anonymously, from an origin the description names, within the proposing agent's grant.
   `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). `:api add` with no
   address takes a tab's address only outside the agent workspace and its conversations'
-  containers, so an address an agent opened never becomes, by one `k`, a kept service without
-  `proposed` or a try that every agent calls unasked; the agent proposes it instead.
+  containers, so an address an agent opened does not become, by one `k` in that tab, a kept
+  service without `proposed` or a try that every agent calls unasked; the agent proposes it
+  instead. A tab the user moves out of the agent workspace (`:wsmove`, `m` in the picker) is
+  reopened in the user's container and then counts as the user's choice, by that act.
   [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
   After `k`, `ApiHost`
   downloads the description as M69 says (no cookie, no redirect, the byte cap, the local-address

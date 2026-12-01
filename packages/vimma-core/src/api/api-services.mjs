@@ -162,7 +162,8 @@ export function tabAddSpec({ contentType, address, agent = false }) {
     return {
       refuse:
         ":api add takes no address from a tab of the agent workspace, where an agent may have " +
-        "chosen it: type it (:api add <address>), or let the agent propose the service",
+        "chosen it: let the agent propose the service, or type an address you chose " +
+        "(:api add <address>)",
     };
   }
   const hash = address.indexOf("#");

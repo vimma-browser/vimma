@@ -389,7 +389,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     tab of the agent workspace or a conversation's container, where an agent may have chosen
     the address and would get a file without `proposed`. The address then meets the same
     `spec` rules and the same download as a typed one: what the tab shows is never read, so a
-    page cannot hand Vimma a description other than what Vimma's own request gets.
+    page cannot hand Vimma a description other than what Vimma's own request gets. Not
+    covered: a page that opened the JSON tab with `window.open` can point it at another https
+    JSON address until Enter is pressed; the question then shows that address whole, and the
+    user's answer is the check, as for a typed address. A tab the user moved out of the agent
+    workspace counts as the user's own.
     [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
     [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
     [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
