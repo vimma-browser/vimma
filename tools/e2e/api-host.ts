@@ -296,7 +296,12 @@ export function writeConfigFolder(
   if (agent) {
     mkdirSync(folder, { recursive: true });
     const file = join(folder, "config.toml");
-    const before = existsSync(file) ? `${readFileSync(file, "utf8")}\n` : "";
+    let before = "";
+    try {
+      before = `${readFileSync(file, "utf8")}\n`;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
     writeFileSync(file, `${before}${agent}`);
   }
   if (from || agent) ownOnly(folder);
