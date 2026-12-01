@@ -970,7 +970,7 @@ const COMMANDS = {
     proposalCounts.set(conn, made + 1);
     // agent-apis behaviours 37 and 55: a name in force for this agent (a kept service, or its
     // own try) is not taken here; the proposal may widen it, checked once its values are.
-    const widens = typeof args.name === "string" && ApiHost.serviceFor(args.name, conn) !== null;
+    const widens = typeof args.name === "string" && ApiHost.widenable(args.name, conn);
     let proposal;
     try {
       // A name a running try holds is taken too (agent-apis behaviour 31).

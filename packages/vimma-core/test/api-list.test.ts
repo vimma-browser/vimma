@@ -102,9 +102,10 @@ describe("a widened service's row", () => {
       { ...KEPT, widened: { by: "agent claude-code", ended: false, operations: "111 of 1,281" } },
     ]);
     expect(live?.state).toBe("kept");
+    // Right after base, so that a row cut at the window's edge still shows it.
     expect(live?.detail).toBe(
-      "https://api.github.com · token set · write off · 87 of 1,281 operations · widened by " +
-        "agent claude-code to 111 of 1,281 (:api keep github writes it) · " +
+      "https://api.github.com · widened by agent claude-code to 111 of 1,281 (:api keep " +
+        "github writes it) · token set · write off · 87 of 1,281 operations · " +
         "~/.config/vimma/apis/github.toml",
     );
     const [ended] = apiItems([

@@ -630,7 +630,8 @@ add_task(async function api_keep_writes_a_widening_to_a_hand_written_file() {
     await IOUtils.writeUTF8(file, edited);
     await ConfigHost.reload();
     await runCommand("api keep cats");
-    Assert.stringContains(await notice(), "changed since");
+    // The edit ended the widening for good: the file is the user's as it is.
+    Assert.equal(await notice(), "cats: kept already, in apis/cats.toml");
     Assert.equal(await IOUtils.readUTF8(file), edited, "the file is as the user left it");
     Assert.deepEqual(await listed(c), { cats: 21 }, "the widening no longer applies");
     c.close();
@@ -719,6 +720,42 @@ add_task(async function a_base_may_fit_a_servers_template_within_its_registrable
         `${other}: refused as a base the description does not name`,
       );
     }
+    c.close();
+  });
+});
+
+// Review of Delivery 11: `:api drop` ends a widening of a kept file, and a file edited and then
+// put back as it was does not bring an ended widening back.
+add_task(async function api_drop_ends_a_widening_and_an_edit_ends_it_for_good() {
+  await withApis(async ({ folder }) => {
+    await fetch(`${SPEC}?large`, { cache: "no-store" });
+    const file = PathUtils.join(folder, "cats.toml");
+    const text = `spec = "${SPEC}"\nbase = "${BASE}"\nonly = ["pet"]\nwrite = false\n`;
+    await IOUtils.makeDirectory(folder, { ignoreExisting: true });
+    await IOUtils.writeUTF8(file, text);
+    await ConfigHost.reload();
+    const c = await agentClient();
+    await grant(c);
+    const widen = async () => {
+      const { id, q } = await proposeAsked(c, { ...PROPOSAL, name: "cats", only: ["pulls"] });
+      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      Assert.deepEqual((await c.response(id)).result, { widened: "cats", operations: 21 });
+    };
+    await widen();
+    await runCommand("api drop cats");
+    Assert.equal(
+      await notice(),
+      "cats: widening ended (:api keep cats writes it until Vimma quits)",
+    );
+    Assert.deepEqual(await listed(c), { cats: 1 }, "dropped, the file's list is in force");
+    await widen();
+    await IOUtils.writeUTF8(file, text.replace("write = false", "write = true"));
+    await ConfigHost.reload();
+    await IOUtils.writeUTF8(file, text);
+    await ConfigHost.reload();
+    Assert.deepEqual(await listed(c), { cats: 1 }, "the file put back does not bring it back");
+    await runCommand("api keep cats");
+    Assert.equal(await notice(), "cats: kept already, in apis/cats.toml");
     c.close();
   });
 });

@@ -208,8 +208,10 @@ let revokes = 0;
  * A widening before its question (behaviours 37 and 55): what it adds, the service it widens (a
  * kept file's as read, or the agent's own try), what that service may do in the question's
  * words, and the count of `:mcp revoke`s when it was checked.
- * @typedef {{ widen: Widening, base: ApiService, tried: Try | null, access: string,
- *   revokes: number }} PreparedWidening
+ * `current`: the service as the agent saw it then, so that a second widening answered after a
+ * first one changed it is refused rather than replacing it.
+ * @typedef {{ widen: Widening, base: ApiService, current: ApiService, tried: Try | null,
+ *   access: string, revokes: number }} PreparedWidening
  */
 /**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
@@ -1207,6 +1209,12 @@ export const ApiHost = {
     const before = new Set(services.map((x) => x.name));
     rows = next;
     services = next.flatMap((r) => (r.service ? [r.service] : []));
+    // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
+    // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
+    // later does not bring it back unasked (review of Delivery 11).
+    for (const [name, w] of widenings) {
+      if (!sameService(serviceNamed(name), w.base)) widenings.delete(name);
+    }
     // Decision 59: a service that left the folder, removed with `:api remove`, deleted by hand or
     // by a sync, or out of force with an error, leaves no allowance or record behind, so a file
     // of that name later is asked about as a new service.
@@ -1480,7 +1488,7 @@ export const ApiHost = {
   async keep(name) {
     // Behaviour 55, decision 48: a widening of a kept file is written by rewriting that file's
     // `only` and `purpose` lines, whoever wrote it, because the user typed this command.
-    const w = serviceNamed(name) ? widenings.get(name) : undefined;
+    const w = widenedFile(name);
     if (w) {
       const r = await editKept(w.base, [
         { key: "only", value: w.service.only },
@@ -1540,6 +1548,15 @@ export const ApiHost = {
    * @returns {{ text: string, error: boolean }}
    */
   drop(name) {
+    // Behaviour 55: a widening of a kept file ends as a try does.
+    const w = widenedFile(name);
+    if (w && !w.ended) {
+      endWidenings((x) => x === w);
+      return {
+        text: `${name}: widening ended (:api keep ${name} writes it until Vimma quits)`,
+        error: false,
+      };
+    }
     const t = tries.get(name);
     if (t && !t.ended) {
       endTries((x) => x === t);
@@ -1624,6 +1641,16 @@ export const ApiHost = {
       return t && !serviceNamed(name) ? [{ service: t.service, tried: true }] : [];
     });
     return [...kept, ...tried];
+  },
+
+  /**
+   * Whether a proposal of `name` by `owner` would widen a service in force for it (behaviour 37):
+   * a kept service, or `owner`'s own try; never a try of `:api add`, which is every connection's.
+   * @param {string} name @param {ConnId} owner
+   */
+  widenable(name, owner) {
+    if (!ApiHost.enabled) return false;
+    return !!serviceNamed(name) || liveTry(name, owner)?.owner === owner;
   },
 
   /**
@@ -2357,6 +2384,7 @@ export const ApiHost = {
     return {
       widen,
       base: kept ?? current,
+      current,
       tried: t ?? null,
       access: accessText(current),
       revokes: revoked,
@@ -2390,7 +2418,8 @@ export const ApiHost = {
     };
     const t = prepared.tried;
     if (t) {
-      if (tries.get(p.name) !== t || t.ended || t.owner !== owner) return changedNow;
+      if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
+        return changedNow;
       const service = triedService(values, { proposed: t.proposed, signIn: signInAs(t.service) });
       if (!service) return { error: "the service would not read back widened; nothing was tried" };
       t.service = service;
@@ -2398,6 +2427,10 @@ export const ApiHost = {
     }
     const kept = serviceNamed(p.name);
     if (!kept || !sameService(kept, prepared.base)) return changedNow;
+    // Another widening of this agent's answered meanwhile: what this question counted is stale.
+    if (!sameService(liveWidening(p.name, owner)?.service ?? kept, prepared.current)) {
+      return changedNow;
+    }
     const other = widenings.get(p.name);
     if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
       return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
@@ -2671,6 +2704,7 @@ export const ApiHost = {
   /** Tests: every try forgotten, as at a restart. */
   forgetTriesForTests() {
     tries.clear();
+    widenings.clear();
   },
 
   /** The local date a token's expiry date is compared with (behaviour 76). */

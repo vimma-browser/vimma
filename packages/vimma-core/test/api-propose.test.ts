@@ -688,6 +688,9 @@ describe("a widening (behaviours 37 and 55)", () => {
         `description's tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\n` +
         `pulls 24\nlabels 3\n${UNTRUSTED_CLOSE}`,
     );
+    // Review: an entry given twice is added once.
+    const twice = widening(big, inForce, proposal(["pulls", "pulls", "issues"]));
+    expect("only" in twice && twice.only).toEqual(["issues", "labels", "pulls"]);
     const dead = widening(big, inForce, proposal(["pulls", "nothing"]));
     expect("error" in dead && dead.error).toMatch(
       /^only's entry "nothing" keeps none of the description's 157 operations: /,
@@ -779,6 +782,23 @@ describe("a base that fits a servers template (behaviour 54)", () => {
         "https://eu.api.shop.example",
       ),
     ).toBe(false);
+    // Review: a variable's enum counts whatever the case of its name.
+    const named = {
+      url: "https://{Region}.shop.example",
+      variables: { Region: { default: "eu", enum: ["eu", "us"] } },
+    };
+    expect(fits([named], "https://eu.shop.example")).toBe(true);
+    expect(fits([named], "https://anything.shop.example")).toBe(false);
+    // Review: two variables in one label match nothing, and take no time to say so, whatever the
+    // base (a regular expression of them backtracked for minutes).
+    const adjacent = {
+      url: "https://{a}{b}{c}{d}{e}{f}{g}{h}.example.com",
+      variables: {},
+    };
+    const start = Date.now();
+    expect(fits([adjacent], `https://${"a".repeat(63)}.example.org`)).toBe(false);
+    expect(fits([adjacent], "https://ab.example.com")).toBe(false);
+    expect(Date.now() - start).toBeLessThan(200);
     // Without the registrable domain check (no eTLD service): no template fits.
     expect(namesBase(index([region]), at("https://eu.api.shop.example/v1"))).toBe(false);
   });

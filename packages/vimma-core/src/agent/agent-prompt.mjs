@@ -451,8 +451,10 @@ const shownWhole = (text) =>
  * question's words up to the address, then the whole body that api-agent.mjs's requestText
  * made from the frozen request, every value uncut. Null for any other question, which has no
  * text to show.
+ * A proposal's list of `only` is shown whole too (agent-apis behaviour 36), with its answers
+ * (`answer`), which are not `y` and `n`.
  * @param {Asked} q
- * @returns {{ title: string, body: string } | null}
+ * @returns {{ title: string, body: string, answer?: string } | null}
  */
 export function requestView(q) {
   const w = q.what ?? {};
@@ -478,6 +480,7 @@ export function requestView(q) {
         `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${proposeVerb(w)}: "${clean(w.name)}" → ` +
         `requests go to ${clean(w.base)}`,
       body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
+      answer: w.widen === true ? "t or n" : "t, k or n",
     };
   }
   if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;

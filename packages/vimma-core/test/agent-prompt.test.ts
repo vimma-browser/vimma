@@ -2037,6 +2037,8 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
         '▲ claude-code proposes an API: "petstore" → requests go to ' +
         "https://petstore3.swagger.io/api/v3",
       body: `only:\n${only.map((e) => JSON.stringify(e)).join("\n")}`,
+      // The view's foot names the question's own answers.
+      answer: "t, k or n",
     });
     expect(questionLine(scoped, { grantMinutes: 0 }).hint).toBe(
       "t try until this agent quits · k keep · n no · :mcp request shows the list",
@@ -2050,6 +2052,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
         '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
         "https://petstore3.swagger.io/api/v3",
       body: 'only, widened:\n"issues"\n"pu⟨U+202E⟩lls" (added)',
+      answer: "t or n",
     });
   });
 

@@ -296,7 +296,8 @@ export function widening(index, inForce, p) {
   };
   // Without only, every operation of the description is in force already.
   if (inForce.only.length === 0) return nothing;
-  const added = p.only.filter((e) => !inForce.only.includes(e));
+  // An entry given twice is added once.
+  const added = [...new Set(p.only)].filter((e) => !inForce.only.includes(e));
   const only = [...inForce.only, ...added];
   const problem = scopeProblem(index, p, { widened: only });
   if (problem) return { error: problem };
@@ -425,46 +426,65 @@ export function derivedName(base) {
 }
 
 /** One DNS label, which a template's variable without an `enum` stands for (behaviour 54). */
-const DNS_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-
-/** @param {string} s */
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
- * Whether the origin `origin` fits the server template `t` (behaviour 54, decision 47): its
- * scheme, host and port as the template spells them, each variable replaced by one of its `enum`
- * values or, where it has none, by one DNS label; and only when the template's own labels hold
- * the whole registrable domain of the host, so that no variable can stand for a domain the
- * service does not own. A variable in the place of the whole host, or of any label of the
- * registrable domain, therefore matches nothing, even with an `enum`.
+ * Whether the origin `origin` fits the server template `t` (behaviour 54, decision 47): its host
+ * label by label and its port as the template spells them, each variable replaced by one of its
+ * `enum` values or, where it has none, by one DNS label, so that a variable stands for one label
+ * at most; and only when the template's own labels hold the whole registrable domain of the
+ * host, so that no variable can stand for a domain the service does not own. A variable in the
+ * place of the whole host, or of any label of the registrable domain, therefore matches nothing,
+ * even with an `enum`, and so does a label with two variables. Label by label and without a
+ * regular expression built from the template, so that no template can make the check slow (the
+ * review of Delivery 11 measured minutes for eight adjacent variables).
  * @param {ServerTemplate} t
  * @param {string} origin  as `new URL(base).origin` gives it
  * @param {(host: string) => string | null} registrable  the host's registrable domain (eTLD+1),
  *   or null when it has none
  */
 function fitsTemplate(t, origin, registrable) {
-  const m = /^(https?:\/\/)([^/?#]*)/i.exec(t.url);
-  if (!m) return false;
-  const authority = (m[2] ?? "").toLowerCase().replace(/:443$/, "");
-  if (/[@[\]]/.test(authority)) return false;
-  // The host is what comes before a port, whose `:` is never inside a variable's braces.
-  const hostPart = authority.replace(/:(?:\d+|\{[^{}]*\})$/, "");
-  const labels = hostPart.split(".");
+  // A proposal's base is https (behaviour 4), so an http template is another origin.
+  const m = /^https:\/\/([^/?#]*)$|^https:\/\/([^/?#]*)[/?#]/i.exec(t.url);
+  const authority = m?.[1] ?? m?.[2];
+  if (authority === undefined || /[@[\]\\%]/.test(authority)) return false;
+  /** @param {string} name */
+  const values = (name) => (Object.hasOwn(t.variables, name) ? t.variables[name] : null);
+  const at = new URL(origin);
+  const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
+  const portT = portMatch?.[1] ?? "";
+  const port = at.port || "443";
+  if (portT.startsWith("{")) {
+    // A port variable fits only a value its enum names.
+    if (!values(portT.slice(1, -1))?.includes(port)) return false;
+  } else if ((portT || "443") !== port) return false;
+  const templateLabels = authority.slice(0, portMatch ? portMatch.index : undefined).split(".");
+  const labels = at.hostname.split(".");
+  if (templateLabels.length !== labels.length) return false;
   let fixed = 0;
-  for (let i = labels.length - 1; i >= 0 && !/[{}]/.test(labels[i] ?? ""); i--) fixed++;
-  const pattern = `${m[1]?.toLowerCase()}${authority}`
-    .split(/(\{[^{}]*\})/)
-    .map((part) => {
-      const v = /^\{([^{}]*)\}$/.exec(part);
-      if (!v) return escapeRe(part);
-      const values = Object.hasOwn(t.variables, v[1] ?? "") ? t.variables[v[1] ?? ""] : null;
-      if (values === null || values === undefined) return DNS_LABEL;
-      return values.length ? `(?:${values.map(escapeRe).join("|")})` : "(?!)";
-    })
-    .join("");
-  if (!new RegExp(`^${pattern}$`).test(origin)) return false;
-  const host = new URL(origin).hostname;
-  const domain = registrable(host);
+  for (let i = 0; i < labels.length; i++) {
+    const label = /** @type {string} */ (labels[i]);
+    const parts = /** @type {string} */ (templateLabels[i]).split(/\{([^{}]*)\}/);
+    if (parts.length === 1) {
+      if ((parts[0] ?? "").toLowerCase() !== label) return false;
+      continue;
+    }
+    if (parts.length !== 3) return false;
+    const head = (parts[0] ?? "").toLowerCase();
+    const tail = (parts[2] ?? "").toLowerCase();
+    if (/[{}]/.test(head + tail) || label.length <= head.length + tail.length) return false;
+    if (!label.startsWith(head) || !label.endsWith(tail)) return false;
+    const value = label.slice(head.length, label.length - tail.length);
+    const allowed = values(parts[1] ?? "");
+    if (
+      allowed === null || allowed === undefined ? !DNS_LABEL.test(value) : !allowed.includes(value)
+    )
+      return false;
+  }
+  for (let i = templateLabels.length - 1; i >= 0 && !/[{}]/.test(templateLabels[i] ?? ""); i--) {
+    fixed++;
+  }
+  const domain = registrable(at.hostname);
   return domain !== null && domain.split(".").length <= fixed;
 }
 

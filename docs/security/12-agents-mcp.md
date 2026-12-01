@@ -2406,21 +2406,32 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the purpose last; `:mcp request` shows the whole list. Only `t` answers it: the gate refuses
   `k`, so **no answer to an agent's question rewrites a file**. After `t` the widened service is
   in force for the proposing connection alone, as a try is, and ends with the connection,
-  `:mcp revoke` and a restart; it applies only while the file still reads as it did when the
-  user answered, so an edit of the file ends it. One agent's widening of a file at a time:
+  `:mcp revoke`, `:api drop <name>` and a restart; it applies only while the file still reads as
+  it did when the user answered, and once the folder is read with the file otherwise (an edit,
+  a removal, a rename) the widening is forgotten, so putting the file back does not bring it
+  back. A second widening by the same agent answered after a first one changed the service is
+  refused, since its question counted from the old list. One agent's widening of a file at a time:
   another agent's is refused until the first ends. The user's `:api keep <name>` writes it by
   rewriting the file's `only` and `purpose` lines (08-config-toml.md F10), whoever wrote the
   file, and only while it still reads as it did.
   [`a_widening_offers_only_a_try_for_every_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`api_drop_ends_a_widening_and_an_edit_ends_it_for_good`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a widening offers only a try, and says what it adds and what the service may do`](../../packages/vimma-core/test/agent-prompt.test.ts)
   A proposal's `base` passes the check that the description names its origin also when it fits
-  one of the description's `servers` templates (behaviour 54, decision 47): each variable
-  replaced by one of its `enum` values that can stand in a host (letters, digits, `-` and `.`),
-  or, without an `enum`, by one DNS label, and only when the template's own labels hold the
-  whole registrable domain of the host by the public suffix list (`Services.eTLD`), so that a
+  one of the description's `servers` templates (behaviour 54, decision 47), compared label by
+  label: each variable replaced by one of its `enum` values or, without an `enum`, by one DNS
+  label, never more than one label and never two variables in one label; a port variable only
+  by a value its `enum` names; and only when the template's own labels hold the whole
+  registrable domain of the host by the public suffix list (`Services.eTLD`), so that a
   variable in the place of the host or of the registrable domain, such as `{tenant}.github.io`,
-  matches nothing and an agent cannot name a host the service does not own.
+  matches nothing and an agent cannot name a host outside the domain the template fixes. No
+  regular expression is built from the template, so no description can make the check slow.
+  Not covered: under a domain the public suffix list does not split, such as a service's
+  `{tenant}.example-saas.com`, a variable without an `enum` lets a steered agent name a tenant
+  an attacker registered there. The service is then read-only and without a token, as any
+  proposal is, and the question shows `base` whole; what remains is the agent reading that
+  tenant's replies, or sending it what it puts in a request.
   [`a_base_may_fit_a_servers_template_within_its_registrable_domain`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a base fits a servers template only within its registrable domain`](../../packages/vimma-core/test/api-propose.test.ts)
 - M81. A service's back-off ([agent-apis](../specs/agent-apis.md) behaviours 48 and 66,

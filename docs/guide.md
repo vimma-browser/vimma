@@ -4119,7 +4119,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.           |
 | `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                          |
 | `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.       |
-| `:api drop <name>`            | Ends a try at once.                                                                              |
+| `:api drop <name>`            | Ends a try, or an agent's widening of a kept service, at once.                                   |
 | `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line. |
 | `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                   |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.  |
@@ -4199,9 +4199,9 @@ with the same description and `base` and the tags or paths to add. The question 
 widening adds to what is in force, and what the service may do as its file says:
 `▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · purpose "label the stale pull requests too"   t try until this agent quits · n no`.
 A widening is always a try: `t` gives that agent the wider service until it disconnects, and
-writes nothing; no other agent sees the added operations. `:api keep github` then writes it to
+writes nothing; no other agent sees the added operations, and `:api drop github` ends it. `:api keep github` then writes it to
 the service's file, whoever wrote the file, by rewriting only its `only` and `purpose` lines and
-keeping your comments and every other line. A widening ends early when you edit the file, and
+keeping your comments and every other line. A widening ends for good when you edit the file, and
 holds at most 100 operations, as a proposal does. `:mcp request` shows the whole `only` list when
 the question cuts it. Another description or `base` under the same name, or a list that adds
 nothing, is refused before you are asked.

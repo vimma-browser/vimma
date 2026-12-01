@@ -143,14 +143,15 @@ export function apiItems(rows, today = "") {
                 `widened by ${shownName(w.by)}${w.operations ? ` to ${w.operations}` : ""} ` +
                   `(:api keep ${r.name} writes it)`,
               ];
+        // Right after base, so that a long row cut at the window's edge still shows it.
         parts = [
           r.base ?? "",
+          ...widened,
           ...after,
           token,
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",
           ...(r.error ? [r.error] : []),
-          ...widened,
           file,
         ];
       }

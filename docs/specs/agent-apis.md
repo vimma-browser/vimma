@@ -3007,8 +3007,12 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     widened in place and `:api keep` writes its file with the widened values, because a try has
     no file to rewrite; a widening of a file is in force only while the file reads as it did when
     the user answered, because the widened service is that file's values with a longer list, so an
-    edit of the file ends it and `:api keep` then refuses; one agent's widening of a file at a
-    time, another's refused until it ends, because `:api keep` writes one; `:api`'s row of a kept
+    edit, removal or rename of the file ends it for good, so that the file put back does not bring
+    it back unasked, and `:api drop <name>` ends it as it ends a try (the review of this pull
+    request); a second widening by the same agent answered after a first one changed the service
+    is refused, because its question counted from the old list; an entry of `only` given twice is
+    added once; one agent's widening of a file at a time, another's refused until it ends, because
+    `:api keep` writes one; `:api`'s row of a kept
     service says `widened by agent <name> to N of M operations (:api keep <name> writes it)`, or
     that the widening ended, because a widening has no row of its own; a list in `only` written
     over several lines becomes one line when kept, and one the scan cannot read is refused with
@@ -3022,7 +3026,10 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     template's origin with each variable replaced by an `enum` value made of letters, digits,
     `-` and `.` (at most 63 characters, so that no value carries a `/`, `@` or `:`), or by one
     DNS label for a variable without an `enum` or not declared, an `enum` with no such value
-    matching nothing; the registrable domain is the public suffix list's (`Services.eTLD`), so
+    matching nothing; the template is compared with the host label by label, a variable standing
+    for one label at most and a label with two variables matching nothing, and a port variable
+    only by its `enum`, with no regular expression built from the template, because one built
+    from adjacent variables backtracked for minutes in the review; the registrable domain is the public suffix list's (`Services.eTLD`), so
     that `{tenant}.github.io` fixes no domain; the index keeps the templates, and its version goes
     to 4, so each cached index is built again once.
 12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
