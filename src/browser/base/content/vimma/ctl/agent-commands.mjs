@@ -850,6 +850,10 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn) {
       cap,
       serviceMax: service.maxChars,
     });
+    // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
+    // batch that reached the network, as for a single write.
+    const wrote = isBuiltinConn(conn) ? writeRecord(request, sent) : null;
+    if (wrote) AgentGate.wrote(conn, wrote);
     if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
     if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
     if ("result" in sent) {
