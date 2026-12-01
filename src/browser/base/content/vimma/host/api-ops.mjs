@@ -8,7 +8,8 @@
 // service's token, and `--forget` removes it; `:api remove <name>` moves a service's file aside
 // after a y/N question, and `:api restore <name>` brings it back. `:api add <address> [<name>]`
 // downloads a description the user names and asks to try or keep it, `:api keep <name>` writes a
-// tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34). Hidden while
+// tried service's file and `:api drop <name>` ends a try (behaviours 32 to 34); `:api rename <old>
+// <new>` moves a kept service's file and token to a new name (behaviour 75). Hidden while
 // vimma.feature.agent_apis is off (window-state.mjs). The services and
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
@@ -76,6 +77,8 @@ export function apiCompletions() {
     "list",
     "add ",
     ...["refresh", "token", "remove"].flatMap((verb) => names.map((n) => `${verb} ${n}`)),
+    // A kept service's name alone: a file with an error is refused.
+    ...ApiHost.services.map((s) => `rename ${s.name} `),
     ...ApiHost.removedNames.map((n) => `restore ${n}`),
     ...["keep", "drop"].flatMap((verb) => ApiHost.triedNames.map((n) => `${verb} ${n}`)),
   ];
@@ -186,7 +189,7 @@ function askAdd(spec, name, say, choose, clear) {
 
 /**
  * `:api [list | add <address> [<name>] | keep <name> | drop <name> | refresh <name> |
- * token <name> [--forget] | remove <name> | restore <name>]`.
+ * token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`.
  * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
  * before a sentence could be read.
  * @param {BrowserWindow} win
@@ -226,6 +229,17 @@ export function runApi(win, text, say, ui = {}) {
       (e) => {
         console.error("vimma: :api keep failed", e);
         say(`${name}: could not be kept`, { error: true, ms: OUTCOME_MS });
+      },
+    );
+    return null;
+  }
+  if (command.kind === "rename") {
+    const { to } = command;
+    ApiHost.rename(name, to).then(
+      (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
+      (e) => {
+        console.error("vimma: :api rename failed", e);
+        say(`${name}: could not be renamed`, { error: true, ms: OUTCOME_MS });
       },
     );
     return null;

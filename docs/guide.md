@@ -4106,6 +4106,7 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api drop <name>`            | Ends a try at once.                                                                                        |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; `d` in the list does the same.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                    |
+| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                              |
 | `:api refresh <name>`         | Downloads the service's description again and converts it.                                                 |
 | `:api token <name>`           | Opens the masked field for the service's token.                                                            |
 | `:api token <name> --forget`  | Removes the service's token.                                                                               |
@@ -4178,6 +4179,15 @@ files, then moves `github.toml` (and `github.json` when that is its description)
 `:api remove github` does the same from the command line, and `:api restore github` brings the
 file back; enter its token again then. Vimma moves only that service's files, never another
 file of the folder.
+
+**Renaming a service.** `:api rename github gh` moves `github.toml` to `gh.toml` and its token
+with it, so you need not enter the token again, as you would after renaming the file by hand. It
+never replaces anything: a name that a file, a tried service or a stored token already has is
+refused. What you allowed an agent for `github`, such as reading it with your token, is not
+carried over to `gh`, since it was given for the old name. The description Vimma cached is used
+under the new name without a new download, and a description file beside it, such as
+`github.json`, keeps its name. A tried service has no file to rename: keep it first with
+`:api keep`.
 
 - **`[mcp] api_propose = "off"`** in `config.toml` refuses every proposal before anything is
   asked.

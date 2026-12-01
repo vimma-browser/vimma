@@ -8,7 +8,14 @@
  * each, and the question `d` and `:api remove` ask. Pure: services/ApiHost.sys.mjs reads the
  * folder and holds the tries.
  */
-import { isServiceName } from "../config/apis-file.mjs";
+import {
+  APIS_DIR,
+  MAX_SERVICES,
+  isServiceName,
+  serviceFileName,
+  serviceFiles,
+  serviceStem,
+} from "../config/apis-file.mjs";
 
 /**
  * One service file, or one tried service (behaviour 34), as ApiHost lists it.
@@ -134,6 +141,56 @@ export function removeQuestion(name, files, token) {
     ? "; its token is forgotten and must be entered again after a restore"
     : "";
   return `remove API ${name}? ${listed} ${back}${forgotten} y/N`;
+}
+
+/**
+ * What `:api rename <from> <to>` refuses before anything moves (behaviour 75), or the two files
+ * it moves. The host checks a token stored under `to` itself, since that needs the login store.
+ * @param {string} from @param {string} to  as parseApiCommand took them
+ * @param {{ rows: readonly { fileName: string, service: unknown, errors: readonly unknown[] }[],
+ *   folderNames: readonly string[], tries: readonly string[] }} folder  the folder's rows and
+ *   every name in it at the last read, and every try's name, running or ended
+ * @returns {{ fromFile: string, toFile: string } | { error: string }}
+ */
+export function checkRename(from, to, { rows, folderNames, tries }) {
+  const fromFile = serviceFileName(from);
+  const toFile = serviceFileName(to);
+  const row = rows.find((r) => r.fileName === fromFile);
+  if (!row && tries.includes(from)) {
+    return {
+      error: `${from}: a tried service has no file to rename; keep it with :api keep ${from} first`,
+    };
+  }
+  if (!row) {
+    const names = rows.map((r) => shownName(serviceStem(r.fileName) ?? r.fileName));
+    return {
+      error: `no service ${from} in ${APIS_DIR}/: ${names.length ? names.join(", ") : "none is added"}`,
+    };
+  }
+  if (!row.service || row.errors.length) {
+    return {
+      error: `${from}: ${APIS_DIR}/${fromFile} has an error (:api lists it); nothing was renamed`,
+    };
+  }
+  if (!isServiceName(to)) {
+    return {
+      error: `${shownName(to)}: a service's name is 1 to 32 characters of a-z, 0-9 and -, starting with a letter`,
+    };
+  }
+  if (to === from) return { error: `${from}: that is its name now; nothing was renamed` };
+  // Any file of that name, one with an error or past the 32nd included: the move never replaces.
+  if (folderNames.includes(toFile)) {
+    return { error: `${to}: ${APIS_DIR}/${toFile} exists; nothing was renamed` };
+  }
+  // An ended try keeps its name: `:api keep` may still write that file until Vimma quits.
+  if (tries.includes(to))
+    return { error: `${to}: a tried service has that name; nothing was renamed` };
+  if (serviceFiles([...folderNames]).over.length) {
+    return {
+      error: `${APIS_DIR}/ holds more than ${MAX_SERVICES} service files, and a new name can move one past the 32nd; nothing was renamed`,
+    };
+  }
+  return { fromFile, toFile };
 }
 
 /**

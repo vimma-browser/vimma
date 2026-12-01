@@ -761,8 +761,9 @@ export function hostRunners(host, page) {
       if (said) s.notice.show(said);
     },
     // `:api [list | add <address> [<name>] | keep <name> | drop <name> | refresh <name> |
-    // token <name> [--forget] | remove <name> | restore <name>]` (docs/specs/agent-apis.md
-    // behaviours 5, 26 and 32 to 34, decisions 59 and 60), behind its feature pref.
+    // token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`
+    // (docs/specs/agent-apis.md behaviours 5, 26, 32 to 34 and 75, decisions 59 and 60), behind
+    // its feature pref.
     "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
       s.notice.hide();
       const said = runApi(s.win, t ?? "", (text, options) => s.notice.show(text, options), {

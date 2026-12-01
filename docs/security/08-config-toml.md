@@ -15,7 +15,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   whose values come from an agent), the user's `:api keep` of a tried service and `k` on
   `:api add`'s question, which create one such file the same way (F10), and the user's
   `:api remove` (or `d` in `:api list`) and
-  `:api restore`, which move one service's files aside and back within `apis/` (F10), each run
+  `:api restore`, which move one service's files aside and back within `apis/` (F10), and the
+  user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), each run
   one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
   so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
@@ -420,6 +421,29 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     connection's record of its proposal end when its name leaves the services in force, however
     it left (removed, deleted by hand, broken), so a file of that name later asks as a new one.
     File names from the folder are shown with control, format and bidi characters escaped.
+  - **Renaming.** `:api rename <old> <new>` is the user's, typed on the command line as above,
+    and asks nothing, because the user typed both names and nothing is lost. It moves
+    `apis/<old>.toml` to `apis/<new>.toml` with `IOUtils.move(…, { noOverwrite: true })` inside
+    the one queue, after checking there that nothing has the new name (a link included) and that
+    the file still reads as the service in force when the command ran, so a file changed since
+    the folder was read is not moved under a name chosen for what it was. The new name follows
+    the rule for a service's name, so the move stays in the folder; it is refused when any file
+    of the folder, a try or a stored token already has it, and while the folder holds more than
+    32 service files. The file's content and mode are unchanged, `proposed` included; a link is
+    moved as a link, and a link at the new name, one to nothing included, is never replaced (up
+    to the same check-then-rename window as a proposal's file). When the token cannot be moved
+    (12-agents-mcp.md M71), the file is moved back, with the same check, and a notice that names
+    both files says so if that fails; a file that took the old name meanwhile is then said as a
+    new file. The old name's
+    allowances and records end as for a removal, since its name leaves the services in force;
+    the new file is added to `vimma/apis-seen.json` before the move, so the rename is not said
+    as a new file.
+    [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said
