@@ -124,12 +124,21 @@ describe("parseApiCommand", () => {
       "add https://a.example/x.json my-api https://b.example https://c.example",
       "add https://a.example/x.json https://b.example my-api",
       "add https://a.example/x.json my-api other",
-      "add pets https://b.example",
+      "add pets https://b.example https://c.example",
+      "add pets other",
     ]) {
       const r = parseApiCommand(text);
       expect(r.kind, text).toBe("refuse");
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api add .*base/);
     }
+    // The tab's address (behaviour 77) takes a base after the name, since a first word that is
+    // an address is the description's.
+    expect(parseApiCommand("add pets https://b.example/v1")).toEqual({
+      kind: "add",
+      spec: null,
+      name: "pets",
+      base: "https://b.example/v1",
+    });
     const near = parseApiCommand("kepe pets");
     expect(near.kind === "refuse" && near.text).toContain('did you mean "keep"');
   });
@@ -150,7 +159,7 @@ describe("parseApiCommand", () => {
       name: null,
       base: null,
     });
-    for (const text of ["add pets cats", "add pets https://a.example/x.json"]) {
+    for (const text of ["add pets cats"]) {
       const r = parseApiCommand(text);
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api add /);
     }
@@ -682,6 +691,22 @@ describe("the cached index", () => {
       const bad = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
       bad.index.schemes = schemes;
       expect(readCacheEntry(JSON.stringify(bad), key), JSON.stringify(schemes[0])).toBe(null);
+    }
+    // An operation's servers and the templates are held to the converter's bounds (behaviour 54),
+    // so that no cached index lists more than the converter would keep.
+    const values = (n: number) => Array.from({ length: n }, (_, i) => `v${i}`);
+    const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`x${i}`, null]));
+    for (const server of [
+      { url: `https://${"x".repeat(300)}.example`, variables: {} },
+      { url: "https://{a}.example", variables: { a: values(21) } },
+      { url: "https://{a}.example", variables: many },
+    ]) {
+      const bad = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+      bad.index.templates = [server];
+      expect(readCacheEntry(JSON.stringify(bad), key), server.url.slice(0, 20)).toBe(null);
+      const op = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+      op.index.operations[0].servers = [server];
+      expect(readCacheEntry(JSON.stringify(op), key), server.url.slice(0, 20)).toBe(null);
     }
     for (const text of [
       "",

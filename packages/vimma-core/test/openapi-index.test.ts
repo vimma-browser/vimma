@@ -14,6 +14,7 @@ import {
   SIGNATURE_CHARS,
   atBase,
   buildIndex,
+  outsideWithin,
   findOperations,
   indexDescription,
   isRead,
@@ -694,6 +695,25 @@ describe("operations and base", () => {
     ]) {
       expect(ids(atBase(index, other, SPEC)), other).not.toContain("regional");
     }
+    // A variable is looked up as the template spells it, whatever its case.
+    const capital = buildIndex(
+      doc({
+        "/a": {
+          get: {
+            operationId: "a",
+            servers: [
+              { url: "https://{Region}.X.example/v1", variables: { Region: { enum: ["eu"] } } },
+            ],
+          },
+        },
+      }),
+    );
+    expect(atBase(capital, "https://eu.x.example/v1", SPEC).outside).toBe(0);
+    expect(atBase(capital, "https://us.x.example/v1", SPEC).outside).toBe(1);
+    // Counted within `only`, the operations a service would otherwise have reached.
+    expect(outsideWithin(index, at, ["/uploads", "/inherits"])).toBe(1);
+    expect(outsideWithin(index, at, ["/inherits"])).toBe(0);
+    expect(outsideWithin(index, at, [])).toBe(5);
     // `only` applies after: a left-out operation stays out whatever `only` names.
     expect(ids(selectOperations(at, ["/uploads", "/inherits"]))).toEqual(["inherits"]);
     // The index survives JSON with its servers, as the cache needs, and leaves nothing out of

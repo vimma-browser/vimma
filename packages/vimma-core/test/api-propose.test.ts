@@ -268,6 +268,48 @@ describe(":api add's base and name (behaviour 33)", () => {
       SPEC,
     );
     expect("error" in many && many.error).toContain("https://s5.example.com, +4 more;");
+    // A template the index keeps no variables of (a path, or more variables than it reads) still
+    // makes the choice the user's.
+    const relative = addBase(index([server("/v1"), server("/{version}")]), SPEC);
+    expect("error" in relative && relative.error).toContain(
+      "https://petstore3.swagger.io/v1, https://petstore3.swagger.io/{version};",
+    );
+    const wide = `https://${Array.from({ length: 9 }, (_, i) => `{v${i}}`).join(".")}.example`;
+    const tooWide = addBase(index([server("https://api.example.com"), server(wide)]), SPEC);
+    expect("error" in tooWide && tooWide.error).toContain(`https://api.example.com, ${wide};`);
+    // A template no address of which passes behaviour 4 is no choice: one usable address is.
+    expect(
+      addBase(
+        index([
+          server("https://api.example.com"),
+          server("http://{e}.example.com", { e: { enum: ["a"] } }),
+        ]),
+        SPEC,
+      ),
+    ).toEqual({ base: "https://api.example.com" });
+    // The count of the rest is every address the template names, not those expanded.
+    const product = addBase(
+      index([
+        server("https://{region}.example.com/{version}", {
+          region: { enum: ["a", "b", "c", "d", "e", "f", "g", "h"] },
+          version: { enum: ["v1", "v2"] },
+        }),
+      ]),
+      SPEC,
+    );
+    expect("error" in product && product.error).toContain(", +10 more;");
+    // From a tab (behaviour 77) the base goes after a name, since there is no address typed.
+    const tab = addBase(
+      index([server("https://a.example.com"), server("https://b.example.com")]),
+      SPEC,
+      null,
+      {
+        fromTab: true,
+      },
+    );
+    expect("error" in tab && tab.error).toContain(
+      "give the one you mean after a name (:api add <name> <base>)",
+    );
     // A base given is the user's choice among them, or any other address that passes behaviour 4.
     for (const servers of [
       [server("https://api.example.com/v1"), server("https://b.example")],

@@ -381,25 +381,28 @@ const CHOICES_LISTED = 6;
 /**
  * The addresses a server template names (behaviour 54): each variable replaced by each of its
  * `enum` values, those that pass behaviour 4 in checkBase's form; the template itself, for the
- * user to fill in, when a variable has none. At most `max`, so that a template of many variables
- * costs nothing.
+ * user to fill in, when a variable has none. At most `max` are made, so that a template of many
+ * variables costs nothing; `total` counts them all.
  * @param {ServerTemplate} t @param {number} max
- * @returns {string[]}
+ * @returns {{ list: string[], total: number }}
  */
 function templateChoices(t, max) {
-  if (!/^https:\/\//i.test(t.url)) return [];
+  if (!/^https:\/\//i.test(t.url)) return { list: [], total: 0 };
   const names = Object.keys(t.variables);
-  if (names.some((n) => !t.variables[n]?.length)) return [t.url];
+  if (names.some((n) => !t.variables[n]?.length)) return { list: [t.url], total: 1 };
   /** @type {string[]} */
   let urls = [t.url];
+  let total = 1;
   for (const n of names) {
     const values = /** @type {string[]} */ (t.variables[n]);
+    total *= values.length;
     urls = urls.flatMap((u) => values.map((v) => u.split(`{${n}}`).join(v))).slice(0, max);
   }
-  return urls.flatMap((u) => {
+  const list = urls.flatMap((u) => {
     const r = checkBase(u);
     return r.ok ? [r.base] : [];
   });
+  return { list, total: list.length ? total - (urls.length - list.length) : 0 };
 }
 
 /**
@@ -407,60 +410,77 @@ function templateChoices(t, max) {
  * to behaviour 4 and nothing else: it is the user's pick. Otherwise the description's one
  * usable server: its absolute `https` addresses that pass behaviour 4, in checkBase's form, and
  * the addresses its templates name; or, when it names only relative ones or none, that path, or
- * none, on the origin of the description's address. Several, or any template, are refused with
- * the choices listed, because picking the first (production or sandbox, a region) would send a
- * token where the user did not choose. Servers that are all absolute and all fail are refused,
- * never replaced by the description's origin, since the description then says its API is
- * elsewhere.
+ * none, on the origin of the description's address. Several, or a template that names an
+ * address, are refused with the choices listed, because picking the first (production or
+ * sandbox, a region) would send a token where the user did not choose; a template the index
+ * keeps no variables of (a path, or one with too many) is listed as it is. Servers that are all
+ * absolute and all fail are refused, never replaced by the description's origin, since the
+ * description then says its API is elsewhere.
  * @param {Pick<ApiIndex, "servers"> & Partial<Pick<ApiIndex, "templates">>} index  its servers
  *   as openapi-index.mjs kept them: absolute http(s) addresses, templates among them, and paths
  *   that start with `/`
  * @param {string} spec  the description's address, as checkProposal accepted it
  * @param {string | null} [given]  the base the user typed
+ * @param {{ fromTab?: boolean }} [options]  the address is the tab's (behaviour 77), so the
+ *   refusal says to give the base after a name
  * @returns {{ base: string } | { error: string }}
  */
-export function addBase(index, spec, given = null) {
+export function addBase(index, spec, given = null, { fromTab = false } = {}) {
   if (given !== null) {
     const r = checkBase(given);
     return r.ok ? { base: r.base } : { error: r.message };
   }
   const absolute = index.servers.filter((s) => /^https?:\/\//i.test(s));
-  const templates = index.templates ?? [];
+  const templates = new Map((index.templates ?? []).map((t) => [t.url, t]));
+  const origin = new URL(spec).origin;
   /** @type {Set<string>} */
   const choices = new Set();
-  for (const s of absolute) {
-    if (s.includes("{")) continue;
-    const r = checkBase(s);
-    if (r.ok) choices.add(r.base);
-  }
-  for (const t of templates) {
-    for (const c of templateChoices(t, CHOICES_LISTED + 1)) choices.add(c);
-  }
-  if (!choices.size && absolute.length) {
-    return {
-      error:
-        "no server of the description passes the rules for base (https, not a local address): " +
-        absolute.slice(0, 3).join(", "),
-    };
-  }
-  if (!absolute.length) {
-    const origin = new URL(spec).origin;
-    /** @type {string | null} */
-    let failed = null;
-    for (const path of index.servers.length ? index.servers : [""]) {
-      const r = checkBase(`${origin}${path}`);
+  let templated = false;
+  let unlisted = 0;
+  /** @type {string | null} */
+  let failed = null;
+  /** @param {string} url  an absolute server */
+  const add = (url) => {
+    if (!url.includes("{")) {
+      const r = checkBase(url);
       if (r.ok) choices.add(r.base);
       else failed ??= r.message;
+      return;
     }
+    const t = templates.get(url);
+    const c = t
+      ? templateChoices(t, CHOICES_LISTED + 1)
+      : /^https:\/\//i.test(url)
+        ? { list: [url], total: 1 }
+        : { list: [], total: 0 };
+    for (const u of c.list) choices.add(u);
+    if (c.list.length) templated = true;
+    unlisted += c.total - c.list.length;
+  };
+  if (absolute.length) {
+    for (const s of absolute) add(s);
+    if (!choices.size) {
+      return {
+        error:
+          "no server of the description passes the rules for base (https, not a local " +
+          `address): ${absolute.slice(0, 3).join(", ")}`,
+      };
+    }
+  } else {
+    for (const path of index.servers.length ? index.servers : [""]) add(`${origin}${path}`);
     if (!choices.size) return { error: failed ?? "the description names no server" };
   }
   const list = [...choices];
-  if (list.length === 1 && !templates.length) return { base: /** @type {string} */ (list[0]) };
-  const more = list.length > CHOICES_LISTED ? `, +${list.length - CHOICES_LISTED} more` : "";
+  if (list.length === 1 && !templated) return { base: /** @type {string} */ (list[0]) };
+  const rest = list.length + unlisted - Math.min(list.length, CHOICES_LISTED);
+  const more = rest > 0 ? `, +${rest} more` : "";
+  const where = fromTab
+    ? "after a name (:api add <name> <base>)"
+    : "after the address (or after the name)";
   return {
     error:
-      `the description names several servers: ${list.slice(0, CHOICES_LISTED).join(", ")}${more}; ` +
-      "give the one you mean after the address (or after the name)",
+      `the description names several servers: ${list.slice(0, CHOICES_LISTED).join(", ")}` +
+      `${more}; give the one you mean ${where}`,
   };
 }
 

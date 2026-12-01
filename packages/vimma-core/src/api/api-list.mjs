@@ -482,7 +482,8 @@ export function baseQuestion(b) {
  *   (behaviour 63)
  * @property {string | null | undefined} purpose
  * @property {readonly string[] | undefined} only
- * @property {{ kept: number, total: number, truncated: boolean } | null} operations  when its
+ * @property {{ kept: number, total: number, truncated: boolean, outside?: number } | null}
+ *   operations  when its
  *   index is cached or held
  * @property {boolean | undefined} write
  * @property {ServicePause | null} pause  the service's back-off (behaviour 48)
@@ -612,6 +613,8 @@ export function serviceView(v, today) {
   } else if (v.only) {
     only = `none: every operation (${ops ? `${grouped(ops.total)}${cut}` : "not indexed yet"})`;
   }
+  // Behaviour 54: the operations its servers place elsewhere than base.
+  if (ops?.outside) only += `, ${outsideText(ops.outside)}`;
   line("only", only);
   line(
     "write",

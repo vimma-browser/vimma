@@ -2354,7 +2354,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   anonymously, from an origin the description names, within the proposing agent's grant.
   `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). A try of `:api add`
   may sign in as its description's `securitySchemes` say and hold a token the user typed in
-  memory (M71), because the user supplied its address and saw the `base` taken from it; it
+  memory (M71), because the user supplied its address and saw the `base` taken from it, or
+  typed that `base` (behaviour 54); it
   still reads only. `:api add` with no
   address takes a tab's address only outside the agent workspace and its conversations'
   containers, so an address an agent opened does not become, by one `k` in that tab, a kept
@@ -2366,7 +2367,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   several, or a template, are refused with the addresses listed and nothing asked, because
   taking the first (production or a sandbox, one region of several) would bind a token the user
   then types to an origin the user did not choose. A `base` the user types after the address or
-  the name is held to `checkBase` (behaviour 4) as a file's is, and the question shows it whole.
+  the name (after the name for a tab's address) is held to `checkBase` (behaviour 4) as a file's
+  is, and the question shows it whole.
   An operation whose own `servers`, or its path's, name no address that is `base` is left out of
   what the service reaches, for every service of that description, and counted in the question,
   `:api` and `vimma_api_find`'s list (`left_out`): a request goes only to `base` and the
@@ -2375,11 +2377,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`api_add_lists_several_servers_and_takes_a_base`](../../tests/browser/browser_vimma_agent_apis_try.js),
   [`several servers or a template are listed for the user, and a base given is held to behaviour 4`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an operation whose servers are not under base is left out and counted`](../../packages/vimma-core/test/openapi-index.test.ts)
-  The description
+  For an agent's proposal, the description
   is downloaded as M69 says (no cookie, no redirect, the byte cap, the local-address
   checks), and nothing is asked unless an absolute `servers` address of the description has
   `base`'s origin, or the description names none and `spec` has it, and the description has an
-  operation; `[mcp] api_propose` is read again after the download and after the question.
+  operation (a `base` the user types for `:api add` need not be one the description names); `[mcp] api_propose` is read again after the download and after the question.
   After `k`, the service is written through `ConfigHost`'s one edit queue (08-config-toml.md
   F10), whose writer `ConfigHost` hands `ApiHost` once at load, refusing a second writer: a new
   file `apis/<name>.toml` of exactly `spec`, `base`, `purpose`, `only` when given,

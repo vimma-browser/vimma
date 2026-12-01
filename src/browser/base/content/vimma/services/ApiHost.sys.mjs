@@ -59,7 +59,12 @@ import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
-import { MAX_DESCRIPTION_CHARS, atBase, selectOperations } from "../core/openapi-index.mjs";
+import {
+  MAX_DESCRIPTION_CHARS,
+  atBase,
+  outsideWithin,
+  selectOperations,
+} from "../core/openapi-index.mjs";
 import {
   DOWNLOAD_TIMEOUT_MS,
   IDLE_MS,
@@ -951,7 +956,7 @@ function serviceIndex(index, service) {
 
 /**
  * A service's counts as `:api` shows them (operationsText): after `only`, before it, and those
- * left out for their servers.
+ * left out for their servers among the ones `only` keeps.
  * @param {ApiIndex} index  the description's whole index
  * @param {Pick<ApiService, "base" | "spec">} service @param {readonly string[]} only
  */
@@ -961,7 +966,7 @@ function countsOf(index, service, only) {
     kept: selectOperations(at, only).operations.length,
     total: at.operations.length,
     truncated: at.truncated,
-    outside: at.outside,
+    outside: outsideWithin(index, at, only),
   };
 }
 
@@ -1198,8 +1203,8 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
  * this service's `base` reaches is taken after it (behaviour 54). `force`: fetched again
  * (`:api refresh`), with the ETag.
  * @param {ApiService} service @param {boolean} force
- * @returns {Promise<{ index: ApiIndex, total: number, outside: number, failed?: string,
- *   fetched?: boolean } | { error: string }>}
+ * @returns {Promise<{ index: ApiIndex & { outside: number }, whole: ApiIndex, total: number,
+ *   outside: number, failed?: string, fetched?: boolean } | { error: string }>}
  */
 async function keptIndex(service, force) {
   const name = service.name;
@@ -1244,7 +1249,7 @@ async function keptIndex(service, force) {
   if (r.failed !== undefined) fail(r.failed);
   else if (r.fetched) problems.delete(name);
   const at = serviceIndex(r.index, service);
-  return { ...r, index: at, total: at.operations.length, outside: at.outside };
+  return { ...r, index: at, whole: r.index, total: at.operations.length, outside: at.outside };
 }
 
 /**
@@ -1578,7 +1583,7 @@ export const ApiHost = {
     const indexed = await proposalIndex(address.spec);
     if ("error" in indexed) return { error: indexed.error };
     const whole = indexed.entry.index;
-    const based = addBase(whole, address.spec, base);
+    const based = addBase(whole, address.spec, base, { fromTab });
     if ("error" in based) return based;
     const chosen = name ?? derivedName(based.base);
     if (chosen === null) {
@@ -2721,7 +2726,7 @@ export const ApiHost = {
       return {
         index: selectOperations(at, t.service.only),
         total: at.operations.length,
-        outside: at.outside,
+        outside: outsideWithin(t.entry.index, at, t.service.only),
       };
     }
     if (!service) return { error: noService(name) };
@@ -2734,7 +2739,7 @@ export const ApiHost = {
     return {
       index: selectOperations(r.index, only),
       total: r.total,
-      outside: r.outside,
+      outside: outsideWithin(r.whole, r.index, only),
       ...(r.failed !== undefined ? { failed: r.failed } : {}),
     };
   },

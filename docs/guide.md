@@ -4283,7 +4283,8 @@ region in it. Vimma does not pick one for you, since your token goes where `base
 lists them (`the description names several servers: https://api.example.com/v1,
 https://sandbox.example.com/v1; give the one you mean after the address (or after the name)`),
 and you run the command again with the one you mean, after the address or after a name:
-`:api add https://example.com/openapi.json https://sandbox.example.com/v1`. Any address you give
+`:api add https://example.com/openapi.json https://sandbox.example.com/v1`. With the
+description open in a tab, the server goes after a name: `:api add shop https://sandbox.example.com/v1`. Any address you give
 is held to the same rules as `base` in a file (`https`, not a local address). A few operations
 name servers of their own, such as an upload host; Vimma sends every request to `base`, where
 those do not exist, so it leaves them out, and the question, `:api` and an agent's list of APIs

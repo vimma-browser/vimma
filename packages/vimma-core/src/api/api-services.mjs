@@ -13,7 +13,15 @@
  * makes, so a stale or damaged file is downloaded again rather than trusted.
  */
 import { closest } from "../keys/actions.mjs";
-import { INDEX_VERSION, MAX_INDEX_CHARS, MAX_SCHEMES, SCHEME_NAME } from "./openapi-index.mjs";
+import {
+  INDEX_VERSION,
+  MAX_INDEX_CHARS,
+  MAX_SCHEMES,
+  MAX_SERVER,
+  MAX_VARIABLES,
+  MAX_VARIABLE_VALUES,
+  SCHEME_NAME,
+} from "./openapi-index.mjs";
 import {
   APIS_DIR,
   MAX_PURPOSE_CHARS,
@@ -88,10 +96,13 @@ export function parseApiCommand(text) {
   }
   if (verb === "add") {
     if (name === undefined) return { kind: "add", spec: null, name: null, base: null };
-    if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name, base: null };
     // Behaviour 54: a base after the name, or in its place, since a name holds no `:` or `/`;
-    // the host holds it to behaviour 4.
+    // the host holds it to behaviour 4. The tab's address (behaviour 77) takes one after a name.
     const address = (/** @type {string} */ w) => /^https?:\/\//i.test(w);
+    if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name, base: null };
+    if (NAME.test(name) && rest.length === 1 && address(rest[0] ?? "")) {
+      return { kind: "add", spec: null, name, base: /** @type {string} */ (rest[0]) };
+    }
     const [second, third, ...extra] = rest;
     const named = second !== undefined && NAME.test(second) ? second : null;
     const base = named === null ? (second ?? null) : (third ?? null);
@@ -592,8 +603,12 @@ const isScheme = (s) =>
 const isTemplate = (t) =>
   isObj(t) &&
   typeof t.url === "string" &&
+  t.url.length <= MAX_SERVER &&
   isObj(t.variables) &&
-  Object.values(t.variables).every((v) => v === null || isStringArray(v));
+  Object.keys(t.variables).length <= MAX_VARIABLES &&
+  Object.values(t.variables).every(
+    (v) => v === null || (isStringArray(v) && v.length <= MAX_VARIABLE_VALUES),
+  );
 
 /**
  * A cache file's entry, or null when it is for another key, another converter version, or not

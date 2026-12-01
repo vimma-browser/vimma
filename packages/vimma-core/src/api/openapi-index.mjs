@@ -57,10 +57,11 @@ const MAX_ENUM = 20;
 const MAX_ENUM_VALUE = 40;
 const MAX_DESCRIPTION = 120;
 const MAX_SERVERS = 10;
-const MAX_SERVER = 300;
+/** The longest server address kept. */
+export const MAX_SERVER = 300;
 /** Variables of one server template kept, and the values of one variable's `enum`. */
-const MAX_VARIABLES = 8;
-const MAX_VARIABLE_VALUES = 20;
+export const MAX_VARIABLES = 8;
+export const MAX_VARIABLE_VALUES = 20;
 /**
  * A variable's value that may stand in a host or a port: letters, digits, `-` and `.`, at most
  * 63 characters, so no value can carry a `/`, `@` or `:` that would move the host elsewhere.
@@ -977,14 +978,16 @@ function serverIsBase(server, base, origin) {
   const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
   const portT = portMatch?.[1] ?? "443";
   if (!pieceFits(portT, base.port || "443", server.variables, /^$/)) return false;
+  // Host labels compare without case, but a variable's name is looked up as the template spells it.
+  const fold = (/** @type {string} */ l) =>
+    l
+      .split(/(\{[^{}]*\})/)
+      .map((p) => (p.startsWith("{") ? p : p.toLowerCase()))
+      .join("");
   const labels = authority.slice(0, portMatch ? portMatch.index : undefined).split(".");
   const hostLabels = base.hostname.split(".");
   if (labels.length !== hostLabels.length) return false;
-  if (
-    !labels.every((l, i) =>
-      pieceFits(l.toLowerCase(), hostLabels[i] ?? "", server.variables, LABEL),
-    )
-  ) {
+  if (!labels.every((l, i) => pieceFits(fold(l), hostLabels[i] ?? "", server.variables, LABEL))) {
     return false;
   }
   const segments = trimmed(m?.[2] ?? "")
@@ -1026,6 +1029,20 @@ export function atBase(index, base, spec) {
     (o) => !o.servers || o.servers.some((s) => serverIsBase(s, at, origin)),
   );
   return { ...index, operations, outside: index.operations.length - operations.length };
+}
+
+/**
+ * How many of the operations `only` keeps are left out for their servers (behaviour 54): those a
+ * service would reach but for them, so that a list says nothing of operations outside its scope.
+ * @param {ApiIndex} index  the description's whole index
+ * @param {ApiIndex & { outside: number }} at  atBase's of it
+ * @param {readonly string[] | undefined} only
+ */
+export function outsideWithin(index, at, only) {
+  if (!at.outside || !only || !only.length) return at.outside;
+  return (
+    selectOperations(index, only).operations.length - selectOperations(at, only).operations.length
+  );
 }
 
 /** Methods `read_ops` never makes a read: they change or remove what they name. */

@@ -682,7 +682,8 @@ left`, and `:mcp` lists each allowance in force with its count.
     domain of the host; a variable in the place of the whole host or of the registrable
     domain matches nothing. An operation whose own `servers`, or its path's, name no address
     under `base` is left out of the index, and `:api` and `vimma_api_find`'s list give the
-    number left out.
+    number left out. (Since changed: "under `base`" is read as `base` itself, and the number
+    counts only operations `only` keeps; Delivery 14.)
 
 ### Widening, and what the lists say
 
@@ -3404,8 +3405,20 @@ a forgotten token cannot be restored y/N`, and on `y` forgets the token only whi
     that is a path stands on the description's origin, or on `base`'s for a description file;
     the index keeps each operation's servers and takes the left-out ones away for each service
     when it is read (`INDEX_VERSION` 5), because one cached description may serve two services
-    with different bases; and `vimma_api_find`'s list carries `left_out` only when operations
-    were left out, so that a list without any reads as before.
+    with different bases; `vimma_api_find`'s list carries `left_out` only when operations
+    were left out, so that a list without any reads as before. After the session's security
+    review: `:api add` with a tab's address takes a `base` after a name, since its first word
+    would otherwise be read as the description's address; a template the index keeps no
+    variables of (a path such as `/{version}`, or one of more than eight variables) is listed as
+    it is rather than passed over, so that it still leaves the choice to the user; a template
+    none of whose addresses passes behaviour 4 is no choice, so one usable address beside it is
+    taken; the count after the list is of every address the templates name, not those expanded;
+    the number left out counts only operations `only` keeps, so that a service scoped to a
+    purpose is not told of operations outside it, and the service's view says it on its `only`
+    line; the cache holds an operation's servers to the converter's bounds; and two cases are
+    left out though they may be at `base`, both counting too many rather than sending anywhere:
+    an `enum` value with a `.` in a host, since labels are compared one by one, and an
+    operation's server that is a path without a leading `/`, which the converter does not keep.
 15. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because

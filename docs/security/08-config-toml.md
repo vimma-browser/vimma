@@ -395,7 +395,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     description names no absolute server, from its own origin with a relative server's path;
     when every absolute server fails it refuses rather than fall back to the description's
     origin, and when the servers name several addresses or a template it lists them and takes
-    none, so that the user types the one meant after the address, held to `checkBase` too. It asks with both shown whole before anything is written or sent, and takes no key
+    none, so that the user types the one meant after the address, held to `checkBase` too.
+    It asks with both shown whole before anything is written or sent, and takes no key
     within Firefox's dialog delay (`security.dialog_enable_delay`) of the question showing, nor
     `T` or `K` for `t` or `k`, since the question follows a download during which the user may
     type elsewhere. `:api add` with no address (behaviour 77) takes the selected tab's address,

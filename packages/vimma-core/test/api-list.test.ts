@@ -711,6 +711,21 @@ describe("the service's view", () => {
     ]);
   });
 
+  // Behaviour 54: the operations its servers place elsewhere are counted on the only line too.
+  test("the only line counts the operations left out for their servers", () => {
+    const only = (v: Parameters<typeof serviceView>[0]) =>
+      lines(v).find((l) => l.startsWith("only |"));
+    expect(
+      only({ ...VIEW, operations: { kept: 87, total: 1281, truncated: false, outside: 3 } }),
+    ).toBe(
+      "only | 87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels), 3 left out: on " +
+        "another server than base",
+    );
+    expect(
+      only({ ...VIEW, only: [], operations: { kept: 9, total: 9, truncated: false, outside: 1 } }),
+    ).toBe("only | none: every operation (9), 1 left out: on another server than base");
+  });
+
   test("a service that is off says so on its state line", () => {
     expect(lines({ ...VIEW, off: true })[0]).toBe("state | kept, proposed, off");
     expect(lines({ ...VIEW, proposed: false, off: true })[0]).toBe("state | kept, off");
