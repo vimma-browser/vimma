@@ -59,6 +59,7 @@ const PAGE = `${DIR}file_vimma_agent_page.html`;
 const FOOTNOTES = `${DIR}file_vimma_agent_footnotes.html`;
 const OUTLINE = `${DIR}file_vimma_agent_outline.html`;
 const SVG_LINKS = `${DIR}file_vimma_agent_svg_link.html`;
+const SVG_BLOCK_LINK = `${DIR}file_vimma_agent_svg_block_link.html`;
 const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
@@ -494,6 +495,54 @@ add_task(async function test_agent_read_of_a_page_with_svg_links() {
   Assert.ok(text.includes(`[full table](${new URL("/table", SVG_LINKS)})`), "an HTML link");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
+});
+
+// Issue #1830: Firefox's page extractor writes the blocks inside an SVG link as a markdown link
+// from its SVGAnimatedString `href`, and fails on it in the page's process.
+add_task(async function test_agent_read_of_a_page_with_blocks_in_an_svg_link() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(SVG_BLOCK_LINK);
+  for (const extra of [{}, { format: "text" }, { overview: true }, { find: "Rain" }]) {
+    const r = await readPart(tab, extra);
+    Assert.deepEqual(r.error, undefined, `a read with ${JSON.stringify(extra)} succeeds`);
+    if (!r.ok) continue;
+    const text = inside(r.result.text);
+    if (!("find" in extra)) {
+      Assert.ok(text.includes("links to next year's forecast"), "with the page's text");
+    }
+    Assert.ok(text.includes("Rain all year"), "the text inside the link");
+    Assert.ok(!text.includes("[object"), "and no object where a link's URL was");
+  }
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// security.md M7: the text read again in the page's process is taken only as a string.
+add_task(async function test_the_text_read_again_must_be_a_string() {
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  /** @param {() => Promise<unknown>} reply */
+  const wg = (reply) =>
+    /** @type {WindowGlobalParent} */ (
+      /** @type {unknown} */ ({ getActor: () => ({ sendQuery: reply }) })
+    );
+  for (const [what, reply] of /** @type {[string, () => Promise<unknown>][]} */ ([
+    ["an object", async () => ({ text: "Serde" })],
+    ["a number", async () => 7],
+    ["null", async () => null],
+    ["a rejection", async () => Promise.reject(new Error("gone"))],
+  ])) {
+    Assert.equal(await AgentActors.agentText(wg(reply), {}), null, `${what} is no text`);
+  }
+  Assert.equal(
+    await AgentActors.agentText(
+      wg(async () => "Serde"),
+      {},
+    ),
+    "Serde",
+    "a string is",
+  );
 });
 
 // Spec lean-page-reading, Behaviour 8, Design 10: a script's read keeps today's result.

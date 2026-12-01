@@ -204,10 +204,14 @@ export class AgentPage {
   }
 
   /**
-   * An agent's read when Firefox's page extractor cannot send its own reply (issue #1830): its
-   * text, extracted here and sent without the links it collects. It keeps an SVG link's `href`,
-   * an SVGAnimatedString, among them, and a reply that holds one cannot be cloned to the parent
-   * (engine/dom/ipc/jsactor/JSActor.cpp, "message reply cannot be cloned"). Null on a failure.
+   * An agent's read when Firefox's page extractor fails on an SVG link (issue #1830): its text,
+   * extracted here and sent without the links it collects. The extractor keeps an SVG link's
+   * `href`, an SVGAnimatedString, among them, and a reply that holds one cannot be cloned to the
+   * parent (engine/dom/ipc/jsactor/JSActor.cpp, "message reply cannot be cloned"). Blocks inside
+   * an SVG link it writes as a markdown link from that `href`, and fails on it (DOMExtractor's
+   * escapeMarkdownLink calls `replace` on it): then the plain text, which writes no links. The
+   * page is ready: the parent's first query, which failed, waited for it on this same actor.
+   * Null on a failure.
    * @param {unknown} data  the read's options, from the parent
    * @returns {Promise<string | null>}
    */
@@ -215,17 +219,30 @@ export class AgentPage {
     const asked = /** @type {Record<string, unknown>} */ (
       data && typeof data === "object" ? data : {}
     );
-    try {
-      const got = await this.#actor.manager.getActor("PageExtractor").getText({
-        removeBoilerplate: asked.removeBoilerplate === true,
-        useSimpleText: asked.useSimpleText === true,
-        ...(typeof asked.sufficientLength === "number"
-          ? { sufficientLength: asked.sufficientLength }
-          : {}),
-        ...(typeof asked.sourceUrl === "string" ? { sourceUrl: asked.sourceUrl } : {}),
-      });
+    const options = {
+      removeBoilerplate: asked.removeBoilerplate === true,
+      useSimpleText: asked.useSimpleText === true,
+      ...(typeof asked.sufficientLength === "number"
+        ? { sufficientLength: asked.sufficientLength }
+        : {}),
+      ...(typeof asked.sourceUrl === "string" ? { sourceUrl: asked.sourceUrl } : {}),
+    };
+    const extractor = () => this.#actor.manager.getActor("PageExtractor");
+    /** @param {unknown} got */
+    const textOf = (got) => {
       const text = got && typeof got === "object" && "text" in got ? got.text : null;
       return typeof text === "string" ? text : null;
+    };
+    try {
+      return textOf(await extractor().getText(options));
+    } catch (e) {
+      if (options.useSimpleText) {
+        console.error("vimma agent-read: text", e);
+        return null;
+      }
+    }
+    try {
+      return textOf(await extractor().getText({ ...options, useSimpleText: true }));
     } catch (e) {
       console.error("vimma agent-read: text", e);
       return null;

@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_mcp_agent.js: an SVG link around blocks of HTML, which Firefox's
+   - page extractor writes as a markdown link from the link's `href`, an SVGAnimatedString. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Agent SVG block link</title>
+  </head>
+  <body>
+    <h1>Forecast</h1>
+    <p>The chart below links to next year's forecast.</p>
+    <svg width="160" height="80">
+      <a href="https://example.org/svg-block">
+        <foreignObject width="160" height="80">
+          <div>
+            <p>Year 2027</p>
+            <p>Rain all year</p>
+          </div>
+        </foreignObject>
+      </a>
+    </svg>
+    <p>The forecast ends here.</p>
+  </body>
+</html>

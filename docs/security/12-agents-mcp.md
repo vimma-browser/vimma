@@ -449,11 +449,14 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   a `part` with any other field or a passage other than a section and an offset, without echoing
   the field's name. A section request is refused only after the tab is checked again (M8), and
   the outline is asked of the document the text came from, never of whatever the tab shows by
-  then. When Firefox's page extractor cannot send its reply to the parent (it fails to clone the
-  links it collects, as an SVG link's `href` is not a string), the parent asks the same document
-  for the text alone (`Vimma:AgentText`, top document only); that reply **must** be a string, or
-  the read fails, and it is scrubbed, capped and wrapped as the extractor's text is.
+  then. When Firefox's page extractor fails on an SVG link (its reply cannot be cloned, or its
+  markdown of the link throws, since an SVG link's `href` is not a string), the parent asks the
+  same document for the text alone (`Vimma:AgentText`, top document only), within the time left
+  of the read's limit; that reply **must** be a string, or the read fails, and it is scrubbed,
+  capped and wrapped as the extractor's text is.
   [`test_agent_read_of_a_page_with_svg_links`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_agent_read_of_a_page_with_blocks_in_an_svg_link`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_the_text_read_again_must_be_a_string`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_agent_read_returns_marked_text_of_a_hidden_tab`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`any page text comes out well-formed, with exactly one opening and one closing delimiter`](../../packages/vimma-core/test/fuzz/agent.fuzz.test.ts),
   [`%j comes out well-formed, any look-alike in it broken`](../../packages/vimma-core/test/agent-gate.test.ts),
