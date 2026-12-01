@@ -517,6 +517,36 @@ add_task(async function test_agent_read_of_a_page_with_blocks_in_an_svg_link() {
   await setSwitches({});
 });
 
+// Issue #1830: only the extractor's failures on an SVG link are read again; any other fails.
+add_task(async function test_another_extractor_failure_is_not_read_again() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs",
+  );
+  const { AgentActors } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
+  );
+  const getText = PageExtractorParent.prototype.getText;
+  const agentText = AgentActors.agentText;
+  let again = 0;
+  PageExtractorParent.prototype.getText = async () => Promise.reject(new Error("gone"));
+  AgentActors.agentText = async () => {
+    again++;
+    return "Serde";
+  };
+  try {
+    await setSwitches({ mcp: true });
+    const tab = await openAgentTab();
+    const r = await readPart(tab, { format: "text" });
+    Assert.equal(r.error?.code, "internal", "the read fails");
+    Assert.equal(again, 0, "without reading the text again");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    PageExtractorParent.prototype.getText = getText;
+    AgentActors.agentText = agentText;
+    await setSwitches({});
+  }
+});
+
 // security.md M7: the text read again in the page's process is taken only as a string.
 add_task(async function test_the_text_read_again_must_be_a_string() {
   const { AgentActors } = ChromeUtils.importESModule(

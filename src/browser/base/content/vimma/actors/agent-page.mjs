@@ -240,6 +240,7 @@ export class AgentPage {
         console.error("vimma agent-read: text", e);
         return null;
       }
+      console.warn("vimma agent-read: markdown failed, reading plain text", e);
     }
     try {
       return textOf(await extractor().getText({ ...options, useSimpleText: true }));
