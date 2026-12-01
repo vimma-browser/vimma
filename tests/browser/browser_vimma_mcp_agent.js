@@ -58,6 +58,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const FOOTNOTES = `${DIR}file_vimma_agent_footnotes.html`;
 const OUTLINE = `${DIR}file_vimma_agent_outline.html`;
+const SVG_LINKS = `${DIR}file_vimma_agent_svg_link.html`;
 const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
@@ -470,6 +471,27 @@ add_task(async function test_agent_read_with_a_format_returns_the_whole_text() {
   Assert.ok(!("part" in result), "no part");
   Assert.ok(text.includes("2.49 euros") && text.includes("Cartons say"), "every section");
   Assert.ok(text.includes(`[the history](${OUTLINE}#history)`), "links keep their URLs");
+  BrowserTestUtils.removeTab(tab);
+  await setSwitches({});
+});
+
+// Issue #1830: an SVG link's `href` is an SVGAnimatedString, which Firefox's page extractor
+// passed on as a link, and its reply then failed to cross to the parent process.
+add_task(async function test_agent_read_of_a_page_with_svg_links() {
+  await setSwitches({ mcp: true });
+  const tab = await openAgentTab(SVG_LINKS);
+  for (const extra of [{}, { format: "text" }, { overview: true }, { find: "chart" }]) {
+    const r = await readPart(tab, extra);
+    Assert.deepEqual(r.error, undefined, `a read with ${JSON.stringify(extra)} succeeds`);
+    if (!r.ok) continue;
+    const text = inside(r.result.text);
+    Assert.ok(text.includes("Each bar of the chart"), "with the page's text");
+    Assert.ok(text.includes("The chart ends here."), "after the chart too");
+    Assert.ok(!text.includes("[object"), "and no object where a link's URL was");
+  }
+  const { result } = await readPart(tab);
+  const text = inside(result.text);
+  Assert.ok(text.includes(`[full table](${new URL("/table", SVG_LINKS)})`), "an HTML link");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
 });

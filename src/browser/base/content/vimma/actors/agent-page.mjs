@@ -203,6 +203,35 @@ export class AgentPage {
     }
   }
 
+  /**
+   * An agent's read when Firefox's page extractor cannot send its own reply (issue #1830): its
+   * text, extracted here and sent without the links it collects. It keeps an SVG link's `href`,
+   * an SVGAnimatedString, among them, and a reply that holds one cannot be cloned to the parent
+   * (engine/dom/ipc/jsactor/JSActor.cpp, "message reply cannot be cloned"). Null on a failure.
+   * @param {unknown} data  the read's options, from the parent
+   * @returns {Promise<string | null>}
+   */
+  async text(data) {
+    const asked = /** @type {Record<string, unknown>} */ (
+      data && typeof data === "object" ? data : {}
+    );
+    try {
+      const got = await this.#actor.manager.getActor("PageExtractor").getText({
+        removeBoilerplate: asked.removeBoilerplate === true,
+        useSimpleText: asked.useSimpleText === true,
+        ...(typeof asked.sufficientLength === "number"
+          ? { sufficientLength: asked.sufficientLength }
+          : {}),
+        ...(typeof asked.sourceUrl === "string" ? { sourceUrl: asked.sourceUrl } : {}),
+      });
+      const text = got && typeof got === "object" && "text" in got ? got.text : null;
+      return typeof text === "string" ? text : null;
+    } catch (e) {
+      console.error("vimma agent-read: text", e);
+      return null;
+    }
+  }
+
   sensitiveShown() {
     // An agent's screenshot is about to be taken (docs/specs/mcp-forms.md F21): whether a
     // sensitive field with a value is in this frame's viewport. A failure answers yes, so

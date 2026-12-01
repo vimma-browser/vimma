@@ -961,15 +961,22 @@ const COMMANDS = {
     } catch {
       throw new AgentError("failed", "Vimma cannot read this page (an error page or a viewer)");
     }
-    const result = await within(
-      EXTRACT_TIMEOUT_MS,
-      extractor.getText({
-        removeBoilerplate: true,
-        useSimpleText: format === "text",
-        sufficientLength: extracted,
-        sourceUrl: what.url,
-      }),
-    );
+    const options = {
+      removeBoilerplate: true,
+      useSimpleText: format === "text",
+      sufficientLength: extracted,
+      sourceUrl: what.url,
+    };
+    /** @type {unknown} */
+    let result;
+    try {
+      result = await within(EXTRACT_TIMEOUT_MS, extractor.getText(options));
+    } catch (e) {
+      // The extractor's reply holds the page's links too, and one that cannot be cloned (an SVG
+      // link's SVGAnimatedString) fails the whole reply (issue #1830): the text alone, then.
+      if (!e || typeof e !== "object" || !("name" in e) || e.name !== "DataCloneError") throw e;
+      result = { text: await within(EXTRACT_TIMEOUT_MS, AgentActors.agentText(wg, options)) };
+    }
     // The page's process's answer (PageExtractorChild), checked as any.
     const read = fieldOf(result, "text");
     if (typeof read !== "string") {
