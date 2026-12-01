@@ -15,6 +15,7 @@ import {
   API_RATE,
   ALWAYS_ASK,
   AgentLog,
+  API_LOG_SIZE,
   CallRate,
   CONSOLE_RATE,
   ELEMENTS_RATE,
@@ -1248,6 +1249,54 @@ describe(":mcp log (mcp-drive D14)", () => {
     expect(rows).toHaveLength(100);
     expect(rows[0]?.at).toBe(at + 104_000);
     expect(rows[99]?.at).toBe(at + 5_000);
+    log.clear();
+    expect(log.entries()).toEqual([]);
+  });
+
+  // docs/specs/agent-apis.md behaviour 74 (security.md M23): an API tool's rows are counted
+  // apart, the last 500, so a long task's page steps cannot push a service's rows out.
+  test("keeps the last 500 API rows beside the last 100 others, both in one list by time", () => {
+    const log = new AgentLog();
+    const api = (n: number, tool = "vimma_api_call") => ({
+      ...entry(n),
+      tool,
+      title: "",
+      detail: `github GET /repos/${n}`,
+      outcome: "replied" as const,
+      why: "200",
+    });
+    log.add(api(0, "vimma_api_find"));
+    for (let i = 1; i <= 150; i++) log.add(entry(i));
+    // 150 page steps leave the API row and keep only the newest 100 of their own.
+    let rows = log.entries();
+    expect(rows).toHaveLength(101);
+    expect(rows[100]?.tool).toBe("vimma_api_find");
+    expect(rows[99]?.at).toBe(at + 51_000);
+    expect(rows.filter((r) => r.tool === "vimma_keys")).toHaveLength(100);
+    // 500 API rows in all are kept; the 501st drops the oldest API row, and no page step.
+    for (let i = 151; i < 650; i++) log.add(api(i, i % 2 ? "vimma_api_call" : "vimma_api_propose"));
+    rows = log.entries();
+    expect(rows).toHaveLength(600);
+    expect(rows.at(-1)?.tool).toBe("vimma_api_find");
+    log.add(api(650));
+    rows = log.entries();
+    expect(rows).toHaveLength(600);
+    expect(rows.some((r) => r.tool === "vimma_api_find")).toBe(false);
+    expect(rows.filter((r) => r.tool === "vimma_keys")).toHaveLength(100);
+    // Newest first, the two kinds in the order they were added.
+    expect(rows[0]?.at).toBe(at + 650_000);
+    expect(rows.at(-1)?.at).toBe(at + 51_000);
+    expect(rows.map((r) => r.at)).toEqual([...rows.map((r) => r.at)].sort((a, b) => b - a));
+    // A page step now pushes out the oldest page step, not an API row.
+    log.add(entry(651));
+    rows = log.entries();
+    expect(rows).toHaveLength(600);
+    expect(rows.filter((r) => r.tool.startsWith("vimma_api_"))).toHaveLength(500);
+    expect(rows.at(-1)?.at).toBe(at + 52_000);
+    expect(API_LOG_SIZE).toBe(500);
+    // The order is the order the rows came, not their times: a row's time is when it began.
+    log.add(api(0));
+    expect(log.entries()[0]).toMatchObject({ at, tool: "vimma_api_call" });
     log.clear();
     expect(log.entries()).toEqual([]);
   });
