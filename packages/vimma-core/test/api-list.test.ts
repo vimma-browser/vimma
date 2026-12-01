@@ -6,6 +6,8 @@ import {
   API_LIST_KEYS,
   API_VIEW_KEYS,
   addQuestion,
+  apiCounts,
+  apiCountsText,
   apiRowKey,
   apiItems,
   baseQuestion,
@@ -95,6 +97,29 @@ describe("a tried service's row", () => {
         "https://pets.example/v1 · by :api add · reads only, no token · 19 operations · " +
         ":api keep older keeps it until Vimma quits",
     });
+  });
+});
+
+// Behaviour 55, decision 48 (Delivery 11): a kept service an agent widened says so on its row,
+// with the operations the widening holds and the command that writes it to the file.
+describe("a widened service's row", () => {
+  test("says who widened it, to how many operations, and how to keep it", () => {
+    const [live] = apiItems([
+      { ...KEPT, widened: { by: "agent claude-code", ended: false, operations: "111 of 1,281" } },
+    ]);
+    expect(live?.state).toBe("kept");
+    // Right after base, so that a row cut at the window's edge still shows it.
+    expect(live?.detail).toBe(
+      "https://api.github.com · widened by agent claude-code to 111 of 1,281 (:api keep " +
+        "github writes it) · token set · write off · 87 of 1,281 operations · " +
+        "~/.config/vimma/apis/github.toml",
+    );
+    const [ended] = apiItems([
+      { ...KEPT, widened: { by: "agent x‮", ended: true, operations: "111 of 1,281" } },
+    ]);
+    expect(ended?.detail).toContain(
+      "widening by agent x\\u202e ended (:api keep github writes it until Vimma quits)",
+    );
   });
 });
 
@@ -337,6 +362,36 @@ describe("a paused service's row", () => {
       /^https:\/\/petstore3\.swagger\.io\/api\/v3 · paused until 14:05 \(rate headers\) · by /,
     );
     expect(apiItems([{ ...KEPT, paused: null }])[0]?.detail).not.toContain("paused");
+  });
+});
+
+// Behaviour 65, decision 56: a failed refresh keeps the last good index in force, and the row
+// says since when the description could not be had; with no index at all, the reason too.
+describe("a service whose description could not be refreshed", () => {
+  const today = "2026-12-01";
+  test("says unreachable since the time of the failure, after its base", () => {
+    const since = new Date(2026, 11, 1, 14, 2).getTime();
+    expect(apiItems([{ ...KEPT, unreachable: since }], today)[0]?.detail).toBe(
+      "https://api.github.com · description unreachable since 14:02 · token set · write off · " +
+        "87 of 1,281 operations · ~/.config/vimma/apis/github.toml",
+    );
+    const yesterday = new Date(2026, 10, 30, 9, 15).getTime();
+    expect(apiItems([{ ...KEPT, unreachable: yesterday }], today)[0]?.detail).toContain(
+      " · description unreachable since 2026-11-30 09:15 · ",
+    );
+    const never = {
+      ...KEPT,
+      operations: null,
+      unreachable: since,
+      error: "the description's server answered 503",
+    };
+    expect(apiItems([never], today)[0]?.detail).toBe(
+      "https://api.github.com · description unreachable since 14:02 · token set · write off · " +
+        "not indexed yet · the description's server answered 503 · ~/.config/vimma/apis/github.toml",
+    );
+    expect(apiItems([{ ...KEPT, unreachable: null }], today)[0]?.detail).not.toContain(
+      "unreachable",
+    );
   });
 });
 
@@ -783,6 +838,21 @@ describe("the service's view", () => {
     ]);
   });
 
+  // Behaviour 65: the index in force stays; the view says since when and why, after spec.
+  test("a description a refresh could not have: since when, and why", () => {
+    const shown = lines({
+      ...VIEW,
+      unreachable: { since: at(14, 1), reason: "the description's server answered 503" },
+    });
+    expect(shown.slice(2, 4)).toEqual([
+      "spec | https://raw.githubusercontent.com/github/rest-api-description/main/api.github.com.json",
+      "description | unreachable since 14:01 (the description's server answered 503) !",
+    ]);
+    expect(lines({ ...VIEW, unreachable: null })).not.toContain(
+      expect.stringMatching(/^description/),
+    );
+  });
+
   test("names, agents, files and errors are shown escaped", () => {
     const shown = lines({
       ...VIEW,
@@ -802,5 +872,37 @@ describe("the service's view", () => {
     expect(named).toContain("loop | write paused until 14:06: five failures in a row");
     expect(named.filter((l) => l.startsWith("write | "))).toEqual(["write | on"]);
     expect(named).toContain("last call | 14:02 GET 500, by x POST 201");
+  });
+});
+
+// Behaviour 67, decision 58: about:vimma and `:bug`'s report count the services, and name none.
+describe("the counts of about:vimma's APIs section", () => {
+  const tried = { ...PROPOSED, fileName: "", file: "", name: "pets", state: "tried" as const };
+  const until = new Date(2026, 11, 1, 14, 5).getTime();
+
+  test("kept, tried and off apart, files with an error, and paused services", () => {
+    const counts = apiCounts([
+      KEPT,
+      PROPOSED,
+      { ...KEPT, name: "quiet", off: true },
+      BROKEN,
+      tried,
+      { ...tried, name: "old", state: "tried, ended" as const },
+      { ...KEPT, name: "busy", paused: { until, cause: "429" } },
+    ]);
+    expect(counts).toEqual({ kept: 3, tried: 1, off: 1, errors: 1, paused: 1 });
+    expect(apiCountsText(counts)).toBe("3 kept, 1 tried, 1 off, 1 file with an error, 1 paused");
+    expect(apiCountsText(apiCounts([BROKEN, BROKEN]))).toBe(
+      "0 kept, 0 tried, 0 off, 2 files with an error, 0 paused",
+    );
+  });
+
+  test("hold no name, address, purpose, path or file error", () => {
+    const text = apiCountsText(
+      apiCounts([{ ...KEPT, purpose: "triage my issues" }, BROKEN, tried]),
+    );
+    for (const secret of ["github", "pets", "broken", "https://", "triage", "~/", "base must"]) {
+      expect(text).not.toContain(secret);
+    }
   });
 });

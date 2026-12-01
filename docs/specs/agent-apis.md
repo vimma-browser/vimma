@@ -26,11 +26,16 @@ from `:api`'s list, with the token's dates and the loop breaker's line (behaviou
 53), its fifth the forms of `:api set` with `off` and `on`, and `:api remove` for a try
 (behaviours 57 to 59, decisions 50 to 52; the form for `write_allowance` comes with Delivery
 13, which adds that key), and its sixth the row keys `t w c r l o y Y` in the list and the
-view, `:mcp log <text>` and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54);
+view, `:mcp log <text>` and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54), and another the refresh results, `:api refresh`
+with no name and the "APIs" section of `about:vimma` with the report's counts (behaviours 65
+and 67, decisions 56 and 58; the notice of new operations under `only` comes with Delivery
+14's count of behaviour 56);
 Delivery 11's first pull request builds a proposal's `purpose` and
 `only`, the description read before the question, the refusal with the description's tags and
-the count in the question (behaviours 35 and 36, decisions 30 and 31), and its second is to
-build the widening and the proposal's half of behaviour 54; Delivery 12's first pull request builds batches of writes under one question
+the count in the question (behaviours 35 and 36, decisions 30 and 31), and its second the
+widening, a try that `:api keep` writes (behaviours 37 and 55, decision 48), and a proposal's
+`base` that fits a `servers` template (behaviour 54's proposal half, decision 47); Delivery
+12's first pull request builds batches of writes under one question
 (behaviour 38, decision 34) with decision 44's pace, `outcome unknown` and the list that opens
 with the question, and its second is to build the summary, the wait after a 429, the
 idempotency key and behaviour 56's line for a long body; Deliveries 10 to 15
@@ -2400,8 +2405,8 @@ and operations`, `d on a row removes it; j/k move, / searches, Esc and q close`,
   - `a_base_the_description_does_not_name_is_refused_without_a_question`
   - `a_large_service_without_only_is_refused_before_asking`
   - `the_kept_file_records_purpose_and_only`
-  - `a_widening_asks_and_rewrites_only_only_and_purpose_of_a_proposed_file`
-  - `a_widening_of_a_hand_written_file_offers_only_a_try`
+  - the widening's tests, as decision 48 changed it, are those under "With Delivery 11" in
+    "Decisions 38 to 49"
   - `purpose_is_in_no_tool_result`
 
 - `browser_vimma_agent_apis_batch.js`:
@@ -2464,11 +2469,20 @@ With Delivery 10:
 
 With Delivery 11:
 
-- `api-propose.test.ts`: `a base fits a servers template only within its registrable domain`
+- `api-propose.test.ts`: `a base fits a servers template only within its registrable domain`,
+  `a widening counts only the operations it adds`,
+  `another spec or base, or an only that adds nothing, is refused as taken`,
+  `the widened list is held to 100 operations, and each new entry keeps one`
+- `apis-file.test.ts`: `a widening's keep rewrites only and purpose and keeps every other line`
+- `agent-prompt.test.ts`:
+  `a widening offers only a try, and says what it adds and what the service may do`,
+  `:mcp request shows the whole only list, and a widening's added entries`
 - `browser_vimma_agent_apis_purpose.js`:
   - `a_widening_offers_only_a_try_for_every_file`
   - `api_keep_writes_a_widening_to_a_hand_written_file`
+  - `a_widened_try_is_kept_with_its_widened_list`
   - `the_hint_names_the_lifetime_of_the_try`
+  - `a_base_may_fit_a_servers_template_within_its_registrable_domain`
 
 With Delivery 12:
 
@@ -2586,14 +2600,22 @@ With Delivery 14:
   - `mcp_log_with_text_and_api_log_list_only_matching_rows`
   - `a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`
   - `tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`
-  - `a_failed_refresh_keeps_the_index_and_marks_the_row`
-  - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
   - `a_paused_service_shows_a_notice_and_its_row_says_paused`
   - `the_loop_breakers_pause_is_in_the_service_view`
   - `a_tried_service_has_a_view`
   - `the_view_makes_no_request_and_decrypts_nothing`
   - `a_call_refused_before_it_is_sent_is_not_the_last_call`
   - `new_operations_under_only_show_a_notice` (with Delivery 14's count)
+- `browser_vimma_agent_apis_refresh.js` (behaviour 65), a file of its own because the refresh
+  needs a description that changes and goes down between two refreshes:
+  - `a_failed_refresh_keeps_the_index_and_marks_the_row`
+  - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
+  - `a_broken_description_file_keeps_no_index_and_says_so`
+- `api-services.test.ts` (behaviour 65): `what a refresh found`, and `refresh` without a name in
+  `parseApiCommand`
+- `api-list.test.ts` (behaviours 65 and 67): `a service whose description could not be
+refreshed`, `a description a refresh could not have: since when, and why` and
+  `the counts of about:vimma's APIs section`
 - `browser_vimma_about.js`:
   - `the_apis_section_counts_services_and_names_none`
   - `the_report_holds_no_service_name_purpose_or_address`
@@ -3079,6 +3101,50 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     list is not taken for the whole log. `:api log ` completes each service's and each try's
     name. Tests: the row keys and the log filter under "Managing services from Vimma".
 
+    The pull request for the refresh results and the "APIs" section of `about:vimma` builds
+    behaviours 65 and 67 with decisions 56 and 58, and leaves the notice of new operations under
+    `only` and the view's lines of the operations added and gone to Delivery 14's count
+    (behaviour 56), since those need the record of the operations seen that it keeps. It is built
+    with these choices. A refresh compares the operations in force, after `only`, by id, because
+    they are what an agent can call and what the question of its proposal or `:api add` showed; a change outside `only` reaches
+    no agent. A refresh with no index before it has nothing to compare with and says the count in
+    force (`pets: 3 operations`). The notices start with the service's name alone, as behaviour 65
+    writes them and the later notices of `:api` do, where the earlier refresh said `api <name>:`.
+    A failure's reason is the text an agent's call gets for the same failure, so that one cause
+    reads the same wherever it is shown, and the notice says `description unreachable` also when
+    what came does not index, as the row of behaviour 65 does. The time on the row is that of the
+    first failure in a row, and it stays until a download, a read or a `304` succeeds; an index
+    served from the cache leaves it, so that an agent's call after a failed refresh does not hide
+    the failure. It is held in memory, as a pause is, so after a restart the next failure sets it
+    again. The row says it right after `base`, beside a pause, because a row is cut at the
+    window's width and the mark is what tells why the count may be old. The row says only since when, because the notice, `:messages` and the service's view
+    say why; the view shows `description unreachable since 14:02 (<reason>)` after `spec`, in the
+    error colour, and a service with no index at all keeps the reason on its row too, since
+    nothing else on the row then explains the missing count. A description file beside the
+    service file has no last good index: an error there puts the service out of operations as
+    before, and its row and view show the error without the old count, because the file is the
+    user's own, as decision 27 has it for the service file, and the cause decision 56 answers, a
+    server that is down, does not apply to it. After a failed download of a day-old description,
+    an agent's next calls use the last good index without downloading it again for 5 minutes,
+    because a server that is down would otherwise be asked once for each call, each waiting up to
+    the minute of decision 9; `:api refresh` always tries. A download that started before a
+    refresh that has already succeeded neither replaces that refresh's index nor marks the
+    description unreachable, since its outcome is older than what is in force. `:api refresh`
+    with no name refreshes the kept services that are on one after the other, proposed ones
+    included, a service that is off downloading nothing (behaviour 58), so that
+    a folder of large descriptions is not downloaded and converted all at once (decision 9); its
+    first notice says how many, each service's notice follows, and `:messages` keeps them all; a
+    try is not refreshed, because its index is held as it was tried (behaviour 31), and with no
+    service the command says so. `about:vimma`'s section is headed "APIs" and says, on one line,
+    `2 kept, 1 tried, 0 off, 1 file with an error, 0 paused`, then that `:api` lists them. Kept,
+    tried and off are counted apart, kept being the services on, so that the three add up to the
+    services in use; an ended try is not counted, since no agent reaches it; and the folder's path
+    is left out with the rest, since the section holds counts only (decision 58). The counts are
+    taken from `:api`'s rows, so that the page, like the list, never downloads a description or
+    decrypts a token. The report's line is the same text after `APIs: `, `APIs: off
+(vimma.feature.agent_apis)` while the feature is off and `APIs: not used in a private window`
+    from a private window, as the page says there.
+
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in
     tool list, the download before the question, the refusal with the description's tags, the
@@ -3117,7 +3183,45 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     is held in memory until the answer, used by a try and cached only after `k`, so that a proposal
     reads the description once; and `[mcp] api_propose` and `vimma.feature.agent_apis` are read
     again after the download, as after the question, because the user may turn either off while it
-    runs.
+    runs. The second is built with these choices: a service in force is one the proposing agent
+    sees, a kept service or its own try, and a try of `:api add` cannot be widened, since it holds
+    every operation already; another `spec` or `base` is refused as taken before anything is
+    asked, and the index is the service's own, never a download of the proposal's address,
+    because the `spec` is the service's; the widened list is the list in force with the new
+    entries after it, in the order given, so that the file shows the user's list unchanged with
+    the additions at its end; a widened kept service keeps every other value of its file, its
+    token and writes included, each write still asked, because the try then holds exactly what
+    `:api keep` writes, as a try holds what its kept file would read (behaviour 32), and its
+    question says what the service may do (`reads only` or `writes asked each time`, `no token`
+    or `with your token`) where a proposal's says `reads only, no token`; an agent's own try is
+    widened in place and `:api keep` writes its file with the widened values, because a try has
+    no file to rewrite; a widening of a file is in force only while the file reads as it did when
+    the user answered, because the widened service is that file's values with a longer list, so an
+    edit, removal or rename of the file ends it for good, so that the file put back does not bring
+    it back unasked, and `:api drop <name>` ends it as it ends a try (the review of this pull
+    request); a second widening by the same agent answered after a first one changed the service
+    is refused, because its question counted from the old list; an entry of `only` given twice is
+    added once; one agent's widening of a file at a time, another's refused until it ends, because
+    `:api keep` writes one; `:api`'s row of a kept
+    service says `widened by agent <name> to N of M operations (:api keep <name> writes it)`, or
+    that the widening ended, because a widening has no row of its own; a list in `only` written
+    over several lines becomes one line when kept, and one the scan cannot read is refused with
+    the line to set by hand, because the result must parse as the old file with that change; the
+    tool's result is `{ widened, operations }`, which `vimma-ctl` and Vimma's own agent say is
+    the agent's alone, and the description of `only` says how to widen, since an agent cannot
+    otherwise know that a second proposal widens (the three tools take about 3,200 of the 4,500
+    characters); `:mcp request` shows a proposal's whole `only` list, a widening's with its new
+    entries marked, and the hint names it when the question cut the list, because the question
+    cuts the entries at 80 columns (the review of the first pull request). A `base` fits a
+    template's origin with each variable replaced by an `enum` value made of letters, digits,
+    `-` and `.` (at most 63 characters, so that no value carries a `/`, `@` or `:`), or by one
+    DNS label for a variable without an `enum` or not declared, an `enum` with no such value
+    matching nothing; the template is compared with the host label by label, a variable standing
+    for one label at most and a label with two variables matching nothing, and a port variable
+    only by its `enum`, with no regular expression built from the template, because one built
+    from adjacent variables backtracked for minutes in the review; the registrable domain is the public suffix list's (`Services.eTLD`), so
+    that `{tenant}.github.io` fixes no domain; the index keeps the templates, and its version goes
+    to 4, so each cached index is built again once.
 12. **Batches of writes.** `vimma_api_call`'s `calls` in vimma-core's validator and `vimma-ctl`
     (within decision 11's budget), the regenerated built-in tool list, the batch's question,
     `:mcp request` for every body, the re-check before each request, the stop at the first

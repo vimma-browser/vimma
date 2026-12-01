@@ -824,6 +824,36 @@ export function onlyAfter(only, add, entry, fileName) {
 }
 
 /**
+ * Where the array that starts at `text[i]` (a `[`) ends, just after its `]`, over as many lines
+ * as it takes, for a list of strings with comments between them (`only` as a person writes it);
+ * -1 for anything else (a multi-line string, a nested table or array, no end), which the caller
+ * refuses rather than guess.
+ * @param {string} text @param {number} i
+ */
+function arrayEndAcross(text, i) {
+  for (let k = i + 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === "]") return k + 1;
+    if (c === "[" || c === "{") return -1;
+    if (c === "#") {
+      const eol = text.indexOf("\n", k);
+      if (eol < 0) return -1;
+      k = eol;
+    } else if (c === '"' || c === "'") {
+      if (text.startsWith(c.repeat(3), k)) return -1;
+      // A string ends on its own line; a basic string's backslash escapes the next character.
+      let e = k + 1;
+      while (e < text.length && text[e] !== c && text[e] !== "\n") {
+        e += c === '"' && text[e] === "\\" ? 2 : 1;
+      }
+      if (text[e] !== c) return -1;
+      k = e;
+    }
+  }
+  return -1;
+}
+
+/**
  * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
  * 57 and 58, decisions 38, 50 and 51): `:api confirm` removes `proposed`, `:api set` sets
  * `write`, `enabled` and the keys of behaviour 57, and the token step sets `auth`. A key's line,
@@ -835,9 +865,12 @@ export function onlyAfter(only, add, entry, fileName) {
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
  * @param {readonly ServiceLineEdit[]} edits
+ * @param {{ joinLists?: boolean }} [options]  `joinLists`: a list written over several lines
+ *   becomes one line, for `:api keep` of a widening (behaviour 55), which writes the list the
+ *   question showed; every other command refuses such a line (decision 50)
  * @returns {{ text: string } | { error: string }}
  */
-export function editServiceFile(fileName, text, edits) {
+export function editServiceFile(fileName, text, edits, { joinLists = false } = {}) {
   const file = `${APIS_DIR}/${fileName}`;
   for (const { key } of edits) {
     if (!EDITABLE.has(key))
@@ -857,11 +890,28 @@ export function editServiceFile(fileName, text, edits) {
       const at = line - 1;
       const current = /** @type {string} */ (lines[at]);
       const m = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*`).exec(current);
+      const plain = {
+        error: `${file}: ${key} is not a plain ${key} = … line; change it in the file`,
+      };
       const at0 = m ? m[0].length : 0;
-      const stop = !m ? -1 : current[at0] === "[" ? arrayEnd(current, at0) : valueEnd(current, at0);
-      if (!m || stop < 0) {
-        return { error: `${file}: ${key} is not a plain ${key} = … line; change it in the file` };
+      if (
+        joinLists &&
+        m &&
+        current[at0] === "[" &&
+        arrayEnd(current, at0) < 0 &&
+        Array.isArray(value)
+      ) {
+        // A list over several lines (behaviour 55's keep): it becomes one line, and what followed
+        // its `]` stays.
+        const open = lines.slice(0, at).join("\n").length + (at ? 1 : 0) + at0;
+        const end = arrayEndAcross(out, open);
+        if (end < 0) return plain;
+        out = `${out.slice(0, open)}${literal(value)}${out.slice(end)}`;
+        want[key] = [...value];
+        continue;
       }
+      const stop = !m ? -1 : current[at0] === "[" ? arrayEnd(current, at0) : valueEnd(current, at0);
+      if (!m || stop < 0) return plain;
       if (value === null) {
         lines.splice(at, 1);
         // The last line had no line end: the one before it now ends the file, without its own.

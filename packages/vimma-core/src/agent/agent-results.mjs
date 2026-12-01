@@ -599,9 +599,25 @@ function success(name, args, result) {
     case "vimma_api_propose": {
       // Nothing of the entry's or the description's comes back (agent-apis behaviour 24).
       const tried = result?.tried !== undefined;
-      const key = tried ? "tried" : "added";
+      const widened = result?.widened !== undefined;
+      const key = tried ? "tried" : widened ? "widened" : "added";
       if (Object.keys(result ?? {}).some((k) => k !== key && k !== "operations")) {
         throw new Broken("Vimma's result has more than the name added");
+      }
+      if (widened) {
+        // agent-apis behaviour 55: the wider service is this conversation's alone, as a try is.
+        const name = field(result, "widened");
+        if (!isServiceName(name)) {
+          throw new Broken("Vimma's result widens a name that is not a service name");
+        }
+        const n = count(result, "operations");
+        return [
+          item(
+            `The user is trying a wider "${name}" in Vimma for you, with ${n} operation${n === 1 ? "" : "s"}, ` +
+              "in this conversation; no other agent sees the operations it adds. Find them with " +
+              "vimma_api_find.",
+          ),
+        ];
       }
       if (tried) {
         // agent-apis behaviours 31 and 36: Vimma's own agent tries a service for its conversation.

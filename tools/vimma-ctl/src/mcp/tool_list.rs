@@ -937,7 +937,8 @@ fn api_propose_tool() -> Value {
             "description",
             text(
                 "At most 16 tags, or paths starting with /, to keep; needed above 100 \
-                 operations, and a refusal lists the tags.",
+                 operations, and a refusal lists the tags. To widen a service you have, propose \
+                 it again with the same spec and base and the tags or paths to add.",
             ),
         ),
     ]);

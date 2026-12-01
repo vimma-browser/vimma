@@ -49,6 +49,8 @@ import {
   proposalScope,
   scopeProblem,
   signInOf,
+  takenAs,
+  widening,
 } from "../core/api-propose.mjs";
 import { TRIED_ID, checkRename, onlyNotice, shownName } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
@@ -72,8 +74,10 @@ import {
   cacheEntryText,
   cacheKeySource,
   isStale,
+  operationChanges,
   operationsText,
   readCacheEntry,
+  refreshNotice,
   specLocation,
 } from "../core/api-services.mjs";
 
@@ -83,7 +87,7 @@ import {
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
-/** @import { Proposal, ProposalValues, SignIn } from "../core/api-propose.mjs" */
+/** @import { Proposal, ProposalValues, SignIn, Widening } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
 /** @import { ApiListRow, ApiViewData, ViewToken } from "../core/api-list.mjs" */
@@ -124,7 +128,9 @@ const DIR_MODE = 0o700;
 
 /**
  * A service's index with `only` applied, or why there is none.
- * @typedef {{ index: ApiIndex, total: number } | { error: string }} IndexResult
+ * `failed`: the download or conversion that failed while the last good index stays in force
+ * (behaviour 65).
+ * @typedef {{ index: ApiIndex, total: number, failed?: string } | { error: string }} IndexResult
  */
 
 /** @type {ApiService[]} the services in force: each file that reads without an error */
@@ -154,9 +160,24 @@ const writing = new Map();
 const removedListeners = new Set();
 /** @type {Map<string, { entry: CacheEntry, used: number }>} indexes in memory, by cache key */
 const memory = new Map();
-/** @type {Map<string, { spec: string, message: string }>} the last failed fetch, by service */
+/** How long a failed download of a stale description is not tried again for an agent's call. */
+const RETRY_MS = 5 * 60 * 1000;
+/**
+ * The last failed download of a description, by cache key: when, and why (P12, RETRY_MS).
+ * @type {Map<string, { at: number, reason: string }>}
+ */
+const failedAt = new Map();
+/**
+ * The last failed fetch of each service's description, by name, until one succeeds: its `spec`,
+ * why, and since when (behaviour 65). Held in memory, as a pause is.
+ * @type {Map<string, { spec: string, message: string, since: number }>}
+ */
 const problems = new Map();
-/** @type {Map<string, Promise<IndexResult>>} the fetch running for a service, by cache key */
+/**
+ * The fetch running for a service, by cache key; `fetched`: it downloaded, read or renewed the
+ * index (fetchIndex).
+ * @type {Map<string, Promise<IndexResult & { fetched?: boolean }>>}
+ */
 const running = new Map();
 /** @type {number | null} */
 let sweepTimer = null;
@@ -174,6 +195,18 @@ let sweepTimer = null;
  */
 const tries = new Map();
 /**
+ * A kept service an agent widened (behaviours 37 and 55, decision 48): the service as its file
+ * read when the user answered `t`, the widened one (that file's values with the union of `only`
+ * and the new `purpose`), which is in force for `owner` alone while the file still reads as
+ * `base`, what `:api` calls that agent, and whether the widening ended (it is then kept until
+ * Vimma quits only so that `:api keep` can still write it). An agent's own try is widened in
+ * place instead (its Try's service), since it has no file.
+ * @typedef {{ base: ApiService, service: ApiService, owner: ConnId, by: string,
+ *   ended: boolean }} Widened
+ * @type {Map<string, Widened>} at most one widening a service, by name
+ */
+const widenings = new Map();
+/**
  * The new names of the renames that run (behaviour 75): taken for a proposal, a try and `:api add`
  * until the folder is read again, so that none starts under a name a rename is moving a file to.
  * @type {Set<string>}
@@ -190,6 +223,15 @@ let revokes = 0;
  * when the download began, so a revoke while the question waits ends it.
  * @typedef {{ entry: CacheEntry, scope: { kept: number, total: number }, revokes: number }}
  *   PreparedProposal
+ */
+/**
+ * A widening before its question (behaviours 37 and 55): what it adds, the service it widens (a
+ * kept file's as read, or the agent's own try), what that service may do in the question's
+ * words, and the count of `:mcp revoke`s when it was checked.
+ * `current`: the service as the agent saw it then, so that a second widening answered after a
+ * first one changed it is refused rather than replacing it.
+ * @typedef {{ widen: Widening, base: ApiService, current: ApiService, tried: Try | null,
+ *   access: string, revokes: number }} PreparedWidening
  */
 /**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
@@ -631,8 +673,13 @@ async function fileStamp(path) {
 
 /**
  * Fetches (or reads) and converts the description at `location` when the cache cannot serve it.
+ * A description at an address that cannot be had, or no longer indexes, leaves the last good
+ * index in force and in the cache, with why (`failed`), because a description's server being down
+ * says nothing about the API (decision 56). A description file beside the service file is the
+ * user's own, as the service file is (decision 27), so an error there has no index.
+ * `fetched`: the index was downloaded, read or renewed now, so a failure before it is over.
  * @param {SpecLocation} location @param {string} key @param {boolean} force  `:api refresh`
- * @returns {Promise<{ entry: CacheEntry } | { error: string }>}
+ * @returns {Promise<{ entry: CacheEntry, failed?: string, fetched?: true } | { error: string }>}
  */
 async function fetchIndex(location, key, force) {
   const entry = await cached(key);
@@ -645,24 +692,31 @@ async function fetchIndex(location, key, force) {
     if ("notModified" in r) return { error: "the description could not be converted" };
     const fresh = { key, etag: stamp, checked: now, index: r.index };
     await save(fresh);
-    return { entry: fresh };
+    return { entry: fresh, fetched: true };
   }
   if (!force && entry && !isStale(entry.checked, now)) return { entry };
+  // P12: while its server fails, a stale index is not downloaded again for each agent's call.
+  const last = failedAt.get(key);
+  if (!force && entry && last && now - last.at < RETRY_MS) return { entry, failed: last.reason };
   const r = await runJob({ location, etag: entry?.etag ?? null });
+  // A forced refresh that started later and succeeded first stays in force: an older job's
+  // outcome neither replaces its index nor marks the description unreachable after it.
+  const latest = await cached(key, { keep: false });
+  if (latest && latest.checked > now) return { entry: latest, fetched: true };
+  if ("error" in r) {
+    failedAt.set(key, { at: now, reason: r.error });
+    return entry ? { entry, failed: r.error } : r;
+  }
+  failedAt.delete(key);
   if ("notModified" in r) {
     if (!entry) return { error: "the description's server answered 304 to a first download" };
     const renewed = { ...entry, checked: now };
     await save(renewed);
-    return { entry: renewed };
-  }
-  if ("error" in r) {
-    // A day-old index still serves while its server cannot be reached; `:api refresh` says why.
-    if (entry && !force) return { entry };
-    return r;
+    return { entry: renewed, fetched: true };
   }
   const fresh = { key, etag: r.etag, checked: now, index: r.index };
   await save(fresh);
-  return { entry: fresh };
+  return { entry: fresh, fetched: true };
 }
 
 /** @param {string} name */
@@ -677,6 +731,65 @@ function liveTry(name, owner) {
   const t = tries.get(name);
   return t && !t.ended && (t.owner === null || t.owner === owner) ? t : null;
 }
+
+/**
+ * The widening of the kept service `name` in force for `owner` (behaviour 55): one that has not
+ * ended, is `owner`'s, and was made from the file as it still reads.
+ * @param {string} name @param {ConnId | null} owner
+ */
+function liveWidening(name, owner) {
+  const w = widenings.get(name);
+  return w && !w.ended && w.owner === owner && sameService(serviceNamed(name), w.base) ? w : null;
+}
+
+/**
+ * The widening of `name` that `:api` and `:api keep` see: running or ended, made from the file
+ * as it still reads; one made from an older version of the file is no longer anyone's.
+ * @param {string} name
+ */
+function widenedFile(name) {
+  const w = widenings.get(name);
+  return w && sameService(serviceNamed(name), w.base) ? w : null;
+}
+
+/**
+ * Ends the widenings `which` picks (behaviour 55), as a try ends: each stays until Vimma quits
+ * for `:api keep`.
+ * @param {(w: Widened) => boolean} which
+ * @returns {number} how many ended
+ */
+function endWidenings(which) {
+  let n = 0;
+  for (const w of widenings.values()) {
+    if (w.ended || !which(w)) continue;
+    w.ended = true;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * A host's registrable domain (eTLD+1) by the public suffix list, or null for an address, a
+ * public suffix itself or a name the list cannot split: what a server template's own labels must
+ * hold for a proposal's `base` to fit it (agent-apis behaviour 54, decision 47).
+ * @param {string} host
+ */
+function registrable(host) {
+  try {
+    return Services.eTLD.getBaseDomainFromHost(host);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a service may do, in the words of a widening's question (behaviour 55): a widened kept
+ * service keeps its file's writes and token.
+ * @param {ApiService} s
+ */
+const accessText = (s) =>
+  `${s.write ? "writes asked each time" : "reads only"}, ` +
+  `${s.auth === "token" ? "with your token" : "no token"}`;
 
 /**
  * Ends the tries `which` picks (behaviour 31): each stays until Vimma quits for `:api keep`, and
@@ -792,9 +905,10 @@ const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader });
  * through ConfigHost's writer, in its one queue, only while the file still reads as `asRead`, the
  * service the user's command or question was about, and then reads the folder again.
  * @param {ApiService} asRead @param {readonly ServiceLineEdit[]} edits
+ * @param {{ joinLists?: boolean }} [options]  as editServiceFile takes it
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
-async function editKept(asRead, edits) {
+async function editKept(asRead, edits, { joinLists = false } = {}) {
   if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
@@ -802,7 +916,7 @@ async function editKept(asRead, edits) {
     if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
       return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
     }
-    return editServiceFile(fileName, text, edits);
+    return editServiceFile(fileName, text, edits, { joinLists });
   });
   if ("error" in r) return r;
   await writer.reload();
@@ -958,6 +1072,60 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
 }
 
 /**
+ * A kept service's whole index, before `only` (decision 9): from memory, the cache, or a download
+ * or read and a conversion in a worker, one job a description at a time, with the error said
+ * when there is none. `force`: fetched again (`:api refresh`), with the ETag.
+ * @param {ApiService} service @param {boolean} force
+ * @returns {Promise<{ index: ApiIndex, total: number, failed?: string, fetched?: boolean }
+ *   | { error: string }>}
+ */
+async function keptIndex(service, force) {
+  const name = service.name;
+  const location = locate(service);
+  if (location.kind === "error") return { error: location.message };
+  const key = cacheKeySource(location);
+  let job = running.get(key);
+  if (!job || force) {
+    const fetching = fetchIndex(location, key, force).then(
+      (r) =>
+        "error" in r
+          ? r
+          : {
+              index: r.entry.index,
+              total: r.entry.index.operations.length,
+              ...(r.failed ? { failed: r.failed } : {}),
+              ...(r.fetched ? { fetched: true } : {}),
+            },
+      (e) => {
+        console.error("vimma: API index failed", e);
+        return { error: "the description could not be converted" };
+      },
+    );
+    job = fetching;
+    running.set(key, fetching);
+    fetching.finally(() => {
+      if (running.get(key) === fetching) running.delete(key);
+    });
+  }
+  const r = await job;
+  // Behaviour 65: a failure is kept, with the time of the first in a row, until a fetch
+  // succeeds; an index served from the cache without a fetch leaves it as it is.
+  /** @param {string} message */
+  const fail = (message) => {
+    const was = problems.get(name);
+    const since = was && was.spec === service.spec ? was.since : Date.now();
+    problems.set(name, { spec: service.spec, message, since });
+  };
+  if ("error" in r) {
+    fail(r.error);
+    return r;
+  }
+  if (r.failed !== undefined) fail(r.failed);
+  else if (r.fetched) problems.delete(name);
+  return r;
+}
+
+/**
  * Every connection's API rates, each service's pause and the loop breaker's records
  * (behaviours 47 to 49): one for the process, since a service's counts and pause hold across
  * connections. agent-commands counts and checks; `call` records a reply's back-off.
@@ -1028,6 +1196,7 @@ export const ApiHost = {
       newFiles = [];
       memory.clear();
       problems.clear();
+      failedAt.clear();
       running.clear();
       tries.clear();
       // The cache lists the services the user set up: nothing of it stays once the feature is off.
@@ -1094,6 +1263,12 @@ export const ApiHost = {
     const before = new Set(services.map((x) => x.name));
     rows = next;
     services = next.flatMap((r) => (r.service ? [r.service] : []));
+    // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
+    // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
+    // later does not bring it back unasked (review of Delivery 11).
+    for (const [name, w] of widenings) {
+      if (!sameService(serviceNamed(name), w.base)) widenings.delete(name);
+    }
     // Decision 59: a service that left the folder, removed with `:api remove`, deleted by hand or
     // by a sync, or out of force with an error, leaves no allowance or record behind, so a file
     // of that name later is asked about as a new service.
@@ -1182,7 +1357,7 @@ export const ApiHost = {
     if (!ApiHost.enabled) return off;
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
     const { index } = indexed.entry;
-    if (!namesBase(index, p)) {
+    if (!namesBase(index, p, { registrable })) {
       return {
         error:
           `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
@@ -1365,6 +1540,26 @@ export const ApiHost = {
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async keep(name) {
+    // Behaviour 55, decision 48: a widening of a kept file is written by rewriting that file's
+    // `only` and `purpose` lines, whoever wrote it, because the user typed this command.
+    const w = widenedFile(name);
+    if (w) {
+      const r = await editKept(
+        w.base,
+        [
+          { key: "only", value: w.service.only },
+          { key: "purpose", value: w.service.purpose },
+        ],
+        // The list the widening's question showed is written whole, as one line.
+        { joinLists: true },
+      );
+      if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+      if (widenings.get(name) === w) widenings.delete(name);
+      return {
+        text: `${name}: widening kept in ${APIS_DIR}/${name}.toml, its only and purpose lines rewritten`,
+        error: false,
+      };
+    }
     const t = tries.get(name);
     if (!t) {
       return {
@@ -1412,6 +1607,15 @@ export const ApiHost = {
    * @returns {{ text: string, error: boolean }}
    */
   drop(name) {
+    // Behaviour 55: a widening of a kept file ends as a try does.
+    const w = widenedFile(name);
+    if (w && !w.ended) {
+      endWidenings((x) => x === w);
+      return {
+        text: `${name}: widening ended (:api keep ${name} writes it until Vimma quits)`,
+        error: false,
+      };
+    }
     const t = tries.get(name);
     if (t && !t.ended) {
       endTries((x) => x === t);
@@ -1438,6 +1642,7 @@ export const ApiHost = {
    */
   endTriesOf(owner) {
     endTries((t) => t.owner === owner);
+    endWidenings((w) => w.owner === owner);
   },
 
   /**
@@ -1446,7 +1651,7 @@ export const ApiHost = {
    */
   endAgentTries() {
     revokes++;
-    return endTries((t) => t.owner !== null);
+    return endTries((t) => t.owner !== null) + endWidenings(() => true);
   },
 
   /**
@@ -1472,8 +1677,9 @@ export const ApiHost = {
     if (!ApiHost.enabled) return null;
     const kept = serviceNamed(name);
     // Behaviour 58: a service the user turned off is in force for no agent; a try never has a
-    // kept service's name, so nothing takes its place.
-    if (kept) return kept.enabled ? kept : null;
+    // kept service's name, so nothing takes its place. A widening `owner` tries comes first
+    // (behaviour 55): the kept file with its wider `only`.
+    if (kept) return kept.enabled ? (liveWidening(name, owner)?.service ?? kept) : null;
     return liveTry(name, owner)?.service ?? null;
   },
 
@@ -1494,13 +1700,27 @@ export const ApiHost = {
   servicesFor(owner) {
     if (!ApiHost.enabled) return [];
     const kept = services.flatMap((service) =>
-      service.enabled ? [{ service, tried: false }] : [],
+      service.enabled
+        ? [{ service: liveWidening(service.name, owner)?.service ?? service, tried: false }]
+        : [],
     );
     const tried = [...tries.keys()].flatMap((name) => {
       const t = liveTry(name, owner);
       return t && !serviceNamed(name) ? [{ service: t.service, tried: true }] : [];
     });
     return [...kept, ...tried];
+  },
+
+  /**
+   * Whether a proposal of `name` by `owner` would widen a service in force for it (behaviour 37):
+   * a kept service, or `owner`'s own try; never a try of `:api add`, which is every connection's.
+   * @param {string} name @param {ConnId} owner
+   */
+  widenable(name, owner) {
+    if (!ApiHost.enabled) return false;
+    // A service the user turned off is in force for no agent (behaviour 58), so none widens it.
+    const kept = serviceNamed(name);
+    return kept ? kept.enabled : liveTry(name, owner)?.owner === owner;
   },
 
   /**
@@ -2333,50 +2553,156 @@ export const ApiHost = {
     if (!service) return { error: noService(name) };
     // Behaviour 58: nothing is downloaded or revalidated for a service that is off.
     if (!service.enabled) return { error: offText(name) };
-    const location = locate(service);
-    if (location.kind === "error") return { error: location.message };
-    const key = cacheKeySource(location);
-    let job = running.get(key);
-    if (!job || force) {
-      const fetching = fetchIndex(location, key, force).then(
-        (r) =>
-          "error" in r ? r : { index: r.entry.index, total: r.entry.index.operations.length },
-        (e) => {
-          console.error("vimma: API index failed", e);
-          return { error: "the description could not be converted" };
-        },
-      );
-      job = fetching;
-      running.set(key, fetching);
-      fetching.finally(() => {
-        if (running.get(key) === fetching) running.delete(key);
-      });
-    }
-    const r = await job;
-    if ("error" in r) {
-      problems.set(name, { spec: service.spec, message: r.error });
-      return r;
-    }
-    problems.delete(name);
-    return { index: selectOperations(r.index, service.only), total: r.total };
+    const r = await keptIndex(service, force);
+    if ("error" in r) return r;
+    // A widening this connection tries applies its own `only` (behaviour 55).
+    const only = (liveWidening(name, owner)?.service ?? service).only;
+    return {
+      index: selectOperations(r.index, only),
+      total: r.total,
+      ...(r.failed !== undefined ? { failed: r.failed } : {}),
+    };
   },
 
   /**
-   * `:api refresh <name>` (behaviour 26): the description fetched again, and what to say.
+   * An agent's proposal that names a service in force for it, before its question (behaviours
+   * 37 and 55, decision 48): a kept service, or the agent's own try. Refused as taken with
+   * another `spec` or `base`, or when it adds no operation; refused while another agent tries a
+   * widening of the same file, since `:api keep` writes one; and held to 100 operations with its
+   * new entries each keeping one (widening). The index is the service's own, never downloaded
+   * from the proposal: its `spec` is the service's.
+   * @param {Proposal} p  as checkProposal accepted it
+   * @param {ConnId} owner  the proposing connection
+   * @returns {Promise<PreparedWidening | { taken: string } | { error: string }>}
+   */
+  async prepareWidening(p, owner) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    const revoked = revokes;
+    const kept = serviceNamed(p.name);
+    const t = kept ? null : liveTry(p.name, owner);
+    // A try of `:api add` is every connection's, not this agent's to widen.
+    const current = kept
+      ? (liveWidening(p.name, owner)?.service ?? kept)
+      : t?.owner === owner
+        ? t?.service
+        : null;
+    if (!current) {
+      return {
+        taken: `Vimma already has a service named ${p.name}: propose another name, or use that one (vimma_api_find)`,
+      };
+    }
+    const taken = takenAs(current, p);
+    if (taken) return { taken };
+    const indexed = kept ? await keptIndex(kept, false) : { index: t?.entry.index };
+    if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    const widen = widening(/** @type {ApiIndex} */ (indexed.index), current, p);
+    if ("taken" in widen || "error" in widen) return widen;
+    const other = kept ? widenings.get(p.name) : undefined;
+    if (kept && other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+      return {
+        error: `another agent is trying a wider ${p.name} now; propose it again once that ends`,
+      };
+    }
+    return {
+      widen,
+      base: kept ?? current,
+      current,
+      tried: t ?? null,
+      access: accessText(current),
+      revokes: revoked,
+    };
+  },
+
+  /**
+   * `t` on a widening's question (behaviour 55, decision 48): the widened service is in force for
+   * `owner` alone, as a try is, until its connection ends, `:mcp revoke` or a restart, and
+   * `:api keep` writes it. A kept file's widening holds the file's other values, its token and
+   * writes included; an agent's own try is widened in place. Nothing is written. Refused when
+   * the feature is off, the file or the try changed meanwhile, another agent widened it
+   * meanwhile, or every try was ended since the question was asked.
+   * @param {Proposal} p @param {PreparedWidening} prepared @param {ConnId} owner
+   * @param {string} by  what `:api` calls that agent
+   * @returns {{ operations: number } | { error: string }}
+   */
+  tryWidening(p, prepared, owner, by) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (revokes !== prepared.revokes) {
+      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+    }
+    const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
+    const operations = prepared.widen.scope.inForce + prepared.widen.scope.added;
+    const values = {
+      name: p.name,
+      spec: prepared.base.spec,
+      base: prepared.base.base,
+      purpose: p.purpose,
+      only: prepared.widen.only,
+    };
+    const t = prepared.tried;
+    if (t) {
+      if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
+        return changedNow;
+      const service = triedService(values, { proposed: t.proposed, signIn: signInAs(t.service) });
+      if (!service) return { error: "the service would not read back widened; nothing was tried" };
+      t.service = service;
+      return { operations };
+    }
+    const kept = serviceNamed(p.name);
+    if (!kept || !sameService(kept, prepared.base)) return changedNow;
+    // Another widening of this agent's answered meanwhile: what this question counted is stale.
+    if (!sameService(liveWidening(p.name, owner)?.service ?? kept, prepared.current)) {
+      return changedNow;
+    }
+    const other = widenings.get(p.name);
+    if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+      return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
+    }
+    widenings.set(p.name, {
+      base: kept,
+      service: { ...kept, only: [...prepared.widen.only], purpose: p.purpose },
+      owner,
+      by,
+      ended: false,
+    });
+    return { operations };
+  },
+
+  /**
+   * `:api refresh <name>` (behaviours 26 and 65, decision 56): the description fetched again, and
+   * what it found among the operations in force: unchanged, new and gone, or why it failed, the
+   * last good index then staying in force.
    * @param {string} name
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async refresh(name) {
-    if (!serviceNamed(name)) return { text: noService(name), error: true };
+    const service = serviceNamed(name);
+    if (!service) return { text: noService(name), error: true };
     if (ApiHost.isOff(name)) return { text: offText(name), error: true };
+    const location = locate(service);
+    const before =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
     const r = await ApiHost.index(name, { force: true });
-    if ("error" in r) return { text: `api ${name}: ${r.error}`, error: true };
-    const count = operationsText({
-      kept: r.index.operations.length,
-      total: r.total,
-      truncated: r.index.truncated,
-    });
-    return { text: `api ${name}: ${count}`, error: false };
+    if ("error" in r || r.failed !== undefined) {
+      const reason = "error" in r ? r.error : /** @type {string} */ (r.failed);
+      return { text: refreshNotice(name, { kind: "failed", reason }), error: true };
+    }
+    if (!before) {
+      const operations = operationsText({
+        kept: r.index.operations.length,
+        total: r.total,
+        truncated: r.index.truncated,
+      });
+      return { text: refreshNotice(name, { kind: "first", operations }), error: false };
+    }
+    const { added, gone } = operationChanges(
+      selectOperations(before.index, service.only).operations,
+      r.index.operations,
+    );
+    return {
+      text: refreshNotice(name, { kind: "changes", added: added.length, gone: gone.length }),
+      error: false,
+    };
   },
 
   /**
@@ -2441,19 +2767,36 @@ export const ApiHost = {
           };
         }
         const location = locate(s);
-        const problem = problems.get(s.name);
+        const p = problems.get(s.name);
+        const problem = p?.spec === s.spec ? p : null;
+        const w = widenedFile(s.name);
         let operations = null;
-        let error = problem?.spec === s.spec ? problem.message : null;
+        let wider = "";
+        /** @type {string | null} */
+        let error = null;
+        /** @type {number | null} */
+        let unreachable = null;
         if (location.kind === "error") error = location.message;
-        else {
+        else if (location.kind === "file" && problem) {
+          // Decision 27: a description file that no longer converts leaves no index in force,
+          // so neither its old count nor a last good index is claimed.
+          error = problem.message;
+        } else {
           const entry = await cached(cacheKeySource(location), { keep: false });
           if (entry) {
-            operations = operationsText({
-              kept: selectOperations(entry.index, s.only).operations.length,
-              total: entry.index.operations.length,
-              truncated: entry.index.truncated,
-            });
+            /** @param {readonly string[]} only */
+            const count = (only) =>
+              operationsText({
+                kept: selectOperations(entry.index, only).operations.length,
+                total: entry.index.operations.length,
+                truncated: entry.index.truncated,
+              });
+            operations = count(s.only);
+            if (w) wider = count(w.service.only);
           }
+          // Behaviour 65: since when; why, too, when no index says what the service has.
+          unreachable = problem?.since ?? null;
+          if (problem && !entry) error = problem.message;
         }
         const json = ownDescription(s);
         return {
@@ -2471,8 +2814,11 @@ export const ApiHost = {
           write: s.write,
           off: !s.enabled,
           operations,
+          unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
           paused: rates.servicePause(s, Date.now()),
+          // Behaviour 55: a widening an agent tries, or tried, until `:api keep` writes it.
+          widened: w ? { by: `agent ${w.by}`, ended: w.ended, operations: wider } : null,
         };
       }),
     );
@@ -2551,13 +2897,21 @@ export const ApiHost = {
     /** @type {ApiViewData["operations"]} */
     let operations = null;
     let error = null;
+    /** @type {ApiViewData["unreachable"]} */
+    let unreachable = null;
     if (!s) {
       error = formatConfigError(/** @type {ConfigError} */ (row.errors[0]), row.fileName);
     } else {
       const location = locate(s);
       const problem = problems.get(s.name);
-      if (problem?.spec === s.spec) error = problem.message;
+      const failed = problem?.spec === s.spec ? problem : null;
+      // Behaviour 65: since when, and why, after `spec`; a description file's error has no last
+      // good index (decision 27), so it is the error, without a count.
+      if (failed && location.kind === "url") {
+        unreachable = { since: failed.since, reason: failed.message };
+      }
       if (location.kind === "error") error = location.message;
+      else if (location.kind === "file" && failed) error = failed.message;
       else {
         const entry = await cached(cacheKeySource(location), { keep: false });
         if (entry) {
@@ -2590,6 +2944,7 @@ export const ApiHost = {
       file: shownPath(row.path),
       description: json ? shownPath(PathUtils.join(filePath, json)) : null,
       error,
+      unreachable,
     };
   },
 
@@ -2608,12 +2963,14 @@ export const ApiHost = {
     const location = locate(s);
     if (location.kind === "error") return null;
     const entry = await cached(cacheKeySource(location), { keep: false });
-    return entry ? selectOperations(entry.index, s.only).operations.length : null;
+    const only = (liveWidening(name, owner)?.service ?? s).only;
+    return entry ? selectOperations(entry.index, only).operations.length : null;
   },
 
   /** Tests: every try forgotten, as at a restart. */
   forgetTriesForTests() {
     tries.clear();
+    widenings.clear();
   },
 
   /** The local date a token's expiry date is compared with (behaviour 76). */
@@ -2668,6 +3025,7 @@ export const ApiHost = {
   async clearCacheForTests() {
     memory.clear();
     problems.clear();
+    failedAt.clear();
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });

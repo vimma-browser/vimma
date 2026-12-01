@@ -12,6 +12,16 @@
 
 const CONTROL_DISCOVERY = PathUtils.join(PathUtils.profileDir, "vimma-control.json");
 
+// An agent-hello with an older or missing `ctl` holds the notice that vimma-ctl is older until the
+// notice line has been free for 1.6 s (agent-ui.mjs, showHeld), and AgentUi outlives the test
+// file: a file that ends sooner would hand the notice to the next file, where it takes the line
+// in place of the notice a test waits for (#1859).
+registerCleanupFunction(() =>
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/agent-ui.mjs",
+  ).AgentUi._dropHeld(),
+);
+
 /**
  * `task` under its own name, then `after` however it ended: a task that fails part-way leaves
  * no agent tab, connection, grant or workspace behind, which the next task would trip over.

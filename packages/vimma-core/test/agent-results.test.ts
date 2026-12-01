@@ -869,6 +869,23 @@ describe("the API tools", () => {
     }
   });
 
+  // agent-apis behaviour 55 (Delivery 11): a widening is this conversation's alone, as a try is.
+  test("vimma_api_propose says a widened service is this conversation's alone", () => {
+    expect(
+      texts(toolResult("vimma_api_propose", { name: "pets" }, { widened: "pets", operations: 21 })),
+    ).toEqual([
+      'The user is trying a wider "pets" in Vimma for you, with 21 operations, in this ' +
+        "conversation; no other agent sees the operations it adds. Find them with vimma_api_find.",
+    ]);
+    for (const bad of [
+      { widened: "pets", tried: "pets", operations: 2 },
+      { widened: "Pets!", operations: 2 },
+      { widened: "pets" },
+    ]) {
+      expect(toolResult("vimma_api_propose", { name: "pets" }, bad).isError).toBe(true);
+    }
+  });
+
   test("vimma_api_propose says what was added, and nothing of the entry", () => {
     expect(
       texts(

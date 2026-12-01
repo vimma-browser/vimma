@@ -4126,8 +4126,8 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
 | `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                 |
 | `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                |
-| `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.                    |
-| `:api drop <name>`            | Ends a try at once; `:api remove <name>` does the same for a try.                                      |
+| `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
+| `:api drop <name>`            | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
 | `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
 | `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                         |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
@@ -4135,11 +4135,22 @@ result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
 | `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
 | `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
-| `:api refresh <name>`         | Downloads the service's description again and converts it.                                             |
+| `:api refresh [<name>]`       | Downloads the service's description again (every kept one without a name) and says what changed.       |
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
 | `:api token <name> --forget`  | Removes the service's token.                                                                           |
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
 | `:mcp request`                | Shows the waiting write through an API whole (every request of a batch): address and every body field. |
+
+**Keeping descriptions current.** Vimma checks a description it has cached at most once a day,
+while the service is used, and `:api refresh github` checks it at once. Each refresh ends in a
+notice that counts the operations an agent can reach: `github: unchanged`, `github: 9 new, 3 gone`,
+or why it failed, `github: description unreachable (the description's server answered 503)`.
+`:api refresh` alone refreshes every service you kept that is on, one after the other, each with its own
+notice; `:messages` keeps them all. When a refresh fails, your own or the daily check, agents
+keep the operations of the last description that worked, since a server that is down for an hour
+says nothing about the API, and `:api` marks the service `description unreachable since 14:02`
+until a refresh succeeds. A description in a file beside the service's own (`spec = "github.json"`)
+is yours to fix: when it no longer converts, the service has no operations until it does.
 
 **What asks.**
 
@@ -4187,7 +4198,9 @@ to do with it:
 `▲ claude-code proposes an API: "petstore" → requests go to https://petstore3.swagger.io/api/v3 · 19 operations · description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · purpose "list the pets that are sold"   t try until this agent quits · k keep · n no`.
 Vimma reads the description before it asks, so the question counts the operations the agent
 would reach and is never asked about a description that does not name that `base` as its
-server. An agent you have not allowed is first asked, as for any step, whether it may have
+server. A description that gives its server as a template, such as
+`https://{region}.api.example.com`, accepts a `base` that fills it in, as long as the template
+spells out the domain itself (`example.com`). An agent you have not allowed is first asked, as for any step, whether it may have
 Vimma read the description at its address. A large service is proposed for a part of it: the
 agent names the tags or paths it needs, each of which must keep an operation of the
 description, and the question shows what they keep, such as
@@ -4213,6 +4226,18 @@ time, and your answer picks how long the service lasts:
 
 `:api keep petstore` keeps a tried service later, without a new question: while the try runs,
 and after it ended, until Vimma quits, so you can decide once the task is done.
+
+**Widening a service.** An agent that needs more of a service it already has proposes it again,
+with the same description and `base` and the tags or paths to add. The question says what the
+widening adds to what is in force, and what the service may do as its file says:
+`▲ claude-code proposes to widen an API: "github" → requests go to https://api.github.com · adds 24 operations ("pulls") to the 87 in force · description https://… · reads only, with your token · purpose "label the stale pull requests too"   t try until this agent quits · n no`.
+A widening is always a try: `t` gives that agent the wider service until it disconnects, and
+writes nothing; no other agent sees the added operations, and `:api drop github` ends it. `:api keep github` then writes it to
+the service's file, whoever wrote the file, by rewriting only its `only` and `purpose` lines and
+keeping your comments and every other line. A widening ends for good when you edit the file, and
+holds at most 100 operations, as a proposal does. `:mcp request` shows the whole `only` list when
+the question cuts it. Another description or `base` under the same name, or a list that adds
+nothing, is refused before you are asked.
 
 **Adding a service yourself.** `:api add https://petstore3.swagger.io/api/v3/openapi.json` takes
 the address of a description you found, such as on a service's developer page. Vimma downloads
@@ -5989,6 +6014,10 @@ Refresh for the current state. It is an ordinary page, so `j` / `k` scroll it.
 - **Control socket:** on or off, and its port. The token is never shown.
 - **Agents (MCP):** on or off (and whether `config.toml` or `:mcp on` decides), and the
   [agent workspace](#agent-workspace) with its tab count; never its addresses or titles.
+- **APIs** (while `vimma.feature.agent_apis` is on): how many [APIs for agents](#apis-for-agents)
+  are kept, tried and off, how many service files have an error and how many services are
+  paused, as `2 kept, 1 tried, 0 off, 1 file with an error, 0 paused`. It names no service,
+  because the services you set up say which ones you use; `:api` lists them.
 
 **Copy redacted report** (or `:bug`) copies all of that as text, without the binding table's
 defaults, with every URL replaced by `<url>` and your home directory by `~`. It never contains
