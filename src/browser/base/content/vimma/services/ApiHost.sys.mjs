@@ -46,6 +46,8 @@ import {
   namesBase,
   proposalFile,
   proposalFileText,
+  proposalScope,
+  scopeProblem,
   signInOf,
 } from "../core/api-propose.mjs";
 import { TRIED_ID, checkRename, onlyNotice, shownName } from "../core/api-list.mjs";
@@ -81,7 +83,7 @@ import {
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
-/** @import { Proposal, SignIn } from "../core/api-propose.mjs" */
+/** @import { Proposal, ProposalValues, SignIn } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
 /** @import { ApiListRow, ApiViewData, ViewToken } from "../core/api-list.mjs" */
@@ -182,6 +184,13 @@ const renaming = new Set();
  * (decision 36, review of Delivery 10).
  */
 let revokes = 0;
+/**
+ * An agent's proposal once its description is read, before its question (decision 31): the
+ * index, how many of its operations `only` keeps of how many, and the count of `:mcp revoke`s
+ * when the download began, so a revoke while the question waits ends it.
+ * @typedef {{ entry: CacheEntry, scope: { kept: number, total: number }, revokes: number }}
+ *   PreparedProposal
+ */
 /**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
  * says to sign in (behaviour 46).
@@ -738,10 +747,10 @@ const noService = (name) => `no service ${name} in ${APIS_DIR}/ (:api lists them
 const offText = (name) => `${name} is off: its description is not downloaded (:api set ${name} on)`;
 
 /**
- * The index of a proposal's description, downloaded after the user's yes as a service's is
- * (decision 9, M69: api-net.mjs, no redirect, the byte cap, the local-address checks), with the
- * cache entry a service with that `spec` would have, which is saved only once the entry is
- * written, so that a refused proposal leaves nothing in the profile.
+ * The index of a proposal's or `:api add`'s description, downloaded before its question as a
+ * service's is (decisions 9 and 31, M69: api-net.mjs, no redirect, the byte cap, the
+ * local-address checks), with the cache entry a service with that `spec` would have, which is
+ * saved only once the entry is written, so that a refused proposal leaves nothing in the profile.
  * @param {string} spec  an address checkProposal accepted
  * @returns {Promise<{ entry: CacheEntry } | { error: string }>}
  */
@@ -761,7 +770,7 @@ async function proposalIndex(spec) {
  * The service a try holds (behaviour 31): exactly what its kept file would read as, so that a
  * keep changes nothing an agent relied on, and the same checks as a kept file's apply. Read-only,
  * and without `auth` unless the user added it (behaviour 46): an agent's try signs in nowhere.
- * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * @param {ProposalValues} p
  * @param {{ proposed: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} options
  * @returns {ApiService | null}
  */
@@ -826,7 +835,7 @@ function keptToEdit(name, then) {
  * when it reads back as the service (proposalFile), checked again inside ConfigHost's edit queue,
  * which never writes over a file. Its index is then cached and the folder read again, so the
  * service is in force for every connection.
- * @param {Pick<Proposal, "name" | "spec" | "base">} p
+ * @param {ProposalValues} p
  * @param {CacheEntry} entry  its index, as downloaded for the proposal or the try
  * @param {{ proposed: boolean, keeping?: Try, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }}
  *   options  `keeping`: the try `:api keep` writes, which alone may hold the name while it runs;
@@ -1147,77 +1156,79 @@ export const ApiHost = {
   },
 
   /**
-   * Adds the service an agent proposed, after the user's yes (behaviours 24 and 27): the
-   * description is downloaded and indexed, then `apis/<name>.toml` is created only when the
-   * description names `base`'s origin and has an operation, no file has the name, the folder holds
-   * fewer than MAX_SERVICES service files and the file reads back as proposed (proposalFile),
-   * checked again inside ConfigHost's edit queue, which never writes over a file. The folder is
-   * then read again, so the service is in force for every connection.
+   * An agent's proposal before its question (behaviour 35, decision 31): the description is
+   * downloaded and indexed, and refused, with nothing asked, when it does not name `base`'s
+   * origin, or when, cut to `only`, it holds no operation or more than 100, the refusal then
+   * listing its tags so the agent can choose (scopeProblem). Nothing is written to apis/ or the
+   * index cache: a keep saves the index, a try holds it in memory.
    * @param {Proposal} p  as checkProposal accepted it
-   * @returns {Promise<{ operations: number } | { error: string }>}
+   * @returns {Promise<PreparedProposal | { error: string }>}
    */
-  async addProposed(p) {
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
-    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
-    const fileName = serviceFileName(p.name);
-    if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
-      return { error: `${APIS_DIR}/${fileName} exists now; nothing was written` };
-    }
+  async prepareProposal(p) {
+    const off = { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (!ApiHost.enabled) return off;
+    // A keep could not be written: refused before the download and the question, as writeKept
+    // would refuse it after the user's `k`.
+    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
     if (rows.length >= MAX_SERVICES) {
       return {
-        error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
+        error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
       };
     }
+    const revoked = revokes;
     const indexed = await proposalIndex(p.spec);
-    if ("error" in indexed) return { error: `${indexed.error}; nothing was written` };
+    if (Cu.isInAutomation) await ApiHost._afterProposalDownloadForTests?.();
+    // The download may have waited: the feature may be off now.
+    if (!ApiHost.enabled) return off;
+    if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
     const { index } = indexed.entry;
     if (!namesBase(index, p)) {
       return {
         error:
           `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
-          "the service's own address; nothing was written",
+          "the service's own address; nothing was asked",
       };
     }
-    const operations = index.operations.length;
-    if (!operations) return { error: "the description has no operation; nothing was written" };
-    // The download may have waited: the feature may be off now.
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
-    const written = await writeKept(p, indexed.entry, { proposed: true });
-    return "error" in written ? written : { operations };
+    const problem = scopeProblem(index, p);
+    if (problem) return { error: problem };
+    return { entry: indexed.entry, scope: proposalScope(index, p.only), revokes: revoked };
   },
 
   /**
-   * Tries the service an agent proposed, after the user's `t` (behaviours 30 and 31): the
-   * description is downloaded and checked as for a keep (addProposed), then the service is held
-   * in memory for `owner` alone, read-only, without a token, and marked proposed as its kept file
-   * would be. Nothing is written to apis/ or the index cache.
+   * Keeps the service an agent proposed, after the user's `k` (behaviours 24, 27 and 36): its
+   * description was read before the question (prepareProposal), so `apis/<name>.toml` is created
+   * from the values the question showed, `purpose` and `only` included, only when the feature
+   * is still on, no file has the name, the folder holds fewer than MAX_SERVICES service files and
+   * the file reads back as proposed (proposalFile), checked again inside ConfigHost's edit
+   * queue, which never writes over a file. The index is then cached and the folder read again,
+   * so the service is in force for every connection.
    * @param {Proposal} p  as checkProposal accepted it
-   * @param {ConnId} owner  the proposing connection
-   * @param {string} by  what `:api` calls that agent
+   * @param {PreparedProposal} prepared
    * @returns {Promise<{ operations: number } | { error: string }>}
    */
-  async tryProposed(p, owner, by) {
-    const off = { error: "agent APIs are off (vimma.feature.agent_apis)" };
-    if (!ApiHost.enabled) return off;
-    const revoked = revokes;
-    const taken = () => serviceNamed(p.name) || ApiHost.takenNames.includes(p.name);
-    if (taken()) return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
-    const indexed = await proposalIndex(p.spec);
-    if ("error" in indexed) return { error: `${indexed.error}; nothing was tried` };
-    const { index } = indexed.entry;
-    if (!namesBase(index, p)) {
-      return {
-        error:
-          `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
-          "the service's own address; nothing was tried",
-      };
+  async addProposed(p, prepared) {
+    const written = await writeKept(p, prepared.entry, { proposed: true });
+    return "error" in written ? written : { operations: prepared.scope.kept };
+  },
+
+  /**
+   * Tries the service an agent proposed, after the user's `t` (behaviours 30 and 31): held in
+   * memory for `owner` alone, read-only, without a token, cut to its `only` and marked proposed
+   * as its kept file would be, with the index read before the question. Nothing is written to
+   * apis/ or the index cache. Refused when the feature is off, the name was taken or every try
+   * was ended by `:mcp revoke` since the download began.
+   * @param {Proposal} p  as checkProposal accepted it
+   * @param {PreparedProposal} prepared
+   * @param {ConnId} owner  the proposing connection
+   * @param {string} by  what `:api` calls that agent
+   * @returns {{ operations: number } | { error: string }}
+   */
+  tryProposed(p, prepared, owner, by) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
+      return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
     }
-    const operations = index.operations.length;
-    if (!operations) return { error: "the description has no operation; nothing was tried" };
-    // The download may have waited: the feature may be off, or the name taken, now.
-    if (!ApiHost.enabled) return off;
-    if (taken()) return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
-    if (revokes !== revoked) {
+    if (revokes !== prepared.revokes) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
     }
     const service = triedService(p, { proposed: true });
@@ -1225,7 +1236,7 @@ export const ApiHost = {
       return { error: "the service would not read back as proposed; nothing was tried" };
     tries.set(p.name, {
       service,
-      entry: indexed.entry,
+      entry: prepared.entry,
       owner,
       by,
       ended: false,
@@ -1233,7 +1244,7 @@ export const ApiHost = {
       token: null,
       dates: null,
     });
-    return { operations };
+    return { operations: prepared.scope.kept };
   },
 
   /**
@@ -1699,6 +1710,13 @@ export const ApiHost = {
    * @type {(() => Promise<void>) | null}
    */
   _beforeReadAgainForTests: null,
+
+  /**
+   * Tests only: run once a proposal's description is downloaded, before its checks, so a test can
+   * change a setting while the download runs.
+   * @type {(() => Promise<void>) | null}
+   */
+  _afterProposalDownloadForTests: null,
 
   /**
    * The service in force named `name`, or null.
@@ -2368,6 +2386,7 @@ export const ApiHost = {
               by: t.owner === null ? "you (:api add)" : `agent ${t.by}`,
               error: null,
               base: t.service.base,
+              purpose: t.service.purpose,
               auth: t.service.auth,
               token: !!t.token,
               write: false,
@@ -2426,6 +2445,7 @@ export const ApiHost = {
           state: s.proposed ? /** @type {const} */ ("proposed") : /** @type {const} */ ("kept"),
           error,
           base: s.base,
+          purpose: s.purpose,
           auth: s.auth,
           token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,

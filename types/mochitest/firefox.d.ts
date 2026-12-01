@@ -139,6 +139,8 @@ interface nsIDOMWindowUtils {
   advanceTimeAndRefresh(milliseconds: number): void;
   restoreNormalRefresh(): void;
   readonly refreshDriverHasPendingTick: boolean;
+  /** Whether the document's first paint is still held back (PresShell::IsPaintingSuppressed). */
+  readonly paintingSuppressed: boolean;
 }
 
 // XPCOM (types/firefox.d.ts types the interfaces and classes the product uses): the tests name

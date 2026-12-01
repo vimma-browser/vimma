@@ -414,8 +414,19 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
     addresses that pass `checkBase` (no local host, no user name, query, fragment, `%`, double
     quote, backslash, space or control) in the form it writes them, serialised by Vimma as TOML
-    strings. No comment, summary, token, `auth`, `only`, `read_ops`, `sites`, `purpose` or other
-    text from the agent or the description reaches the file. The text is checked to read back
+    strings. A proposal's `purpose` (Delivery 11) is 1 to 120 characters on one line, with no
+    control, format character (bidirectional controls included), line or paragraph separator or
+    filler that draws nothing, and its `only` at most 16 tags or paths of a service file's form
+    (decision 26) held to the same characters, each checked by the socket's validator, by
+    `vimma-ctl` and again in the browser, and serialised by Vimma as TOML strings. Every entry of
+    `only` must keep an operation of the description, so an entry is one of its tags or a path
+    prefix of its paths, never other text; `purpose` is the one free text of an agent's that
+    reaches a file, so it is shown to the user in the question and `:api` and never in a tool
+    result, and neither is `only`.
+    [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+    [`the_kept_file_records_purpose_and_only`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+    No comment, summary, token, `auth`, `read_ops`, `sites` or other text from the agent or the
+    description reaches the file. The text is checked to read back
     as exactly that read-only, proposed service, and written into a 0600 temporary file in the
     folder that is moved into place only when no file or link has the name, checked inside the
     edit queue immediately before the move (`IOUtils.move` with `noOverwrite`, which is a check
@@ -428,7 +439,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     made keeps its mode. This is the one write of F1 whose values an agent chose, and a page may
     have steered that agent; it stays within F1's intent because the yes answers a question that
     shows each value whole, the values are validated to a fixed shape and serialised by Vimma,
-    the other two lines are fixed, and the write creates a new file and never changes one. The
+    the other lines are fixed, and the write creates a new file and never changes one. The
     question is asked only in a normal window, so nothing is written from a private window.
   - **Removing and restoring.** `:api remove <name>` and `d` in `:api list` are the user's,
     typed on the command line or pressed in Vimma's own list, neither of which agent keys or
