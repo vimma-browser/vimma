@@ -32,7 +32,8 @@ export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add <description address> [<name>], keep <name>, " +
-  "drop <name>, refresh <name>, token <name> [--forget], remove <name> or restore <name>";
+  "drop <name>, refresh <name>, token <name> [--forget], remove <name>, restore <name> or " +
+  "rename <name> <new name>";
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
@@ -44,12 +45,13 @@ export const MAX_TOKEN_CHARS = 4096;
  * @param {string | undefined} text
  * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60; `add <address> [<name>]`,
  * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
- * proposal's `spec` is.
+ * proposal's `spec` is. `rename <name> <new name>` is behaviour 75.
  * @returns {{ kind: "list" } | { kind: "refresh", name: string }
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
  *   | { kind: "add", spec: string, name: string | null }
+ *   | { kind: "rename", name: string, to: string }
  *   | { kind: "refuse", text: string }}
  */
 export function parseApiCommand(text) {
@@ -82,6 +84,22 @@ export function parseApiCommand(text) {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
+  if (verb === "rename") {
+    const [to, ...more] = rest;
+    if (
+      name === undefined ||
+      to === undefined ||
+      more.length ||
+      !NAME.test(name) ||
+      !NAME.test(to)
+    ) {
+      return {
+        kind: "refuse",
+        text: ":api rename takes a service's name and its new name, each of a-z, 0-9 and -, starting with a letter",
+      };
+    }
+    return { kind: "rename", name, to };
+  }
   if (verb === "token") {
     if (name === undefined || !NAME.test(name)) {
       return { kind: "refuse", text: ":api token takes one service name (:api lists them)" };
@@ -104,6 +122,7 @@ export function parseApiCommand(text) {
     "token",
     "remove",
     "restore",
+    "rename",
   ]);
   return { kind: "refuse", text: near ? `${USAGE}: did you mean "${near}"?` : USAGE };
 }
