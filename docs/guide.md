@@ -4130,25 +4130,25 @@ under "Tokens without a service", with the origin it is bound to and the date yo
 `d` on that line asks, then forgets the token; a forgotten token cannot be brought back, so
 you would enter it again. Opening the list never asks for your primary password or keyring.
 
-| Command                       | What it does                                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.  |
-| `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.           |
-| `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                          |
-| `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.              |
-| `:api drop <name>`            | Ends a try at once; `:api remove <name>` does the same for a try.                                |
-| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line. |
-| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                   |
-| `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on. |
-| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only` or `base` (below).                     |
-| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.      |
-| `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                          |
-| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                    |
-| `:api refresh <name>`         | Downloads the service's description again and converts it.                                       |
-| `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).        |
-| `:api token <name> --forget`  | Removes the service's token.                                                                     |
-| `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                |
-| `:mcp request`                | Shows the waiting write through an API whole: its address and every field of its body.           |
+| Command                       | What it does                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
+| `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                 |
+| `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                |
+| `:api keep <name>`            | Keeps a tried service in its own file, also after its try ended, until Vimma quits.                    |
+| `:api drop <name>`            | Ends a try at once; `:api remove <name>` does the same for a try.                                      |
+| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
+| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                         |
+| `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
+| `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only` or `base` (below).                           |
+| `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
+| `:api restore <name>`         | Brings back a removed service's file (its token must be entered again).                                |
+| `:api rename <name> <new>`    | Renames a kept service: its file and its token move together.                                          |
+| `:api refresh <name>`         | Downloads the service's description again and converts it.                                             |
+| `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
+| `:api token <name> --forget`  | Removes the service's token.                                                                           |
+| `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
+| `:mcp request`                | Shows the waiting write through an API whole (every request of a batch): address and every body field. |
 
 **What asks.**
 
@@ -4168,6 +4168,16 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   indented, every value uncut; `j`/`k` scroll it and
   `q` closes it, and the question comes back. What a `y` sends is exactly what was shown: if
   the service's file or the token changes while the question waits, nothing is sent.
+- An agent can send up to 20 writes of one service under one question, such as labelling 20
+  issues: `▲ claude-code wants to send 3 requests: github → 1. POST … · 2. POST … · 3. POST …`,
+  each request numbered and shown as a single write's. The list of every request with its body
+  whole opens with the question, so that none waits behind a line the window cut; `q` closes
+  it, and `y` sends all of them, in order, one a second, while `n` sends none. Vimma checks the
+  service's file and token again before each request, and stops at the first request that
+  fails: the agent learns which were sent, which failed and why, and which were not sent.
+- A write whose reply does not come within 30 seconds, or whose connection fails after it was
+  sent, is reported to the agent as `outcome unknown`: the service may have made the change, so
+  the agent is told to read it before it sends the write again.
 - Calls are limited by kind, for each agent and for each service, since two agents on one
   service spend one quota with it: 120 finds a minute; `[mcp] api_per_minute` reads a minute
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you

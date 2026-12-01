@@ -597,6 +597,12 @@ describe("recordLine", () => {
       "POST api.github.com/repos/o/r/issues/12/labels: no",
     );
     expect(recordLine(answered("vimma_api_call", write))).toBeNull();
+    // agent-apis behaviour 38: a batch answered no is one line, with its count and host.
+    const batch = { service: "github", host: "api.github.com", write: true, batch: [{}, {}, {}] };
+    expect(recordLine(answered("vimma_api_call", batch, "deny"))).toBe(
+      "3 API writes on api.github.com: no",
+    );
+    expect(recordLine(answered("vimma_api_call", batch))).toBeNull();
   });
 
   test("an API write names its method, host, path and status, never the query or the body", () => {

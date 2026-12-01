@@ -28,8 +28,11 @@
  * @typedef {{ max: number, ms: number, key?: string }} ApiLimit
  */
 
-/** A call allowed, as `release` takes it back when the call turns out to be of another kind. */
-/** @typedef {{ kind: ApiCallKind, keys: string[], at: number }} ApiSlot */
+/**
+ * Calls allowed, as `release` takes them back when the call turns out to be of another kind: `n`
+ * calls at `at`, more than one for a batch's items (behaviour 38).
+ * @typedef {{ kind: ApiCallKind, keys: string[], at: number, n: number }} ApiSlot
+ */
 
 /**
  * A busy refusal: what to tell the agent, and the milliseconds until a call may succeed; `loop`
@@ -288,14 +291,17 @@ export class ApiRates {
   }
 
   /**
-   * Counts one call of `kind` when every limit of it has room, for the connection and for the
-   * service (behaviour 47), or says which limit is spent and when a call may succeed.
+   * Counts `n` calls of `kind` when every limit of it has room for all of them, for the
+   * connection and for the service (behaviour 47), or says which limit is spent and when the
+   * calls may succeed; a batch's items are counted together, so that a batch that would pass a
+   * limit is refused whole, before its question (behaviour 38).
    * @param {ApiCallKind} kind @param {ConnId} conn
    * @param {RatedService | null} service  null for a find that names none
    * @param {number} now @param {number} perMinute  `[mcp] api_per_minute` in force
+   * @param {number} [n]  the calls: a batch's items, or one
    * @returns {{ slot: ApiSlot } | ApiRefusal}
    */
-  take(kind, conn, service, now, perMinute) {
+  take(kind, conn, service, now, perMinute, n = 1) {
     const whos = [
       { key: `${kind}\nconn ${conn}`, scope: "from this agent" },
       ...(service
@@ -310,10 +316,13 @@ export class ApiRates {
     for (const { key, scope } of whos) {
       for (const limit of limitsOf(kind, perMinute)) {
         const recent = this.#recent(key, now, limit.ms);
-        if (recent.length < limit.max) continue;
-        // The call whose leaving brings the count below `max`; at most the window, since a clock
-        // set back leaves calls stamped in the future.
-        const leaving = [...recent].sort((a, b) => a - b)[recent.length - limit.max] ?? now;
+        if (recent.length + n <= limit.max) continue;
+        // The call whose leaving leaves room for the `n`; at most the window, since a clock set
+        // back leaves calls stamped in the future. More than `max` never fit: a whole window.
+        const leaving =
+          n > limit.max
+            ? now
+            : ([...recent].sort((a, b) => a - b)[recent.length - limit.max + n - 1] ?? now);
         return {
           message:
             `too many ${WORDS[kind]} ${scope} in the last ${window(limit.ms)} (at most ` +
@@ -322,8 +331,10 @@ export class ApiRates {
         };
       }
     }
-    for (const { key } of whos) this.times.set(key, [...this.#recent(key, now, MINUTE), now]);
-    return { slot: { kind, keys: whos.map((w) => w.key), at: now } };
+    for (const { key } of whos) {
+      this.times.set(key, [...this.#recent(key, now, MINUTE), ...Array(n).fill(now)]);
+    }
+    return { slot: { kind, keys: whos.map((w) => w.key), at: now, n } };
   }
 
   /**
@@ -333,8 +344,11 @@ export class ApiRates {
   release(slot) {
     for (const key of slot.keys) {
       const times = this.times.get(key);
-      const i = times?.indexOf(slot.at) ?? -1;
-      if (times && i >= 0) times.splice(i, 1);
+      for (let left = slot.n; times && left > 0; left--) {
+        const i = times.indexOf(slot.at);
+        if (i < 0) break;
+        times.splice(i, 1);
+      }
     }
   }
 

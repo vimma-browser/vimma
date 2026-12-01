@@ -11,8 +11,22 @@ type GateQuestionEvent = Extract<GateEvent, { question: unknown }>;
 type GateRanEvent = Extract<GateEvent, { kind: "ran" }>;
 
 /** Each agent command's result, as its handler gives it (ctl/agent-commands.mjs AgentResults). */
-type AgentCommandResults =
+type AgentHandlerResults =
   import("../../src/browser/base/content/vimma/ctl/agent-commands.mjs").AgentResults;
+/** Every key of any member of a union. */
+type KeysOfUnion<U> = U extends unknown ? keyof U : never;
+/**
+ * A union of results as one object whose every key is optional, with the types of the members
+ * that have it: `agent-api-call` answers a single call's result or a batch's (agent-apis
+ * behaviour 38), which its arguments decide, so a test reads either without narrowing first.
+ */
+type EitherResult<U> = {
+  [K in KeysOfUnion<U>]?: U extends unknown ? (K extends keyof U ? U[K] : never) : never;
+};
+/** Each agent command's result as a test reads it. */
+type AgentCommandResults = Omit<AgentHandlerResults, "agent-api-call"> & {
+  "agent-api-call": EitherResult<AgentHandlerResults["agent-api-call"]>;
+};
 /** What a part of `agent-read` holds (core page-parts.mjs). */
 type ReadPartInfo = import("../../src/browser/base/content/vimma/core/page-parts.mjs").ReadPartInfo;
 /** A tab of `agent-tabs`'s list. */

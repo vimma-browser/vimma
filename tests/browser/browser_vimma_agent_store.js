@@ -607,6 +607,40 @@ addTidyTask(async function test_an_api_write_is_recorded_with_its_status_and_sho
   });
 });
 
+// agent-apis behaviour 38 with agent-chat-v2 Behaviour 21: each write of a batch the user allowed
+// leaves its own line, as a single write does.
+addTidyTask(async function test_each_write_of_a_batch_is_recorded_with_its_status() {
+  await withFixtureApi(async () => {
+    const c = AgentChat.create({ provider: PROVIDER });
+    const calls = [
+      { operation: "addPet", body: PET },
+      { operation: "addPet", body: { name: "Tom" } },
+    ];
+    await AgentChat.send(
+      c.id,
+      script([
+        { call: "vimma_api_call", args: { service: "fixture", calls } },
+        { reply: "Added both." },
+      ]),
+    );
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the batch asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    Assert.equal((await AgentChat.done(c.id)).outcome, "done");
+    const line = `record: POST example.com${new URL(API_SERVICE).pathname} → 200`;
+    const lines = await storedLines(c.id);
+    Assert.deepEqual(
+      lines.filter((l) => l.startsWith("record:")),
+      [line, line],
+      `one line a write: ${JSON.stringify(lines)}`,
+    );
+  });
+});
+
 /** The stored entries of conversation `id`, as `kind: text`, once saved. @param {number} id */
 async function storedLines(id) {
   await AgentChat.flush();
