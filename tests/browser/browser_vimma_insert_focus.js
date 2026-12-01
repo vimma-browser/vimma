@@ -218,13 +218,20 @@ add_task(async function i_falls_back_to_the_first_field_when_the_last_frame_navi
     await leaveInsert(browser);
     const before = windowGlobalOf(frame).innerWindowId;
     // The page loads a new document into its frame; the field the user typed in is gone.
-    await SpecialPowers.spawn(browser, [], () => {
+    await SpecialPowers.spawn(browser, [], async () => {
       const el = /** @type {HTMLIFrameElement} */ (content.document.getElementById("frame"));
+      const loaded = new Promise((resolve) => el.addEventListener("load", resolve, { once: true }));
       el.src = el.src + "?again";
+      await loaded;
     });
+    Assert.notEqual(windowGlobalOf(frame).innerWindowId, before, "the frame has a new document");
+    // The frame still holds the focus, so Firefox focuses its new document once painting starts
+    // (nsFocusManager::WindowShown), which can come after the load event. That focus reaches this
+    // tab's process late and blurs whatever its own focus did meanwhile: an `i` pressed before it
+    // loses #first to the frame (#1843). The frame's reply below follows its focus messages.
     await TestUtils.waitForCondition(
-      () => frame.currentWindowGlobal && frame.currentWindowGlobal.innerWindowId !== before,
-      "the frame has a new document",
+      () => SpecialPowers.spawn(frame, [], () => !content.windowUtils.paintingSuppressed),
+      "the frame's new document is shown",
     );
     EventUtils.synthesizeKey("i");
     await waitForMode(browser, "insert");

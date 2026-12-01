@@ -24,6 +24,7 @@ import {
   apiItems,
   confirmQuestion,
   removeQuestion,
+  serviceView,
   shownName,
 } from "../core/api-list.mjs";
 import { serviceFileName, serviceStem } from "../core/apis-file.mjs";
@@ -71,6 +72,15 @@ export function apiCommandOn() {
  */
 export async function apiListRows() {
   return apiItems(await ApiHost.list(), ApiHost.today());
+}
+
+/**
+ * The view of the list's row `id` (behaviour 60, decision 53), or null when it is gone.
+ * @param {string} id
+ */
+export async function apiView(id) {
+  const data = await ApiHost.view(id);
+  return data && serviceView(data, ApiHost.today());
 }
 
 /**

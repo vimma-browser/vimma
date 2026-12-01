@@ -496,10 +496,10 @@ for the user.
   allowed, when its call ends, from the request as asked and sent and the reply's status alone,
   carried to the conversation by the gate's `wrote` event, which only a built-in connection's
   write makes: the status, or `no reply` when the request reached the network and no reply came
-  (a timeout, a network error, a reply too large to read, also a connection Firefox refused
-  after the channel opened, before anything was written). A write that never reached the
-  network (the entry changed, no token, the service's pause, an address check that refused its
-  name, a port Firefox refuses) **must not** make one, so the record never says a service may
+  (a timeout, a network error such as a refused connection, a reply too large to read). A write
+  that never reached the network (the entry changed, no token, the service's pause, an address
+  check that refused its name, Firefox's refusal of a local address before the request was
+  written, a port Firefox refuses) **must not** make one, so the record never says a service may
   have been written to when it was not; one that did **must** make one, also with a status
   outside HTTP's range (Firefox reads 000 to 999) or a host a line cannot show
   (`PUT to a host not shown → 201`). The line goes to the task that asked the write, also when

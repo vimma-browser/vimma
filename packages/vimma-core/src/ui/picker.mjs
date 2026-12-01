@@ -760,8 +760,10 @@ export function pickerKey(state, key) {
       if (m && "kind" in m.item && m.item.kind === "download") {
         return done(state, { type: "download", key, id: m.item.downloadId });
       }
-      // A service's row has no view yet (docs/specs/agent-apis.md behaviour 60, Delivery 10).
-      if (m && "kind" in m.item && m.item.kind === "api") return done(state);
+      // A service's row opens its view (docs/specs/agent-apis.md behaviour 60).
+      if (m && "kind" in m.item && m.item.kind === "api") {
+        return done(state, { type: "api", key, id: m.item.apiId });
+      }
       return done(state, m ? { type: "select", id: itemId(m.item) } : null);
     }
     case "tab":
