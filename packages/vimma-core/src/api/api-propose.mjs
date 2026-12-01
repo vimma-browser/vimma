@@ -638,6 +638,8 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     proposed,
     purpose: p.purpose,
     enabled: true,
+    // A proposal or `:api add` never writes `[headers]`: only the user does (behaviour 52).
+    headers: [],
   };
   if (JSON.stringify(read.service) !== JSON.stringify(expected)) {
     return { error: `the service file would not read back as proposed${nothing}` };

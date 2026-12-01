@@ -226,6 +226,92 @@ describe("indexing real descriptions", () => {
     ]);
   });
 
+  // Behaviour 52, decision 45: a header an operation requires is no choice of the agent's. With
+  // one allowed value or a default, the index records that value to be sent; without one, the
+  // name with no value, which makes the call a tool error unless the user's [headers] names it.
+  test("a required header with one value or a default is recorded to be sent", () => {
+    const h = (name: string, schema: unknown, required = true) => ({
+      name,
+      in: "header",
+      required,
+      schema,
+    });
+    const index = buildIndex(
+      doc(
+        {
+          "/items": {
+            parameters: [
+              h("X-Api-Version", { type: "string", enum: ["2022-11-28"] }),
+              h("X-Tenant", { type: "string", default: "path-level" }),
+            ],
+            get: {
+              operationId: "listItems",
+              parameters: [
+                h("x-tenant", { type: "string", default: "main" }),
+                { $ref: "#/components/parameters/Region" },
+                h("X-Page-Size", { type: "integer", default: 50 }),
+                h("X-Strict", { type: "boolean", enum: [true] }),
+                h("X-Mode", { type: "string", enum: ["a", "b"] }),
+                h("X-Pick", { type: "string", enum: ["a", "b"], default: "b" }),
+                h("X-Open", { type: "string" }),
+                h("X-Optional", { type: "string", default: "x" }, false),
+                h("X-Line", { type: "string", default: "a\r\nX-Admin: 1" }),
+                h("X-Long", { type: "string", default: "v".repeat(257) }),
+                h("X-Object", { type: "object", default: { a: 1 } }),
+                h("Idempotency-Key", { type: "string" }),
+                { name: "sid", in: "cookie", required: true, schema: { type: "string" } },
+              ],
+            },
+            post: { operationId: "addItem" },
+          },
+          "/plain": { get: { operationId: "plain" } },
+          "/odd": { get: { operationId: "odd", parameters: [h("X Odd", { default: "v" })] } },
+          "/odd-optional": {
+            get: { operationId: "oddOptional", parameters: [h("X Odd", { default: "v" }, false)] },
+          },
+        },
+        {
+          components: {
+            parameters: { Region: h("X-Region", { $ref: "#/components/schemas/Region" }) },
+            schemas: { Region: { type: "string", enum: ["eu"] } },
+          },
+        },
+      ),
+    );
+    expect(op(index, "listItems").headers).toEqual([
+      { name: "X-Api-Version", value: "2022-11-28" },
+      { name: "x-tenant", value: "main" },
+      { name: "X-Region", value: "eu" },
+      { name: "X-Page-Size", value: "50" },
+      { name: "X-Strict", value: "true" },
+      { name: "X-Mode", value: null },
+      { name: "X-Pick", value: "b" },
+      { name: "X-Open", value: null },
+      // A value that could not go in a header line as it is: the user's [headers] must say it.
+      { name: "X-Line", value: null },
+      { name: "X-Long", value: null },
+      { name: "X-Object", value: null },
+    ]);
+    // Idempotency-Key is Vimma's own value (behaviour 51), not a header to record.
+    expect(op(index, "listItems").idempotencyKey).toBe(true);
+    // Path-level headers reach every operation of the path; none required, none recorded.
+    expect(op(index, "addItem").headers).toEqual([
+      { name: "X-Api-Version", value: "2022-11-28" },
+      { name: "X-Tenant", value: "path-level" },
+    ]);
+    expect(op(index, "plain")).not.toHaveProperty("headers");
+    // A required header whose name no request can carry makes the operation one Vimma cannot
+    // send; an optional one is left out.
+    expect(ids(index)).not.toContain("odd");
+    expect(ids(index)).toContain("oddOptional");
+    expect(op(index, "oddOptional")).not.toHaveProperty("headers");
+    // The agent still sets no header: none is a parameter.
+    expect(op(index, "listItems").params).toEqual([]);
+    expect(INDEX_VERSION).toBe(5);
+    // Plain data, as the cache needs.
+    expect(JSON.parse(JSON.stringify(index))).toEqual(index);
+  });
+
   test("a body in a type Vimma does not send is kept as not supported", () => {
     const pet = indexDescription(PETSTORE);
     expect(op(pet, "uploadFile").body).toEqual({

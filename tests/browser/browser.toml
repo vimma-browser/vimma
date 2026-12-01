@@ -467,6 +467,13 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_apis_headers.js"]
+support-files = [
+  "file_vimma_agent_apis_headers.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_apis_local.js"]
 support-files = ["head_vimma_apis.js", "head_vimma_control.js"]
 

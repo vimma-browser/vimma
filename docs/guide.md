@@ -4084,6 +4084,23 @@ base = "https://petstore3.swagger.io/api/v3"
 - **`purpose`** says in a line what the service is for (up to 120 characters).
 - **`enabled = false`** turns the service off for a while without removing it (the default is
   `true`); `:api set <name> off` writes it.
+- **`[headers]`**, the one table a service file may hold, at its end, lists up to 8 headers sent
+  with every request of the service, each a header name and a value of at most 256 printable
+  ASCII characters, such as a version a service asks for:
+
+  ```toml
+  [headers]
+  X-Api-Version = "2024-01-01"
+  ```
+
+  A header the description requires with one allowed value or a default is sent with that value
+  without it; one the description leaves open makes the call fail with a message that names the
+  header and this table, until you set it here. A credential never goes in the table: a name
+  such as `Authorization`, `Cookie`, or one with `auth`, `token`, `key`, `secret` or `session` in
+  it is an error that points to `token_header` and `:api token`, which keep the value in Vimma's
+  store rather than in a file you may share. Names the browser sets, such as `Host` or
+  `Content-Type`, are errors too. Only you write the table: no command, proposal or answer does.
+  A write's `:mcp request` shows each header it sends, with its value.
 
 A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
 are read, in name order. A file with an error puts only its own service out of force: the status

@@ -2086,6 +2086,9 @@ export const ApiHost = {
     const service = asked;
     /** @type {Record<string, string>} */
     const headers = { Accept: "application/json, text/*;q=0.5" };
+    // Behaviour 52: a required header's fixed value and the user's `[headers]`, as buildRequest
+    // made them from the entry asked; it left out the names the browser or the token sets.
+    for (const [name, value] of request.headers ?? []) headers[name] = value;
     let token = null;
     let key = "";
     let gen = 0;

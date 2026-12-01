@@ -39,7 +39,9 @@ a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's 
 request builds batches of writes under one question (behaviour 38, decision 34) with decision
 44's pace, `outcome unknown` and the list that opens with the question, and its second
 builds the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
-body; Deliveries 10 to 15
+body; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
+value or default sent from the index, the `[headers]` table with its refused names, and the
+headers a write sends in `:mcp request`; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -660,7 +662,14 @@ left`, and `:mcp` lists each allowance in force with its count.
     `:api add` or `:api keep` does. A name the browser sets, the name `token_header` holds,
     `Authorization`, `Cookie`, and a name that contains `auth`, `token`, `key`, `secret` or
     `session` are errors at their line that name `token_header`, since a credential belongs
-    in Vimma's store. The values are shown in `:mcp request`.
+    in Vimma's store. For the same name, in any case, the table's value wins over the
+    description's. A name the browser sets is never sent from the description either, the
+    token's header (`token_header`, or `Authorization` without one) is the token's, and a
+    description's value is never sent in a name that looks like a credential by the same words:
+    the token covers such a header when it is the token's, and otherwise the operation is a
+    tool error that names `token_header` and `:api token`, because a description served from a
+    mirror could otherwise sign the user's requests in to an account of its choosing. The
+    values are shown in a write's `:mcp request`, one `name: value` a line above the body.
 53. `token_query = "<parameter>"` sends the token as that query parameter (decision 46). It
     cannot stand beside `token_header`. An argument of that name from the agent is a tool
     error. Wherever an address is shown or kept (a question, a notice, `:mcp log`, a result's
@@ -2084,7 +2093,8 @@ What decisions 38 to 49 add to this account:
   the registrable domain the template fixes (behaviour 54).
 - **Headers Vimma sends for the user** (behaviour 52) are fixed values from the description or
   the user's own `[headers]` table. A description can make Vimma send a header of its choosing
-  to `base` and nowhere else; names the browser sets and the token's header are refused.
+  to `base` and nowhere else; names the browser sets, the token's header and names that look
+  like a credential are refused.
 - **A service's rate headers can pause that service** for at most 5 minutes at a time
   (behaviour 48). They pause nothing else.
 - **A batch that waits and goes on** (behaviour 51) sends only requests the question showed, in
@@ -2520,7 +2530,16 @@ With Delivery 14:
 - `apis-file.test.ts`:
   - `token_query and token_header exclude each other`
   - `a headers table refuses names that look like credentials`
-- `api-request.test.ts`: `an agent's argument named as token_query is refused`
+  - `a command keeps the headers table and adds a key above it`
+- `api-request.test.ts`:
+  - `an agent's argument named as token_query is refused`
+  - `a required header is sent from the description or the headers table, and none is open`
+- `api-agent.test.ts`: `the headers a write sends are shown above its body`
+- `browser_vimma_agent_apis_headers.js`:
+  - `the_description_s_fixed_headers_and_the_headers_table_are_sent`
+  - `a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`
+  - `a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`
+  - `a_write_shows_the_headers_it_sends_in_mcp_request`
 - `browser_vimma_agent_apis_token.js`:
   - `a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`
   - `basic_authentication_is_sent_and_scrubbed_in_each_form`
