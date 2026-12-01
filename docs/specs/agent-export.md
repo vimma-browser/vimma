@@ -510,11 +510,24 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     deeper than 64 levels is refused, because a `.json` file's indents and a `.csv` file's quotes
     grow a reply, and the text is held whole while its question waits and shown whole by
     `:mcp request`. An empty list is refused for `.csv`, because without `fields` it names no
-    columns. The agent download folder is checked before the read is sent too, so that a folder
-    M12 refuses costs no request. A no is a tool error, `the user declined to save the reply`,
-    rather than the denial of the call, because the read was allowed and sent. Rejected: saving
-    a reply that is text or of another type, because `.csv` and `.json` are written from values
-    (decision 8).
+    columns. The agent download folder is checked after the read's question and before it is
+    sent too, so that a folder M12 refuses costs no request and an agent not yet allowed learns
+    nothing of it. A no is a tool error, `the user declined to save the reply`, and a question
+    that times out or is muted says that the read was sent and nothing was saved, rather than
+    denying the call, because the read was allowed and sent. Rejected: saving a reply that is
+    text or of another type, because `.csv` and `.json` are written from values (decision 8).
+
+    A separate review of Delivery 3 found ways round the first cut, each closed as follows. A
+    `.csv` file has at most 2,000,000 cells, counted from the reply's length and the number of
+    columns before `fields` are applied, because a first object of many keys, or many `fields`,
+    over a run of empty objects made a grid of gigabytes from a small reply before its text could
+    be measured. The token's pattern is built once for a reply, because building it for each
+    string took seconds on a reply of many strings. A `save_as` counts against behaviour 12's
+    rates before the read is sent, because a granted agent could otherwise raise save questions,
+    each holding a file, at the read rate; the threat table counts on those rates. Only a `.csv`
+    file's columns are listed to the model, because a `.json` file has none and an object's keys
+    may be its data. Accepted: a JSON number beyond 2^53 is written rounded, as JavaScript reads
+    it, because keeping its digits needs a JSON reader of Vimma's own.
 
 ## Security and privacy
 

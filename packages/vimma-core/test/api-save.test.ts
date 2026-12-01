@@ -19,6 +19,7 @@ import {
 } from "../src/agent/agent-prompt.mjs";
 import { toolCommand, toolResult } from "../src/agent/agent-results.mjs";
 import { saveAsProblem, saveWhat } from "../src/agent/agent-save.mjs";
+import { budget } from "./budget.ts";
 
 const URL_ = "https://petstore.example/api/pets?status=available";
 const PETS = [
@@ -128,7 +129,10 @@ describe("the file (behaviours 15 and 16)", () => {
     );
     const one = save({ name: "pet.json", text: '{"id":1,"name":"Rex"}' });
     expect(one.file.rows).toBeNull();
-    expect(one.columns).toEqual(["id", "name"]);
+    // A JSON file has no columns, and an object's keys may be data (`{"alice": …}`): none is
+    // listed to the model (the review of Delivery 3).
+    expect(one.columns).toBeNull();
+    expect(save({ name: "pets.json" }).columns).toBeNull();
   });
 
   test("a saved reply is scrubbed before it is serialised", () => {
@@ -185,6 +189,41 @@ describe("the file (behaviours 15 and 16)", () => {
     expect(() => save({ name: "deep.json", text })).toThrow(
       /more than a saved reply may hold \(20,971,520\)/,
     );
+  });
+});
+
+describe("the review of Delivery 3", () => {
+  test("a grid of padded cells is refused before it is built", () => {
+    // A first object of many keys and a long run of empty ones: little reply, a huge grid.
+    const wide = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`k${i}`, 1]));
+    const text = JSON.stringify([wide, ...Array(50_000).fill({})]);
+    let start = performance.now();
+    expect(() => save({ text })).toThrow(/cells, more than a saved reply may hold \(2,000,000\)/);
+    expect(performance.now() - start).toBeLessThan(budget(1500));
+    // Fifty fields over a reply of empty objects pad every row too.
+    const fields = Array.from({ length: 50 }, (_, i) => `f${i}`);
+    start = performance.now();
+    expect(() => save({ text: `[${Array(500_000).fill("{}").join(",")}]`, fields })).toThrow(
+      /cells, more than a saved reply may hold/,
+    );
+    expect(performance.now() - start).toBeLessThan(budget(1500));
+  });
+
+  test("the token's pattern is built once for a reply of many strings", () => {
+    const token = "tok_0123456789abcdefghijklmnopqrstuvwxyz";
+    const text = JSON.stringify(Array.from({ length: 200_000 }, (_, i) => ({ s: `v${i}` })));
+    const start = performance.now();
+    const s = save({ name: "many.json", text, token });
+    expect(s.file.rows).toBe(200_000);
+    expect(performance.now() - start).toBeLessThan(budget(3000));
+  });
+
+  test("a control character is refused in both types, with no hint that .json takes it", () => {
+    const text = JSON.stringify([{ a: "x\u001b[31my" }]);
+    for (const name of ["c.csv", "c.json"]) {
+      expect(() => save({ name, text }), name).toThrow(/control character/);
+      expect(() => save({ name, text }), name).not.toThrow(/\.json escapes/);
+    }
   });
 });
 

@@ -34,6 +34,12 @@ export const MAX_REPLY_BYTES = 5 * 1024 * 1024;
  * of memory, which holds it whole while its question waits.
  */
 export const SAVE_AS_MAX_CHARS = 4 * MAX_REPLY_BYTES;
+/**
+ * The most cells of a `.csv` file `save_as` writes: a reply's own values fill under a million in
+ * 5 MiB, while a first object of many keys or many `fields`, over a run of empty objects, would
+ * pad a grid of far more empty cells than that before its text could be measured.
+ */
+export const SAVE_AS_MAX_CELLS = 2_000_000;
 /** What every occurrence of the token becomes (behaviour 8). */
 export const TOKEN_MARK = "[token]";
 /** Fields one call may name, segments in one field and characters in one field. */
@@ -245,10 +251,11 @@ function spellingPattern(token) {
  * `text` with every spelling of `token` replaced by TOKEN_MARK. If any is left after that
  * (only a token that contains the mark itself could do it), nothing of the text is kept.
  * @param {string} text @param {string | undefined} token
+ * @param {RegExp | null} [pattern]  spellingPattern(token), built once for many texts
  */
-function scrub(text, token) {
-  if (!token) return text;
-  const pattern = spellingPattern(token);
+function scrub(text, token, pattern = token ? spellingPattern(token) : null) {
+  if (!token || !pattern) return text;
+  pattern.lastIndex = 0;
   const out = text.replace(pattern, TOKEN_MARK);
   pattern.lastIndex = 0;
   return pattern.test(out) ? "(withheld: the reply contains the service's token)" : out;
@@ -423,12 +430,14 @@ function tooDeep(value) {
  * @returns {unknown}
  */
 function scrubValue(value, token) {
+  // One pattern for every string: building it for each took seconds on a reply of many strings
+  // (the review of Delivery 3).
   const pattern = spellingPattern(token);
   /** @param {string} s */
   const clean = (s) => {
-    const once = scrub(s, token);
+    const once = scrub(s, token, pattern);
     pattern.lastIndex = 0;
-    return pattern.test(nfkc(once)) ? scrub(nfkc(s), token) : once;
+    return pattern.test(nfkc(once)) ? scrub(nfkc(s), token, pattern) : once;
   };
   /** @param {unknown} v @returns {unknown} */
   const walk = (v) => {
@@ -474,7 +483,8 @@ const cellOf = (/** @type {unknown} */ v) =>
  *   fields?: unknown, token?: string, name: unknown }} reply  as shapeReply takes it, with
  *   `name`, the agent's `save_as`
  * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
- *   columns: string[] | null }}  `columns`: the keys written, when `fields` did not name them
+ *   columns: string[] | null }}  `columns`: a `.csv` file's columns, when `fields` did not name
+ *   them; a `.json` file lists none, since an object's keys may be its data
  * @throws {ApiReplyError}
  */
 export function shapeSave({ method, url, status, contentType, text, fields, token, name }) {
@@ -493,14 +503,34 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
     throw notJson(`is ${media ? shownMedia(media) || "of another type" : "of no stated type"}`);
   }
   /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw notJson("does not parse");
+  }
+  // Measured before `fields` and the grid (the review of Delivery 3): a `.csv` file has a cell
+  // for each column of each element, and each writes at least its separator or line end.
+  if (csv && Array.isArray(parsed)) {
+    const first = parsed[0];
+    const width = paths ? paths.length : isObj(first) ? Object.keys(first).length : 0;
+    const cells = (parsed.length + 1) * width;
+    if (cells > SAVE_AS_MAX_CELLS) {
+      throw new ApiReplyError(
+        `the file would have ${fmt(cells)} cells, more than a saved reply may hold ` +
+          `(${fmt(SAVE_AS_MAX_CELLS)}): name the columns to keep with fields, or save .json`,
+      );
+    }
+  }
+  /** @type {unknown} */
   let selected;
   /** @type {string | undefined} */
   let compact;
   try {
-    selected = selectFields(JSON.parse(text), paths);
+    selected = selectFields(parsed, paths);
     compact = JSON.stringify(selected);
   } catch {
-    // Not JSON, or nested past the engine's limits.
+    // Nested past the engine's limits.
   }
   if (typeof compact !== "string") throw notJson("does not parse");
   if (tooDeep(selected)) {
@@ -537,9 +567,6 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
           : header.map((k) => cellOf(valueAt(r, [k]))),
       ),
     ];
-  } else if (!paths) {
-    const first = Array.isArray(value) ? value.find(isObj) : value;
-    if (isObj(first)) columns = Object.keys(first);
   }
   /** @type {import("../agent/agent-save.mjs").PreparedSave} */
   let prepared;
@@ -550,8 +577,7 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
     });
   } catch (e) {
     if (!(e instanceof SaveError)) throw e;
-    const escape = csv && /control character|valid Unicode/.test(e.message);
-    throw new ApiReplyError(`${e.message}${escape ? ": .json escapes it" : ""}`);
+    throw new ApiReplyError(e.message);
   }
   if (token) {
     const spelt = (/** @type {string} */ t) => spellingPattern(token).test(t);

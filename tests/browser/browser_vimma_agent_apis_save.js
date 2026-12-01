@@ -42,6 +42,8 @@ const { AgentDownloads } = ChromeUtils.importESModule(
 const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
+/** The agent gate's question timeout in milliseconds, for tests (host/AgentGate.sys.mjs). */
+const ASK_TIMEOUT_PREF = "vimma.mcp.askTimeoutMs";
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
 );
@@ -114,7 +116,7 @@ async function filesIn() {
  * and MCP on and the agent download folder set; emptied afterwards.
  * @param {string} apis @param {() => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(apis, task, { downloadDir = quarantine } = {}) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-save");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -139,7 +141,7 @@ async function withApis(apis, task) {
       grantMaxMinutes: 480,
       maxReadChars: 200000,
       notify: false,
-      downloadDir: quarantine,
+      downloadDir,
       downloadMaxMb: 200,
       clamavMaxAgeDays: 7,
       openPerMinute: 15,
@@ -364,4 +366,89 @@ add_task(async function a_failed_read_is_returned_as_without_save_as_and_nothing
     Assert.deepEqual(await filesIn(), []);
     c.close();
   });
+});
+
+// The review of Delivery 3: save_as counts against vimma_save's rates (behaviour 12), before
+// the read is sent, so that a granted agent cannot raise save questions at the read rate.
+add_task(async function save_as_counts_against_the_save_rate_before_the_read_is_sent() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    for (let i = 1; i <= 5; i++) {
+      // Each read differs, so the loop breaker's same-read limit (agent-apis behaviour 49) is
+      // not what stops the sixth.
+      const id = c.request("agent-api-call", {
+        service: "petstore",
+        operation: "listPets",
+        args: { status: `s${i}` },
+        save_as: `pets-${i}.json`,
+      });
+      AgentGate.answer((await question()).id, { kind: "once" });
+      Assert.equal((await c.response(id)).result?.status, 200, `save ${i}`);
+    }
+    const r = await c.call("agent-api-call", {
+      service: "petstore",
+      operation: "listPets",
+      args: { status: "s6" },
+      save_as: "pets-6.json",
+    });
+    Assert.equal(r.error?.code, "denied");
+    Assert.equal(r.error?.reason, "busy");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing is asked");
+    Assert.equal(await served(), 5, "the sixth read is not sent");
+    c.close();
+  });
+});
+
+// The review of Delivery 3: an agent without a grant learns nothing of the folder, and no notice
+// names its file, before the call is asked (M1).
+add_task(async function the_folder_is_checked_after_the_calls_question() {
+  const bad = PathUtils.join(PathUtils.tempDir, "vimma-apis-save-bad");
+  await withApis(
+    ENTRY,
+    async () => {
+      const c = await agentClient();
+      const id = c.request("agent-api-call", {
+        service: "petstore",
+        operation: "listPets",
+        save_as: "pets.csv",
+      });
+      const q = await question();
+      Assert.equal(q.tool, "vimma_api_call", "the call is asked first");
+      AgentGate.answer(q.id, { kind: "once" });
+      const r = await c.response(id);
+      Assert.equal(r.error?.code, "failed");
+      Assert.stringContains(String(r.error?.message), "is not usable");
+      Assert.equal(await served(), 0, "nothing is sent");
+      c.close();
+    },
+    { downloadDir: bad },
+  );
+});
+
+// The review of Delivery 3: a save question that times out is no denial of the call, which was
+// sent: the agent is told the read went out and nothing was saved.
+add_task(async function a_save_question_that_times_out_says_the_read_was_sent() {
+  await SpecialPowers.pushPrefEnv({ set: [[ASK_TIMEOUT_PREF, 1500]] });
+  try {
+    await withApis(ENTRY, async () => {
+      const c = await agentClient();
+      await grant(c);
+      const r = await c.call("agent-api-call", {
+        service: "petstore",
+        operation: "listPets",
+        save_as: "pets.csv",
+      });
+      Assert.equal(r.error?.code, "failed");
+      Assert.equal(
+        r.error?.message,
+        "the read was sent and nothing was saved: no answer in Vimma in time; treated as denied",
+      );
+      Assert.ok(!JSON.stringify(r).includes("Rex"), "no part of the reply");
+      Assert.deepEqual(await filesIn(), []);
+      c.close();
+    });
+  } finally {
+    await SpecialPowers.popPrefEnv();
+  }
 });

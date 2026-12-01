@@ -4233,8 +4233,8 @@ read does; once the reply has arrived, Vimma asks every time, also under your gr
   [file Vimma's own agent saves](#vimmas-own-agent) is written: to the agent download folder,
   readable by you alone, never over another file, scanned when ClamAV is set up and listed with
   `◇ agent`. The agent is told only one line, such as
-  `saved 1,240 rows to pets.csv (86 kB) in ~/Downloads/vimma-agent`, with the columns when it
-  named no `fields`. The rows never pass
+  `saved 1,240 rows to pets.csv (86 kB) in ~/Downloads/vimma-agent`, with a `.csv` file's
+  columns when it named no `fields`. The rows never pass
   through the model, so it spends no tokens on them and cannot change a value on the way, and a
   reply longer than `max_chars` is saved whole, up to a reply's 5 MiB.
 - A `.json` file holds the reply indented. A `.csv` file needs a list of objects: one row each,
@@ -4244,7 +4244,8 @@ read does; once the reply has arrived, Vimma asks every time, also under your gr
   before you answer.
 - Your token is never in the file: Vimma writes it from the reply after replacing the token with
   `[token]`, and refuses a file that would still hold it.
-- `n` writes nothing, and the agent gets none of the reply. A call that changes something, and a
+- `n` writes nothing, and the agent gets none of the reply. A save counts against the 5 saves a
+  minute and 50 a connection that a file Vimma's own agent saves does. A call that changes something, and a
   batch, cannot use `save_as`; a read whose reply is an error comes back to the agent as without
   it. One call saves one reply: a `Link` header to the next page is not followed.
 
