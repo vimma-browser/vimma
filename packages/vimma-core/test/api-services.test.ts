@@ -19,6 +19,8 @@ import {
   dayBefore,
   parseApiCommand,
   readCacheEntry,
+  operationChanges,
+  refreshNotice,
   tabAddSpec,
   specLocation,
   isStale,
@@ -62,9 +64,12 @@ describe("parseApiCommand", () => {
     expect(near.kind === "refuse" && near.text).toContain('did you mean "remove"');
   });
 
-  test("without a word, the list; refresh takes one service name", () => {
+  // Behaviour 65, decision 56: with no name, every kept service that is on.
+  test("without a word, the list; refresh takes one service name, or none for all", () => {
     expect(parseApiCommand("")).toEqual({ kind: "list" });
     expect(parseApiCommand("  ")).toEqual({ kind: "list" });
+    expect(parseApiCommand("refresh")).toEqual({ kind: "refresh", name: null });
+    expect(parseApiCommand(" refresh ")).toEqual({ kind: "refresh", name: null });
     expect(parseApiCommand("refresh petstore")).toEqual({ kind: "refresh", name: "petstore" });
     expect(parseApiCommand(" refresh   my-api ")).toEqual({ kind: "refresh", name: "my-api" });
   });
@@ -194,7 +199,7 @@ describe("parseApiCommand", () => {
   });
 
   test("anything else is refused with what :api takes", () => {
-    for (const text of ["refresh", "refresh a b", "refresh Bad_Name", "lst"]) {
+    for (const text of ["refresh a b", "refresh Bad_Name", "lst"]) {
       const r = parseApiCommand(text);
       expect(r.kind).toBe("refuse");
       expect(r.kind === "refuse" && r.text).toMatch(/^:api /);
@@ -588,6 +593,38 @@ describe("operationsText", () => {
     );
     expect(operationsText({ kept: 5000, total: 5000, truncated: true })).toBe(
       "5000 operations (the description had more)",
+    );
+  });
+});
+
+// Behaviour 65, decision 56: each service refreshed ends in a notice that says what it found,
+// among the operations in force for it (after `only`), or why the refresh failed.
+describe("what a refresh found", () => {
+  const ops = (...ids: string[]) => ids.map((id) => ({ id }));
+
+  test("the operations added and those no longer found, by id", () => {
+    expect(operationChanges(ops("a", "b", "c"), ops("a", "c", "d", "e"))).toEqual({
+      added: ["d", "e"],
+      gone: ["b"],
+    });
+    expect(operationChanges(ops("a", "b"), ops("b", "a"))).toEqual({ added: [], gone: [] });
+  });
+
+  test("unchanged, what is new and gone, a first index, or the failure with its reason", () => {
+    expect(refreshNotice("github", { kind: "changes", added: 0, gone: 0 })).toBe(
+      "github: unchanged",
+    );
+    expect(refreshNotice("github", { kind: "changes", added: 9, gone: 3 })).toBe(
+      "github: 9 new, 3 gone",
+    );
+    expect(refreshNotice("github", { kind: "changes", added: 1, gone: 0 })).toBe("github: 1 new");
+    expect(refreshNotice("github", { kind: "changes", added: 0, gone: 2 })).toBe("github: 2 gone");
+    // No index before this one: nothing to compare with, so the count in force.
+    expect(refreshNotice("pets", { kind: "first", operations: "2 operations (of 3; only)" })).toBe(
+      "pets: 2 operations (of 3; only)",
+    );
+    expect(refreshNotice("github", { kind: "failed", reason: "timeout" })).toBe(
+      "github: description unreachable (timeout)",
     );
   });
 });

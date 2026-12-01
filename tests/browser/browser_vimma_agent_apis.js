@@ -5,7 +5,7 @@
 // Spec: docs/specs/agent-apis.md, Delivery 3 (the host). With vimma.feature.agent_apis on,
 // the service files of apis/ beside config.toml are read and polled (Delivery 9: one file per
 // service, written here from `[api.<name>]` tables by head_vimma_apis.js), a file with an error
-// shows the error with its line, about:vimma lists the services, and
+// shows the error with its line, about:vimma counts the services, and
 // `:api refresh <name>` downloads the description in a worker, converts it and caches the
 // compiled index in the profile, keyed by the spec address and the converter's version. The
 // download is https only, follows no redirect, stops at a byte limit and a time limit, and
@@ -257,7 +257,7 @@ add_task(async function refresh_downloads_converts_and_caches_the_index() {
       await fetch(`${SJS}?ok`, { cache: "no-store", credentials: "include" });
       Assert.ok((await served()).cookie, "a request with credentials carries it");
       await fetch(`${SJS}?reset`, { cache: "no-store" });
-      Assert.equal((await ApiHost.refresh("pets")).text, "api pets: 2 operations (of 3; only)");
+      Assert.equal((await ApiHost.refresh("pets")).text, "pets: 2 operations (of 3; only)");
     } finally {
       Services.cookies.remove("example.com", "vimma_agent_apis", "/", {});
     }
@@ -410,7 +410,7 @@ add_task(async function a_file_spec_beside_the_service_file_is_read_and_converte
   await withApis({ apis: entry("pets", "pets.json") }, async ({ apis }) => {
     const description = await (await fetch(`${SJS}?ok`, { cache: "no-store" })).text();
     await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), description);
-    Assert.equal((await ApiHost.refresh("pets")).text, "api pets: 3 operations");
+    Assert.equal((await ApiHost.refresh("pets")).text, "pets: 3 operations");
     await IOUtils.writeUTF8(PathUtils.join(apis, "pets.json"), "openapi: 3.0.3\n");
     ApiHost.forgetMemoryForTests();
     const got = await ApiHost.index("pets");
@@ -418,31 +418,24 @@ add_task(async function a_file_spec_beside_the_service_file_is_read_and_converte
   });
 });
 
-add_task(async function about_vimma_lists_services_operations_and_errors() {
+// Behaviour 67, decision 58: about:vimma counts the services and the files with an error, and
+// names none; `:api` is where they are listed.
+add_task(async function about_vimma_counts_services_and_errors() {
   const text = `${entry("pets", `${SJS}?ok`, "proposed = true\n")}\n${entry("later", `${SJS}?yaml`)}`;
   await withApis({ apis: text }, async ({ apis }) => {
     await ApiHost.refresh("pets");
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#apis");
     const doc = () => /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-    await until(() => doc().querySelector("#apis tbody tr"), "the services are listed");
-    const rows = [...doc().querySelectorAll("#apis tbody tr")].map((r) =>
-      [...r.querySelectorAll("td")].map((td) => td.textContent),
-    );
-    // By file name: later.toml, then pets.toml.
-    Assert.equal(rows.length, 2);
-    Assert.equal(rows[1][0], "pets (proposed)");
-    Assert.equal(rows[1][1], BASE);
-    Assert.equal(rows[1][2], "none");
-    Assert.equal(rows[1][3], "3 operations");
-    Assert.stringContains(rows[1][4] ?? "", "pets.toml");
-    Assert.equal(rows[0][3], "not indexed yet (:api refresh later)");
+    const section = () => doc().getElementById("apis")?.textContent ?? "";
+    await until(() => section().includes(" kept, "), "the services are counted");
+    Assert.stringContains(section(), "2 kept, 0 tried, 0 off, 0 files with an error, 0 paused");
+    Assert.ok(!section().includes("pets") && !section().includes(BASE), "no name, no address");
 
     await IOUtils.writeUTF8(PathUtils.join(apis, "Bad.toml"), "x = 1\n");
     await ConfigHost.reload();
     doc().getElementById("refresh")?.click();
-    await until(() => doc().querySelector("#apis tr.error"), "the broken file is listed");
-    Assert.stringContains(doc().querySelector("#apis tr.error")?.textContent ?? "", "Bad.toml");
-    Assert.equal(doc().querySelectorAll("#apis tbody tr").length, 3, "every file has a row");
+    await until(() => section().includes("1 file with an error"), "the broken file is counted");
+    Assert.ok(!section().includes("Bad.toml"), "and not named");
     BrowserTestUtils.removeTab(tab);
 
     await runCommand("api refresh nope");

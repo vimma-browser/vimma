@@ -41,6 +41,7 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
  *     options?: { settleMs?: number, exact?: boolean }) => boolean,
  *   clear?: () => void }} ApiUi  `clear` hides the notice, so that one about the download does
  *   not stand over the question it led to
+ * @typedef {(text: string, options?: { error?: boolean, ms?: number }) => void} Say  the notice
  */
 
 const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
@@ -316,7 +317,7 @@ function askConfirm(name, say, ask) {
 }
 
 /**
- * `:api [list | add [<address>] [<name>] | keep <name> | drop <name> | refresh <name> |
+ * `:api [list | add [<address>] [<name>] | keep <name> | drop <name> | refresh [<name>] |
  * token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`.
  * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
  * before a sentence could be read.
@@ -356,7 +357,9 @@ export function runApi(win, text, say, ui = {}) {
     askAdd(spec, command.name, say, choose, clear, command.spec === null);
     return null;
   }
-  const { name } = command;
+  if (command.kind === "refresh" && command.name === null) return refreshAll(say);
+  // Every kind left names its service: only `refresh` may name none, and that returned above.
+  const name = /** @type {string} */ (command.name);
   if (command.kind === "keep") {
     ApiHost.keep(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
@@ -495,13 +498,43 @@ export function runApi(win, text, say, ui = {}) {
       },
     });
   }
-  say(`api ${name}: downloading the description…`);
-  ApiHost.refresh(name).then(
+  say(`${name}: downloading the description…`);
+  refreshOne(name, say);
+  return null;
+}
+
+/**
+ * `:api refresh <name>`'s download and its notice (behaviour 65).
+ * @param {string} name @param {Say} say
+ */
+function refreshOne(name, say) {
+  return ApiHost.refresh(name).then(
     (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
     (e) => {
       console.error("vimma: :api refresh failed", e);
-      say(`api ${name}: the description could not be converted`, { error: true, ms: OUTCOME_MS });
+      say(`${name}: description unreachable (it could not be converted)`, {
+        error: true,
+        ms: OUTCOME_MS,
+      });
     },
   );
+}
+
+/**
+ * `:api refresh` with no name (behaviour 65, decision 56): every kept service, one after the
+ * other, so that a folder of large descriptions is not downloaded and converted all at once; each
+ * ends in its own notice, which `:messages` keeps.
+ * @param {Say} say
+ * @returns {{ text: string, error: boolean, ms: number } | null}
+ */
+function refreshAll(say) {
+  const names = ApiHost.services.map((s) => s.name);
+  if (!names.length) {
+    return { text: "api: no service to refresh (:api lists them)", error: true, ms: OUTCOME_MS };
+  }
+  say(`api: refreshing ${names.length} ${names.length === 1 ? "service" : "services"}…`);
+  (async () => {
+    for (const name of names) await refreshOne(name, say);
+  })();
   return null;
 }

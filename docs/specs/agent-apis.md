@@ -24,7 +24,9 @@ service asks for with its notice and `:api`'s `paused`, and the loop breaker (be
 49 and 66, decisions 39 to 41 and 57), and its fourth the service's view that `Enter` opens
 from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
 53; the row keys and the log filter of behaviours 61 and 62 follow in a pull request of their
-own); Delivery 11's first pull request builds a proposal's `purpose` and `only`, the
+own), and another the refresh results, `:api refresh` with no name and the "APIs" section of
+`about:vimma` with the report's counts (behaviours 65 and 67, decisions 56 and 58; the notice of
+new operations under `only` comes with Delivery 14's count of behaviour 56); Delivery 11's first pull request builds a proposal's `purpose` and `only`, the
 description read before the question, the refusal with the description's tags and the count in
 the question (behaviours 35 and 36, decisions 30 and 31), and its second is to build the
 widening and the proposal's half of behaviour 54; Deliveries 10 to 15
@@ -2562,14 +2564,21 @@ With Delivery 14:
   - `mcp_log_with_text_and_api_log_list_only_matching_rows`
   - `a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`
   - `tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`
-  - `a_failed_refresh_keeps_the_index_and_marks_the_row`
-  - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
   - `a_paused_service_shows_a_notice_and_its_row_says_paused`
   - `the_loop_breakers_pause_is_in_the_service_view`
   - `a_tried_service_has_a_view`
   - `the_view_makes_no_request_and_decrypts_nothing`
   - `a_call_refused_before_it_is_sent_is_not_the_last_call`
   - `new_operations_under_only_show_a_notice` (with Delivery 14's count)
+- `browser_vimma_agent_apis_refresh.js` (behaviour 65), a file of its own because the refresh
+  needs a description that changes and goes down between two refreshes:
+  - `a_failed_refresh_keeps_the_index_and_marks_the_row`
+  - `api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`
+- `api-services.test.ts` (behaviour 65): `what a refresh found`, and `refresh` without a name in
+  `parseApiCommand`
+- `api-list.test.ts` (behaviours 65 and 67): `a service whose description could not be
+refreshed`, `a description a refresh could not have: since when, and why` and
+  `the counts of about:vimma's APIs section`
 - `browser_vimma_about.js`:
   - `the_apis_section_counts_services_and_names_none`
   - `the_report_holds_no_service_name_purpose_or_address`
@@ -2944,6 +2953,43 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     `write_allowance` (Delivery 13). In the view the list's letters do nothing until the keys
     of behaviour 61 are built, so that `d` there never removes a service the user is only
     reading about.
+
+    The pull request for the refresh results and the "APIs" section of `about:vimma` builds
+    behaviours 65 and 67 with decisions 56 and 58, and leaves the notice of new operations under
+    `only` and the view's lines of the operations added and gone to Delivery 14's count
+    (behaviour 56), since those need the record of the operations seen that it keeps. It is built
+    with these choices. A refresh compares the operations in force, after `only`, by id, because
+    they are what an agent can call and what the question of its proposal or `:api add` showed; a change outside `only` reaches
+    no agent. A refresh with no index before it has nothing to compare with and says the count in
+    force (`pets: 3 operations`). The notices start with the service's name alone, as behaviour 65
+    writes them and the later notices of `:api` do, where the earlier refresh said `api <name>:`.
+    A failure's reason is the text an agent's call gets for the same failure, so that one cause
+    reads the same wherever it is shown, and the notice says `description unreachable` also when
+    what came does not index, as the row of behaviour 65 does. The time on the row is that of the
+    first failure in a row, and it stays until a download, a read or a `304` succeeds; an index
+    served from the cache leaves it, so that an agent's call after a failed refresh does not hide
+    the failure. It is held in memory, as a pause is, so after a restart the next failure sets it
+    again. The row says it right after `base`, beside a pause, because a row is cut at the
+    window's width and the mark is what tells why the count may be old. The row says only since when, because the notice, `:messages` and the service's view
+    say why; the view shows `description unreachable since 14:02 (<reason>)` after `spec`, in the
+    error colour, and a service with no index at all keeps the reason on its row too, since
+    nothing else on the row then explains the missing count. A description file beside the
+    service file has no last good index: an error there puts the service out of operations as
+    before, because the file is the user's own, as decision 27 has it for the service file, and
+    the cause decision 56 answers, a server that is down, does not apply to it. `:api refresh`
+    with no name refreshes the kept services one after the other, proposed ones included, so that
+    a folder of large descriptions is not downloaded and converted all at once (decision 9); its
+    first notice says how many, each service's notice follows, and `:messages` keeps them all; a
+    try is not refreshed, because its index is held as it was tried (behaviour 31), and with no
+    service the command says so. `about:vimma`'s section is headed "APIs" and says, on one line,
+    `2 kept, 1 tried, 0 off, 1 file with an error, 0 paused`, then that `:api` lists them. Kept,
+    tried and off are counted apart, kept being the services on, so that the three add up to the
+    services in use; an ended try is not counted, since no agent reaches it; and the folder's path
+    is left out with the rest, since the section holds counts only (decision 58). The counts are
+    taken from `:api`'s rows, so that the page, like the list, never downloads a description or
+    decrypts a token. The report's line is the same text after `APIs: `, `APIs: off
+(vimma.feature.agent_apis)` while the feature is off and `APIs: not used in a private window`
+    from a private window, as the page says there.
 
 11. **Purpose and `only`.** `vimma_api_propose`'s new arguments in vimma-core's validator and
     `vimma-ctl` (within the 4,500-character budget of decision 11), the regenerated built-in

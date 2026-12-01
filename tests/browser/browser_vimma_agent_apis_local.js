@@ -305,7 +305,7 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
     const said = await ApiHost.refresh("near");
     Assert.equal(
       said.text,
-      "api near: the description's address is at a local address, which Vimma does not download from",
+      "near: description unreachable (the description's address is at a local address, which Vimma does not download from)",
     );
     await until(
       () => server.seen.closed === server.seen.accepted,

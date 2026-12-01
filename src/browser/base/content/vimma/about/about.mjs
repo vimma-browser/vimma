@@ -9,6 +9,9 @@
 const { AboutVimma } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
 );
+const { apiCountsText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/api-list.mjs",
+);
 const { ThemeHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/theme-host.mjs",
 );
@@ -533,8 +536,9 @@ function render(d) {
 }
 
 /**
- * `:api` (docs/specs/agent-apis.md behaviour 26): each service with its base, auth, operations
- * and line, the file's errors, and nothing while the feature is off or in a private window.
+ * "APIs" (docs/specs/agent-apis.md behaviour 67, decision 58): how many services are kept, tried
+ * and off, how many files have an error and how many services are paused, and that `:api` lists
+ * them. It names no service, so that the report is the page's text with nothing to strip.
  * @param {import("./AboutVimma.sys.mjs").AboutData["apis"]} apis
  */
 function renderApis(apis) {
@@ -549,70 +553,18 @@ function renderApis(apis) {
     section = el(
       "section",
       { id: "apis", "aria-labelledby": "apis-heading" },
-      el("h2", { id: "apis-heading" }, "APIs for agents"),
+      el("h2", { id: "apis-heading" }, "APIs"),
     );
     document.getElementById("window-manager")?.before(section);
   }
-  if (apis.private) {
-    fill("apis", el("p", { class: "muted" }, "No APIs for agents in a private window."));
+  if (!apis.counts) {
+    fill("apis", el("p", { class: "muted" }, "APIs are not used in a private window."));
     return;
   }
   fill(
     "apis",
-    el("p", {}, `Folder: ${apis.file}`),
-    apis.services.length
-      ? el(
-          "table",
-          {},
-          el(
-            "thead",
-            {},
-            el(
-              "tr",
-              {},
-              el("th", {}, "Service"),
-              el("th", {}, "Base"),
-              el("th", {}, "Auth"),
-              el("th", {}, "Operations"),
-              el("th", {}, "File"),
-            ),
-          ),
-          el(
-            "tbody",
-            {},
-            ...apis.services.map((s) =>
-              el(
-                "tr",
-                s.error ? { class: "error" } : {},
-                el("td", {}, s.state === "kept" ? s.name : `${s.name} (${s.state})`),
-                el("td", {}, s.base ?? ""),
-                // Behaviour 26: whether a token is set, never the token.
-                el(
-                  "td",
-                  {},
-                  s.auth === "token"
-                    ? `token, ${s.token ? "set" : `not set (:api token ${s.name})`}`
-                    : (s.auth ?? ""),
-                ),
-                el(
-                  "td",
-                  {},
-                  s.error
-                    ? `${s.operations ? `${s.operations}; ` : ""}${s.error}`
-                    : (s.operations ?? `not indexed yet (:api refresh ${s.name})`),
-                ),
-                el("td", {}, s.description ? `${s.file}, ${s.description}` : s.file),
-              ),
-            ),
-          ),
-        )
-      : el("p", { class: "muted" }, "No APIs added: no service file in the folder."),
-    el(
-      "p",
-      { class: "muted" },
-      "A description is downloaded when an agent first uses its service, or with " +
-        ":api refresh <name>.",
-    ),
+    dl([["Services", apiCountsText(apis.counts)]]),
+    el("p", { class: "muted" }, ":api lists them, with their addresses and files."),
   );
 }
 
