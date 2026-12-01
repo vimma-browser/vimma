@@ -167,6 +167,38 @@ add_task(async function enter_selects_the_tab_and_the_match_in_the_middle_in_nor
   await until(() => VimmaHost.status(window).mode === "normal", "back to normal");
 });
 
+add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
+  await reset();
+  const a = await openFixture({ title: "Alpha", t: "alpha needle" });
+  await openFixture({ title: "Bravo", t: "bravo needle|bravo second needle" });
+  await BrowserTestUtils.switchTab(gBrowser, a);
+  await openGrep();
+  type("needle");
+  await resultsSettle(3);
+  EventUtils.synthesizeKey("k", { ctrlKey: true });
+  EventUtils.synthesizeKey("k", { ctrlKey: true });
+  Assert.equal(
+    textOf(/** @type {Element} */ (selectedRow())),
+    "bravo second needle",
+    "ctrl+k moves up, away from the best",
+  );
+  EventUtils.synthesizeKey("j", { ctrlKey: true });
+  Assert.equal(
+    textOf(/** @type {Element} */ (selectedRow())),
+    "bravo needle",
+    "ctrl+j moves down, toward the best",
+  );
+  Assert.equal(
+    /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-query")).textContent,
+    "needle",
+    "neither types into the prompt",
+  );
+  Assert.equal(gBrowser.selectedTab, a, "nor reaches Firefox or the page");
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !isOpen(), "closed");
+});
+
 add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
   await reset();
   const a = await openFixture({ title: "Alpha", t: "alpha needle" });
