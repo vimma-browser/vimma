@@ -1967,7 +1967,8 @@ mod tests {
         reply(&mut p, INIT);
         let head = r#""name":"pets","spec":"https://a.example/o.json","base":"https://a.example""#;
         let purpose = "purpose must be 1 to 120 printable characters on one line";
-        let only = "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
+        let only =
+            "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
         let long_purpose = format!("{{{head},\"purpose\":\"{}\"}}", "x".repeat(121));
         let wide_purpose = format!("{{{head},\"purpose\":\"{}\"}}", "ä".repeat(120));
         let seventeen: Vec<String> = (0..17).map(|i| format!("\"t{i}\"")).collect();

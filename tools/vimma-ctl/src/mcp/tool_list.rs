@@ -946,7 +946,9 @@ fn api_propose_tool() -> Value {
                 ),
                 (
                     "purpose",
-                    string_property("What you will do with it, one line of at most 120 characters."),
+                    string_property(
+                        "What you will do with it, one line of at most 120 characters.",
+                    ),
                 ),
                 ("only", only),
             ]),
