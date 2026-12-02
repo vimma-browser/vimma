@@ -59,7 +59,9 @@ export function serviceRow(service, operations, token = false, { tried = false }
   return {
     name: service.name,
     host: hostOf(service.base),
-    auth: service.auth,
+    // The agent needs only whether the service signs in with the user's credential: basic
+    // authentication reads as a token, so that the protocol's two values hold (behaviour 53).
+    auth: service.auth === "none" ? "none" : "token",
     token,
     operations,
     proposed: tried ? false : service.proposed,
@@ -213,7 +215,7 @@ export function callWhat(request, { token = false, proposed } = {}) {
  */
 export function callAsk(service, request, { proposedHere }) {
   if (!request.read) return { always: true };
-  if (service.auth === "token" || (service.proposed && !proposedHere)) {
+  if (service.auth !== "none" || (service.proposed && !proposedHere)) {
     return {
       always: true,
       covered: `api:${service.name}:${service.origin}:${service.auth}`,
@@ -467,7 +469,7 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
  *   pref?: string, unsent?: boolean }} net
  * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
- *   token?: string }} shape
+ *   token?: import("./api-reply.mjs").Secrets }} shape
  *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
  *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
  *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8)

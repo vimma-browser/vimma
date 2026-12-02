@@ -36,9 +36,10 @@ const NO_REVEAL_SHEET =
 /**
  * What the field shows about where the token goes.
  * `note`: a line of its own above the input (what followed the name on the command line was not
- * used; what storing the token does). `line` 0: a tried service, which has no file.
+ * used; what storing the token does). `line` 0: a tried service, which has no file. `basic`: the
+ * field takes a user name and password as `user name:password` (agent-apis behaviour 53).
  * @typedef {{ name: string, origin: string, file: string, line: number, proposed: boolean,
- *   note?: string }} TokenTarget
+ *   note?: string, basic?: boolean }} TokenTarget
  */
 /**
  * The field's checks: the token's (why it would be refused, never repeating it), and the date
@@ -67,6 +68,8 @@ export class ApiTokenField {
     this.info = null;
     /** @type {HTMLElement | null} */
     this.warn = null;
+    /** @type {HTMLElement | null} the input's prompt, which names what it takes */
+    this.prompt = null;
     /** @type {((token: string, expires: string | null) => void) | null} Enter, while open */
     this.store = null;
     /** @type {FieldChecks} while open */
@@ -119,8 +122,10 @@ export class ApiTokenField {
     this.showDateLine(false);
     // A try has no file (line 0): its place is said in words (agent-apis behaviour 45).
     const where = target.line ? `${target.file}:${target.line}` : target.file;
+    const what = target.basic ? "user name:password" : "token";
+    /** @type {HTMLElement} */ (this.prompt).textContent = `${what}: `;
     /** @type {HTMLElement} */ (this.info).textContent =
-      `token for ${target.name} · sent only to ${target.origin} · ${where} · Enter takes it, Esc cancels`;
+      `${what} for ${target.name} · sent only to ${target.origin} · ${where} · Enter takes it, Esc cancels`;
     const warn = /** @type {HTMLElement} */ (this.warn);
     // agent-apis behaviour 25, decision 22: a look-alike host is caught here or not at all.
     const lines = [
@@ -131,7 +136,7 @@ export class ApiTokenField {
     ].filter(Boolean);
     warn.textContent = lines.join(" · ");
     warn.hidden = !lines.length;
-    const label = `Token for ${target.name}, sent only to ${target.origin}`;
+    const label = `${target.basic ? "User name and password, as user name:password," : "Token"} for ${target.name}, sent only to ${target.origin}`;
     input.setAttribute("aria-label", label);
     /** @type {HTMLInputElement} */ (this.dateInput).setAttribute(
       "aria-label",
@@ -179,7 +184,7 @@ export class ApiTokenField {
     this.resizeObserver = null;
     this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
-    this.el = this.input = this.info = this.warn = null;
+    this.el = this.input = this.info = this.warn = this.prompt = null;
     this.tokenTaken = this.dateRow = this.dateInput = this.error = null;
   }
 
@@ -397,6 +402,7 @@ export class ApiTokenField {
     this.input = input;
     this.info = info;
     this.warn = warn;
+    this.prompt = prompt;
     this.tokenTaken = taken;
     this.dateRow = dateRow;
     this.dateInput = date;
