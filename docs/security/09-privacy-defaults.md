@@ -92,7 +92,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
   **never** when the file is read. While `apis/` holds no service and `[mcp] api_propose` is
   `"off"`, no description is downloaded except one the user asks for with `:api add <address>`
-  ([agent-apis](../specs/agent-apis.md), decision 9 and behaviour 18's since-changed note).
+  ([agent-apis](../specs/agent-apis.md), decisions 9 and 18, with 18's since-changed note).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
   60 s, never carrying a service's token (M71), refused before any request when the address is
