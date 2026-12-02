@@ -27,8 +27,8 @@
 //   when absent) of three, two pets each, with a Link to the next page: `pages30` has thirty,
 //   `pagesaway` names a next page on example.org (its `elsewhere`), `pageshttp` one over http,
 //   `pagesout` one on this origin outside the base, `pagesfail` answers page 2 with 500,
-//   `pagestoken` puts the request's Authorization header in page 2's rows, and `pagesspent` says
-//   on page 1 that no request is left for 45 s.
+//   `pagestoken` puts the request's Authorization header in page 2's rows, `pagesspent` says
+//   on page 1 that no request is left for 45 s, and `pagesslow` answers page 2 after 3 s.
 // The default answer's next page, `?page=2`, is an empty last page without a Link.
 // A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
@@ -318,6 +318,22 @@ function handleRequest(request, response) {
     if (kind === "pagesfail" && page === 2) {
       response.setStatusLine(request.httpVersion, 500, "Fixture");
       json(response, { message: "fixture page 2 failed" });
+      return;
+    }
+    if (kind === "pagesslow" && page === 2) {
+      response.processAsync();
+      const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
+      timers.add(timer);
+      timer.init(
+        () => {
+          timers.delete(timer);
+          response.setHeader("Link", `<?case=${kind}&page=3>; rel="next"`, false);
+          json(response, [{ id: 3, name: "pet 3" }]);
+          response.finish();
+        },
+        3000,
+        Ci.nsITimer.TYPE_ONE_SHOT,
+      );
       return;
     }
     if (kind === "pagesspent" && page === 1) {

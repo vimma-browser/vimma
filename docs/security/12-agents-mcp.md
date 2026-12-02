@@ -3041,27 +3041,38 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   quoted value or a comma in a target whole and ignores a link with an `anchor`, **must** be
   followed only when, resolved against the address of the page that named it, it is `https`,
   has the origin of the service's `base`, a path that is `base`'s or under it after `..` is
-  resolved, no user name or password, and at most 2,048 characters; the target is the service's
+  resolved, no user name or password, and at most 2,048 characters, and when neither the target
+  as written nor its resolved path holds an encoded slash, backslash, dot or percent sign, a
+  backslash, or a dot segment, also one cut by `;` (`..;`), as the request builder refuses in a
+  path argument, since a server that decodes again or reads `..;` as `..` would leave `base`; the target is the service's
   alone, since `vimma_api_call` takes no argument for it and Vimma follows no cursor or page
   parameter of a description. A token the service puts in the target's query under the name of
-  a query token is dropped, and the host puts the token's place back, so that Vimma sends the
+  a query token, in any case or percent-encoding, is dropped, an empty query is dropped, and the host puts the token's place back, so that Vimma sends the
   token only as M71 places it; the host checks the address against `base` again beside the
   token. Each page is sent as the first was, with the same headers and the token of the first
   page's request, without following a redirect, only while the service's entry is the one asked
-  about, and counts as a read against the connection's and the service's rates and the service's
-  back-off (M72); the read's question or grant covers it, and no question is asked between
-  pages. Following stops after 20 pages, when the pages' replies would pass 50 MiB together (the
-  page is not kept), 5 minutes after the first request (no page is requested after it, and one
+  about, its token is the one read for the first page and the connection that asked is open,
+  and counts as a read against the connection's and the service's rates and the service's
+  back-off (M72), its reply counted towards the run of failures after the first page's, so that
+  a failed page is the run's last reply; the read's question or grant covers it, and no question is asked between
+  pages. Following stops after 20 pages, when the pages' replies would pass 50 MiB or 10,000,000
+  values (arrays, objects and scalars) together (the page is not kept), 5 minutes after the first request (no page is requested after it, and one
   that arrives after it is not kept), at a target that fails the rule above, and at a page whose
   address, without its fragment and token, was read already, so that a loop of links reads no
-  page twice. A page that fails, with a status other than 2xx, a redirect, a network error, a
+  page twice, and at a `Link` header that could not be read whole (longer than 16,384
+  characters, or malformed before a next target), which the result says as more that may
+  remain. A page that fails, with a status other than 2xx, a redirect, a network error, a
   reply that is not JSON, a `.csv` page that is no list of objects, the service's back-off or
-  the rates, ends the call with Vimma's words for that page's failure and nothing is asked or
-  saved; the agent gets no value of any page read. Every page is scrubbed as the first is, the
+  the rates, a token that changed, ends the call with Vimma's words for that page's failure,
+  which never point at a reply the agent does not get, and nothing is asked or saved; the agent gets no value of any page read. Every page is scrubbed as the first is, the
   joined file is checked for the token again, its text is capped at 104,857,600 characters and
   a joined `.csv` file at 10,000,000 cells, measured before it is built. The question and the
   agent's line add the pages read and, when following stopped before the last, why, in Vimma's
-  own words, never the target. Not covered: a `.csv` file's columns are reply keys, which a service may
+  own words, never the target. Not covered: a read granted before a `:mcp revoke` during the
+  following reads its remaining pages, as the read was allowed whole; a query parameter the
+  service names in a PHP-flattened form of the query token's name (`key[]`) is kept, which sends
+  only the service's own value back to it; the `next` hint of a call without `save_as` is read
+  by the same parser, so a malformed earlier link hides a later one. Nor are a `.csv` file's columns, reply keys, which a service may
   have made data or words for the model; they are filtered as the header's are. A JSON number
   beyond 2^53 is written rounded, as JavaScript reads it.
   [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
@@ -3109,6 +3120,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a_page_that_fails_saves_nothing_and_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
   [`each_page_carries_the_token_and_is_scrubbed_of_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
   [`each_page_counts_against_the_rates_and_the_back_off`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_failed_page_is_the_last_reply_of_the_run_of_failures`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_token_changed_while_following_ends_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a target whose path a server could read as outside base is not followed`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`following stops before the pages' values pass the cap, as for bytes`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a Link header that cannot be read whole says that more may remain`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`an empty query is dropped, so a query token gets a place of its own`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a failed page is said in Vimma's words, without pointing at a body it lacks`](../../packages/vimma-core/test/api-pages.test.ts),
   [`a comma inside a target or a quoted value does not split a link`](../../packages/vimma-core/test/api-pages.test.ts),
   [`only a link's first rel counts, and a link with an anchor is about another context`](../../packages/vimma-core/test/api-pages.test.ts),
   [`a next target on another origin, outside base's path or not https is not followed`](../../packages/vimma-core/test/api-pages.test.ts),

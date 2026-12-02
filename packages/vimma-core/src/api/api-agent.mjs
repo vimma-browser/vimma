@@ -612,7 +612,12 @@ export function callSave(request, net, shape) {
     });
     return {
       status,
-      page: { page, bytes: bytes.length, link: scrubToken(net.link ?? "", shape.token) },
+      page: {
+        page,
+        bytes: bytes.length,
+        values: page.values,
+        link: scrubToken(net.link ?? "", shape.token),
+      },
     };
   } catch (e) {
     if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);

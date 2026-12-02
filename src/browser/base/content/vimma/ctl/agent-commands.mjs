@@ -1526,8 +1526,9 @@ const COMMANDS = {
               saveAs: args.save_as,
               // docs/specs/agent-export.md behaviour 20: each next page of a save counts as a
               // read against the service's rates and its back-off, and its reply is told as the
-              // first page's is below; the read's question or grant covers it.
+              // first page's is; the read's question or grant covers it.
               follow: {
+                live: () => AgentGate.isConnected(conn),
                 before: () => {
                   const now = Date.now();
                   const held = apiRates.paused(conn, service, now);

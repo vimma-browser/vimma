@@ -223,7 +223,7 @@ the [user guide](guide.md); planned work is on the
   file of at most 20,971,520 characters for one reply; a reply nested deeper than 64 levels is
   refused, and so is a `.csv` file of more than 2,000,000 cells for a reply. It follows a
   service's `Link: rel="next"` pages only under the service's `base`, over `https`, for at most
-  20 pages, 50 MiB of replies and 5 minutes, into a file of at most 104,857,600 characters and,
+  20 pages, 50 MiB of replies, 10,000,000 values and 5 minutes, into a file of at most 104,857,600 characters and,
   as `.csv`, 10,000,000 cells; these limits are fixed. A service that pages by a cursor or a page
   number in its body or query, without a `Link` header, is saved one page a call. A `.csv` file saved without `fields` has the first object's keys as its columns, so a key
   that only later objects have is left out: name the columns with `fields`, or save `.json`. A

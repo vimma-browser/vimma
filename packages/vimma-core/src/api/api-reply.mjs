@@ -540,6 +540,8 @@ const cellOf = (/** @type {unknown} */ v) =>
  * @property {string} media  its media type as the header shows it
  * @property {boolean} csv  the save is a `.csv` file
  * @property {string[][] | null} paths  `fields` as parsed, or null without them
+ * @property {number} values  the arrays, objects and scalars `value` holds, for the cap of a
+ *   service's pages (api-pages.mjs MAX_PAGES_VALUES)
  */
 
 /**
@@ -616,7 +618,26 @@ export function savePage({ contentType, text, fields, token, name }) {
     media: shownMedia(media),
     csv,
     paths,
+    values: countValues(value),
   };
+}
+
+/**
+ * The arrays, objects and scalars in `value`, walked without recursion; `value` is at most
+ * MAX_DEPTH deep, checked before.
+ * @param {unknown} value
+ */
+function countValues(value) {
+  let n = 0;
+  /** @type {unknown[]} */
+  const stack = [value];
+  while (stack.length) {
+    const v = stack.pop();
+    n++;
+    if (Array.isArray(v)) for (const x of v) stack.push(x);
+    else if (isObj(v)) for (const x of Object.values(v)) stack.push(x);
+  }
+  return n;
 }
 
 /**

@@ -57,7 +57,7 @@ import {
 import { TRIED_ID, checkRename, onlyNotice, shownName, unusedTokens } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult, callSave } from "../core/api-agent.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
-import { followPages, pageRequest, remainText } from "../core/api-pages.mjs";
+import { followPages, pageFailure, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
@@ -123,6 +123,7 @@ import {
  *   as a read against the rates, or says why it may not be sent
  * @property {(got: { status?: number, pause?: ServicePause, tokenRefused?: boolean }) => void}
  *   after  counts its reply towards the run of failures and says a pause or a refused token
+ * @property {() => boolean} live  the connection that asked is still open
  */
 /** @import { ApiListRow, ApiViewData, UnusedToken, ViewToken } from "../core/api-list.mjs" */
 /** @import { ServicePartial } from "../core/apis-file.mjs" */
@@ -2406,6 +2407,9 @@ export const ApiHost = {
       service,
       startedAt,
       still,
+      // A token entered, forgotten or moved meanwhile is a newer generation: the old one is not
+      // sent on to the next pages (the review of Delivery 4).
+      tokenSame: () => token === null || tokenGen(key) === gen,
       follow,
       token: secrets,
       saveAs,
@@ -2429,19 +2433,37 @@ export const ApiHost = {
    * MAX_PAGES, MAX_PAGES_BYTES and MAX_FOLLOW_MS (api-pages.mjs); then the pages are joined into
    * one file (joinSave), checked against the token in each of its forms. A page that fails (not
    * a 2xx JSON reply of the save's shape, a network error, a pause the service asked for, the
-   * rates, an entry that changed) ends the call with its error: nothing is saved or asked.
+   * rates, an entry or a token that changed, a connection that closed) ends the call with its
+   * error: nothing is saved or asked. The first page's status, pause and refused token are told
+   * to `follow.after` before any later page's and left out of the outcome, so that the first
+   * page's 2xx does not end the run of failures a later page lengthened (agent-apis behaviour
+   * 49) and nothing is said twice (the review of Delivery 4).
    * @param {CallOutcome & { result: CallResult }} first  the first page's, as `call` shaped it
    * @param {{ request: Readonly<ApiRequest>, service: ApiService, startedAt: number,
-   *   still: () => boolean, follow?: SaveFollow, token?: Secrets, saveAs: string,
+   *   still: () => boolean, tokenSame: () => boolean, follow?: SaveFollow, token?: Secrets,
+   *   saveAs: string,
    *   tokenQuery: string | null, send: (req: Readonly<ApiRequest>) => Promise<CallOutcome> }} how
    * @returns {Promise<CallOutcome>}
    */
   async savePages(
     first,
-    { request, service, startedAt, still, follow, token, saveAs, tokenQuery, send },
+    { request, service, startedAt, still, tokenSame, follow, token, saveAs, tokenQuery, send },
   ) {
     const page = /** @type {NonNullable<CallResult["page"]>} */ (first.result.page);
     const status = first.result.status;
+    follow?.after(first);
+    /** What the outcome says besides the result or the error. */
+    const said = {
+      net: first.net,
+      ...(first.sent ? { sent: first.sent } : {}),
+      ...(follow
+        ? {}
+        : {
+            ...(first.status !== undefined ? { status: first.status } : {}),
+            ...(first.pause ? { pause: first.pause } : {}),
+            ...(first.tokenRefused ? { tokenRefused: true } : {}),
+          }),
+    };
     /** @type {{ net: string, error: string,
      *   refusal?: import("../core/api-rate.mjs").ApiRefusal } | null} */
     let failed = null;
@@ -2468,8 +2490,19 @@ export const ApiHost = {
               failed = { net: "refused", error: refusal.message, refusal };
               throw new Error(refusal.message);
             }
+            if (follow && !follow.live()) {
+              failed = { net: "closed", error: "the connection closed; nothing was saved" };
+              throw new Error(failed.error);
+            }
             if (!still()) {
               failed = { net: "changed", error: changed(service) };
+              throw new Error(failed.error);
+            }
+            if (!tokenSame()) {
+              failed = {
+                net: "changed",
+                error: `${service.name}'s token changed while its pages were read; nothing was saved`,
+              };
               throw new Error(failed.error);
             }
             const next = pageRequest(request, target, tokenQuery);
@@ -2495,10 +2528,8 @@ export const ApiHost = {
               throw fail(got.net, got.error);
             }
             const saved = got.result.page;
-            if (!saved) {
-              const problem = got.result.problem;
-              throw fail("reply", problem || `the service replied ${got.result.status}`);
-            }
+            if (!saved)
+              throw fail("reply", pageFailure(got.result.status, got.result.problem ?? ""));
             return saved;
           },
         },
@@ -2509,12 +2540,7 @@ export const ApiHost = {
         /** @type {{ net: string, error: string,
          *   refusal?: import("../core/api-rate.mjs").ApiRefusal } | null} */ (failed);
       if (!why) throw e;
-      const said = {
-        ...(first.status !== undefined ? { status: first.status } : {}),
-        ...(first.pause ? { pause: first.pause } : {}),
-        ...(first.tokenRefused ? { tokenRefused: true } : {}),
-      };
-      return { ...why, sent: /** @type {const} */ (true), ...said };
+      return { ...said, ...why, sent: /** @type {const} */ (true) };
     }
     try {
       const joined = joinSave(followed.pages, {
@@ -2525,7 +2551,7 @@ export const ApiHost = {
         name: saveAs,
       });
       return {
-        ...first,
+        ...said,
         result: {
           header: joined.header,
           status,
@@ -2539,15 +2565,7 @@ export const ApiHost = {
       };
     } catch (e) {
       if (!(e instanceof ApiReplyError)) throw e;
-      const { net, status: replied, pause, tokenRefused, sent } = first;
-      return {
-        net,
-        error: e.message,
-        ...(replied !== undefined ? { status: replied } : {}),
-        ...(pause ? { pause } : {}),
-        ...(tokenRefused ? { tokenRefused } : {}),
-        ...(sent ? { sent } : {}),
-      };
+      return { ...said, error: e.message };
     }
   },
 

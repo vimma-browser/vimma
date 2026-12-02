@@ -184,13 +184,14 @@ const lineText = (q) =>
 
 /**
  * Sends a read of the fixture's `case` with `save_as`; the caller answers its questions.
- * @param {Client} c @param {string} kind @param {string} [name]
+ * @param {Client} c @param {string} kind @param {string} [name] @param {string} [status]
  */
-function savePages(c, kind, name = "pets.csv") {
+function savePages(c, kind, name = "pets.csv", status = "") {
   return c.request("agent-api-call", {
     service: "petstore",
     operation: "listPets",
-    args: { case: kind },
+    // `status` makes each read differ, so the same-read limit (behaviour 49) is not what stops it.
+    args: { case: kind, ...(status ? { status } : {}) },
     save_as: name,
   });
 }
@@ -369,6 +370,56 @@ add_task(async function each_page_counts_against_the_rates_and_the_back_off() {
     const r = await c.response(savePages(c, "pagesspent"));
     Assert.equal(r.error?.reason, "busy", `paused: ${r.error?.message}`);
     Assert.equal((await served()) - before, 1, "only the first page was sent");
+    Assert.deepEqual(await filesIn(), []);
+    c.close();
+  });
+});
+
+// The review of Delivery 4: a page that fails lengthens the connection's run of failures on the
+// service (agent-apis behaviour 49), and the first page's 2xx, told before the following, does
+// not end the run afterwards: a save whose second page failed, then four failed reads, are five
+// failures in a row.
+add_task(async function a_failed_page_is_the_last_reply_of_the_run_of_failures() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    await grant(c);
+    const r = await c.response(savePages(c, "pagesfail"));
+    Assert.equal(r.error?.code, "failed", "the save failed on page 2");
+    for (const code of [400, 404, 409, 422]) {
+      const failed = await c.call("agent-api-call", {
+        service: "petstore",
+        operation: "listPets",
+        args: { case: "status", code },
+      });
+      Assert.equal(failed.result?.status, code, `a failed read (${code})`);
+    }
+    const sixth = await c.call("agent-api-call", {
+      service: "petstore",
+      operation: "listPets",
+      args: { case: "pages" },
+    });
+    Assert.equal(sixth.error?.reason, "busy", `the loop breaker: ${sixth.error?.message}`);
+    Assert.stringContains(String(sixth.error?.message), "five");
+    Assert.equal(await served(), 6, "the call after five failures sent nothing");
+    c.close();
+  });
+});
+
+// The review of Delivery 4: a token entered again while the pages are read ends the following,
+// so the old token is not sent on to the next pages.
+add_task(async function a_token_changed_while_following_ends_it() {
+  await withApis(TOKEN_ENTRY, async () => {
+    const s = /** @type {{ origin: string }} */ (ApiHost.service("petstore"));
+    Assert.ok(!(await ApiHost.storeToken("petstore", TOKEN, s.origin)).error);
+    const c = await agentClient();
+    const id = savePages(c, "pagesslow");
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await until(async () => (await served()) === 2, "page 2 is on its way");
+    Assert.ok(!(await ApiHost.storeToken("petstore", `${TOKEN}2`, s.origin)).error);
+    const r = await c.response(id);
+    Assert.equal(r.error?.reason, "changed", `ended: ${r.error?.message}`);
+    Assert.equal(await served(), 2, "page 3 was not sent with the old token");
+    Assert.equal(AgentGate.waiting.length, 0, "no save is asked");
     Assert.deepEqual(await filesIn(), []);
     c.close();
   });

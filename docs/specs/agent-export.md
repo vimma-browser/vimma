@@ -557,7 +557,25 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     grid is built, because each page is measured against 2,000,000 before `fields` already and
     the grid of many pages is held whole. A page keeps the method, headers and body of the
     first request, as behaviour 20 says, because a read whose operation is not `GET` names its
-    next page in the same way. Rejected: one `:mcp log` row for each page, because the call's row
+    next page in the same way.
+
+    A separate review of Delivery 4 found ways round the first cut, each closed as follows. A
+    target whose path, as written or resolved, holds an encoded slash, backslash, dot or percent
+    sign, a backslash, or a dot segment, also one cut by `;`, is not followed, because the URL
+    parser's `..` resolution is not a server's: one that decodes again or reads `..;` as `..`
+    routes such a path outside `base`, and the request builder refuses the same in a path
+    argument. The pages hold at most 10,000,000 values together, the page that would pass it
+    not kept, because a `.json` page has no cell count and 50 MiB of `{}` would be millions of
+    objects held while the question waits. A token entered, forgotten or moved during the
+    following, and a connection that closed, end it, because the following lasts up to 5 minutes
+    and the old token must not be sent on. The first page's status, pause and refused token are
+    told before the next pages', so that its 2xx does not end the run of failures that a later
+    page lengthened, and none of them is said twice. A failed page's text is Vimma's advice only
+    where it holds without the reply (a token refused, a wait, the service failing); a redirect
+    and a refusal of the arguments are said plainly, because the agent gets no body of a page. A
+    `Link` header that could not be read whole says that more may remain, rather than that the
+    list ended. An empty query is dropped, so that a query token gets a place of its own.
+    Rejected: one `:mcp log` row for each page, because the call's row
     says the pages and the file, and the rows would push other requests out of the log.
 
 ## Security and privacy

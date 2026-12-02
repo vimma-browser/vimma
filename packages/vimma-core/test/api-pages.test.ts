@@ -7,9 +7,11 @@ import {
   MAX_FOLLOW_MS,
   MAX_PAGES,
   MAX_PAGES_BYTES,
+  MAX_PAGES_VALUES,
   followPages,
   nextPage,
   nextTarget,
+  pageFailure,
   pageRequest,
   remainText,
 } from "../src/api/api-pages.mjs";
@@ -125,7 +127,7 @@ describe("a next page's request (behaviour 20)", () => {
 /** A service of `n` pages of two orders each, page `i` naming page `i + 1`. */
 function shop(
   n: number,
-  over: (i: number) => Partial<{ link: string; bytes: number }> = () => ({}),
+  over: (i: number) => Partial<{ link: string; bytes: number; values: number }> = () => ({}),
 ) {
   const asked: string[] = [];
   const fetch = async (url: string) => {
@@ -427,6 +429,65 @@ describe("what the model and the user are told (behaviour 23)", () => {
     expect(line.parts.map((p) => p.text).join("")).toBe(
       '▲ claude-code wants to save an API reply: shop → "orders.csv" text/csv (.csv) ' +
         `${file.bytes} B, 2 rows from 2 pages, more remain (20 pages), to ~/Downloads/vimma-agent`,
+    );
+  });
+});
+
+describe("the review of Delivery 4", () => {
+  const page = (link: string, at = FIRST) => nextPage(link, at, BASE, null);
+
+  test("a target whose path a server could read as outside base is not followed", () => {
+    for (const target of [
+      "/api/..%2fother",
+      "/api/..%2Fother",
+      "/api/..;/other",
+      "/api/x/..;foo/../../other",
+      "/api/%252e%252e/other",
+      "/api/x%5c..%5cother",
+      "/api/x/%2e%2e%3bother",
+    ]) {
+      expect(page(next(target)), target).toEqual({ stop: "outside" });
+    }
+    expect(page(next("/api/orders;v=2?page=2"))).toEqual({ url: `${BASE}/orders;v=2?page=2` });
+  });
+
+  test("following stops before the pages' values pass the cap, as for bytes", async () => {
+    const { asked, fetch } = shop(1000, () => ({ values: 3_000_000 }));
+    const got = await followPages(
+      { ...firstPage(), values: 3_000_000 },
+      { base: BASE, tokenQuery: null, startedAt: 0, now: () => 0, fetch },
+    );
+    expect(MAX_PAGES_VALUES).toBe(10_000_000);
+    expect(got.pages).toHaveLength(3);
+    expect(asked).toHaveLength(3);
+    expect(got.stop).toBe("values");
+    expect(remainText("values")).toBe("more remain (10,000,000 values)");
+  });
+
+  test("a Link header that cannot be read whole says that more may remain", () => {
+    const long = `<${BASE}/a>; rel="prev", `.repeat(1000) + next(`${BASE}/orders?page=2`);
+    expect(page(long)).toEqual({ stop: "unread" });
+    expect(page(`garbage, ${next(`${BASE}/orders?page=2`)}`)).toEqual({ stop: "unread" });
+    expect(remainText("unread")).toBe("more may remain (the Link header could not be read whole)");
+  });
+
+  test("an empty query is dropped, so a query token gets a place of its own", () => {
+    expect(page(next(`${BASE}/orders?`))).toEqual({ url: `${BASE}/orders` });
+    expect(nextPage(next(`${BASE}/orders?`), FIRST, BASE, "key")).toEqual({
+      url: `${BASE}/orders`,
+    });
+  });
+
+  test("a failed page is said in Vimma's words, without pointing at a body it lacks", () => {
+    expect(pageFailure(302, "")).toBe("it answered a redirect (302), which Vimma does not follow");
+    expect(pageFailure(404, "the service refused the arguments (404): its reply says why")).toBe(
+      "the service refused it (404)",
+    );
+    expect(pageFailure(500, "the service failed (500): try again later")).toBe(
+      "the service failed (500): try again later",
+    );
+    expect(pageFailure(429, "the service asks to wait 30 s before the next call (429)")).toBe(
+      "the service asks to wait 30 s before the next call (429)",
     );
   });
 });
