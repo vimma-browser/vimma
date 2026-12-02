@@ -360,6 +360,27 @@ describe("results as the model reads them", () => {
     expect(texts(none)[1]).toBe(
       "You held no hover in tab 9 of Vimma's agent workspace; nothing changed.",
     );
+    // The hovered element's own change is named as the hover's, and each change once.
+    const both = toolResult(
+      "vimma_hover",
+      { tab: "9", label: "sd" },
+      { ...page, loading: false, navigated: false, hovered: true, changed: ["element", "text"] },
+    );
+    expect(texts(both)[1].split("\n")[1]).toBe(
+      "No new page loaded, but the page changed in place after the hover: the hovered element " +
+        "changed; the page's text changed. Call vimma_elements to find what the hover " +
+        "revealed, then click it with vimma_activate.",
+    );
+    const unlisted = toolResult(
+      "vimma_hover",
+      { tab: "9", label: "sd" },
+      { ...page, loading: false, navigated: false, hovered: true, changed: [] },
+    );
+    expect(texts(unlisted)[1].split("\n")[1]).toBe(
+      "No new page loaded, and nothing Vimma watches changed within 2 seconds of the hover. " +
+        "A control a hover reveals often shows without changing the page's text: look for it " +
+        "in vimma_elements, or see the page with vimma_screenshot.",
+    );
     const broken = toolResult(
       "vimma_hover",
       { tab: "9", label: "sd" },

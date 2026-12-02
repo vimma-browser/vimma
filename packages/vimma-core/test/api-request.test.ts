@@ -9,6 +9,7 @@ import {
   MAX_BODY_CHARS,
   MAX_URL_CHARS,
   buildRequest,
+  sentUrl,
 } from "../src/api/api-request.mjs";
 
 const p = (name: string, where: "path" | "query", extra: Record<string, unknown> = {}) => ({
@@ -551,5 +552,93 @@ describe("buildRequest", () => {
         JSON.stringify(change),
       ).toMatch(/index/);
     }
+  });
+
+  // Behaviour 53, decision 46: the token in a query parameter is Vimma's to add, and the address
+  // the request carries says `[token]` in its place everywhere it is shown or kept.
+  test("an agent's argument named as token_query is refused", () => {
+    const keyed = { auth: "token" as const, tokenQuery: "since" };
+    const tokened = (args: Record<string, unknown>) =>
+      buildRequest({ ...SERVICE, ...keyed }, INDEX, "issues/list", {
+        args: { owner: "o", repo: "r", ...args },
+      });
+    expect(refusal(() => tokened({ since: "2026-01-01" }))).toBe(
+      "since is the service's token parameter, which Vimma sets; leave it out",
+    );
+    // Also an operation that does not declare it, and a service that has no token yet.
+    expect(
+      refusal(() =>
+        buildRequest({ ...SERVICE, auth: "none", tokenQuery: "api_key" }, INDEX, "root", {
+          args: { api_key: "mine" },
+        }),
+      ),
+    ).toBe("api_key is the service's token parameter, which Vimma sets; leave it out");
+    // A declared parameter that the description requires is not missing: Vimma sends it.
+    const r = tokened({ state: "open" });
+    expect(r.url).toBe("https://api.example.com/v3/repos/o/r/issues?state=open&since=[token]");
+    expect(new URL(r.url).href).toBe(r.url);
+    expect(
+      buildRequest({ ...SERVICE, auth: "token", tokenQuery: "api_key" }, INDEX, "root").url,
+    ).toBe("https://api.example.com/v3/?api_key=[token]");
+    // Without auth = "token" nothing holds its place.
+    expect(
+      buildRequest({ ...SERVICE, auth: "none", tokenQuery: "api_key" }, INDEX, "root").url,
+    ).toBe("https://api.example.com/v3/");
+  });
+
+  test("the token takes the place of [token] only at the end of the address", () => {
+    const r = buildRequest(
+      { ...SERVICE, auth: "token", tokenQuery: "api_key" },
+      INDEX,
+      "issues/list",
+      {
+        args: { owner: "o", repo: "r", since: "[token]", state: "a&api_key=[token]" },
+      },
+    );
+    expect(sentUrl(r, "api_key", "k/+= ä")).toBe(
+      "https://api.example.com/v3/repos/o/r/issues?state=a%26api_key%3D%5Btoken%5D&since=%5Btoken%5D&api_key=k%2F%2B%3D%20%C3%A4",
+    );
+    expect(() => sentUrl(build("root"), "api_key", "k")).toThrow(ApiRequestError);
+    expect(() => sentUrl(r, "key", "k")).toThrow(ApiRequestError);
+  });
+
+  // The security review of behaviour 53: the name is compared without case, as some servers read
+  // query names, and a body field of that name is refused, since some frameworks merge the body
+  // with the query; only a query parameter is Vimma's to send, never a path segment, and only
+  // while Vimma sends the token.
+  test("the token parameter's name is refused in any case and as a body field", () => {
+    const keyed = { ...SERVICE, auth: "token" as const, tokenQuery: "since" };
+    expect(
+      refusal(() =>
+        buildRequest(keyed, INDEX, "issues/list", { args: { owner: "o", repo: "r", SINCE: "x" } }),
+      ),
+    ).toBe("SINCE is the service's token parameter, which Vimma sets; leave it out");
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, tokenQuery: "title" }, INDEX, "issues/create", {
+          args: { owner: "o", repo: "r" },
+          body: { Title: "x" },
+        }),
+      ),
+    ).toBe(
+      "body.Title has the name of the service's token parameter, which Vimma sets; leave it out",
+    );
+    // A path parameter of that name stays the agent's to give, and is refused when given: the
+    // operation cannot be called.
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, tokenQuery: "owner" }, INDEX, "issues/list", {
+          args: { repo: "r", since: "s" },
+        }),
+      ),
+    ).toBe("issues/list needs owner");
+    // Without auth = "token" no place is added, and a required parameter is still required.
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, auth: "none" }, INDEX, "issues/list", {
+          args: { owner: "o", repo: "r" },
+        }),
+      ),
+    ).toBe("issues/list needs since");
   });
 });

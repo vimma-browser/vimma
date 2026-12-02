@@ -892,7 +892,12 @@ export class AgentQueue {
         ],
       };
     }
-    if (answer.kind === "grant" && request.grants && typeof request.covered === "string") {
+    if (
+      answer.kind === "grant" &&
+      request.grants &&
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`)
+      typeof request.covered === "string"
+    ) {
       // agent-apis behaviour 16: `a` on a token service's read covers that service until the
       // grant ends, making the grant when there is none; a grant already in force keeps its end.
       c.denials = 0;

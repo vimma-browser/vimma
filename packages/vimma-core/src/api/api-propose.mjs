@@ -29,6 +29,7 @@ import {
   parseServiceFile,
   serviceFileName,
   tokenHeaderProblem,
+  tokenQueryProblem,
 } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import { truncate } from "../ui/statusbar.mjs";
@@ -595,15 +596,22 @@ export function namesBase(index, p, { registrable } = {}) {
 }
 
 /**
- * How a service signs in, as `:api add` read it from the description (behaviour 46): the `auth`
- * and `token_header` a kept file holds, and the words its question shows.
- * @typedef {{ auth: "none" | "token", tokenHeader: string | null, text: string }} SignIn
+ * How a service signs in, as `:api add` read it from the description (behaviour 46): the `auth`,
+ * `token_header` and `token_query` a kept file holds, and the words its question shows.
+ * @typedef {{ auth: import("../config/apis-file.mjs").ApiAuth, tokenHeader: string | null,
+ *   tokenQuery: string | null, text: string }} SignIn
+ */
+
+/**
+ * How a kept or tried file signs in, without the question's words; `tokenQuery` left out is none.
+ * @typedef {Pick<SignIn, "auth" | "tokenHeader"> & { tokenQuery?: string | null }} SignInKeys
  */
 
 /** No way of signing in: an agent's proposal always, and a description that names none. */
 export const NO_SIGN_IN = Object.freeze({
   auth: /** @type {const} */ ("none"),
   tokenHeader: null,
+  tokenQuery: null,
   text: "no token",
 });
 
@@ -611,9 +619,8 @@ export const NO_SIGN_IN = Object.freeze({
  * How the description says to sign in (behaviour 46, decision 38): the first usable scheme of
  * its securitySchemes, headers first (a bearer token, OAuth's and OpenID Connect's access token,
  * which the user pastes, or a key in a header the file's own rule for `token_header` takes), then
- * a key in a query parameter, then basic authentication. A query parameter and basic
- * authentication are said, but a kept file cannot hold them until behaviour 53 is built, so they
- * give no token. The user named the description and reads the result in the question; what it
+ * a key in a query parameter the rule for `token_query` takes, then basic authentication
+ * (behaviour 53). The user named the description and reads the result in the question; what it
  * decides is where in a request the token goes, never where the request goes.
  * @param {Pick<ApiIndex, "schemes">} index
  * @returns {SignIn}
@@ -622,17 +629,41 @@ export function signInOf(index) {
   const schemes = /** @type {readonly Scheme[]} */ (index.schemes ?? []);
   for (const s of schemes) {
     if (s.kind === "bearer" || s.kind === "oauth") {
-      return { auth: "token", tokenHeader: null, text: "token in Authorization: Bearer" };
+      return {
+        auth: "token",
+        tokenHeader: null,
+        tokenQuery: null,
+        text: "token in Authorization: Bearer",
+      };
     }
     if (s.kind === "header" && s.name && !tokenHeaderProblem(s.name)) {
-      return { auth: "token", tokenHeader: s.name, text: `token in header ${s.name}` };
+      return {
+        auth: "token",
+        tokenHeader: s.name,
+        tokenQuery: null,
+        text: `token in header ${s.name}`,
+      };
     }
   }
-  const later = "which Vimma does not send yet: no token";
-  const query = schemes.find((s) => s.kind === "query" && s.name);
-  if (query) return { ...NO_SIGN_IN, text: `token in query parameter ${query.name}, ${later}` };
+  const query = schemes.find((s) => s.kind === "query" && !tokenQueryProblem(s.name));
+  if (query) {
+    return {
+      auth: "token",
+      tokenHeader: null,
+      tokenQuery: query.name,
+      text: `token in query parameter ${query.name}`,
+    };
+  }
   if (schemes.some((s) => s.kind === "basic")) {
-    return { ...NO_SIGN_IN, text: `user name and password, ${later}` };
+    return { auth: "basic", tokenHeader: null, tokenQuery: null, text: "user name and password" };
+  }
+  // A key in a parameter whose name the file's rule refuses is said, so the user knows why.
+  const unusable = schemes.find((s) => s.kind === "query" && s.name);
+  if (unusable) {
+    return {
+      ...NO_SIGN_IN,
+      text: `token in query parameter ${unusable.name}, which Vimma cannot send: no token`,
+    };
   }
   return { ...NO_SIGN_IN };
 }
@@ -641,20 +672,24 @@ export function signInOf(index) {
  * The service file a proposal writes (behaviours 24 and 36, decision 27): `spec`, `base`, the
  * `purpose` and `only` the question showed, `write = false` and `proposed = true`, and nothing
  * else. `:api keep` of a service the user added with `:api add` writes it without `proposed`
- * (behaviour 33), since its address came from the user, and with the `auth` and `token_header`
- * its question showed (behaviour 46).
+ * (behaviour 33), since its address came from the user, and with the `auth`, `token_header` and
+ * `token_query` its question showed (behaviours 46 and 53).
  * @param {ProposalValues} p
- * @param {{ proposed?: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} [options]
+ * @param {{ proposed?: boolean, signIn?: SignInKeys }} [options]
  */
 export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
+  const token = signIn.auth === "token";
   return [
     `spec = ${tomlLiteral(p.spec)}`,
     `base = ${tomlLiteral(p.base)}`,
     ...(p.purpose === null ? [] : [`purpose = ${tomlLiteral(p.purpose)}`]),
     ...(p.only.length ? [`only = [${p.only.map((e) => tomlLiteral(e)).join(", ")}]`] : []),
-    ...(signIn.auth === "token" ? ['auth = "token"'] : []),
-    ...(signIn.auth === "token" && signIn.tokenHeader !== null
+    ...(signIn.auth === "none" ? [] : [`auth = ${tomlLiteral(signIn.auth)}`]),
+    ...(token && signIn.tokenHeader !== null
       ? [`token_header = ${tomlLiteral(signIn.tokenHeader)}`]
+      : []),
+    ...(token && signIn.tokenHeader === null && (signIn.tokenQuery ?? null) !== null
+      ? [`token_query = ${tomlLiteral(/** @type {string} */ (signIn.tokenQuery))}`]
       : []),
     "write = false",
     ...(proposed ? ["proposed = true"] : []),
@@ -672,7 +707,7 @@ export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {
  * A proposal never sets `auth` (behaviour 46): only a service the user added carries one.
  * @param {string | null} existing  the file's text when one is there, else null
  * @param {ProposalValues} p
- * @param {{ proposed?: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} [options]
+ * @param {{ proposed?: boolean, signIn?: SignInKeys }} [options]
  * @returns {{ text: string } | { error: string }}
  */
 export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
@@ -710,6 +745,8 @@ export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN
     origin: new URL(p.base).origin,
     auth: signIn.auth,
     tokenHeader: signIn.auth === "token" ? signIn.tokenHeader : null,
+    tokenQuery:
+      signIn.auth === "token" && signIn.tokenHeader === null ? (signIn.tokenQuery ?? null) : null,
     only: p.only,
     readOps: [],
     write: false,

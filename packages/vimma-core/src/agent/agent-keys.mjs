@@ -929,8 +929,9 @@ export function markdownInPageLinks(text, page) {
   // links would build a string of gigabytes in the parent. Each copy also repeats the page's
   // query, so a query markdownWithoutUserinfo reads closely spends its shared budget sooner;
   // a target past the budget is dropped as `…`, never left unread.
-  const base = page
-    .replace(/#.*$/s, "")
+  // Stryker disable next-line Regex: with the s flag, .* already runs to the end, so the $ changes nothing
+  const unfragmented = page.replace(/#.*$/s, "");
+  const base = unfragmented
     .replace(/\(/g, "%28")
     .replace(/\)/g, "%29")
     .slice(0, 4 * AGENT_LINKS.href + 1);
@@ -939,6 +940,7 @@ export function markdownInPageLinks(text, page) {
     if (!m) return whole;
     const tail = m[1] ?? "";
     // A query replaces the page's own; a fragment keeps it.
+    // Stryker disable next-line Regex: with the s flag, .* already runs to the end, so the $ changes nothing
     const to = tail.startsWith("?") ? base.replace(/\?.*$/s, "") : base;
     return `]${open}(${to}${tail})`;
   });

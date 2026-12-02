@@ -10,6 +10,8 @@ import {
   cacheKeySource,
   operationsText,
   checkToken,
+  checkBasic,
+  basicSecrets,
   checkExpiry,
   expiryNotice,
   tokenRefusedNotice,
@@ -436,6 +438,53 @@ describe("parseApiCommand: token", () => {
       const bad = parseApiCommand(text);
       expect(bad.kind, text).toBe("refuse");
     }
+  });
+});
+
+// Behaviour 53: basic authentication's user name and password, typed in the masked field as
+// `user name:password`, and the forms of it a reply could echo.
+describe("checkBasic", () => {
+  test("a user name and a password with a colon between are kept as one pair", () => {
+    expect(checkBasic("  ann:s3cret:with:colons  ")).toEqual({ token: "ann:s3cret:with:colons" });
+    expect(checkBasic("sk_live_key:")).toEqual({ token: "sk_live_key:" });
+    for (const text of ["", "ann", ":pw", "ann s:pw", "ann:pwä"]) {
+      const r = checkBasic(text);
+      expect("error" in r, JSON.stringify(text)).toBe(true);
+      if ("error" in r && text.trim()) expect(r.error).not.toContain(text.trim());
+    }
+    expect(checkBasic("ann")).toEqual({
+      error: "type the user name and the password as user name:password",
+    });
+  });
+
+  // The security review of behaviour 53: a short password, matched in either case, would mark
+  // common words of a reply and let an agent find where it stood.
+  test("a password, or a user name without one, shorter than 8 characters is refused", () => {
+    for (const text of ["ann:admin", "ann:Passw0r", "sk_live:", "a:"]) {
+      const r = checkBasic(text);
+      expect(r, text).toEqual({
+        error:
+          "the password is shorter than 8 characters (or, without one, the user name): Vimma " +
+          "takes no shorter one, since replies are scrubbed of it",
+      });
+    }
+    expect(checkBasic("ann:Passw0rd")).toEqual({ token: "ann:Passw0rd" });
+  });
+
+  test("the pair, its encoded form and the password are each a secret, in their own case", () => {
+    const cased = (...texts: string[]) => texts.map((text) => ({ text, cased: true }));
+    expect(basicSecrets("ann:s3cret-pw")).toEqual(
+      cased(
+        "ann:s3cret-pw",
+        btoa("ann:s3cret-pw"),
+        btoa("ann:s3cret-pw").replace(/=+$/, ""),
+        "s3cret-pw",
+      ),
+    );
+    // Without a password the user name is the key (as some services take one), so it is the secret.
+    expect(basicSecrets("sk_live_key:")).toEqual(
+      cased("sk_live_key:", btoa("sk_live_key:"), btoa("sk_live_key:"), "sk_live_key"),
+    );
   });
 });
 

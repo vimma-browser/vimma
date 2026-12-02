@@ -2199,10 +2199,44 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   local (M69) is caught after the handshake, when the request has been written to that host's
   certified peer. The token **must never** appear in a result, a question, a notice,
   `:mcp log`, `:api`'s list or the browser console; a reply that echoes it has each spelling
-  replaced by `[token]` (as sent and folded, each character as itself, percent-encoded in either
-  case or JSON-escaped, in any mix, letters in either case; not base64, as in a `Basic` header
-  or a `user:token` pair, nor HTML entities) in its body, its header line, its next page's
-  address and a redirect's target, each scrubbed whole before it is cut. The first read of a token service on a connection **must** ask
+  replaced by `[token]` (as sent and folded, each character as itself, percent-encoded once or
+  twice in either case or JSON-escaped, in any mix, letters in either case; not the base64 of a pair Vimma did
+  not make, as in a `user:token` pair a service builds, nor HTML entities) in its body, its
+  header line, its next page's address and a redirect's target, each scrubbed whole before it
+  is cut.
+  With `token_query` (behaviour 53, decision 46) the token goes as that query parameter instead
+  of a header. The request's address, as built, ends with `<name>=[token]`, and that address is
+  the only one any question, notice, `:mcp log` row, `:mcp request` view, result's header line,
+  error or stored conversation record shows or keeps; `ApiHost` puts the token, percent-encoded,
+  in that place only as it hands the address to the network (`sentUrl`, which refuses an
+  address that does not end with it), after the checks above. An agent's argument of that name, in
+  any case, is a tool error, also for an operation that does not declare it, and so is a
+  top-level body field of that name, since some frameworks read body fields as query
+  parameters: an agent cannot set the parameter itself, so it can neither choose the credential
+  the service takes nor learn the token from a reply that echoes a value of its own. A query
+  parameter the description requires under that name is not asked of the agent; a path
+  parameter of that name stays required, so such an operation cannot be called. `token_query`
+  is a name of RFC 3986 unreserved characters (`apis-file.mjs`, `tokenQueryProblem`) and is an
+  error beside `token_header`. The request carries no `Referer` (a channel of the parent's,
+  following no redirect) and adds nothing to the history.
+  With `auth = "basic"` the field takes a user name and a password as `user name:password` (a
+  user name of at least one character, then a colon; the password may be empty), held to the
+  token's rules, with a password, or without one a user name, of at least 8 characters, and
+  stored as a token is, with its kind encrypted beside it as its origin is: `ApiKeys.get` hands
+  a pair only to a service with `auth = "basic"` and a token only to one without, so a file
+  edited from one to the other has no credential until one is entered again, and a password
+  never goes as a bearer token or in an address. `ApiHost` sends `Authorization: Basic` with
+  its base64 form. Basic authentication is a mode of its own, never a `Basic …` value typed
+  into `token_header`, because the scrub must know the password: the pair, its base64 form
+  (with and without its `=` padding) and the password are each replaced by `[token]` in every
+  spelling above, the longest first, and matched in their own case, so that a password does not
+  mark words of the reply that differ only in case and tell an agent where it stood; the user
+  name alone is not, since replies name the user who signed in, except when the password is
+  empty and the user name is the key. An agent whose call echoes its own input can still test a
+  guess of the password against the scrub, which the length makes slow. `token_header` and `token_query` beside
+  `auth = "basic"` are errors at their line. To an agent, a basic service lists as
+  `auth: "token"`, since it needs only whether the service signs in with the user's
+  credential, and its first read asks as a token service's does. The first read of a token service on a connection **must** ask
   even under a grant, saying that it reads with the user's token; `y` allows that read, and
   `a` covers that service at the origin of its `base`, and nothing else, for the rest of the
   connection's grant, making the grant when there is none and keeping the end of one in force.
@@ -2217,7 +2251,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   above); a `GET` that changes something on a service that misuses the method runs as a read;
   `about:logins` lists the login and shows the token to a user who passes its OS check; the
   Browser Toolbox's network monitor and `about:logging`'s HTTP log show request headers, and
-  Firefox redacts `Authorization` there but not a `token_header` such as `X-Api-Key`; and
+  Firefox redacts `Authorization` there but not a `token_header` such as `X-Api-Key`, nor a
+  `token_query` value, which is in the address; a token in a query parameter is in the address
+  the service and any proxy on the way see and may log, and a reply or redirect that echoes it
+  in a spelling the scrub does not know (base64, HTML entities, three encodings deep) keeps it;
+  the parameter's name at `:api add` comes from the description, which could name one the
+  service also reads as something else (a search's words), and the question shows it before
+  `k`; and
   "the agent never sees the token" is a statement about Vimma's replies, since an agent host
   with a shell runs as the user (§11).
   [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
@@ -2231,6 +2271,16 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_reply_echoing_the_token_is_scrubbed`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`the_token_is_in_no_result_log_or_console_line`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`a_token_service_asks_once_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`basic_authentication_is_sent_and_scrubbed_in_each_form`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`an agent's argument named as token_query is refused`](../../packages/vimma-core/test/api-request.test.ts),
+  [`the token takes the place of [token] only at the end of the address`](../../packages/vimma-core/test/api-request.test.ts),
+  [`token_query and token_header exclude each other`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`each of several secrets becomes [token]`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`the pair, its encoded form and the password are each a secret, in their own case`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a password, or a user name without one, shorter than 8 characters is refused`](../../packages/vimma-core/test/api-services.test.ts),
+  [`a cased secret marks only its own case, and a twice-encoded token is scrubbed`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`the token parameter's name is refused in any case and as a body field`](../../packages/vimma-core/test/api-request.test.ts),
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
