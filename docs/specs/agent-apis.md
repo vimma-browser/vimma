@@ -47,8 +47,10 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 `proposed`, because until `:api confirm` its description, whose operation ids, paths and
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
-headers a write sends in `:mcp request`, and another the lift of a Swagger 2.0 description to
-3.0 (decision 45's since-changed note); Deliveries 10 to 15
+headers a write sends in `:mcp request`; Delivery 14's first pull request builds the e2e
+harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`, and
+another the lift of a Swagger 2.0 description to 3.0 (decision 45's since-changed note);
+Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -2963,6 +2965,11 @@ refreshed`, `a description a refresh could not have: since when, and why` and
   provider finds an operation, reads with `fields`, and a write stops at its question.
   (Delivery 14 builds it, with a proposal tried, then kept with `:api keep`, a batch of
   writes asked once, and three writes of one operation under a standing allowance.)
+  (Since changed: it is `tests/e2e/scenarios/m0-agent-apis.json`, with a file with an error
+  beside a good one. Its services are served at https names under `.example`, through a proxy
+  and a CA that only the test profile uses and trusts, rather than at a `fixture:` address on
+  127.0.0.1, because behaviour 4 refuses a local `base` and the test keeps that rule. The
+  standing allowance is answered with `m`, as Delivery 13 built it.)
 
 ## Docs and changelog
 
