@@ -106,6 +106,9 @@ screenshot baselines (the e2e harness).
   fullscreen and customize mode). The notice (`notice.css`) sits that far plus 0.5rem above the
   window bottom, and hides while the root has `vimma-whichkey-open` (set by the strip), so the
   two never overlap.
+  (Since changed (#1792): the 20px height and the bar's 12px text are multiplied by
+  `[theme] font_size` over 13, the height rounded up to a whole pixel;
+  [ui-font-size](ui-font-size.md) decision 4.)
 - **Accessibility.** The bar is `role="status"` with `aria-live="off"`, so title and URL changes
   are not announced; a visually hidden child with `aria-live="polite"` holds the mode name and
   changes only when the mode does. The strip is plain text with

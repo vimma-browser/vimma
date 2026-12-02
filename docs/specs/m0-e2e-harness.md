@@ -71,7 +71,12 @@ ADR-025, #946.)
   `getFeatures`); Xvfb's screen is the same size, so the window fills it with no window manager.
 - **Xvfb**: started directly (not `xvfb-run`), `Xvfb -displayfd 3 -screen 0 1280x800x24 -fbdir
 <tmp> -br -nolisten tcp -noreset`: `-displayfd` picks a free display and tells us which, so
-  parallel runs cannot collide; `-fbdir` is the capture path (below). Used when `DISPLAY` is
+  parallel runs cannot collide (Since changed: `-displayfd` ignores lock files and counts a display
+  as free when its abstract socket is, so it took a desktop's `:0` served on the socket path alone
+  and removed `/tmp/.X11-unix/X0` on exit; the harness now passes the first display from `:100`
+  with neither a socket nor a lock file, keeps `-displayfd` as the ready signal, and tries the
+  next display when another server takes it first, #1891); `-fbdir` is the
+  capture path (below). Used when `DISPLAY` is
   unset or with `--xvfb`; the browser then gets `DISPLAY=:N`, `GDK_BACKEND=x11`,
   `MOZ_ENABLE_WAYLAND=0` and no `WAYLAND_DISPLAY`, so a Wayland desktop cannot steal it.
   Package: `xvfb` on Ubuntu 24.04 (preinstalled on GitHub's `ubuntu-24.04` image),

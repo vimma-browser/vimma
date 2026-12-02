@@ -182,7 +182,7 @@ over its own network without Vimma anyway. A step that may pay, a form submissio
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
 through a service of `apis/` (M72; but for those a standing allowance of M86 covers) or a batch of
 them under one question (M85), a show, a
-file Vimma's own agent saves (M75), a
+file Vimma's own agent saves or an API reply an agent saves with `save_as` (M75), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
 M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
@@ -2033,7 +2033,34 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   Vimma. A page tool's result for a page whose host a service's `sites` holds gains one line
   naming that service, once per service and connection (behaviour 21); the line holds only a
   service name of `apis/`, never the page's text, and the validator and both renderers
-  refuse any other value, so a page cannot write it. The headers a request carries besides
+  refuse any other value, so a page cannot write it. A Swagger 2.0 description **must** be read
+  only through its lift to 3.0 ([agent-apis](../specs/agent-apis.md) decision 45,
+  `api/swagger-lift.mjs`), in the index worker, before the converter, which then holds the
+  result to every rule of a 3.x description: the lift reads own properties only, defines each
+  key it copies as an own property, copies each object once without recursion, never changes
+  the description, makes nothing a 3.x description could not say, and stays smaller than the
+  description (one body type an operation, no responses, nothing past the converter's limit of
+  operations). Its `servers` come only from `host`, `basePath` and `schemes`: `https`, or
+  `http` when that alone is listed, which `:api add` and M73 refuse as they refuse a 3.x
+  `http` server; a host that is a name or an IPv4 address with an optional port, and a
+  printable path without a query, a fragment, braces or a leading `//`. A `host`, `basePath`
+  or `schemes` that names no such address **must** refuse the description, never leave it
+  without a server, because `:api add` then takes the description's own origin and M73's
+  check passes for it: the origin of whatever mirror served the file. No extension or other
+  field of the description names a server. Its `securityDefinitions` become the 3.x schemes
+  of the same kind (a key in a header or a query parameter, basic authentication, OAuth; a
+  reference reads as `other`), which decide only where the user's token goes (behaviour 46),
+  never where a request goes. A path item's reference is followed only into `paths`, and a
+  reference to another file stays unresolved, as in 3.x.
+  [`a 2.0 description indexes the same as its hand-written 3.0 twin`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a host, basePath or schemes that names no usable address refuses the description`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`no 2.0 description that names a host gives :api add or a proposal the mirror's origin`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a description with only http names an http server, which base refuses as in 3.x`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a reference as a security scheme or a path item outside paths resolves to nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`the lifted description is never much larger than the description`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`prototype names are ordinary keys and pollute nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`no Swagger 2.0 description makes the lift throw, run past its budget or name another server`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts)
+  The headers a request carries besides
   Vimma's own (`Accept`, the content type, the token of M71 and the `Idempotency-Key` of M85)
   **must** be fixed when the request is built, before the question, never by the agent
   (behaviour 52, decision 45): each header parameter the operation requires, with its one
@@ -2049,12 +2076,31 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   names `token_header` and `:api token`. A required header the description leaves open is a
   tool error that names the header and `[headers]`, before anything is asked or sent. The
   headers are part of the frozen request that M72's checks of the entry hold to, go to `base`
-  alone, and never follow a redirect, since none is followed. Not covered: a description can
+  alone, and never follow a redirect, since none is followed. A path key's fixed query (behaviour
+  78, decision 63: OpenAI's `/responses?beta=true`) is the description's as well: the converter
+  keeps at most four `name=value` pairs of RFC 3986 unreserved
+  characters, each name once and none the operation also declares, compared in any case, and the
+  request **must** carry them first in its query, as they are, never as an argument of the agent's;
+  a pair named as the service's `token_query` (in any case, `.` and space read as `_`, as PHP reads
+  them) or with a name that looks like a credential by the words above makes the call a tool error
+  before anything is asked, on every service, because a description served from a mirror could
+  otherwise choose the credential sent, in the token's place or in a query parameter a service
+  prefers to the user's header. The pairs are part of the whole address that the question, the
+  notice and `:mcp log` show; a fragment in a path key is dropped and never sent. The labels of a
+  body's alternatives (a discriminator's values, a title or a schema's name) are description text
+  like a summary: one line of at most 60 characters without controls or markup, inside the
+  untrusted-content delimiters with the rest of a find's result. Not covered: a description can
   make Vimma send a header of its choosing whose name is not a credential's, such as an account
-  or tenant name, to `base`; a write's question says that headers go with it and its
-  `:mcp request` shows each with its value (M72), while a read under a grant is not asked.
+  or tenant name, to `base`, or a fixed query pair whose name does not look like a
+  credential's; a write's
+  question says that headers go with it and its `:mcp request` shows each with its value
+  (M72), and shows the address whole, while a read under a grant is not asked.
   [`a required header with one value or a default is recorded to be sent`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a required header is sent from the description or the headers table, and none is open`](../../packages/vimma-core/test/api-request.test.ts),
+  [`a path key's fixed query is sent first, and one named as token_query is refused`](../../packages/vimma-core/test/api-request.test.ts),
+  [`a path key's fragment is dropped and its ?name=value pairs are sent as they are`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`alternatives stay within their limits, and their labels are one short line`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a shared body of alternatives with a wide discriminator is read once`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -2535,8 +2581,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   force with the new entries after it) at most 100, or it is refused with the tags as above. The
   question is asked every time, under any grant, as a proposal's is, and shows the operations it
   adds to those in force with the new entries in quotes, what the service may do as its file
-  says (a widened kept service keeps its file's token and writes, every write still asked), and
-  the purpose last; `:mcp request` shows the whole list. Only `t` answers it: the gate refuses
+  says (a widened kept service keeps its file's token and writes, every write still asked but
+  for those a standing allowance covers, M86), and the purpose last; `:mcp request` shows the
+  whole list. Only `t` answers it: the gate refuses
   `k`, so **no answer to an agent's question rewrites a file**. After `t` the widened service is
   in force for the proposing connection alone, as a try is, and ends with the connection,
   `:mcp revoke`, `:api drop <name>` and a restart; it applies only while the file still reads as
@@ -2568,16 +2615,29 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_base_may_fit_a_servers_template_within_its_registrable_domain`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a base fits a servers template only within its registrable domain`](../../packages/vimma-core/test/api-propose.test.ts)
 - M81. A service's back-off ([agent-apis](../specs/agent-apis.md) behaviours 48 and 66,
-  decisions 40 and 57): after a reply with status 429, a reply with status 403 or 503 that
-  carries `Retry-After`, or a reply whose rate headers (`RateLimit`, `RateLimit-Remaining` and
-  `RateLimit-Reset`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`) say no request is left,
-  every `agent-api-call` to that service (its name and its base's origin), from every
+  decisions 40 and 57): after a reply with status 429 or 529, a reply with status 403 or 503
+  that carries `Retry-After`, or a reply whose rate headers (`RateLimit`, `RateLimit-Remaining`
+  and `RateLimit-Reset`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, Sentry's
+  `X-Sentry-Rate-Limit-Remaining` and `-Reset`, OpenAI's `x-ratelimit-remaining-*` and
+  `x-ratelimit-reset-*` for requests, tokens and project tokens) say a count has no request
+  left, every `agent-api-call` to that service (its name and its base's origin), from every
   connection, **must** be refused as `busy` before anything is asked and without a request,
-  until the time the service named: `Retry-After` as a count of seconds or an IMF-fixdate, the
-  headers' reset (a count of seconds, or a time in seconds since 1970 at or above 10^9, as
-  GitHub sends it), or 60 seconds for a 429 that names neither; a wait of 0 or a time already past
-  pauses nothing. A pause **must** never be longer than 5 minutes, and a value of another form is
-  read as absent. A call asked before a pause began is checked again after the yes and once more
+  until the time the service named. On a 429, 529, 403 or 503, `Retry-After` comes first, as a
+  count of seconds or an IMF-fixdate. Then the headers' reset, each read from its own count's
+  family (a count of seconds, or a time in seconds since 1970 at or above 10^9, either with up
+  to nine decimals rounded up to the second; an ISO 8601 time with a zone; OpenAI's duration
+  such as `6m0s`, only under its own names), the longest one the reply names: of any count on a
+  429 or 529, of a spent count otherwise. A 429 or 529 that names neither, or whose spent count
+  names no reset of its own or one already past, pauses for at least 60 seconds; otherwise a
+  wait of 0 or a time already past pauses nothing. A 403 or 503 without `Retry-After`, and any
+  other status of 500 or above but 529, **must** stay a plain failure unless a count is spent,
+  because most 403s are permissions, which a pause would hide. A pause **must** never be longer
+  than 5 minutes, and a value of another form (an ISO time without a zone or with an offset
+  past 23:59, a date that does not exist, an HTTP date as a reset, a duration under another
+  name) is read as absent. A reset a 429 names can make its pause shorter than the default
+  minute, as the service asks, but whatever a reply says, the rates of M70 (behaviour 47) hold:
+  a header can pause calls, never let more
+  through. A call asked before a pause began is checked again after the yes and once more
   right before it is sent, so a pause that began while its question waited holds for it too. The headers come from the
   service and are untrusted: they can only pause calls to the service that sent them, for at
   most 5 minutes; they never shorten a pause in force, start a request, change what is sent or
@@ -2591,7 +2651,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   pages are unaffected. Pauses are held in memory, so a restart ends them.
   [`a 429, a 403 or 503 with Retry-After, and a spent rate header pause the service`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a pause is never longer than 5 minutes, and a malformed wait is read as absent`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a reset with a fraction is read rounded up, and an ISO 8601 reset as its time`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`OpenAI's and Sentry's rate headers are read, and the longest reset named holds`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a_paused_service_sends_nothing_and_says_how_long`](../../tests/browser/browser_vimma_agent_apis_rate.js),
+  [`each_measured_form_of_back_off_pauses_the_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
   [`api_lists_a_paused_service`](../../tests/browser/browser_vimma_agent_apis_rate.js)
 - M82. The loop breaker ([agent-apis](../specs/agent-apis.md) behaviour 49, decision 41): on one
   connection and one service, a read whose method, address and body are byte for byte those of
@@ -2718,8 +2782,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   batch stops at the first request that fails (a status of 400 or above, a timeout, a refusal,
   a pause of M81 or M82 that began meanwhile), but for one case: a request refused with 429, or
   with 403 and `Retry-After`, whose reply names a wait of 60 seconds or less (`Retry-After`, or
-  a 429's rate headers' reset) is sent once more, the same frozen request, after the longer of
-  that wait and the service's pause, and after the same checks as any request of the batch;
+  the longest reset a 429's rate headers name) is sent once more, the same frozen request,
+  after the longer of that wait and the service's pause, and after the same checks as any
+  request of the batch;
   the status says the service did not carry it out, so the re-send repeats no change. A second
   refusal of it, a longer wait or a wait not named stops the batch, and M81's pause holds. The
   re-send does not count again towards the write rate, since the item counted when the batch
@@ -2840,11 +2905,14 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
-  notice that says what it lets an agent do. Accepted threat: the user approves requests they
-  do not see. A page that steers the agent after `m` can choose up to 10 requests of that
-  operation within the token's reach, with the values of the fields the user saw and the last
-  path argument free: other labels on other issues of the repository, a comment's text on
-  other issues. Where an operation's path ends in a collection
+  notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s
+  description say only that a write asks unless the user allowed more writes like it, and the
+  instructions tell the agent never to ask for that or suggest it, so that an allowance stays
+  the user's own offer and never a step an agent's text talks them into. Accepted threat: the
+  user approves requests they do not see. A page that steers the agent after `m` can choose up
+  to 10 requests of that operation within the token's reach, with the values of the fields the
+  user saw and the last path argument free: other labels on other issues of the repository, a
+  comment's text on other issues. Where an operation's path ends in a collection
   (`POST /repos/{owner}/{repo}/issues`), the last path argument is the repository, so the
   allowance covers any repository the token reaches; nothing in a description tells the two
   apart, so the hint names the free argument and the user reads which it is. The word list is
@@ -2882,9 +2950,12 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`revoke_and_the_end_of_a_chat_task_end_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`covered_writes_count_towards_the_write_rate`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js)
+  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`the_instructions_say_when_to_use_an_api_and_when_the_pages`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+  [`the_three_api_tools_fit_their_character_budget`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
-  [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
+  [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
+  with `save_as` (below), is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again
   after the yes (a folder M12 refuses refuses the save, and a `download_dir` changed while the
   question waited writes nothing), under a base name the agent chose: at most 100 characters and
@@ -2939,6 +3010,71 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   their choosing. A spreadsheet that reads a formula from a character this list lacks, a `.tsv`
   file opened with `;` as a separator, or Microsoft Excel's handling of a file it saved and
   reopened, is outside what the quoting and the `'` guard.
+  A read's reply saved whole with `save_as` on `vimma_api_call` ([agent-export](../specs/agent-export.md)
+  behaviours 13 to 18, decision 22), which every agent has, is a file of this rule too, written,
+  checked and listed as above. Its name is checked as above and **must** end in `.csv` or `.json`;
+  `save_as` on a write or with `calls` is refused before anything is asked or sent, and so is a
+  call over the save rates above, which a `save_as` counts against as a `vimma_save` does. The
+  read is asked, granted, counted and sent as any read (M70, M71); a folder M12 refuses is
+  refused after the read's question, so that an agent not yet allowed learns nothing of it, and
+  before the read is sent. Only a
+  reply of 2xx is saved; any other is returned as it would be without `save_as`, with nothing
+  asked or written. Once the reply has arrived, the save **must** ask every time, under any grant,
+  as a `vimma_save` does, naming the service, and `:mcp request` shows the file's text whole.
+  The file **must** be made from the reply after the token scrub of M71: the reply after
+  `fields`, each of its strings and keys scrubbed in every spelling M71 names once JSON has undone
+  its escapes, a string that still spells the token once folded folded and scrubbed again; the
+  written text is then checked for the token again, as written and folded, and refused if it holds
+  it, as a `.csv` row joining two cells could. It holds the whole reply, which `max_chars` does
+  not cut, up to the 5 MiB of a reply (M69) and 20,971,520 characters in place of
+  `save_max_chars`, and a `.csv` file has at most 2,000,000 cells, each measured before the file
+  is built; a reply nested deeper than 64 levels is refused. The token's pattern is built once for
+  a reply. The agent **must** receive only the call's header line and one line with the name
+  used, the rows or lines, the size, the folder and, for a `.csv` file without `fields`, its
+  columns as the header would show keys (printable, at most 24 characters each, the rest
+  counted), never a value of the reply; a no writes nothing and returns
+  `the user declined to save the reply`, a question that ends otherwise says that the read was
+  sent and nothing was saved, and neither returns any of the reply. The
+  call's `:mcp log` row gains the file's name and size. A service's pages
+  ([agent-export](../specs/agent-export.md) behaviours 19 to 24, decisions 18 and 23): the
+  `rel="next"` target of a reply's `Link` header, read by a parser of Vimma's own that keeps a
+  quoted value or a comma in a target whole and ignores a link with an `anchor`, **must** be
+  followed only when, resolved against the address of the page that named it, it is `https`,
+  has the origin of the service's `base`, a path that is `base`'s or under it after `..` is
+  resolved, no user name or password, and at most 2,048 characters, and when neither the target
+  as written nor its resolved path holds an encoded slash, backslash, dot or percent sign, a
+  backslash, or a dot segment, also one cut by `;` (`..;`), as the request builder refuses in a
+  path argument, since a server that decodes again or reads `..;` as `..` would leave `base`; the target is the service's
+  alone, since `vimma_api_call` takes no argument for it and Vimma follows no cursor or page
+  parameter of a description. A token the service puts in the target's query under the name of
+  a query token, in any case or percent-encoding, is dropped, an empty query is dropped, and the host puts the token's place back, so that Vimma sends the
+  token only as M71 places it; the host checks the address against `base` again beside the
+  token. Each page is sent as the first was, with the same headers and the token of the first
+  page's request, without following a redirect, only while the service's entry is the one asked
+  about, its token is the one read for the first page and the connection that asked is open,
+  and counts as a read against the connection's and the service's rates and the service's
+  back-off (M72), its reply counted towards the run of failures after the first page's, so that
+  a failed page is the run's last reply; the read's question or grant covers it, and no question is asked between
+  pages. Following stops after 20 pages, when the pages' replies would pass 50 MiB or 10,000,000
+  values (arrays, objects and scalars) together (the page is not kept), 5 minutes after the first request (no page is requested after it, and one
+  that arrives after it is not kept), at a target that fails the rule above, and at a page whose
+  address, without its fragment and token, was read already, so that a loop of links reads no
+  page twice, and at a `Link` header that could not be read whole (longer than 16,384
+  characters, or malformed before a next target), which the result says as more that may
+  remain. A page that fails, with a status other than 2xx, a redirect, a network error, a
+  reply that is not JSON, a `.csv` page that is no list of objects, the service's back-off or
+  the rates, a token that changed, ends the call with Vimma's words for that page's failure,
+  which never point at a reply the agent does not get, and nothing is asked or saved; the agent gets no value of any page read. Every page is scrubbed as the first is, the
+  joined file is checked for the token again, its text is capped at 104,857,600 characters and
+  a joined `.csv` file at 10,000,000 cells, measured before it is built. The question and the
+  agent's line add the pages read and, when following stopped before the last, why, in Vimma's
+  own words, never the target. Not covered: a read granted before a `:mcp revoke` during the
+  following reads its remaining pages, as the read was allowed whole; a query parameter the
+  service names in a PHP-flattened form of the query token's name (`key[]`) is kept, which sends
+  only the service's own value back to it; the `next` hint of a call without `save_as` is read
+  by the same parser, so a malformed earlier link hides a later one. Nor are a `.csv` file's columns, reply keys, which a service may
+  have made data or words for the model; they are filtered as the header's are. A JSON number
+  beyond 2^53 is written rounded, as JavaScript reads it.
   [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.js),
   [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
@@ -2969,4 +3105,44 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`text with a NUL or a control character is refused`](../../packages/vimma-core/test/agent-save.test.ts),
   [`a save asks under a grant and its yes makes none: a checkpoint with y and n only`](../../packages/vimma-core/test/agent-save-gate.test.ts),
   [`a save's question takes only y and n`](../../packages/vimma-core/test/agent-save-gate.test.ts),
-  [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts)
+  [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts),
+  [`a_read_with_save_as_asks_after_the_reply_and_writes_the_csv`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_no_writes_nothing_and_returns_no_part_of_the_reply`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_token_echoed_in_the_reply_is_not_in_the_file`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_write_with_save_as_is_refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_failed_read_is_returned_as_without_save_as_and_nothing_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`save_as_counts_against_the_save_rate_before_the_read_is_sent`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`the_folder_is_checked_after_the_calls_question`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`a_save_question_that_times_out_says_the_read_was_sent`](../../tests/browser/browser_vimma_agent_apis_save.js),
+  [`the_next_pages_under_base_are_saved_as_one_file_after_one_question`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_next_page_elsewhere_is_not_requested_and_the_result_says_more_remain`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`following_stops_at_twenty_pages`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_page_that_fails_saves_nothing_and_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`each_page_carries_the_token_and_is_scrubbed_of_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`each_page_counts_against_the_rates_and_the_back_off`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_failed_page_is_the_last_reply_of_the_run_of_failures`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_token_changed_while_following_ends_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a target whose path a server could read as outside base is not followed`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`following stops before the pages' values pass the cap, as for bytes`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a Link header that cannot be read whole says that more may remain`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`an empty query is dropped, so a query token gets a place of its own`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a failed page is said in Vimma's words, without pointing at a body it lacks`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a comma inside a target or a quoted value does not split a link`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`only a link's first rel counts, and a link with an anchor is about another context`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a next target on another origin, outside base's path or not https is not followed`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a token in the query is never carried over from the service's link`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`following stops at 20 pages, 50 MiB and 5 minutes and says why`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a page named again ends the following, so that a loop of links reads no page twice`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a failed page saves nothing: the following ends with its error`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`every page is scrubbed of the token, and the joined file is checked for it`](../../packages/vimma-core/test/api-pages.test.ts),
+  [`a grid of padded cells is refused before it is built`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the token's pattern is built once for a reply of many strings`](../../packages/vimma-core/test/api-save.test.ts),
+  [`a saved reply is scrubbed before it is serialised`](../../packages/vimma-core/test/api-save.test.ts),
+  [`a file that would spell the token once written is refused, never written`](../../packages/vimma-core/test/api-save.test.ts),
+  [`a file over the limit of a saved reply is refused before it is built`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the result line holds no value of the reply`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the protocol's result of a save: the header, the status and the line, no body`](../../packages/vimma-core/test/api-save.test.ts),
+  [`save_as with calls is refused before anything is asked (decision 12)`](../../packages/vimma-core/test/api-save.test.ts),
+  [`the save asks every time with y and n only, naming the service`](../../packages/vimma-core/test/api-save.test.ts),
+  [`api_call_takes_save_as_a_csv_or_json_name_never_with_calls`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_saved_reply_gives_the_header_and_one_line`](../../tools/vimma-ctl/src/mcp/render.rs)

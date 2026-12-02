@@ -14,6 +14,7 @@
  */
 import { closest } from "../keys/actions.mjs";
 import {
+  FIXED_QUERY,
   INDEX_VERSION,
   MAX_INDEX_CHARS,
   MAX_SCHEMES,
@@ -27,6 +28,7 @@ import {
   MAX_PURPOSE_CHARS,
   checkBase,
   isLocalHost,
+  isServiceName,
   serviceValueProblem,
 } from "../config/apis-file.mjs";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
@@ -624,9 +626,30 @@ function isOperation(op) {
         typeof p.type === "string",
     ) &&
     (op.body === null || isBody(op.body)) &&
-    (op.servers === undefined || (Array.isArray(op.servers) && op.servers.every(isTemplate)))
+    (op.servers === undefined || (Array.isArray(op.servers) && op.servers.every(isTemplate))) &&
+    (op.fixedQuery === undefined ||
+      (Array.isArray(op.fixedQuery) &&
+        op.fixedQuery.length > 0 &&
+        op.fixedQuery.every(
+          (q) =>
+            isObj(q) &&
+            typeof q.name === "string" &&
+            typeof q.value === "string" &&
+            FIXED_QUERY.test(q.name) &&
+            FIXED_QUERY.test(q.value),
+        )))
   );
 }
+
+/**
+ * Whether `fields` and `more` are the converter's list of fields and its count of the rest.
+ * @param {unknown} fields @param {unknown} more
+ */
+const isFields = (fields, more) =>
+  Array.isArray(fields) &&
+  fields.every((f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean") &&
+  Number.isSafeInteger(more) &&
+  /** @type {number} */ (more) >= 0;
 
 /**
  * Whether `body` has the shape the converter gives an operation's body, which a find's line and
@@ -639,12 +662,19 @@ function isBody(body) {
     (body.media === "json" || body.media === "form" || body.media === "other") &&
     typeof body.contentType === "string" &&
     typeof body.required === "boolean" &&
-    Array.isArray(body.fields) &&
-    body.fields.every(
-      (f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean",
-    ) &&
-    Number.isSafeInteger(body.moreFields) &&
-    /** @type {number} */ (body.moreFields) >= 0
+    isFields(body.fields, body.moreFields) &&
+    // A body of alternatives (behaviour 78): each one's label, type and fields.
+    ((body.variants === undefined && body.moreVariants === undefined) ||
+      (Array.isArray(body.variants) &&
+        body.variants.every(
+          (v) =>
+            isObj(v) &&
+            typeof v.label === "string" &&
+            typeof v.type === "string" &&
+            isFields(v.fields, v.moreFields),
+        ) &&
+        Number.isSafeInteger(body.moreVariants) &&
+        /** @type {number} */ (body.moreVariants) >= 0))
   );
 }
 
@@ -763,20 +793,116 @@ export function operationChanges(before, after) {
   };
 }
 
+/** @param {number} n */
+const sinceApproved = (n) => `${n} new operation${n === 1 ? "" : "s"} since you approved`;
+
 /**
  * The notice a refreshed service ends in (behaviour 65, decision 56): `unchanged`, what is new
  * and gone, the count in force when there was no index to compare with, or the failure with its
- * reason, which keeps the last good index in force.
+ * reason, which keeps the last good index in force. `unseen`: the operations under `only` not
+ * seen since they were approved, when this refresh added one (behaviour 56), said in the same
+ * notice so that the refresh's own is not replaced by a second.
  * @param {string} name
- * @param {{ kind: "changes", added: number, gone: number } | { kind: "first", operations: string }
+ * @param {{ kind: "changes", added: number, gone: number, unseen?: number }
+ *   | { kind: "first", operations: string, unseen?: number }
  *   | { kind: "failed", reason: string }} found
  */
 export function refreshNotice(name, found) {
   if (found.kind === "failed") return `${name}: description unreachable (${found.reason})`;
-  if (found.kind === "first") return `${name}: ${found.operations}`;
+  const unseen = found.unseen ? `; ${sinceApproved(found.unseen)}` : "";
+  if (found.kind === "first") return `${name}: ${found.operations}${unseen}`;
   const parts = [
     ...(found.added ? [`${found.added} new`] : []),
     ...(found.gone ? [`${found.gone} gone`] : []),
   ];
-  return `${name}: ${parts.length ? parts.join(", ") : "unchanged"}`;
+  return `${name}: ${parts.length ? parts.join(", ") : "unchanged"}${unseen}`;
 }
+
+/**
+ * The operations of a service with `only` that were approved (behaviour 56, decision 49):
+ * `scope` names the `spec` and `only` they were approved under, `seen` the ids in force then,
+ * `known` those in force at the last index, which tells an index that brings an operation from
+ * one that only shows the same ones again. Kept in the profile, never in the service's file.
+ * @typedef {{ scope: string, seen: string[], known: string[] }} OperationsSeen
+ */
+
+/**
+ * A service's record checked against the operations an index puts in force (behaviour 56): with
+ * no record, or one of another scope, the operations in force become the record, since the user
+ * wrote that `spec` and `only` or answered the question that wrote them; otherwise those added
+ * and gone since they were approved, by id in the order of their index, and `announce`, the count
+ * of those added, when this index brought one the last index lacked and the user has not seen,
+ * so that each addition is said once and an unchanged index every day says nothing (decision 56).
+ * @param {OperationsSeen | null} record
+ * @param {string} scope
+ * @param {readonly string[]} ids  the operations in force, after `only`
+ * @returns {{ record: OperationsSeen, changed: boolean, added: string[], gone: string[],
+ *   announce: number }}  `changed`: the record is to be written again
+ */
+export function operationsSeen(record, scope, ids) {
+  if (!record || record.scope !== scope) {
+    return {
+      record: { scope, seen: [...ids], known: [...ids] },
+      changed: true,
+      added: [],
+      gone: [],
+      announce: 0,
+    };
+  }
+  const seen = new Set(record.seen);
+  const now = new Set(ids);
+  const known = new Set(record.known);
+  const added = ids.filter((id) => !seen.has(id));
+  const brought = ids.some((id) => !known.has(id) && !seen.has(id));
+  const changed = ids.length !== record.known.length || ids.some((id) => !known.has(id));
+  return {
+    record: changed ? { scope, seen: [...record.seen], known: [...ids] } : record,
+    changed,
+    added,
+    gone: record.seen.filter((id) => !now.has(id)),
+    announce: brought ? added.length : 0,
+  };
+}
+
+/**
+ * The records of the operations seen as the profile's file holds them, by service name; anything
+ * that is not one reads as no record, which the next index writes again.
+ * @param {string} text
+ * @returns {Map<string, OperationsSeen>}
+ */
+export function readOperationsSeen(text) {
+  /** @type {Map<string, OperationsSeen>} */
+  const all = new Map();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return all;
+  }
+  const services = data?.services;
+  if (!services || typeof services !== "object" || Array.isArray(services)) return all;
+  /** @param {unknown} list @returns {list is string[]} */
+  const ids = (list) => Array.isArray(list) && list.every((id) => typeof id === "string");
+  for (const [name, r] of Object.entries(services)) {
+    if (!isServiceName(name) || typeof r?.scope !== "string") continue;
+    if (!ids(r.seen) || !ids(r.known)) continue;
+    all.set(name, { scope: r.scope, seen: r.seen, known: r.known });
+  }
+  return all;
+}
+
+/**
+ * The profile's file of the operations seen, by service name in order.
+ * @param {ReadonlyMap<string, OperationsSeen>} all
+ */
+export function operationsSeenText(all) {
+  const names = [...all.keys()].sort();
+  return JSON.stringify({ services: Object.fromEntries(names.map((n) => [n, all.get(n)])) });
+}
+
+/**
+ * The notice of operations added under `only` since they were approved (behaviour 56), when a
+ * refresh the user did not ask for, the daily revalidation of decision 9, brings one.
+ * @param {string} name @param {number} count  every operation not seen, not only the newest
+ */
+export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;

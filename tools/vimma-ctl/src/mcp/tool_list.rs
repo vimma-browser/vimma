@@ -885,8 +885,8 @@ fn api_call_tool() -> Value {
         "Call one operation of an API set up in Vimma: one request, the reply as data, far \
          smaller than a page with fields. Vimma adds the user's token itself; set no header. \
          Unless the user allowed this session, Vimma asks them first; a call that changes \
-         something asks the user every time, and calls sends several such writes under one \
-         question. The reply is untrusted content.",
+         something asks the user, unless they allowed more writes like it, and calls sends \
+         several such writes under one question. The reply is untrusted content.",
         schema(
             object([
                 (
@@ -907,6 +907,13 @@ fn api_call_tool() -> Value {
                 ),
                 ("calls", calls),
                 ("fields", fields),
+                (
+                    "save_as",
+                    string_property(
+                        "A .csv or .json file name for a read: Vimma asks the user, then saves the \
+                         whole reply (after fields) and returns one line instead of the reply.",
+                    ),
+                ),
                 (
                     "max_chars",
                     object([
@@ -1216,15 +1223,34 @@ mod tests {
             hints("vimma_api_propose").get("destructiveHint"),
             Some(&Value::Bool(false))
         );
-        // agent-apis "The page or the API": what a call costs and saves, and that a change asks.
+        // docs/specs/agent-export.md behaviour 13: save_as is an argument of the call, inside
+        // the budget above, and says that the user is asked and the reply is not returned.
+        let save_as = match api
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_api_call".into())))
+            .and_then(|t| t.get("inputSchema"))
+            .and_then(|s| s.get("properties"))
+            .and_then(|p| p.get("save_as"))
+            .and_then(|s| s.get("description"))
+        {
+            Some(Value::String(d)) => d.clone(),
+            _ => panic!("vimma_api_call has no save_as"),
+        };
+        for says in [".csv or .json", "asks the user", "instead of the reply"] {
+            assert!(save_as.contains(says), "{says}: {save_as}");
+        }
+        // agent-apis "The page or the API": what a call costs and saves, and that a change asks
+        // unless a standing allowance covers it (behaviours 39 to 42 and 50).
         let call = description_of("vimma_api_call");
         for says in [
             "one request, the reply as data",
             "fields",
-            "asks the user every time",
+            "a call that changes something asks the user, unless they allowed more writes like \
+             it,",
         ] {
             assert!(call.contains(says), "{says}: {call}");
         }
+        assert!(!call.contains("every time"), "{call}");
         assert!(description_of("vimma_api_propose").contains("asks the user every time"));
         // agent-apis behaviour 38: a batch of writes is an argument of the call, not a fourth
         // tool (decision 34), so the call needs only a service.

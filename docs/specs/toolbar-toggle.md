@@ -48,7 +48,8 @@ Vimma for Android or iOS" row, which advertises an app that does not exist.
    identity or permission icons (the status bar names the site), no back, forward or reload, no
    add-on buttons, no bookmarks toolbar, no window controls. The page does not move.
 3. `Enter` in the minimal bar loads the page, focuses it and hides the bar. `Esc` gives up and
-   hides it too.
+   hides it too. (Since changed: one `Esc` does it, toolbar shown or hidden; see
+   m1-actor-insert-scroll, issue #1846.)
 4. `ctrl+b u` brings the whole toolbar back, for its buttons and the window controls. The pointer
    at the window's top edge does not reveal it.
 5. `[ui] toolbar = "hidden"` in `config.toml` starts every window with the toolbar hidden.
@@ -552,6 +553,9 @@ Numbered decisions, each with its reason and the alternatives rejected.
      - Reason (a) then ends, and the bar hides.
      - With the toolbar shown, `Esc` behaves exactly as in Firefox; this spec changes nothing
        there.
+     - (Since changed: one `Esc` closes the results, reverts typed text and focuses the page in
+       normal mode, toolbar shown or hidden, so the bar hides at the first `Esc`; issue #1846,
+       m1-actor-insert-scroll.)
    - **Never under an open panel:** an open doorhanger or panel anchored in the bar keeps it
      shown at the size it asked for (decision 7c/d). When a larger reason ends while a smaller
      one still holds, the bar shrinks to that size, not to hidden. The bar is never hidden under an open arrow panel, so
@@ -897,6 +901,7 @@ Write first; paste red, then green (CONTRIBUTING.md, "TDD").
   4. `Esc`:
      - after typing, the first `Esc` reverts, as in Firefox, and the bar stays;
      - the next `Esc` focuses the page and the bar hides.
+     - (Since changed: one `Esc` reverts, focuses the page and hides the bar; issue #1846.)
   5. Permission prompt while hidden:
      - a test page requests geolocation;
      - the bar is the prompt bar (`vimma-toolbar-prompt`), not full: no toolbar buttons;

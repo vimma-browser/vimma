@@ -1,6 +1,6 @@
 # Spec: ui-font-size
 
-Status: draft · Area: core (`packages/vimma-core/src/config/config.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/config/config.mjs`,
 `packages/vimma-core/src/config/defaults.mjs`, `packages/vimma-core/src/config/theme.mjs`), chrome
 (`ui/theme-host.mjs`, `ui/request-view.mjs`), the stylesheets in
 `src/browser/themes/shared/vimma/`, `docs/guide.md` · Upstream patches: none · ADR: none
@@ -36,9 +36,6 @@ literals in the stylesheets: 12 px in the status bar, 13 px in the pickers and t
 
 ## Behaviour
 
-The behaviours are written with the key and unit that open question 1 recommends; another answer
-changes the key's name and its numbers, and nothing else.
-
 1. `[theme] font_size = N`, an integer from 9 to 32, is the size in CSS pixels of the text of the
    command line, the pickers, the help overlay (`ctrl+b ?`), live grep and the side panel. The
    default is 13, today's size.
@@ -61,11 +58,15 @@ changes the key's name and its numbers, and nothing else.
 7. The size is the same on every theme: the built-in palette dark and light, an Omarchy theme, and
    with `[theme.colors]` overrides. `:theme` does not change it.
 8. Web pages are not affected: their text, their `rem` and what they can measure stay as they
-   are. Firefox's own surfaces (the toolbar, menus, dialogs, the sidebar, Settings) keep Firefox's
-   sizes (open question 2).
+   are. Firefox's own surfaces (the toolbar, menus, dialogs, the sidebar, Settings and the other
+   in-content pages) keep Firefox's sizes (decision 18).
 9. The size is in CSS pixels, so it multiplies with whatever sets the size of a CSS pixel: the
    screen's scale, the desktop's text scaling and `layout.css.devPixelsPerPx`. On Vimma's own
    pages (the start page, `about:vimma`, the setup page) it multiplies with page zoom too.
+10. The widths that bound text grow and shrink with it, each capped by the window: the pickers,
+    the help overlay and its columns, the notice, the find prompt, the side panel and the agent
+    chat. At the default they are today's widths. Padding and gaps keep their sizes.
+11. No command or key changes the size at run time; it is set only in `config.toml`.
 
 ## Research
 
@@ -183,8 +184,8 @@ Decisions:
    the absolute sizes are six different values (11, 12, 13, 14 and 15 px, and the start page's
    default) on elements with no common ancestor to inherit from (Research), so a pixel token would
    have to be divided by 13 at each use, which is the factor written fourteen times. A number
-   also multiplies lengths that are not font sizes: the bars' height and, with open question 3,
-   widths. Rejected: one token per size (`--vimma-font-size-bar`, `-list`, `-hint`), because it
+   also multiplies lengths that are not font sizes: the bars' height and the widths of
+   decision 19. Rejected: one token per size (`--vimma-font-size-bar`, `-list`, `-hint`), because it
    moves the proportions into core, where a stylesheet change would then need a core change.
 2. **The fourteen absolute sizes are multiplied where they stand; the relative ones are left
    alone.** The twelve `font-size` declarations in pixels and the two `font` shorthands become
@@ -255,6 +256,48 @@ Decisions:
 16. **The font line's comment is reworded.** The annotated config and the guide describe `font`
     as "a CSS font list", which reads as if CSS could be written there. The implementation
     rewords it to "font names, separated by commas", since that is all the validator accepts.
+17. **The key is `font_size`, an integer in CSS pixels, default 13.** The number is the size of
+    the command line, its prompts, the pickers, the help overlay, live grep and the side panel,
+    and every other surface keeps its proportion to it (behaviour 2), because the key sits beside
+    `font` and reads like the font size in the terminal and editor configs Vimma's readers
+    already keep, and an integer is the number type every other key uses. Its cost is that the
+    number is the literal size of the 13 px surfaces only, so the guide says in plain words which
+    surfaces the key affects and what each is at the default: the command line, prompts,
+    pickers, help overlay, live grep and side panel 13 px; the status bar, tab line and notices
+    12 px; hint labels 11 px; `about:vimma` 14 px; the setup page 15 px; and the start page,
+    which takes its font's default size. Rejected: `font_scale` as an integer percent, because
+    it reads like no other program's font setting; `font_scale` as a decimal factor, because it
+    would be the first float in `config.toml` and needs `inf` and `nan` refused; a CSS length
+    string, because it needs a unit parser and has no base for `em`.
+18. **Firefox's own surfaces keep Firefox's sizes.** Settings, Add-ons and the other in-content
+    pages Vimma themes are not multiplied, because they are Firefox's layout around Firefox's
+    own type scale, already larger than Vimma's text, and a Firefox release can rename the root
+    size token that multiplying them would override. The toolbar, menus, dialogs and sidebar set
+    a system font on their own root (`font: menu`, `font: message-box`), a size a stylesheet
+    cannot read to multiply, and they already follow the system's font size. The system's font
+    size and `layout.css.devPixelsPerPx` remain the way to enlarge them, and following the
+    in-content pages can be added later without changing the key.
+19. **The widths that bound text scale with it, each capped by the window.** The `rem` and pixel
+    widths of the pickers (and their columns), the help overlay and its columns, the notice, the
+    find prompt and the agent chat (Research) are multiplied by the factor inside their existing
+    `min()` against the window, for example
+    `width: min(calc(48rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem))`, because text that
+    is enlarged to be read should not be cut off sooner for it, and the caps keep every surface
+    inside the window. The side panel's width, which has no cap today, gets one of half the
+    window, because it sits beside the page rather than over it and the page should keep at
+    least as much room as the panel; at the default its 18rem is well under that cap, so it
+    does not move. A cap limits only the growth above the default, so that it never moves a
+    surface at the default in a narrow window: the side panel stops at half the window but
+    never below its default width, the help overlay's key and action columns stop at their
+    share of its row (so the description column keeps room) but never below theirs, and the
+    pickers' and the overlay's height give up only what the bars grew. Padding and gaps stay as
+    they are, because they are sized against the window's own font and spacing that grows with
+    the text is not what makes it readable. At the default every width computes to today's
+    (decision 3).
+20. **No run-time command.** The size is set only in `config.toml`, because a saved edit applies
+    within two seconds (behaviour 5), so trying sizes needs no command, and a second source for
+    the value would need a precedence rule like the one `:theme` has. Default keys for larger
+    and smaller text would be a keymap change of their own.
 
 ## Security and privacy
 
@@ -300,8 +343,9 @@ Mochitest (`tests/browser/browser_vimma_font_size.js`, new; a temporary `vimma.c
 - `the_status_bar_refits_its_columns`: fewer segments fit at 32 than at 13.
 - `a_bad_value_keeps_the_size_and_shows_the_error`.
 - `the_same_size_under_an_omarchy_theme`.
-- `web_page_text_and_firefox_settings_keep_their_sizes` (per open question 2).
-- With open question 3: `the_pickers_and_the_panel_widen_with_the_text`.
+- `web_page_text_and_firefox_settings_keep_their_sizes`.
+- `the_pickers_and_the_panel_widen_with_the_text`: wider at 16 than at 13, and inside the window
+  at 32; the side panel at most half the window.
 
 E2e (`tests/e2e`): one scenario with a fixture config of `font_size = 18`, with screenshots of
 the status bar and tab line, a picker, the help overlay and hints. The pull request re-records no
@@ -310,8 +354,10 @@ built-in one.
 
 ## Docs and changelog
 
-- `docs/guide.md`: "Colours and themes" gains a paragraph on the text size, what follows it and
-  what does not, and how it relates to `layout.css.devPixelsPerPx`, the desktop's scale and page
+- `docs/guide.md`: "Colours and themes" gains a paragraph on the text size. It says that the
+  number is the size of the command line's text, lists the surfaces it affects with their size at
+  the default (decision 17), says what does not follow it (web pages, Firefox's toolbar, menus,
+  dialogs and Settings), and how it relates to `layout.css.devPixelsPerPx`, the desktop's scale and page
   zoom; the `config.toml` reference gains the `font_size` line and the reworded `font` line;
   "Features at a glance" names the text size in its Theming entry.
 - `packages/vimma-core/defaults.toml`: regenerated (`npm run gen-docs`).
@@ -328,42 +374,3 @@ built-in one.
 One pull request: the key, the token, the stylesheets, the tests and the docs. It changes no
 default and no key binding. It is not a light-lane change, because it adds a config key whose
 value reaches a stylesheet, so it gets a separate review.
-
-## Open questions
-
-1. **The key and its unit.** Options: (a) `font_size`, an integer in CSS pixels from 9 to 32,
-   default 13: the size of the command line, pickers, help overlay and side panel, with other
-   text in proportion; (b) `font_scale`, an integer percent from 70 to 250, default 100, which is
-   true of every surface at once and is the form of `[panes] main_size`; (c) `font_scale`, a
-   decimal factor from 0.7 to 2.5, the form of `layout.css.devPixelsPerPx`, which would be the
-   first float in `config.toml` and needs `inf` and `nan` refused; (d) `font_size` as a CSS length
-   string (`"14px"`, `"1.1em"`), which needs a unit parser and has no base for `em`.
-   Recommendation: (a), because it sits beside `font` and reads like the font size in the
-   terminal and editor configs Vimma's readers already keep, and an integer is the number type
-   every other key uses. Its cost is that the number is the literal size of only the 13 px
-   surfaces, which the guide has to say in one sentence. The token is a factor under every
-   option (decision 1), so the answer changes the key's name, its validation and one division.
-2. **Firefox's own surfaces.** Options: (a) they keep Firefox's sizes; (b) Firefox's in-content
-   pages that Vimma themes (Settings, Add-ons and the like) also follow, by multiplying their
-   15 px root size. The toolbar, menus, dialogs and sidebar are left out of both options: most
-   set a system font on their own root (`font: menu`, `font: message-box`), a size a stylesheet
-   cannot read to multiply, and they already follow the system's font size. Recommendation: (a),
-   because those pages are Firefox's layout around Firefox's own type scale, already larger than
-   Vimma's text, and a release can rename the token (b) would override; the system's font size
-   and `layout.css.devPixelsPerPx` remain the way to enlarge them. (b) can be added later without
-   changing the key.
-3. **Do the dialogs and the side panel widen with the text?** Options: (a) only text and the
-   bars' height scale, so at larger sizes a picker row, a help column and the side panel show
-   fewer characters; (b) the widths that bound text scale too, each capped by the window: the
-   pickers, the help overlay and its columns, the notice, the find prompt, the side panel and
-   the agent chat (about fifteen more declarations, and a cap for the side panel, which has none
-   today), so the side panel takes more of the window at larger sizes; (c) padding and gaps as
-   well. Recommendation: (b), because text that is enlarged to be read should not be cut off
-   sooner for it, and the caps keep every surface inside the window; padding stays, since it is
-   sized against the window's own font.
-4. **A command to change the size at run time.** Options: (a) none: the size is set in
-   `config.toml`, which reloads live; (b) `:fontsize N`, until restart, and `--save` to write the
-   key, as `:siteunbind` does; (c) the command and default keys for larger and smaller.
-   Recommendation: (a), because a saved edit applies within two seconds, so trying sizes needs
-   no command, and a second source for the value needs a precedence rule like the one `:theme`
-   has. Default keys are a keymap change of their own in any case.

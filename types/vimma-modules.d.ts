@@ -70,6 +70,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/api-allowance.mjs": typeof import("../src/browser/base/content/vimma/core/api-allowance.mjs");
   "chrome://browser/content/vimma/core/api-batch.mjs": typeof import("../src/browser/base/content/vimma/core/api-batch.mjs");
   "chrome://browser/content/vimma/core/api-list.mjs": typeof import("../src/browser/base/content/vimma/core/api-list.mjs");
+  "chrome://browser/content/vimma/core/api-pages.mjs": typeof import("../src/browser/base/content/vimma/core/api-pages.mjs");
   "chrome://browser/content/vimma/core/api-propose.mjs": typeof import("../src/browser/base/content/vimma/core/api-propose.mjs");
   "chrome://browser/content/vimma/core/api-rate.mjs": typeof import("../src/browser/base/content/vimma/core/api-rate.mjs");
   "chrome://browser/content/vimma/core/api-reply.mjs": typeof import("../src/browser/base/content/vimma/core/api-reply.mjs");
@@ -143,6 +144,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/statusbar.mjs": typeof import("../src/browser/base/content/vimma/core/statusbar.mjs");
   "chrome://browser/content/vimma/core/strings.mjs": typeof import("../src/browser/base/content/vimma/core/strings.mjs");
   "chrome://browser/content/vimma/core/suggestions.mjs": typeof import("../src/browser/base/content/vimma/core/suggestions.mjs");
+  "chrome://browser/content/vimma/core/swagger-lift.mjs": typeof import("../src/browser/base/content/vimma/core/swagger-lift.mjs");
   "chrome://browser/content/vimma/core/switchplan.mjs": typeof import("../src/browser/base/content/vimma/core/switchplan.mjs");
   "chrome://browser/content/vimma/core/tablabels.mjs": typeof import("../src/browser/base/content/vimma/core/tablabels.mjs");
   "chrome://browser/content/vimma/core/tabline.mjs": typeof import("../src/browser/base/content/vimma/core/tabline.mjs");

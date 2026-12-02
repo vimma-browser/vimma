@@ -143,6 +143,7 @@ pub enum ToolCall {
     },
     /// agent-apis behaviour 11: one operation of a service, its path and query arguments by
     /// name, its body, the fields to keep and a cap; never a method, an address or a header.
+    /// agent-export behaviour 13: `save_as`, a file name for the whole reply of a read.
     ApiCall {
         service: String,
         operation: String,
@@ -150,6 +151,7 @@ pub enum ToolCall {
         body: Option<JsonObject>,
         fields: Option<Vec<String>>,
         max_chars: Option<u64>,
+        save_as: Option<String>,
     },
     /// agent-apis behaviour 38: 2 to 20 writes of one service under one question, each an
     /// operation with its arguments and body, the fields to keep and the cap they share.

@@ -18,7 +18,7 @@ import {
   isAgentLabel,
 } from "../agent/agent-act.mjs";
 import { isCtlVersion } from "./ctl-version.mjs";
-import { saveNameProblem } from "../agent/agent-save.mjs";
+import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { parseKey } from "../keys/keys.mjs";
@@ -720,11 +720,17 @@ function checkAgentApiFindArgs(args, errors) {
 function checkAgentApiCallArgs(args, errors) {
   noExtraFields(
     args,
-    ["service", "operation", "args", "body", "calls", "fields", "max_chars"],
+    ["service", "operation", "args", "body", "calls", "fields", "max_chars", "save_as"],
     errors,
     "args.",
   );
   if (!isApiService(args.service)) errors.push(SERVICE_TEXT);
+  // docs/specs/agent-export.md behaviour 13, decision 12: one read's reply to a file, never a
+  // batch's; whether the operation reads is the browser's check, against its index.
+  if ("save_as" in args) {
+    const problem = "calls" in args ? SAVE_AS_WITH_CALLS : saveAsProblem(args.save_as);
+    if (problem) errors.push(problem);
+  }
   if ("calls" in args) {
     // agent-apis behaviour 38: a batch's items replace operation, args and body, so that what
     // a yes sends is the list alone.
@@ -748,6 +754,8 @@ function checkAgentApiCallArgs(args, errors) {
     errors.push(`max_chars must be an integer from 1 to ${MAX_API_CHARS}`);
   }
 }
+
+const SAVE_AS_WITH_CALLS = "save_as saves one read's reply: it cannot go with calls";
 
 /** The fewest and the most writes of a batch (agent-apis behaviour 38, decision 34). */
 export const MIN_API_CALLS = 2;
@@ -955,9 +963,9 @@ function checkRequest(m, errors) {
  *   "agent-api-find": { service?: string, query?: string, operation?: string },
  *   "agent-api-call": { service: string, fields?: string[], max_chars?: number }
  *     & ({ operation: string, args?: Record<string, unknown>, body?: Record<string, unknown>,
- *       calls?: undefined }
+ *       calls?: undefined, save_as?: string }
  *     | { calls: { operation: string, args?: Record<string, unknown>,
- *       body?: Record<string, unknown> }[], operation?: undefined }),
+ *       body?: Record<string, unknown> }[], operation?: undefined, save_as?: undefined }),
  *   "agent-api-propose": { name: string, spec: string, base: string, purpose: string,
  *     only?: string[] },
  *   "agent-save": { name: string, content: unknown },
@@ -1047,8 +1055,9 @@ export function parseAgentRequest(command, given) {
     };
   }
   if (command === "agent-api-call") {
-    const { service, operation, args: params, body, calls, fields, max_chars } = args;
+    const { service, operation, args: params, body, calls, fields, max_chars, save_as } = args;
     if (!isApiService(service)) return null;
+    if ("save_as" in args && ("calls" in args || saveAsProblem(save_as) !== null)) return null;
     const shape = {
       ...(isApiFields(fields) ? { fields: [...fields] } : {}),
       ...(typeof max_chars === "number" ? { max_chars } : {}),
@@ -1075,6 +1084,7 @@ export function parseAgentRequest(command, given) {
         ...(isObject(params) ? { args: params } : {}),
         ...(isObject(body) ? { body } : {}),
         ...shape,
+        ...(typeof save_as === "string" ? { save_as } : {}),
       },
     };
   }
@@ -1691,6 +1701,10 @@ function checkApiCallResult(result, errors) {
     checkApiBatchResult(result, errors);
     return;
   }
+  if ("saved" in result) {
+    checkApiSavedResult(result, errors);
+    return;
+  }
   noExtraFields(
     result,
     ["header", "body", "status", "next", "retryAfter", "problem"],
@@ -1710,6 +1724,20 @@ function checkApiCallResult(result, errors) {
     if (key in result && typeof result[key] !== "string")
       errors.push(`result.${key} must be a string`);
   }
+}
+
+/**
+ * A saved reply's result (docs/specs/agent-export.md behaviour 17): the call's header line, its
+ * status and Vimma's one line in place of the reply; no body, so nothing of the reply.
+ * @param {Obj} result @param {string[]} errors
+ */
+function checkApiSavedResult(result, errors) {
+  noExtraFields(result, ["header", "status", "saved"], errors, "result.");
+  checkFields(result, "result", { strings: ["header", "saved"] }, errors);
+  if (typeof result.saved === "string" && /[\r\n\u2028\u2029]/.test(result.saved)) {
+    errors.push("result.saved must be one line");
+  }
+  if (!isInt(result.status, 200, 299)) errors.push("result.status must be an HTTP status of 2xx");
 }
 
 /**

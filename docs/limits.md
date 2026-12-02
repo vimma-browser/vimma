@@ -108,8 +108,11 @@ the [user guide](guide.md); planned work is on the
   sandboxed apps, from apps that open links through the desktop portal (Ghostty's link clicks
   on Linux), from apps started through systemd (`uwsm app`), or from a program that has exited
   before its link arrives. Behind a tmux, zellij or detached herdr server, the names end at the
-  multiplexer: a rule for the terminal behind it does not match. On macOS, app rules do not
-  apply yet.
+  multiplexer: a rule for the terminal behind it does not match. On macOS, app rules apply to
+  links from apps; links from command-line tools carry no names yet, because `vimma-open` is
+  not in the app bundle, and neither do links a tool opens with `open` or `osascript`, nor
+  Handoff. When two links from different apps start Vimma at once, the first window's tab
+  carries no names.
 
 ## Bookmarks
 
@@ -201,12 +204,17 @@ the [user guide](guide.md); planned work is on the
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
-- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON
-  only, never YAML or Swagger 2.0; a service authenticates with no token or with one token in a
-  header, never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies
-  and streams are not supported. A `GET` that changes something on a service that misuses the
-  method runs as a read, under the agent's grant. What an agent reads with your token can leave
-  in the address of a page it opens later, as page text can. A write's question cuts each value
+- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
+  descriptions in JSON only, never YAML; a service authenticates with no token or with one token in a header,
+  never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies and streams
+  are not supported. A body that takes one of several shapes shows the agent its first 24, and a
+  find's line names the first and as many more as fit in 1,000 characters; an operation whose path
+  the description writes with a query other than up to four fixed `name=value` pairs, or with a
+  fragment that is not one word, is left out, and one whose fixed pair's name looks like a
+  credential (`access_token=…`) cannot be called. A `GET` that changes something on a service that
+  misuses the method runs as a read, under the agent's grant. What an agent reads with your token
+  can leave in the address of a page it opens later, as page text can. A write's question cuts each
+  value
   at 40 columns; `:mcp request` shows the whole body. `base` cannot be a local address or name,
   so a service on your own network is reachable only through its pages, and the check of the
   address a name resolves to does not see through a proxy. `:mcp log` keeps the last 500 requests
@@ -214,7 +222,16 @@ the [user guide](guide.md); planned work is on the
   memory only; older rows are gone. The rates of API calls, a service's pause after it asks
   Vimma to wait (at most 5 minutes) and the loop breaker's pause are held in memory: a restart
   forgets them, and an agent that reconnects starts with fresh rates of its own, while each
-  service's rates hold across agents.
+  service's rates hold across agents. `save_as` saves JSON replies of at most 5 MiB each, into a
+  file of at most 20,971,520 characters for one reply; a reply nested deeper than 64 levels is
+  refused, and so is a `.csv` file of more than 2,000,000 cells for a reply. It follows a
+  service's `Link: rel="next"` pages only under the service's `base`, over `https`, for at most
+  20 pages, 50 MiB of replies, 10,000,000 values and 5 minutes, into a file of at most 104,857,600 characters and,
+  as `.csv`, 10,000,000 cells; these limits are fixed. A service that pages by a cursor or a page
+  number in its body or query, without a `Link` header, is saved one page a call. A `.csv` file saved without `fields` has the first object's keys as its columns, so a key
+  that only later objects have is left out: name the columns with `fields`, or save `.json`. A
+  number beyond 2^53, such as a 64-bit id, is written rounded. A `save_as` counts against the
+  5 saves a minute and 50 a connection of a file Vimma's own agent saves.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).

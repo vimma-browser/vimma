@@ -313,9 +313,11 @@ Baselines are plain git blobs, not LFS (the spec's "LFS: not now" says when to r
 
 - `Xvfb not found`: install `xvfb` (Ubuntu/Debian), `xorg-server-xvfb` (Arch) or
   `xorg-x11-server-Xvfb` (Fedora). GitHub's `ubuntu-24.04` image has it.
-- `Xvfb exited with code 1`: read the stderr in the message. The harness picks a free display
-  with `-displayfd`, so a stale `/tmp/.X*-lock` should not matter; a sandbox without
-  `/tmp/.X11-unix` write access does.
+- `Xvfb exited with code 1`: read the stderr in the message. The harness takes the first display
+  from `:100` with neither a `/tmp/.X11-unix/X<n>` socket nor a `/tmp/.X<n>-lock` file (never a
+  desktop's low numbers, and a stale lock is skipped, not reused) and tries the next one when
+  another server takes it first. A sandbox without `/tmp/.X11-unix` write access cannot start
+  it.
 - The browser opens on your desktop: you have `DISPLAY` set and did not pass `--xvfb`.
 - `no usable control socket within 30000 ms`: the build has no control server yet, the pref did
   not apply (check `user.js` with `--keep`), or the browser is stuck; the message ends with the

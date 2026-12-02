@@ -1,15 +1,18 @@
 # Spec: agent-export
 
-Status: accepted (Delivery 1, the user's export, implemented in
+Status: implemented (Delivery 1, the user's export, implemented in
 [#1720](https://github.com/vimma-browser/vimma/issues/1720); Delivery 2, `vimma_save`,
 implemented in [#1721](https://github.com/vimma-browser/vimma/issues/1721), and the task's
 record line of a save with agent-chat-v2 Behaviour 21 in
-[#1703](https://github.com/vimma-browser/vimma/issues/1703); Deliveries 3 and 4 to come) ·
+[#1703](https://github.com/vimma-browser/vimma/issues/1703); Delivery 3, `save_as`, implemented
+in [#1722](https://github.com/vimma-browser/vimma/issues/1722); Delivery 4, a service's pages,
+implemented in [#1735](https://github.com/vimma-browser/vimma/issues/1735)) ·
 Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and `:agent export`; new
 `agent-export.mjs`: the Markdown of a conversation and its file names; `agent-save.mjs`:
 `vimma_save`'s name rules, CSV, TSV and JSON writers and text checks; `agent.mjs`,
-`agent-prompt.mjs` and `agent-tools.mjs` for `vimma_save`); `packages/vimma-core/src/api/` (`api-reply.mjs`, `api-agent.mjs` for `save_as`);
+`agent-prompt.mjs` and `agent-tools.mjs` for `vimma_save`); `packages/vimma-core/src/api/` (`api-reply.mjs`, `api-agent.mjs` for `save_as`; new
+`api-pages.mjs`: the `Link` header, the next page's rule, its request and the caps);
 `packages/vimma-core/src/control/control.mjs` (the agent command `agent-save` and `save_as`'s
 validation); `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`,
 `ctl/AgentDownloads.sys.mjs`, `ctl/agent-commands.mjs`, `host/AgentGate.sys.mjs`,
@@ -494,6 +497,86 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     its conversation's `builtin:` connection. Rejected: refusing a name that differs from the
     one the question showed, because two saves of one name asked together would then fail for
     no fault of either; the notice and the result name the file written.
+
+22. **What Delivery 3 settles.** A read with `save_as` whose reply is not a success (a status
+    other than 2xx, or a redirect) is returned as it would be without `save_as`, with nothing
+    saved or asked, because such a reply says what was wrong with the call (agent-apis behaviour
+    14), and a file of an error is no export. The token is scrubbed from each string of the reply
+    after JSON has undone its escapes, rather than from its text, and a string that still spells
+    the token once folded (NFKC) is folded too, because folding the whole reply would change
+    every full-width letter the user keeps, and folding the text before it is parsed could turn a
+    full-width quote into one that ends a string. The written text is then checked for the token
+    in every spelling the scrub knows, as written and folded, and refused if any is there, because
+    a `.csv` row joins cells (`1` and `2` read `1,2`) and a number is no string. The file is
+    capped at four times the 5 MiB reply limit, measured before it is built, and a reply nested
+    deeper than 64 levels is refused, because a `.json` file's indents and a `.csv` file's quotes
+    grow a reply, and the text is held whole while its question waits and shown whole by
+    `:mcp request`. An empty list is refused for `.csv`, because without `fields` it names no
+    columns. The agent download folder is checked after the read's question and before it is
+    sent too, so that a folder M12 refuses costs no request and an agent not yet allowed learns
+    nothing of it. A no is a tool error, `the user declined to save the reply`, and a question
+    that times out or is muted says that the read was sent and nothing was saved, rather than
+    denying the call, because the read was allowed and sent. Rejected: saving a reply that is
+    text or of another type, because `.csv` and `.json` are written from values (decision 8).
+
+    A separate review of Delivery 3 found ways round the first cut, each closed as follows. A
+    `.csv` file has at most 2,000,000 cells, counted from the reply's length and the number of
+    columns before `fields` are applied, because a first object of many keys, or many `fields`,
+    over a run of empty objects made a grid of gigabytes from a small reply before its text could
+    be measured. The token's pattern is built once for a reply, because building it for each
+    string took seconds on a reply of many strings. A `save_as` counts against behaviour 12's
+    rates before the read is sent, because a granted agent could otherwise raise save questions,
+    each holding a file, at the read rate; the threat table counts on those rates. Only a `.csv`
+    file's columns are listed to the model, because a `.json` file has none and an object's keys
+    may be its data. Accepted: a JSON number beyond 2^53 is written rounded, as JavaScript reads
+    it, because keeping its digits needs a JSON reader of Vimma's own.
+
+23. **What Delivery 4 settles.** The `Link` header is read by a parser of Vimma's own, not
+    split on commas, because a comma may sit in a target (`?ids=1,2`) and a quoted value may hold
+    text that reads as another link; only a link's first `rel` counts and a link with an
+    `anchor` is not the page's next, as RFC 8288 section 3 says. The rule of behaviour 19 also
+    refuses a target with a user name or password and one over 2,048 characters, because the
+    first would send credentials the user did not enter and the second is no page address a
+    service needs. A page whose address, without its fragment, was read already in the call ends
+    the following and the result says that more may remain, because a service whose links loop
+    would otherwise fill the 20 pages with copies. A query token the service echoes in its
+    target is dropped and the host puts its place back, so that the token is sent only where the
+    entry says, and the host checks the address against `base` again beside the token, as it
+    does for the first request. Each page is sent with the token read for the first, so that
+    one call asks the key store once. A page over the rates is a failed page, said as `busy`
+    with its wait, rather than a wait inside the call, because the 20 pages fit within the read
+    burst of 30 and an agent near its rate is told when to call again. A failed page is said in
+    Vimma's words with its page number (the status and agent-apis behaviour 14's advice, or the
+    network's or the check's refusal) and none of its body, because its address came from the
+    service and would otherwise reach the model outside the untrusted-content delimiters. The
+    header line counts the characters of every page and names the pages. A `.json` file of one
+    page is the reply as in Delivery 3, and an empty page is kept, since a last page is often
+    empty; a `.csv` file of no row at all is refused. A joined file is capped at 104,857,600 characters, twice the 50 MiB of pages,
+    because a `.json` file's indents grow a reply and the text is held whole while its question
+    waits; a joined `.csv` file at 10,000,000 cells, five times one reply's, measured before the
+    grid is built, because each page is measured against 2,000,000 before `fields` already and
+    the grid of many pages is held whole. A page keeps the method, headers and body of the
+    first request, as behaviour 20 says, because a read whose operation is not `GET` names its
+    next page in the same way.
+
+    A separate review of Delivery 4 found ways round the first cut, each closed as follows. A
+    target whose path, as written or resolved, holds an encoded slash, backslash, dot or percent
+    sign, a backslash, or a dot segment, also one cut by `;`, is not followed, because the URL
+    parser's `..` resolution is not a server's: one that decodes again or reads `..;` as `..`
+    routes such a path outside `base`, and the request builder refuses the same in a path
+    argument. The pages hold at most 10,000,000 values together, the page that would pass it
+    not kept, because a `.json` page has no cell count and 50 MiB of `{}` would be millions of
+    objects held while the question waits. A token entered, forgotten or moved during the
+    following, and a connection that closed, end it, because the following lasts up to 5 minutes
+    and the old token must not be sent on. The first page's status, pause and refused token are
+    told before the next pages', so that its 2xx does not end the run of failures that a later
+    page lengthened, and none of them is said twice. A failed page's text is Vimma's advice only
+    where it holds without the reply (a token refused, a wait, the service failing); a redirect
+    and a refusal of the arguments are said plainly, because the agent gets no body of a page. A
+    `Link` header that could not be read whole says that more may remain, rather than that the
+    list ended. An empty query is dropped, so that a query token gets a place of its own.
+    Rejected: one `:mcp log` row for each page, because the call's row
+    says the pages and the file, and the rows would push other requests out of the log.
 
 ## Security and privacy
 

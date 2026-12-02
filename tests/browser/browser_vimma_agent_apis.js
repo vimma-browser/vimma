@@ -346,6 +346,17 @@ add_task(async function a_yaml_or_missing_description_says_why() {
   );
 });
 
+// Decision 45: a Swagger 2.0 description is lifted to 3.0 in the index worker, before the
+// converter, so it indexes as its 3.0 form does.
+add_task(async function a_swagger_2_description_is_lifted_and_indexed_in_the_worker() {
+  await withApis({ apis: entry("pets2", `${SJS}?swagger`, 'only = ["pet"]\n') }, async () => {
+    Assert.equal((await ApiHost.refresh("pets2")).text, "pets2: 2 operations (of 3; only)");
+    const rows = await ApiHost.list();
+    Assert.equal(rows[0].operations, "2 operations (of 3; only)");
+    Assert.equal(rows[0].error, null);
+  });
+});
+
 add_task(async function a_local_spec_address_is_refused_before_any_request() {
   await withApis({ apis: entry("loop", "https://127.0.0.1:8888/openapi.json") }, async () => {
     const said = (await ApiHost.refresh("loop")).text;

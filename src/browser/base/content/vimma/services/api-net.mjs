@@ -81,6 +81,14 @@ const RATE_HEADERS = Object.freeze([
   "RateLimit-Reset",
   "X-RateLimit-Remaining",
   "X-RateLimit-Reset",
+  "X-Sentry-Rate-Limit-Remaining",
+  "X-Sentry-Rate-Limit-Reset",
+  "X-RateLimit-Remaining-Requests",
+  "X-RateLimit-Reset-Requests",
+  "X-RateLimit-Remaining-Tokens",
+  "X-RateLimit-Reset-Tokens",
+  "X-RateLimit-Remaining-Project-Tokens",
+  "X-RateLimit-Reset-Project-Tokens",
 ]);
 
 /**
