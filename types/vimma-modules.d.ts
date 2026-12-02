@@ -199,6 +199,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/key-log.mjs": typeof import("../src/browser/base/content/vimma/host/key-log.mjs");
   "chrome://browser/content/vimma/host/mcp-ops.mjs": typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs");
   "chrome://browser/content/vimma/host/native-swap.mjs": typeof import("../src/browser/base/content/vimma/host/native-swap.mjs");
+  "chrome://browser/content/vimma/host/open-menus.mjs": typeof import("../src/browser/base/content/vimma/host/open-menus.mjs");
   "chrome://browser/content/vimma/host/outline-ops.mjs": typeof import("../src/browser/base/content/vimma/host/outline-ops.mjs");
   "chrome://browser/content/vimma/host/page-ops.mjs": typeof import("../src/browser/base/content/vimma/host/page-ops.mjs");
   "chrome://browser/content/vimma/host/pane-ops.mjs": typeof import("../src/browser/base/content/vimma/host/pane-ops.mjs");

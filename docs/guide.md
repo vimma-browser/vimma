@@ -898,6 +898,11 @@ In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focuse
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
 or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus.
 
+While one of Firefox's menus is open (a context menu, a toolbar button's menu, a `<select>`
+list), every key is the menu's, as in Firefox: an underlined letter runs its item (`p` on a
+link's menu opens it in a private window), the arrows move, `Esc` closes it, and Vimma's keys
+and the prefix work again once it has closed. Panels such as the main menu keep Vimma's keys.
+
 Clicking into a page that is editable as a whole (a `designMode` document, such as some rich
 text editors' frames) also enters insert.
 
@@ -4088,6 +4093,25 @@ base = "https://petstore3.swagger.io/api/v3"
 - **`write_allowance = false`** never offers `m`, the standing allowance below, for this
   service's writes (the default is `true`); set it for a service that moves money or holds what
   must not change unseen. `:api set <name> write_allowance off` writes it.
+- **`[headers]`**, the one table a service file may hold, at its end, lists up to 8 headers sent
+  with every request of the service, each a header name and a value of 1 to 256 printable
+  ASCII characters, such as a version a service asks for:
+
+  ```toml
+  [headers]
+  X-Api-Version = "2024-01-01"
+  ```
+
+  A header the description requires with one allowed value or a default is sent with that value
+  without it; one the description leaves open makes the call fail with a message that names the
+  header and this table, until you set it here. A credential never goes in the table: a name
+  such as `Authorization`, `Cookie`, or one with `auth`, `token`, `key`, `secret`, `session`,
+  `passw`, `passphrase`, `credential`, `signature`, `csrf`, `jwt` or `bearer` in it is an error
+  that points to `token_header` and `:api token`, which keep the value in Vimma's store rather
+  than in a file you may share. Names the browser sets or that route a request, such as `Host`,
+  `Content-Type` or `X-Original-URL`, are errors too. Only you write the table: no command,
+  proposal or answer does. A write's question ends with `· with 2 headers (:mcp request shows
+them)` when headers go with it, and its `:mcp request` shows each, with its value.
 
 A name is 1 to 32 of `a`-`z`, `0`-`9` and `-`, starting with a letter. At most 32 service files
 are read, in name order. A file with an error puts only its own service out of force: the status
