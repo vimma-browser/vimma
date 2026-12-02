@@ -301,7 +301,10 @@ export function newWindowState(host, win, keymap, env) {
     promptKeys: null,
     timer: null,
     onCancelHints: () => host._cancelHints(state),
-    onMouseDown: () => {
+    onMouseDown: (e) => {
+      // A press the tab line takes leaves the labels and the focused block as they are
+      // (docs/specs/tab-line-mouse.md behaviours 10 and 11).
+      if (state.tabLine?.takes(e)) return;
       host._cancelHints(state);
       state.element.leave();
     },

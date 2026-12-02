@@ -31,6 +31,9 @@ interface FirefoxServices {
   // engine/dom/events/nsIEventListenerService.idl
   els: {
     hasListenersFor(target: EventTarget, type: string): boolean;
+    getListenerInfoFor(
+      target: EventTarget,
+    ): { type: string; capturing: boolean; allowsUntrusted: boolean }[];
   };
   // engine/xpcom/threads/nsIThreadManager.idl
   tm: { readonly mainThread: unknown; dispatchToMainThread(task: () => void): void };

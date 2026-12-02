@@ -60,6 +60,10 @@ Contract fixtures: `tests/contract/config/v1/` and `tests/contract/theme/`, run 
 
 ## Schema v1
 
+Since changed (#1792): `[theme]` also takes `font_size`, an integer from 9 to 32 (CSS pixels, 13
+when left out), and the tokens gain `--vimma-font-scale`, `font_size` over 13 as a short decimal,
+which `tokensToCss` accepts only between 9/13 and 32/13 ([ui-font-size](ui-font-size.md)).
+
 Since changed (#1474): an unknown key with no close match is a warning, `unknown key "<key>";
 skipped`, and only that key is left out; the rest of the file applies. The #1379 note above says
 an older Vimma names a newer key as an unknown key; it also refused the whole file for it, so a

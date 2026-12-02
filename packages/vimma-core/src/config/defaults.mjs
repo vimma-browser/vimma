@@ -11,7 +11,7 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
-import { DEFAULT_THEME_NAME } from "./theme.mjs";
+import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
@@ -66,7 +66,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {{ toolbar?: "shown" | "hidden",
  *   bookmarks_toolbar?: import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting,
  *   pdf_outline?: "shown" | "hidden", tabline?: TabLineSetting,
- *   tabline_width?: number, notice_ms?: number }} [ui]
+ *   tabline_width?: number, tabline_mouse?: boolean, notice_ms?: number }} [ui]
  *   Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
  *   (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
  *   (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
@@ -102,6 +102,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {string} [name]   the built-in palette: "vimma"
  * @property {"system" | "dark" | "light"} [appearance]  the built-in palette's variant
  * @property {string} [font]
+ * @property {number | bigint} [font_size]  CSS pixels; the TOML parser gives a bigint
  * @property {Record<string, string>} [colors]
  */
 
@@ -559,6 +560,7 @@ const theme = {
   source: /** @type {const} */ ("omarchy"),
   name: DEFAULT_THEME_NAME,
   font: "monospace",
+  font_size: FONT_SIZE_DEFAULT,
   colors: {},
 };
 
@@ -595,6 +597,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     // its row, and a second tab shows the line. ui/tabline.mjs falls back to it too.
     tabline: /** @type {const} */ ("auto"),
     tabline_width: TABLINE_WIDTH.default,
+    // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
+    tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true },
@@ -884,10 +888,11 @@ export function configTables({ brief = false } = {}) {
             'appearance = "system"',
             '"system", "dark" or "light" variant; unset, :theme sets it',
           ),
+          set("font", theme.font, "the font of Vimma's interface: font names, separated by commas"),
           set(
-            "font",
-            theme.font,
-            "the font of Vimma's bars, pickers and overlays (a CSS font list)",
+            "font_size",
+            theme.font_size,
+            "px, 9 to 32: the command line and pickers; the other text in proportion",
           ),
         ]),
       ],
@@ -1030,6 +1035,11 @@ export function configTables({ brief = false } = {}) {
             "tabline_width",
             ui.tabline_width,
             `the width of each tab's name in the tab line, in columns (${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max})`,
+          ),
+          set(
+            "tabline_mouse",
+            ui.tabline_mouse,
+            "true: a click on a tab line entry selects, a double click closes",
           ),
           set(
             "notice_ms",

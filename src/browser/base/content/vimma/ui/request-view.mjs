@@ -14,8 +14,9 @@ import { loadCmdlineSheet } from "./cmdline.mjs";
 export const REQUEST_VIEW_ID = "vimma-request-view";
 const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-/** One line's scroll, in CSS pixels: about a line of the panel's 13px monospace text. */
+/** One line's scroll at the default 13px text, in CSS pixels, where the line height is `normal`. */
 const LINE_PX = 20;
+const LINE_FONT_PX = 13;
 /** How often an open view checks that its question still waits. */
 const WAIT_CHECK_MS = 200;
 /**
@@ -107,15 +108,22 @@ export class RequestView {
   key(key) {
     const body = this.body;
     if (!body) return;
-    const page = Math.max(LINE_PX, body.clientHeight - LINE_PX);
+    // A line of the body's text at the size in force (`[theme] font_size`, ui-font-size
+    // decision 14): its line height, or today's 20px in proportion where that is `normal`.
+    const style = this.win.getComputedStyle(body);
+    const line =
+      parseFloat(style.lineHeight) ||
+      (parseFloat(style.fontSize) * LINE_PX) / LINE_FONT_PX ||
+      LINE_PX;
+    const page = Math.max(line, body.clientHeight - line);
     switch (key) {
       case "j":
       case "down":
-        body.scrollTop += LINE_PX;
+        body.scrollTop += line;
         break;
       case "k":
       case "up":
-        body.scrollTop -= LINE_PX;
+        body.scrollTop -= line;
         break;
       case "space":
       case "ctrl+d":

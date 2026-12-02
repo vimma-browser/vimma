@@ -1,10 +1,11 @@
 # Spec: tab-line-mouse
 
-Status: accepted · Area: core (`packages/vimma-core/src/config/config.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/config/config.mjs`,
 `packages/vimma-core/src/config/defaults.mjs`, `packages/vimma-core/src/ui/tabline.mjs`), chrome
-(`ui/tabline.mjs`, `host/VimmaHost.sys.mjs`, `config/ConfigHost.sys.mjs`),
-`src/browser/themes/shared/vimma/tabline.css`, `docs/guide.md`,
-`docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
+(`ui/tabline.mjs`, `host/VimmaHost.sys.mjs`, `host/window-state.mjs`,
+`config/ConfigHost.sys.mjs`), `src/browser/themes/shared/vimma/tabline.css`, `docs/guide.md`,
+`docs/security/06-chrome-ui-rendering.md`, `docs/security/13-page-modes.md` · Upstream patches:
+none · ADR: none
 
 Issue: [#1808](https://github.com/vimma-browser/vimma/issues/1808)
 
@@ -237,6 +238,22 @@ the last first press landed on into an effect: nothing, select a tab, or close a
 `ui/tabline.mjs` adds a `mousedown` and a `mouseleave` listener to the line while the option is
 on, finds the entry under a press with `closest(".vimma-tabline-tab")`, and hands the press to
 the host. The host runs the effect through the paths `gb` and the side panel's `x` already use.
+The window's own capture-phase `mousedown` handler, which ends hint mode and a focused block on
+any press, leaves alone a press the line takes while the option is on, so that the labels of
+`f`, `gh` and `gb` and element mode stay as they are (behaviours 10 and 11). Core judges the
+current tab by the window's selected tab, not by the line's rows, because a tab pinned since the
+line was drawn has no row (decision 12). A prompt that types over a panel (a rename, a token)
+counts as a surface that holds the keyboard, as the panel under it does, and so do the agent
+chat in the side panel's slot, link hints shown in another pane and a tab-modal question of the
+selected tab, such as "leave this page?" (decision 15): a second close of a tab whose question
+is up would skip the question (`Tabbrowser.sys.mjs`, `#tabsPendingPermitUnload`). For the same
+reason the line ignores presses while its own close runs, since the question spins a nested
+event loop inside the press handler. A `/` search being typed stays open on a press the line
+takes. After a close, the line ignores presses until the pointer moves over it or leaves it,
+because GTK counts clicks only up to 3 (`widget/gtk/nsWindow.cpp`): the fourth press of a burst
+would arrive as a first press on the entry that slid under the pointer (behaviour 7). A tab
+without a browser (asleep or never loaded) is named by its workspace id until it is selected,
+then by its new panel, so after a switch the line arms and holds the tab under its new id.
 
 ### Decisions
 
@@ -403,7 +420,8 @@ the host. The host runs the effect through the paths `gb` and the side panel's `
 
 Vitest (`packages/vimma-core/test`):
 
-- `config.test.ts`: `[ui] tabline_mouse accepts true and false`;
+- `config-v2.test.ts`, beside the other `[ui] tabline` tests: `[ui] tabline_mouse accepts true
+and false`;
   `tabline_mouse "on", 1 and "true" are errors that expect a boolean`;
   `tabline_mouse left out resolves to false`;
   `the annotated config has a tabline_mouse line`.
@@ -434,7 +452,8 @@ and a temporary `vimma.config.path`):
   `ctrl+shift+t` reopens it.
 - `a_second_press_on_another_tab_closes_nothing`: the first tab's title changes between the
   presses, so another entry is under the pointer.
-- `a_triple_press_closes_one_tab`.
+- `a_triple_press_closes_one_tab`; `a_fourth_press_waits_for_the_pointer_to_move`.
+- `a_double_press_closes_a_tab_without_a_browser`: a tab that never loaded and one put to sleep.
 - `the_entries_hold_still_in_a_line_that_overflows`: 30 tabs, a double press on the last
   entry in view closes that tab; after `mouseleave` the line fits around the current tab.
 - `a_press_keeps_focus_and_mode`: with the caret in a page's text field, a press on the
@@ -445,13 +464,18 @@ and a temporary `vimma.config.path`):
 - `a_press_under_an_open_surface_does_nothing`: the help overlay, a picker, the command line,
   the side panel and `gb`'s labels.
 - `the_last_tab_follows_close_last`, `a_pane_tab_closes_as_by_key`,
-  `a_beforeunload_question_keeps_the_tab_when_refused`, `a_pinned_tab_stays_with_the_notice`.
+  `a_beforeunload_question_keeps_the_tab_when_refused` (a double press while the question is
+  up, from a close by press or by key, closes nothing), `a_pinned_tab_stays_with_the_notice`.
 - `auto_hides_the_line_after_the_close`.
 - `private_and_agent_workspaces_act_on_their_own_tabs`.
-- `the_line_is_outside_the_drag_region`: the computed `-moz-window-dragging` of the line and of
-  an entry is `default`, and `-moz-user-focus` is `ignore`.
-- `a_press_a_page_dispatches_changes_nothing`: a page dispatches `mousedown` events with a
-  click count of 1 and 2 at the line's coordinates; no tab is switched or closed.
+- `the_line_is_outside_the_drag_region`: no rule that matches the line or an entry sets
+  `-moz-window-dragging`, neither is inside a toolbar or `.browser-titlebar`, and the line's own
+  rule sets `-moz-user-focus: ignore`. The rules are read with `InspectorUtils`, because
+  `getComputedStyle` reports only properties enabled for all content, and both are chrome-only
+  (`layout/style/nsComputedDOMStyle.cpp`).
+- `a_press_a_page_dispatches_changes_nothing`: the line's one `mousedown` listener does not
+  allow untrusted events, and a page that dispatches `mousedown` events with a click count of 1
+  and 2 at the line's coordinates switches and closes nothing.
 - `a_saved_change_applies_without_a_restart`: in two windows; removing the key turns it off.
 - `browser_vimma_tabline.js`, `never_takes_focus`: unchanged, and still passes with the option
   off.

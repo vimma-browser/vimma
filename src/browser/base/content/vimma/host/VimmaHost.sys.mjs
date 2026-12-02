@@ -42,8 +42,10 @@ import { Toolbar } from "../ui/toolbar.mjs";
 import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
 import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
-import { openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
-import { tabById } from "./goto.mjs";
+import { closeTabById, openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
+import { lastTabRule } from "./close-last-ops.mjs";
+import { PINNED_TEXT } from "../core/sidepanel.mjs";
+import { selectedTabId, tabById } from "./goto.mjs";
 import { DEFAULT_FIREFOX_KEYS, FirefoxKeys } from "./firefox-keys.mjs";
 import { boundChords, firefoxShortcuts, pageFirst } from "../core/firefox-keys.mjs";
 import { focusedChromeField, runChromeEdit } from "./edit-keys.mjs";
@@ -218,7 +220,8 @@ const isRemoteBrowserTarget = (target) =>
  * @property {PromptKeys | null} promptKeys  y and n for Firefox's permission prompts
  * @property {number | null} timer   pending-sequence timeout (dispatcher.flush)
  * @property {() => void} onCancelHints  resize, a mouse click in chrome
- * @property {() => void} onMouseDown  a mouse click: hint mode and element focus end
+ * @property {(e: MouseEvent) => void} onMouseDown  a mouse click: hint mode and element focus
+ *   end, except for a press the tab line takes
  * @property {(e: WheelEvent) => void} onWheel  a wheel over the page: the labels follow it
  * @property {HintSession | null} hint
  * @property {ElementFocus} element  the focused text block (docs/specs/element-focus.md)
@@ -686,6 +689,18 @@ function isBrowser(el) {
   return el.localName === "browser" && el.namespaceURI === XUL_NS;
 }
 
+/**
+ * Whether the selected tab shows a tab-modal dialog (a page's "leave this page?", alert, confirm
+ * or prompt): the dialog holds the keys, and a tab line press waits too (tab-line-mouse 15).
+ * @param {BrowserWindow} win
+ */
+function tabDialogOpen(win) {
+  const box = win.gBrowser.getTabDialogBox(win.gBrowser.selectedBrowser);
+  return (
+    box.getTabDialogManager().dialogs.length > 0 || box.getContentDialogManager().dialogs.length > 0
+  );
+}
+
 export const VimmaHost = {
   /**
    * Test-only: formatted chords seen by any window, oldest first.
@@ -903,6 +918,30 @@ export const VimmaHost = {
         labels: () => state.tabLabels,
         subscribe: (fn) => this.onStateChange(win, fn),
         changed: () => this._emit(state),
+        // docs/specs/tab-line-mouse.md decision 15: a prompt typing over a panel holds the keys
+        // as the panel does.
+        // docs/specs/tab-line-mouse.md decision 15: what holds the keys holds the line too. A
+        // prompt typing over a panel, the agent chat in the side panel's slot, link hints in
+        // another pane, and a page's tab-modal question (which a second close would skip).
+        mode: () => {
+          if (state.rename.isOpen || state.apiToken.isOpen || state.agentChat.isOpen) return "help";
+          if (state.hint) return "hint";
+          if (tabDialogOpen(win)) return "help";
+          return this._shownMode(state);
+        },
+        current: () => selectedTabId(win),
+        select: (tabId) => {
+          const tab = tabById(win, tabId);
+          if (tab) this._goToTab(state, () => (win.gBrowser.selectedTab = tab));
+        },
+        // Decision 12: the side panel's x on that tab, so close_last, the pane that takes over,
+        // the page's question and the closed-tab list apply; a pinned tab says why it stays.
+        close: (tabId) => {
+          const tab = tabById(win, tabId);
+          if (!tab) return;
+          if (tab.pinned) state.notice.show(PINNED_TEXT);
+          else closeTabById(win, tab, lastTabRule(state));
+        },
       });
       tabLine.init();
       state.tabLine = tabLine;
@@ -1796,6 +1835,11 @@ export const VimmaHost = {
           this._dispatch(win, state, e, this._mode(state), chord);
           return;
         }
+        // Esc in the address bar leaves it in one press (m1-actor-insert-scroll, issue #1846).
+        if (first && this._escapeUrlbar(state, e, chord, result.action.id)) {
+          consume(e);
+          return;
+        }
         if (first && !modal && !this._runnable(state, result.action.id)) return;
         // A suggestion key with no page focused (docs/specs/page-suggestions.md, issue #1261):
         // the address bar's results while they show; otherwise the chord is as if unbound
@@ -1946,6 +1990,44 @@ export const VimmaHost = {
     const step = suggestionStep(id, true);
     if (step.kind !== "press") return false;
     pressKeyLater(win, step.key, () => focusedChromeField(win) === field && bar.view.isOpen);
+    return true;
+  },
+
+  /**
+   * Esc (bound to `mode.normal`) with focus in the address bar's field: closes its results,
+   * reverts an unsent edit and focuses the selected tab's page (in a split, the focused pane's)
+   * in normal mode, in one press, as Vim's Esc leaves its `:` line (issue #1846). Firefox's own
+   * Esc does one of these per press (UrlbarChildController, DOM_VK_ESCAPE, Firefox 161). Only
+   * Esc: another chord bound to `mode.normal` stays the field's. Returns whether it left.
+   * @param {WindowState} state
+   * @param {KeyboardEvent} e
+   * @param {Chord} chord
+   * @param {string} id  the action the chord runs
+   */
+  _escapeUrlbar(state, e, chord, id) {
+    if (id !== "mode.normal" || chord.key !== "esc") return false;
+    if (chord.ctrl || chord.alt || chord.meta || chord.shift) return false;
+    // An IME's Esc cancels its composition first.
+    if (e.isComposing) return false;
+    const win = state.win;
+    const bar = /** @type {UrlbarInput | null} */ (win.document.getElementById("urlbar"));
+    const field = focusedChromeField(win);
+    if (!bar?.focused || !field || !bar.contains(field) || this._contentBrowser(state)) {
+      return false;
+    }
+    const browser = this._selectedBrowser(state);
+    // A tab-modal dialog keeps its focus: Firefox's Esc stays.
+    if (!browser || browser.hasAttribute("tabDialogShowing")) return false;
+    bar.handleRevert();
+    bar.view.close();
+    browser.focus();
+    // As Esc in a page's field: normal mode, and out of the field focus returns to, held
+    // against the page focusing it again (insert-focus behaviour 6).
+    if (VimmaActors.has(browser)) {
+      if (browserModes.get(browser) === "visual") VimmaActors.caret(browser, "exit");
+      setBrowserModeByUser(browser, "normal");
+      blurPage(browser);
+    }
     return true;
   },
 

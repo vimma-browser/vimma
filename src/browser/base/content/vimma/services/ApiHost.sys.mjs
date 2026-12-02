@@ -2412,14 +2412,16 @@ export const ApiHost = {
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
-   *   saveAs?: string, follow?: SaveFollow }} options
+   *   saveAs?: string, follow?: SaveFollow, pace?: () => Promise<string | null> }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
    *   value for a request whose operation declares it (behaviour 51); the rest as callResult
    *   takes them (`cap`: a batch item's share of the batch's cap, behaviour 38; `saveAs`: a
    *   read's reply comes back whole as the file to save, scrubbed here as a result is,
    *   docs/specs/agent-export.md behaviour 16, with the service's next pages in it (savePages),
-   *   each counted and told through `follow`)
+   *   each counted and told through `follow`; `pace`: a batch's turn of decision 44, taken after
+   *   every other wait, so that the second it counts starts when the request goes out; it
+   *   answers why nothing is to be sent after all, or null)
    * @returns {Promise<CallOutcome>}
    *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
    *   the request once more (behaviour 51);
@@ -2443,6 +2445,7 @@ export const ApiHost = {
       idempotencyKey,
       saveAs,
       follow,
+      pace,
     },
   ) {
     if (!ApiHost.enabled)
@@ -2533,6 +2536,12 @@ export const ApiHost = {
         };
       }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
+    }
+    if (pace) {
+      // Last of the waits: from here to the channel's open there is no await (ApiNet.send).
+      const stop = await pace();
+      if (stop !== null) return { net: "off", error: stop };
+      if (!still()) return { net: "changed", error: changed(service) };
     }
     // Behaviour 51: Vimma's own key, only where the operation declares the header; the agent
     // never sets a header (decision 8).
