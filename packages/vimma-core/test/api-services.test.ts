@@ -787,8 +787,57 @@ describe("the cached index", () => {
         fields: [],
         moreFields: -1,
       },
+      // Delivery 14: a body of alternatives lists each one's fields.
+      ...[
+        "a",
+        [{ label: 1, type: "object", fields: [], moreFields: 0 }],
+        [{ label: "a", type: null, fields: [], moreFields: 0 }],
+        [{ label: "a", type: "object", fields: [{ name: "x" }], moreFields: 0 }],
+        [{ label: "a", type: "object", fields: [], moreFields: 1.5 }],
+      ].map((variants) => ({
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [],
+        moreFields: 0,
+        variants,
+        moreVariants: 0,
+      })),
+      {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [],
+        moreFields: 0,
+        variants: [],
+        moreVariants: -1,
+      },
     ]) {
       expect(readCacheEntry(entry(body), key), JSON.stringify(body)).toBe(null);
+    }
+  });
+
+  // Delivery 14: a find shows an operation's fixed query beside its path, so a cached pair of
+  // another shape is not used either.
+  test("an operation whose fixed query is not the converter's shape is not used", () => {
+    const key = cacheKeySource(url);
+    const first = index.operations[0];
+    const entry = (fixedQuery: unknown) =>
+      JSON.stringify({
+        key,
+        etag: null,
+        checked: 1,
+        index: { ...index, operations: [{ ...first, fixedQuery }] },
+      });
+    expect(readCacheEntry(entry([{ name: "beta", value: "true" }]), key)).not.toBe(null);
+    for (const fixedQuery of [
+      "beta=true",
+      [{ name: "beta" }],
+      [{ name: "beta", value: "a b" }],
+      [{ name: "a&b", value: "1" }],
+      [],
+    ]) {
+      expect(readCacheEntry(entry(fixedQuery), key), JSON.stringify(fixedQuery)).toBe(null);
     }
   });
 
