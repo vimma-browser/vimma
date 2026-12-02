@@ -41,6 +41,24 @@ function sessions(statesByName: Record<string, object> = {}) {
 }
 
 describe("runScenarios", () => {
+  it("hands the steps the session's services and scripted model", async () => {
+    const scenario = scn("m0-apis", {
+      apis: { "api.shop.example": "apis/shop.json" },
+      model: { t: [{ reply: "x" }] },
+      steps: [{ "wait-for-api": [{ method: "GET" }] }, { "wait-for-model": { contains: ["oat"] } }],
+    });
+    const results = await runScenarios([scenario], {
+      startSession: async () => ({
+        ctl: { state: async () => ({}), sendKeys: async () => {}, open: async () => "2" },
+        screenshot: async () => {},
+        apis: { requests: () => [{ method: "GET" }] },
+        model: { results: () => ["oat drink"] },
+        teardown: async () => {},
+      }),
+    });
+    expect(results.map((r) => [r.status, r.error])).toEqual([["pass", undefined]]);
+  });
+
   it("passes, fails with the step, and tears every session down", async () => {
     const { events, startSession } = sessions({ "m0-bad": { mode: "help" } });
     const results = await runScenarios([scn("m0-good"), scn("m0-bad")], { startSession });
