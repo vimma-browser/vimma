@@ -4071,8 +4071,11 @@ base = "https://petstore3.swagger.io/api/v3"
 ```
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
-  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
-  with a message that says so. Vimma reads the operations as the description states them: a
+  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON,
+  or an older Swagger 2.0 one, which Vimma reads as its 3.0 form (Netlify and Slack publish only
+  2.0). Its `host` and `basePath` give `:api add` an `https` address; a 2.0 description that
+  lists only `http`, or whose `host` is not a plain name, is refused. YAML is refused with a
+  message that says so. Vimma reads the operations as the description states them: a
   body that takes one of several shapes (DigitalOcean's droplet actions, Cloudflare's DNS
   records) is shown to the agent shape by shape, each with the value that picks it or its
   title, and an operation the description writes with a fixed query, as OpenAI writes

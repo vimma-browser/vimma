@@ -143,6 +143,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/statusbar.mjs": typeof import("../src/browser/base/content/vimma/core/statusbar.mjs");
   "chrome://browser/content/vimma/core/strings.mjs": typeof import("../src/browser/base/content/vimma/core/strings.mjs");
   "chrome://browser/content/vimma/core/suggestions.mjs": typeof import("../src/browser/base/content/vimma/core/suggestions.mjs");
+  "chrome://browser/content/vimma/core/swagger-lift.mjs": typeof import("../src/browser/base/content/vimma/core/swagger-lift.mjs");
   "chrome://browser/content/vimma/core/switchplan.mjs": typeof import("../src/browser/base/content/vimma/core/switchplan.mjs");
   "chrome://browser/content/vimma/core/tablabels.mjs": typeof import("../src/browser/base/content/vimma/core/tablabels.mjs");
   "chrome://browser/content/vimma/core/tabline.mjs": typeof import("../src/browser/base/content/vimma/core/tabline.mjs");

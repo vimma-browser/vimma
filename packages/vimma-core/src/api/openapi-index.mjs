@@ -3,9 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12 and 14): a service's
- * OpenAPI 3.0 or 3.1 description in, a compact operation index out, and the search
- * vimma_api_find runs over it.
+ * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12, 14 and 45): a
+ * service's OpenAPI 3.0 or 3.1 description, or a Swagger 2.0 one lifted to 3.0
+ * (swagger-lift.mjs), in, a compact operation index out, and the search vimma_api_find runs
+ * over it.
  *
  * A description is a file from the network that anyone can publish or mirror with one line
  * changed, so nothing in it is trusted:
@@ -23,6 +24,8 @@
  * change without a new download, so they apply to a built index (`selectOperations`, `isRead`)
  * rather than being built in.
  */
+
+import { liftSwagger } from "./swagger-lift.mjs";
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
 export const INDEX_VERSION = 7;
@@ -118,6 +121,9 @@ const PATH_CHARS = /^\/[\x21-\x22\x24-\x3e\x40-\x5b\x5d-\x7e]*$/;
 /** Controls, format characters (bidi overrides), line separators and lone surrogates. */
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
 const MARKUP = /<[^<>]{0,200}>/g;
+
+/** The versions the converter reads, as a refusal names them. */
+const READS = "Vimma reads Swagger 2.0 and OpenAPI 3.0 and 3.1 descriptions only.";
 
 /** A description the converter refuses, with a message for the user or the agent. */
 export class OpenApiError extends Error {
@@ -1025,22 +1031,34 @@ function madeId(method, path) {
  * The index of a parsed description.
  * @param {unknown} doc  the description, as JSON.parse returns it
  * @returns {ApiIndex}
- * @throws {OpenApiError} when it is not an OpenAPI 3.0 or 3.1 description with an operation
+ * @throws {OpenApiError} when it is not a Swagger 2.0, OpenAPI 3.0 or 3.1 description with an
+ *   operation
  */
 export function buildIndex(doc) {
   if (!isObj(doc)) throw new OpenApiError("The description is not an OpenAPI description.");
-  if (own(doc, "swagger") !== undefined) {
-    throw new OpenApiError(
-      "The description is Swagger 2.0. Vimma reads OpenAPI 3.0 and 3.1 descriptions only: use " +
-        "the service's OpenAPI 3 description.",
-    );
+  const swagger = own(doc, "swagger");
+  if (swagger !== undefined) {
+    if (own(doc, "openapi") !== undefined) {
+      throw new OpenApiError("The description names both Swagger and OpenAPI versions.");
+    }
+    if (swagger !== "2.0") {
+      const named = short(swagger, 20, /^[\w.-]+$/) ? `Swagger ${swagger}` : "not Swagger 2.0";
+      throw new OpenApiError(`The description is ${named}. ${READS}`);
+    }
+    // Decision 45: Netlify and Slack publish only 2.0, which lifts to 3.0 by a fixed mapping. One
+    // past the limit, so the index still says it was cut.
+    const lifted = liftSwagger(doc, { maxOperations: MAX_OPERATIONS + 1 });
+    if (lifted.servers === null) {
+      throw new OpenApiError(
+        "The description's host, basePath or schemes names no https address Vimma can use.",
+      );
+    }
+    return { ...buildIndex(lifted), openapi: "2.0" };
   }
   const version = own(doc, "openapi");
   if (typeof version !== "string" || !/^3\.[01]\.\d{1,3}(?:-[\w.]{1,20})?$/.test(version)) {
     const named = short(version, 20, /^[\w.-]+$/) ? `OpenAPI ${version}` : "not OpenAPI 3";
-    throw new OpenApiError(
-      `The description is ${named}. Vimma reads OpenAPI 3.0 and 3.1 descriptions only.`,
-    );
+    throw new OpenApiError(`The description is ${named}. ${READS}`);
   }
   const paths = own(doc, "paths");
   if (!isObj(paths)) throw new OpenApiError("The description has no paths.");
