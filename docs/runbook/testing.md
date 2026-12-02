@@ -44,6 +44,32 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
+### The leak guard
+
+Every file in `tests/browser/` runs in the same browser as the files before and after it, so
+Vimma state that one file leaves behind can fail another file that never touched it, and only
+when the shards happen to put the two next to each other (#1905). The harness already fails a
+file that leaves a tab, a window or a XUL popup behind. `head.js` adds a leak guard that runs
+after a file's own cleanups and fails the file, naming each leak, when it leaves:
+
+- one of Vimma's prompts, pickers, panels or overlays open, a key sequence pending, or hint mode
+  on;
+- a split open;
+- the workspaces model and the window's open tabs out of step, or another workspace shown than
+  the one shown when the file started;
+- an agent question waiting, or a control socket connection open;
+- the workspace definitions, or any `vimma.*` pref, changed from the file's start. Prefs set with
+  `SpecialPowers.pushPrefEnv` are popped first, so they never count.
+
+The guard then puts back what it can (it closes the prompt, resets the keys, restores the pref),
+so that the next file starts clean and the failure stays with the file that leaked. A notice
+still on screen is hidden and logged, not failed: it goes by itself after its time, but the next
+file can start within that time.
+
+To fix a flagged file, undo the state in its own `registerCleanupFunction`: restore a pref to
+the value it had when the file started (not `clearUserPref`, when the profile or `config.toml`
+had set it), cancel a pending prefix with `Esc`, close what it opened.
+
 ### Test browsers stay off the desktop's D-Bus
 
 A test browser on a Linux desktop would otherwise send its system notifications to the
