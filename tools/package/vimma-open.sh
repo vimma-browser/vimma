@@ -5,33 +5,71 @@
 #
 # vimma-open: the desktop entry's launcher, and the command for `BROWSER=vimma-open` (specs
 # docs/specs/workspace-routing.md, decision 6, and docs/specs/app-routes.md, decisions 6 to 10).
-# The running Vimma gets a command line over D-Bus with nothing about who sent it. This walks
-# the parent processes in /proc, nearest first, past openers and wrappers, keeping every other
-# program and shell up to the terminal or app the desktop started (`python3,zsh,herdr,zsh,
-# ghostty`), and hands `vimma -vimma-from <names> <url>` off with VIMMA_FROM=<names> (read by a
-# Vimma that this call starts), so `[[routes]] app = "..."` rules can apply. The names are a
-# hint: only lower-case tokens are passed, and Vimma checks them again. When no name is known (a
-# Flatpak app behind the portal, a parent already gone), it hands off `vimma <url>`.
-# `vimma-open --from <app> <url>` names the program itself and skips the walk. Any other
-# arguments go to `vimma` unchanged.
+# The running Vimma gets a command line over D-Bus (on macOS, over its remote port) with nothing
+# about who sent it. This walks the parent processes, nearest first, past openers and wrappers,
+# keeping every other program and shell up to the terminal or app the desktop started
+# (`python3,zsh,herdr,zsh,ghostty`), and hands `vimma -vimma-from <names> <url>` off with
+# VIMMA_FROM=<names> (read by a Vimma that this call starts), so `[[routes]] app = "..."` rules
+# can apply. The names are a hint: only lower-case tokens are passed, and Vimma checks them
+# again. When no name is known (a Flatpak app behind the portal, a parent already gone), it hands
+# off `vimma <url>`. `vimma-open --from <app> <url>` names the program itself and skips the walk.
+# Any other arguments go to `vimma` unchanged.
 #
-# A step of the walk starts no process (the shell's `read`, never cat or tr; only under an
-# AppImage runtime, a readlink to recognise it), and the walk never runs a command of a
-# multiplexer it passes: its server ends the list, since nothing it could ask names the right
-# terminal (app-routes, decision 7).
+# On Linux a step of the walk starts no process (the shell's `read` on /proc, never cat or tr;
+# only under an AppImage runtime, a readlink to recognise it). macOS has no /proc: there it takes
+# one `ps` listing of the user's own processes and walks that in the shell. The walk never runs a
+# command of a multiplexer it passes: its server ends the list, since nothing it could ask names
+# the right terminal (app-routes, decision 7).
 #
-# VIMMA_BIN (the browser), VIMMA_OPEN_PROC and VIMMA_OPEN_PPID (a fake /proc, for tests) override.
-# They give the caller no more than `--from` does: whatever they point at comes out only as
-# token names.
+# On macOS it lives in the app bundle, Vimma.app/Contents/Resources/vimma-open (the Homebrew
+# cask links it onto PATH), and hands a running Vimma the link through the bundle's own vimma, or
+# has LaunchServices start Vimma (`open -a`) when none runs, so Vimma never becomes the terminal's
+# child (app-routes, decision 9).
+#
+# VIMMA_BIN (the browser), VIMMA_OPEN_PROC and VIMMA_OPEN_PPID (a fake /proc, for tests) and
+# VIMMA_OPEN_MACOS_TOOLS (a directory holding the ps, pgrep and open to run, for tests; it selects
+# the macOS walk) override. They give the caller no more than `--from` does: whatever they point
+# at comes out only as token names, and the caller could run any of those programs itself.
 
 proc=${VIMMA_OPEN_PROC:-/proc}
 
-# The browser: VIMMA_BIN, else the vimma next to this script (the packages install both in one
-# directory), else vimma on PATH.
+# macOS: no /proc, one ps listing instead, and `open` to start Vimma.
+macos=
+if [ -n "${VIMMA_OPEN_MACOS_TOOLS:-}" ]; then
+  macos=1
+  ps=$VIMMA_OPEN_MACOS_TOOLS/ps
+  pgrep=$VIMMA_OPEN_MACOS_TOOLS/pgrep
+  open=$VIMMA_OPEN_MACOS_TOOLS/open
+elif [ -z "${VIMMA_OPEN_PROC:-}" ] && [ ! -d /proc/self ] && [ "$(uname -s)" = Darwin ]; then
+  macos=1
+  ps=/bin/ps
+  pgrep=/usr/bin/pgrep
+  open=/usr/bin/open
+fi
+
+# Where this script really is: the cask's vimma-open is a link to the one in the bundle. Not
+# needed on Linux when VIMMA_BIN names the browser.
+here=
+if [ -z "${VIMMA_BIN:-}" ] || [ -n "$macos" ]; then here=$(dirname "$(readlink -f "$0")"); fi
+# The app bundle around it, on macOS: Vimma.app/Contents/Resources/vimma-open.
+app=
+case $here in
+  */Contents/Resources)
+    if [ -x "${here%/Resources}/MacOS/vimma" ]; then app=${here%/Contents/Resources}; fi
+    ;;
+esac
+
+# The browser: VIMMA_BIN, else the vimma next to this script (the Linux packages install both in
+# one directory), else the bundle's, else vimma on PATH.
 bin=${VIMMA_BIN:-}
 if [ -z "$bin" ]; then
-  here=$(dirname "$(readlink -f "$0")")
-  if [ -x "$here/vimma" ]; then bin="$here/vimma"; else bin=vimma; fi
+  if [ -x "$here/vimma" ]; then
+    bin="$here/vimma"
+  elif [ -n "$app" ]; then
+    bin="$app/Contents/MacOS/vimma"
+  else
+    bin=vimma
+  fi
 fi
 
 # Whether $1 is a token: [a-z0-9][a-z0-9._+-]{0,63}. Letters are listed, not ranges: a range
@@ -45,7 +83,7 @@ token() {
   [ "${#1}" -le 64 ]
 }
 
-# $1 lower-cased, into $low, with no process: comm is at most 15 bytes.
+# $1 lower-cased, into $low, with no process: comm is at most 15 bytes (16 on macOS).
 UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 LOWER=abcdefghijklmnopqrstuvwxyz
 lower() {
@@ -105,7 +143,58 @@ $line"; fi
   [ -n "$stat" ]
 }
 
+# macOS: the user's processes from one ps listing, indexed in the shell by pid, as n_<pid>
+# (ucomm) and pp_<pid> (the parent). ps prints a name as it is, so a name holding a newline
+# makes a line of its own: a pid listed twice (d_<pid>) is never believed, so such a name cannot
+# forge a parent. -U selects by real user, which keeps the setuid login between a terminal and
+# its shell in the listing; -A would list every user's processes.
+index_ps() {
+  listing=$("$ps" -U "$(id -u)" -o pid=,ppid=,ucomm= 2>/dev/null) || listing=
+  while IFS= read -r row; do
+    row=${row#"${row%%[! ]*}"}
+    p=${row%% *}
+    row=${row#"$p"}
+    row=${row#"${row%%[! ]*}"}
+    pp=${row%% *}
+    # One space before ucomm, which keeps any spaces of its own; ps pads it to 16 columns.
+    name=${row#"$pp"}
+    name=${name# }
+    name=${name%"${name##*[! ]}"}
+    case $p in '' | *[!0123456789]*) continue ;; esac
+    case $pp in '' | *[!0123456789]*) continue ;; esac
+    # $p is digits only, so it can be part of a variable name; the name itself is only ever
+    # assigned, never parsed.
+    eval "seen=\${n_$p+x}"
+    if [ -n "$seen" ]; then
+      eval "d_$p=1"
+    else
+      eval "n_$p=\$name pp_$p=\$pp"
+    fi
+  done <<EOF
+$listing
+EOF
+}
+
+# The name of process $1 into $comm and its parent into $ppid; fails when it is not known.
+step() {
+  if [ -n "$macos" ]; then
+    case $1 in '' | *[!0123456789]*) return 1 ;; esac
+    eval "seen=\${n_$1+x} twice=\${d_$1-}"
+    [ -n "$seen" ] && [ -z "$twice" ] || return 1
+    eval "comm=\$n_$1 ppid=\$pp_$1"
+    return 0
+  fi
+  read_stat "$1" 2>/dev/null || return 1
+  # "pid (comm) state ppid ...": comm may hold spaces and parentheses, so cut at the last ")".
+  rest=${stat##*) }
+  ppid=${rest#* }
+  ppid=${ppid%% *}
+  comm=${stat#*\(}
+  comm=${comm%) *}
+}
+
 walk() {
+  [ -z "$macos" ] || index_ps
   list=
   count=0
   last=
@@ -121,18 +210,12 @@ walk() {
       break
     fi
     steps=$((steps + 1))
-    read_stat "$pid" 2>/dev/null || break
-    # "pid (comm) state ppid ...": comm may hold spaces and parentheses, so cut at the last ")".
-    rest=${stat##*) }
-    ppid=${rest#* }
-    ppid=${ppid%% *}
-    comm=${stat#*\(}
-    comm=${comm%) *}
+    step "$pid" || break
     lower "$comm"
     case $low in
       "tmux: server" | "tmux: client") low=tmux ;;
     esac
-    if [ -n "${APPIMAGE:-}" ] && [ "$(readlink "$proc/$pid/exe" 2>/dev/null)" = "$APPIMAGE" ]; then
+    if [ -z "$macos" ] && [ -n "${APPIMAGE:-}" ] && [ "$(readlink "$proc/$pid/exe" 2>/dev/null)" = "$APPIMAGE" ]; then
       : # the AppImage runtime that started our AppRun: its exe is the .AppImage file
     elif stop "$low"; then
       break
@@ -199,6 +282,42 @@ handoff() {
   exit 0
 }
 
+# macOS: a running Vimma gets the link from the bundle's vimma, which forwards it over the remote
+# port and exits; one that is not running is started by LaunchServices (`open -a`), with the URL
+# as an argument and the names in VIMMA_FROM, so it is never the terminal's child, and no Apple
+# Event is sent (one would need the Automation permission). `open` passes its own environment on,
+# so VIMMA_FROM is unset there and given with --env only. Outside a bundle (a build from source),
+# only the first way. $1: the names ("" for none); $2: the URL.
+handoff_macos() {
+  unset VIMMA_FROM
+  if [ -n "$app" ] && ! "$pgrep" -U "$(id -u)" -x vimma >/dev/null 2>&1; then
+    if [ -n "$1" ]; then exec "$open" -a "$app" --env "VIMMA_FROM=$1" --args "$2"; fi
+    exec "$open" -a "$app" --args "$2"
+  fi
+  if [ -n "$1" ]; then
+    VIMMA_FROM=$1
+    export VIMMA_FROM
+    set -- "$bin" -vimma-from "$1" "$2"
+  else
+    set -- "$bin" "$2"
+  fi
+  nohup "$@" </dev/null >/dev/null 2>&1 &
+  exit 0
+}
+
+# Hands the URL $2 off with the names $1 ("" for none), and never a VIMMA_FROM this launcher did
+# not set (one inherited from the caller's environment).
+send() {
+  [ -z "$macos" ] || handoff_macos "$1" "$2"
+  if [ -n "$1" ]; then
+    VIMMA_FROM=$1
+    export VIMMA_FROM
+    handoff "$bin" -vimma-from "$1" "$2"
+  fi
+  unset VIMMA_FROM
+  handoff "$bin" "$2"
+}
+
 # A single argument that starts with "-" would reach vimma as a flag (-profile,
 # -remote-debugging-port...): refuse it.
 refuse_flag() {
@@ -216,22 +335,13 @@ if [ "${1-}" = "--from" ]; then
     exit 64
   fi
   refuse_flag "$3"
-  VIMMA_FROM=$2
-  export VIMMA_FROM
-  handoff "$bin" -vimma-from "$2" "$3"
+  send "$2" "$3"
 fi
 
 if [ "$#" -eq 1 ]; then
   refuse_flag "$1"
   walk
-  if [ -n "$names" ]; then
-    VIMMA_FROM=$names
-    export VIMMA_FROM
-    handoff "$bin" -vimma-from "$names" "$1"
-  fi
-  # Never a VIMMA_FROM this launcher did not set (one inherited from the caller's environment).
-  unset VIMMA_FROM
-  handoff "$bin" "$1"
+  send "$names" "$1"
 fi
 
 unset VIMMA_FROM

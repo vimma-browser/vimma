@@ -3,7 +3,10 @@
 // NSWorkspace, as Slack or Ghostty do, and the link must open in the workspace of the rule that
 // names the helper, both while Vimma runs and when the link starts it. A link opened with
 // `open -a` carries no names even when VIMMA_FROM is set in the caller's environment
-// (MacApplicationDelegate-mm.patch, R7 in docs/security/02-workspace-routing.md).
+// (MacApplicationDelegate-mm.patch, R7 in docs/security/02-workspace-routing.md). The bundle's
+// own vimma-open (Contents/Resources/vimma-open), run under stub processes named after a
+// terminal and its shell as `BROWSER=vimma-open` runs it, names them, both while Vimma runs and
+// when it starts Vimma through LaunchServices, and returns at once.
 //
 //   node tools/e2e/macos-app-routes.ts --app <Vimma.app>
 //
@@ -12,7 +15,15 @@
 // a headless start never receives Apple Events, because it does not run AppKit's event loop
 // while it starts (MacApplicationDelegate.mm, InitializeMacApp).
 import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -29,14 +40,19 @@ export const OPENER_ID = "dev.vimma.test.link-opener";
 export const OPENER_EXE = "link-opener";
 /** The same helper as a bare executable, outside any bundle (decision 12: it names nothing). */
 export const BARE_EXE = "vimma-bare-opener";
+/** The stub processes vimma-open runs under, farthest first: a terminal and its shell. */
+export const TERMINAL_CHAIN = ["ghostty", "zsh"];
+/** The page the terminal's rule routes to `dev`. */
+export const TERMINAL_PAGE = (base: string) => `${base}lean-read.html`;
 const LSREGISTER =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
 /**
  * config.toml for every start: the helper's bundle identifier routes `article.html` to `work`,
  * its executable name routes `long.html` to `dev`, as would the bare helper's name for
- * `form.html` if it were passed, and any other link from the page server goes to `admin` by its
- * domain. `home`, which no rule names, is shown at the start.
+ * `form.html` if it were passed, a link from the stub terminal routes `lean-read.html` to `dev`,
+ * and any other link from the page server goes to `admin` by its domain. `home`, which no rule
+ * names, is shown at the start.
  * @param base the page server's base URL, with a trailing slash
  */
 export function smokeConfig(base: string): string {
@@ -61,6 +77,11 @@ workspace = "dev"
 [[routes]]
 app = "${BARE_EXE}"
 url = "${base}form.html"
+workspace = "dev"
+
+[[routes]]
+app = "${TERMINAL_CHAIN[0]}"
+url = "${TERMINAL_PAGE(base)}"
 workspace = "dev"
 
 [[routes]]
@@ -105,6 +126,63 @@ type State = { workspace?: string | null; tabs?: Array<{ url?: string }> } | nul
 /** Whether `state` shows `workspace` with a tab on `url` in it. */
 export function stateShows(state: State, { workspace, url }: { workspace: string; url: string }) {
   return state?.workspace === workspace && (state.tabs ?? []).some((t) => t.url === url);
+}
+
+/**
+ * vimma-open's environment: the runner's without a VIMMA_FROM, plus XRE_PROFILE_PATH, which
+ * Firefox's profile selection takes before anything else (nsToolkitProfileService.cpp,
+ * SelectStartupProfile). So the vimma that forwards a link looks for the test profile's instance,
+ * and a Vimma that `open -a` starts, which inherits open's environment, runs on that profile.
+ */
+export function vimmaOpenEnv(
+  profile: string,
+  env: Record<string, string | undefined>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && k !== "VIMMA_FROM") out[k] = v;
+  out.XRE_PROFILE_PATH = profile;
+  return out;
+}
+
+/**
+ * Copies of tools/package/test/process-stub.c named after TERMINAL_CHAIN, in `root`: macOS names a
+ * process after its executable, so each copy shows as the program it stands for.
+ */
+async function buildChain(root: string) {
+  const dir = join(root, "chain");
+  mkdirSync(dir);
+  const stub = join(dir, "process-stub");
+  await run("xcrun", [
+    "cc",
+    "-mmacosx-version-min=13.0",
+    "-O",
+    "-o",
+    stub,
+    join(REPO, "tools/package/test/process-stub.c"),
+  ]);
+  for (const name of TERMINAL_CHAIN) await run("cp", [stub, join(dir, name)]);
+  return TERMINAL_CHAIN.map((name) => join(dir, name));
+}
+
+/**
+ * Runs the bundle's vimma-open on `url` under the stub chain, as a CLI in a terminal does with
+ * `BROWSER=vimma-open`, and waits for it: it must hand the link off and exit 0 at once.
+ */
+async function openFromTerminal(chain: string[], vimma: string, url: string, profile: string) {
+  const [top, ...rest] = chain;
+  if (!top) throw new Error("no stub chain");
+  const started = Date.now();
+  await run(top, [...rest, join(vimma, "Contents/Resources/vimma-open"), url], {
+    env: vimmaOpenEnv(profile, process.env),
+    timeout: 20_000,
+  });
+  console.log(`vimma-open: returned in ${Date.now() - started} ms`);
+}
+
+/** The parent pid of `pid`, from ps. */
+async function parentOf(pid: number) {
+  const { stdout } = await run("/bin/ps", ["-o", "ppid=", "-p", String(pid)]);
+  return Number(stdout.trim());
 }
 
 /** Copies Vimma into ~/Applications and builds the helper there; both registered. */
@@ -253,7 +331,9 @@ async function main() {
   refuseOutsideCi(process.env);
   const { values } = parseArgs({ options: { app: { type: "string" } } });
   if (!values.app) throw new Error("usage: macos-app-routes.ts --app <Vimma.app>");
-  const root = mkdtempSync(join(tmpdir(), "vimma-app-routes-"));
+  // Resolved (TMPDIR is under /var, a link to /private/var): vimma-open names the profile by
+  // XRE_PROFILE_PATH, which must be the very path the running Vimma was given.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "vimma-app-routes-")));
   const pages = await startPageServer(join(REPO, "tests/e2e/fixtures"));
   const apps = await install(values.app);
   const article = `${pages.base}article.html`;
@@ -309,6 +389,33 @@ async function main() {
       const vimma = await connect(dir);
       try {
         await expectShown(vimma.client, { workspace: "admin", url: article }, "inherited");
+      } finally {
+        await quit(vimma);
+      }
+    });
+    const chain = await buildChain(root);
+    const lean = TERMINAL_PAGE(pages.base);
+    await check("vimma-open, running", async () => {
+      const dir = profile(root, pages.base);
+      await run("open", ["-a", apps.vimma, "--args", "--profile", dir]);
+      const vimma = await connect(dir);
+      try {
+        await openFromTerminal(chain, apps.vimma, lean, dir);
+        await expectShown(vimma.client, { workspace: "dev", url: lean }, "vimma-open, running");
+      } finally {
+        await quit(vimma);
+      }
+    });
+    await check("vimma-open, cold start", async () => {
+      const dir = profile(root, pages.base);
+      // Returns before Vimma has started: the started Vimma is launchd's child, not the chain's.
+      await openFromTerminal(chain, apps.vimma, lean, dir);
+      const vimma = await connect(dir);
+      try {
+        const parent = await parentOf(vimma.pid);
+        if (parent !== 1) throw new Error(`vimma-open, cold start: Vimma's parent is ${parent}`);
+        console.log("ok: vimma-open, cold start: Vimma is launchd's child");
+        await expectShown(vimma.client, { workspace: "dev", url: lean }, "vimma-open, cold start");
       } finally {
         await quit(vimma);
       }

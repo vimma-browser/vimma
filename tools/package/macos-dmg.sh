@@ -64,6 +64,12 @@ if [ -n "${VIMMA_CTL:-}" ]; then
   "$rcodesign" sign "$app/Contents/MacOS/vimma-ctl"
 fi
 
+# vimma-open, the command for `BROWSER=vimma-open` (spec app-routes, Delivery item 4), in every
+# build: the weekly build's smoke drives it. Resources, not MacOS: it is a script, which the app's
+# signature seals as a resource, and the cask links it onto PATH.
+cp "$(dirname "$0")/vimma-open.sh" "$app/Contents/Resources/vimma-open"
+chmod 755 "$app/Contents/Resources/vimma-open"
+
 # A disk image mounted on a Mac leaves Finder attributes that a strict verify rejects.
 if command -v xattr > /dev/null 2>&1; then xattr -cr "$app"; fi
 

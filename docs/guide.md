@@ -552,7 +552,9 @@ brew install --cask vimma-browser/tap/vimma
 ```
 
 Homebrew checks the download against the SHA-256 the cask pins, puts Vimma in Applications and
-`vimma` on your `PATH`. A notarised release opens at once; an ad hoc signed one still needs
+`vimma`, `vimma-ctl` and `vimma-open` on your `PATH` (`vimma-open` routes links from command-line
+tools by the terminal they run in: [By application](#routing-which-workspace-a-link-opens-in)). A
+notarised release opens at once; an ad hoc signed one still needs
 **Open Anyway** on its first open, as in "The first open" above, and `brew info vimma` shows that
 note again. The cask comes from the release itself: each
 release carries it as `vimma.rb`, listed and signed in `SHA256SUMS-macos`, and the tap gets that
@@ -5131,7 +5133,8 @@ programs asked (through `/proc`, skipping openers such as `xdg-open` and `gio`) 
 A link carries up to eight program names, nearest first, shells included: `az login` run in a
 herdr pane in Ghostty carries `python3, zsh, herdr, zsh, ghostty`, so a rule can name whichever
 of them stands for the role, and the rule naming the nearest one wins. On Linux, app rules need
-`vimma-open` ([limits.md](limits.md#workspaces-by-design)).
+`vimma-open` ([limits.md](limits.md#workspaces-by-design)); on macOS it is for command-line
+tools (below).
 
 **On macOS**, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
 carries that app's bundle identifier and the name of its program, lower-cased:
@@ -5139,9 +5142,9 @@ carries that app's bundle identifier and the name of its program, lower-cased:
 are declared by the app itself, so another app on your Mac can claim them: for a workspace that
 holds privileged sign-ins, pair `app` with `domain`, so that an app that only claims a name opens
 nothing but the sign-in host there. An app in Apple's sandbox, as App Store apps are, carries
-only its bundle identifier. `vimma-open` is not in the app bundle yet, so on macOS the links of
-command-line tools carry no names, and neither do links a tool opens with `open` or `osascript`,
-nor pages handed over from another device (Handoff).
+only its bundle identifier. A link a command-line tool opens itself with `open` or `osascript`
+carries no names, and neither does a page handed over from another device (Handoff); set
+`BROWSER`, below, for command-line tools.
 
 Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
 `BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
@@ -5151,6 +5154,19 @@ terminal and multiplexer they run in:
 # ~/.zshrc (or ~/.bashrc; in config.fish: set -gx BROWSER vimma-open)
 export BROWSER=vimma-open
 ```
+
+On macOS, `vimma-open` is inside the app, `Vimma.app/Contents/Resources/vimma-open`, and the
+Homebrew cask puts it on your `PATH`, so the line above works as it is. If you installed from
+the `.dmg`, give its full path instead:
+
+```sh
+export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
+```
+
+There it reads the programs from one `ps` listing of your own processes. When Vimma is running,
+it hands the link to it; when Vimma is not, it has macOS start Vimma (as `open -a` does), so
+Vimma does not become a child of the terminal. A Python from python.org or Homebrew runs as
+`Python`, so `az login` in Ghostty carries `python, zsh, ghostty` on a Mac.
 
 ```toml
 [[routes]]
