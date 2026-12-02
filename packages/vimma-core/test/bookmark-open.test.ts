@@ -102,7 +102,73 @@ describe("bookmarkOpenItems: every stored bookmark, never a folder", () => {
   });
 });
 
+describe("bookmarkOpenItems: what a row says after its folders", () => {
+  const one = (uri: string, title = "B") =>
+    bookmarkOpenItems(
+      fromPlaces(folder("r", "", [folder(PLACES_ROOTS.menu, "menu", [bm("b", title, uri)])])),
+    )[0] as BookmarkItem;
+
+  test("a bookmark that does not open from Vimma shows its scheme, in lower case", () => {
+    expect(byId("x1")).toMatchObject({ host: "", detail: "other · data:" });
+    expect(one("DATA:text/plain,x").detail).toBe("menu · data:");
+    expect(one("view-source:https://a.example/").detail).toBe("menu · view-source:");
+  });
+
+  test("the host is read from the start of the URL, never from a URL inside it", () => {
+    expect(one("data:text/html,https://evil.example/").detail).toBe("menu · data:");
+    expect(one("data:text/html,https://evil.example/").host).toBe("");
+  });
+
+  test("a web address's user name is not part of its host", () => {
+    expect(one("https://alice@example.com/x")).toMatchObject({
+      host: "example.com",
+      detail: "menu · example.com",
+    });
+    expect(one("https://a@example.com/").host).toBe("example.com");
+  });
+
+  test("an untitled URL is shown whole up to its limit, then cut with an ellipsis", () => {
+    const at = `https://a.example/${"p".repeat(200 - 18)}`;
+    expect([...at]).toHaveLength(200);
+    expect(one(at, "").display).toBe(at);
+    expect(one(`${at}q`, "").display).toBe(`${at}\u2026`);
+  });
+
+  test("a tree rooted at the toolbar puts no folder under menu", () => {
+    const rows = bookmarkOpenItems(fromPlaces(places, "toolbar"));
+    expect(rows.map((i) => [i.bookmarkId, i.path])).toEqual([
+      ["g1", "menu"],
+      ["g2", "menu"],
+      ["s1", "work"],
+      ["d1", "work"],
+    ]);
+  });
+});
+
 describe("bookmarkOpenTarget: what the typed title does", () => {
+  test("no title never opens a bookmark whose title is only spaces", () => {
+    const rows = bookmarkOpenItems(
+      fromPlaces(
+        folder("r", "", [
+          folder(PLACES_ROOTS.menu, "menu", [bm("b", "   ", "https://b.example/")]),
+        ]),
+      ),
+    );
+    expect(bookmarkOpenTarget(rows, "")).toEqual({ kind: "pick", query: "" });
+  });
+
+  test("a refusal quotes a title of exactly the limit whole, and a longer one cut", () => {
+    const at = "q".repeat(BOOKMARK_OPEN_QUOTE_MAX);
+    expect(bookmarkOpenTarget(items(), at)).toEqual({
+      kind: "refuse",
+      text: `bookmark: none matches "${at}"`,
+    });
+    expect(bookmarkOpenTarget(items(), `${at}z`)).toEqual({
+      kind: "refuse",
+      text: `bookmark: none matches "${at}\u2026"`,
+    });
+  });
+
   test("no title: the picker over every bookmark", () => {
     expect(bookmarkOpenTarget(items(), undefined)).toEqual({ kind: "pick", query: "" });
     expect(bookmarkOpenTarget(items(), "   ")).toEqual({ kind: "pick", query: "" });

@@ -9,6 +9,7 @@ import {
   nextTabLineSetting,
   startTabLabels,
   tabCountRefusal,
+  tabLabelCase,
   tabLabelKey,
   tabLineEntries,
   tabLinePress,
@@ -796,5 +797,149 @@ describe("types", () => {
   test("entries are plain data", () => {
     const e: TabLineEntry = tabLineEntries([row(1, "x", { active: true })], [])[0] as TabLineEntry;
     expect(Object.isFrozen(e)).toBe(true);
+  });
+});
+
+describe("fitTabLine, widths and labels: exact edges", () => {
+  const pages = (count: number, current: number) =>
+    tabLineEntries(
+      rows(count, current, (n) => `example page ${n}`),
+      [],
+    );
+  const shown = (fit: TabLineFit) => fit.items.map((i) => i.number);
+
+  test("a name exactly as wide as nameWidth is whole; one column shows its first letter", () => {
+    const entries = tabLineEntries([row(1, "abcdef", { active: true }), row(2, "xyz")], []);
+    expect(fitTabLine(entries, { width: 200, nameWidth: 6 }).items.map((i) => i.name)).toEqual([
+      "abcdef",
+      "xyz",
+    ]);
+    expect(fitTabLine(entries, { width: 200, nameWidth: 1 }).items.map((i) => i.name)).toEqual([
+      "a",
+      "x",
+    ]);
+  });
+
+  test("a tab in a pane takes a column for its mark; the hidden counts take theirs", () => {
+    const item = { number: 7, name: "", pane: false, playing: false };
+    expect(itemWidth(item)).toBe(3);
+    expect(itemWidth({ ...item, pane: true })).toBe(4);
+    expect(itemWidth({ ...item, playing: true })).toBe(5);
+    expect(lineWidth({ items: [], before: 2, after: 13 })).toBe(3 + 4);
+  });
+
+  test("without labels an entry's label is null", () => {
+    const [item] = fitTabLine(tabLineEntries([row(1, "a", { active: true })], []), {
+      width: 200,
+      nameWidth: 14,
+    }).items;
+    expect(item).toHaveProperty("label", null);
+  });
+
+  test("labels shown: the names get the widest width that fits, up to the line's last column", () => {
+    const entries = tabLineEntries(
+      rows(5, 3, (n) => `abcdefghij${n}`),
+      [],
+    );
+    const labels = startTabLabels(
+      entries.map((e) => e.tabId),
+      "asdf",
+    );
+    const names = (width: number) =>
+      fitTabLine(entries, { width, nameWidth: 14, labels }).items.map((i) => i.name);
+    // Two columns a name, each with its space: exactly 42 columns.
+    expect(names(42)).toEqual(Array(5).fill("a…"));
+    expect(lineWidth(fitTabLine(entries, { width: 42, nameWidth: 14, labels }))).toBe(42);
+    expect(names(41)).toEqual(Array(5).fill("a"));
+    expect(names(60)).toEqual(Array(5).fill("abcd…"));
+  });
+
+  test("a hold that fits exactly, with a one-digit count on each side, is kept", () => {
+    const fit = fitTabLine(pages(12, 4), {
+      width: 60,
+      nameWidth: 14,
+      hold: { first: "t2", last: "t4" },
+    });
+    expect(shown(fit)).toEqual([2, 3, 4]);
+    expect([fit.before, fit.after, lineWidth(fit)]).toEqual([1, 8, 60]);
+  });
+
+  test("a hold that starts at the current tab is kept", () => {
+    const fit = fitTabLine(pages(12, 4), {
+      width: 60,
+      nameWidth: 14,
+      hold: { first: "t4", last: "t6" },
+    });
+    expect(shown(fit)).toEqual([4, 5, 6]);
+  });
+
+  test("a hold from the first tab is kept", () => {
+    const fit = fitTabLine(pages(12, 3), {
+      width: 57,
+      nameWidth: 14,
+      hold: { first: "t1", last: "t3" },
+    });
+    expect(shown(fit)).toEqual([1, 2, 3]);
+  });
+
+  test("a hold is dropped when the current tab is before it", () => {
+    const hold = { first: "t3", last: "t5" };
+    const fit = fitTabLine(pages(12, 2), { width: 60, nameWidth: 14, hold });
+    expect(shown(fit)).toContain(2);
+    expect(fit).toEqual(fitTabLine(pages(12, 2), { width: 60, nameWidth: 14 }));
+  });
+
+  test("too narrow for the current tab: its name keeps the room left, one column or none", () => {
+    const entries = tabLineEntries([row(1, "abcdef"), row(2, "page", { active: true })], []);
+    // " 1 " is hidden as ‹1 (3 columns); " 2 " and the space before the name take 4.
+    const at = (width: number) => fitTabLine(entries, { width, nameWidth: 14 }).items[0]?.name;
+    expect(at(8)).toBe("p");
+    expect(at(7)).toBe("");
+    expect(at(5)).toBe("");
+  });
+
+  test("the last tab joins the run when it fits with no count after it", () => {
+    // ‹2 (3 columns), " 3 tab 3 " and " 4 tab 4 " (9 each): 21 columns, with no 1› after them.
+    const fit = fitTabLine(tabLineEntries(rows(4, 3), []), { width: 21, nameWidth: 14 });
+    expect([fit.before, shown(fit), fit.after]).toEqual([2, [3, 4], 0]);
+  });
+
+  test("the run grows by its right neighbour's width, not its left one's", () => {
+    const entries = tabLineEntries(
+      [row(1, "a"), row(2, "b", { active: true }), row(3, "a much longer page name")],
+      [],
+    );
+    const fit = fitTabLine(entries, { width: 14, nameWidth: 30 });
+    expect(shown(fit)).toEqual([1, 2]);
+    expect(lineWidth(fit)).toBeLessThanOrEqual(14);
+  });
+});
+
+describe("gb labels: exact edges", () => {
+  test("Backspace takes back one letter of several typed", () => {
+    const ids = Array.from({ length: 16 }, (_, i) => `t${i + 1}`);
+    let s = startTabLabels(ids, "as");
+    for (const c of "sas") ({ state: s } = tabLabelKey(s, key(c)));
+    expect(s.typed).toBe("sas");
+    expect(tabLabelKey(s, key("backspace")).state.typed).toBe("sa");
+  });
+
+  test("the one label left is selected only once it is typed whole", () => {
+    const s = {
+      chars: "abc",
+      typed: "",
+      labels: [
+        { tabId: "t1", label: "ab" },
+        { tabId: "t2", label: "c" },
+      ],
+    };
+    const one = tabLabelKey(s, key("a"));
+    expect(one.result).toEqual({ kind: "narrow" });
+    expect(tabLabelKey(one.state, key("b")).result).toEqual({ kind: "select", tabId: "t1" });
+  });
+
+  test("no tab 0, and gb's labels are drawn upper case, as link hints' are", () => {
+    expect(tabCountRefusal(0, 3)).toBe("no tab 0: this workspace has 3 tabs");
+    expect(tabLabelCase()).toBe("upper");
   });
 });
