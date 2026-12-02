@@ -30,9 +30,11 @@ import {
   externalWrapper,
   findBuild,
   launch,
+  pickDisplay,
   quitBrowser,
   scenarioFontconfig,
   startSessionBus,
+  startXvfb,
   stderrTimeline,
   userJs,
   waitForDiscovery,
@@ -454,12 +456,42 @@ describe("browser command line and environment", () => {
   });
 
   it("starts Xvfb at 96 dpi with no cursor", () => {
-    const args = xvfbArgs({ width: 1280, height: 800, fbdir: "/fb" });
+    const args = xvfbArgs({ display: 100, width: 1280, height: 800, fbdir: "/fb" });
     expect(args).toEqual(expect.arrayContaining(["-nocursor", "-br", "-noreset"]));
     expect(args.join(" ")).toContain("-screen 0 1280x800x24");
     expect(args.join(" ")).toContain("-dpi 96");
     expect(args.join(" ")).toContain("-fbdir /fb");
+  });
+
+  it("starts Xvfb on the display it was given, still reporting readiness on fd 3", () => {
+    const args = xvfbArgs({ display: 123, width: 1280, height: 800, fbdir: "/fb" });
+    expect(args[0]).toBe(":123");
     expect(args.join(" ")).toContain("-displayfd 3");
+  });
+});
+
+describe("pickDisplay", () => {
+  const taken = (...paths: string[]) => {
+    const set = new Set(paths);
+    return (p: string) => set.has(p);
+  };
+
+  it("starts at :100, never a desktop's low display, even when every display is free", () => {
+    expect(pickDisplay(() => false)).toBe(100);
+  });
+
+  it("skips a display with either a socket or a lock file", () => {
+    const exists = taken("/tmp/.X11-unix/X100", "/tmp/.X101-lock", "/tmp/.X0-lock");
+    expect(pickDisplay(exists)).toBe(102);
+  });
+
+  it("starts from a later display when asked (a retry after a race)", () => {
+    expect(pickDisplay(() => false, 105)).toBe(105);
+    expect(pickDisplay(taken("/tmp/.X11-unix/X105"), 105)).toBe(106);
+  });
+
+  it("says so when every display up to :999 is taken", () => {
+    expect(() => pickDisplay(() => true)).toThrow(/no free X display/);
   });
 });
 
@@ -1076,6 +1108,39 @@ describe("cancelling while Xvfb starts (fake Xvfb)", () => {
     expect(alive(pid)).toBe(false);
     expect(existsSync(fbdir)).toBe(false);
     expect(readdirSync(tmp)).toEqual([]);
+  });
+});
+
+describe("startXvfb's display (fake Xvfb)", () => {
+  const SPAWNS = { timeout: 30_000 };
+  const start = (busy: string, exists: (p: string) => boolean = () => false) =>
+    startXvfb({
+      width: 10,
+      height: 10,
+      bin: FAKE_XVFB,
+      env: { ...process.env, FAKE_XVFB_BUSY: busy },
+      exists,
+    });
+
+  it("passes the first free display from :100 and returns it", SPAWNS, async () => {
+    const xvfb = await start("", (p) => p === "/tmp/.X11-unix/X100");
+    cleanups.push(xvfb.stop);
+    expect(xvfb.display).toBe(":101");
+  });
+
+  it("takes the next display when another server took its pick in between", SPAWNS, async () => {
+    const xvfb = await start("100,101");
+    cleanups.push(xvfb.stop);
+    expect(xvfb.display).toBe(":102");
+  });
+
+  it("does not retry a failure that is not a taken display", SPAWNS, async () => {
+    await expect(start("fail")).rejects.toThrow(/Xvfb exited with code 1: fatal/);
+  });
+
+  it("gives up after a few taken displays in a row", SPAWNS, async () => {
+    const busy = Array.from({ length: 20 }, (_, i) => 100 + i).join(",");
+    await expect(start(busy)).rejects.toThrow(/Cannot establish any listening sockets/);
   });
 });
 
