@@ -1654,8 +1654,8 @@ what happens to a window's last tab, a page can still ask before it is left, and
 they are, so the second click lands on the tab the first one chose. Nothing else on the line
 reacts: not the `‹3` and `5›` marks, the empty part, the right or middle button, the wheel or a
 drag, and the line looks the same, with no close buttons. A click does nothing while the help
-overlay, a picker, the command line, the side panel, resize mode or labels from `f`, `gh` or
-`gb` are up; close them first. The keys are unchanged, and the setting applies to every window
+overlay, a picker, the command line, the side panel, the agent chat, resize mode, labels from
+`f`, `gh` or `gb`, or a page's question are up; close them first. The keys are unchanged, and the setting applies to every window
 within two seconds of saving the file. Like every key, `gb` can be remapped in `config.toml`
 (`tabline_hint`), and `toggle_tabline` can be bound to a key.
 

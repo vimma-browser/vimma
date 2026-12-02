@@ -167,11 +167,22 @@ export class TabLine {
     this.armed = null;
     this.pressing = false;
     this.listening = false;
+    /** a close by double press is running (its page may be asking first) */
+    this.closing = false;
+    /** presses wait for the pointer to move after a close */
+    this.afterClose = false;
+    this.moved = () => {
+      this.afterClose = false;
+    };
     this.update = () => this.schedule();
     this.start = () => this.build();
     this.press = (/** @type {MouseEvent} */ e) => this.onPress(e);
     this.unhold = () => {
       if (!this.pressing) this.dropHold();
+    };
+    this.left = () => {
+      this.afterClose = false;
+      this.dropHold();
     };
   }
 
@@ -297,13 +308,16 @@ export class TabLine {
     const win = this.win;
     if (on) {
       line.addEventListener("mousedown", this.press);
-      line.addEventListener("mouseleave", this.unhold);
+      line.addEventListener("mousemove", this.moved);
+      line.addEventListener("mouseleave", this.left);
       for (const type of HOLD_EVENTS) win.addEventListener(type, this.unhold, true);
     } else {
       line.removeEventListener("mousedown", this.press);
-      line.removeEventListener("mouseleave", this.unhold);
+      line.removeEventListener("mousemove", this.moved);
+      line.removeEventListener("mouseleave", this.left);
       for (const type of HOLD_EVENTS) win.removeEventListener(type, this.unhold, true);
       this.armed = null;
+      this.afterClose = false;
       this.dropHold();
     }
   }
@@ -332,6 +346,12 @@ export class TabLine {
    * @param {MouseEvent} e
    */
   onPress(e) {
+    // A close in flight: its "leave this page?" question spins a nested event loop inside this
+    // handler, and a second close of the same tab would skip the question (Tabbrowser
+    // beginRemoveTab, #tabsPendingPermitUnload). After a close, presses wait for the pointer to
+    // move: GTK counts clicks only up to 3 (nsWindow.cpp), so a fourth press of the same burst
+    // would arrive as a first press on the entry that slid under the pointer (behaviour 7).
+    if (this.closing || this.afterClose) return;
     const target = /** @type {Element | null} */ (e.target);
     const entry = target?.closest?.(".vimma-tabline-tab");
     const tabId = (entry && this.ids.get(entry)) ?? null;
@@ -347,7 +367,13 @@ export class TabLine {
     this.armed = armed;
     if (effect.kind === "none") return;
     if (effect.kind === "close") {
-      this.host.close(effect.tabId);
+      this.closing = true;
+      this.afterClose = true;
+      try {
+        this.host.close(effect.tabId);
+      } finally {
+        this.closing = false;
+      }
       return;
     }
     const fit = this.fit;
@@ -361,6 +387,19 @@ export class TabLine {
       this.host.select(effect.tabId);
     } finally {
       this.pressing = false;
+    }
+    // A tab without a browser (asleep, or never loaded) is named by its workspace id until it is
+    // selected, then by its new panel: the second press and the hold name it by the new id.
+    const now = this.host.current();
+    if (now !== effect.tabId) {
+      if (this.armed === effect.tabId) this.armed = now;
+      const hold = this.hold;
+      if (hold) {
+        this.hold = {
+          first: hold.first === effect.tabId ? now : hold.first,
+          last: hold.last === effect.tabId ? now : hold.last,
+        };
+      }
     }
   }
 

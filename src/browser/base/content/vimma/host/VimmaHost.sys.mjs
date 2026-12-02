@@ -689,6 +689,18 @@ function isBrowser(el) {
   return el.localName === "browser" && el.namespaceURI === XUL_NS;
 }
 
+/**
+ * Whether the selected tab shows a tab-modal dialog (a page's "leave this page?", alert, confirm
+ * or prompt): the dialog holds the keys, and a tab line press waits too (tab-line-mouse 15).
+ * @param {BrowserWindow} win
+ */
+function tabDialogOpen(win) {
+  const box = win.gBrowser.getTabDialogBox(win.gBrowser.selectedBrowser);
+  return (
+    box.getTabDialogManager().dialogs.length > 0 || box.getContentDialogManager().dialogs.length > 0
+  );
+}
+
 export const VimmaHost = {
   /**
    * Test-only: formatted chords seen by any window, oldest first.
@@ -908,8 +920,15 @@ export const VimmaHost = {
         changed: () => this._emit(state),
         // docs/specs/tab-line-mouse.md decision 15: a prompt typing over a panel holds the keys
         // as the panel does.
-        mode: () =>
-          state.rename.isOpen || state.apiToken.isOpen ? "help" : this._shownMode(state),
+        // docs/specs/tab-line-mouse.md decision 15: what holds the keys holds the line too. A
+        // prompt typing over a panel, the agent chat in the side panel's slot, link hints in
+        // another pane, and a page's tab-modal question (which a second close would skip).
+        mode: () => {
+          if (state.rename.isOpen || state.apiToken.isOpen || state.agentChat.isOpen) return "help";
+          if (state.hint) return "hint";
+          if (tabDialogOpen(win)) return "help";
+          return this._shownMode(state);
+        },
         current: () => selectedTabId(win),
         select: (tabId) => {
           const tab = tabById(win, tabId);

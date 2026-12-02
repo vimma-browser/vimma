@@ -31,6 +31,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
 );
+const { SessionStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+);
 const { CloseLastTab } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/close-last-ops.mjs",
 );
@@ -141,7 +144,34 @@ async function spotOf(name, win = window) {
  * @param {Window} [win]
  */
 function pressAt(spot, options = {}, win = window) {
+  EventUtils.synthesizeMouse(line(win), spot.x, spot.y, { type: "mousemove" }, win);
   EventUtils.synthesizeMouse(line(win), spot.x, spot.y, options, win);
+}
+
+/**
+ * A press with no pointer move before it, as the fourth click of a burst.
+ * @param {{ x: number, y: number }} spot
+ * @param {{ clickCount?: number }} [options]
+ */
+function pressStill(spot, options = {}) {
+  EventUtils.synthesizeMouse(line(), spot.x, spot.y, options);
+}
+
+/**
+ * Adds `count` background tabs and waits until each has loaded and its entry has its title, so
+ * the entries' widths no longer change.
+ * @param {string} prefix
+ * @param {number} count
+ */
+async function addLoaded(prefix, count) {
+  const loads = [];
+  for (let i = 1; i <= count; i++) {
+    const tab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?${prefix}-${i}`);
+    loads.push(BrowserTestUtils.browserLoaded(tab.linkedBrowser));
+  }
+  await Promise.all(loads);
+  await until(() => gBrowser.tabs.every((t) => !t.hasAttribute("busy")), "every tab loaded");
+  await twoFrames();
 }
 
 /**
@@ -239,6 +269,11 @@ add_task(async function a_double_press_closes_the_tab() {
 
   await doublePress("dbl-b");
   await until(() => isClosed(b), "the current tab closes");
+  // SessionStore keeps a closed tab once its page's last state arrives from the content process.
+  await until(
+    () => SessionStore.getClosedTabDataForWindow(window)[0]?.title === "dbl-b",
+    "kept as a closed tab",
+  );
   await focusPage();
   EventUtils.synthesizeKey("t", { ctrlKey: true, shiftKey: true });
   await until(
@@ -303,12 +338,63 @@ add_task(async function a_triple_press_closes_one_tab() {
   closeOthers();
 });
 
+// Behaviour 7: GTK counts clicks only up to 3, so a fourth press of a burst arrives as a first
+// press; after a close, presses wait for the pointer to move.
+add_task(async function a_fourth_press_waits_for_the_pointer_to_move() {
+  await setMouse(true);
+  const a = await openPage("q4-a");
+  const b = await openPage("q4-b");
+  const c = await openPage("q4-c");
+  await focusPage();
+  const spot = await spotOf("q4-b");
+  pressAt(spot);
+  await until(() => gBrowser.selectedTab === b, "switched");
+  await twoFrames();
+  pressStill(spot, { clickCount: 2 });
+  await until(() => isClosed(b), "the double press closes q4-b");
+  await twoFrames();
+  const selected = gBrowser.selectedTab;
+  pressStill(spot, { clickCount: 1 });
+  await twoFrames();
+  pressStill(spot, { clickCount: 2 });
+  await twoFrames();
+  Assert.equal(gBrowser.selectedTab, selected, "the fourth and fifth presses switch nothing");
+  Assert.ok(!isClosed(a) && !isClosed(c), "and close nothing");
+  pressAt(await spotOf("q4-a"));
+  await until(() => gBrowser.selectedTab === a, "once the pointer moves, a press switches again");
+  closeOthers();
+});
+
+// A tab with no browser (never loaded, or put to sleep) is renamed when it is selected; a double
+// press still closes it (decision 9).
+add_task(async function a_double_press_closes_a_tab_without_a_browser() {
+  await setMouse(true);
+  await openPage("nb-loaded");
+  const lazy = BrowserTestUtils.addTab(gBrowser, `${PAGE}?nb-lazy`, { createLazyBrowser: true });
+  const asleep = await openPage("nb-asleep");
+  await openPage("nb-last");
+  gBrowser.discardBrowser(asleep);
+  await until(() => !asleep.linkedPanel, "put to sleep");
+  for (const tab of [lazy, asleep]) {
+    await until(() => entries().some((e) => !e.hasAttribute("current")), "drawn");
+    const entry = /** @type {HTMLElement} */ (entries()[gBrowser.visibleTabs.indexOf(tab)]);
+    const r = entry.getBoundingClientRect();
+    const l = line().getBoundingClientRect();
+    const spot = { x: r.left - l.left + r.width / 2, y: r.top - l.top + r.height / 2 };
+    pressAt(spot);
+    await until(() => gBrowser.selectedTab === tab, "the press wakes and selects it");
+    await twoFrames();
+    pressAt(spot, { clickCount: 2 });
+    await until(() => isClosed(tab), "the double press closes it");
+    await twoFrames();
+  }
+  closeOthers();
+});
+
 // Behaviour 8, decision 10: in a line that overflows, the entries hold still under the pointer.
 add_task(async function the_entries_hold_still_in_a_line_that_overflows() {
   await setMouse(true);
-  for (let i = 1; i <= 30; i++) {
-    BrowserTestUtils.addTab(gBrowser, `${PAGE}?hold-${i}`);
-  }
+  await addLoaded("hold", 30);
   const tabs = gBrowser.tabs.slice(1);
   gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (tabs[14]);
   await until(() => line().querySelector('.vimma-tabline-more[data-side="after"]'), "overflows");
@@ -379,7 +465,7 @@ add_task(async function a_press_keeps_focus_and_mode() {
 // Behaviour 9, decision 16: marks, the empty part, other buttons, the wheel and a drag.
 add_task(async function marks_gaps_and_other_buttons_do_nothing() {
   await setMouse(true);
-  for (let i = 1; i <= 30; i++) BrowserTestUtils.addTab(gBrowser, `${PAGE}?mark-${i}`);
+  await addLoaded("mark", 30);
   gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[15]);
   await until(() => line().querySelector('.vimma-tabline-more[data-side="after"]'), "overflows");
   await until(() => line().querySelector('.vimma-tabline-more[data-side="before"]'), "both");
@@ -531,11 +617,30 @@ add_task(async function a_beforeunload_question_keeps_the_tab_when_refused() {
   // Firefox asks in a nested event loop: the second press runs on its own turn.
   setTimeout(() => pressAt(spot, { clickCount: 2 }), 0);
   const w = /** @type {Window} */ (await shown);
+  // While the question is up, another double press does nothing: a second close of the tab
+  // would skip the question (Tabbrowser #tabsPendingPermitUnload).
+  pressAt(spot);
+  pressAt(spot, { clickCount: 2 });
+  await twoFrames();
+  Assert.ok(!w.closed && !isClosed(tab), "a double press under the question closes nothing");
   // Esc runs the dialog's cancel button: "Stay on page" (docs/specs/firefox-dialogs.md).
   EventUtils.synthesizeKey("KEY_Escape", {}, w);
   await until(() => w.closed || !w.document?.documentElement, "the question is answered");
   await twoFrames();
   Assert.ok(!isClosed(tab), "stay keeps the tab");
+
+  // The same question from a close by key: a double press on the line waits for it too.
+  const again = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
+  setTimeout(() => gBrowser.removeTab(tab), 0);
+  const w2 = /** @type {Window} */ (await again);
+  pressAt(spot);
+  pressAt(spot, { clickCount: 2 });
+  await twoFrames();
+  Assert.ok(!w2.closed && !isClosed(tab), "the line waits for the question");
+  EventUtils.synthesizeKey("KEY_Escape", {}, w2);
+  await until(() => w2.closed || !w2.document?.documentElement, "answered again");
+  await twoFrames();
+  Assert.ok(!isClosed(tab), "the tab stays");
   await SpecialPowers.popPrefEnv();
   closeOthers();
 });
@@ -650,6 +755,9 @@ add_task(async function the_line_is_outside_the_drag_region() {
 // Decision 20: a page's own mousedown events never reach the line.
 add_task(async function a_press_a_page_dispatches_changes_nothing() {
   await setMouse(true);
+  const presses = Services.els.getListenerInfoFor(line()).filter((l) => l.type === "mousedown");
+  Assert.equal(presses.length, 1, "one press listener on the line");
+  Assert.ok(!presses[0]?.allowsUntrusted, "it takes no untrusted event");
   await openPage("page-a");
   const b = await openPage("page-b");
   const spot = await spotOf("page-a");

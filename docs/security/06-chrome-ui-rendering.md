@@ -261,14 +261,18 @@ text that pages, add-ons and bookmarks choose.
   since chrome-made events are trusted; the guard is that no such path exists). The tab a press
   means **must** come from the id the chrome code attached to the entry's element when it drew
   it, never from the entry's text. A double press **must** close only the tab whose entry is
-  under both presses, and only once the first press has made it the current tab, so that a
+  under both presses, and only when that tab is the current tab at the second press, so that a
   page that moves the entries by changing its title between the presses closes nothing; a third
-  press does nothing. **⚠ limit:** a page can still move the entries just before a first press
+  press does nothing, and after a close the line ignores presses until the pointer moves. No
+  press acts while the selected tab shows a tab-modal question ("leave this page?") or while the
+  line's own close runs, since a second close would skip the question. **⚠ limit:** a page can still move the entries just before a first press
   (a title sets its entry's width), so that press switches to a neighbour of the tab meant; the
   reader sees it become current before a second press closes it, and a closed tab reopens with
   `ctrl+shift+t`.
   [`a_press_a_page_dispatches_changes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
   [`a_second_press_on_another_tab_closes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
   [`a_triple_press_closes_one_tab`](../../tests/browser/browser_vimma_tabline_mouse.js),
+  [`a_fourth_press_waits_for_the_pointer_to_move`](../../tests/browser/browser_vimma_tabline_mouse.js),
+  [`a_beforeunload_question_keeps_the_tab_when_refused`](../../tests/browser/browser_vimma_tabline_mouse.js),
   [`off_by_default_a_press_does_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
   [`a second press on another tab does nothing`](../../packages/vimma-core/test/tabline.test.ts)

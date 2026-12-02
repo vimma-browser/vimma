@@ -11,6 +11,7 @@ import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { isCaseSensitive } from "../core/find.mjs";
 import { markPrompt, openPrompt, watchFindBars } from "./find-bar.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
+import { TabLine } from "../ui/tabline.mjs";
 
 /** @import { FindStatus } from "../core/find.mjs" */
 
@@ -394,6 +395,8 @@ export class Find {
     const s = this.session;
     if (!s?.findbar || s.findbar.hidden || s.accepting !== null) return;
     if (e.composedPath().includes(s.findbar)) return;
+    // A press the tab line takes leaves the search as it is (docs/specs/tab-line-mouse.md 11).
+    if (TabLine.get(/** @type {BrowserWindow} */ (this.win))?.takes(e)) return;
     this.cancel({ scrollBack: false });
   }
 
