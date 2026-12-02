@@ -189,7 +189,7 @@ add_task(async function test_n_esc_enter_deny_and_x_mutes() {
     Assert.equal(r.error?.code, "denied", `${key} denies`);
     Assert.equal(r.error?.reason, "user", "as the user's no");
     await until(
-      () => noticeText() === "denied example-agent's vimma_tabs",
+      () => noticeText() === "denied vimma_tabs to example-agent",
       `${key}: the notice says so`,
     );
     // Three noes in a row would mute: a yes in between keeps the connection asking.

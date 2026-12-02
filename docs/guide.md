@@ -3283,10 +3283,11 @@ A `config.toml` shared between machines on different versions keeps working on e
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
   from Vimma's own record. Its questions in the status bar name the CLI and the conversation
-  (`▲ claude-code ("Weekly groceries") wants to pay: …`), so you know which program asks; in
-  the conversation's own window the question names the CLI alone, and notices and `:mcp log`
-  rows say `claude-code · Weekly groceries`. A model provider's conversation is named
-  `built-in` in the same places.
+  (`▲ claude-code ("Weekly groceries") wants to pay: …`), so you know which program asks, and
+  so do the notices after your answer (`stopped a payment on shop.example by claude-code
+("Weekly groceries")`); in the conversation's own window the question names the CLI alone,
+  and `:mcp log` rows say `claude-code · Weekly groceries`. A model provider's conversation is
+  named `built-in` in the same places.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
   header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)
@@ -4056,7 +4057,7 @@ can pass back as `since` to see only what a later click or fill caused.
 `vimma_show` lets an agent show you one of its tabs when it wants you to look at a page. The
 question names the tab and where it takes you, `◇ claude-code wants vimma_show: 2 "Pricing ·
 Example" example.com/pricing (switches you to "agent")`, and on `y` your window switches to the agent workspace with that tab
-selected, as `:ws agent` would. The notice says `showing claude-code's tab · ctrl+^ goes back`:
+selected, as `:ws agent` would. The notice says `showing the tab of claude-code · ctrl+^ goes back`:
 `ctrl+^` returns you to the workspace, tab and split you were in.
 
 - **It asks every time.** No grant covers it, and its question offers only `y` and `n` (`x` is a
@@ -4797,7 +4798,7 @@ grant it had:
   have a saved card, and read `:mcp log` after a task.
 - **Afterwards.** A yes shows `allowed payment on shop.example` or
   `allowed sending the form to example.com` as you answer, before the step runs, a no
-  `stopped claude-code's payment on shop.example`, and `:mcp log` marks the row
+  `stopped a payment on shop.example by claude-code`, and `:mcp log` marks the row
   `allowed (checkpoint)` or `denied (checkpoint)`. When Vimma is not in front, the desktop
   notification says only `claude-code asks to pay` or `claude-code asks to send a form`, never
   the site or the amount.
