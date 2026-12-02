@@ -421,11 +421,3 @@ add_task(async function api_propose_off_refuses_before_asking() {
     c.close();
   });
 });
-
-add_task(async function the_feature_off_has_no_propose_command() {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  const c = await agentClient();
-  const r = await c.call("agent-api-propose", PROPOSAL);
-  Assert.equal(r.error?.code, "unknown-command");
-  c.close();
-});

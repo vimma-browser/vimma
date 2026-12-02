@@ -2699,7 +2699,8 @@ description, or a Swagger one other than 2.0, is refused with a reason`; decisio
   - `the_request_carries_the_agent_container_and_no_cookie`
   - `a_redirect_is_not_followed`
   - `a_reply_over_the_byte_limit_is_stopped`
-  - `the_feature_off_has_no_command_and_makes_no_request`
+  - `the_feature_off_has_no_command_and_makes_no_request` (removed in Delivery 15 with the
+    pref; `no_service_and_proposals_off_leave_agents_no_api` checks the state without APIs)
 - `browser_vimma_agent_apis_token.js`:
   - `the_token_is_sent_only_under_base`
   - `a_changed_base_has_no_token`

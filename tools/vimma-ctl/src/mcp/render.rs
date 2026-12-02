@@ -73,8 +73,8 @@ const API_CHANGED: &str = "The service's file or its token changed after the use
 
 /// An API tool while the browser has no API commands (agent-apis decision 33).
 const API_OFF: &str = "This Vimma has no APIs for agents: it is older than vimma-ctl, or a \
-                       release that kept them behind vimma.feature.agent_apis in about:config. \
-                       Work through the service's pages instead.";
+                       release that kept them behind vimma.feature.agent_apis in about:config, \
+                       turned off. Work through the service's pages instead.";
 
 /// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
 fn is_service_name(s: &str) -> bool {
@@ -3690,8 +3690,8 @@ mod tests {
             assert_eq!(
                 tool_error_text(&r),
                 "This Vimma has no APIs for agents: it is older than vimma-ctl, or a release \
-                 that kept them behind vimma.feature.agent_apis in about:config. Work through \
-                 the service's pages instead."
+                 that kept them behind vimma.feature.agent_apis in about:config, turned off. \
+                 Work through the service's pages instead."
             );
         }
     }

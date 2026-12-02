@@ -729,8 +729,16 @@ async function cached(key, { keep = true } = {}) {
   }
 }
 
+/** Whether a service in force in apis/ has the index `key`, as prune() keeps them. @param {string} key */
+function keptKey(key) {
+  return services.some((s) => {
+    const location = locate(s);
+    return location.kind !== "error" && cacheKeySource(location) === key;
+  });
+}
+
 /** @param {CacheEntry} entry */
-async function save(entry) {
+async function saveEntry(entry) {
   remember(entry.key, entry);
   try {
     await IOUtils.makeDirectory(cacheDir(), { createAncestors: true, permissions: DIR_MODE });
@@ -956,6 +964,13 @@ async function fileStamp(path) {
  * @returns {Promise<{ entry: CacheEntry, failed?: string, fetched?: true } | { error: string }>}
  */
 async function fetchIndex(location, key, force) {
+  // A download can end after its service left apis/: the index then serves only the call that
+  // waited for it, and is not written where prune(), which runs on the next change of the folder,
+  // would be the only thing to delete it (P12).
+  const save = async (/** @type {CacheEntry} */ e) => {
+    if (keptKey(key)) await saveEntry(e);
+    else remember(key, e);
+  };
   const entry = await cached(key);
   const now = Date.now();
   if (location.kind === "file") {
@@ -1304,7 +1319,7 @@ async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
     (await loadSeen()).add(fileName);
     await saveSeen();
     // The entry's first use reads the index from here rather than downloading it again.
-    await save(entry);
+    await saveEntry(entry);
     await readAgain(w);
     return r;
   });

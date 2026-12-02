@@ -90,8 +90,9 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   first used, again with its `ETag` at most once a day while it is used (after a failed
   revalidation of a cached index, at most every 5 minutes until one succeeds), and on
   `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
-  **never** when the file is read, and nothing at all while `apis/` holds no service
-  ([agent-apis](../specs/agent-apis.md), decision 9).
+  **never** when the file is read. While `apis/` holds no service and `[mcp] api_propose` is
+  `"off"`, no description is downloaded except one the user asks for with `:api add <address>`
+  ([agent-apis](../specs/agent-apis.md), decision 9 and behaviour 18's since-changed note).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
   60 s, never carrying a service's token (M71), refused before any request when the address is
@@ -101,7 +102,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
   `vimma_api_call` downloads a description not yet cached before its question, since the
   request it asks about is built from the index. An agent's proposal of a service downloads
-  its description once, only after the user's `t` or `k` (12-agents-mcp.md M73), from the
+  its description once, before the question (for an agent without a grant, after a question of
+  its own; 12-agents-mcp.md M73), from the
   `spec` the question showed, to check that it names `base`'s origin; a refused proposal keeps
   nothing of it, and a tried one keeps its index in memory only, never in the profile. The
   user's `:api add <address>` downloads the description at that address before its question,

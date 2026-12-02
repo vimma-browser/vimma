@@ -2563,7 +2563,6 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`api_drop_ends_a_try_and_refuses_a_kept_service`](../../tests/browser/browser_vimma_agent_apis_try.js),
   [`api_remove_ends_a_try_and_drop_is_the_same_command`](../../tests/browser/browser_vimma_agent_apis_set.js),
   [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_feature_off_has_no_propose_command`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
   [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),

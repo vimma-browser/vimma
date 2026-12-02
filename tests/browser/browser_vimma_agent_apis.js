@@ -483,6 +483,24 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
   });
 });
 
+// P12, review of Delivery 15: a download that ends after its service left apis/ keeps nothing in
+// the cache, which the next read's pruning would otherwise find only when the folder changes.
+add_task(async function a_download_that_ends_after_its_service_left_caches_nothing() {
+  await withApis({ apis: entry("pets", `${SJS}?slow`) }, async ({ apis }) => {
+    const refresh = ApiHost.refresh("pets");
+    await until(async () => (await served()).count === 1, "the slow download started");
+    await IOUtils.remove(apis, { recursive: true });
+    await ConfigHost.reload();
+    Assert.deepEqual(ApiHost.services, [], "the service left");
+    await refresh;
+    Assert.deepEqual(
+      await IOUtils.getChildren(ApiHost.cacheDir).catch(() => []),
+      [],
+      "the index was not written to the cache",
+    );
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 // Delivery 4: the agent commands.
 
