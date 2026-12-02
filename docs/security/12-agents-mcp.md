@@ -211,6 +211,16 @@ a checkpoint in the middle of a turn holds back every later call of it until the
 an MCP client that sends a turn's calls at once has them queued, asked and rated one by one as
 any other calls (M3's queue and rates).
 
+Under [agent-apis](../specs/agent-apis.md) decision 23 (since changed), the same instructions
+tell an agent to propose a service with `vimma_api_propose` when the user points it to the
+service's OpenAPI description or the task needs a service that has no API set up, and to save a
+read's whole reply as a file with `save_as` rather than with its own file tools. This changes
+no rule: every proposal asks under any grant with `t`, `k` and `n` alone (M73), and every
+`save_as` asks with `y` and `n` after the reply has arrived. The proposal is scoped to what the
+user gave or the task needs, so that a description an agent meets on a page does not become a
+question of its own accord, which would make M73's residual risk (a yes given without reading
+the question) more frequent.
+
 [mcp-session-grants](../specs/mcp-session-grants.md) makes a bare `a` last the agent's whole
 session by default (`[mcp] grant_minutes = 0`): the grant has no time limit and ends when the
 agent's connection closes, on `ctrl+b shift+a`, `:mcp revoke` or `:mcp off`, or when Vimma quits.

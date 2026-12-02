@@ -186,6 +186,42 @@ describe("redactReport", () => {
     }
   });
 
+  it("judges each character past the Basic Multilingual Plane on its own", () => {
+    // U+10000 (a letter) and U+10100 (a word separator) share their first UTF-16 unit, so an
+    // answer remembered for that unit would be wrong for one of them, in either order.
+    const h = "/home/a";
+    expect(redactReport("/home/a\u{10000}/x /home/a\u{10100}x", h)).toBe(
+      "/home/a\u{10000}/x ~\u{10100}x",
+    );
+    expect(redactReport("/home/a\u{10100}x /home/a\u{10000}/x", h)).toBe(
+      "~\u{10100}x /home/a\u{10000}/x",
+    );
+  });
+
+  it("maps a home that ends inside a run that NFD changes back to the text as written", () => {
+    // The home ends between two characters past ASCII, in a run NFD changes: the end maps to
+    // the second character's start in the text, whichever form each side is in.
+    expect(redactReport("/\u00E9\u2014denied", "/e\u0301")).toBe("~\u2014denied");
+    expect(redactReport("/\u00E9\u00E9\u2014x", "/\u00E9\u00E9")).toBe("~\u2014x");
+    expect(redactReport("x\u00E9/\u00E9\u2014x", "/\u00E9")).toBe("x\u00E9~\u2014x");
+    expect(redactReport("/a\u00E9\u00E9\u2014x /a\u00E9\u2014y", "/a\u00E9")).toBe(
+      "/a\u00E9\u00E9\u2014x ~\u2014y",
+    );
+  });
+
+  it("never cuts a character in two when the home starts inside it", () => {
+    // In NFD the home starts at the accent of é: the text has no offset there to redact from.
+    expect(redactReport("\u00E9/x", "\u0301/x")).toBe("\u00E9/x");
+    expect(redactReport("a\u00E9/x y", "\u0301/x")).toBe("a\u00E9/x y");
+    // Nor inside a run of marks that NFD puts in another order.
+    expect(redactReport("\u0301\u0323/x", "\u0301/x")).toBe("\u0301\u0323/x");
+  });
+
+  it("maps the end of a home inside a run that starts with marks", () => {
+    // U+0344 is a lone mark that NFD splits in two, at the start of the run after the ASCII.
+    expect(redactReport("a\u0344\u00E9\u2014x", "a\u0344\u00E9")).toBe("~\u2014x");
+  });
+
   it("does not redact inside a home it has already replaced", () => {
     // The second /home/home starts inside the first one's match.
     expect(redactReport("/home/home/home/x", "/home/home")).toBe("~/home/x");
