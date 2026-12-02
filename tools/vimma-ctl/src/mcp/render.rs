@@ -189,6 +189,21 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
 /// `vimma_api_find`'s result (agent-apis behaviours 9 and 10, decision 14): the services in
 /// the service files' own words, never a token; or a service's operation lines, or one operation's
 /// signature, as Vimma wrapped them, after Vimma's words on what to do next.
+/// `vimma_api_find`'s words for an empty list of services. `proposals` is there, as false, only
+/// while `[mcp] api_propose` is "off" (agent-apis behaviour 22), when a proposal would be refused.
+fn no_apis(result: &Value) -> Result<&'static str, String> {
+    match result.get("proposals") {
+        None => Ok(
+            "No APIs are set up in Vimma (the user adds them in Vimma). Use the \
+             service's pages, or, if you found its OpenAPI description, propose it with \
+             vimma_api_propose.",
+        ),
+        Some(Value::Bool(false)) => Ok("No APIs are set up in Vimma (the user adds them in \
+             Vimma). Use the service's pages."),
+        Some(_) => Err("Vimma's result has proposals other than false".into()),
+    }
+}
+
 fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>, String> {
     let kinds = ["services", "operations", "signature"]
         .iter()
@@ -202,11 +217,7 @@ fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>,
             return Err("Vimma's result has no services list".into());
         };
         if services.is_empty() {
-            return Ok(vec![text_item(
-                "No APIs are set up in Vimma (the user adds them in Vimma). Use the \
-                 service's pages, or, if you found its OpenAPI description, propose it with \
-                 vimma_api_propose.",
-            )]);
+            return Ok(vec![text_item(no_apis(result)?)]);
         }
         let mut lines = vec![
             "The APIs set up in Vimma; find a service's operations with \
@@ -3430,7 +3441,18 @@ mod tests {
                  vimma_api_propose."
             ]
         );
+        // `[mcp] api_propose = "off"`: no proposal is suggested, since it would be refused.
+        let off = texts(&tool_result(
+            &call,
+            Ok(&parse(r#"{"services":[],"proposals":false}"#).unwrap()),
+        ));
+        assert_eq!(
+            off,
+            ["No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages."]
+        );
         for bad in [
+            r#"{"services":[],"proposals":true}"#,
+            r#"{"services":[],"proposals":"no"}"#,
             r#"{"services":[{"name":"x","host":"h","auth":"token","token":"ghp_abc","operations":null,"proposed":false}]}"#,
             r#"{"services":[{"name":"x","host":"h","auth":"cookies","token":false,"operations":null,"proposed":false}]}"#,
             r#"{"services":"github"}"#,

@@ -728,6 +728,13 @@ describe("the API tools", () => {
       "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's " +
         "pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
     ]);
+    // `[mcp] api_propose = "off"`: no proposal is suggested, since it would be refused.
+    expect(texts(toolResult("vimma_api_find", {}, { services: [], proposals: false }))).toEqual([
+      "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages.",
+    ]);
+    for (const proposals of [true, "no", null]) {
+      expect(toolResult("vimma_api_find", {}, { services: [], proposals }).isError).toBe(true);
+    }
     const leaked = toolResult(
       "vimma_api_find",
       {},
@@ -1376,6 +1383,7 @@ describe("the same words as vimma-ctl", () => {
     "The user is using this tab in Vimma (typing in it, or in hint mode or a key sequence), so nothing was done. Try again later, or work in another agent tab.",
     "The APIs set up in Vimma; find a service's operations with vimma_api_find, the service and a few words:",
     "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages, or, if you found its OpenAPI description, propose it with vimma_api_propose.",
+    "No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages.",
     "with the user's token",
     "needs a token: the user runs :api token ",
     "operations not yet indexed",

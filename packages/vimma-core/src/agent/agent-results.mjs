@@ -370,6 +370,16 @@ function apiFindItems(args, result) {
   }
   if (result.services !== undefined) {
     if (!Array.isArray(result.services)) throw new Broken("Vimma's result has no services list");
+    // agent-apis behaviour 22: `proposals` is there, as false, only while `[mcp] api_propose`
+    // is "off", when a proposal would be refused.
+    if (result.proposals !== undefined && result.proposals !== false) {
+      throw new Broken("Vimma's result has proposals other than false");
+    }
+    if (!result.services.length && result.proposals === false) {
+      return [
+        item("No APIs are set up in Vimma (the user adds them in Vimma). Use the service's pages."),
+      ];
+    }
     if (!result.services.length) {
       return [
         item(

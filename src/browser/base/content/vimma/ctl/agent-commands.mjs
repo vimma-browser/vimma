@@ -650,12 +650,8 @@ const ctlNoticed = new Set();
  */
 async function widenService(conn, state, rid, proposal, before) {
   const tool = "vimma_api_propose";
-  const off = () => (McpHost.config?.apiPropose ?? "ask") === "off";
   const prepared = await ApiHost.prepareWidening(proposal, conn);
-  if (off()) {
-    AgentGate.note(conn, tool, before, "stopped", "proposals off");
-    throw new AgentError("failed", PROPOSE_OFF);
-  }
+  refuseProposal(conn, before);
   if ("taken" in prepared) {
     AgentGate.note(conn, tool, before, "stopped", "not asked");
     throw new AgentError("invalid-args", prepared.taken);
@@ -673,10 +669,7 @@ async function widenService(conn, state, rid, proposal, before) {
     access: prepared.access,
   });
   const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
-  if (off()) {
-    AgentGate.note(conn, tool, what, "stopped", "proposals off");
-    throw new AgentError("failed", PROPOSE_OFF);
-  }
+  refuseProposal(conn, what);
   // Decision 48: only `t` answers a widening (the gate refuses `k` there too).
   if (outcome.choice !== "try") {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
@@ -706,6 +699,35 @@ const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
   "name, its description's address and its base, for them to add in Vimma";
+
+/** The refusal before config.toml's first read, when `[mcp] api_propose` is not known yet. */
+const PROPOSE_UNREAD =
+  "Vimma has not read config.toml yet, so it cannot tell whether proposals are on: " +
+  "try again in a moment";
+
+/**
+ * Why a proposal is refused now, or null: `[mcp] api_propose` is "off" (agent-apis behaviour
+ * 22), or config.toml has not been read yet, when the user's "off" would not be known.
+ */
+function proposeRefusal() {
+  const mcp = McpHost.config;
+  if (!mcp) return PROPOSE_UNREAD;
+  return mcp.apiPropose === "off" ? PROPOSE_OFF : null;
+}
+
+/**
+ * Throws the refusal of `proposeRefusal`, if any, after logging it for `what` when given.
+ * @param {ConnId} conn @param {Record<string, unknown>} [what]
+ */
+function refuseProposal(conn, what) {
+  const refusal = proposeRefusal();
+  if (refusal === null) return;
+  if (what) {
+    const why = refusal === PROPOSE_OFF ? "proposals off" : "config.toml unread";
+    AgentGate.note(conn, "vimma_api_propose", what, "stopped", why);
+  }
+  throw new AgentError("failed", refusal);
+}
 
 /**
  * @param {Pick<ApiService, "name" | "auth">} service  one that signs in, with no token for its
@@ -1293,7 +1315,8 @@ const COMMANDS = {
           );
         }),
       );
-      return { services };
+      // agent-apis behaviour 22: while proposals are off, the agent is not pointed to them.
+      return McpHost.config?.apiPropose === "off" ? { services, proposals: false } : { services };
     }
     const service = ApiHost.serviceFor(args.service, conn);
     if (!service) {
@@ -1641,8 +1664,7 @@ const COMMANDS = {
    */
   async "agent-api-propose"(conn, state, args, rid) {
     const tool = "vimma_api_propose";
-    const off = () => (McpHost.config?.apiPropose ?? "ask") === "off";
-    if (off()) throw new AgentError("failed", PROPOSE_OFF);
+    refuseProposal(conn);
     const named = { name: args.name, detail: args.name };
     if (!proposals.take(conn, Date.now())) {
       AgentGate.note(conn, tool, named, "busy");
@@ -1691,17 +1713,11 @@ const COMMANDS = {
     const taken = inForce ? takenAs(inForce, proposal) : null;
     if (taken) throw new AgentError("invalid-args", taken);
     await ask(conn, "agent-api-propose", before, state, rid);
-    if (off()) {
-      AgentGate.note(conn, tool, before, "stopped", "proposals off");
-      throw new AgentError("failed", PROPOSE_OFF);
-    }
+    refuseProposal(conn, before);
     if (widens) return widenService(conn, state, rid, proposal, before);
     const prepared = await ApiHost.prepareProposal(proposal);
     // The setting may have changed while the description downloaded.
-    if (off()) {
-      AgentGate.note(conn, tool, before, "stopped", "proposals off");
-      throw new AgentError("failed", PROPOSE_OFF);
-    }
+    refuseProposal(conn, before);
     if ("error" in prepared) {
       AgentGate.note(conn, tool, before, "stopped", "not asked");
       throw new AgentError("failed", prepared.error);
@@ -1721,10 +1737,7 @@ const COMMANDS = {
     // grant, and only `t` or `k` allows it, saying which.
     const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
     // The setting may have changed while the question waited.
-    if (off()) {
-      AgentGate.note(conn, tool, what, "stopped", "proposals off");
-      throw new AgentError("failed", PROPOSE_OFF);
-    }
+    refuseProposal(conn, what);
     // Only `t` or `k` allows a proposal (the gate refuses any other yes); a yes without either
     // is refused here too, rather than taken for the lasting answer.
     if (outcome.choice !== "try" && outcome.choice !== "keep") {
