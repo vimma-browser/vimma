@@ -208,6 +208,10 @@ deletes it.
   (`claude-code`, `codex-mcp-client`) stay as they are. Invisible characters include the
   default-ignorable ones (variation selectors, fillers), not only format characters.
   Look-alike letters of other scripts are not caught; the name is a label and grants nothing.
+  A question splits the label into the program and the quoted title
+  (`claude-code ("Weekly groceries")`) only for a `builtin:` connection, so an MCP client's
+  name, ` (mcp)` included, is always shown whole.
+  [`an MCP client's name stays whole, even one shaped as a conversation's`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a client named built-in over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation that runs an agent CLI is named after the CLI`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a client named as a CLI conversation over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
