@@ -913,7 +913,10 @@ download. A page's source (`gf`, or View Page Source) takes the same keys: scrol
 with `/`, and follow its links with `f`. Pages Vimma does not reach (extension pages, `data:` pages)
 stay in insert, so their keys are untouched. With focus in the address bar or the find bar, keys
 belong to that field; only `ctrl+b` sequences are Vimma's there (and, in a `/` search,
-`Enter` and `Esc`).
+`Enter` and `Esc`). In the address bar, one `Esc` takes you back to the page in normal mode, as
+Vim's `Esc` leaves its `:` line: it closes the suggestions, undoes an address you typed but did
+not open, and puts focus in the page (in a split, the focused pane). Clicking the page instead
+keeps what you typed.
 
 **`I` goes to the address bar** from normal mode, copy mode and the side and bookmarks panels, on
 any page Vimma's keys reach (web pages, `about:` pages, Settings, the PDF viewer, the start page,
@@ -1476,9 +1479,9 @@ before any version of it applied, the toolbar is hidden.
   field, as a box of its own with the page still visible on both sides, and Firefox's suggestions
   below it. No site identity or buttons around it (the status bar names the site), no bookmarks
   toolbar, no window controls. The page does not move or resize.
-- **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` works as in
-  Firefox (it closes the suggestions, then undoes what you typed), and one more `Esc` puts focus
-  back in the page and hides the bar.
+- **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` closes the
+  suggestions, undoes what you typed, puts focus back in the page in normal mode and hides the
+  bar, all in one press.
 - **The whole toolbar:** `ctrl+b u` brings it back, with its buttons; moving the pointer to the
   window's top edge does not. It also shows by itself while an add-on's popup or a panel from one
   of its buttons (downloads, the menu, the extensions menu) is open, so the popup hangs from its

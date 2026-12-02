@@ -26,6 +26,14 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
+const { UrlbarTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/UrlbarTestUtils.sys.mjs",
+);
+UrlbarTestUtils.init(this);
+const { compileKeymap } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/keymap.mjs",
+);
+
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",
@@ -74,13 +82,10 @@ function waitForMode(browser, mode) {
   return until(() => VimmaHost._browserMode(browser) === mode, `the tab is in ${mode} mode`);
 }
 
-/** Closes the results view ctrl+l may open, then leaves the URL bar the way it found it. */
+/** Leaves the URL bar: one Esc closes its results and returns to the page (#1846). */
 async function leaveUrlbar() {
-  if (gURLBar.view.isOpen) {
-    EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !gURLBar.view.isOpen, "Esc closes the URL bar's results");
-  }
-  gURLBar.blur();
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !gURLBar.focused && !gURLBar.view.isOpen, "Esc leaves the URL bar");
 }
 
 /**
@@ -106,12 +111,7 @@ add_task(async function on_a_web_page_i_selects_the_address_and_esc_returns_to_t
     await pressIAndExpectUrlbar(browser, "web page");
     Assert.equal(gURLBar.value.length > 0, true, "the URL bar holds the address");
     Assert.ok(!(await pageKeys(browser)).includes("I"), "the page never sees the I");
-    // Firefox's own Esc (browser.urlbar.focusContentDocumentOnEsc): the first closes the results
-    // ctrl+l may open, the next, with the address unchanged, moves focus back into the page.
-    if (gURLBar.view.isOpen) {
-      EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !gURLBar.view.isOpen, "Esc closes the results");
-    }
+    // One Esc closes the results ctrl+l may open and moves focus back into the page (#1846).
     EventUtils.synthesizeKey("KEY_Escape");
     await until(() => document.activeElement === browser, "Esc returns focus to the page");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "in normal mode");
@@ -277,4 +277,98 @@ add_task(async function with_the_side_panel_open_i_closes_it_first() {
     Assert.ok(!state.panel.isOpen, "the side panel is closed");
     await leaveUrlbar();
   });
+});
+
+/**
+ * Focuses the address bar with I, types `text` and waits for its results list.
+ * @param {MozTabBrowser} browser
+ * @param {string} text
+ */
+async function editUrlbar(browser, text) {
+  await pressIAndExpectUrlbar(browser, "edit");
+  EventUtils.sendString(text);
+  await UrlbarTestUtils.promiseSearchComplete(window);
+  Assert.ok(gURLBar.view.isOpen, "the typed text lists results");
+  Assert.equal(gURLBar.value, text, "the address bar holds the typed text");
+}
+
+// Issue #1846: one Esc leaves the address bar, as Vim's Esc leaves its `:` line. Firefox's own
+// Esc does one step per press (close the results, else revert, else focus the page).
+add_task(async function one_esc_closes_the_results_reverts_and_focuses_the_page() {
+  await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
+    await focusContent(browser);
+    await waitForMode(browser, "normal");
+    await editUrlbar(browser, "something else");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => document.activeElement === browser, "one Esc focuses the page");
+    Assert.ok(!gURLBar.view.isOpen, "the results list is closed");
+    Assert.equal(gURLBar.untrimmedValue, PLAIN, "the typed text is reverted to the address");
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "the page is in normal mode");
+    Assert.equal(VimmaHost.status(window).mode, "normal", "the status bar says normal");
+  });
+});
+
+add_task(async function one_esc_leaves_for_normal_mode_on_a_page_whose_field_had_focus() {
+  await BrowserTestUtils.withNewTab(FRAMED, async (browser) => {
+    await focusContent(browser);
+    await SpecialPowers.spawn(browser, [], () =>
+      /** @type {HTMLElement} */ (content.document.getElementById("text")).focus(),
+    );
+    await waitForMode(browser, "insert");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await waitForMode(browser, "normal");
+    await editUrlbar(browser, "typed");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => document.activeElement === browser, "one Esc focuses the page");
+    // A focus the page restores afterwards would put it back in insert.
+    await new Promise((r) => setTimeout(r, 300));
+    Assert.equal(
+      VimmaHost._browserMode(browser),
+      "normal",
+      "in normal mode, not the field's insert",
+    );
+    Assert.equal(gURLBar.untrimmedValue, FRAMED, "the typed text is reverted");
+  });
+});
+
+add_task(async function in_a_split_one_esc_focuses_the_focused_pane() {
+  const a = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?left`);
+  const b = /** @type {SplitTab} */ (
+    await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?right`)
+  );
+  await BrowserTestUtils.switchTab(gBrowser, a);
+  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  Assert.ok(view.split("vertical", { tab: b }).ok, "split left | right");
+  await until(() => gBrowser.selectedTab === b, "the new right pane has focus");
+  await focusContent(b.linkedBrowser);
+  await waitForMode(b.linkedBrowser, "normal");
+  await editUrlbar(b.linkedBrowser, "typed in the right pane");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => document.activeElement === b.linkedBrowser, "one Esc focuses the right pane");
+  Assert.equal(VimmaHost._browserMode(b.linkedBrowser), "normal", "in normal mode");
+  Assert.stringContains(gURLBar.value, "?right", "the right pane's address is back");
+  while (view.panes) view.close();
+  BrowserTestUtils.removeTab(a);
+  if (b.isConnected) BrowserTestUtils.removeTab(b);
+});
+
+// Only Esc changes: another key bound to normal_mode keeps today's behaviour in the address bar,
+// where it is not runnable and reaches the field.
+add_task(async function another_normal_mode_key_stays_in_the_address_bar() {
+  const mac = { mac: Services.appinfo.OS === "Darwin" };
+  VimmaHost.configure({ keymap: compileKeymap({ keys: { normal_mode: ["esc", "alt+i"] } }, mac) });
+  try {
+    await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
+      await focusContent(browser);
+      await waitForMode(browser, "normal");
+      await editUrlbar(browser, "kept");
+      EventUtils.synthesizeKey("i", { altKey: true });
+      await new Promise((r) => setTimeout(r, 300));
+      Assert.ok(gURLBar.focused, "alt+i leaves focus in the address bar");
+      Assert.equal(gURLBar.value, "kept", "and the typed text as it was");
+      await leaveUrlbar();
+    });
+  } finally {
+    VimmaHost.configure({ keymap: compileKeymap({}, mac) });
+  }
 });
