@@ -29,9 +29,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 registerCleanupFunction(() => {
   McpHost._clearHoldForTests();
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
-  // Turning the check off records an "off" result, which a later file would read as its own.
+  // Turning the check off records an "off" result (vimma.update.last), which a later file would
+  // read as its own; _reset forgets it and clears the pref.
   VimmaUpdates._reset();
-  Services.prefs.clearUserPref("vimma.update.last");
 });
 
 /** `:mcp off`, as typed: its notice's text. */

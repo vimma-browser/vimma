@@ -58,11 +58,13 @@ after a file's own cleanups and fails the file, naming each leak, when it leaves
 - the workspaces model and the window's open tabs out of step, or another workspace shown than
   the one shown when the file started;
 - an agent question waiting, or a control socket connection open;
-- the workspace definitions, or any `vimma.*` pref, changed from the file's start. Prefs set with
-  `SpecialPowers.pushPrefEnv` are popped first, so they never count.
+- the workspace definitions, or the user value of a `vimma.*` pref, changed from the file's
+  start. Prefs set with `SpecialPowers.pushPrefEnv` are popped first, so they never count.
 
-The guard then puts back what it can (it closes the prompt, resets the keys, restores the pref),
-so that the next file starts clean and the failure stays with the file that leaked. A notice
+The guard then puts back what it can (it closes the prompt, cancels the keys and hint mode,
+shows the start workspace again, restores the pref), so that the next file starts clean. What it
+cannot put back (the model out of step, a question, a socket) it compares with the file's start,
+so either way the failure stays with the file that leaked. A notice
 still on screen is hidden and logged, not failed: it goes by itself after its time, but the next
 file can start within that time.
 

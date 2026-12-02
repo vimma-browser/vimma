@@ -327,9 +327,33 @@ registerCleanupFunction(() =>
       .sort()
       .join(", ");
 
+  /**
+   * Where `win`'s workspaces model and its open tabs disagree (#1914): ids the model holds that
+   * name no open tab, and open tabs it does not hold. Nothing while a restore is pending.
+   * @param {BrowserWindow} win
+   */
+  const outOfStep = (win) => {
+    const ww = WindowWorkspaces.get(win);
+    const model = ww?.model;
+    if (!ww || !model || ww.health().pending) return { gone: [], loose: [] };
+    const gone = model.workspaces.flatMap((w) =>
+      w.tabs.filter((id) => !ww.tabOf(id)).map((id) => `${w.name}:${id}`),
+    );
+    const listed = new Set(model.workspaces.flatMap((w) => w.tabs));
+    const loose = win.gBrowser.tabs.filter(
+      (t) => !t.pinned && !t.closing && !listed.has(ww.idOf(t)),
+    );
+    return { gone, loose };
+  };
+
+  // What the file found when it started: a leak an earlier file left is that file's failure,
+  // where the guard cannot put it back, so it is not failed again here.
   const startPrefs = vimmaPrefs();
   const startWorkspaces = definedWorkspaces();
   const startShown = WindowWorkspaces.get(window)?.model?.active ?? null;
+  const startOutOfStep = outOfStep(window);
+  const startQuestions = new Set(AgentGate.waiting.map((q) => q.id));
+  const startSockets = VimmaControl.connections + VimmaControl.waiting;
 
   registerCleanupFunction(() =>
     registerCleanupFunction(async function checkVimmaLeaks() {
@@ -357,47 +381,50 @@ registerCleanupFunction(() =>
           const pending = state.dispatcher.pending();
           if (pending.length) {
             leak(`a key sequence pending${where}: ${pending.join(" ")}`);
-            state.dispatcher.reset();
+            VimmaHost._cancelPending(bw, state);
           }
-          if (state.hint) leak(`hint mode on${where}`);
-          // A notice goes by itself after its time, but the next file can start within it: one
-          // left by browser_vimma_site_permissions.js failed a later "nothing is refused" check.
-          // Hidden and logged, not failed, as no file keeps one on purpose.
+          if (state.hint) {
+            leak(`hint mode on${where}`);
+            VimmaHost._cancelHints(state);
+          }
+          // A notice ends on its own timer, so one is often still showing when a file ends, and
+          // the next file can start within it: one left by browser_vimma_site_permissions.js
+          // failed a later "nothing is refused" check. Hidden and logged, not failed.
           if (state.notice.el?.matches(":popover-open")) {
             info(`leak guard: hid a notice still showing${where}: ${state.notice.el.textContent}`);
             state.notice.hide();
           }
         }
-        const view = PaneViews.get(bw);
-        if (view?.panes) {
-          leak(`a split open${where}`);
-          while (view.panes) view.close();
-        }
         const ww = WindowWorkspaces.get(bw);
         const model = ww?.model;
         if (ww && model) {
-          // The workspaces model and the window's open tabs agree (#1914).
-          for (const w of model.workspaces) {
-            const gone = w.tabs.filter((id) => !ww.tabOf(id));
-            if (gone.length)
-              leak(`workspace ${w.name} holding ${gone.length} closed tab(s)${where}`);
-          }
-          const listed = new Set(model.workspaces.flatMap((w) => w.tabs));
-          const loose = bw.gBrowser.tabs.filter(
-            (t) => !t.pinned && !t.closing && !listed.has(ww.idOf(t)),
-          );
-          if (loose.length) leak(`${loose.length} tab(s) in no workspace${where}`);
+          const before = bw === window ? startOutOfStep : { gone: [], loose: [] };
+          const { gone, loose } = outOfStep(bw);
+          const newGone = gone.filter((g) => !before.gone.includes(g));
+          if (newGone.length)
+            leak(`the workspaces model holding closed tab(s)${where}: ${newGone}`);
+          const newLoose = loose.filter((t) => !before.loose.includes(t));
+          if (newLoose.length) leak(`${newLoose.length} tab(s) in no workspace${where}`);
           if (bw === window && startShown && model.active !== startShown) {
             const shown = model.workspaces.find((w) => w.id === model.active)?.name;
             leak(`workspace ${shown} shown, not the one shown when it started`);
             ww.switchTo({ id: startShown });
           }
         }
+        // After the switch back, which can show a split of that workspace.
+        const view = PaneViews.get(bw);
+        if (view?.panes) {
+          leak(`a split open${where}`);
+          while (view.panes) view.close();
+        }
       }
 
-      for (const q of AgentGate.waiting) leak(`an agent question waiting: ${JSON.stringify(q)}`);
+      for (const q of AgentGate.waiting) {
+        if (!startQuestions.has(q.id)) leak(`an agent question waiting: ${JSON.stringify(q)}`);
+      }
       const sockets = VimmaControl.connections + VimmaControl.waiting;
-      if (sockets) leak(`${sockets} control socket connection(s) open`);
+      if (sockets > startSockets)
+        leak(`${sockets - startSockets} control socket connection(s) open`);
 
       const workspaces = definedWorkspaces();
       if (workspaces !== startWorkspaces) {
