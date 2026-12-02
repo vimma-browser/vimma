@@ -57,6 +57,7 @@ import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { DownloadRows, DownloadWatch, downloadPickerKey } from "./download-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { Find } from "./find.mjs";
+import { OpenMenus } from "./open-menus.mjs";
 import { ElementFocus } from "./element-focus.mjs";
 import {
   CHAT_SERVICES,
@@ -158,6 +159,7 @@ export function newWindowState(host, win, keymap, env) {
     onKeyPress: (e) => host._onKeyPress(state, e),
     onKeyPressAfter: (e) => host._onKeyPressAfter(state, e),
     pageFirst: new PageFirstQueue(),
+    menus: new OpenMenus(win),
     firefoxKeys: null,
     private: isPrivateBrowsing(win),
     // The overlay is modal, but tabs can still change underneath it (a script closes the

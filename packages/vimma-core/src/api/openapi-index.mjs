@@ -25,7 +25,7 @@
  */
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 5;
+export const INDEX_VERSION = 6;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -85,6 +85,11 @@ const ID = /^[\w./:-]+$/;
  * gives a meaning to (`& = # ? / % +`), so a name can be put in an address as it is.
  */
 const PARAM_NAME = /^[\w.\-[\]$@:~]+$/;
+/**
+ * A header value Vimma sends from a description (behaviour 52): 1 to 256 printable ASCII
+ * characters, so no line break can start another header and none is empty, which Necko drops.
+ */
+const HEADER_VALUE = /^[\x20-\x7e]{1,256}$/;
 /** Printable ASCII with spaces: tags. */
 const TAG = /^[\x20-\x7e]+$/;
 /** What a path may hold: printable ASCII without space, `?`, `#` or a backslash. */
@@ -109,11 +114,15 @@ export class OpenApiError extends Error {
  *   fields: Field[], moreFields: number }} Body
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
  *   tags: string[], params: Param[], body: Body | null, signature: string,
- *   idempotencyKey?: true, servers?: ServerTemplate[] }} Operation  `idempotencyKey`: it
- *   declares an `Idempotency-Key` header, which Vimma sends (behaviour 51); `servers`: the
- *   addresses its own `servers`, or its path's, name in place of the description's (behaviour
- *   54), absolute or a path on the description's origin, each with its variables (none for a
- *   plain address); absent when it names none
+ *   idempotencyKey?: true, headers?: Header[], servers?: ServerTemplate[] }} Operation
+ *   `idempotencyKey`: it declares an `Idempotency-Key` header, which Vimma sends (behaviour 51);
+ *   `headers`: the header parameters it requires (behaviour 52); `servers`: the addresses its own
+ *   `servers`, or its path's, name in place of the description's (behaviour 54), absolute or a
+ *   path on the description's origin, each with its variables (none for a plain address); absent
+ *   when it names none
+ * @typedef {{ name: string, value: string | null }} Header  a header an operation requires, and
+ *   the value Vimma sends in it: its one allowed value or its default, or null when the
+ *   description leaves it open
  * @typedef {{ kind: "bearer" | "header" | "query" | "basic" | "oauth" | "other", name: string }}
  *   Scheme  one of the description's securitySchemes: how a request signs in, and the header's or
  *   the query parameter's name ("" for any other kind, or a name that is not kept)
@@ -429,14 +438,15 @@ function paramsOf(root, itemParams, opParams, template) {
       if (place !== "path" && place !== "query" && place !== "header" && place !== "cookie") {
         continue;
       }
+      // The agent sets no header (decision 8): header parameters are Vimma's (requiredHeaders).
+      if (place === "header") continue;
       const name = own(p, "name");
       const required = place === "path" || own(p, "required") === true;
       if (!short(name, MAX_NAME, PARAM_NAME)) {
         if (required) return null;
         continue;
       }
-      // The agent sets no header (decision 8): header and cookie parameters are Vimma's.
-      if (place === "header" || place === "cookie") continue;
+      if (place === "cookie") continue;
       if (place === "path" && !template.includes(/** @type {string} */ (name))) continue;
       const schema = own(p, "schema");
       byKey.set(`${place} ${name}`, {
@@ -472,6 +482,58 @@ function paramsOf(root, itemParams, opParams, template) {
     query.length = Math.max(0, MAX_PARAMS - path.length);
   }
   return [...path, ...query];
+}
+
+/**
+ * The value a header parameter's schema fixes (behaviour 52, decision 45): its one allowed
+ * value, or its default, as text; null when it leaves the value open, or fixes one no header
+ * line can carry as it is (not printable ASCII, longer than 256, not a string, number or
+ * boolean).
+ * @param {unknown} root @param {unknown} schema
+ */
+function fixedValue(root, schema) {
+  const s = deref(root, schema);
+  const allowed = own(s, "enum");
+  const value = Array.isArray(allowed) && allowed.length === 1 ? allowed[0] : own(s, "default");
+  const text =
+    typeof value === "string"
+      ? value
+      : typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
+        ? String(value)
+        : null;
+  return text !== null && HEADER_VALUE.test(text) ? text : null;
+}
+
+/**
+ * The header parameters an operation requires (behaviour 52), path-level ones first and an
+ * operation's own replacing them by name in any case, each with the value fixedValue finds;
+ * `Idempotency-Key` is left to behaviour 51. Null when a required header's name is not one a
+ * request can carry (an RFC 9110 token of at most 64 characters): the operation could never be
+ * sent as the service needs it.
+ * @param {unknown} root @param {unknown} itemParams @param {unknown} opParams
+ * @returns {Header[] | null}
+ */
+function requiredHeaders(root, itemParams, opParams) {
+  /** @type {Map<string, Header>} */
+  const byName = new Map();
+  for (const list of [itemParams, opParams]) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list.slice(0, MAX_PARAMS * 2)) {
+      const p = deref(root, raw);
+      if (!isObj(p) || own(p, "in") !== "header") continue;
+      const name = own(p, "name");
+      const required = own(p, "required") === true;
+      if (typeof name !== "string" || !SCHEME_NAME.test(name) || name === "__proto__") {
+        if (required) return null;
+        continue;
+      }
+      // An operation's own declaration replaces the path's, optional or not (OpenAPI 3).
+      byName.delete(name.toLowerCase());
+      if (!required || name.toLowerCase() === "idempotency-key") continue;
+      byName.set(name.toLowerCase(), { name, value: fixedValue(root, own(p, "schema")) });
+    }
+  }
+  return [...byName.values()];
 }
 
 /**
@@ -655,7 +717,8 @@ function indexPaths(doc, version, paths) {
       }
       const params =
         template && paramsOf(doc, own(item, "parameters"), own(op, "parameters"), template);
-      if (!template || !params) {
+      const headers = requiredHeaders(doc, own(item, "parameters"), own(op, "parameters"));
+      if (!template || !params || !headers) {
         dropped++;
         continue;
       }
@@ -688,6 +751,7 @@ function indexPaths(doc, version, paths) {
         ...(declaresIdempotencyKey(doc, own(item, "parameters"), own(op, "parameters"))
           ? { idempotencyKey: /** @type {const} */ (true) }
           : {}),
+        ...(headers.length ? { headers } : {}),
         ...servedFrom(own(op, "servers"), own(item, "servers")),
       };
       size += JSON.stringify(entry).length + 2 * MAX_ID + 32;

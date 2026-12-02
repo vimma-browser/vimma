@@ -3,6 +3,7 @@
 // result or the error of a call, by what the network answered.
 import { describe, expect, test } from "vitest";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { questionLine } from "../src/agent/agent-prompt.mjs";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
@@ -691,6 +692,36 @@ describe("a write's whole request (Delivery 8)", () => {
     );
     expect(form).toBe('"name" = "Rex the dog"\n"status" = "sold\\nout"');
     expect(requestText(writer("application/json", null))).toBe("no body");
+  });
+
+  // Behaviour 52: the values of the headers Vimma sends for the user are shown in `:mcp request`.
+  test("the headers a write sends are shown above its body", () => {
+    const withHeaders = (body: string | null) =>
+      Object.freeze({
+        ...writer("application/json", body),
+        headers: [
+          ["X-Api-Version", "2022-11-28"],
+          ["X-Team", "blue team"],
+        ] as const,
+      });
+    expect(requestText(withHeaders('{"name":"Rex"}'))).toBe(
+      'X-Api-Version: 2022-11-28\nX-Team: blue team\n\n{\n  "name": "Rex"\n}',
+    );
+    // The question says that headers go with it, and where they are shown.
+    const line = questionLine(
+      {
+        tool: "vimma_api_call",
+        label: { client: "claude-code" },
+        what: callWhat(withHeaders('{"name":"Rex"}')),
+      },
+      { grantMinutes: 0 },
+    );
+    expect(line.parts.map((p) => p.text).join("")).toMatch(
+      / name "Rex" · with 2 headers \(:mcp request shows them\)$/,
+    );
+    expect(requestText(withHeaders(null))).toBe(
+      "X-Api-Version: 2022-11-28\nX-Team: blue team\n\nno body",
+    );
   });
 });
 

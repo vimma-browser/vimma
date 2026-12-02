@@ -653,6 +653,31 @@ describe("a batch as it is sent (behaviour 51, decision 44)", () => {
   });
 });
 
+// Behaviour 52: a batch whose requests carry headers says so once, as a single write does.
+describe("the headers a batch sends", () => {
+  test("a batch's question says that headers go with its requests", () => {
+    const asked = (what: object) => ({
+      id: 1,
+      tool: "vimma_api_call",
+      label: { client: "claude-code" },
+      what,
+    });
+    const withTable = { ...gh, headers: [["X-Team", "blue"]] as [string, string][] };
+    const calls = [label(31), label(32)];
+    const requests = buildBatch(withTable, index, calls);
+    const summary = batchSummary(withTable, index, calls, requests) ?? undefined;
+    for (const what of [batchWhat(requests), batchWhat(requests, { summary })]) {
+      const t = text(questionLine(asked(what), { grantMinutes: 0 }));
+      expect(t).toMatch(/ · with headers \(:mcp request shows them\)$/);
+      expect(t.match(/with headers/g)).toHaveLength(1);
+    }
+    const plain = buildBatch(gh, index, calls);
+    expect(text(questionLine(asked(batchWhat(plain)), { grantMinutes: 0 }))).not.toContain(
+      "headers",
+    );
+  });
+});
+
 describe("a long body is said on a write's question (behaviour 56, decision 49)", () => {
   test("a write whose body is longer than 500 characters says it is not shown whole", () => {
     const asked = (what: object) => ({
