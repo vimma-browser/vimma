@@ -1242,15 +1242,17 @@ const COMMANDS = {
       // agent-apis behaviours 31 and 55: this connection's tries, and `:api add`'s, are listed
       // after the kept services, marked tried.
       const services = await Promise.all(
-        ApiHost.servicesFor(conn).map(async ({ service: s, tried }) =>
-          serviceRow(
+        ApiHost.servicesFor(conn).map(async ({ service: s, tried }) => {
+          // Behaviour 54: the operations its servers place elsewhere than base are counted.
+          const counts = await ApiHost.cachedCounts(s.name, conn);
+          return serviceRow(
             s,
-            await ApiHost.cachedCount(s.name, conn),
+            counts?.kept ?? null,
             // A try of `:api add` may hold the user's token in memory (behaviour 45).
             await ApiHost.mayHaveToken(s.name, conn),
-            { tried },
-          ),
-        ),
+            { tried, leftOut: counts?.outside ?? 0 },
+          );
+        }),
       );
       return { services };
     }
