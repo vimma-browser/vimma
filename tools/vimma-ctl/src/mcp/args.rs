@@ -522,9 +522,15 @@ pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
             "calls",
             "fields",
             "max_chars",
+            "save_as",
         ],
     )?;
     let service = api_service_arg(arguments.get("service"))?;
+    // docs/specs/agent-export.md decision 12: one read's reply, never a batch's.
+    if arguments.contains_key("save_as") && arguments.contains_key("calls") {
+        return Err("save_as saves one read's reply: it cannot go with calls".into());
+    }
+    let save_as = save_as_arg(arguments.get("save_as"))?;
     let batch = match arguments.get("calls") {
         None => None,
         // agent-apis behaviour 38: the batch's items replace operation, args and body.
@@ -587,7 +593,34 @@ pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
         body,
         fields,
         max_chars,
+        save_as,
     })
+}
+
+/// The longest `save_as` in characters (vimma-core's `MAX_SAVE_NAME`).
+const MAX_SAVE_NAME: usize = 100;
+
+/// `save_as` (docs/specs/agent-export.md behaviour 13): a base name ending in `.csv` or
+/// `.json`, with no path separator and no leading dot. Vimma checks the rest of `vimma_save`'s
+/// rules (behaviour 6) before anything is asked.
+fn save_as_arg(value: Option<&Value>) -> Result<Option<String>, String> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    match value {
+        // In lower case, as vimma-core's check: `PETS.CSV` is refused there too.
+        Value::String(name)
+            if (1..=MAX_SAVE_NAME).contains(&name.chars().count())
+                && std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|e| e == "csv" || e == "json")
+                && !name.starts_with('.')
+                && !name.contains(['/', '\\']) =>
+        {
+            Ok(Some(name.clone()))
+        }
+        _ => Err("save_as must be a file name ending in .csv or .json".into()),
+    }
 }
 
 /// An optional argument that must be a JSON object.
@@ -2122,6 +2155,54 @@ mod tests {
             ),
             (bad_body.as_str(), "calls[1].body must be an object"),
             (stray.as_str(), "unknown argument \"calls[1].method\""),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_api_call", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    /// docs/specs/agent-export.md behaviour 13, decision 12: `save_as` names a `.csv` or `.json`
+    /// file for one read's whole reply, never with `calls`; Vimma checks the name's other rules
+    /// and that the operation reads.
+    #[test]
+    fn api_call_takes_save_as_a_csv_or_json_name_never_with_calls() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let one = r#"{"service":"petstore","operation":"findPetsByStatus","fields":["id"],"save_as":"pets.csv"}"#;
+        let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_api_call", one)) else {
+            panic!("a save_as call did not reach Vimma");
+        };
+        let (sent, args) = call.tool.command();
+        assert_eq!(sent, "agent-api-call");
+        assert_eq!(args, crate::json::parse(one).unwrap());
+        let json = r#"{"service":"petstore","operation":"x","save_as":"pets (2024).json"}"#;
+        assert!(matches!(
+            handle(&mut p, &call_line(6, "vimma_api_call", json)),
+            Action::Call(_)
+        ));
+        let ext = "save_as must be a file name ending in .csv or .json";
+        for (arguments, says) in [
+            (
+                r#"{"service":"p","operation":"x","save_as":"pets.md"}"#,
+                ext,
+            ),
+            (
+                r#"{"service":"p","operation":"x","save_as":"a/pets.csv"}"#,
+                ext,
+            ),
+            (
+                r#"{"service":"p","operation":"x","save_as":".pets.csv"}"#,
+                ext,
+            ),
+            (r#"{"service":"p","operation":"x","save_as":7}"#, ext),
+            (
+                r#"{"service":"p","calls":[{"operation":"a"},{"operation":"b"}],"save_as":"x.json"}"#,
+                "save_as saves one read's reply: it cannot go with calls",
+            ),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_api_call", arguments))
             else {

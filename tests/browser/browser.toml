@@ -529,6 +529,13 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_apis_save.js"]
+support-files = [
+  "file_vimma_agent_apis_service.sjs",
+  "head_vimma_apis.js",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_apis_set.js"]
 support-files = [
   "file_vimma_agent_apis_propose.sjs",
