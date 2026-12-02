@@ -18,6 +18,9 @@ import {
   INDEX_VERSION,
   MAX_INDEX_CHARS,
   MAX_SCHEMES,
+  MAX_SERVER,
+  MAX_VARIABLES,
+  MAX_VARIABLE_VALUES,
   SCHEME_NAME,
 } from "./openapi-index.mjs";
 import {
@@ -71,7 +74,7 @@ export const MAX_TOKEN_CHARS = 4096;
  *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
  *   | { kind: "remove", name: string } | { kind: "restore", name: string }
  *   | { kind: "keep", name: string } | { kind: "drop", name: string }
- *   | { kind: "add", spec: string | null, name: string | null }
+ *   | { kind: "add", spec: string | null, name: string | null, base: string | null }
  *   | { kind: "rename", name: string, to: string }
  *   | { kind: "confirm", name: string }
  *   | { kind: "set", name: string, key: "write", value: boolean }
@@ -94,19 +97,33 @@ export function parseApiCommand(text) {
       : { kind: "refuse", text: ":api list takes nothing" };
   }
   if (verb === "add") {
-    if (name === undefined) return { kind: "add", spec: null, name: null };
-    if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name };
-    const extra = rest.slice(1);
-    const named = rest[0];
-    if (NAME.test(name) || extra.length || (named !== undefined && !NAME.test(named))) {
+    if (name === undefined) return { kind: "add", spec: null, name: null, base: null };
+    // Behaviour 54: a base after the name, or in its place, since a name holds no `:` or `/`;
+    // the host holds it to behaviour 4. The tab's address (behaviour 77) takes one after a name.
+    const address = (/** @type {string} */ w) => /^https?:\/\//i.test(w);
+    if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name, base: null };
+    if (NAME.test(name) && rest.length === 1 && address(rest[0] ?? "")) {
+      return { kind: "add", spec: null, name, base: /** @type {string} */ (rest[0]) };
+    }
+    const [second, third, ...extra] = rest;
+    const named = second !== undefined && NAME.test(second) ? second : null;
+    const base = named === null ? (second ?? null) : (third ?? null);
+    const leftOver = named === null ? third : extra[0];
+    if (
+      NAME.test(name) ||
+      leftOver !== undefined ||
+      extra.length > 1 ||
+      (base !== null && !address(base))
+    ) {
       return {
         kind: "refuse",
         text:
           ":api add takes the address of an OpenAPI description (or none, in a tab that shows " +
-          "one), and a name of a-z, 0-9 and - after it if you like",
+          "one), then a name of a-z, 0-9 and - if you like, then a base, the address requests " +
+          "go to, when the description names several",
       };
     }
-    return { kind: "add", spec: name, name: named ?? null };
+    return { kind: "add", spec: name, name: named, base };
   }
   if (verb === "refresh" && name === undefined) return { kind: "refresh", name: null };
   if (
@@ -608,6 +625,7 @@ function isOperation(op) {
         typeof p.type === "string",
     ) &&
     (op.body === null || isBody(op.body)) &&
+    (op.servers === undefined || (Array.isArray(op.servers) && op.servers.every(isTemplate))) &&
     (op.fixedQuery === undefined ||
       (Array.isArray(op.fixedQuery) &&
         op.fixedQuery.length > 0 &&
@@ -675,8 +693,12 @@ const isScheme = (s) =>
 const isTemplate = (t) =>
   isObj(t) &&
   typeof t.url === "string" &&
+  t.url.length <= MAX_SERVER &&
   isObj(t.variables) &&
-  Object.values(t.variables).every((v) => v === null || isStringArray(v));
+  Object.keys(t.variables).length <= MAX_VARIABLES &&
+  Object.values(t.variables).every(
+    (v) => v === null || (isStringArray(v) && v.length <= MAX_VARIABLE_VALUES),
+  );
 
 /**
  * A cache file's entry, or null when it is for another key, another converter version, or not
@@ -734,13 +756,26 @@ export function isStale(checked, now) {
 
 /**
  * A service's operation count as `:api` shows it.
- * @param {{ kept: number, total: number, truncated: boolean }} counts  `kept`: after `only`
+ * @param {{ kept: number, total: number, truncated: boolean, outside?: number }} counts  `kept`:
+ *   after `only`; `outside`: left out for their servers (behaviour 54), not in `total`
  */
-export function operationsText({ kept, total, truncated }) {
+export function operationsText({ kept, total, truncated, outside = 0 }) {
   const words = `${kept} operation${kept === 1 ? "" : "s"}`;
-  if (kept !== total) return `${words} (of ${total}; only)`;
-  return truncated ? `${words} (the description had more)` : words;
+  const counted =
+    kept !== total
+      ? `${words} (of ${total}; only)`
+      : truncated
+        ? `${words} (the description had more)`
+        : words;
+  return outside ? `${counted}, ${outsideText(outside)}` : counted;
 }
+
+/**
+ * The operations left out for their servers (behaviour 54), as `:api` and `:api add`'s question
+ * say them.
+ * @param {number} n
+ */
+export const outsideText = (n) => `${n} left out: on another server than base`;
 
 /**
  * The operations a refresh added and those it no longer found, by id (behaviour 65), each list in

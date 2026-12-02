@@ -50,8 +50,10 @@ value or default sent from the index, the `[headers]` table with its refused nam
 headers a write sends in `:mcp request`; Delivery 14's first pull request builds the e2e
 harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`, and
 another `token_query` and `auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping
-them, and another the alternatives of a `oneOf` or `anyOf` body and the path keys with a fragment
-or a fixed query (behaviour 78, decision 63); Deliveries 10 to 15
+them; Delivery 14 builds `:api add` with several `servers`, which lists them and takes a
+`base`, and the operations left out for their own servers (behaviour 54's `:api add` half,
+decision 47), and another the alternatives of a `oneOf` or `anyOf` body and the path keys with
+a fragment or a fixed query (behaviour 78, decision 63); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -720,7 +722,8 @@ request shows them)`), and the values are shown in its `:mcp request`, one `name
     domain of the host; a variable in the place of the whole host or of the registrable
     domain matches nothing. An operation whose own `servers`, or its path's, name no address
     under `base` is left out of the index, and `:api` and `vimma_api_find`'s list give the
-    number left out.
+    number left out. (Since changed: "under `base`" is read as `base` itself, and the number
+    counts only operations `only` keeps; Delivery 14.)
 
 Behaviour 78 comes with Delivery 14's measurement of published descriptions:
 
@@ -2230,7 +2233,8 @@ changes a decision with its reason.
     reason, and behaviour 52's for headers). weather.gov's
     `/zones/{type}`, whose `type` is declared in the query, stays out. Rejected: the union of
     all alternatives' fields, which loses which fields go together; leaving the pair to the
-    agent as a required parameter, which it can omit or change.
+    agent as a required parameter, which it can omit or change. The index gains each body's
+    alternatives and each operation's fixed pairs, so `INDEX_VERSION` is 7.
 
 ### A service entry made by an agent
 
@@ -3742,7 +3746,33 @@ a forgotten token cannot be restored y/N`, and on `y` forgets the token only whi
     operations (behaviour 56), the alternatives of a `oneOf` or `anyOf` body and the path keys
     with a fragment or a fixed query (behaviour 78), the default rates if the measurement moves
     them, and YAML and the Swagger 2.0 lift when the measurement calls for them, the first with
-    its dependency's licence check. Tests: those under "With Delivery 14".
+    its dependency's licence check. Tests: those under "With Delivery 14". The pull request of behaviour 54 is
+    built with these choices, each within that behaviour and decision 47: a `base` may also come
+    second, in place of the name, because a name holds no `:` or `/` and a user who picks a
+    server should not have to invent a name first; a template is refused with its addresses
+    listed even when its `enum` gives one, because its variables are the user's to choose, and a
+    variable without an `enum` is listed as the template; several relative servers are choices
+    on the description's origin as one is; an operation's server counts as `base` only when it
+    is `base` itself (a trailing `/` aside), or a template `base` fits label by label and
+    segment by segment, not a deeper path, because a request goes to `base` and the operation's
+    path, so a deeper server would still send the operation where it does not exist; a server
+    that is a path stands on the description's origin, or on `base`'s for a description file;
+    the index keeps each operation's servers and takes the left-out ones away for each service
+    when it is read (`INDEX_VERSION` 6, the headers having taken 5), because one cached description may serve two services
+    with different bases; `vimma_api_find`'s list carries `left_out` only when operations
+    were left out, so that a list without any reads as before. After the session's security
+    review: `:api add` with a tab's address takes a `base` after a name, since its first word
+    would otherwise be read as the description's address; a template the index keeps no
+    variables of (a path such as `/{version}`, or one of more than eight variables) is listed as
+    it is rather than passed over, so that it still leaves the choice to the user; a template
+    none of whose addresses passes behaviour 4 is no choice, so one usable address beside it is
+    taken; the count after the list is of every address the templates name, not those expanded;
+    the number left out counts only operations `only` keeps, so that a service scoped to a
+    purpose is not told of operations outside it, and the service's view says it on its `only`
+    line; the cache holds an operation's servers to the converter's bounds; and two cases are
+    left out though they may be at `base`, both counting too many rather than sending anywhere:
+    an `enum` value with a `.` in a host, since labels are compared one by one, and an
+    operation's server that is a path without a leading `/`, which the converter does not keep.
 15. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because
