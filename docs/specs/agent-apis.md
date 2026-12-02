@@ -47,7 +47,9 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 `proposed`, because until `:api confirm` its description, whose operation ids, paths and
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
-headers a write sends in `:mcp request`; Deliveries 10 to 15
+headers a write sends in `:mcp request`; Delivery 14's first pull request builds the e2e
+harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`;
+Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -1165,6 +1167,237 @@ There is no single place a service publishes its description. RFC 8631 defines t
 `/openapi.json` and `/swagger.json` are conventions. GitHub and Stripe publish theirs in a
 repository, on another site than the API. How many services serve any of these addresses was
 not measured.
+
+### Published descriptions, limits and back-off (Delivery 14)
+
+Twenty-five descriptions were downloaded on 2 December 2026 from each publisher's own address
+(its developer site, or its official repository) and given to `indexDescription`
+(`packages/vimma-core/src/api/openapi-index.mjs`, index version 5, at commit `b05b84d6`) by a
+script outside the repository, under Node 22.23. Each YAML description was also converted to
+JSON, and each Swagger 2.0 description lifted to OpenAPI 3.0 by decision 45's mapping, only to
+see whether the converter indexes the content once it can read it; neither step is Vimma code.
+No request was sent to any of the APIs, so whether their requests are accepted is left to the
+real runs of Delivery 14. Linear publishes no description: its public API is GraphQL. The limits
+and back-off signals are those each service documents on its own pages, read the same day.
+
+| Service         | Description (where)                                                  | Format, version   | Size     | Operations | `securitySchemes`                                                                | `servers`                                                                           |
+| --------------- | -------------------------------------------------------------------- | ----------------- | -------- | ---------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Asana           | `Asana/openapi`, `defs/asana_oas.yaml`                               | YAML, 3.0.0       | 3.65 MB  | 302        | bearer, OAuth                                                                    | one                                                                                 |
+| Box             | `box/box-openapi`, `openapi.json`                                    | JSON, 3.0.2       | 1.82 MB  | 297        | OAuth only                                                                       | one; 15 operations name their own (`upload.box.com`, `{box-upload-server}`, others) |
+| Cloudflare      | `cloudflare/api-schemas`, `openapi.json`                             | JSON, 3.0.3       | 29.90 MB | 3,952      | header `X-Auth-Email` and `X-Auth-Key`, bearer, header `X-Auth-User-Service-Key` | one; 9 paths name their own (`{stream_id}.k2.cloudflarestorage.com`, staging)       |
+| DigitalOcean    | `api-engineering…/spec-ci/DigitalOcean-public.v2.yaml`               | YAML, 3.0.0       | 4.81 MB  | 962        | bearer                                                                           | one; 26 operations name their own (`inference.do-ai.run`, others)                   |
+| Discord         | `discord/discord-api-spec`, `specs/openapi.json` (a preview)         | JSON, 3.1.0       | 1.21 MB  | 250        | header `Authorization`, OAuth                                                    | one                                                                                 |
+| Figma           | `figma/rest-api-spec`, `openapi/openapi.yaml`                        | YAML, 3.1.0       | 0.42 MB  | 59         | header `X-Figma-Token`, OAuth                                                    | one                                                                                 |
+| Fly.io Machines | `docs.fly.io/api/machines/openapi.json`                              | JSON, 3.1.0       | 0.39 MB  | 104        | bearer                                                                           | one                                                                                 |
+| GitHub          | `github/rest-api-description`, `api.github.com.json`                 | JSON, 3.0.3       | 14.55 MB | 1,288      | none                                                                             | one; 1 operation names `uploads.github.com`                                         |
+| GitLab          | `gitlab-org/gitlab`, `doc/api/openapi/openapi_v3.yaml`               | YAML, 3.0.0       | 5.05 MB  | 1,873      | bearer, OAuth, header `PRIVATE-TOKEN`                                            | `https://{hostname}`, no `enum`, default `gitlab.com`                               |
+| Hetzner Cloud   | `docs.hetzner.cloud/cloud.spec.json`                                 | JSON, 3.1.2       | 3.53 MB  | 190        | bearer                                                                           | one                                                                                 |
+| Jira Cloud      | `developer.atlassian.com/…/swagger-v3.v3.json`                       | JSON, 3.0.1       | 2.52 MB  | 630        | OAuth, basic                                                                     | one, a placeholder: `https://your-domain.atlassian.net`                             |
+| Mailchimp       | `api.mailchimp.com/schema/openapi/OpenAPI.json?expand`               | JSON, 3.1.1       | 17.16 MB | 310        | bearer, OAuth                                                                    | one                                                                                 |
+| Netlify         | `netlify/open-api`, `swagger.yml`                                    | YAML, Swagger 2.0 | 0.19 MB  | 188        | OAuth only                                                                       | `host` and `basePath`                                                               |
+| Notion          | `developers.notion.com/openapi.json`                                 | JSON, 3.1.0       | 1.28 MB  | 68         | bearer, basic                                                                    | one                                                                                 |
+| OpenAI          | `openai/openai-openapi`, `openapi.yaml` (also `openapi.json`)        | YAML, 3.1.0       | 4.39 MB  | 400        | bearer                                                                           | one                                                                                 |
+| PagerDuty       | `PagerDuty/api-schema`, `reference/REST/openapiv3.json`              | JSON, 3.0.2       | 2.84 MB  | 473        | header `Authorization`                                                           | one                                                                                 |
+| Petstore        | `petstore3.swagger.io/api/v3/openapi.json`                           | JSON, 3.0.4       | 17 KB    | 19         | OAuth, header `api_key`                                                          | relative: `/api/v3`                                                                 |
+| Sentry          | `getsentry/sentry-api-schema`, `openapi-derefed.json`                | JSON, 3.0.3       | 16.36 MB | 295        | bearer, `http` with scheme `DSN`                                                 | `https://{region}.sentry.io/api/0`, `enum` `us` and `de`                            |
+| Slack Web       | `slackapi/slack-api-specs`, `slack_web_openapi_v2.json` (archived)   | JSON, Swagger 2.0 | 1.24 MB  | 174        | OAuth only                                                                       | `host` and `basePath`                                                               |
+| Spotify Web     | `developer.spotify.com/…/open-api-schema.yaml`                       | YAML, 3.0.3       | 0.29 MB  | 96         | OAuth only                                                                       | one                                                                                 |
+| Square          | `square/connect-api-specification`, `api.json`                       | JSON, 3.0.0       | 3.28 MB  | 332        | OAuth, header `Authorization`                                                    | one                                                                                 |
+| Stripe          | `stripe/openapi`, `openapi/spec3.json` (API v1)                      | JSON, 3.0.0       | 8.32 MB  | 612        | basic, bearer                                                                    | one; 2 operations name `files.stripe.com`                                           |
+| Twilio          | `twilio/twilio-oai`, `spec/json/twilio_api_v2010.json` (one of many) | JSON, 3.0.1       | 1.88 MB  | 197        | basic                                                                            | one, repeated on each of 120 paths                                                  |
+| Vercel          | `openapi.vercel.sh`                                                  | JSON, 3.0.3       | 12.49 MB | 490        | bearer, OAuth                                                                    | one                                                                                 |
+| weather.gov     | `api.weather.gov/openapi.json`                                       | JSON, 3.1.2       | 0.12 MB  | 69         | header `User-Agent`, header `API-Key`                                            | one                                                                                 |
+
+What the converter makes of each, and what the operations declare. "Indexed" is operations kept,
+operations left out and the index's JSON; the third column is the same once the YAML is read or
+the 2.0 description lifted. A header parameter "with a value" has one allowed value or a default.
+
+| Service         | Indexed today        | Read or lifted          | Required header parameters (operations)                                                                                                                                    | Idempotency the description declares                              |
+| --------------- | -------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Asana           | refused: not JSON    | 302, 0, 0.43 MB         | none                                                                                                                                                                       | none                                                              |
+| Box             | 278, 19, 0.26 MB     |                         | without a value: `digest` (2), `content-range` (1), `boxapi` (4)                                                                                                           | none                                                              |
+| Cloudflare      | 3,952, 0, 4.06 MB    |                         | with a value: `Cloudflare-Version: 1.0` (2), `Tus-Resumable: 1.0.0` (1); without: `If-Match` (2), `R2-Access-Key-Id` and `R2-Secret-Access-Key` (2), three others (1 each) | header `Idempotency-Key` on 6 operations (account create, others) |
+| DigitalOcean    | refused: not JSON    | 962, 0, 0.78 MB         | without a value: `X-Dangerous` (2, both destroy operations)                                                                                                                | header `Idempotency-Key` on 1                                     |
+| Discord         | 250, 0, 0.15 MB      |                         | none                                                                                                                                                                       | none                                                              |
+| Figma           | refused: not JSON    | 59, 0, 0.04 MB          | none                                                                                                                                                                       | none                                                              |
+| Fly.io Machines | 104, 0, 0.09 MB      |                         | without a value: `fly-machine-lease-nonce` (1)                                                                                                                             | body field `idempotency_key` on 1                                 |
+| GitHub          | 1,288, 0, 1.24 MB    |                         | none                                                                                                                                                                       | body field `idempotency_key` on 1                                 |
+| GitLab          | refused: not JSON    | 1,873, 0, 1.91 MB       | none                                                                                                                                                                       | body field `idempotency_key` on 1                                 |
+| Hetzner Cloud   | 190, 0, 0.15 MB      |                         | none                                                                                                                                                                       | none                                                              |
+| Jira Cloud      | 630, 0, 0.63 MB      |                         | without a value: `Atlassian-Transfer-Id` (3)                                                                                                                               | none                                                              |
+| Mailchimp       | 310, 0, 0.35 MB      |                         | none                                                                                                                                                                       | none                                                              |
+| Netlify         | refused: not JSON    | lifted: 188, 0, 0.11 MB | none                                                                                                                                                                       | none                                                              |
+| Notion          | 68, 0, 0.05 MB       |                         | without a value: `Notion-Version` (all 68; `enum` of two dates, no default)                                                                                                | none                                                              |
+| OpenAI          | refused: not JSON    | 393, 7, 0.32 MB         | none                                                                                                                                                                       | header `Idempotency-Key` on 2                                     |
+| PagerDuty       | 473, 0, 0.48 MB      |                         | with a value: `Accept: application/vnd.pagerduty+json;version=2` (432), `Content-Type: application/json` (342); without: `From` (13)                                       | none                                                              |
+| Petstore        | 19, 0, 0.01 MB       |                         | none                                                                                                                                                                       | none                                                              |
+| Sentry          | 295, 0, 0.39 MB      |                         | none                                                                                                                                                                       | none                                                              |
+| Slack Web       | refused: Swagger 2.0 | lifted: 174, 0, 0.11 MB | without a value: `token` (78)                                                                                                                                              | none                                                              |
+| Spotify Web     | refused: not JSON    | 96, 0, 0.05 MB          | none                                                                                                                                                                       | none                                                              |
+| Square          | 332, 0, 0.48 MB      |                         | none                                                                                                                                                                       | body field `idempotency_key` on 71                                |
+| Stripe          | 612, 0, 0.86 MB      |                         | none                                                                                                                                                                       | none, although every `POST` takes `Idempotency-Key`               |
+| Twilio          | 197, 0, 0.30 MB      |                         | none                                                                                                                                                                       | body field `IdempotencyKey` on 4                                  |
+| Vercel          | 490, 0, 0.52 MB      |                         | without a value: `Content-Length` (1), `x-vercel-global-config-token` (1)                                                                                                  | none                                                              |
+| weather.gov     | 68, 1, 0.04 MB       |                         | none                                                                                                                                                                       | none                                                              |
+
+The limits each service documents for an authenticated client, how it signals that a client must
+wait, and what behaviour 48's reader (`packages/vimma-core/src/api/api-rate.mjs`, `backOffOf`)
+takes from that signal. "Default" is the 60-second pause of a 429 that names no wait.
+
+| Service         | Documented limit                                                                                                              | Signal                                                       | Rate headers                                                                                  | Behaviour 48 reads                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| GitHub          | 5,000 an hour a user; secondary: 100 concurrent, 900 points a minute (a write 5), about 80 creations a minute and 500 an hour | 403 or 429; `retry-after` on a secondary limit               | `x-ratelimit-remaining`, `x-ratelimit-reset` (epoch seconds)                                  | all                                                        |
+| Stripe          | 100 a second (live), 25 a second an endpoint, 50 concurrent                                                                   | 429 with `Stripe-Rate-Limited-Reason`; no `Retry-After`      | none                                                                                          | default                                                    |
+| Twilio          | concurrency an account, no number published                                                                                   | 429 (error 20429)                                            | `Twilio-Concurrent-Requests`                                                                  | default                                                    |
+| Slack Web       | by method tier, 1 to 100 or more a minute; some methods 1 a minute                                                            | 429, `Retry-After`                                           | none                                                                                          | `Retry-After`                                              |
+| DigitalOcean    | 5,000 an hour and 250 a minute a token                                                                                        | 429, `Retry-After` on the minute's limit                     | `ratelimit-remaining`, `ratelimit-reset` (epoch seconds)                                      | all                                                        |
+| Cloudflare      | 1,200 in 5 minutes a user, 200 a second an address; a 429 blocks every call for 5 minutes                                     | 429, `retry-after`                                           | `Ratelimit: "default";r=…;t=…`, `Ratelimit-Policy`                                            | all                                                        |
+| Box             | 1,000 a minute a user; uploads 240, search 60                                                                                 | 429, `retry-after`                                           | none                                                                                          | `Retry-After`                                              |
+| Spotify Web     | a rolling 30-second window an app, no number published                                                                        | 429, `Retry-After`                                           | none                                                                                          | `Retry-After`                                              |
+| Discord         | 50 a second a bot, and buckets by route                                                                                       | 429, `Retry-After`                                           | `X-RateLimit-Remaining`, `X-RateLimit-Reset` (epoch seconds with decimals), `-Reset-After`    | `Retry-After`; a reset with decimals is read as absent     |
+| PagerDuty       | 960 a minute a key, a user and an app                                                                                         | 429, at times without headers                                | `ratelimit-remaining`, `ratelimit-reset` (seconds to wait)                                    | all                                                        |
+| Asana           | 150 a minute (free) or 1,500 (paid); search 60; 15 concurrent writes                                                          | 429, `Retry-After`                                           | none                                                                                          | `Retry-After`                                              |
+| Vercel          | by action, such as 500 deployment reads a minute and 100 deployments a day (free)                                             | 429 for its dynamic quotas; the body's `limit.reset`         | not documented                                                                                | default                                                    |
+| Jira Cloud      | points an hour a tenant; bursts of 100 a second (`GET`, `POST`) and 50 (`PUT`, `DELETE`); 20 writes in 2 seconds an issue     | 429, `Retry-After` (also on some 503s)                       | `X-RateLimit-Remaining`, `X-RateLimit-Reset` (ISO 8601), `RateLimit-Reason`, `Beta-RateLimit` | `Retry-After`; the ISO reset is read as absent             |
+| OpenAI          | requests and tokens a minute and a day, by usage tier                                                                         | 429 or 503, `Retry-After` when present                       | `x-ratelimit-remaining-requests`, `x-ratelimit-reset-requests` (a duration: `6m0s`)           | `Retry-After`, else default; the rate headers are not read |
+| Mailchimp       | 10 simultaneous connections a user                                                                                            | 429, or 403 without a body at high volume                    | none                                                                                          | default; the 403 pauses nothing                            |
+| GitLab.com      | 5,000 an hour and 100 a minute a user (free) to 25,000 and 2,000 (ultimate)                                                   | 429, `Retry-After` (up to 86,400)                            | `RateLimit-Remaining`, `RateLimit-Reset` (epoch seconds), `RateLimit-ResetTime`               | all                                                        |
+| Sentry          | by caller and endpoint, no number published                                                                                   | not documented                                               | `X-Sentry-Rate-Limit-Remaining`, `-Reset` (epoch seconds)                                     | nothing                                                    |
+| Figma           | by endpoint tier and seat, 10 to 150 a minute                                                                                 | 429, `Retry-After`                                           | `X-Figma-Rate-Limit-Type`                                                                     | `Retry-After`                                              |
+| Netlify         | 500 a minute; deploys 3 a minute and 100 a day                                                                                | not documented                                               | `X-RateLimit-Remaining`, `X-RateLimit-Reset` (epoch seconds)                                  | the rate headers                                           |
+| Square          | not published                                                                                                                 | 429 `RATE_LIMITED`                                           | none                                                                                          | default                                                    |
+| Notion          | 180 a minute a connection (600 on Business and Enterprise)                                                                    | 429 `rate_limited`, `Retry-After`; a 529 is to be read alike | none                                                                                          | `Retry-After`; a 529 pauses nothing                        |
+| Hetzner Cloud   | 3,600 an hour a project                                                                                                       | 429                                                          | `RateLimit-Remaining`, `RateLimit-Reset` (epoch seconds)                                      | all                                                        |
+| Fly.io Machines | 1 a second an action, bursts of 3; reading a machine 5 a second                                                               | not documented                                               | not documented                                                                                | default, for a 429                                         |
+| weather.gov     | not published; "typically" clears within 5 seconds                                                                            | an error, status not documented                              | none                                                                                          | nothing                                                    |
+
+Sources: the descriptions at the addresses above; GitHub's "Rate limits for the REST API" and
+"Best practices for using the REST API"; Stripe's "Rate limits", "Idempotent requests" and
+"Low-level error handling"; Twilio's error 20429; Slack's "Rate limits"; DigitalOcean's API
+reference and its 2023 release note on `Retry-After`; Cloudflare's "Rate limits"; Box's "Rate
+limits"; Spotify's "Rate limits"; Discord's "Rate limits" and "Message"; PagerDuty's "REST API
+rate limits"; Asana's "Rate limits"; Vercel's "Limits" and "Errors"; Atlassian's "Rate limiting"
+for Jira Cloud; OpenAI's "Rate limits"; Mailchimp's "Rate limits and timeouts" and "Errors";
+GitLab's "GitLab.com settings" and "User and IP rate limits"; Sentry's "Rate limits"; Figma's
+"Rate limits"; Netlify's "Get started with the Netlify API"; Square's "Handling errors" and
+"Idempotency"; Notion's "Request limits"; the "Rate Limiting" section of Hetzner's description;
+Fly.io's "Working with the Machines API"; weather.gov's "API Web Service" page.
+
+What the measurement shows, with the follow-up each finding calls for. The recommendations are
+for the pull requests of Delivery 14 that follow; the decisions above stand until one of them
+changes a decision with its reason.
+
+- **YAML: called for.** Six of the 25 publish only YAML (Asana, DigitalOcean, Figma, GitLab,
+  Spotify, and Netlify's 2.0 file): the same address ending in `.json` gave 404 or 403. OpenAI
+  publishes both. Once read, each 3.x description indexes with nothing left out but OpenAI's
+  seven. Decision 45's condition, a measured service that publishes only YAML, is met, so a
+  later pull request adds one YAML parser in the index worker, as a dependency with its licence
+  check. Because it reads untrusted input, it should parse the core schema only, with no custom
+  tags, and bound aliases, since a few lines of nested aliases expand to gigabytes; the size,
+  depth and operation limits then apply to what it returns as they do to JSON.
+- **Swagger 2.0: called for.** Netlify (maintained) and Slack (a repository archived in March 2024) publish only 2.0. GitLab's 2.0 file says it is deprecated in favour of its 3.0 one, and
+  Mailchimp's own address serves 3.1.1 while its code-generation repository holds a 2.0 file.
+  Lifted by the mapping of decision 45, Netlify's 188 operations and Slack's 174 all index, and
+  Slack's bodies become form bodies (91), which the request builder sends. The lift needs
+  nothing 2.0 cannot express; it should come with YAML, since Netlify's file is both.
+- **`securitySchemes`.** Bearer appears in 12 descriptions, an API key in a header in 8, basic
+  in 4 (Jira, Notion, Stripe, Twilio; Twilio's only scheme), OAuth alone in 4 (Box, Netlify,
+  Slack, Spotify) and nothing in GitHub's. No description declares a key in a query parameter,
+  so `token_query` (behaviour 53) serves a service not measured here, while `auth = "basic"` is
+  what Twilio needs. Three declare `Authorization` itself as an API key header (Discord,
+  PagerDuty, Square), whose value carries a scheme word the user types with the token (Discord's
+  `Bot`, PagerDuty's `Token token=`); the guide should say so where it explains `token_header`.
+- **Required headers.** Nine of the 25 require a header parameter, read here against behaviour
+  52 as built (index version 5). Its fixed values reach Cloudflare's two version headers.
+  Notion requires `Notion-Version` on every operation with two allowed dates and no default, so
+  every Notion operation is a tool error until the user's `[headers]` names a version: the
+  table is needed, not only a convenience. A required header the browser sets is left to it, so
+  `Content-Type` (PagerDuty), `Content-Length` (Vercel) and `User-Agent` (Cloudflare, once) cost
+  nothing; but `Accept` is among those names too, so PagerDuty's fixed
+  `Accept: application/vnd.pagerduty+json;version=2` on 432 operations is not sent, and its
+  requests carry `Accept: application/json`. Whether PagerDuty answers those as version 2 is
+  not measured here; the real runs should try one read, and if it does not, `Accept` with a
+  description's one value is a case for behaviour 52 to send. A credential the service takes as
+  a required header is covered when it is the service's `token_header` (Slack's `token` on 78
+  operations, once the user sets `token_header = "token"`, which the tool error says) and is
+  otherwise a tool error (Cloudflare's two R2 keys, Vercel's `x-vercel-global-config-token`),
+  which is right, since one service has one token. DigitalOcean's `X-Dangerous` acknowledges a
+  destroy of a droplet with everything attached to it; its tool error is the right result, and
+  the guide should say not to put such a header in `[headers]`, which sends it with every
+  request.
+- **Idempotency keys are rarely declared.** Three descriptions declare an `Idempotency-Key`
+  header, on nine operations in all (Cloudflare 6, OpenAI 2, DigitalOcean 1). Stripe, the one
+  service that documents the header for every `POST`, does not declare it, so behaviour 51
+  sends Stripe no key. Square, Twilio, GitHub, GitLab and Fly.io take the key as a body field,
+  which the agent fills like any other. If decision 44's key is to reach Stripe, it needs a
+  source other than the description, such as a service-file key the user sets; that is a
+  decision for a later pull request.
+- **Reusing a key after a 5xx.** Stripe (API v1) documents the case: "Retries with the same key
+  return the saved response, including `500` errors", keys are kept "for at least 24 hours",
+  and after a network error the client should "retry with the same idempotency key and
+  parameters within the first 24 hours"; its guidance is to treat a 500 as an unknown outcome
+  and not to switch to a new key until the result is reconciled. Square's `TEMPORARY_ERROR` (a 503) says the call can be retried "using the same idempotency key". Twilio's newer endpoints
+  and Cloudflare say to reuse the key when retrying after a network failure or timeout, without
+  naming a 5xx. No other measured service documents it. So the same key after a 5xx, as decision
+  44 has it, is what the one service that describes the case asks for: on Stripe the retry gets
+  the stored 500 back and charges nothing twice, while a new key could. The recommendation is to
+  keep the same key, and to treat a write answered with 500 or above as the outcome-unknown
+  case of behaviour 51, telling the agent to read the item before it sends the write again,
+  since repeating it with the same key only replays the stored error for a day.
+- **Rates.** No measured limit argues for moving behaviour 47's numbers. `api_per_minute`'s 120
+  a minute is under the minute's limit of Asana (150 free), DigitalOcean (250), Cloudflare (240),
+  Box (1,000), PagerDuty (960), Netlify (500), Notion (180) and Stripe (25 a second an
+  endpoint). The services with lower limits (Slack's per-method tiers, Figma's tiers, GitLab
+  free's 100 a minute) say so with a 429 and `Retry-After`, which behaviour 48 obeys. GitHub,
+  GitLab and DigitalOcean allow 5,000 an hour, about 83 a minute, which 120 a minute would spend
+  in about 42 minutes of continuous calls; all three send a remaining count and an epoch reset
+  that behaviour 48 reads. The 30 calls in 10 seconds equal Notion's 3 a second. 30 writes a minute is under GitHub's 80 creations a minute.
+- **The batch's pace.** GitHub asks clients to "wait at least one second between each request"
+  for bulk writes and to make requests "serially instead of concurrently"; PagerDuty asks for
+  one request at a time per token; Fly.io allows one a second for each action; Jira allows 20
+  writes in 2 seconds to one issue. Decision 44's one request a second fits all of them, and no
+  measured service asks for a slower pace for writes.
+- **Back-off signals.** Of the families behaviour 48 reads, services send
+  `X-RateLimit-Remaining` with `X-RateLimit-Reset` (GitHub, Netlify, Discord, Jira),
+  `RateLimit-Remaining` with `RateLimit-Reset` (DigitalOcean, PagerDuty, GitLab, Hetzner), and
+  the structured `RateLimit` field (Cloudflare, one policy named `default`); none sends the
+  draft's `remaining=0, reset=25` form. Both units of a reset occur under the same names
+  (DigitalOcean's epoch seconds against PagerDuty's seconds to wait), which the reader's 10^9
+  threshold tells apart. The gaps are small: Discord's reset with decimals and Jira's ISO 8601
+  reset are read as absent, though both send `Retry-After` on a 429; OpenAI's and Sentry's
+  headers have other names; Notion's 529 and Mailchimp's bodiless 403 pause nothing. Stripe,
+  Twilio, Square and Mailchimp name no wait, so a 429 there pauses for the default minute; a
+  Stripe 429 for a lock timeout, which is not a rate limit, pauses too, which is safe. The
+  recommendation is to read a reset with a fraction, rounded up, and to read a 529 as a 503;
+  the other names are left until a service in use needs them.
+- **Size.** Cloudflare's description is 29.90 MB, 89 % of `MAX_DESCRIPTION_CHARS` (32 MiB), with
+  3,952 operations (79 % of `MAX_OPERATIONS`) and a 4.06 MB index (half of `MAX_INDEX_CHARS`),
+  built in about 0.6 seconds in Node. It grows with each product Cloudflare adds, so the
+  recommendation is to raise the description limit before the pref goes, to 64 MiB; the memory
+  that takes in the index worker is **unverified**, since only Node was measured. Every other description is under 18 MB.
+- **Operations left out.** Box writes several operations on one path as path keys with a
+  fragment (`/files/{file_id}#add_shared_link`, 19 operations), OpenAI marks beta operations
+  with a query in the path key (`/responses?beta=true`, 7), and weather.gov has a query
+  parameter named as a path parameter (`/zones/{type}`, 1); the converter leaves each out. The
+  recommendation is to drop a fragment from a path key and to read `?name=value` there as a
+  query parameter with one value; weather.gov's one case stays out.
+- **Bodies.** The cases decision 45 named all occur. Nested form bodies: 312 of Stripe's 611
+  form bodies, and 5 of Twilio's, have object or list fields, which the request builder sends
+  in brackets (`metadata[key]`). `+json` types (Box 7, Cloudflare 15, Jira 3) index as JSON.
+  Every body made with `allOf` keeps its merged fields. A body that is a `oneOf` or `anyOf` of
+  objects lists no field, and its signature reads only `object`: 63 operations of Cloudflare,
+  19 of DigitalOcean, 16 of GitHub, 9 of Discord, 8 of Vercel, 3 of OpenAI and 3 of PagerDuty.
+  The recommendation is that the signature lists each alternative's fields, within its
+  character bound, since the agent otherwise has to guess the body. References to another
+  file occur only in Spotify's (an `x-` extension) and Square's (60, inside examples), where no
+  operation needs them.
+- **`servers`.** Twenty give one absolute address and Petstore a relative one. Jira's is a
+  placeholder host with no variable (`your-domain.atlassian.net`), which `:api add` would take
+  as the base as it is; the guide should show Jira with the third argument of behaviour 54.
+  GitLab's whole host is a variable without an `enum`, so a proposal matches nothing and the user
+  names the base, as behaviour 54 intends; Sentry's region has an `enum` and fits a proposal.
+  Operations that name another host (Box's uploads, DigitalOcean's inference hosts, Stripe's
+  files, GitHub's uploads) are the ones behaviour 54 leaves out under the main `base`.
 
 ## Design
 
@@ -2692,6 +2925,11 @@ refreshed`, `a description a refresh could not have: since when, and why` and
   provider finds an operation, reads with `fields`, and a write stops at its question.
   (Delivery 14 builds it, with a proposal tried, then kept with `:api keep`, a batch of
   writes asked once, and three writes of one operation under a standing allowance.)
+  (Since changed: it is `tests/e2e/scenarios/m0-agent-apis.json`, with a file with an error
+  beside a good one. Its services are served at https names under `.example`, through a proxy
+  and a CA that only the test profile uses and trusts, rather than at a `fixture:` address on
+  127.0.0.1, because behaviour 4 refuses a local `base` and the test keeps that rule. The
+  standing allowance is answered with `m`, as Delivery 13 built it.)
 
 ## Docs and changelog
 

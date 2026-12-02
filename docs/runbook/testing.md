@@ -192,6 +192,27 @@ hard: a scenario's deadline kills its launch and any running `vimma-ctl`. The wh
 5-minute budget (`--budget SECS`).
 Exit 0: nothing failed (pending is not failure, nor a pass); 1: a failure; 2: usage.
 
+**Agent API scenarios** (`m0-agent-apis`; docs/specs/agent-apis.md, "Tests", End to end). A
+scenario's `apis` serves each fixture service of `tests/e2e/fixtures/` (such as
+`apis/shop.json`) at its own https
+name, such as `https://api.shop.example`: one https server on 127.0.0.1 answers for every
+service, behind a CONNECT proxy that the scenario's profile uses for https alone
+(`tools/e2e/api-host.ts`). Its certificate comes from a CA made for the run, which only that
+profile trusts (`certutil` beside the build's binary, which every objdir and the artifact build
+have, else the one on `PATH`). So nothing in Vimma's own checks is relaxed for the test: a
+service's `base` is an https name that is not local, as for a user behind a proxy. The names end
+in `.example`, which no resolver answers, and the proxy tunnels to its own services on port 443
+alone, so any other https request the browser makes is refused there. A fixture file holds the
+service's `description` (its path and a `file` beside it) and its `routes`, each
+`"<METHOD> <path>"` with a status and a JSON reply or `echo`. `config` copies a folder of the
+checkout in as the profile's config folder (`tests/e2e/fixtures/apis-config` holds `apis/`), and
+`model` scripts Vimma's own agent: each task, as typed into the chat window, maps to its turns
+(a tool call or the closing reply), answered by an OpenAI-compatible server on 127.0.0.1 at the
+pages' port plus 1000 (`tools/e2e/model.ts`, with the promo's model server), which `config.toml`
+names as `[agent]`'s default. `wait-for-api` waits until the calls the services saw (the
+descriptions' downloads aside) match a list, in order, and `wait-for-model` until a tool result
+the model was sent holds every word of `contains`, then checks that it holds none of `lacks`.
+
 **Updater scenarios** (`m6a-update-n-to-n1`, `m6a-update-bad-signature`; spec m6a-updater,
 "Tests", e2e, M6a exit test 1). They need a full `VIMMA_UPDATES=1` build packaged with
 `./mach package`, which no pull-request job has, so they run locally and are reported pending

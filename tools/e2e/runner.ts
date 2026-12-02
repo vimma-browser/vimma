@@ -14,6 +14,8 @@ export type Session = {
   profile?: string;
   text?: (text: string) => string;
   update?: UpdateControl;
+  apis?: StepContext["apis"];
+  model?: StepContext["model"];
   teardown: () => Promise<void>;
 };
 
@@ -122,6 +124,8 @@ async function runOne(
       profile: s.profile,
       text: s.text,
       update: s.update,
+      apis: s.apis,
+      model: s.model,
       pollMs,
       signal: controller.signal,
     });

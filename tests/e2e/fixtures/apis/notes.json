@@ -1,0 +1,11 @@
+{
+  "description": { "path": "/openapi.json", "file": "notes-openapi.json" },
+  "routes": {
+    "GET /v1/notes": {
+      "json": [
+        { "id": 7, "title": "Standup moves to ten", "author": { "login": "cay" } },
+        { "id": 8, "title": "Retro on Friday", "author": { "login": "dan" } }
+      ]
+    }
+  }
+}
