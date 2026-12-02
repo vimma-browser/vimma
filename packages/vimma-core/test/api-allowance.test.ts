@@ -7,7 +7,7 @@ import { AgentQueue, mcpActivity } from "../src/agent/agent.mjs";
 import type { Admission } from "../src/agent/agent.mjs";
 import { Transcript } from "../src/agent/agent-chat.mjs";
 import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.mjs";
-import { recordLine } from "../src/agent/agent-store.mjs";
+import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
@@ -533,7 +533,7 @@ describe("what each covered write shows (behaviour 42)", () => {
 });
 
 describe("Vimma's chat (behaviour 42)", () => {
-  test("a covered write is a transcript line with its notice's text, and m is a yes", () => {
+  test("m is a transcript line that names the allowance, and each covered write one with its notice's text", () => {
     const t = new Transcript();
     const request = labels(31);
     const what = { ...callWhat(request), more: offerFor(request) };
@@ -554,9 +554,11 @@ describe("Vimma's chat (behaviour 42)", () => {
       result: { id: "c2", name: CALL, isError: false, content: [] },
     });
     expect(t.entries.map((e) => [e.kind, e.outcome])).toEqual([
-      ["checkpoint", "→ you said yes"],
+      ["checkpoint", "→ you allowed this and 10 more of issues/add-labels"],
       ["step", "github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 1 of 10)"],
     ]);
+    // The answer is a yes: the task's summary does not say it stopped at a checkpoint.
+    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
     expect(t.entries[1]?.text).toBe("called the github API at api.github.com");
     // The stored record: `m` is a yes, whose line comes with the write's status.
     expect(recordLine({ kind: "answered", tool: CALL, what, answer: "more" })).toBeNull();
