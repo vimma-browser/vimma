@@ -1170,7 +1170,7 @@ not measured.
 
 Twenty-five descriptions were downloaded on 2 December 2026 from each publisher's own address
 (its developer site, or its official repository) and given to `indexDescription`
-(`packages/vimma-core/src/api/openapi-index.mjs`, index version 4, at commit `5e1eecb4`) by a
+(`packages/vimma-core/src/api/openapi-index.mjs`, index version 5, at commit `b05b84d6`) by a
 script outside the repository, under Node 22.23. Each YAML description was also converted to
 JSON, and each Swagger 2.0 description lifted to OpenAPI 3.0 by decision 45's mapping, only to
 see whether the converter indexes the content once it can read it; neither step is Vimma code.
@@ -1227,7 +1227,7 @@ the 2.0 description lifted. A header parameter "with a value" has one allowed va
 | Netlify         | refused: not JSON    | lifted: 188, 0, 0.11 MB | none                                                                                                                                                                       | none                                                              |
 | Notion          | 68, 0, 0.05 MB       |                         | without a value: `Notion-Version` (all 68; `enum` of two dates, no default)                                                                                                | none                                                              |
 | OpenAI          | refused: not JSON    | 393, 7, 0.32 MB         | none                                                                                                                                                                       | header `Idempotency-Key` on 2                                     |
-| PagerDuty       | 473, 0, 0.42 MB      |                         | with a value: `Accept: application/vnd.pagerduty+json;version=2` (432), `Content-Type: application/json` (342); without: `From` (13)                                       | none                                                              |
+| PagerDuty       | 473, 0, 0.48 MB      |                         | with a value: `Accept: application/vnd.pagerduty+json;version=2` (432), `Content-Type: application/json` (342); without: `From` (13)                                       | none                                                              |
 | Petstore        | 19, 0, 0.01 MB       |                         | none                                                                                                                                                                       | none                                                              |
 | Sentry          | 295, 0, 0.39 MB      |                         | none                                                                                                                                                                       | none                                                              |
 | Slack Web       | refused: Swagger 2.0 | lifted: 174, 0, 0.11 MB | without a value: `token` (78)                                                                                                                                              | none                                                              |
@@ -1305,19 +1305,24 @@ changes a decision with its reason.
   what Twilio needs. Three declare `Authorization` itself as an API key header (Discord,
   PagerDuty, Square), whose value carries a scheme word the user types with the token (Discord's
   `Bot`, PagerDuty's `Token token=`); the guide should say so where it explains `token_header`.
-- **Required headers.** Nine of the 25 require a header parameter. Behaviour 52's values cover
-  PagerDuty (its `Accept` on 432 operations) and Cloudflare's two version headers. Notion
-  requires `Notion-Version` on every operation with two allowed dates and no default, so every
-  Notion operation is a tool error until the user's `[headers]` names a version: the table is
-  needed, not only a convenience. Four kinds stay tool errors and should not: `Content-Type`
-  (PagerDuty), which the request builder sets from the body; `Content-Length` (Vercel) and
-  `User-Agent` (Cloudflare, once), which the network layer sets; and a credential the service
-  takes as a header (Slack's `token` on 78 operations, Cloudflare's R2 keys, Vercel's
-  `x-vercel-global-config-token`), which `[headers]` rightly refuses. The recommendation is that
-  the converter counts the first three as sent, and a required header named as the service's
-  `token_header` as sent with the token. DigitalOcean's `X-Dangerous` acknowledges a destroy of
-  a droplet with everything attached to it; its tool error is the right result, and the guide
-  should say not to put such a header in `[headers]`, which sends it with every request.
+- **Required headers.** Nine of the 25 require a header parameter, read here against behaviour
+  52 as built (index version 5). Its fixed values reach Cloudflare's two version headers.
+  Notion requires `Notion-Version` on every operation with two allowed dates and no default, so
+  every Notion operation is a tool error until the user's `[headers]` names a version: the
+  table is needed, not only a convenience. A required header the browser sets is left to it, so
+  `Content-Type` (PagerDuty), `Content-Length` (Vercel) and `User-Agent` (Cloudflare, once) cost
+  nothing; but `Accept` is among those names too, so PagerDuty's fixed
+  `Accept: application/vnd.pagerduty+json;version=2` on 432 operations is not sent, and its
+  requests carry `Accept: application/json`. Whether PagerDuty answers those as version 2 is
+  not measured here; the real runs should try one read, and if it does not, `Accept` with a
+  description's one value is a case for behaviour 52 to send. A credential the service takes as
+  a required header is covered when it is the service's `token_header` (Slack's `token` on 78
+  operations, once the user sets `token_header = "token"`, which the tool error says) and is
+  otherwise a tool error (Cloudflare's two R2 keys, Vercel's `x-vercel-global-config-token`),
+  which is right, since one service has one token. DigitalOcean's `X-Dangerous` acknowledges a
+  destroy of a droplet with everything attached to it; its tool error is the right result, and
+  the guide should say not to put such a header in `[headers]`, which sends it with every
+  request.
 - **Idempotency keys are rarely declared.** Three descriptions declare an `Idempotency-Key`
   header, on nine operations in all (Cloudflare 6, OpenAI 2, DigitalOcean 1). Stripe, the one
   service that documents the header for every `POST`, does not declare it, so behaviour 51
