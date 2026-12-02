@@ -48,8 +48,9 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
 headers a write sends in `:mcp request`; Delivery 14's first pull request builds the e2e
-harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`;
-Deliveries 10 to 15
+harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`, and
+another `token_query` and `auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping
+them; Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -695,7 +696,21 @@ request shows them)`), and the values are shown in its `:mcp request`, one `name
     password that `:api token <name>` takes in the masked field; the pair, the password and
     the encoded form are each scrubbed from replies. A service that takes only OAuth works
     with an access token the user pastes, until that token expires; the 401 after that says to
-    enter a new one.
+    enter a new one. The field takes the pair as `user name:password`, the form RFC 7617 and
+    `curl -u` use, because one field then serves both modes; the password may be empty, and
+    the user name is then scrubbed too, because it is the key. The secret is at least 8
+    characters and its forms are scrubbed in their own case, because a short password matched
+    in either case would mark common words of a reply and show an agent where it stood. The
+    pair is stored with its kind, and a service that now says `auth = "token"` gets no pair
+    (nor a basic service a token), because a password must never go as a bearer token or in an
+    address. An argument or a top-level body field named as `token_query`, in any case, is a
+    tool error, because servers may read names without case and frameworks may merge the body
+    into the query. `token_header` or `token_query`
+    beside `auth = "basic"` is an error at its line, because a place for a token beside basic
+    authentication would read as sending one. `token_query` is a name of RFC 3986 unreserved
+    characters, because the address must hold `<name>=[token]` the same encoded or not. To an
+    agent a basic service lists as `auth: "token"`, because the agent needs only whether the
+    service signs in with the user's credential, and the control protocol keeps its two values.
 54. `:api add <description-address> [<name>] [<base>]`. With a third argument, `base` is that
     address, held to behaviour 4. Without one, a description whose `servers` hold one usable
     address gives it as before (behaviour 33); one that holds several, or a template with

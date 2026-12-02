@@ -154,6 +154,25 @@ describe("the file (behaviours 15 and 16)", () => {
     }
   });
 
+  test("a basic authentication's pair, its encoded form and its password are not in the file", () => {
+    // agent-apis behaviour 53 (#1880): the request carried several secrets, each in its own case.
+    const pair = "ada:Pa55-word-long";
+    const encoded = btoa(pair);
+    const token = [
+      { text: pair, cased: true as const },
+      { text: encoded, cased: true as const },
+      { text: "Pa55-word-long", cased: true as const },
+    ];
+    const echoed = [{ id: 1, auth: `Basic ${encoded}`, pair, note: "password Pa55-word-long" }];
+    for (const name of ["basic.csv", "basic.json"]) {
+      const s = save({ name, token, text: JSON.stringify(echoed) });
+      for (const secret of [pair, encoded, "Pa55-word-long"]) {
+        expect(s.file.text, `${name}: ${secret}`).not.toContain(secret);
+      }
+      expect(s.file.text, name).toContain(TOKEN_MARK);
+    }
+  });
+
   test("a file that would spell the token once written is refused, never written", () => {
     // Each value is clear of the token, but a .csv row joins two cells into it.
     expect(() => save({ token: "1,2", text: JSON.stringify([{ a: 1, b: 2 }]) })).toThrow(

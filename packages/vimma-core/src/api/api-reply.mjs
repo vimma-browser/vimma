@@ -225,46 +225,99 @@ const isText = (/** @type {string} */ media) =>
 
 /**
  * A pattern for every spelling of a token a reply may echo: each character as itself, or
- * percent-encoded in either case of hex (so an encoder that leaves some characters as they are,
- * such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams), or
- * JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case.
- * Built for the token as given and as folded (NFKC). Base64 and HTML entities are not undone.
- * @param {string} token
+ * percent-encoded once or twice (`%2F`, `%252F`, as a next page that carries the request's
+ * address holds it) in either case of hex (so an encoder that leaves some characters as they
+ * are, such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams),
+ * or JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case
+ * unless `cased`. Built for the token as given and as folded (NFKC). Base64 and HTML entities
+ * are not undone.
+ * @param {string} token @param {boolean} [cased]  letters match only in their own case
  */
-function spellingPattern(token) {
+function spellingPattern(token, cased = false) {
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
+  /** Hex digits in either case, also when the pattern is cased. @param {string} h */
+  const hexOf = (h) =>
+    [...h].map((d) => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d)).join("");
   const one = (/** @type {string} */ c) => {
     const code = c.codePointAt(0) ?? 0;
     const alts = [c.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")];
     if (code < 0x80) {
-      const hex = code.toString(16).padStart(2, "0");
-      alts.push(`%${hex}`, `\\\\u00${hex}`);
+      const hex = hexOf(code.toString(16).padStart(2, "0"));
+      alts.push(`%${hex}`, `%25${hex}`, `\\\\[uU]00${hex}`);
       if (c === "/" || c === '"' || c === "\\") alts.push(`\\\\\\${c}`);
     }
     return `(?:${alts.join("|")})`;
   };
   const source = forms.map((f) => [...f].map(one).join("")).join("|");
-  return new RegExp(source, "gi");
+  return new RegExp(source, cased ? "g" : "gi");
 }
 
 /**
- * `text` with every spelling of `token` replaced by TOKEN_MARK. If any is left after that
- * (only a token that contains the mark itself could do it), nothing of the text is kept.
- * @param {string} text @param {string | undefined} token
- * @param {RegExp | null} [pattern]  spellingPattern(token), built once for many texts
+ * One secret a request carried: a token, whose letters match in either case, or a form of a
+ * basic authentication's pair (behaviour 53), matched in its own case, since the password alone
+ * matched in either case would mark common words of a reply and tell the agent where it stood.
+ * @typedef {string | { text: string, cased: true }} Secret
  */
-function scrub(text, token, pattern = token ? spellingPattern(token) : null) {
-  if (!token || !pattern) return text;
-  pattern.lastIndex = 0;
-  const out = text.replace(pattern, TOKEN_MARK);
-  pattern.lastIndex = 0;
-  return pattern.test(out) ? "(withheld: the reply contains the service's token)" : out;
+/**
+ * The secret or secrets a request carried.
+ * @typedef {string | readonly Secret[]} Secrets
+ */
+
+/**
+ * The patterns of every secret, the longest first, so that a password inside its pair is not
+ * replaced before the pair; built once for a reply's many strings (the review of agent-export
+ * Delivery 3).
+ * @param {Secrets | undefined} token
+ * @returns {RegExp[]}
+ */
+function secretPatterns(token) {
+  return (typeof token === "string" ? [token] : (token ?? []))
+    .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
+    .filter((t) => t.text)
+    .sort((a, b) => b.text.length - a.text.length)
+    .map((t) => spellingPattern(t.text, t.cased));
 }
+
+/**
+ * Whether `text` spells any secret of `patterns`.
+ * @param {string} text @param {readonly RegExp[]} patterns
+ */
+function spells(text, patterns) {
+  return patterns.some((pattern) => {
+    pattern.lastIndex = 0;
+    return pattern.test(text);
+  });
+}
+
+/**
+ * `text` with every spelling of each secret replaced by TOKEN_MARK, the longest first. If any is
+ * left after that (only a secret that contains the mark itself could do it), nothing of the text
+ * is kept.
+ * @param {string} text @param {Secrets | undefined} token
+ * @param {readonly RegExp[]} [patterns]  secretPatterns(token), built once for many texts
+ */
+function scrub(text, token, patterns = secretPatterns(token)) {
+  let out = text;
+  for (const pattern of patterns) {
+    pattern.lastIndex = 0;
+    out = out.replace(pattern, TOKEN_MARK);
+  }
+  return spells(out, patterns) ? "(withheld: the reply contains the service's token)" : out;
+}
+
+/**
+ * The longest secret's length, for the bound of what is folded before the scrub.
+ * @param {Secrets | undefined} token
+ */
+const longest = (token) =>
+  typeof token === "string"
+    ? token.length
+    : Math.max(0, ...(token ?? []).map((t) => (typeof t === "string" ? t : t.text).length));
 
 /**
  * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result
  * carries outside the reply's body, a redirect's target and a next page's address.
- * @param {string} text @param {string | undefined} token
+ * @param {string} text @param {Secrets | undefined} token
  */
 export function scrubToken(text, token) {
   return scrub(nfkc(text), token);
@@ -320,9 +373,9 @@ function shapeOf(value) {
  * the agent can ask again with `fields`. Any status is shaped alike: a 4xx reply's body usually
  * says which argument was wrong (behaviour 14).
  * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, maxChars?: number, token?: string }} reply
- *   `url` is the address as sent; `maxChars` a cap from replyCap; `token` the service's token,
- *   when it has one
+ *   fields?: unknown, maxChars?: number, token?: Secrets }} reply
+ *   `url` is the address as shown (a token in its query reads `[token]`); `maxChars` a cap from
+ *   replyCap; `token` the service's token, or a basic authentication's forms, when it has one
  * @returns {{ header: string, body: string }}
  * @throws {ApiReplyError} for a reply that is not JSON or text, one over MAX_REPLY_BYTES, and
  *   fields parseFields refuses
@@ -374,7 +427,7 @@ export function shapeReply({ method, url, status, contentType, text, fields, max
   // jamo), so four times the cap and the token still covers the cap, and a token cut at that
   // bound lies past the cap.
   const whole = out.length;
-  const bound = 4 * (cap + (token?.length ?? 0)) + 16;
+  const bound = 4 * (cap + longest(token)) + 16;
   out = scrub(nfkc(whole > bound ? out.slice(0, bound) : out), token);
 
   const shown = shownMedia(media);
@@ -426,18 +479,17 @@ function tooDeep(value) {
  * spellings as the agent's result, matched in each string after JSON has undone its escapes. A
  * string that still spells the token once folded (NFKC) is folded and scrubbed again, so that
  * only such a string is changed by the fold, not every full-width letter of the reply.
- * @param {unknown} value  at most MAX_DEPTH deep @param {string} token
+ * @param {unknown} value  at most MAX_DEPTH deep @param {Secrets} token
  * @returns {unknown}
  */
 function scrubValue(value, token) {
-  // One pattern for every string: building it for each took seconds on a reply of many strings
-  // (the review of Delivery 3).
-  const pattern = spellingPattern(token);
+  // The patterns once for every string: building them for each took seconds on a reply of many
+  // strings (the review of Delivery 3).
+  const patterns = secretPatterns(token);
   /** @param {string} s */
   const clean = (s) => {
-    const once = scrub(s, token, pattern);
-    pattern.lastIndex = 0;
-    return pattern.test(nfkc(once)) ? scrub(nfkc(s), token, pattern) : once;
+    const once = scrub(s, token, patterns);
+    return spells(nfkc(once), patterns) ? scrub(nfkc(s), token, patterns) : once;
   };
   /** @param {unknown} v @returns {unknown} */
   const walk = (v) => {
@@ -480,7 +532,7 @@ const cellOf = (/** @type {unknown} */ v) =>
  * and 10), capped at SAVE_AS_MAX_CHARS in place of `[mcp] save_max_chars` (decision 17).
  * `max_chars` does not apply, and nothing is cut.
  * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, token?: string, name: unknown }} reply  as shapeReply takes it, with
+ *   fields?: unknown, token?: Secrets, name: unknown }} reply  as shapeReply takes it, with
  *   `name`, the agent's `save_as`
  * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
  *   columns: string[] | null }}  `columns`: a `.csv` file's columns, when `fields` did not name
@@ -580,8 +632,8 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
     throw new ApiReplyError(e.message);
   }
   if (token) {
-    const spelt = (/** @type {string} */ t) => spellingPattern(token).test(t);
-    if (spelt(prepared.text) || spelt(nfkc(prepared.text))) {
+    const patterns = secretPatterns(token);
+    if (spells(prepared.text, patterns) || spells(nfkc(prepared.text), patterns)) {
       throw new ApiReplyError(
         "the file would hold the service's token, which Vimma never writes: nothing was saved",
       );

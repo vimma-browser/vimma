@@ -35,6 +35,7 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
+import { needsWords } from "../core/apis-file.mjs";
 import {
   ApiAgentError,
   callAsk,
@@ -172,6 +173,7 @@ import { LOAD_TIMEOUT_MS, docOf, notLoading, raisePriority, within } from "./age
 export { AgentError };
 
 /** @import { ConnId, LogOutcome } from "../core/agent.mjs" */
+/** @import { ApiService } from "../core/apis-file.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
 /** @import { AgentArgs, AgentCommand } from "../core/control.mjs" */
 /** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
@@ -705,10 +707,13 @@ const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
   "name, its description's address and its base, for them to add in Vimma";
 
-/** @param {string} name  a service with `auth = "token"` and no token for its base */
-const noToken = (name) =>
-  `${name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${name} on its own and type the token in the masked field it opens (no agent can)`;
+/**
+ * @param {Pick<ApiService, "name" | "auth">} service  one that signs in, with no token for its
+ *   base
+ */
+const noToken = ({ name, auth }) =>
+  `${name} needs ${needsWords(auth)} and has none: tell the user to run :api token ${name} on its ` +
+  `own and type ${auth === "basic" ? "them" : "the token"} in the masked field it opens (no agent can)`;
 
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
@@ -961,9 +966,9 @@ async function apiBatch(conn, state, args, rid) {
   if (ApiHost.isTried(service.name, conn)) {
     throw new AgentError("invalid-args", triedReadsOnly(service.name, "a batch of writes"));
   }
-  const withToken = service.auth === "token";
+  const withToken = service.auth !== "none";
   if (withToken && !(await ApiHost.mayHaveToken(service.name, conn))) {
-    throw new AgentError("failed", noToken(service.name));
+    throw new AgentError("failed", noToken(service));
   }
   let maxChars;
   try {
@@ -1319,12 +1324,12 @@ const COMMANDS = {
     let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
     if (!("slot" in taken)) throw busy(taken);
     const tried = ApiHost.isTried(service.name, conn);
-    const withToken = service.auth === "token";
+    const withToken = service.auth !== "none";
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
     // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
     // for the primary password or a keyring. The token itself is read after the yes.
     if (withToken && !(await ApiHost.mayHaveToken(service.name, conn))) {
-      throw new AgentError("failed", noToken(service.name));
+      throw new AgentError("failed", noToken(service));
     }
     // Checked before the index is fetched, so a bad cap or field list costs no request.
     let maxChars;
