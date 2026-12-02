@@ -274,6 +274,78 @@ describe("messages", () => {
   });
 });
 
+describe("edges", () => {
+  const keymap = compileKeymap({});
+
+  test("no argument at all lists, as an empty one does", () => {
+    expect(parseSiteKeysCommand("siteunbind", undefined, keymap)).toEqual({ kind: "list" });
+  });
+
+  test("a lone -- is two minus keys, not an option", () => {
+    expect(parseSiteKeysCommand("siteunbind", "--", keymap)).toEqual({
+      kind: "refuse",
+      text: ":siteunbind: -- is not one key (did you mean minus minus?)",
+    });
+  });
+
+  test("a hint for three keys, none for four", () => {
+    expect(parseSiteKeysCommand("siteunbind", "abc", keymap)).toEqual({
+      kind: "refuse",
+      text: ":siteunbind: abc is not one key (did you mean a b c?)",
+    });
+    expect(parseSiteKeysCommand("siteunbind", "abcd", keymap)).toEqual({
+      kind: "refuse",
+      text: ":siteunbind: abcd is not one key",
+    });
+  });
+
+  test("--save and --delete each set only their own flag", () => {
+    expect(parseSiteKeysCommand("sitebind", "--delete t", keymap)).toEqual({
+      kind: "keys",
+      keys: ["t"],
+      save: false,
+      delete: true,
+    });
+    expect(parseSiteKeysCommand("siteunbind", "--save t", keymap)).toEqual({
+      kind: "keys",
+      keys: ["t"],
+      save: true,
+      delete: false,
+    });
+  });
+
+  test("only a leading www. is dropped from the table", () => {
+    expect(siteTableFor("foo.www.example.com", [])).toBe("foo.www.example.com");
+  });
+
+  test("the temporary tables: none from an empty add, listed by name, unknown ones empty", () => {
+    const temp = createTemporarySiteUnbinds();
+    expect(temp.add("github.com", [])).toEqual([]);
+    expect(temp.tables()).toEqual([]);
+    expect(temp.keys("nowhere.org")).toEqual([]);
+    expect(temp.remove("nowhere.org", ["t"])).toEqual([]);
+    expect(temp.tables()).toEqual([]);
+    temp.add("github.com", ["t"]);
+    temp.add("example.org", ["x"]);
+    expect(temp.tables()).toEqual(["github.com", "example.org"]);
+  });
+
+  test("several keys take the plural verb in every message", () => {
+    expect(unbindMessage("github.com", [], ["t", "g"], "temporary")).toBe(
+      "github.com: t · g go to the page already",
+    );
+    expect(unbindMessage("github.com", ["x"], ["t", "g"], "temporary")).toBe(
+      "github.com: x goes to the page (until restart); t · g were already",
+    );
+    expect(bindMessage("github.com", { bound: [], saved: [], idle: ["t", "g"] })).toBe(
+      "github.com: t · g were not unbound here",
+    );
+    expect(listMessage("github.com", { temporary: ["t"], saved: [] })).toBe(
+      "github.com: t goes to the page until restart",
+    );
+  });
+});
+
 describe("the agent cannot run them", () => {
   test("neither action is a vimma_keys action, and the : line is refused", () => {
     expect(AGENT_KEY_ACTIONS.has("site.unbind")).toBe(false);

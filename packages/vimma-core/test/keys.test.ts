@@ -270,6 +270,8 @@ describe("chordFromEvent: Option and AltGr characters", () => {
     ["Windows ctrl+alt as AltGr+4", ev("$", "Digit4", { ctrlKey: true, altKey: true }), "$"],
     ["Windows ctrl+alt as AltGr+Minus", ev("\\", "Minus", { ctrlKey: true, altKey: true }), "\\"],
     ["a composed letter (Option+a)", ev("å", "KeyA", { altKey: true, altGraph: true }), "å"],
+    // A letter key types only letters by itself, so a digit there is composed.
+    ["a digit composed on a letter key", ev("2", "KeyQ", { altKey: true, altGraph: true }), "2"],
     [
       "Mac Option+shift+8 without getModifierState",
       plain("{", "Digit8", { altKey: true, shiftKey: true }),
