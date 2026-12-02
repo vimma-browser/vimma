@@ -372,3 +372,42 @@ add_task(async function another_normal_mode_key_stays_in_the_address_bar() {
     VimmaHost.configure({ keymap: compileKeymap({}, mac) });
   }
 });
+
+// The find bar and Vimma's own prompts keep their Esc: it closes them and leaves the address
+// bar's unsent text alone (#1846 changes only Esc with focus in the address bar).
+add_task(async function the_find_bar_keeps_its_esc() {
+  await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
+    await focusContent(browser);
+    await waitForMode(browser, "normal");
+    await editUrlbar(browser, "kept");
+    const findbar = /** @type {MozFindbar} */ (await gBrowser.getFindBar());
+    // As Firefox's Find in Page opens it: the bar, focus in its field.
+    findbar.open();
+    findbar._findField.focus();
+    await until(
+      () => !findbar.hidden && Services.focus.focusedElement === findbar._findField,
+      "find bar",
+    );
+    EventUtils.sendString("x");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => findbar.hidden, "Esc closes the find bar");
+    Assert.equal(gURLBar.value, "kept", "the address bar keeps its typed text");
+  });
+});
+
+add_task(async function a_vimma_prompt_keeps_its_esc() {
+  await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
+    await focusContent(browser);
+    await waitForMode(browser, "normal");
+    await editUrlbar(browser, "kept");
+    // ctrl+b T, the rename prompt: ctrl+b sequences are Vimma's in the address bar.
+    prefix("T", { shiftKey: true });
+    const prompt = () =>
+      /** @type {HTMLElement | null} */ (document.getElementById("vimma-rename"));
+    await until(() => !!prompt() && !prompt()?.hidden, "the rename prompt opens");
+    EventUtils.sendString("Nope");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !!prompt()?.hidden, "Esc closes the prompt");
+    Assert.equal(gURLBar.value, "kept", "the address bar keeps its typed text");
+  });
+});
