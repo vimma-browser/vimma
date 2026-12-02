@@ -272,8 +272,9 @@ export function nextTree({
 }
 
 /**
- * A CA for the run and a certificate for 127.0.0.1 it signs (openssl). Only the scenario's
- * profile trusts the CA (trustCa).
+ * A CA for the run and a certificate for 127.0.0.1 it signs (openssl), naming `names` too (the
+ * agent API scenarios' service hosts, api-host.ts). Only the scenario's profile trusts the CA
+ * (trustCa).
  *
  * Every extension comes from openssl.cnf written here (`-config`), never from the machine's own
  * config: OpenSSL 1.1.1's stock one (Homebrew's openssl@1.1, first on the macOS runners' PATH)
@@ -281,7 +282,10 @@ export function nextTree({
  * extensions beside it instead of in its place, so the CA carried Basic Constraints twice and
  * OpenSSL 3 and NSS refused it as an issuer.
  */
-export function hostCertificate(dir: string): {
+export function hostCertificate(
+  dir: string,
+  { names = [] }: { names?: readonly string[] } = {},
+): {
   ca: string;
   caFile: string;
   cert: string;
@@ -305,7 +309,7 @@ export function hostCertificate(dir: string): {
       "basicConstraints = critical,CA:FALSE",
       "keyUsage = critical,digitalSignature,keyEncipherment",
       "extendedKeyUsage = serverAuth",
-      "subjectAltName = IP:127.0.0.1",
+      `subjectAltName = ${["IP:127.0.0.1", ...names.map((n) => `DNS:${n}`)].join(",")}`,
       "subjectKeyIdentifier = hash",
       "authorityKeyIdentifier = keyid",
       "",
@@ -339,19 +343,26 @@ export function hostCertificate(dir: string): {
 }
 
 /**
- * Makes the profile trust the run's CA, before the browser first starts on it (NSS's certutil).
+ * Makes the profile trust the run's CA, before the browser first starts on it (NSS's certutil:
+ * the one on PATH, or `certutil`, such as the build's own from api-host.ts certutilCommand).
  */
-export function trustCa(profile: string, caFile: string) {
+export function trustCa(
+  profile: string,
+  caFile: string,
+  {
+    certutil = { bin: "certutil", env: {} },
+    nickname = "vimma-e2e-update-host",
+  }: { certutil?: { bin: string; env: Record<string, string> }; nickname?: string } = {},
+) {
   const db = `sql:${profile}`;
-  const opts: ExecFileSyncOptions = { stdio: ["ignore", "ignore", "pipe"] };
+  const opts: ExecFileSyncOptions = {
+    stdio: ["ignore", "ignore", "pipe"],
+    env: { ...process.env, ...certutil.env },
+  };
   if (!existsSync(join(profile, "cert9.db"))) {
-    execFileSync("certutil", ["-N", "-d", db, "--empty-password"], opts);
+    execFileSync(certutil.bin, ["-N", "-d", db, "--empty-password"], opts);
   }
-  execFileSync(
-    "certutil",
-    ["-A", "-d", db, "-n", "vimma-e2e-update-host", "-t", "C,,", "-i", caFile],
-    opts,
-  );
+  execFileSync(certutil.bin, ["-A", "-d", db, "-n", nickname, "-t", "C,,", "-i", caFile], opts);
 }
 
 export type HostRequest = { path: string; cookie: boolean; range: string | null };
