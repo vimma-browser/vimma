@@ -140,7 +140,6 @@ export function render(chat) {
     const t = chat.services.chat.transcript(c.id);
     const key = t.version * 1000 + Math.max(chat.entry, -1) + 1;
     if (key !== chat.drawn || chat.drawnId !== c.id) {
-      const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
       const selected = focusedLog(chat) ? chat.entry : -2;
       log.replaceChildren(
         ...(t.entries.length
@@ -158,7 +157,8 @@ export function render(chat) {
             )
           : introNodes(doc)),
       );
-      if (atEnd || chat.drawnId !== c.id) log.scrollTop = log.scrollHeight;
+      if (chat.drawnId !== c.id) chat.follow = true;
+      if (chat.follow) log.scrollTop = log.scrollHeight;
       chat.drawn = key;
       chat.drawnId = c.id;
     }
@@ -194,6 +194,12 @@ function introNodes(doc) {
     }),
   ];
 }
+
+/**
+ * Whether `log` is scrolled to its end, within a few pixels of rounding.
+ * @param {HTMLElement} log
+ */
+const atEnd = (log) => log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
 
 /** @param {AgentChatWindow} chat */
 function focusedLog(chat) {
@@ -273,6 +279,16 @@ export function build(chat) {
   log.setAttribute("aria-live", "polite");
   log.tabIndex = -1;
   list.replaceWith(log);
+  // Whether the reader is at the transcript's end, kept as they scroll, so that a redraw follows
+  // new lines only then. Read at the redraw instead, it was wrong once the question slot had
+  // opened under the log: the slot makes the log shorter without scrolling it (#1885), and grows
+  // again when it arms and draws its keys. A reader at the end stays there as the log resizes.
+  log.addEventListener("scroll", () => {
+    if (chat.view === "chat") chat.follow = atEnd(log);
+  });
+  new chat.win.ResizeObserver(() => {
+    if (chat.view === "chat" && chat.follow) log.scrollTop = log.scrollHeight;
+  }).observe(log);
   const slotBox = el(doc, "div", "vimma-agent-chat-slotbox");
   const input = /** @type {HTMLTextAreaElement} */ (doc.createElementNS(HTML_NS, "textarea"));
   input.id = CHAT_INPUT_ID;

@@ -676,6 +676,40 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   await until(() => inView(29), "k scrolls up with the selection");
 });
 
+// The transcript follows new lines while its reader is at its end, also once a question has
+// opened in the slot under it and made it shorter; scrolled up, it stays where they left it.
+addTidyTask(async function test_the_transcript_follows_new_lines_after_a_question() {
+  await openChat();
+  const chat = hostState().agentChat;
+  const transcript = AgentChat.transcript(openId());
+  for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
+  chat.render();
+  await until(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
+  const atEnd = () => log().scrollTop + log().clientHeight >= log().scrollHeight - 4;
+  await until(atEnd, "it shows its end");
+  send(script([openStep(PAGE), { reply: "The last line." }]), { ask: true });
+  await until(slotOpen, "the step asks in the prompt slot");
+  await until(atEnd, "the transcript still shows its end above the question");
+  // Armed, the slot draws its keys and grows, with no redraw of the transcript.
+  await until(() => chat.slot.hintShown, "armed: the slot shows its keys");
+  await until(atEnd, "the transcript still shows its end above the armed question");
+  EventUtils.synthesizeKey("y");
+  await until(() => !slotOpen(), "the armed y answered it");
+  await finished();
+  await until(() => logText().includes("The last line."), "the reply is drawn");
+  await until(atEnd, "and the transcript followed it");
+
+  const scrolled = BrowserTestUtils.waitForEvent(log(), "scroll");
+  log().scrollTop = 0;
+  await scrolled;
+  send(script([openStep(PAGE), { reply: "never shown" }]), { ask: true });
+  await until(slotOpen, "a second question opens in the slot");
+  transcript.notice("one more line");
+  chat.render();
+  await until(() => logText().includes("one more line"), "a new line is drawn");
+  Assert.equal(log().scrollTop, 0, "the transcript scrolled up stays where the reader left it");
+});
+
 addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   await openChat();
   send(script([{ hold: true }, { reply: "never" }]));

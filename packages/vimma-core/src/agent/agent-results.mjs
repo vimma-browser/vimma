@@ -581,6 +581,7 @@ function success(name, args, result) {
         `Clicked ${args.label} in tab ${tab} of Vimma's agent workspace, in the background.`,
       ]);
     case "vimma_hover":
+      // Stryker disable next-line StringLiteral: agent-hover's validator refuses a hover with neither a label nor release, and a release's result carries `released`, so only a hover, which has a label, reads it
       return hoverText(tab, String(args.label ?? ""), elements, filtered, result);
     case "vimma_fill":
       return fillText(
@@ -1159,6 +1160,7 @@ const CHANGES = Object.freeze({
  * revealed rather than what a click did (docs/specs/hover.md decision 9).
  * @param {unknown} changed @param {boolean} listed @param {boolean} [hover]
  */
+// Stryker disable next-line BooleanLiteral: afterStep, the only caller, always passes `hover`
 function inPlace(changed, listed, hover = false) {
   if (changed === undefined) return "No new page loaded.";
   if (!Array.isArray(changed)) throw new Broken("Vimma's result has a bad list of changes");
