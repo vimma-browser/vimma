@@ -517,6 +517,74 @@ add_task(async function api_add_refuses_a_local_base_and_a_taken_name_without_as
   });
 });
 
+// Behaviour 54, decision 47: a description with several servers names no base of its own, so
+// `:api add` lists them and takes the one the user gives, held to behaviour 4; an operation whose
+// own servers name another address is left out, and `:api`, the question and an agent's list
+// count it.
+add_task(async function api_add_lists_several_servers_and_takes_a_base() {
+  await withApis(null, async ({ folder }) => {
+    const sandbox = "https://test1.example.com/api";
+    await fetch(
+      `${SPEC}?templates=${encodeURIComponent(JSON.stringify([{ url: BASE }, { url: sandbox }]))}`,
+      {
+        cache: "no-store",
+      },
+    );
+    await fetch(`${SPEC}?outside`, { cache: "no-store" });
+    await runCommand(`api add ${SPEC}`);
+    await until(
+      () => noticeText().includes("the description names several servers"),
+      "several servers are listed",
+    );
+    Assert.stringContains(noticeText(), `${BASE}, ${sandbox};`);
+    Assert.stringContains(noticeText(), "give the one you mean after the address");
+    Assert.equal(promptText(), "", "nothing was asked");
+
+    await runCommand(`api add ${SPEC} pets https://127.0.0.1/api`);
+    await until(() => noticeText().includes("base must"), "a local base is refused");
+    Assert.equal(promptText(), "", "nothing was asked");
+
+    await runCommand(`api add ${SPEC} ${BASE}/`);
+    await until(() => promptText().includes('add API "example"'), "a base given is asked");
+    Assert.stringContains(promptText(), `requests go to ${BASE} ·`);
+    Assert.stringContains(promptText(), "1 operation, 1 left out: on another server than base");
+    EventUtils.synthesizeKey("t", {});
+    await until(() => noticeText().includes("example: tried"), "t tries it");
+    const c = await agentClient("lister");
+    await grant(c);
+    const row = (await listed(c)).find((s) => s.name === "example");
+    Assert.equal(row?.operations, 1, "the agent's list counts what is in force");
+    Assert.equal(row?.left_out, 1, "and what was left out");
+    const call = await c.call("agent-api-call", { service: "example", operation: "uploadPets" });
+    Assert.stringContains(
+      call.error?.message ?? "",
+      "no operation",
+      "a left-out one is not called",
+    );
+    Assert.equal(
+      (await c.call("agent-api-call", { service: "example", operation: "listPets" })).result
+        ?.status,
+      200,
+    );
+    c.close();
+    await runCommand("api");
+    await until(() => listRows().length === 1, "the list shows the try");
+    Assert.stringContains(listRows()[0] ?? "", "1 left out: on another server than base");
+    EventUtils.synthesizeKey("KEY_Escape", {});
+
+    // `k` writes the base the user gave, with the name before it.
+    await runCommand(`api add ${SPEC} sandbox ${sandbox}`);
+    await until(() => promptText().includes('add API "sandbox"'), "it asks");
+    Assert.stringContains(promptText(), `requests go to ${sandbox} ·`);
+    EventUtils.synthesizeKey("k", {});
+    await until(() => !!ApiHost.service("sandbox"), "k keeps it");
+    Assert.equal(
+      await IOUtils.readUTF8(PathUtils.join(folder, "sandbox.toml")),
+      `spec = "${SPEC}"\nbase = "${sandbox}"\nwrite = false\n`,
+    );
+  });
+});
+
 // Behaviour 34: `:api` marks each service kept, tried (with the agent that tried it, or
 // `:api add`) or tried, ended.
 add_task(async function api_lists_kept_tried_and_ended_services() {
