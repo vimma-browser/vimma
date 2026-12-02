@@ -135,8 +135,15 @@ async function runCommand(text) {
   EventUtils.synthesizeKey("KEY_Enter");
 }
 
+// The value config.toml's [ui] tabline gave the pref when the file started: the file reloads the
+// config from its own paths, so it puts that value back rather than clearing it.
+const startSetting = Services.prefs.prefHasUserValue(PREF)
+  ? Services.prefs.getStringPref(PREF)
+  : null;
+
 registerCleanupFunction(async () => {
-  Services.prefs.clearUserPref(PREF);
+  if (startSetting === null) Services.prefs.clearUserPref(PREF);
+  else Services.prefs.setStringPref(PREF, startSetting);
   Services.prefs.clearUserPref(TOOLBAR_PREF);
   closeOthers();
   await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });

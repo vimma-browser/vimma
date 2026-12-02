@@ -53,4 +53,8 @@ add_task(async function records_ctrl_b_in_url_bar() {
   clearChords();
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   Assert.deepEqual(VimmaHost._lastChords, ["ctrl+b"], "host recorded ctrl+b");
+  // ctrl+b is the prefix and waits for its next key: Esc cancels it, so that no key of the next
+  // test file completes it.
+  EventUtils.synthesizeKey("KEY_Escape");
+  Assert.deepEqual(VimmaHost._state(window)?.dispatcher.pending(), [], "nothing waits");
 });

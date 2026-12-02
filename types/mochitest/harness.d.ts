@@ -223,6 +223,8 @@ declare const SpecialPowers: {
   ): Promise<Awaited<R>>;
   pushPrefEnv(prefs: { set?: PrefEnvEntry[]; clear?: [string][] }): Promise<void>;
   popPrefEnv(): Promise<void>;
+  /** Pops every pref env pushed so far. */
+  flushPrefEnv(): Promise<void>;
   clipboardCopyString(text: string): void;
   getClipboardData(flavor: string, whichClipboard?: number): string;
   // The file picker mock (engine/testing/specialpowers/content/MockFilePicker.sys.mjs); untyped

@@ -418,6 +418,9 @@ describe("stoppedAtCheckpoint", () => {
     expect(stoppedAtCheckpoint([step, no, reply])).toBe(true);
     expect(stoppedAtCheckpoint([{ ...no, outcome: "→ no answer, stopped" }, reply])).toBe(true);
     expect(stoppedAtCheckpoint([step, yes, reply])).toBe(false);
+    // `m` on an API write is a yes that names the allowance (agent-apis behaviour 42).
+    const more = "→ you allowed this and 10 more of issues/add-labels";
+    expect(stoppedAtCheckpoint([step, { ...yes, outcome: more }, reply])).toBe(false);
     expect(stoppedAtCheckpoint([no, step])).toBe(false);
     expect(stoppedAtCheckpoint([reply])).toBe(false);
   });
