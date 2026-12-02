@@ -368,6 +368,12 @@ first, so that what the guide says a model can do is what the bench measured.
     `claude-code · Weekly groceries`, because the program that asks to pay is the CLI, and an
     MCP client's name that starts as such a label does (a CLI's id, then any character but a
     letter, digit, `-` or `_`) also gets ` (mcp)`, issue #1743.)
+    (Since changed: a question names the program and quotes the title apart,
+    `▲ claude-code ("Weekly groceries") wants to pay`, and the chat window's slot names the
+    program alone, `▲ claude-code wants to pay`, because a title made from the task's first words
+    read as part of the sentence, and the slot shows only its own conversation's questions.
+    Notices and `:mcp log` keep the label. Only a `builtin:` connection's label is split this
+    way, so an MCP client's name is always shown whole.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most

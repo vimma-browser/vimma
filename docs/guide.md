@@ -2723,7 +2723,7 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 `.md` or `.txt`. Each file asks first, every time, also under your grant, and only `y` saves it:
 
 ```text
-▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
 ```
 
 - The question shows the name the file will get, its type, size, rows or lines and the folder.
@@ -3282,9 +3282,11 @@ A `config.toml` shared between machines on different versions keeps working on e
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
-  from Vimma's own record. Its questions, notices and `:mcp log` rows name the CLI and the
-  conversation (`▲ claude-code · Weekly groceries wants to pay: …`), so you know which program
-  asks; a model provider's conversation says `built-in · Weekly groceries`.
+  from Vimma's own record. Its questions in the status bar name the CLI and the conversation
+  (`▲ claude-code ("Weekly groceries") wants to pay: …`), so you know which program asks; in
+  the conversation's own window the question names the CLI alone, and notices and `:mcp log`
+  rows say `claude-code · Weekly groceries`. A model provider's conversation is named
+  `built-in` in the same places.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
   header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)

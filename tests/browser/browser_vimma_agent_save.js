@@ -219,7 +219,7 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
     Assert.equal(q.tool, "vimma_save", "a save asks, under the conversation's grant too");
     Assert.equal(
       textOf(q),
-      '▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) ' +
+      '▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) ' +
         `77 B, 2 rows, to ${q.what.dir}`,
       "the question shows the name, type, size, rows and folder",
     );
