@@ -250,8 +250,19 @@ fn api_find_items(operation: Option<&str>, result: &Value) -> Result<Vec<Value>,
                 }
                 Some(_) => return Err("Vimma's result has a bad tried marker".into()),
             };
+            // agent-apis behaviour 54: the key is there only when operations were left out.
+            let left_out = match s.get("left_out") {
+                None => String::new(),
+                Some(n) => match n.as_u64() {
+                    Some(n) if n > 0 => format!(
+                        "; {n} more are left out because the description puts them on another \
+                         server: use the service's pages for those"
+                    ),
+                    _ => return Err("Vimma's result has a bad count of operations left out".into()),
+                },
+            };
             lines.push(format!(
-                "- {name}: {}, {auth}, {operations}{proposed}{tried}",
+                "- {name}: {}, {auth}, {operations}{proposed}{tried}{left_out}",
                 field(s, "host")?
             ));
         }
@@ -3368,7 +3379,9 @@ mod tests {
               {"name":"petstore","host":"petstore3.swagger.io","auth":"none","token":false,
                "operations":1,"proposed":true},
               {"name":"pets","host":"pets.example","auth":"none","token":false,
-               "operations":2,"proposed":false,"tried":true}]}"#,
+               "operations":2,"proposed":false,"tried":true},
+              {"name":"uploads","host":"api.example.com","auth":"none","token":false,
+               "operations":4,"proposed":false,"left_out":2}]}"#,
         )
         .unwrap();
         let t = texts(&tool_result(&call, Ok(&result)));
@@ -3383,7 +3396,9 @@ mod tests {
                  - petstore: petstore3.swagger.io, no token, 1 operation; proposed by an agent \
                  and not yet confirmed by the user, so its first call asks the user\n\
                  - pets: pets.example, no token, 2 operations; tried, not kept: it reads only \
-                 until the user keeps it"
+                 until the user keeps it\n\
+                 - uploads: api.example.com, no token, 4 operations; 2 more are left out because \
+                 the description puts them on another server: use the service's pages for those"
             ]
         );
         let none = texts(&tool_result(
@@ -3403,6 +3418,8 @@ mod tests {
             r#"{"services":[{"name":"x","host":"h","auth":"cookies","token":false,"operations":null,"proposed":false}]}"#,
             r#"{"services":"github"}"#,
             r#"{"services":[{"name":"x","host":"h","auth":"none","token":false,"operations":null,"proposed":false,"tried":false}]}"#,
+            r#"{"services":[{"name":"x","host":"h","auth":"none","token":false,"operations":1,"proposed":false,"left_out":0}]}"#,
+            r#"{"services":[{"name":"x","host":"h","auth":"none","token":false,"operations":1,"proposed":false,"left_out":"2"}]}"#,
         ] {
             let r = tool_result(&call, Ok(&parse(bad).unwrap()));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");

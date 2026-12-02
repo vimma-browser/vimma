@@ -147,6 +147,15 @@ describe(":api add's question", () => {
     expect(
       addQuestion({ name: "a", spec: "https://a.example/x.json", base: "https://a.example" }, 1),
     ).toContain(" · 1 operation · ");
+    // Behaviour 54: those its servers place elsewhere than base are counted after the rest.
+    expect(
+      addQuestion(
+        { name: "a", spec: "https://a.example/x.json", base: "https://a.example" },
+        2,
+        "no token",
+        3,
+      ),
+    ).toContain(" · 2 operations, 3 left out: on another server than base · ");
   });
 });
 
@@ -702,6 +711,21 @@ describe("the service's view", () => {
       "last call | 14:02 GET 429, by claude-code",
       "file | ~/.config/vimma/apis/github.toml",
     ]);
+  });
+
+  // Behaviour 54: the operations its servers place elsewhere are counted on the only line too.
+  test("the only line counts the operations left out for their servers", () => {
+    const only = (v: Parameters<typeof serviceView>[0]) =>
+      lines(v).find((l) => l.startsWith("only |"));
+    expect(
+      only({ ...VIEW, operations: { kept: 87, total: 1281, truncated: false, outside: 3 } }),
+    ).toBe(
+      "only | 87 of 1,281 operations (issues, /repos/{owner}/{repo}/labels), 3 left out: on " +
+        "another server than base",
+    );
+    expect(
+      only({ ...VIEW, only: [], operations: { kept: 9, total: 9, truncated: false, outside: 1 } }),
+    ).toBe("only | none: every operation (9), 1 left out: on another server than base");
   });
 
   test("a service that is off says so on its state line", () => {

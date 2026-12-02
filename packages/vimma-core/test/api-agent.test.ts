@@ -95,6 +95,29 @@ describe("vimma_api_find (behaviours 9 and 10)", () => {
     expect(serviceRow(pets, 2)).not.toHaveProperty("tried");
   });
 
+  // Behaviour 54, decision 47: operations the description places on another server than base are
+  // left out, and the list says how many, so the agent knows to use the pages for them.
+  test("a service with operations left out for their servers says how many", () => {
+    const row = serviceRow(pets, 2, false, { leftOut: 3 });
+    expect(row).toEqual({
+      name: "pets",
+      host: "petstore3.swagger.io",
+      auth: "none",
+      token: false,
+      operations: 2,
+      proposed: false,
+      left_out: 3,
+    });
+    expect(valid("agent-api-find", { services: [row] })).toEqual([]);
+    expect(serviceRow(pets, 2, false, { leftOut: 0 })).not.toHaveProperty("left_out");
+    for (const bad of [0, -1, 1.5, "3", null]) {
+      expect(
+        valid("agent-api-find", { services: [{ ...row, left_out: bad }] }).length,
+        String(bad),
+      ).toBeGreaterThan(0);
+    }
+  });
+
   test("the list names each service, the host of its base and whether it has a token", () => {
     const rows = [serviceRow(pets, 3), serviceRow(gh, null)];
     expect(rows).toEqual([

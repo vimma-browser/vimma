@@ -415,7 +415,21 @@ function apiFindItems(args, result) {
         throw new Broken("Vimma's result has a bad tried marker");
       }
       const tried = triedMark ? "; tried, not kept: it reads only until the user keeps it" : "";
-      lines.push(`- ${name}: ${field(s, "host")}, ${auth}, ${operations}${proposed}${tried}`);
+      // agent-apis behaviour 54: the key is there only when operations were left out.
+      const leftOutCount = /** @type {Part} */ (s)?.left_out;
+      if (
+        leftOutCount !== undefined &&
+        !(Number.isInteger(leftOutCount) && /** @type {number} */ (leftOutCount) > 0)
+      ) {
+        throw new Broken("Vimma's result has a bad count of operations left out");
+      }
+      const leftOut = leftOutCount
+        ? `; ${leftOutCount} more are left out because the description puts them on another ` +
+          "server: use the service's pages for those"
+        : "";
+      lines.push(
+        `- ${name}: ${field(s, "host")}, ${auth}, ${operations}${proposed}${tried}${leftOut}`,
+      );
     }
     return [item(lines.join("\n"))];
   }
