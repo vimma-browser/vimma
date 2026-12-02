@@ -53,7 +53,9 @@ Terms used below:
   `vimma-ctl send-keys`, which already acts as the user's keyboard
   ([control socket](../security/01-control-socket.md)): `tab.close` (`x`,
   `ctrl+b shift+x`, `ctrl+f4`), `pane.close` (`ctrl+b x`, `:q`) on a tab with one pane,
-  `panel.close_tab` (`x` in the side panel) and `panel.close_active_tab`.
+  `panel.close_tab` (`x` in the side panel) and `panel.close_active_tab`. (Since changed: a
+  double press on a tab line entry under `[ui] tabline_mouse` is a user close too;
+  [tab-line-mouse](tab-line-mouse.md) decision 12.)
 
 1. `[tabs] close_last` takes `"picker"` (the default), `"new_tab"`, `"ask"`, `"quit"` or
    `"keep"`. Any other value is a config error, reported as for any other key, and the default

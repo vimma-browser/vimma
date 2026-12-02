@@ -656,6 +656,7 @@ describe("[ui] toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      tablineMouse: false,
       noticeMs: 1500,
     });
     expect(DEFAULT_CONFIG.ui).toEqual({
@@ -663,6 +664,7 @@ describe("[ui] toolbar", () => {
       pdf_outline: "shown",
       tabline: "auto",
       tabline_width: 14,
+      tabline_mouse: false,
       notice_ms: 1500,
     });
     expect(formatDefaultsToml()).toMatch(/^\[ui\]\n(#.*\n)*toolbar = "hidden"(?: +#.*)?$/m);
@@ -745,6 +747,7 @@ describe("[ui] bookmarks_toolbar", () => {
       pdfOutline: "shown",
       tabline: "auto",
       tablineWidth: 14,
+      tablineMouse: false,
       noticeMs: 1500,
     });
   });
@@ -1055,6 +1058,33 @@ describe("[ui] tabline", () => {
     expect(errors(cfg("[ui]", 'tabline_width = "14"'))).toEqual([
       { line: 3, path: "ui.tabline_width", message: "expected an integer, got a string" },
     ]);
+  });
+
+  // docs/specs/tab-line-mouse.md behaviour 1.
+  test("[ui] tabline_mouse accepts true and false", () => {
+    expect(ok(cfg("[ui]", "tabline_mouse = true")).ui.tablineMouse).toBe(true);
+    expect(ok(cfg("[ui]", "tabline_mouse = false")).ui.tablineMouse).toBe(false);
+  });
+
+  test.each([
+    ['"on"', "a string"],
+    ["1", "an integer"],
+    ['"true"', "a string"],
+  ])("tabline_mouse = %s is an error that expects a boolean", (v, got) => {
+    expect(errors(cfg("[ui]", `tabline_mouse = ${v}`))).toEqual([
+      { line: 3, path: "ui.tabline_mouse", message: `expected a boolean, got ${got}` },
+    ]);
+  });
+
+  test("tabline_mouse left out resolves to false", () => {
+    expect(ok(cfg()).ui.tablineMouse).toBe(false);
+    expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline_mouse: false });
+  });
+
+  test("the annotated config has a tabline_mouse line", () => {
+    expect(formatDefaultsToml()).toMatch(
+      /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline_mouse = false(?: +#.*)?$/m,
+    );
   });
 
   test("[statusbar] tab is a boolean; an unknown key is an error; valid in any file", () => {

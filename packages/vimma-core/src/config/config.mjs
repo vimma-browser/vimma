@@ -128,12 +128,14 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  * @property {McpConfig} mcp                             `[mcp]`, docs/specs/vimma-mcp.md
  * @property {{ toolbar: ToolbarSetting, toolbarSet: boolean,
  *   bookmarksToolbar: BookmarksToolbarSetting | null, pdfOutline: ToolbarSetting,
- *   tabline: TabLineSetting, tablineWidth: number, noticeMs: number }} ui
+ *   tabline: TabLineSetting, tablineWidth: number, tablineMouse: boolean,
+ *   noticeMs: number }} ui
  *   `[ui]`: toolbar-toggle; `toolbarSet`, the file has a `toolbar` line (bookmarks-toolbar-hidden
  *   decision 8, changed for issue #1399); `bookmarksToolbar` is null when unset
  *   (docs/specs/bookmarks-toolbar-hidden.md decision 3: Firefox's pref decides); `pdfOutline`,
  *   whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
  *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
+ *   `tablineMouse`, whether a press on it switches and closes (docs/specs/tab-line-mouse.md);
  *   `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
@@ -306,6 +308,7 @@ const UI_KEYS = [
   "pdf_outline",
   "tabline",
   "tabline_width",
+  "tabline_mouse",
   "notice_ms",
 ];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
@@ -810,7 +813,10 @@ function validate(raw, warnings = []) {
     for (const [key, v] of Object.entries(raw.ui)) {
       const path = ["ui", key];
       if (!UI_KEYS.includes(key)) unknownKey(path, key, UI_KEYS);
-      else if (key === "tabline_width") {
+      else if (key === "tabline_mouse") {
+        // docs/specs/tab-line-mouse.md behaviour 1.
+        if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      } else if (key === "tabline_width") {
         // docs/specs/tab-line.md decision 4.
         if (typeof v !== "bigint") typeError(path, v, "an integer");
         else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) {
@@ -1474,6 +1480,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       pdfOutline: user.ui?.pdf_outline ?? "shown",
       tabline: user.ui?.tabline ?? "auto",
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
+      tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
     statusbar: { tab: user.statusbar?.tab ?? true },

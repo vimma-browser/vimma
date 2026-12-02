@@ -49,7 +49,8 @@ What works today, each with the section that explains it:
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this
   workspace's tabs with their numbers once there are two or more; `gb` labels them and one more
-  key goes there, `12gb` goes to tab 12.
+  key goes there, `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches
+  to it and a double click closes it.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
@@ -1616,6 +1617,7 @@ workspace has two or more tabs, and a window with one tab has no line. Set it in
 [ui]
 tabline = "always"   # "auto" (the default): only with 2 or more tabs; "always"; or "off"
 tabline_width = 14   # columns of each tab's name, 4 to 60
+tabline_mouse = true # a click on a tab switches to it, a double click closes it (off by default)
 
 [statusbar]
 tab = false          # leave the tab number and title out of the status bar while the line shows
@@ -1645,8 +1647,20 @@ labels and does nothing else. `gb` works with the line off too: the line shows w
 are up. With a number first, `12gb` goes to tab 12 at
 once; a number past the last tab says how many tabs the workspace has.
 
-The line never takes focus or a key from the page, and a click on it does nothing. It takes its
-colours and font from your theme. Like every key, `gb` can be remapped in `config.toml`
+The line never takes focus or a key from the page, and a click on it does nothing unless you
+turn the mouse on. It takes its colours and font from your theme.
+
+For the moments when your hand is already on the mouse, `tabline_mouse = true` under `[ui]` lets
+the line take a click: a click on a tab's entry switches to that tab, and a double click closes
+it, any tab, the current one included. The close is the same as `x`: `[tabs] close_last` decides
+what happens to a window's last tab, a page can still ask before it is left, and
+`ctrl+shift+t` reopens the tab. While you keep the pointer over the line, the entries stay where
+they are, so the second click lands on the tab the first one chose. Nothing else on the line
+reacts: not the `‹3` and `5›` marks, the empty part, the right or middle button, the wheel or a
+drag, and the line looks the same, with no close buttons. A click does nothing while the help
+overlay, a picker, the command line, the side panel, the agent chat, resize mode, labels from
+`f`, `gh` or `gb`, or a page's question are up; close them first. The keys are unchanged, and the setting applies to every window
+within two seconds of saving the file. Like every key, `gb` can be remapped in `config.toml`
 (`tabline_hint`), and `toggle_tabline` can be bound to a key.
 
 ### Colours and themes
@@ -6388,6 +6402,7 @@ toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidde
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
