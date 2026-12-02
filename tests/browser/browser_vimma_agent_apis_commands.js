@@ -23,7 +23,7 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -109,7 +109,6 @@ async function withApis(files, task) {
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
       // The tasks read the folder with ConfigHost.reload(): a timer's poll is not waited for.
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
       // `:api add`'s question takes no key within this delay.
       ["security.dialog_enable_delay", 0],
     ],

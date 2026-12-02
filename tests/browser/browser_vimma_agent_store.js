@@ -38,7 +38,7 @@ const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
 const { McpHost } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs");
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
@@ -531,7 +531,6 @@ async function withFixtureApi(task) {
       [CONFIG_PATH_PREF, path],
       // A timer's poll in the middle of the test's own reload would read apis/ twice (#1824).
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
     ],
   });
   await ApiHost.clearCacheForTests();
@@ -750,7 +749,6 @@ addTidyTask(async function test_a_write_refused_before_it_is_sent_leaves_no_line
     set: [
       [CONFIG_PATH_PREF, path],
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
       ["network.proxy.type", 0],
     ],
   });

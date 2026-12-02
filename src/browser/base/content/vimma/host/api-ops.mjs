@@ -16,9 +16,7 @@
 // try of `:api add` in memory (behaviours 43 to 45). `:api set <name> on|off` turns a service on
 // or off, `:api set <name> purpose|sites|max_chars|only|base` sets those keys, `base` after a
 // question (behaviours 57 and 58), and `:api remove` on a try ends it as `:api drop` does
-// (behaviour 59). Hidden while
-// vimma.feature.agent_apis is off (window-state.mjs). The services and
-// their tokens belong to the agent workspace, which a private window does not have (decision
+// (behaviour 59). The services and their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
 import {
@@ -78,11 +76,6 @@ const ARMING_PREF = "security.dialog_enable_delay";
  * why at some length.
  */
 const OUTCOME_MS = 5000;
-
-/** Whether `:api` exists now: the feature's pref (decision 33). */
-export function apiCommandOn() {
-  return ApiHost.enabled;
-}
 
 /**
  * The rows of `:api list` (decision 60), then the stored tokens that no service uses
@@ -152,7 +145,6 @@ export async function apiView(id) {
  * @returns {string[]}
  */
 export function apiCompletions() {
-  if (!ApiHost.enabled) return [];
   const names = ApiHost.rows.flatMap((r) => {
     const stem = serviceStem(r.fileName);
     return stem && /^[a-z][a-z0-9-]{0,31}$/.test(stem) ? [stem] : [];
@@ -452,8 +444,6 @@ export function runApi(win, text, say, ui = {}) {
   const { field, openList, openLog, ask, choose, clear } = /** @type {ApiUi} */ (
     ui && "open" in ui ? { field: /** @type {ApiTokenField} */ (ui) } : ui
   );
-  // A key bound to api_command in config.toml reaches here while the command is hidden.
-  if (!ApiHost.enabled) return { text: 'not a command: "api"', error: true, ms: OUTCOME_MS };
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return { text: "no APIs for agents in a private window", error: true, ms: OUTCOME_MS };
   }
@@ -745,10 +735,6 @@ function copy(text) {
 export function runApiRowKey(win, key, id, ui) {
   /** @param {string} text @param {boolean} [error] */
   const tell = (text, error = false) => ui.say(text, { error, ms: OUTCOME_MS });
-  if (!ApiHost.enabled) {
-    tell('not a command: "api"', true);
-    return;
-  }
   // As runApi: the services belong to the agent workspace, which a private window has not.
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     tell("no APIs for agents in a private window", true);

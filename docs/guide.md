@@ -89,9 +89,8 @@ What works today, each with the section that explains it:
   page states, except for a form button you allow for the grant, a button whose script sends data
   without a form, and a checkout Vimma does not recognise as one
   ([what Vimma protects](#what-vimma-protects-and-what-it-does-not)).
-- **[APIs for agents](#apis-for-agents)** (experimental, off unless you turn on
-  `vimma.feature.agent_apis`): add a service as a file in `~/.config/vimma/apis/` by its OpenAPI
-  description, or with `:api add` and its address, or try one an agent proposes for that agent
+- **[APIs for agents](#apis-for-agents)**: add a service as a file in `~/.config/vimma/apis/` by
+  its OpenAPI description (JSON, OpenAPI 3.x or Swagger 2.0), or with `:api add` and its address, or try one an agent proposes for that agent
   alone before keeping it, and an agent calls its API instead of working through its pages,
   with only the fields it needs; Vimma holds the token, every change asks you unless you allowed
   more writes like it on an earlier question, and `:mcp request` shows the whole request.
@@ -601,7 +600,7 @@ Where Vimma keeps its files on Linux:
 | Path                          | What                                                                                                                                               |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `~/.config/vimma/config.toml` | Your config (see [config.toml](#configtoml)). Vimma reads this file there, the files beside it that its sections name, and never scans the folder. |
-| `~/.config/vimma/apis/`       | The [APIs for agents](#apis-for-agents), one `<name>.toml` each, read only while `vimma.feature.agent_apis` is on.                                 |
+| `~/.config/vimma/apis/`       | The [APIs for agents](#apis-for-agents), one `<name>.toml` each.                                                                                   |
 | `~/.config/vimma/vimma/`      | Profiles and `profiles.ini`. If `~/.vimma/vimma/` already exists, Firefox's legacy rule uses that instead.                                         |
 
 On macOS, `config.toml` is in the same place, and the profiles and `profiles.ini` are in
@@ -4105,9 +4104,11 @@ requests may go to. Vimma
 reads the description when an agent first uses it, gives the agent three tools to find an
 operation, call it and propose a service, and holds any token itself, so the agent never sees it.
 
-This feature is experimental and off by default while its file format settles: set
-`vimma.feature.agent_apis` to `true` in `about:config` to try it. While it is off, Vimma does not
-read the folder, `:api` does not exist, and agents' API tools are refused.
+With no file in `apis/`, an agent's API tools find no service and Vimma's own agent is not
+offered them. An agent can still propose a service, whose description Vimma reads before asking
+you to try or keep it. `[mcp] api_propose = "off"` in `config.toml` refuses every proposal before
+anything is read or asked, so with that and no file in `apis/`, agents have no API and Vimma
+downloads no description.
 
 ```toml
 # ~/.config/vimma/apis/github.toml
@@ -4126,7 +4127,7 @@ base = "https://petstore3.swagger.io/api/v3"
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
   `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON,
-  or an older Swagger 2.0 one, which Vimma reads as its 3.0 form (Netlify and Slack publish only
+  or an older Swagger 2.0 one in JSON, which Vimma reads as its 3.0 form (Netlify and Slack publish only
   2.0). Its `host` and `basePath` give `:api add` an `https` address; a 2.0 description that
   lists only `http`, or whose `host` is not a plain name, is refused. YAML is refused with a
   message that says so. Vimma reads the operations as the description states them: a
@@ -6259,7 +6260,7 @@ Refresh for the current state. It is an ordinary page, so `j` / `k` scroll it.
 - **Control socket:** on or off, and its port. The token is never shown.
 - **Agents (MCP):** on or off (and whether `config.toml` or `:mcp on` decides), and the
   [agent workspace](#agent-workspace) with its tab count; never its addresses or titles.
-- **APIs** (while `vimma.feature.agent_apis` is on): how many [APIs for agents](#apis-for-agents)
+- **APIs**: how many [APIs for agents](#apis-for-agents)
   are kept, tried and off, how many service files have an error and how many services are
   paused, as `2 kept, 1 tried, 0 off, 1 file with an error, 0 paused`. It names no service,
   because the services you set up say which ones you use; `:api` lists them.

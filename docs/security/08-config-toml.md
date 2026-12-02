@@ -367,9 +367,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
 - F10. The folder `apis/` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md),
   behaviours 2 to 4, 22 to 29 and 68 to 73, decisions 27 and 59 to 61) holds the services agents
-  may call, one file `<name>.toml` each. It is read only while `vimma.feature.agent_apis` is
-  on: the first 32 `.toml` files in name order, each as `routes.toml` is (a regular file of up
-  to 64 KiB, strict validation, every error at its line), and a file with an error puts only
+  may call, one file `<name>.toml` each. Vimma reads the first 32 `.toml` files in name order,
+  each as `routes.toml` is (a regular file of up to 64 KiB, strict validation, every error at its
+  line), and a file with an error puts only
   its own service out of force. `apis.toml` is not read. Any other file of the folder is read
   only when a service's `spec` names it. The view of `:api` (behaviour 60) shows the values of a
   file with an error that passed their own checks, escaped, for the user to read; none of them

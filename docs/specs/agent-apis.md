@@ -1,69 +1,7 @@
 # Spec: agent-apis
 
-Status: accepted (Deliveries 1 to 6 built: the converter, `apis.toml`'s parser, the request
-builder, the host that reads `apis.toml`, lists it with `:api` and caches each description's
-index, the agent commands `agent-api-find` and `agent-api-call` for reads, with the
-local-address check at connect time, tokens: `:api token`'s masked field, `ApiKeys`, the
-service grant and the reply scrub, writes, each asked every time, and proposals:
-`agent-api-propose`, the append to `apis.toml` and the proposed marker's question, behind
-`vimma.feature.agent_apis`; no MCP tool yet. Delivery 8, the tools, keeps the pref. Delivery 9
-moves the services to one file each in `apis/`, with `:api list`, `:api remove` and
-`:api restore` (behaviours 68 to 73, decisions 59 to 62), and `:mcp log` keeps 500 rows of
-the API tools beside the 100 others (behaviour 74), `:api rename` moves a service's file
-and token (behaviour 75), the token field takes an expiry date that `:api`'s row and a
-notice a stage show (behaviour 76; the service's view shows it since Delivery 10's fourth pull
-request), and
-`:api add` with no address takes the selected tab's JSON description (behaviour 77);
-Delivery 10's first pull request builds
-trying a proposal before keeping it, `:api keep`, `:api add`, `:api drop` and the marks of
-`:api` (behaviours 30 to 34 and 55's hint, decisions 28, 29, 35 and 36), and its second
-`:api confirm`, `:api set <name> write`, the token step that sets `auth`, a token held in
-memory for a try of `:api add` and the description's `securitySchemes` in `:api add`'s question
-(behaviours 43 to 46, decision 38), and its third the rates by kind of call, the back-off a
-service asks for with its notice and `:api`'s `paused`, and the loop breaker (behaviours 47 to
-49 and 66, decisions 39 to 41 and 57), and its fourth the service's view that `Enter` opens
-from `:api`'s list, with the token's dates and the loop breaker's line (behaviour 60, decision
-53), its fifth the forms of `:api set` with `off` and `on`, and `:api remove` for a try
-(behaviours 57 to 59, decisions 50 to 52; the form for `write_allowance` comes with Delivery
-13, which adds that key), its sixth the row keys `t w c r l o y Y` in the list and the view,
-`:mcp log <text>` and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54), another
-the refresh results, `:api refresh` with no name and the "APIs" section of `about:vimma` with
-the report's counts (behaviours 65 and 67, decisions 56 and 58; the notice of new operations
-under `only` came with Delivery 14's count of behaviour 56), and another the token's refusal
-after a 401 and the section "Tokens without a service" of `:api`'s list (behaviours 63 and 64,
-decision 55); Delivery 11's first pull request builds a proposal's `purpose` and `only`, the
-description read before the question, the refusal with the description's tags and the count in
-the question (behaviours 35 and 36, decisions 30 and 31), and its second the widening, a try
-that `:api keep` writes (behaviours 37 and 55, decision 48), and a proposal's `base` that fits
-a `servers` template (behaviour 54's proposal half, decision 47); Delivery 12's first pull
-request builds batches of writes under one question (behaviour 38, decision 34) with decision
-44's pace, `outcome unknown` and the list that opens with the question, and its second
-builds the summary, the wait after a 429, the idempotency key and behaviour 56's line for a long
-body; Delivery 13 builds the standing allowance for writes of one operation with `m`, its
-exclusions and word list, the shape a covered write must have, its count and its ends, the log
-rows, notices, transcript lines, the status bar's count and `:mcp`'s list, `write_allowance` in
-the service file with its form of `:api set` and its line in the service's view (behaviours 39
-to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service still marked
-`proposed`, because until `:api confirm` its description, whose operation ids, paths and
-summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
-value or default sent from the index, the `[headers]` table with its refused names, and the
-headers a write sends in `:mcp request`, and another the count of behaviour 56: the record of
-the operations seen, `:api`'s count, the view's lines of the operations added and gone, `:api
-confirm` on a kept service and the notices of new operations; Delivery 14's first pull request builds the e2e
-harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`,
-another `token_query` and `auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping
-them, and another the lift of a Swagger 2.0 description to 3.0 (decision 45's since-changed
-note); Delivery 14 builds `:api add` with several `servers`, which lists them and takes a
-`base`, and the operations left out for their own servers (behaviour 54's `:api add` half,
-decision 47), another the alternatives of a `oneOf` or `anyOf` body and the path keys with a
-fragment or a fixed query (behaviour 78, decision 63), and another the back-off signals the
-measurement found unread: a reset with a fraction or in ISO 8601, OpenAI's and Sentry's rate
-headers, and a 529 read as a 429 (behaviour 48, decision 40); Deliveries 10 to 15
-add the rest of trying a service before keeping it,
-scoping a large one to a purpose, several writes under one question and a standing allowance
-for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
-place of file edits, rates by kind of call with the service's back-off, a narrower write
-allowance, paced batches and what published descriptions need, built in Deliveries 10 to 14) ·
+Status: implemented (Deliveries 1 to 15; Delivery 15 removed `vimma.feature.agent_apis`, so
+the feature is on in every build) ·
 Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
 operation index out, and the search over it; new `api/swagger-lift.mjs`: a Swagger 2.0
@@ -1610,7 +1548,10 @@ changes a decision with its reason.
     (private-workspace decision 6), so `:api` there lists nothing and writes nothing. While
     `vimma.feature.agent_apis` is `false` the file is not read, the commands and tools do not
     exist and no request is made, so that `main` stays releasable through the delivery. (Since
-    changed: the pref stays after Delivery 8 and goes in Delivery 15, decision 33.)
+    changed: the pref stays after Delivery 8 and goes in Delivery 15, decision 33. Since
+    Delivery 15 there is no pref: with no file in `apis/` and `[mcp] api_propose = "off"`,
+    agents find no service, a proposal is refused before anything is read or asked, Vimma's own
+    agent is not offered the API tools and no description is downloaded.)
 19. **Sources: a published description, with no authentication or a token Vimma holds.**
     `auth` is `"none"` or `"token"`, because published APIs take tokens and rarely accept a
     browser's cookies, while the endpoints that do accept cookies are sites' internal ones,
@@ -1788,6 +1729,10 @@ changes a decision with its reason.
     and a release that shipped `apis.toml` or the old question would need compatibility with a
     format that is about to go. `main` stays releasable meanwhile (`CONTRIBUTING.md`,
     "Unfinished features"). Rejected: turning the feature on in Delivery 8, for that reason.
+    (Since changed: Delivery 15 removed the pref, with every read of it and the tests that
+    turned the feature off, after validation in real use. `vimma-ctl mcp`
+    keeps its answer for a browser without the API commands, since a Vimma older than
+    `vimma-ctl`, or a release that kept the pref with it off, still has none.)
 34. **Several writes can be sent as one batch, under one question.** `vimma_api_call` takes a
     list of writes of one service, and Vimma asks once for the whole list, showing each request
     as a single write's question does, with `:mcp request` showing every body whole
@@ -3183,8 +3128,8 @@ refreshed`, `a description a refresh could not have: since when, and why` and
 
 ## Delivery
 
-Each pull request is independently mergeable and tested; everything from 3 on is behind
-`vimma.feature.agent_apis`.
+Each pull request is independently mergeable and tested; everything from 3 on was behind
+`vimma.feature.agent_apis` until Delivery 15 removed it.
 
 1. **Converter.** `api/openapi-index.mjs`, `api/api-reply.mjs`, their tests and fuzz tests,
    and cut-down fixtures of real descriptions. Pure; nothing loads it yet.
@@ -3964,7 +3909,12 @@ a forgotten token cannot be restored y/N`, and on `y` forgets the token only whi
 15. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because
-    it turns on a new capability.
+    it turns on a new capability. Built with these choices: what the pref switched off goes with
+    it (the hidden `:api`, the refusals that named the pref, the empty "APIs" section of
+    `about:vimma` and the report's `APIs: off` line, the removal of the index cache and of
+    behaviour 56's record when the pref turned off), because no state of the browser now reaches
+    them; the guide says how to leave agents with no API (no file in `apis/` and
+    `[mcp] api_propose = "off"`), since no single switch remains.
 
 **Managing services from Vimma** (behaviours 57 to 67, decisions 50 to 58) is built in
 Delivery 10, after Delivery 9's picker, as pull requests of their own: the forms of `:api set`

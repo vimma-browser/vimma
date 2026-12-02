@@ -1915,10 +1915,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
   `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
   imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
-  `apis/` while `vimma.feature.agent_apis` is on: to the address `buildRequest` built from
-  the service's index and confined to `base` (origin and path, each path argument one encoded
-  segment; M8's re-check: the entry must still be the one the request was built from after
-  the yes, or nothing is sent), or to the `spec` address `specLocation` accepted. It carries no
+  `apis/`: to the address `buildRequest` built from the service's index and confined to `base`
+  (origin and path, each path argument one encoded segment; M8's re-check: the entry must still
+  be the one the request was built from after the yes, or nothing is sent), or to the `spec`
+  address `specLocation` accepted. It carries no
   cookie or HTTP authentication (`LOAD_ANONYMOUS`), stays out of the HTTP cache, is made in the
   agent container (a conversation's own for a conversation's call, M80; the description, which
   no agent's page asked for, in none), follows **no**
@@ -1979,7 +1979,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`the_feature_off_has_no_agent_command`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`no_service_and_proposals_off_leave_agents_no_api`](../../tests/browser/browser_vimma_agent_apis.js),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -2457,8 +2457,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   does not name `base`'s origin, holds more than 100 operations once cut to `only`, or has no
   operation for an entry of `only`, is refused with nothing more asked; the refusal lists the
   description's tags with their counts (at most 40) inside the untrusted-content delimiters,
-  since they are the description's text. `[mcp] api_propose`, `vimma.feature.agent_apis` and the
-  connection are checked again after the download.
+  since they are the description's text. `[mcp] api_propose` and the connection are checked
+  again after the download.
   [`an_agent_without_a_grant_is_asked_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`the_description_is_downloaded_before_the_question_and_cached_only_when_kept`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a_base_the_description_does_not_name_is_refused_without_a_question`](../../tests/browser/browser_vimma_agent_apis_purpose.js),

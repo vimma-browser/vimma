@@ -48,6 +48,10 @@ The docs, every key and the install page are at **[vimma.dev](https://vimma.dev)
   waits for your answer however long you take. Several conversations run at once, each on its
   own tabs, and they are kept, encrypted, without the page text they read; one key saves a
   conversation or a reply as a Markdown file.
+- **APIs for agents:** add a service by its OpenAPI description (JSON), and an agent calls its API
+  instead of working through its pages, with only the fields it needs. Vimma holds the token, and
+  a change through the API asks you, unless you allowed more writes like it on an earlier
+  question.
 
 ## Install
 

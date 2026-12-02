@@ -542,13 +542,7 @@ function render(d) {
  * @param {import("./AboutVimma.sys.mjs").AboutData["apis"]} apis
  */
 function renderApis(apis) {
-  // Built only while the feature is on: a hidden section would still be a region without an
-  // accessible name in the page's outline (browser_vimma_a11y.js).
   let section = document.getElementById("apis");
-  if (apis === null) {
-    section?.remove();
-    return;
-  }
   if (!section) {
     section = el(
       "section",

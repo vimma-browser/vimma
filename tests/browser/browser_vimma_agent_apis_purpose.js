@@ -20,7 +20,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -79,7 +79,6 @@ async function withApis(task) {
       // The tasks read the folder with ConfigHost.reload(); a timer's poll in the middle of a
       // write to apis/ would read the folder half changed (#1824).
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
     ],
   });
   await ApiHost.clearCacheForTests();
@@ -411,8 +410,8 @@ add_task(async function purpose_is_in_no_tool_result() {
   });
 });
 
-// Review of Delivery 11: the user may turn proposals off, or the feature, while the description
-// downloads; the proposal is then refused with no question.
+// Review of Delivery 11: the user may turn proposals off while the description downloads; the
+// proposal is then refused with no question.
 add_task(async function proposals_turned_off_during_the_download_ask_nothing() {
   await withApis(async ({ folder }) => {
     const c = await agentClient();
@@ -429,21 +428,9 @@ add_task(async function proposals_turned_off_during_the_download_ask_nothing() {
       const off = await proposeAsked(c, PROPOSAL);
       Assert.equal(off.q, null, "no question once proposals are off");
       Assert.stringContains((await c.response(off.id)).error?.message ?? "", 'api_propose = "off"');
-      await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
-      await ConfigHost.reload();
-      ApiHost._afterProposalDownloadForTests = async () => {
-        Services.prefs.setBoolPref(AGENT_APIS_PREF, false);
-      };
-      const disabled = await proposeAsked(c, { ...PROPOSAL, name: "cats" });
-      Assert.equal(disabled.q, null, "no question once the feature is off");
-      Assert.stringContains(
-        (await c.response(disabled.id)).error?.message ?? "",
-        "agent APIs are off",
-      );
-      Assert.equal(await descriptions(), 2, "each was read before it was refused");
+      Assert.equal(await descriptions(), 1, "it was read before it was refused");
     } finally {
       ApiHost._afterProposalDownloadForTests = null;
-      Services.prefs.setBoolPref(AGENT_APIS_PREF, true);
       c.close();
     }
   });

@@ -17,7 +17,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
@@ -91,7 +91,6 @@ async function withApis(apis, task) {
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
     ],
   });
   await ApiHost.clearCacheForTests();
