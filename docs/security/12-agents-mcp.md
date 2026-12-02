@@ -2746,10 +2746,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
-  notice that says what it lets an agent do. Accepted threat: the user approves requests they
-  do not see. A page that steers the agent after `m` can choose up to 10 requests of that
-  operation within the token's reach, with the values of the fields the user saw and the last
-  path argument free: other labels on other issues of the repository, a comment's text on
+  notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s
+  description say only that a write asks unless the user allowed more of that operation, and
+  the instructions tell the agent never to ask for that, so that an allowance stays the user's
+  own offer and never a step an agent's text talks them into. Accepted threat: the user
+  approves requests they do not see. A page that steers the agent after `m` can choose up to
+  10 requests of that operation within the token's reach, with the values of the fields the
+  user saw and the last path argument free: other labels on other issues of the repository, a comment's text on
   other issues. Where an operation's path ends in a collection
   (`POST /repos/{owner}/{repo}/issues`), the last path argument is the repository, so the
   allowance covers any repository the token reaches; nothing in a description tells the two
@@ -2788,7 +2791,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`revoke_and_the_end_of_a_chat_task_end_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`covered_writes_count_towards_the_write_rate`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js)
+  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`the_instructions_say_when_to_use_an_api_and_when_the_pages`](../../tools/vimma-ctl/src/mcp/instructions.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again
