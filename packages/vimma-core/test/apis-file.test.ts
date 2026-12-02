@@ -67,15 +67,104 @@ describe("parseServiceFile", () => {
       purpose: "triage the open issues of my repositories",
       enabled: true,
       writeAllowance: true,
+      headers: [],
     });
     // A table, the old `[api.<name>]` form included, is an error at its line.
     expect(errorsOf('[api.s]\nspec = "x.json"\nbase = "https://a.example"\n')).toEqual([
-      "1 api: a service file holds keys at its top level, and no table",
+      "1 api: a service file holds keys at its top level, and no table but [headers]",
       "- : spec is required: the address or file of the service's OpenAPI description",
       "- : base is required: the https address requests go to",
     ]);
-    expect(errorsOf(oneEntry(['base = "https://a.example"', "[headers]", 'X = "y"']))).toEqual([
-      "3 headers: a service file holds keys at its top level, and no table",
+    // `[headers]` is the one table a service file holds (behaviour 52); any other is an error.
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "[extra]", 'X = "y"']))).toEqual([
+      "3 extra: a service file holds keys at its top level, and no table but [headers]",
+    ]);
+  });
+
+  test("a headers table refuses names that look like credentials", () => {
+    const file = (lines: string[], top: string[] = []) =>
+      oneEntry(['base = "https://a.example"', ...top, "[headers]", ...lines]);
+    const r = parseOne(
+      file(['X-GitHub-Api-Version = "2022-11-28"', '"Accept-Language" = "fi, en;q=0.5"']),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.service?.headers).toEqual([
+      ["X-GitHub-Api-Version", "2022-11-28"],
+      ["Accept-Language", "fi, en;q=0.5"],
+    ]);
+    // Without a table, none.
+    expect(parseOne(oneEntry(['base = "https://a.example"'])).service?.headers).toEqual([]);
+    // A credential belongs in Vimma's store, sent in token_header: each refusal says so, at the
+    // name's own line.
+    const credential = /^headers cannot hold .*: a credential goes in Vimma's store/;
+    const bad: [string, RegExp][] = [
+      ['Authorization = "Bearer abc"', credential],
+      ['authorization = "Basic abc"', credential],
+      ['X-Api-Key = "abc"', credential],
+      ['X-KEY = "abc"', credential],
+      ['X-Auth-User = "me"', credential],
+      ['X-Access-Token = "abc"', credential],
+      ['Client-Secret = "abc"', credential],
+      ['X-Session-Id = "abc"', credential],
+      ['Idempotency-Key = "abc"', credential],
+      ['X-Password = "hunter2"', credential],
+      ['X-Passwd = "hunter2"', credential],
+      ['X-Passphrase = "a b c"', credential],
+      ['X-Credential = "abc"', credential],
+      ['X-Signature = "abc"', credential],
+      ['X-CSRF = "abc"', credential],
+      ['X-JWT = "abc"', credential],
+      ['X-Bearer = "abc"', credential],
+      // Headers some servers route by, as they do by the method-override ones.
+      ['X-Original-URL = "/admin"', /^headers cannot hold X-Original-URL: the browser sets it/],
+      ['X-Rewrite-URL = "/admin"', /^headers cannot hold X-Rewrite-URL: the browser sets it/],
+      ['X-Original-Host = "evil.example"', /^headers cannot hold X-Original-Host: the browser/],
+      ['X-Host = "evil.example"', /^headers cannot hold X-Host: the browser sets it/],
+      ['X-HTTP-Host-Override = "e.example"', /^headers cannot hold X-HTTP-Host-Override: the/],
+      ['__proto__ = "x"', /^headers holds header names such as X-Api-Version/],
+      // An empty value is one the network layer drops, so it would be shown and never sent.
+      ['X-Empty = ""', /^a header's value is 1 to 256 printable ASCII/],
+      ['Cookie = "sid=abc"', /^headers cannot hold Cookie: the browser sets it/],
+      ['Host = "evil.example"', /^headers cannot hold Host: the browser sets it/],
+      ['Content-Type = "text/plain"', /^headers cannot hold Content-Type: the browser sets it/],
+      [
+        'Proxy-Authorization = "x"',
+        /^headers cannot hold Proxy-Authorization: the browser sets it/,
+      ],
+      ['Sec-Fetch-Site = "none"', /^headers cannot hold Sec-Fetch-Site: the browser sets it/],
+      ['X-Forwarded-For = "1.2.3.4"', /^headers cannot hold X-Forwarded-For: the browser sets it/],
+      ['"X Bad" = "v"', /^headers holds header names such as X-Api-Version/],
+      ['"X-Bad:" = "v"', /^headers holds header names such as X-Api-Version/],
+      ['X-Line = "a\\r\\nX-Admin: 1"', /^a header's value is 1 to 256 printable ASCII/],
+      ['X-Wide = "caf\u00e9"', /^a header's value is 1 to 256 printable ASCII/],
+      [`X-Long = "${"v".repeat(257)}"`, /^a header's value is 1 to 256 printable ASCII/],
+      ["X-Number = 1", /^a header's value is 1 to 256 printable ASCII/],
+    ];
+    for (const [line, message] of bad) {
+      const errors = parseOne(file([line])).errors;
+      expect(errors, line).toHaveLength(1);
+      expect(errors[0]?.line, line).toBe(4);
+      expect(errors[0]?.message, line).toMatch(message);
+      expect(errors[0]?.message, line).toMatch(/token_header|value/);
+    }
+    // The name token_header holds is the token's.
+    expect(errorsOf(file(['X-Tenant = "acme"'], ['token_header = "X-Tenant"']))).toEqual([
+      "5 headers.X-Tenant: headers cannot hold X-Tenant: token_header sends the token in it",
+    ]);
+    expect(
+      errorsOf(file(['x-tenant = "acme"'], ['auth = "token"', 'token_header = "X-Tenant"'])),
+    ).toEqual([
+      "6 headers.x-tenant: headers cannot hold x-tenant: token_header sends the token in it",
+    ]);
+    // A name twice, in any case, and more than 8 names.
+    expect(errorsOf(file(['X-A = "1"', 'x-a = "2"']))).toEqual([
+      "5 headers.x-a: headers holds x-a twice (header names are the same in any case)",
+    ]);
+    expect(errorsOf(file(Array.from({ length: 9 }, (_, i) => `X-H${i} = "v"`)))).toEqual([
+      "3 headers: headers holds at most 8 header names",
+    ]);
+    expect(errorsOf(oneEntry(['base = "https://a.example"', 'headers = "X-A: 1"']))).toEqual([
+      "3 headers: headers is a table of header names and their values, written [headers]",
     ]);
   });
 
@@ -118,7 +207,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites, proposed, write_allowance, purpose and enabled",
+      "3 bsae: unknown key; a service has spec, base, auth, token_header, only, read_ops, write, max_chars, sites, proposed, write_allowance, purpose, enabled and headers",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -708,6 +797,56 @@ describe("editServiceFile", () => {
     );
     // Removing a key the file does not have changes nothing.
     expect(textOf(edit(confirmed, [{ key: "proposed", value: null }]))).toBe(confirmed);
+  });
+
+  // Behaviour 52: only the user writes `[headers]`. A command keeps the table byte for byte, and a
+  // key it adds goes above the table, where the top level ends, never into it.
+  test("a command keeps the headers table and adds a key above it", () => {
+    const table =
+      '# the service wants a version\n[headers]\nX-Api-Version = "2024-01-01" # pinned\n';
+    const withTable = `${FILE}${table}`;
+    expect(textOf(edit(withTable, [{ key: "proposed", value: null }]))).toBe(
+      `${FILE.replace("proposed = true\n", "")}${table}`,
+    );
+    const authed = textOf(
+      edit(withTable, [
+        { key: "auth", value: "token" },
+        { key: "token_header", value: "X-Token" },
+      ]),
+    );
+    expect(authed).toBe(`${FILE}auth = "token"\ntoken_header = "X-Token"\n${table}`);
+    expect(parseServiceFile("pets.toml", authed).service).toMatchObject({
+      auth: "token",
+      tokenHeader: "X-Token",
+      headers: [["X-Api-Version", "2024-01-01"]],
+    });
+    const keep = editServiceFile(
+      "pets.toml",
+      withTable,
+      [
+        { key: "only", value: ["pets"] },
+        { key: "purpose", value: "list and add pets" },
+      ],
+      { joinLists: true },
+    );
+    expect(textOf(keep)).toBe(
+      `${FILE.replace('purpose = "list the pets"', 'purpose = "list and add pets"')}` +
+        `only = ["pets"]\n${table}`,
+    );
+    // The blank lines and comments right above the table stay with it.
+    const spaced = `${FILE}\n# versions\n${table}`;
+    expect(textOf(edit(spaced, [{ key: "auth", value: "token" }]))).toBe(
+      `${FILE}auth = "token"\n\n# versions\n${table}`,
+    );
+    // An inline table is a line of the top level: a key added after it stays at the top level.
+    const inline = `${FILE}headers = { X-Api-Version = "2024-01-01" }\n`;
+    expect(textOf(edit(inline, [{ key: "auth", value: "token" }]))).toBe(
+      `${inline}auth = "token"\n`,
+    );
+    // headers is never a key a command sets.
+    expect(edit(withTable, [{ key: "headers" as "auth", value: "X-A" }])).toEqual({
+      error: "apis/pets.toml: headers is not set by a command; change it in the file",
+    });
   });
 
   // Behaviour 55, decision 48: `:api keep` writes a widening by rewriting the `only` and

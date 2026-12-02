@@ -293,6 +293,7 @@ export function batchWhat(requests, { token = false, proposed, batch, summary } 
     ? [summaryText(summary)]
     : items.map((w, i) => `${i + 1}. ${w.method} ${w.url}  ${fieldsText(w.write)}`);
   const long = items.filter((w) => "long" in w.write).length;
+  const headers = requests.some((r) => r.headers?.length);
   return {
     service: first.service,
     host: first.host,
@@ -303,6 +304,7 @@ export function batchWhat(requests, { token = false, proposed, batch, summary } 
     batch: items.map((w) => ({ method: w.method, url: w.url, host: w.host, write: w.write })),
     ...(summary ? { summary } : {}),
     ...(long ? { long } : {}),
+    ...(headers ? { headers: true } : {}),
     detail: `${batch === undefined ? "" : `batch ${batch}: `}${named} ${items.length} requests: ${lines.join(" · ")}`,
     whole: batchText(requests),
   };
