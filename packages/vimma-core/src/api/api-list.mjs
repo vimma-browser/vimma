@@ -48,6 +48,8 @@ import { clockTime, pausedText } from "./api-rate.mjs";
  * @property {boolean} [off]  the user turned it off (behaviour 58)
  * @property {number | null} [unreachable]  when a refresh of its description first failed, the
  *   last good index staying in force, until one succeeds (behaviour 65)
+ * @property {number} [unseen]  the operations a refresh added under `only` since the user last
+ *   approved (behaviour 56)
  */
 
 /**
@@ -200,6 +202,10 @@ export function apiItems(rows, today = "") {
           token,
           r.write ? "write on" : "write off",
           r.operations ?? "not indexed yet",
+          // Behaviour 56: beside the count it changed, until `:api confirm` records them as seen.
+          ...(r.unseen
+            ? [`${r.unseen} new operation${r.unseen === 1 ? "" : "s"} since you approved`]
+            : []),
           ...(r.error ? [r.error] : []),
           file,
         ];
@@ -301,9 +307,9 @@ export function apiRowKey(key, row) {
         refuse: `${shown}: a tried service has no file; keep it with :api keep ${shown}, then :api confirm ${shown}`,
       };
     }
-    if (row.state !== "proposed") {
-      return { refuse: `${shown}: not proposed by an agent; there is nothing to confirm` };
-    }
+    // Behaviour 56: on a kept service the command records the operations in force as seen, or
+    // says there is nothing to confirm; neither asks, so the list stays open.
+    if (row.state !== "proposed") return { command: `confirm ${name}` };
     return { command: `confirm ${name}`, closes: true };
   }
   // r: a try holds the index it was tried with in memory (behaviour 31), and has no file to
@@ -439,6 +445,36 @@ export function onlyNotice(name, add, entry, counts) {
 }
 
 /**
+ * The ids of behaviour 56 as one list: each escaped, since the description's publisher chose
+ * them, the first SEEN_IDS named and the rest counted.
+ * @param {readonly string[]} list
+ */
+function seenIds(list) {
+  const more = list.length > SEEN_IDS ? ` and ${list.length - SEEN_IDS} more` : "";
+  return `${list.slice(0, SEEN_IDS).map(shownName).join(", ")}${more}`;
+}
+
+/**
+ * `:api confirm <name>`'s notice on a kept service (behaviour 56): the operations it approved by
+ * id, the gone by count, and the operations in force, so that one a revalidation brought after
+ * the user looked, and that the command read, is named where the user reads the outcome; `later`
+ * counts those that came after the command read the index, which stay counted.
+ * @param {string} name
+ * @param {{ added: readonly string[], gone: readonly string[], inForce: number, later: number }} c
+ */
+export function confirmSeenNotice(name, { added, gone, inForce, later }) {
+  const parts = [
+    ...(added.length ? [`${added.length} new (${seenIds(added)})`] : []),
+    ...(gone.length ? [`${gone.length} gone`] : []),
+  ];
+  const newer = later ? `; ${later} newer since (:api lists ${later === 1 ? "it" : "them"})` : "";
+  return (
+    `${name}: confirmed ${parts.join(" and ")}; ` +
+    `${inForce} operation${inForce === 1 ? "" : "s"} in force${newer}`
+  );
+}
+
+/**
  * `:api set <name> base`'s y/N question (behaviour 57, decision 50): both addresses whole,
  * because the address is what a look-alike host would change, and, when the origin moves for a
  * service with a token, that the token stays bound to the old origin (decision 6).
@@ -499,10 +535,16 @@ export function baseQuestion(b) {
  * @property {string | null} error  the file's first error with its line, or a download's failure
  * @property {{ since: number, reason: string } | null} [unreachable]  a refresh that failed
  *   while an index stays in force: since when, and why (behaviour 65)
+ * @property {{ added: readonly string[], gone: readonly string[] } | null} [seen]  the
+ *   operations under `only` added and gone since the user last approved, by id, for a service
+ *   with a record of them (behaviour 56)
  */
 
 /** One line of the view: a word that says what it is, and its value. */
 /** @typedef {{ label: string, text: string, problem?: true }} ViewLine */
+
+/** The operations added or gone that the view names by id (behaviour 56); the rest are counted. */
+const SEEN_IDS = 20;
 
 /** The width the entries of `only` are cut at, as a proposal's question cuts them (behaviour 36). */
 const ONLY_COLUMNS = 80;
@@ -623,6 +665,12 @@ export function serviceView(v, today) {
   // Behaviour 54: the operations its servers place elsewhere than base.
   if (ops?.outside) only += `, ${outsideText(ops.outside)}`;
   line("only", only);
+  // Behaviour 56: by id, which an agent's find shows too, the first SEEN_IDS only, so that a
+  // description that adds hundreds does not make one line of thousands of characters.
+  const ids = (/** @type {readonly string[]} */ list) =>
+    `${list.length} since you approved: ${seenIds(list)}`;
+  if (v.seen?.added.length) line("added", `${ids(v.seen.added)} (:api confirm ${name})`);
+  if (v.seen?.gone.length) line("gone", ids(v.seen.gone));
   line(
     "write",
     tried ? "off: a try reads only" : v.write === undefined ? notRead : v.write ? "on" : "off",

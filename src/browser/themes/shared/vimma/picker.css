@@ -8,8 +8,10 @@
 
 .vimma-picker {
   box-sizing: border-box;
-  width: min(48rem, calc(100vw - 4rem));
-  max-height: calc(100vh - 4rem);
+  width: min(calc(48rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
+  /* Clear of the status bar and the tab line when they grow with the text: only their growth
+     beyond the default is taken off, so the default is today's (ui-font-size decision 19). */
+  max-height: calc(100vh - 4rem - max(0px, 2 * (var(--vimma-statusbar-height, 20px) - 20px)));
   overflow: auto;
   padding: 0 0 0.75rem;
   border: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
@@ -17,7 +19,7 @@
   background: var(--vimma-bg-dark, Canvas);
   color: var(--vimma-fg, CanvasText);
   font: message-box;
-  font-size: 13px;
+  font-size: calc(13px * var(--vimma-font-scale, 1));
   outline: none;
   color-scheme: var(--vimma-color-scheme, light dark);
 
@@ -72,7 +74,7 @@
 
   & .vimma-picker-row {
     display: grid;
-    grid-template-columns: 2.5ch 1fr minmax(0, 16rem);
+    grid-template-columns: 2.5ch 1fr minmax(0, calc(16rem * var(--vimma-font-scale, 1)));
     gap: 0.75rem;
     padding: 0.15rem 1.25rem;
   }
@@ -84,7 +86,7 @@
 
   /* `:mcp log` (docs/specs/mcp-drive.md D14): the time first, and the outcome always shown. */
   &#vimma-mcp-log {
-    width: min(72rem, calc(100vw - 4rem));
+    width: min(calc(72rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
   }
 
   &#vimma-mcp-log .vimma-picker-row {
@@ -94,7 +96,7 @@
   /* `:messages` (issue #1686) as `:mcp log`, and each notice whole: it is there to be read
      again, so a long one wraps instead of being cut. */
   &#vimma-messages {
-    width: min(72rem, calc(100vw - 4rem));
+    width: min(calc(72rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
   }
 
   &#vimma-messages .vimma-picker-row {
@@ -110,22 +112,22 @@
   /* The downloads picker (docs/specs/downloads.md): the state word first, then the file, then
      its size or progress, host, end time and workspace. */
   &#vimma-downloads-picker {
-    width: min(64rem, calc(100vw - 4rem));
+    width: min(calc(64rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
   }
 
   &#vimma-downloads-picker .vimma-picker-row {
-    grid-template-columns: 9ch minmax(0, 1fr) minmax(0, 28rem);
+    grid-template-columns: 9ch minmax(0, 1fr) minmax(0, calc(28rem * var(--vimma-font-scale, 1)));
   }
 
   /* `:api list` (docs/specs/agent-apis.md decision 60): the state word, the service's name, then
      its base, token, write, operations and file on one line, cut at the end when narrow. The
      state column fits `tried, ended` (behaviour 34) on one line. */
   &#vimma-api-list {
-    width: min(80rem, calc(100vw - 4rem));
+    width: min(calc(80rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
   }
 
   &#vimma-api-list .vimma-picker-row {
-    grid-template-columns: 13ch minmax(0, 16rem) minmax(0, 1fr);
+    grid-template-columns: 13ch minmax(0, calc(16rem * var(--vimma-font-scale, 1))) minmax(0, 1fr);
   }
 
   /* A file with an error: its first error and line in the error colour, as its state word
@@ -212,7 +214,10 @@
   /* Tab search (docs/specs/tab-search.md, decision 12): a muted cell for workspace, window and
      markers, section headings, and existing theme tokens only. */
   &.vimma-picker-tabs .vimma-picker-row {
-    grid-template-columns: 2.5ch minmax(0, 1fr) minmax(0, max-content) minmax(0, 12rem);
+    grid-template-columns: 2.5ch minmax(0, 1fr) minmax(0, max-content) minmax(
+        0,
+        calc(12rem * var(--vimma-font-scale, 1))
+      );
   }
 
   & .vimma-picker-meta {

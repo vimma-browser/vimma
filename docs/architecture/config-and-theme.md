@@ -169,7 +169,8 @@ or `vimma.theme.omarchyPath` is set by hand. `check` then:
    reads the file with `parseOmarchyColors` (hex colours only, missing keys derived as Omarchy
    derives them), lays `[theme.colors]` over it, maps the palette to the `--vimma-*` tokens, and
    warns about text below 4.5:1 contrast. `tokensToCss` accepts only values `resolveTheme` can make
-   (a `#rrggbb` colour, a colour-scheme word, a checked font list) and throws on anything else, so
+   (a `#rrggbb` colour, a colour-scheme word, a checked font list, a bounded decimal font
+   scale) and throws on anything else, so
    a theme file cannot inject CSS.
 4. A file with errors is rejected: the theme shown stays, and the error is kept for
    `about:vimma`. Otherwise `apply` loads the new sheet in every window, then removes the old one

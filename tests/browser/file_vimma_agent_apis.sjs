@@ -5,7 +5,8 @@
 // Fixture for browser_vimma_agent_apis.js: a cut-down OpenAPI description (three operations of
 // Petstore) and the ways a server can misbehave. The query names the case: `ok` (with an ETag,
 // and 304 when asked with it), `redirect` (302 to another origin), `big` (a description larger
-// than the test's byte limit), `slow` (answers after 3 s), `yaml`, `missing` (404). `count`
+// than the test's byte limit), `slow` (answers after 3 s), `yaml`, `swagger` (the same three
+// operations as a Swagger 2.0 description), `missing` (404). `count`
 // answers with how many descriptions were asked for, the last If-None-Match and whether a
 // cookie came, as JSON; `reset` zeroes them. `flip` serves the version `flip=1`, `flip=2` or
 // `flip=down` set last (1 at first): the description, a second version with one operation gone
@@ -47,6 +48,24 @@ const SECOND = {
     },
     "/pet/{petId}": { get: DESCRIPTION.paths["/pet/{petId}"].get },
     "/store/inventory": DESCRIPTION.paths["/store/inventory"],
+  },
+};
+
+/** DESCRIPTION as Swagger 2.0 writes it, which the converter lifts to 3.0 (decision 45). */
+const SWAGGER = {
+  swagger: "2.0",
+  info: { title: "Fixture pets", version: "1" },
+  basePath: "/api/v3",
+  parameters: { petId: { name: "petId", in: "path", required: true, type: "integer" } },
+  paths: {
+    "/pet/{petId}": {
+      parameters: [{ $ref: "#/parameters/petId" }],
+      get: { operationId: "getPetById", summary: "Find a pet by id", tags: ["pet"] },
+      delete: { operationId: "deletePet", summary: "Delete a pet", tags: ["pet"] },
+    },
+    "/store/inventory": {
+      get: { operationId: "getInventory", summary: "Pet inventories by status", tags: ["store"] },
+    },
   },
 };
 
@@ -128,6 +147,10 @@ function handleRequest(request, response) {
       info: { ...DESCRIPTION.info, description: "x".repeat(65536) },
     };
     json(response, JSON.stringify(padded));
+    return;
+  }
+  if (query === "swagger") {
+    json(response, JSON.stringify(SWAGGER));
     return;
   }
   if (query === "yaml") {

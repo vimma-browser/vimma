@@ -30,6 +30,10 @@ import {
   APPEARANCES,
   BUILTIN_THEMES,
   DEFAULT_THEME_NAME,
+  FONT_SIZE_DEFAULT,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MESSAGE,
+  FONT_SIZE_MIN,
   THEME_COLOR_KEYS,
   isHexColor,
   normalizeHex,
@@ -124,12 +128,14 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  * @property {McpConfig} mcp                             `[mcp]`, docs/specs/vimma-mcp.md
  * @property {{ toolbar: ToolbarSetting, toolbarSet: boolean,
  *   bookmarksToolbar: BookmarksToolbarSetting | null, pdfOutline: ToolbarSetting,
- *   tabline: TabLineSetting, tablineWidth: number, noticeMs: number }} ui
+ *   tabline: TabLineSetting, tablineWidth: number, tablineMouse: boolean,
+ *   noticeMs: number }} ui
  *   `[ui]`: toolbar-toggle; `toolbarSet`, the file has a `toolbar` line (bookmarks-toolbar-hidden
  *   decision 8, changed for issue #1399); `bookmarksToolbar` is null when unset
  *   (docs/specs/bookmarks-toolbar-hidden.md decision 3: Firefox's pref decides); `pdfOutline`,
  *   whether the PDF viewer opens with Vimma's outline shown (docs/specs/pdf-mode.md decision 19);
  *   `tabline` and `tablineWidth`, the tab line (docs/specs/tab-line.md decisions 3 and 4);
+ *   `tablineMouse`, whether a press on it switches and closes (docs/specs/tab-line-mouse.md);
  *   `noticeMs`, the base of how long a notice stays (docs/specs/m2-tab-keys.md, Since changed)
  * @property {{ tab: boolean }} statusbar  `[statusbar]`: whether the status bar keeps
  *   its tab and title while the tab line is drawn (docs/specs/tab-line.md decision 16)
@@ -250,7 +256,7 @@ const TOP_KEYS = [
 ];
 const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
-const THEME_KEYS = ["source", "name", "appearance", "font", "colors"];
+const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
 /**
  * Built-in palettes Vimma no longer has (#1383). A file that names one still applies, with the
@@ -302,6 +308,7 @@ const UI_KEYS = [
   "pdf_outline",
   "tabline",
   "tabline_width",
+  "tabline_mouse",
   "notice_ms",
 ];
 /** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
@@ -806,7 +813,10 @@ function validate(raw, warnings = []) {
     for (const [key, v] of Object.entries(raw.ui)) {
       const path = ["ui", key];
       if (!UI_KEYS.includes(key)) unknownKey(path, key, UI_KEYS);
-      else if (key === "tabline_width") {
+      else if (key === "tabline_mouse") {
+        // docs/specs/tab-line-mouse.md behaviour 1.
+        if (typeof v !== "boolean") typeError(path, v, "a boolean");
+      } else if (key === "tabline_width") {
         // docs/specs/tab-line.md decision 4.
         if (typeof v !== "bigint") typeError(path, v, "an integer");
         else if (v < BigInt(TABLINE_WIDTH.min) || v > BigInt(TABLINE_WIDTH.max)) {
@@ -972,6 +982,12 @@ function validate(raw, warnings = []) {
           fail(path, `must be 1 to ${MAX_FONT} characters`);
         else if (FONT_FORBIDDEN.test(v) || hasControl(v)) {
           fail(path, `must not contain quotes, ; { } \\ < > or control characters`);
+        }
+      } else if (key === "font_size") {
+        // docs/specs/ui-font-size.md decision 9: refused, not clamped, with the range for any
+        // value that is not one of its integers.
+        if (typeof v !== "bigint" || v < BigInt(FONT_SIZE_MIN) || v > BigInt(FONT_SIZE_MAX)) {
+          fail(path, FONT_SIZE_MESSAGE);
         }
       } else if (key === "colors") {
         if (!table(path, v)) continue;
@@ -1428,6 +1444,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       // Only when the file sets it: config.toml then wins over `:theme` (theme-appearance B4).
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
       font: theme.font ?? defTheme.font,
+      fontSize: Number(theme.font_size ?? defTheme.font_size ?? FONT_SIZE_DEFAULT),
       colors,
     },
     panes: {
@@ -1463,6 +1480,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       pdfOutline: user.ui?.pdf_outline ?? "shown",
       tabline: user.ui?.tabline ?? "auto",
       tablineWidth: user.ui?.tabline_width ?? TABLINE_WIDTH.default,
+      tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
     statusbar: { tab: user.statusbar?.tab ?? true },

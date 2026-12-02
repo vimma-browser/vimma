@@ -49,7 +49,8 @@ What works today, each with the section that explains it:
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this
   workspace's tabs with their numbers once there are two or more; `gb` labels them and one more
-  key goes there, `12gb` goes to tab 12.
+  key goes there, `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches
+  to it and a double click closes it.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
@@ -62,7 +63,8 @@ What works today, each with the section that explains it:
   toolbar over the page.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
-  take your own colours.
+  take your own colours; [one setting](#text-size) makes Vimma's own text larger or smaller
+  without touching web pages.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
 - **[Update checks](#updates)** (from 0.1.2): the status bar says when a newer Vimma exists (red
@@ -91,8 +93,8 @@ What works today, each with the section that explains it:
   `vimma.feature.agent_apis`): add a service as a file in `~/.config/vimma/apis/` by its OpenAPI
   description, or with `:api add` and its address, or try one an agent proposes for that agent
   alone before keeping it, and an agent calls its API instead of working through its pages,
-  with only the fields it needs; Vimma holds the token, every change asks, and `:mcp request`
-  shows the whole request.
+  with only the fields it needs; Vimma holds the token, every change asks you unless you allowed
+  more writes like it on an earlier question, and `:mcp request` shows the whole request.
 - **[Vimma's own agent](#vimmas-own-agent)**: `ctrl+b i` opens a chat window where you write a
   task and watch every step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
@@ -913,7 +915,10 @@ download. A page's source (`gf`, or View Page Source) takes the same keys: scrol
 with `/`, and follow its links with `f`. Pages Vimma does not reach (extension pages, `data:` pages)
 stay in insert, so their keys are untouched. With focus in the address bar or the find bar, keys
 belong to that field; only `ctrl+b` sequences are Vimma's there (and, in a `/` search,
-`Enter` and `Esc`).
+`Enter` and `Esc`). In the address bar, one `Esc` takes you back to the page in normal mode, as
+Vim's `Esc` leaves its `:` line: it closes the suggestions, undoes an address you typed but did
+not open, and puts focus in the page (in a split, the focused pane). Clicking the page instead
+keeps what you typed.
 
 **`I` goes to the address bar** from normal mode, copy mode and the side and bookmarks panels, on
 any page Vimma's keys reach (web pages, `about:` pages, Settings, the PDF viewer, the start page,
@@ -1476,9 +1481,9 @@ before any version of it applied, the toolbar is hidden.
   field, as a box of its own with the page still visible on both sides, and Firefox's suggestions
   below it. No site identity or buttons around it (the status bar names the site), no bookmarks
   toolbar, no window controls. The page does not move or resize.
-- **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` works as in
-  Firefox (it closes the suggestions, then undoes what you typed), and one more `Esc` puts focus
-  back in the page and hides the bar.
+- **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` closes the
+  suggestions, undoes what you typed, puts focus back in the page in normal mode and hides the
+  bar, all in one press.
 - **The whole toolbar:** `ctrl+b u` brings it back, with its buttons; moving the pointer to the
   window's top edge does not. It also shows by itself while an add-on's popup or a panel from one
   of its buttons (downloads, the menu, the extensions menu) is open, so the popup hangs from its
@@ -1612,6 +1617,7 @@ workspace has two or more tabs, and a window with one tab has no line. Set it in
 [ui]
 tabline = "always"   # "auto" (the default): only with 2 or more tabs; "always"; or "off"
 tabline_width = 14   # columns of each tab's name, 4 to 60
+tabline_mouse = true # a click on a tab switches to it, a double click closes it (off by default)
 
 [statusbar]
 tab = false          # leave the tab number and title out of the status bar while the line shows
@@ -1641,8 +1647,20 @@ labels and does nothing else. `gb` works with the line off too: the line shows w
 are up. With a number first, `12gb` goes to tab 12 at
 once; a number past the last tab says how many tabs the workspace has.
 
-The line never takes focus or a key from the page, and a click on it does nothing. It takes its
-colours and font from your theme. Like every key, `gb` can be remapped in `config.toml`
+The line never takes focus or a key from the page, and a click on it does nothing unless you
+turn the mouse on. It takes its colours and font from your theme.
+
+For the moments when your hand is already on the mouse, `tabline_mouse = true` under `[ui]` lets
+the line take a click: a click on a tab's entry switches to that tab, and a double click closes
+it, any tab, the current one included. The close is the same as `x`: `[tabs] close_last` decides
+what happens to a window's last tab, a page can still ask before it is left, and
+`ctrl+shift+t` reopens the tab. While you keep the pointer over the line, the entries stay where
+they are, so the second click lands on the tab the first one chose. Nothing else on the line
+reacts: not the `‹3` and `5›` marks, the empty part, the right or middle button, the wheel or a
+drag, and the line looks the same, with no close buttons. A click does nothing while the help
+overlay, a picker, the command line, the side panel, the agent chat, resize mode, labels from
+`f`, `gh` or `gb`, or a page's question are up; close them first. The keys are unchanged, and the setting applies to every window
+within two seconds of saving the file. Like every key, `gb` can be remapped in `config.toml`
 (`tabline_hint`), and `toggle_tabline` can be bound to a key.
 
 ### Colours and themes
@@ -1761,6 +1779,42 @@ restarted the terminals and retinted the other apps, so Vimma changes together w
   `PATH` and the [control socket](#scripting-with-vimma-ctl) is on.
 
 The 2-second check keeps working in every case.
+
+#### Text size
+
+`[theme] font_size` in [config.toml](#configtoml) makes Vimma's own text larger or smaller, for
+a high-resolution screen or a denser layout, without enlarging web pages. The number is the size
+of the command line's text in CSS pixels, a whole number from 9 to 32; left out, it is 13 and
+nothing changes. The other surfaces keep their proportion to it. At the default they are:
+
+- the command line and its prompts, the pickers, the `ctrl+b ?` overlay, live grep and the side
+  panel: 13 px;
+- the status bar, the tab line and notices: 12 px;
+- link-hint labels: 11 px;
+- `about:vimma`: 14 px, and the setup page: 15 px;
+- the start page: its font's default size.
+
+```toml
+[theme]
+font_size = 16         # the command line at 16px; the status bar and hint labels in proportion
+```
+
+- **The bars grow with their text.** The status bar and the tab line are 20 px high at the
+  default and taller at larger sizes, and the pickers, the overlay, notices, the find prompt, the
+  side panel and the agent chat widen with the text, never past the window (the side panel not
+  past half of it).
+- **It applies without a restart** in every window and on open start pages, within 2 seconds
+  of saving the file, or at once with `:source`. It is the same on every theme, the built-in
+  palette and an Omarchy theme alike. A value outside 9 to 32 is a config error: the status bar
+  names the line, and the size in force stays.
+- **What does not follow it:** web pages (page zoom and Firefox's Settings → Fonts set their
+  size), and Firefox's own toolbar, menus, dialogs and Settings pages, which keep Firefox's
+  sizes.
+- **How it combines with other scaling.** The size is in CSS pixels, so your screen's scale, your
+  desktop's text scaling and `layout.css.devPixelsPerPx` in `about:config` multiply it as they
+  multiply everything else; on Vimma's own pages (the start page, `about:vimma`, the setup page)
+  page zoom does too. `layout.css.devPixelsPerPx` remains the way to enlarge Firefox's surfaces
+  and web pages together with Vimma's.
 
 ## Keys
 
@@ -4071,8 +4125,15 @@ base = "https://petstore3.swagger.io/api/v3"
 ```
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
-  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
-  with a message that says so.
+  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON,
+  or an older Swagger 2.0 one, which Vimma reads as its 3.0 form (Netlify and Slack publish only
+  2.0). Its `host` and `basePath` give `:api add` an `https` address; a 2.0 description that
+  lists only `http`, or whose `host` is not a plain name, is refused. YAML is refused with a
+  message that says so. Vimma reads the operations as the description states them: a
+  body that takes one of several shapes (DigitalOcean's droplet actions, Cloudflare's DNS
+  records) is shown to the agent shape by shape, each with the value that picks it or its
+  title, and an operation the description writes with a fixed query, as OpenAI writes
+  `/responses?beta=true`, sends that query with every request.
 - **`base`** is where every request goes: `https`, with a host that is not a local address or
   name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
   under `base`, never follows a redirect, and is never sent to a name that turns out to be a
@@ -4186,8 +4247,8 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api add … <base>`           | Picks the server when the description names several: after the address, or after a name.               |
 | `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
 | `:api drop <name>`            | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
-| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
-| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                         |
+| `:api confirm <name>`         | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
+| `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base` (below).        |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
@@ -4197,7 +4258,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
 | `:api token <name> --forget`  | Removes the service's token.                                                                           |
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
-| `:mcp request`                | Shows the waiting write through an API whole (every request of a batch): address and every body field. |
+| `:mcp request`                | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
 **Keeping descriptions current.** Vimma checks a description it has cached at most once a day,
 while the service is used, and `:api refresh github` checks it at once. Each refresh ends in a
@@ -4210,6 +4271,15 @@ says nothing about the API, and `:api` marks the service `description unreachabl
 until a refresh succeeds. A description in a file beside the service's own (`spec = "github.json"`)
 is yours to fix: when it no longer converts, the service has no operations until it does.
 
+**New operations under `only`.** A service you set up for a purpose keeps the tags and paths its
+`only` names, and a publisher can add operations under a tag you accepted. Agents can use them at
+once, under the same questions as the others, and Vimma keeps them visible: the refresh's notice
+says `github: 9 new, 3 gone; 12 new operations since you approved`, the daily check says
+`github: 12 new operations since you approved` once, `:api` shows the count on the service's line,
+and the service's view lists the operations added and gone by name. `:api confirm github`, or `c`
+in the list, marks them as seen. Changing `only` yourself, with `:api set` or in the file, counts
+as approving what it now holds. The record lives in your profile, never in the service's file.
+
 **What asks.**
 
 - Finding operations and reading run under the agent's grant, as a page read does, and are in
@@ -4220,8 +4290,10 @@ is yours to fix: when it no longer converts, the service has no operations until
 - The first read with your token on a connection asks even under a grant:
   `◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a`
   there covers that service until the grant ends.
-- Every call that changes something asks, under any grant, with `y` and `n` only, showing the
-  method, the whole address and each top-level field of the body, cut at 40 columns:
+- Every call that changes something asks, under any grant, unless you allowed more writes like it
+  on an earlier question (`m`, in "Several writes of one operation without a question" below).
+  The question shows the method, the whole address and each top-level field of the body, cut at
+  40 columns:
   `▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues
 title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. Press `:` and
   run `:mcp request` (in the chat window of Vimma's own agent, `:` alone) to see the whole body,
@@ -4290,13 +4362,56 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you
   confirm it; and 30 writes a minute. A call over a limit is refused with the wait, and nothing
   is sent.
-- When a service asks Vimma to slow down (a `429`, a `Retry-After`, or rate headers that say
-  nothing is left), every agent's calls to it wait for the time it names, at most 5 minutes. A
-  notice says so, `github paused until 14:05 (429)`, and `:api` marks the service `paused`.
+- When a service asks Vimma to slow down (a `429`, Notion's `529`, a `Retry-After`, or rate
+  headers that say nothing is left), every agent's calls to it wait for the time it names, at
+  most 5 minutes. Vimma reads the rate headers of GitHub, GitLab, DigitalOcean, Cloudflare,
+  Discord, Jira, OpenAI, Sentry and the others that use the common `RateLimit` and
+  `X-RateLimit` names. A notice says so, `github paused until 14:05 (429)`, and `:api` marks
+  the service `paused`. A `403` that names no wait is shown as the failure it is, since it
+  usually means the token lacks a permission.
 - An agent that sends the same read a fourth time in a minute, or calls after five failed
   replies in a row, has its calls to that service refused for a minute, with a message that
   tells it to change the request or use the service's pages. Other agents carry on. The
   service's view in `:api` shows which agent is paused, until when and why.
+
+**Saving a whole reply.** To keep a large reply, such as every open issue in a spreadsheet, an
+agent calls the operation with `save_as`, a `.csv` or `.json` file name. The read runs as any
+read does; once the reply has arrived, Vimma asks every time, also under your grant, with `y` and
+`n` only:
+
+```text
+▲ claude-code wants to save an API reply: petstore → "pets.csv" text/csv (.csv) 86 kB, 1,240 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+```
+
+- `y` writes the whole reply, after the agent's `fields`, as a
+  [file Vimma's own agent saves](#vimmas-own-agent) is written: to the agent download folder,
+  readable by you alone, never over another file, scanned when ClamAV is set up and listed with
+  `◇ agent`. The agent is told only one line, such as
+  `saved 1,240 rows to pets.csv (86 kB) in ~/Downloads/vimma-agent`, with a `.csv` file's
+  columns when it named no `fields`. The rows never pass
+  through the model, so it spends no tokens on them and cannot change a value on the way, and a
+  reply longer than `max_chars` is saved whole, up to a reply's 5 MiB.
+- A `.json` file holds the reply indented. A `.csv` file needs a list of objects: one row each,
+  a column for each of the agent's `fields` in order, or for each key of the first object, and
+  a nested value as JSON text in its cell; text cells are quoted, and a cell that starts like a
+  formula gets a `'`. `:mcp request` (in the chat window, `:`) shows the file's whole text
+  before you answer.
+- Your token is never in the file: Vimma writes it from the reply after replacing the token with
+  `[token]`, and refuses a file that would still hold it.
+- `n` writes nothing, and the agent gets none of the reply. A save counts against the 5 saves a
+  minute and 50 a connection that a file Vimma's own agent saves does. A call that changes something, and a
+  batch, cannot use `save_as`; a read whose reply is an error comes back to the agent as without
+  it.
+- A service that splits a list into pages and names the next one in a `Link` header, as GitHub
+  and many others do, is saved whole in one file: Vimma reads the next pages itself, under the
+  same approval as the read, before the save asks, and then asks once. The
+  question and the agent's line count the pages, and say when more remain and why:
+  `saved 4,800 rows from 20 pages to orders.csv (2.1 MB) in ~/Downloads/vimma-agent; more remain (20 pages)`.
+  Vimma follows only an `https` address under the service's `base`, never one the agent
+  names, sends each page with your token and counts it against the service's rates, and stops
+  after 20 pages, 50 MiB or 5 minutes, or at a next page elsewhere. A `.csv` file takes the
+  first page's columns; a `.json` file holds one list of every page's items. If any page fails,
+  nothing is saved and nothing is asked.
 
 **Proposals.** An agent that finds a service's description can propose it, saying what it means
 to do with it:
@@ -4388,7 +4503,7 @@ proposes a service it found instead, and that proposal keeps its `proposed` line
   `:api token` on it warns you to check that its origin is the service's own. Check `base`, and
   confirm the entry with `:api confirm petstore`: it shows `base`, the description's address,
   the purpose and the operations, and `y` removes the `proposed` line (deleting the line by hand
-  confirms it too). `:api set petstore write on` then allows its writes, each still asked; it
+  confirms it too). `:api set petstore write on` then allows its writes, each asked as above; it
   is refused while the entry is proposed, so a service whose address an agent chose reads only
   until you have looked at it.
 
@@ -5020,8 +5135,8 @@ workspace = "notes"
 - **`domain`** matches `http` and `https` pages only, on whole labels (`github.com` is not
   `notgithub.com`), whatever the port; Unicode names work written either way
   (`bücher.example` or `xn--bcher-kva.example`), and an IP address matches only itself.
-- **`app`** is the name of a program that opened the link, as `vimma-open` sees it (below), up
-  to 64 characters.
+- **`app`** is the name of a program that opened the link, as `vimma-open` sees it, or on macOS
+  an app's bundle identifier (below), up to 64 characters.
 - **Order is the precedence.** Put the rule that matters most first: with `app = "slack"` above
   `domain = "youtube.com"`, a YouTube link from Slack goes to `work`. Among `app` rules above
   the first matching rule without `app`, the one naming the program nearest the link wins,
@@ -5069,8 +5184,18 @@ command, so when Slack, Discord, a terminal or Neovim opens a link, `vimma-open`
 programs asked (through `/proc`, skipping openers such as `xdg-open` and `gio`) and tells Vimma.
 A link carries up to eight program names, nearest first, shells included: `az login` run in a
 herdr pane in Ghostty carries `python3, zsh, herdr, zsh, ghostty`, so a rule can name whichever
-of them stands for the role, and the rule naming the nearest one wins. App rules need `vimma-open`,
-so they work only on Linux ([limits.md](limits.md#workspaces-by-design)).
+of them stands for the role, and the rule naming the nearest one wins. On Linux, app rules need
+`vimma-open` ([limits.md](limits.md#workspaces-by-design)).
+
+**On macOS**, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
+carries that app's bundle identifier and the name of its program, lower-cased:
+`com.mitchellh.ghostty, ghostty`. A rule can name either (`app = "com.microsoft.teams2"`). Both
+are declared by the app itself, so another app on your Mac can claim them: for a workspace that
+holds privileged sign-ins, pair `app` with `domain`, so that an app that only claims a name opens
+nothing but the sign-in host there. An app in Apple's sandbox, as App Store apps are, carries
+only its bundle identifier. `vimma-open` is not in the app bundle yet, so on macOS the links of
+command-line tools carry no names, and neither do links a tool opens with `open` or `osascript`,
+nor pages handed over from another device (Handoff).
 
 Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
 `BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
@@ -6262,7 +6387,8 @@ new_tab = "alone"     # a tab opened in a split: "alone" beside it, or "pane" in
 source = "omarchy"       # "omarchy" follows Omarchy where installed; "file" always uses name
 name = "vimma"           # the built-in palette: "vimma", vimma.dev's colours, dark and light
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
-font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS font list)
+font = "monospace"       # the font of Vimma's interface: font names, separated by commas
+font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
 
 [theme.colors]
 # accent = "#7aa2f7"  # one colour over the theme: a colors.toml key, or split_1 to split_9
@@ -6276,6 +6402,7 @@ toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidde
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
@@ -6336,7 +6463,7 @@ file](#bookmarks-in-a-file), [Sleeping tabs](#sleeping-tabs), [Saved passwords](
 # A routes.toml beside this file, when it exists, holds them (and [routing]) instead.
 # [[routes]]
 # domain = "github.com"         # github.com and its subdomains; "*.corp.example": subdomains only
-# app = "slack"                 # links that program opens (Linux); with domain, both must match
+# app = "slack"                 # links that program opens; with domain, both must match
 # workspace = "work"            # the workspace the link opens in
 # [[routes]]
 # url = "file:///home/me/notes/"  # a URL prefix in place of a domain, for file: and about: pages

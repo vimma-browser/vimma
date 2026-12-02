@@ -9,7 +9,7 @@
   background: var(--vimma-bg, #071011);
   color: var(--vimma-fg, #c2d6d3);
   font-family: var(--vimma-font, monospace);
-  font-size: 14px;
+  font-size: calc(14px * var(--vimma-font-scale, 1));
 }
 
 body {

@@ -471,6 +471,14 @@ function apiFindItems(args, result) {
  */
 function apiCallResult(result) {
   let header = field(result, "header");
+  if (result?.saved !== undefined) {
+    // docs/specs/agent-export.md behaviour 17: the header and Vimma's line, never the reply.
+    const saved = result.saved;
+    if (typeof saved !== "string" || /[\r\n\u2028\u2029]/.test(saved) || "body" in result) {
+      throw new Broken("Vimma's saved reply has more than one line");
+    }
+    return { content: [item(header), item(saved)] };
+  }
   const body = wrappedText(result.body);
   if (body === null)
     throw new Broken("Vimma's reply is not inside the untrusted-content delimiters");

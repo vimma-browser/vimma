@@ -1173,9 +1173,12 @@ interface nsIHttpServer {
 }
 
 // engine/dom/chrome-webidl/InspectorUtils.webidl: a node's children, with its anonymous content
-// (a password field's reveal button) when `showingAnonymousContent` is true. The pseudo-class
-// locks are in types/firefox.d.ts, which the product uses.
+// (a password field's reveal button) when `showingAnonymousContent` is true, and the style rules
+// that match an element (getMatchingCSSRules, its optional pseudo and flags left out). The
+// pseudo-class locks are in types/firefox.d.ts, which the product uses.
 interface InspectorUtilsNamespace {
+  /** The rules that match `element`, and the declarations of its style attribute. */
+  getMatchingCSSRules(element: Element): (CSSRule | object)[];
   getChildrenForNode(
     node: Node,
     showingAnonymousContent: boolean,

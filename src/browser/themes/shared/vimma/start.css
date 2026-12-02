@@ -18,6 +18,10 @@
 body {
   height: 100%;
   margin: 0;
+  /* On body, not the root: the root has no size of its own, and Firefox derives its default
+     from the font family, which a calc() there would drop (docs/specs/ui-font-size.md
+     decision 5). The sizes below are in em of this. */
+  font-size: calc(1em * var(--vimma-font-scale, 1));
 }
 
 main {
@@ -40,7 +44,7 @@ main {
   /* a pane narrower than the hint wraps it; one line is as wide as its text either way */
   text-align: center;
   color: var(--vimma-fg-dim, #9197b2);
-  font-size: 0.9rem;
+  font-size: 0.9em;
 }
 
 /* the keys themselves in the text colour, a step brighter than the hint around them */
@@ -64,7 +68,7 @@ footer {
 .version {
   margin: 0;
   color: var(--vimma-fg-dim, #9197b2);
-  font-size: 0.75rem;
+  font-size: 0.75em;
 }
 
 #firefox-version {

@@ -237,6 +237,44 @@ add_task(async function a_batch_is_sent_one_request_a_second() {
   });
 });
 
+// Decision 44 is a second between writes, not a slot each second: a timer that fires late (a
+// busy main thread, or macOS coalescing timers on a loaded machine) must not leave the next
+// request less than a second after the late one.
+add_task(async function a_late_turn_still_leaves_a_second_before_the_next() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-call", batch([1], [2], [3]));
+    // Holds the main thread across request 2's turn, so that its timer fires about 300 ms late:
+    // from 500 ms after request 1's channel opens to 1300 ms after, timed from that channel
+    // rather than from a poll of the fixture's log, so that the block covers the turn (due a
+    // second after request 1) with room on both sides.
+    const held = new Promise((resolve) => {
+      /** @param {nsISupports} subject */
+      const opened = (subject) => {
+        const url = /** @type {nsIChannel} */ (subject).URI?.spec ?? "";
+        if (!url.startsWith(`${SERVICE}?n=`)) return;
+        Services.obs.removeObserver(opened, "http-on-modify-request");
+        const first = Date.now();
+        setTimeout(() => {
+          while (Date.now() < first + 1300) {
+            // Busy on purpose: a sleep would let the timer fire on time.
+          }
+          resolve(undefined);
+        }, 500);
+      };
+      Services.obs.addObserver(opened, "http-on-modify-request");
+    });
+    AgentGate.answer((await question()).id, { kind: "once" });
+    await held;
+    Assert.equal((await c.response(id)).result?.complete, true);
+    const at = (await served()).map((/** @type {{ at: number }} */ s) => s.at);
+    Assert.equal(at.length, 3);
+    Assert.greater(at[1] - at[0], 1200, "request 2 was held up");
+    Assert.greaterOrEqual(at[2] - at[1], 950, "request 3 a second after the late request 2");
+    c.close();
+  });
+});
+
 add_task(async function mcp_request_shows_every_body_of_the_batch() {
   await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
   const view = () =>

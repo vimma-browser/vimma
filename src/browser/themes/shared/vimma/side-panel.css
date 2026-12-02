@@ -10,14 +10,19 @@
 .vimma-side-panel {
   order: -1 !important;
   box-sizing: border-box;
-  width: var(--vimma-panel-width, 18rem);
+  /* Wider with the text, but not past half the window, so the page beside it keeps at least as
+     much; at the default (or narrower) its width is today's (ui-font-size decision 19). */
+  width: min(
+    calc(var(--vimma-panel-width, 18rem) * var(--vimma-font-scale, 1)),
+    max(var(--vimma-panel-width, 18rem), 50vw)
+  );
   min-width: 0;
   overflow: hidden;
   border-inline-end: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
   background: var(--vimma-bg-dark, Canvas);
   color: var(--vimma-fg, CanvasText);
   font: message-box;
-  font-size: 13px;
+  font-size: calc(13px * var(--vimma-font-scale, 1));
   outline: none;
   color-scheme: var(--vimma-color-scheme, light dark);
   /* The list's scrollbar (inherited by the tabs list and the bookmarks tree): without it, the
@@ -350,7 +355,7 @@
    under their label, so none starts at the edge where Vimma's own lines do (B19); the prompt
    slot is bordered, in the question line's look, between the transcript and the input. */
 :root {
-  --vimma-agent-chat-width: min(420px, 45vw);
+  --vimma-agent-chat-width: min(calc(420px * var(--vimma-font-scale, 1)), 45vw);
 }
 
 /* While the chat window's slot asks, the notice (notice.css) stays to the right of the window,
@@ -483,7 +488,7 @@
     border-radius: var(--vimma-radius, 0);
     background: var(--vimma-hint-bg, #ff4fb8);
     color: var(--vimma-hint-fg, #071011);
-    font: bold 11px/1.4 monospace;
+    font: bold calc(11px * var(--vimma-font-scale, 1))/1.4 monospace;
     text-transform: uppercase;
   }
 

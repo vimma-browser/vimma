@@ -690,3 +690,156 @@ add_task(async function a_token_that_cannot_be_forgotten_is_said() {
     }
   });
 });
+
+/** The lines of the service's view in the open list, `label | text` each. */
+function viewLines() {
+  const view = /** @type {HTMLElement | null} */ (listDialog()?.querySelector(".vimma-api-view"));
+  if (!view || view.hidden) return [];
+  return [...view.querySelectorAll("li")].map((li) => {
+    const [label, text] = [...li.querySelectorAll("span")].map((s) => s.textContent ?? "");
+    return `${label} | ${text}`;
+  });
+}
+
+// Behaviour 56, decision 49: operations a refreshed description adds under a service's `only`
+// are in force at once; `:api` counts them on the service's row and its view names them, with
+// those gone, until `:api confirm`, which records the present operations as seen. The record is
+// the profile's, never the service's file.
+add_task(async function api_shows_operations_added_since_the_user_last_confirmed() {
+  const FLIP = `${DIR}file_vimma_agent_apis.sjs`;
+  // The base its relative server names, so that no operation is left out for its server.
+  const text = `[api.pets]\nspec = "${FLIP}?flip"\nbase = "https://example.com/api/v3"\nonly = ["pet"]\n`;
+  await withApis(text, async ({ folder }) => {
+    await fetch(`${FLIP}?reset`, { cache: "no-store" });
+    const file = PathUtils.join(folder, "pets.toml");
+    const written = await IOUtils.readUTF8(file);
+    try {
+      Assert.equal((await ApiHost.refresh("pets")).text, "pets: 2 operations (of 3; only)");
+      await openList(1);
+      Assert.ok(!listRows()[0]?.includes("since you approved"), "nothing new at first");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !listDialog()?.open, "the list closes");
+
+      // The description adds addPet and findPetsByStatus under the tag `pet`, and drops deletePet.
+      await fetch(`${FLIP}?flip=2`, { cache: "no-store" });
+      Assert.equal(
+        (await ApiHost.refresh("pets")).text,
+        "pets: 2 new, 1 gone; 2 new operations since you approved",
+      );
+      const index = await ApiHost.index("pets");
+      Assert.deepEqual(
+        "index" in index && index.index.operations.map((o) => o.id).sort(),
+        ["addPet", "findPetsByStatus", "getPetById"],
+        "the new operations are in force at once",
+      );
+      await openList(1);
+      Assert.stringContains(
+        listRows()[0] ?? "",
+        "3 operations (of 4; only) · 2 new operations since you approved · ",
+        "the row counts them beside the operations in force",
+      );
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => viewLines().length > 0, "Enter shows the service's view");
+      const lines = viewLines();
+      const only = lines.findIndex((l) => l.startsWith("only |"));
+      Assert.deepEqual(lines.slice(only + 1, only + 3), [
+        "added | 2 since you approved: addPet, findPetsByStatus (:api confirm pets)",
+        "gone | 1 since you approved: deletePet",
+      ]);
+
+      const record = PathUtils.join(PathUtils.profileDir, "vimma", "api-operations-seen.json");
+      Assert.equal(((await IOUtils.stat(record)).permissions & 0o777).toString(8), "600");
+      // Ids and a digest of spec and only, and nothing else: no address.
+      const kept = await IOUtils.readJSON(record);
+      Assert.deepEqual(Object.keys(kept.services), ["pets"]);
+      Assert.deepEqual(Object.keys(kept.services.pets).sort(), ["known", "scope", "seen"]);
+      Assert.stringMatches(kept.services.pets.scope, /^[0-9a-f]{64}$/, "the scope is a digest");
+      Assert.deepEqual(kept.services.pets.seen, ["getPetById", "deletePet"]);
+      Assert.equal(await IOUtils.readUTF8(file), written, "the service's file is not touched");
+
+      // c in the view records them as seen: nothing is asked, the view stays and is read again.
+      EventUtils.synthesizeKey("c");
+      await until(
+        () =>
+          noticeText() ===
+          "pets: confirmed 2 new (addPet, findPetsByStatus) and 1 gone; 3 operations in force",
+        "c confirms what the view showed",
+      );
+      const prompt = document.getElementById("vimma-rename");
+      Assert.ok(!prompt || prompt.hidden, "nothing is asked");
+      await until(
+        () => viewLines().length > 0 && !viewLines().some((l) => /^(added|gone) \|/.test(l)),
+        "the view no longer lists them",
+      );
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => listRows().length === 1, "back to the list");
+      Assert.ok(!listRows()[0]?.includes("since you approved"), "nor the row");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !listDialog()?.open, "the list closes");
+      Assert.equal(await IOUtils.readUTF8(file), written, "confirming does not touch the file");
+
+      await runCommand("api confirm pets");
+      await until(
+        () => noticeText() === "pets: not proposed by an agent; there is nothing to confirm",
+        "once seen, there is nothing to confirm",
+      );
+
+      // A scope the user changes is approved as written: the operations it adds are not counted.
+      await IOUtils.writeUTF8(file, written.replace('only = ["pet"]', 'only = ["pet", "store"]'));
+      await ConfigHost.reload();
+      Assert.equal((await ApiHost.refresh("pets")).text, "pets: unchanged");
+      await openList(1);
+      Assert.ok(!listRows()[0]?.includes("since you approved"), "a widened scope is not new");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !listDialog()?.open, "the list closes");
+
+      // deletePet comes back, unseen since the widened scope was approved.
+      await fetch(`${FLIP}?flip=1`, { cache: "no-store" });
+      Assert.equal(
+        (await ApiHost.refresh("pets")).text,
+        "pets: 1 new, 2 gone; 1 new operation since you approved",
+      );
+
+      // A rename moves the record with the file, also when a poll that listed the folder before
+      // the move lands during it or at its end.
+      const listed = await readApisFolder(folder);
+      /** @type {Promise<void>[]} */
+      const polls = [];
+      ApiHost._duringRenameForTests = () => {
+        ApiHost._duringRenameForTests = null;
+        polls.push(ApiHost.folderRead(listed));
+      };
+      ApiHost._beforeReadAgainForTests = async () => {
+        ApiHost._beforeReadAgainForTests = null;
+        const landed = ApiHost.folderRead(listed);
+        polls.push(landed);
+        await landed;
+      };
+      try {
+        Assert.equal((await ApiHost.rename("pets", "cats")).text, "pets → cats: renamed");
+        await Promise.all(polls);
+      } finally {
+        ApiHost._duringRenameForTests = null;
+        ApiHost._beforeReadAgainForTests = null;
+      }
+      Assert.equal(polls.length, 2, "both polls ran");
+      await ConfigHost.reload();
+      const moved = await IOUtils.readUTF8(record);
+      Assert.ok(
+        moved.includes('"cats"') && !moved.includes('"pets"'),
+        `the record moved: ${moved}`,
+      );
+      await openList(1);
+      Assert.stringContains(listRows()[0] ?? "", "1 new operation since you approved");
+      EventUtils.synthesizeKey("KEY_Escape");
+      await until(() => !listDialog()?.open, "the list closes");
+
+      // A service whose file is removed leaves no record behind.
+      await ApiHost.remove("cats.toml");
+      await ConfigHost.reload();
+      Assert.ok(!(await IOUtils.readUTF8(record)).includes('"cats"'), "the record goes with it");
+    } finally {
+      await fetch(`${FLIP}?reset`, { cache: "no-store" });
+    }
+  });
+});

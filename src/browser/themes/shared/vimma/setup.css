@@ -13,7 +13,7 @@
   color: var(--vimma-fg, #c2d6d3);
   color-scheme: var(--vimma-color-scheme, dark);
   font-family: var(--vimma-font, monospace);
-  font-size: 15px;
+  font-size: calc(15px * var(--vimma-font-scale, 1));
   line-height: 1.5;
 }
 
