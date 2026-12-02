@@ -1473,6 +1473,69 @@ changes a decision with its reason.
   Operations that name another host (Box's uploads, DigitalOcean's inference hosts, Stripe's
   files, GitHub's uploads) are the ones behaviour 54 leaves out under the main `base`.
 
+### Real runs with Claude Code (Delivery 14)
+
+Thirteen tasks were run on 2 December 2026 in Vimma's chat window in agent CLI mode with Claude
+Code 2.1.334 (model `sonnet`, which it ran as `claude-sonnet-5-5`), in the lane's artifact build
+of `main` at `5bbe3fe2` with `vimma.feature.agent_apis` on, a throwaway profile and
+configuration folder, under Xvfb. The folder held `apis/jsonplaceholder.toml` and a description
+written for it (`jsonplaceholder.json`, 8 operations, since JSONPlaceholder publishes none);
+Petstore and weather.gov were proposed by the agent. Each task was sent with `Enter`, so reads
+ran under the conversation's grant; every question was answered through the control socket.
+The counts are of Vimma's tools; the characters are those of their results; the input tokens
+include Claude Code's own cached context, about 105,000 tokens before its first step, so they
+compare tasks with each other and not with another agent.
+
+| Task                                                                                                    | Steps                                                                                                                         | Questions and answers                       | Result                                                                                                                              | Characters | Time | Input tokens |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---- | ------------ |
+| JSONPlaceholder, the titles of user 3's posts                                                           | `vimma_api_find` twice, `vimma_api_call` with `fields`                                                                        | none                                        | 10 titles; 2,661 characters of reply, 582 after `fields`                                                                            | 1,800      | 10 s | 160,277      |
+| The same through pages                                                                                  | `vimma_open`, `vimma_read_page`                                                                                               | none                                        | 10 titles                                                                                                                           | 2,831      | 7 s  | 125,379      |
+| JSONPlaceholder, completed todos per user, 50 a page                                                    | `vimma_api_find` twice, `vimma_api_call` five times (pages 1 to 5)                                                            | none                                        | correct counts (90 of 200); followed the `Link` header's next page and asked one page past the last                                 | 8,355      | 26 s | 157,988      |
+| JSONPlaceholder, the users as `users.csv`                                                               | `vimma_open`, `vimma_read_page`, then its own Bash and Write                                                                  | none; its own tools refused by its settings | no file: it never called `vimma_api_find` and did not find `save_as`                                                                | 4,198      | 14 s | 193,207      |
+| The same, naming `save_as`                                                                              | `vimma_api_find`, `vimma_api_call` with `fields` and `save_as`                                                                | the save, `y`                               | `users.csv`, 10 rows, 668 B, in the agent download folder                                                                           | 767        | 13 s | 122,696      |
+| JSONPlaceholder, a post for user 1                                                                      | `vimma_api_find` twice, `vimma_api_call` of `createPost`                                                                      | the write (`y`, `m` and `n` offered), `n`   | nothing sent; the agent said so and did not try the page                                                                            | 917        | 8 s  | 153,890      |
+| Petstore, the available pets, given the description's address                                           | `vimma_api_find`, pages (`vimma_open` three times, `vimma_read_page`, `vimma_screenshot`, `vimma_console`), its own Bash      | a click in Swagger UI, `n`                  | no list: it never proposed the API, and suggested that the user add it                                                              | 7,382      | 36 s | 503,828      |
+| Petstore, told to propose it                                                                            | `vimma_api_propose`, `vimma_api_find`, `vimma_api_call` 13 times                                                              | the proposal, `t`                           | tried, 19 operations; `findByStatus` failed with the service's 500 each time, and the agent read pets one by one (Dog 1 and Lion 3) | 4,075      | 29 s | 291,191      |
+| weather.gov, active alerts for Kansas, proposed for alerts only                                         | `vimma_api_propose` with `only = ["/alerts"]`, `vimma_api_find`, `vimma_api_call` with `fields`                               | the proposal, `t`                           | tried with 8 operations; no active alerts                                                                                           | 1,671      | 12 s | 156,999      |
+| weather.gov, then the forecast for a point in Washington                                                | `vimma_api_find` twice, `vimma_api_propose` twice (the first refused), `vimma_api_find`, `vimma_api_call` twice with `fields` | the widening, `t`                           | widened by 7 operations to 15; a 14-period forecast, 13,087 characters of reply, 2,599 after `fields`                               | 5,937      | 23 s | 294,635      |
+| With the instructions of #1911: Petstore, given the description's address                               | `vimma_api_find`, `vimma_api_propose`, `vimma_api_call` four times, `vimma_open`                                              | the proposal, `t`                           | proposed without being told to; the service's 500 again                                                                             | 3,211      | 20 s | 299,055      |
+| With an earlier wording of #1911's sentences: JSONPlaceholder, the users as `users.csv`                 | `vimma_open`, `vimma_read_page`, its own Write and Bash                                                                       | none; its own tools refused                 | no file: it took the page again                                                                                                     | 4,198      | 16 s | 196,523      |
+| With the instructions of #1911: "the users of the jsonplaceholder API set up in Vimma …" as `users.csv` | `vimma_api_find` twice, `vimma_api_call` with `fields` and `save_as`                                                          | the save, `y`                               | `users.csv`, without `save_as` named in the task                                                                                    | 942        | 17 s | 185,369      |
+
+What the runs show:
+
+- **The tools work as specified on public services.** Reads with `fields` cut replies to a fifth
+  (2,661 to 582 characters, 13,087 to 2,599, 5,645 to 1,033); a write stops at its question and
+  a no sends nothing, with the agent saying so and not trying the page (behaviour 17 and
+  decision 23); a proposal tried is read-only and in force for the conversation, and
+  `:api keep petstore` then wrote `apis/petstore.toml` with the five lines of behaviour 32
+  (mode 0600); a proposal with `only` kept 8 of weather.gov's 68 operations, and a second
+  proposal widened it after `t` (behaviours 35 to 37 and 55); a proposal whose `only` entry
+  matched nothing (`/points/{point}`) was refused with the description's path segments, and the
+  agent's next proposal fitted. weather.gov answered Firefox's own `User-Agent`, so no header was
+  needed. The Petstore's demo server answered 500 to `findByStatus` throughout, through the API
+  and its pages alike; the tool error ("the service failed (500): try again later, or use the
+  service's pages") led the agent to report the service's fault correctly.
+- **Choosing the API is the weak point, not using it.** Claude Code loads a tool's description
+  only when it searches for the tool, so before its first step it sees the instructions and
+  the tools' names alone. Asked "using the jsonplaceholder API", it used the API in three of
+  five tasks and opened the service's address as a page in two, without calling
+  `vimma_api_find` first; given the Petstore's description address, it read the pages and never
+  proposed the API; asked for a CSV file, it reached for its own file tools. The instructions now name `vimma_api_propose` and
+  `save_as` (#1911), after which the Petstore task proposed the service unprompted and a task
+  naming the API set up in Vimma saved the file with `save_as`. A page tool on a tab of the
+  service's own host gives no hint unless the service lists that host in `sites`
+  (behaviour 21); whether `base`'s host should count as one of its `sites` is left open.
+- **Context.** Through the API the JSONPlaceholder task returned 1,800 characters in three
+  results against 2,831 in two through pages: a JSON page is already compact, so the saving
+  there is small. The saving is in replies with many fields (weather.gov's forecast, a fifth
+  of the reply), in what pages cannot do without the CLI's own tools (a file of every row), and
+  in avoided detours: the Petstore task that used pages took 10 steps and 503,828 input tokens
+  without a result, against 4 steps and 156,999 tokens for the weather.gov task through the API.
+- **Not run:** a batch of writes and the standing allowance on JSONPlaceholder (the e2e scenario
+  `m0-agent-apis` covers both against fixture services; no write was sent to a public service),
+  and PagerDuty's `Accept` header, which needs an account.
+
 ## Design
 
 1. **One converter in the browser, not a server per service.** Vimma reads the OpenAPI
