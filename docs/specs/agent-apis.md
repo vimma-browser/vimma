@@ -611,9 +611,12 @@ left`, and `:mcp` lists each allowance in force with its count.
     `x-ratelimit-reset-` for `requests`, `tokens` and `project-tokens`. A reset is a count of
     seconds or a time in seconds since 1970, either with up to nine decimals rounded up to the
     second, or an ISO 8601 time with a zone; OpenAI's is a duration (`1s`, `6m0s`, `17ms`),
-    read only under its own names. A reply that names several resets waits the longest: on a
-    429 or 529 of any count, otherwise of a spent one. A 403, or a 5xx status but 529, without
-    `Retry-After` or a spent count stays a plain failure. The agent's result still carries
+    read only under its own names. Each count's reset is read from its own family. A reply
+    that names several resets waits the longest: on a 429 or 529 of any count, otherwise of a
+    spent one. A 429 or 529 whose spent count names no reset of its own, or one already past,
+    waits at least the minute. `Retry-After` comes first on the statuses it pauses (429, 529,
+    403 and 503). A 403 or 503 without `Retry-After`, and any other status of 500 or above
+    but 529, stays a plain failure unless a count is spent. The agent's result still carries
     only the headers of decision 8.
 49. A loop is stopped (decision 41). On one connection and one service, a fourth read that is
     byte for byte the one sent three times in the last minute, and a call after five replies
@@ -1903,7 +1906,8 @@ changes a decision with its reason.
       an HTTP date, as RFC 9110 defines it, because no measured service sends a fraction
       there, and a 429 that names no wait still pauses for the minute.
     - _An ISO 8601 reset_ (Jira Cloud's `X-RateLimit-Reset: 2026-01-01T01:01:01Z`) is read
-      when it carries a zone, because it is the one measured form of a time other than seconds
+      when it carries a zone (`Z` or an offset up to 23:59), because it is the one measured
+      form of a time other than seconds
       since 1970; a time without a zone is read as absent, because Vimma cannot know whose
       local time it is, and a date that does not exist is not rolled over to one that does.
       An HTTP date as a reset is not read, because no measured service sends one, and
@@ -1919,10 +1923,15 @@ changes a decision with its reason.
     - _The longest reset_ holds when a reply names several (OpenAI's requests and tokens, or
       two families in one reply), because a 429 does not say which count refused it, and the
       longest wait is the one that cannot be too short. A spent count in one family is not
-      hidden by a count left in another.
+      hidden by a count left in another. A count's reset is read only from its own family
+      (`X-RateLimit-Remaining` with `X-RateLimit-Reset`, not with `RateLimit-Reset`), because
+      a reset of another family counts something else; no measured service mixes them. On a
+      429 or 529 whose spent count names no reset of its own, or one already past, the wait is
+      at least the minute, and a batch stops, because another count's shorter reset, or a
+      clock behind the service's, is not the service's word on when the spent count refills.
     - _A 529 is read as a 429_ (Notion's `service_overload`, which its "Request limits" page
       asks to be retried "the same way as a 429", respecting `Retry-After`), so it pauses for
-      its `Retry-After` or the minute. A batch still stops on it, as on any status of 500 or
+      its `Retry-After`, its rate headers' reset or the minute. A batch still stops on it, as on any status of 500 or
       above, because whether a write answered so was done is behaviour 51's question, which
       this does not change.
     - _A 403 without `Retry-After` or a spent count_ stays a plain failure (Mailchimp's
@@ -1932,7 +1941,8 @@ changes a decision with its reason.
       keeps getting one.
 
     The rules that protect the user hold for every form: a pause is never longer than 5
-    minutes, a malformed wait is read as absent, `Retry-After` comes first when present, and a
+    minutes, a malformed wait is read as absent, `Retry-After` comes first on the statuses it
+    pauses, and a
     header can only pause calls to the service that sent it, never let more through than
     behaviour 47's rates. A reset that a 429 names takes the place of the default minute, as
     it did before, because it is the service's own word on when it takes requests again.

@@ -206,7 +206,7 @@ function isoTime(value) {
     back.getUTCMinutes(),
     back.getUTCSeconds(),
   ];
-  if (again.some((n, i) => n !== parts[i])) return null;
+  if (again.some((n, i) => n !== parts[i]) || Number(oh) > 23 || Number(om) > 59) return null;
   const offset = (sign === "-" ? -1 : 1) * (Number(oh) * 60 + Number(om));
   const up = /[1-9]/.test(fraction) ? 1000 : 0;
   return utc - offset * 60_000 + up;
@@ -277,25 +277,42 @@ function rateHeaders(headers, now) {
 }
 
 /**
- * The longest of the waits, or null for none: a reply that names several counts is refused by
- * whichever is spent, which Vimma cannot tell, and the longest is the one that cannot be short.
+ * The longest of the waits still to come, or null for none: a reply that names several counts is
+ * refused by whichever is spent, which Vimma cannot tell, and the longest is the one that cannot
+ * be short. A wait of 0 or a time already past is read as absent here, so that a 429 whose
+ * reset has passed, a clock behind, still pauses for the minute.
  * @param {(number | null)[]} waits
  */
 function longest(waits) {
-  const named = /** @type {number[]} */ (waits.filter((w) => w !== null));
+  const named = /** @type {number[]} */ (waits.filter((w) => w !== null && w > 0));
   return named.length ? Math.max(...named) : null;
 }
 
 /**
- * The longest reset a reply's rate headers name, and the longest of those whose count is spent.
+ * What a reply's rate headers name: the longest reset of any count, the longest of a spent
+ * count, and whether a spent count names no reset of its own, so that another count's shorter
+ * reset does not stand in for it.
  * @param {Record<string, string>} headers @param {number} now
  */
 function resets(headers, now) {
   const counts = rateHeaders(headers, now);
+  const spent = counts.filter((c) => c.remaining === 0);
   return {
     any: longest(counts.map((c) => c.resetMs)),
-    spent: longest(counts.map((c) => (c.remaining === 0 ? c.resetMs : null))),
+    spent: longest(spent.map((c) => c.resetMs)),
+    unnamed: spent.some((c) => c.resetMs === null || c.resetMs <= 0),
   };
+}
+
+/**
+ * The wait a 429 or 529 names without Retry-After: the longest reset its rate headers name, but
+ * not less than the minute when a spent count names none of its own; null when nothing is named.
+ * @param {Record<string, string>} headers @param {number} now
+ */
+function refusedWait(headers, now) {
+  const rate = resets(headers, now);
+  if (!rate.unnamed) return rate.any;
+  return rate.any === null ? null : Math.max(rate.any, PAUSE_DEFAULT_MS);
 }
 
 /** The longest wait a batch waits out before it sends a refused request once more (decision 44). */
@@ -315,8 +332,11 @@ export const BATCH_WAIT_MAX_MS = 60_000;
 export function batchWaitOf({ status, headers }, now) {
   if (status !== 429 && status !== 403) return null;
   const retry = retryAfterMs(headers["retry-after"], now);
-  const named = status === 429 ? (retry ?? resets(headers, now).any) : retry;
+  const named = status === 429 ? (retry ?? refusedWait(headers, now)) : retry;
+  // A spent count that names no reset of its own: the service did not say when it takes the
+  // request, so the batch stops rather than wait out another count's reset.
   if (named === null || named > BATCH_WAIT_MAX_MS) return null;
+  if (status === 429 && retry === null && resets(headers, now).unnamed) return null;
   return Math.max(0, named);
 }
 
@@ -338,7 +358,7 @@ export function backOffOf({ status, headers }, now) {
   /** @type {{ ms: number | null, cause: string }} */
   let pause = { ms: null, cause: "" };
   if (status === 429 || status === 529) {
-    pause = { ms: retry ?? rate.any ?? PAUSE_DEFAULT_MS, cause: String(status) };
+    pause = { ms: retry ?? refusedWait(headers, now) ?? PAUSE_DEFAULT_MS, cause: String(status) };
   } else if ((status === 403 || status === 503) && retry !== null) {
     pause = { ms: retry, cause: String(status) };
   } else if (rate.spent !== null) {

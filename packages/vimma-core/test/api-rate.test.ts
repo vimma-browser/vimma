@@ -326,6 +326,7 @@ describe("the service's back-off (behaviour 48, decision 40)", () => {
         NOW,
       );
     expect(at("2026-12-01T14:00:30+02:00")).toEqual({ ms: 30_000, cause: "rate headers" });
+    expect(at("2026-12-01T09:30:30-02:30")).toEqual({ ms: 30_000, cause: "rate headers" });
     expect(at("2026-12-01T12:00:29.250Z")).toEqual({ ms: 30_000, cause: "rate headers" });
     // A time without a zone, an impossible date and an HTTP date are read as absent.
     for (const reset of [
@@ -333,6 +334,10 @@ describe("the service's back-off (behaviour 48, decision 40)", () => {
       "2026-02-30T12:00:30Z",
       "2026-12-01T25:00:30Z",
       "2026-12-01 12:00:30Z",
+      "2026-12-01T12:00:30z",
+      "2026-12-01T12:00:30-24:00",
+      "2026-12-01T11:00:30-00:60",
+      "2026-12-01T12:00:30-99:99",
       "Tue, 01 Dec 2026 12:00:30 GMT",
       "1.5.2",
       ".5",
@@ -454,6 +459,40 @@ describe("the service's back-off (behaviour 48, decision 40)", () => {
     ).toEqual({ ms: 30_000, cause: "rate headers" });
     // A batch waits out the longest reset of a 429 too, within its minute.
     expect(batchWaitOf({ status: 429, headers: both }, NOW)).toBe(30_000);
+    // OpenAI's 429 whose tokens reset in 6m0s: longer than a batch waits, so the batch stops.
+    expect(batchWaitOf({ status: 429, headers: openai }, NOW)).toBeNull();
+
+    // A count's reset is read from its own family: a spent count beside another family's
+    // reset names no wait.
+    expect(
+      backOffOf(
+        { status: 200, headers: { "x-ratelimit-remaining": "0", "ratelimit-reset": "30" } },
+        NOW,
+      ),
+    ).toBeNull();
+    // On a 429, a spent count that names no reset of its own is not cut short by another
+    // count's reset: the wait is at least the minute.
+    const unnamed = {
+      "x-ratelimit-remaining-requests": "0",
+      "x-ratelimit-remaining-tokens": "100",
+      "x-ratelimit-reset-tokens": "1s",
+    };
+    expect(backOffOf({ status: 429, headers: unnamed }, NOW)).toEqual({
+      ms: 60_000,
+      cause: "429",
+    });
+    expect(batchWaitOf({ status: 429, headers: unnamed }, NOW)).toBeNull();
+    // A reset already past, or of 0, on a 429 is read as absent: the service refused all the
+    // same, so the pause is the minute, and a batch stops rather than sending again at once.
+    const pasts: Record<string, string>[] = [
+      { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW / 1000 - 10) },
+      { "x-ratelimit-reset": "2026-12-01T11:59:00Z" },
+      { "x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": "0s" },
+    ];
+    for (const past of pasts) {
+      expect(backOffOf({ status: 429, headers: past }, NOW)).toEqual({ ms: 60_000, cause: "429" });
+      expect(batchWaitOf({ status: 429, headers: past }, NOW)).toBeNull();
+    }
   });
 
   test("a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure", () => {
@@ -476,7 +515,7 @@ describe("the service's back-off (behaviour 48, decision 40)", () => {
         NOW,
       ),
     ).toBeNull();
-    // Other 5xx statuses pause only with Retry-After, as a 503 does.
+    // Other 5xx statuses do not pause, even with Retry-After; only a 503 does.
     expect(backOffOf({ status: 500, headers: {} }, NOW)).toBeNull();
     expect(backOffOf({ status: 502, headers: { "retry-after": "30" } }, NOW)).toBeNull();
   });

@@ -228,6 +228,13 @@ add_task(async function each_measured_form_of_back_off_pauses_the_service() {
       const r = await read(a, { as: "later" });
       Assert.equal(r.error?.reason, "busy", `${form} pauses the service`);
       Assert.stringContains(r.error?.message ?? "", `fixture asked Vimma to wait (${cause})`);
+      // The fixture names 45 s from now in each form but the 529's Retry-After of 30: the wait
+      // read, not the default minute or a misread capped at 5 minutes.
+      Assert.stringMatches(
+        r.error?.message ?? "",
+        "code" in args ? /refused for (?:29|30) s more/ : /refused for (?:4[4-6]) s more/,
+        `${form}: the wait is the one the reply named`,
+      );
       Assert.equal(await calls(), 1, `${form}: nothing was sent after it`);
       a.close();
     });
