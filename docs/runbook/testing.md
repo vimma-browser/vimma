@@ -189,7 +189,14 @@ your desktop's environment: it gets an allowlisted env (no `GDK_SCALE`, `QT_*`, 
 Wayland or locale; `HOME` and `TMPDIR` inside the temp profile) and the profile pins
 `layout.css.devPixelsPerPx=1.0` and a light theme, so local screenshots match CI's. Timeouts are
 hard: a scenario's deadline kills its launch and any running `vimma-ctl`. The whole suite has a
-5-minute budget (`--budget SECS`).
+7.5-minute budget (`--budget SECS`, default 450), the warm-up start aside. 450 s, because the
+slowest CI runs took about 9.4 s of wall time a scenario, start and quit included (300.1 s for
+32 scenarios on #1884, where 5 minutes ran out before the last two; issue #1894): it fits 47
+scenarios at that pace. Raising it, rather than splitting the scenarios over a second job, keeps
+them in the required `mochitest (artifact build)` check without another engine download and
+artifact build. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
+scenarios no longer fit at 9.5 s each; raise the budget then, together with that job's
+`timeout-minutes` in `e2e.yml`, or split the suite.
 Exit 0: nothing failed (pending is not failure, nor a pass); 1: a failure; 2: usage.
 
 **Agent API scenarios** (`m0-agent-apis`; docs/specs/agent-apis.md, "Tests", End to end). A

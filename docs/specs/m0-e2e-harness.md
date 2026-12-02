@@ -225,7 +225,8 @@ window opens for a few seconds. Scenarios keep the 30 s discovery wait.
 
 Scenarios run one after another, each in a fresh session. Per-scenario timeout (the scenario's
 `timeoutSeconds`, default 60 s, capped by what is left of the budget) and a **total budget of
-5 minutes** (`--budget`): a scenario that would start after the budget is spent is reported
+5 minutes** (`--budget`) (Since changed, issue #1894: 7.5 minutes, because 33 scenarios took up to
+about 313 s on CI's slowest runners; docs/runbook/testing.md): a scenario that would start after the budget is spent is reported
 `SKIPPED (budget)` and fails the run. The report lists each scenario with its status
 (`PASS`, `FAIL`, `TIMEOUT`, `PENDING`, `SKIPPED`), its time and the failing step. Exit 0 when
 nothing failed (pending ones do not fail the run, but are counted and, on GitHub Actions,
