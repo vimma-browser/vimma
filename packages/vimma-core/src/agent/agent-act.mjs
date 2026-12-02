@@ -154,6 +154,7 @@ export function filterAgentElements(elements, { query, kinds }) {
   const of = kinds === undefined ? null : new Set(kinds);
   return elements.filter(({ label, target: { info } }) => {
     if (of && !of.has(info.kind)) return false;
+    // Stryker disable next-line ConditionalExpression: a shortcut only: every() of no words is true too
     if (!wanted.length) return true;
     // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
     // list does not show.
@@ -323,7 +324,14 @@ const isOneOf = (words, v) => /** @type {readonly unknown[]} */ (words).includes
  */
 export function parseActTarget(value) {
   try {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (
+      typeof value !== "object" ||
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: reading a property of null throws
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return null;
+    }
     const v = /** @type {Record<string, unknown>} */ (value);
     if (typeof v.alive !== "boolean") return null;
     if (!v.alive) return { alive: false };
@@ -349,7 +357,14 @@ export function parseActTarget(value) {
     }
     if (v.submit !== undefined) {
       const f = v.submit;
-      if (typeof f !== "object" || f === null || Array.isArray(f)) return null;
+      if (
+        typeof f !== "object" ||
+        // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: destructuring null throws
+        f === null ||
+        Array.isArray(f)
+      ) {
+        return null;
+      }
       const { method, action, fields } = /** @type {Record<string, unknown>} */ (f);
       if (!isOneOf(SUBMIT_METHODS, method)) return null;
       if (!isText(action, ELEMENT_REPLY_CAPS.action)) return null;
@@ -505,7 +520,14 @@ const SECRETS = /** @type {Record<string, string>} */ ({
  */
 export function parseFillTarget(value) {
   try {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (
+      typeof value !== "object" ||
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: reading a property of null throws
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return null;
+    }
     const v = /** @type {Record<string, unknown>} */ (value);
     if (typeof v.alive !== "boolean") return null;
     if (!v.alive) return { alive: false };

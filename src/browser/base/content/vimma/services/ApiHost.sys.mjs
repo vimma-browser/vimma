@@ -36,6 +36,8 @@ import {
   removedStems,
   serviceFileName,
   serviceStem,
+  signsIn,
+  needsWords,
 } from "../core/apis-file.mjs";
 import {
   addBase,
@@ -62,6 +64,7 @@ import {
 } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
+import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
@@ -70,6 +73,8 @@ import { MAX_DESCRIPTION_CHARS, selectOperations } from "../core/openapi-index.m
 import {
   DOWNLOAD_TIMEOUT_MS,
   IDLE_MS,
+  basicSecrets,
+  checkBasic,
   checkToken,
   checkExpiry,
   dayBefore,
@@ -97,8 +102,9 @@ import {
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, OperationsSeen, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
+/** @import { Secrets } from "../core/api-reply.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
-/** @import { Proposal, ProposalValues, SignIn, Widening } from "../core/api-propose.mjs" */
+/** @import { Proposal, ProposalValues, SignIn, SignInKeys, Widening } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
 /** @import { ApiListRow, ApiViewData, UnusedToken, ViewToken } from "../core/api-list.mjs" */
@@ -1027,7 +1033,7 @@ function registrable(host) {
  */
 const accessText = (s) =>
   `${s.write ? "writes asked each time" : "reads only"}, ` +
-  `${s.auth === "token" ? "with your token" : "no token"}`;
+  `${signsIn(s) ? "with your token" : "no token"}`;
 
 /**
  * Ends the tries `which` picks (behaviour 31): each stays until Vimma quits for `:api keep`, and
@@ -1072,11 +1078,20 @@ function sameService(now, asked) {
   return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
 }
 
+/**
+ * What the masked field takes for a service (behaviour 53): a user name and password for
+ * `auth = "basic"`, a token otherwise (`auth = "none"` gets `auth = "token"` when one is stored).
+ * @param {Pick<ApiService, "auth"> | undefined | null} service
+ */
+const checkedAs = (service) => (service?.auth === "basic" ? "basic" : "token");
+/** @param {Pick<ApiService, "auth"> | undefined | null} service */
+const checkFor = (service) => (checkedAs(service) === "basic" ? checkBasic : checkToken);
+
 /** @param {ApiService} service */
 const noToken = (service) =>
-  `${service.name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${service.name} on its own and type the token in the masked field it opens; ` +
-  "nothing was sent";
+  `${service.name} needs ${needsWords(service.auth)} and has none: tell the user to run ` +
+  `:api token ${service.name} on its own and type ` +
+  `${service.auth === "basic" ? "them" : "the token"} in the masked field it opens; nothing was sent`;
 
 /**
  * Whether `url` is under the service's `base`: its origin, and a path that is `base`'s or starts
@@ -1124,7 +1139,7 @@ async function proposalIndex(spec) {
  * keep changes nothing an agent relied on, and the same checks as a kept file's apply. Read-only,
  * and without `auth` unless the user added it (behaviour 46): an agent's try signs in nowhere.
  * @param {ProposalValues} p
- * @param {{ proposed: boolean, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }} options
+ * @param {{ proposed: boolean, signIn?: SignInKeys }} options
  * @returns {ApiService | null}
  */
 function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
@@ -1136,9 +1151,9 @@ function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
 
 /**
  * How a service signs in, as its file reads.
- * @param {ApiService} s @returns {Pick<SignIn, "auth" | "tokenHeader">}
+ * @param {ApiService} s @returns {SignInKeys}
  */
-const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader });
+const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader, tokenQuery: s.tokenQuery });
 
 /**
  * Rewrites lines of the kept service `asRead.name`'s file (behaviours 43 to 45, decision 38)
@@ -1191,7 +1206,7 @@ function keptToEdit(name, then) {
  * service is in force for every connection.
  * @param {ProposalValues} p
  * @param {CacheEntry} entry  its index, as downloaded for the proposal or the try
- * @param {{ proposed: boolean, keeping?: Try, signIn?: Pick<SignIn, "auth" | "tokenHeader"> }}
+ * @param {{ proposed: boolean, keeping?: Try, signIn?: SignInKeys }}
  *   options  `keeping`: the try `:api keep` writes, which alone may hold the name while it runs;
  *   `signIn`: the `auth` and `token_header` of a service the user added (behaviour 46)
  * @returns {Promise<{ ok: true } | { error: string }>}
@@ -1819,7 +1834,7 @@ export const ApiHost = {
       dates: null,
     });
     // Behaviour 45: its token is typed now, held in memory until the try ends.
-    const token = service.auth === "token" ? `; run :api token ${name} for its token` : "";
+    const token = signsIn(service) ? `; run :api token ${name} for its token` : "";
     return {
       text: `${name}: tried for every agent until Vimma quits${token} (:api keep ${name} keeps it)`,
       error: false,
@@ -1834,7 +1849,7 @@ export const ApiHost = {
   async keepAdded({ proposal: p, entry, signIn }) {
     const written = await writeKept(p, entry, { proposed: false, signIn });
     if ("error" in written) return { text: `${p.name}: ${written.error}`, error: true };
-    const token = signIn.auth === "token" ? `; run :api token ${p.name}` : "";
+    const token = signsIn(signIn) ? `; run :api token ${p.name}` : "";
     return {
       text: `${p.name}: kept in ${APIS_DIR}/${p.name}.toml; requests go to ${p.base}${token}`,
       error: false,
@@ -1897,7 +1912,7 @@ export const ApiHost = {
     // An ended try's name is free, so another try may have taken its place before this keep:
     // the notice names where requests go, so the user sees what was written.
     const kept = `${name}: kept in ${APIS_DIR}/${name}.toml; requests go to ${t.service.base}`;
-    if (t.service.auth !== "token") return { text: kept, error: false };
+    if (!signsIn(t.service)) return { text: kept, error: false };
     // Stored only while the try still holds it: a `:api drop` or `--forget` during the write
     // ended it, and the user's forget is not undone.
     if (!token || t.token !== token)
@@ -2165,7 +2180,8 @@ export const ApiHost = {
     });
     if ("error" in r) return { text: `${stem}: ${r.error}`, error: true };
     const kept = r.kept.length ? `; ${r.kept.join(", ")} stays aside (a file has its name)` : "";
-    const token = ApiHost.service(stem)?.auth === "token" ? `; run :api token ${stem}` : "";
+    const restored = ApiHost.service(stem);
+    const token = restored && signsIn(restored) ? `; run :api token ${stem}` : "";
     return { text: `${stem}: restored${kept}${token}`, error: false };
   },
 
@@ -2289,10 +2305,13 @@ export const ApiHost = {
    * Sends one operation's request, as buildRequest made it, byte for byte (decision 16), in the
    * container `userContextId` (decision 5), through api-net.mjs, and shapes what came back
    * (behaviours 12 and 14). A service with `auth = "token"` gets its token attached here, as
-   * `Authorization: Bearer` or in `token_header` (decision 7), only when the request's address is
-   * under the service's `base` and the token was stored for the origin of that `base`
-   * (behaviours 6 and 8); the result is scrubbed of it before it leaves this module. Nothing is
-   * sent for a token service without a token (behaviour 7).
+   * `Authorization: Bearer`, in `token_header` (decision 7) or in the query parameter
+   * `token_query` names (behaviour 53), and one with `auth = "basic"` its user name and password
+   * as `Authorization: Basic`, only when the request's address is under the service's `base` and
+   * the token was stored for the origin of that `base` (behaviours 6 and 8); the result is
+   * scrubbed of it, in each of its forms, before it leaves this module. Nothing is sent for such
+   * a service without a token (behaviour 7). The address sent with a query token is made here
+   * and goes only to the network: everything else keeps the request's, which reads `[token]`.
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string }} options
@@ -2339,9 +2358,12 @@ export const ApiHost = {
     // made them from the entry asked; it left out the names the browser or the token sets.
     for (const [name, value] of request.headers ?? []) headers[name] = value;
     let token = null;
+    /** @type {Secrets | undefined} what the result is scrubbed of */
+    let secrets;
+    let url = request.url;
     let key = "";
     let gen = 0;
-    if (service.auth === "token") {
+    if (signsIn(service)) {
       // The address is checked again here, beside the token, rather than trusted from
       // buildRequest: the token goes to `base` and nowhere else (behaviour 8).
       if (!underBase(request.url, service)) {
@@ -2356,13 +2378,30 @@ export const ApiHost = {
       // reply to this request says nothing about it (behaviour 63).
       key = tokenKey(service.name, !!t);
       gen = tokenGen(key);
-      token = t ? t.token : await ApiKeys.get(service.name, service.origin);
+      token = t ? t.token : await ApiKeys.get(service.name, service.origin, checkedAs(service));
       if (token === null) return { net: "no-token", error: noToken(service) };
       // The store may have waited (a keyring): apis/ may have changed meanwhile.
       if (!still()) return { net: "changed", error: changed(service) };
-      headers[service.tokenHeader ?? "Authorization"] = service.tokenHeader
-        ? token
-        : `Bearer ${token}`;
+      if (service.auth === "basic") {
+        // ApiKeys hands out only a value stored as a pair (checkBasic); checked again here, as a
+        // try's held value is.
+        if ("error" in checkBasic(token)) return { net: "no-token", error: noToken(service) };
+        headers.Authorization = `Basic ${btoa(token)}`;
+        secrets = basicSecrets(token);
+      } else if (service.tokenQuery !== null) {
+        try {
+          url = sentUrl(request, service.tokenQuery, token);
+        } catch (e) {
+          if (!(e instanceof ApiRequestError)) throw e;
+          return { net: "off", error: `${service.name}: ${e.message}` };
+        }
+        secrets = token;
+      } else {
+        headers[service.tokenHeader ?? "Authorization"] = service.tokenHeader
+          ? token
+          : `Bearer ${token}`;
+        secrets = token;
+      }
     }
     if (!request.read) {
       // A write is refused before its channel opens when the name resolves to a local address
@@ -2393,7 +2432,7 @@ export const ApiHost = {
       return { net: "paused", error: `${service.name} asked Vimma to wait; nothing was sent` };
     }
     const net = await ApiNet.send({
-      url: request.url,
+      url,
       method: request.method,
       headers,
       body: request.body,
@@ -2425,7 +2464,7 @@ export const ApiHost = {
         maxChars,
         serviceMax,
         cap,
-        token: token ?? undefined,
+        token: secrets,
       }),
       ...(sent ? { sent: /** @type {const} */ (true) } : {}),
       ...(refused ? { tokenRefused: true } : {}),
@@ -2455,7 +2494,7 @@ export const ApiHost = {
    * What `call` returns for what the network answered: the result, or the tool error.
    * @param {Readonly<ApiRequest>} request @param {NetResult} net
    * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
-   *   token?: string }} shape
+   *   token?: Secrets }} shape
    * @returns {{ net: string, result: CallResult } | { net: string, error: string }}
    */
   shaped(request, net, shape) {
@@ -2476,7 +2515,7 @@ export const ApiHost = {
   async hasToken(name) {
     const service = ApiHost.service(name);
     if (!service) return false;
-    return ApiKeys.has(service.name, service.origin);
+    return ApiKeys.has(service.name, service.origin, checkedAs(service));
   },
 
   /**
@@ -2504,7 +2543,7 @@ export const ApiHost = {
   tokenTarget(name) {
     const service = ApiHost.service(name);
     if (!service) return { error: noService(name) };
-    return { service, setsAuth: service.auth !== "token" };
+    return { service, setsAuth: service.auth === "none" };
   },
 
   /**
@@ -2537,7 +2576,7 @@ export const ApiHost = {
    * @returns {{ text: string, error: boolean }}
    */
   holdTriedToken(name, text, origin, expiresText = null) {
-    const checked = checkToken(text);
+    const checked = checkFor(tries.get(name)?.service)(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
     const day = today();
     // As storeToken: a date that passed at midnight since the field checked it is still taken.
@@ -2556,7 +2595,7 @@ export const ApiHost = {
         error: true,
       };
     }
-    if (t.service.auth !== "token") {
+    if (t.service.auth === "none") {
       // Bearer, as a file with `auth = "token"` and no `token_header` sends it.
       const service = triedService(t.service, {
         proposed: false,
@@ -2831,7 +2870,7 @@ export const ApiHost = {
     const r = await editKept(asked, [{ key: "base", value: base }]);
     if ("error" in r) return { text: `${asked.name}: ${r.error}`, error: true };
     const token =
-      asked.auth === "token" && new URL(base).origin !== asked.origin
+      signsIn(asked) && new URL(base).origin !== asked.origin
         ? `; run :api token ${asked.name}`
         : "";
     return { text: `${asked.name}: base ${base}${token}`, error: false };
@@ -2849,12 +2888,19 @@ export const ApiHost = {
    * @param {string} name @param {string} text  the field's value
    * @param {string} origin  the origin the field showed
    * @param {string | null} [expiresText]  the date line's value
-   * @param {{ setsAuth?: ApiService }} [options]  the service as the field showed it, when
-   *   storing sets its `auth`
+   * @param {{ setsAuth?: ApiService, basic?: boolean }} [options]  `setsAuth`: the service as the
+   *   field showed it, when storing sets its `auth`; `basic`: the field took a user name and
+   *   password (behaviour 53), as the service signed in when it opened
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async storeToken(name, text, origin, expiresText = null, { setsAuth } = {}) {
-    const checked = checkToken(text);
+  async storeToken(name, text, origin, expiresText = null, { setsAuth, basic } = {}) {
+    // The field checked the value as the service signed in when it opened.
+    /** @type {Pick<ApiService, "auth"> | null} */
+    const opened =
+      basic === undefined
+        ? (setsAuth ?? ApiHost.service(name))
+        : { auth: basic ? "basic" : "token" };
+    const checked = checkFor(opened)(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
     const day = today();
     // The field checked the date against its own day: one that passed at midnight since is
@@ -2868,7 +2914,7 @@ export const ApiHost = {
     const { expires } = dated;
     const stage = expires ? expiryStage(expires, day).stage : "none";
     let authSet = "";
-    if (setsAuth && ApiHost.service(name)?.auth !== "token") {
+    if (setsAuth && ApiHost.service(name)?.auth === "none") {
       if (setsAuth.origin !== origin) {
         return { text: `api ${name}: nothing was stored`, error: true };
       }
@@ -2879,8 +2925,15 @@ export const ApiHost = {
     }
     const target = ApiHost.tokenTarget(name);
     if ("error" in target) return { text: `api ${name}: ${target.error}`, error: true };
-    if (target.service.auth !== "token") {
+    if (!signsIn(target.service)) {
       return { text: `api ${name}: it has no auth = "token" now; nothing was stored`, error: true };
+    }
+    // A pair typed for basic authentication is no token, nor the other way round.
+    if (opened && checkedAs(opened) !== checkedAs(target.service)) {
+      return {
+        text: `api ${name}: its auth changed in ${APIS_DIR}/${name}.toml while the field was open; nothing was stored`,
+        error: true,
+      };
     }
     if (target.service.origin !== origin) {
       return {
@@ -2890,11 +2943,13 @@ export const ApiHost = {
     }
     let dates;
     try {
-      dates = await ApiKeys.set(name, checked.token, origin, {
-        entered: day,
-        expires,
-        said: stage === "none" ? null : stage,
-      });
+      dates = await ApiKeys.set(
+        name,
+        checked.token,
+        origin,
+        { entered: day, expires, said: stage === "none" ? null : stage },
+        checkedAs(target.service),
+      );
     } catch (e) {
       // The error's text is not shown: it could carry what was typed.
       console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);
@@ -3193,7 +3248,7 @@ export const ApiHost = {
           ],
     );
     // Read once, without decrypting (behaviour 76): the list never asks for a keyring.
-    const records = services.some((s) => s.auth === "token") ? await ApiKeys.records() : new Map();
+    const records = services.some(signsIn) ? await ApiKeys.records() : new Map();
     const files = await Promise.all(
       rows.map(async (row) => {
         const s = row.service;
@@ -3259,9 +3314,9 @@ export const ApiHost = {
           base: s.base,
           purpose: s.purpose,
           auth: s.auth,
-          token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
+          token: signsIn(s) && (await ApiKeys.peek(s.name, s.origin)) !== false,
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
-          refused: s.auth === "token" ? refusedAt(s.name, s.origin) : null,
+          refused: signsIn(s) ? refusedAt(s.name, s.origin) : null,
           write: s.write,
           off: !s.enabled,
           operations,
@@ -3291,7 +3346,7 @@ export const ApiHost = {
     const found = unusedTokens({
       records,
       logins,
-      services: new Map(services.filter((s) => s.auth === "token").map((s) => [s.name, s.origin])),
+      services: new Map(services.filter(signsIn).map((s) => [s.name, s.origin])),
       files: new Set(ApiHost.fileNames),
       tries: new Set(tries.keys()),
     });
@@ -3382,7 +3437,8 @@ export const ApiHost = {
         spec: s.spec,
         auth: s.auth,
         tokenHeader: s.tokenHeader,
-        token: s.auth === "token" ? (t.token ? "held" : "missing") : "none",
+        tokenQuery: s.tokenQuery,
+        token: signsIn(s) ? (t.token ? "held" : "missing") : "none",
         refused: t.token ? refusedAt(tokenKey(name, true), s.origin) : null,
         purpose: s.purpose,
         only: s.only,
@@ -3412,7 +3468,7 @@ export const ApiHost = {
      */
     let token = null;
     if (p.auth === "none") token = "none";
-    else if (p.auth === "token" && origin && stem && isServiceName(stem)) {
+    else if (p.auth !== undefined && origin && stem && isServiceName(stem)) {
       if ((await ApiKeys.peek(stem, origin)) === false) token = "missing";
       else {
         const record = (await ApiKeys.records()).get(stem);
@@ -3464,6 +3520,7 @@ export const ApiHost = {
       spec: p.spec,
       auth: p.auth,
       tokenHeader: p.tokenHeader,
+      tokenQuery: p.tokenQuery,
       token,
       refused: s && token !== "missing" ? refusedAt(s.name, s.origin) : null,
       purpose: p.purpose,
@@ -3520,7 +3577,7 @@ export const ApiHost = {
    * apis/, so a new local day is seen within one poll.
    */
   async takeExpiryNotices() {
-    const named = services.filter((s) => s.auth === "token");
+    const named = services.filter(signsIn);
     if (!named.length) return "";
     const records = await ApiKeys.records();
     const day = today();

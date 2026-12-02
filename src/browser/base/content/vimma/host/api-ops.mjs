@@ -21,7 +21,13 @@
 // their tokens belong to the agent workspace, which a private window does not have (decision
 // 18), so there it does nothing.
 
-import { checkExpiry, checkToken, parseApiCommand, tabAddSpec } from "../core/api-services.mjs";
+import {
+  checkBasic,
+  checkExpiry,
+  checkToken,
+  parseApiCommand,
+  tabAddSpec,
+} from "../core/api-services.mjs";
 import {
   TRIED_ID,
   addQuestion,
@@ -330,7 +336,8 @@ function openTokenField(name, command, say, field, { target, store }) {
     // (behaviour 76), against the local date as Enter is pressed.
     {
       token: (text) => {
-        const checked = checkToken(text);
+        // Behaviour 53: basic authentication takes `user name:password`.
+        const checked = target.basic ? checkBasic(text) : checkToken(text);
         return "error" in checked ? checked.error : null;
       },
       date: (text) => checkExpiry(text, ApiHost.today()),
@@ -407,7 +414,7 @@ function askBase(name, base, say, ask) {
   // Without decrypting (ApiKeys.peek): the question must not ask for the primary password, and
   // speaks of the token only when one may be stored for the origin the service leaves.
   const token =
-    plan.newOrigin && service.auth === "token"
+    plan.newOrigin && service.auth !== "none"
       ? ApiHost.mayHaveToken(name).catch(() => true)
       : Promise.resolve(false);
   token.then((stays) => {
@@ -547,6 +554,7 @@ export function runApi(win, text, say, ui = {}) {
         file: "tried, no file",
         line: 0,
         proposed: false,
+        basic: target.service.auth === "basic",
         note: `held in memory until the try ends; :api keep ${name} stores it`,
       },
       store: (token, expires) => {
@@ -619,6 +627,7 @@ export function runApi(win, text, say, ui = {}) {
         file: service.file,
         line: service.line,
         proposed: service.proposed,
+        basic: service.auth === "basic",
         // Behaviour 45: the field says what storing does to the file before a token is typed.
         ...(setsAuth
           ? { note: `storing a token also sets auth = "token" in ${service.file}` }
@@ -627,6 +636,7 @@ export function runApi(win, text, say, ui = {}) {
       store: (token, expires) => {
         ApiHost.storeToken(name, token, service.origin, expires, {
           ...(setsAuth ? { setsAuth: service } : {}),
+          basic: service.auth === "basic",
         }).then(
           (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
           (e) => {

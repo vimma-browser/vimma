@@ -120,11 +120,15 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `<profile>/vimma/api-tokens.json` (mode 0600) keeps for each token entered the origin it is
   bound to, the date it was entered, the expiry date the user typed and the expiry notice last
   said, never any part of the token (12-agents-mcp.md M71); an entry goes when its token is
-  forgotten. `<profile>/vimma/api-operations-seen.json` (mode 0600) keeps, for each
-  service with `only`, the ids of the operations approved and of those in force at the
-  last index, and a SHA-256 digest of its `spec` and `only`, never an address
-  ([agent-apis](../specs/agent-apis.md) behaviour 56); a service's entry goes when its file
-  leaves `apis/`, and the file when the feature turns off.
+  forgotten. A service whose file sets `token_query` (behaviour 53) gets its key in each
+  request's address, which the service and any proxy on the way see and may log, as they would
+  for any client of that service; Vimma shows and keeps that address with `[token]` in its
+  place (12-agents-mcp.md M71), and the guide advises a header where the service takes one.
+  `<profile>/vimma/api-operations-seen.json` (mode 0600) keeps, for each service with `only`,
+  the ids of the operations approved and of those in force at the last index, and a SHA-256
+  digest of its `spec` and `only`, never an address ([agent-apis](../specs/agent-apis.md)
+  behaviour 56); a service's entry goes when its file leaves `apis/`, and the file when the
+  feature turns off.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
   [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),

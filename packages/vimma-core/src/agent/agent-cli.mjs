@@ -550,6 +550,7 @@ export function loginPathArgs(mark) {
  */
 export function loginPathFrom(stdout, mark) {
   const end = stdout.lastIndexOf(`\n${mark}`);
+  // Stryker disable next-line EqualityOperator: at 0 the search below starts at 0, where the output begins with "\n", so it finds no mark and returns null too
   if (end < 0) return null;
   const start = stdout.lastIndexOf(`${mark}\n`, end - 1);
   if (start < 0) return null;
@@ -569,8 +570,12 @@ export function loginPathFrom(stdout, mark) {
  * @returns {string[]}
  */
 export function searchFolders({ login, env, home }) {
-  const local = home.startsWith("/") ? [`${home.replace(/\/+$/, "")}/.local/bin`] : [];
-  const all = [...(login ?? []), ...env.split(":"), ...local, ...MAC_FOLDERS];
+  // Stryker disable next-line ArrayDeclaration: the filter below drops any entry that is not an absolute folder, so what this empty start holds never shows
+  const local = [];
+  if (home.startsWith("/")) local.push(`${home.replace(/\/+$/, "")}/.local/bin`);
+  // Stryker disable next-line ArrayDeclaration: the filter below drops any entry that is not an absolute folder, so what this empty default holds never shows
+  const shell = login ?? [];
+  const all = [...shell, ...env.split(":"), ...local, ...MAC_FOLDERS];
   return [...new Set(all.filter((d) => d.startsWith("/")))];
 }
 

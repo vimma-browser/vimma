@@ -306,6 +306,58 @@ export function checkToken(text) {
   return { token };
 }
 
+/** The shortest password, or user name without one, that basic authentication takes. */
+export const MIN_BASIC_SECRET_CHARS = 8;
+
+/**
+ * A user name and password for `auth = "basic"` as the masked field took them (behaviour 53):
+ * typed as `user name:password`, held to checkToken's rules, with a user name, since RFC 7617
+ * splits the pair at its first colon. The password may be empty, for a service that takes a key
+ * as the user name, which is then the secret (basicSecrets). The secret is at least
+ * MIN_BASIC_SECRET_CHARS long, because each place a reply echoes it reads `[token]`, and a short
+ * one would mark common words and tell an agent where it stood. A refusal never repeats what was
+ * typed.
+ * @param {string} text
+ * @returns {{ token: string } | { error: string }}
+ */
+export function checkBasic(text) {
+  const checked = checkToken(text);
+  const how = "type the user name and the password as user name:password";
+  if ("error" in checked) {
+    return { error: text.trim() ? `${checked.error.replace(/^a token/, "it")}: ${how}` : how };
+  }
+  const colon = checked.token.indexOf(":");
+  if (colon < 1) return { error: how };
+  const password = checked.token.slice(colon + 1);
+  if ((password || checked.token.slice(0, colon)).length < MIN_BASIC_SECRET_CHARS) {
+    return {
+      error:
+        `the password is shorter than ${MIN_BASIC_SECRET_CHARS} characters (or, without one, ` +
+        "the user name): Vimma takes no shorter one, since replies are scrubbed of it",
+    };
+  }
+  return checked;
+}
+
+/**
+ * What a reply could echo of a basic authentication's pair (behaviour 53, decision 46): the pair,
+ * its encoded form as `Authorization: Basic` carries it (with and without its `=` padding), and
+ * the password, or the user name when the password is empty, since the name is then the key.
+ * Each is matched in its own case (api-reply.mjs, Secret). The user name beside a password is no
+ * secret: replies name the user who signed in, and scrubbing it would hide that.
+ * @param {string} pair  as checkBasic took it
+ * @returns {{ text: string, cased: true }[]}
+ */
+export function basicSecrets(pair) {
+  const colon = pair.indexOf(":");
+  const password = pair.slice(colon + 1);
+  // checkBasic took printable ASCII only, which btoa encodes as is.
+  const encoded = btoa(pair);
+  return [pair, encoded, encoded.replace(/=+$/, ""), password || pair.slice(0, colon)].map(
+    (text) => ({ text, cased: /** @type {const} */ (true) }),
+  );
+}
+
 /**
  * The days before a token's expiry date from which its row and a notice say so (behaviour 76).
  */
