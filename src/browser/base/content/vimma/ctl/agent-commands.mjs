@@ -747,24 +747,44 @@ let batches = 0;
 const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
 /**
- * When each service may get the next request of a batch, by name and origin: the pace of one a
- * second (decision 44) holds for the service, so two batches to it share it.
+ * When each service last got a request of a batch, by name and origin, on the monotonic clock
+ * (a wall clock set back would stall a batch for as long): the pace of a second between requests
+ * (decision 44) holds for the service, so two batches to it share it.
  * @type {Map<string, number>}
  */
-const batchNext = new Map();
+const batchLast = new Map();
+
+/** @param {{ name: string, origin: string }} service */
+const batchKey = (service) => `${service.name} ${service.origin}`;
 
 /**
- * Waits for the service's next turn of the pace, and takes it.
+ * Waits until a second has passed since the service's last request of a batch. A timer may fire
+ * a little early, so the wait is checked again on waking.
+ * @param {{ name: string, origin: string }} service
+ */
+async function batchWait(service) {
+  for (;;) {
+    const wait =
+      (batchLast.get(batchKey(service)) ?? -Infinity) + BATCH_PACE_MS - ChromeUtils.now();
+    if (wait <= 0) return;
+    await sleep(wait);
+  }
+}
+
+/**
+ * Takes the service's turn, after batchWait, as ApiHost.call's last step before the request goes
+ * out. The second counts from there, not from a slot each second: a timer that fires late (a busy
+ * main thread; macOS coalesces timers) or a first request slowed by the token store or the name
+ * lookup would otherwise leave the next request less than a second after it.
  * @param {{ name: string, origin: string }} service
  */
 async function batchTurn(service) {
-  const key = `${service.name} ${service.origin}`;
-  const now = Date.now();
-  const at = Math.max(now, batchNext.get(key) ?? 0);
-  batchNext.set(key, at + BATCH_PACE_MS);
+  await batchWait(service);
+  // Taken before any await, so a second batch woken at the same moment waits again.
+  const now = ChromeUtils.now();
+  batchLast.set(batchKey(service), now);
   // Entries of services idle for longer than the pace go, so the map holds only busy ones.
-  for (const [k, t] of batchNext) if (t < now) batchNext.delete(k);
-  if (at > now) await sleep(at - now);
+  for (const [k, t] of batchLast) if (t + BATCH_PACE_MS < now) batchLast.delete(k);
 }
 
 /** A batch's item after the agent withdrew the call or went away. */
@@ -1096,8 +1116,9 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
       AgentGate.note(conn, tool, row, "stopped", "not sent");
       continue;
     }
-    // Decision 44: one request a second to the service, from the start of the one before.
-    await batchTurn(service);
+    // Decision 44: a second to the service from the start of the one before; the turn itself
+    // is taken in ApiHost.call, after its own waits.
+    await batchWait(service);
     // An agent that went away or withdrew the call gets nothing more sent for it.
     if (gone()) {
       items.push({ kind: "failed", error: WITHDRAWN });
@@ -1129,6 +1150,13 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
         fields,
         cap,
         serviceMax: service.maxChars,
+        // The turn may wait again for another batch to the service: a withdrawal or a loop
+        // pause (behaviour 49) that began meanwhile still stops this request.
+        pace: async () => {
+          await batchTurn(service);
+          if (gone()) return WITHDRAWN;
+          return apiRates.paused(conn, service, Date.now())?.message ?? null;
+        },
       });
       // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
       // batch that reached the network, as for a single write.
@@ -1149,7 +1177,7 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
       waited = { status: sent.result.status, ms };
       AgentGate.note(conn, tool, row, "replied", `${sent.result.status}, waiting ${seconds(ms)}`);
       await wait(ms);
-      await batchTurn(service);
+      await batchWait(service);
       if (gone()) {
         stop = { kind: "failed", error: WITHDRAWN, waited };
         AgentGate.note(conn, tool, row, "stopped", "withdrawn");

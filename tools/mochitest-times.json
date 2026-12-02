@@ -173,6 +173,7 @@
   "browser_vimma_tab_sleep_command.js": 10,
   "browser_vimma_tab_sleep_rows.js": 2,
   "browser_vimma_tabline.js": 22,
+  "browser_vimma_tabline_mouse.js": 14,
   "browser_vimma_tabstrip.js": 5,
   "browser_vimma_theme.js": 0,
   "browser_vimma_theme_appearance.js": 4,

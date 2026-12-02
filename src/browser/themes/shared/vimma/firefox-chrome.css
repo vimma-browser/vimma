@@ -68,7 +68,7 @@
   position: relative;
   z-index: 1;
   box-sizing: border-box;
-  width: min(36rem, calc(100% - 2rem));
+  width: min(calc(36rem * var(--vimma-font-scale, 1)), calc(100% - 2rem));
   min-height: 0 !important;
   margin: 0 0 0.75rem !important;
   /* At least 6px above the field: the theme test samples the surface 4px under the top. */
@@ -79,7 +79,7 @@
   border-radius: var(--vimma-radius, 0);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
   font: message-box;
-  font-size: 13px;
+  font-size: calc(13px * var(--vimma-font-scale, 1));
   /* Firefox slides a closed bar below the page (findbar.css), which here would be over the
    * status bar: a closed prompt is simply gone, and with its margin fixed nothing slides. Nor
    * does it slide in: `/` marks a bar it creates as the prompt at once (host/find-bar.mjs,

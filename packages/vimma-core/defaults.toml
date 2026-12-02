@@ -396,7 +396,8 @@ enable = []        # Firefox's shortcuts given back as Firefox runs them, such a
 source = "omarchy"       # "omarchy" follows Omarchy where installed; "file" always uses name
 name = "vimma"           # the built-in palette: "vimma", vimma.dev's colours, dark and light
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
-font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS font list)
+font = "monospace"       # the font of Vimma's interface: font names, separated by commas
+font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
 
 [theme.colors]
 # accent = "#7aa2f7"  # one colour over the theme: a colors.toml key, or split_1 to split_9
@@ -431,6 +432,7 @@ toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidde
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]

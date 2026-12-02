@@ -16,11 +16,14 @@
   line-height: var(--vimma-statusbar-height, 20px);
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
   color-scheme: var(--vimma-color-scheme, dark);
   background-color: var(--vimma-statusbar-bg);
   color: var(--vimma-statusbar-fg);
   user-select: none;
+  /* A press never focuses the line or clears focus, as for Firefox's own tabs
+     (docs/specs/tab-line-mouse.md decision 13). */
+  -moz-user-focus: ignore;
   /* toolbar.css puts the hidden toolbar's revealed bar under it. */
   anchor-name: --vimma-tabline;
   /* The row never wraps or spills, even if a font draws a character wider than its columns. */
@@ -111,7 +114,7 @@
   visibility: hidden;
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
 }
 
 /* Visually hidden, still read. */
