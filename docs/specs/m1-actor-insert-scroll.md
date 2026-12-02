@@ -144,7 +144,13 @@ actions that are not implemented yet (parallel spec).
   stay ours.
 - **Content-only actions in chrome.** `scroll.*`, `mode.normal` and `mode.insert` run only when a
   content browser has focus; elsewhere (URL bar) they count as not runnable, so `Esc` still
-  reverts the URL bar.
+  reverts the URL bar. (Since changed: `Esc` with focus in the URL bar's field closes its
+  results, reverts an unsent edit and focuses the selected tab's page (in a split, the focused
+  pane's) in normal mode, in one press, issue #1846. Firefox's own `Esc` does one of these per
+  press (`UrlbarChildController`, `DOM_VK_ESCAPE`), so getting back took two or three presses;
+  one press matches Vim's `Esc` on its `:` line. Only `Esc` changes: another chord bound to
+  `normal_mode` is still not runnable there and stays the field's, and the find bar and Vimma's
+  own prompts keep their `Esc`. A click on the page still keeps the typed text.)
 
 - **Hardening (PR #32).**
   - **designMode and editable roots.** Clicking into a `designMode` document (or one whose
