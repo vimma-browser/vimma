@@ -62,7 +62,8 @@ What works today, each with the section that explains it:
   toolbar over the page.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
-  take your own colours.
+  take your own colours; [one setting](#text-size) makes Vimma's own text larger or smaller
+  without touching web pages.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
 - **[Update checks](#updates)** (from 0.1.2): the status bar says when a newer Vimma exists (red
@@ -1761,6 +1762,41 @@ restarted the terminals and retinted the other apps, so Vimma changes together w
   `PATH` and the [control socket](#scripting-with-vimma-ctl) is on.
 
 The 2-second check keeps working in every case.
+
+#### Text size
+
+`[theme] font_size` in [config.toml](#configtoml) makes Vimma's own text larger or smaller, for
+a high-resolution screen or a denser layout, without enlarging web pages. The number is the size
+of the command line's text in CSS pixels, a whole number from 9 to 32; left out, it is 13 and
+nothing changes. The other surfaces keep their proportion to it. At the default they are:
+
+- the command line and its prompts, the pickers, the `ctrl+b ?` overlay, live grep and the side
+  panel: 13 px;
+- the status bar, the tab line and notices: 12 px;
+- link-hint labels: 11 px;
+- `about:vimma`: 14 px, and the setup page: 15 px;
+- the start page: its font's default size.
+
+```toml
+[theme]
+font_size = 16         # the command line at 16px; the status bar and hint labels in proportion
+```
+
+- **The bars grow with their text.** The status bar and the tab line are 20 px high at the
+  default and taller at larger sizes, and the pickers, the overlay, notices, the find prompt, the
+  side panel and the agent chat widen with the text, never past the window (the side panel at
+  most half of it).
+- **It applies without a restart** in every window and on open start pages, within 2 seconds
+  of saving the file, or at once with `:source`. It is the same on every theme, the built-in
+  palette and an Omarchy theme alike. A value outside 9 to 32 is a config error: the status bar
+  names the line, and the size in force stays.
+- **What does not follow it:** web pages (page zoom and Firefox's Settings → Fonts set their size), and Firefox's own toolbar, menus, dialogs and Settings pages, which keep
+  Firefox's sizes.
+- **How it combines with other scaling.** The size is in CSS pixels, so your screen's scale, your
+  desktop's text scaling and `layout.css.devPixelsPerPx` in `about:config` multiply it as they
+  multiply everything else; on Vimma's own pages (the start page, `about:vimma`, the setup page)
+  page zoom does too. `layout.css.devPixelsPerPx` remains the way to enlarge Firefox's surfaces
+  and web pages together with Vimma's.
 
 ## Keys
 
@@ -6333,7 +6369,8 @@ new_tab = "alone"     # a tab opened in a split: "alone" beside it, or "pane" in
 source = "omarchy"       # "omarchy" follows Omarchy where installed; "file" always uses name
 name = "vimma"           # the built-in palette: "vimma", vimma.dev's colours, dark and light
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
-font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS font list)
+font = "monospace"       # the font of Vimma's interface: font names, separated by commas
+font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
 
 [theme.colors]
 # accent = "#7aa2f7"  # one colour over the theme: a colors.toml key, or split_1 to split_9

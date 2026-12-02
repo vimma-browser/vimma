@@ -1,6 +1,6 @@
 # Spec: ui-font-size
 
-Status: accepted · Area: core (`packages/vimma-core/src/config/config.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/config/config.mjs`,
 `packages/vimma-core/src/config/defaults.mjs`, `packages/vimma-core/src/config/theme.mjs`), chrome
 (`ui/theme-host.mjs`, `ui/request-view.mjs`), the stylesheets in
 `src/browser/themes/shared/vimma/`, `docs/guide.md` · Upstream patches: none · ADR: none

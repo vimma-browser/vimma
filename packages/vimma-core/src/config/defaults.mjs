@@ -11,7 +11,7 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
-import { DEFAULT_THEME_NAME } from "./theme.mjs";
+import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.mjs";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
@@ -102,6 +102,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {string} [name]   the built-in palette: "vimma"
  * @property {"system" | "dark" | "light"} [appearance]  the built-in palette's variant
  * @property {string} [font]
+ * @property {number | bigint} [font_size]  CSS pixels; the TOML parser gives a bigint
  * @property {Record<string, string>} [colors]
  */
 
@@ -559,6 +560,7 @@ const theme = {
   source: /** @type {const} */ ("omarchy"),
   name: DEFAULT_THEME_NAME,
   font: "monospace",
+  font_size: FONT_SIZE_DEFAULT,
   colors: {},
 };
 
@@ -884,10 +886,11 @@ export function configTables({ brief = false } = {}) {
             'appearance = "system"',
             '"system", "dark" or "light" variant; unset, :theme sets it',
           ),
+          set("font", theme.font, "the font of Vimma's interface: font names, separated by commas"),
           set(
-            "font",
-            theme.font,
-            "the font of Vimma's bars, pickers and overlays (a CSS font list)",
+            "font_size",
+            theme.font_size,
+            "px, 9 to 32: the command line and pickers; the other text in proportion",
           ),
         ]),
       ],

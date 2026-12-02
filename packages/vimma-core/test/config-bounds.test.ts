@@ -551,7 +551,13 @@ describe("config edges", () => {
       "icon",
       "name",
     ]);
-    expect(Object.keys(c?.theme ?? {}).sort()).toEqual(["colors", "font", "name", "source"]);
+    expect(Object.keys(c?.theme ?? {}).sort()).toEqual([
+      "colors",
+      "font",
+      "fontSize",
+      "name",
+      "source",
+    ]);
   });
 
   test("a file that does not parse has no warnings", () => {

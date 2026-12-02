@@ -40,9 +40,13 @@ of its parent processes, and reads `TERM_PROGRAM`, which any program can set.
   [`stops at the compositor without naming it`](../../tools/package/test/vimma-open.test.ts),
   [`a name that is not a token never hides the names beyond it`](../../tools/package/test/vimma-open.test.ts)
 - O7. A theme's `colors.toml` (anyone can publish a theme) **must** give only `#rrggbb` colours
-  and one CSS rule, and be read in bounded time however deep or large it is.
+  and one CSS rule, and be read in bounded time however deep or large it is. config.toml's
+  `[theme] font_size` reaches the sheet only as `--vimma-font-scale`, a decimal factor between
+  9/13 and 32/13 that core computes from an integer, never as text from the file
+  ([ui-font-size](../specs/ui-font-size.md), decision 7).
   [`parseOmarchyColors never throws; a palette has every key, as #rrggbb or a mode`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts),
-  [`any theme file and any accepted font give CSS that tokensToCss accepts`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts),
+  [`any theme file, any accepted font and font size give CSS that tokensToCss accepts`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts),
+  [`tokensToCss refuses a --vimma-font-scale that is not a bounded decimal`](../../packages/vimma-core/test/theme.test.ts),
   [`a hostile theme file is read in bounded time: deep, huge, many keys`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts)
 - O8. `--from` **must** take exactly one app token and one URL that does not start with `-`
   (else exit 64): it names a program, never a workspace, so the choice stays with config.toml.

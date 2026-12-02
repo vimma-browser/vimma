@@ -1,0 +1,31 @@
+{
+  "name": "issue-1792-font-size",
+  "issue": 1792,
+  "description": "Spec ui-font-size, e2e: config.toml's [theme] font_size = 18 (tests/e2e/fixtures/font-size-18.toml) draws Vimma's interface text at 18px, the other surfaces in proportion: the status bar and the tab line at 18 × 12/13 in bars 28px high (font-size-bars), tab search at 18px and wider (font-size-picker), the help overlay (font-size-help) and the link-hint labels of fixture:article.html at 18 × 11/13 (font-size-hints).",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/font-size-18.toml"
+  },
+  "steps": [
+    { "wait-for-state": { "workspace": "main" }, "timeoutSeconds": 20 },
+    { "open": "fixture:article.html" },
+    { "wait-for-state": { "tabs": [{}, { "title": "article", "selected": true }] } },
+    { "wait-for-state": { "mode": "normal" } },
+    { "screenshot": "font-size-bars" },
+    { "keys": "ctrl+b g" },
+    { "wait-for-state": { "mode": "help" } },
+    { "screenshot": "font-size-picker" },
+    { "keys": "esc" },
+    { "wait-for-state": { "mode": "normal" } },
+    { "keys": "ctrl+b ?" },
+    { "wait-for-state": { "mode": "help" } },
+    { "screenshot": "font-size-help" },
+    { "keys": "esc" },
+    { "wait-for-state": { "mode": "normal" } },
+    { "keys": "f" },
+    { "wait-for-state": { "mode": "hint" } },
+    { "screenshot": "font-size-hints" },
+    { "keys": "esc" },
+    { "wait-for-state": { "mode": "normal" } }
+  ]
+}

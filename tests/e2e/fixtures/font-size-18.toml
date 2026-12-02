@@ -1,0 +1,3 @@
+# docs/specs/ui-font-size.md: Vimma's interface text at 18px (tests/e2e/scenarios/issue-1792-font-size.json).
+[theme]
+font_size = 18

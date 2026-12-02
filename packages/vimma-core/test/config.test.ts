@@ -109,6 +109,7 @@ describe("parseConfig: valid input", () => {
       source: "file",
       name: "vimma",
       font: "CaskaydiaMono Nerd Font",
+      fontSize: 13,
       colors: { accent: "#aabbcc", mode: "light", split_9: "#ff8800" },
     });
   });
@@ -395,7 +396,7 @@ describe("mergeWithDefaults", () => {
       modal: {},
       unbind: {},
       workspaces: [],
-      theme: { source: "omarchy", name: "vimma", font: "monospace", colors: {} },
+      theme: { source: "omarchy", name: "vimma", font: "monospace", fontSize: 13, colors: {} },
       panes: { max: 8, layout: "dwindle", mainSize: 0.6, maxSplits: 9, newTab: "alone" },
       hintChars: "asdfghjkl",
       sites: [],
@@ -619,5 +620,39 @@ describe("[tabs] close_last", () => {
       path: "tabs.close_last",
       message: "expected a string, got a boolean",
     });
+  });
+});
+
+// docs/specs/ui-font-size.md: an integer in CSS pixels, 9 to 32, 13 when left out.
+describe("[theme] font_size", () => {
+  test.each([9, 13, 32])("[theme] font_size accepts %i", (n) => {
+    const r = parseConfig(toml("[theme]", `font_size = ${n}`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.theme.fontSize).toBe(n);
+  });
+
+  test.each(["8", "33", "13.5", '"14"', "true"])(
+    "font_size %s is an error naming the range",
+    (v) => {
+      const e = oneError(toml("[theme]", `font_size = ${v}`));
+      expect(e).toMatchObject({ line: 2, path: "theme.font_size" });
+      expect(e.message).toBe("must be an integer between 9 and 32 (CSS pixels)");
+    },
+  );
+
+  test("font_size left out resolves to 13", () => {
+    expect(parseConfig(toml("[theme]", 'font = "monospace"')).config?.theme.fontSize).toBe(13);
+    expect(mergeWithDefaults({}).theme.fontSize).toBe(13);
+  });
+
+  test("an unknown [theme] key suggests font_size", () => {
+    const e = oneError(toml("[theme]", "fontsize = 14"));
+    expect(e).toMatchObject({ path: "theme.fontsize", suggestion: "font_size" });
+  });
+
+  test('the annotated config has a font_size line and no "CSS font list"', () => {
+    const text = formatDefaultsToml();
+    expect(text).toMatch(/^font_size = 13 +# /m);
+    expect(text).not.toContain("CSS font list");
   });
 });

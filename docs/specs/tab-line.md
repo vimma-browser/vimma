@@ -309,6 +309,8 @@ hint_chars)` in tab order, and the host reports mode `hint` while the session la
     Omarchy theme and the built-in palettes, light and dark, and a theme switch, like the status
     bar. It hides where the status bar hides (`[inDOMFullscreen]`, `[customizing]`), and with
     the toolbox in browser full screen, because it is part of the toolbox.
+    (Since changed (#1792): the 12 px and the 20 px follow `[theme] font_size`, as the status
+    bar's do; [ui-font-size](ui-font-size.md).)
 20. **Rendering costs one frame at most.** The line redraws at most once per animation frame,
     on the tab events the status bar listens to, the host's state changes, the window's
     workspace changes and the pref. A fit is linear in the tabs: each name is measured once
