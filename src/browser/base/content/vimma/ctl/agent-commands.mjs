@@ -1372,7 +1372,7 @@ const COMMANDS = {
     if (args.save_as !== undefined) takeSave(conn, args.save_as);
     // The question is made from the request that will be sent, and the gate keeps its own
     // frozen copy of it (M62): what is asked is what is sent (decision 16).
-    /** @type {ReturnType<typeof callWhat> & { whole?: string }} */
+    /** @type {ReturnType<typeof callWhat> & { whole?: string, more?: unknown }} */
     let what;
     try {
       what = callWhat(request, {
