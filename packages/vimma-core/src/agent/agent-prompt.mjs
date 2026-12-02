@@ -662,6 +662,18 @@ export function moreNotice(q) {
 }
 
 /**
+ * The built-in agent's transcript line of an `m` answer (docs/specs/agent-apis.md behaviour 42):
+ * what the user allowed, in the words of the question's hint, `→ you allowed this and 10 more
+ * of issues/add-labels`.
+ * @param {Pick<Asked, "what">} q
+ */
+export function moreAnswerText(q) {
+  const more = q.what?.more;
+  const m = more && typeof more === "object" ? /** @type {Record<string, unknown>} */ (more) : {};
+  return `→ you allowed this and ${Number(m.count) || 0} more of ${clean(m.op)}`;
+}
+
+/**
  * Whether a question offers `m` (docs/specs/agent-apis.md behaviours 39 and 50): a single API
  * write's, asked under a grant with an allowance it may make.
  * @param {Pick<Asked, "tool" | "what">} q

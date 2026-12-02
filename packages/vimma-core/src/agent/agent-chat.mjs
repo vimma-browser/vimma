@@ -15,7 +15,7 @@ import { AGENT_GLYPH } from "./agent.mjs";
 import { budgetLimitText } from "./agent-budget.mjs";
 import { endHint } from "./agent-end.mjs";
 import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
-import { checkpointText, isCheckpoint, stepText } from "./agent-prompt.mjs";
+import { checkpointText, isCheckpoint, moreAnswerText, stepText } from "./agent-prompt.mjs";
 import { LOCAL_SERVERS } from "./agent-setup.mjs";
 import { formatConfigError } from "../config/config.mjs";
 
@@ -278,13 +278,14 @@ export class Transcript {
           ? "waiting for you"
           : e.kind === "timeout"
             ? "→ no answer, stopped"
-            : // `here`: `a` on a form checkpoint, which allows it (mcp-consequence K5).
-              e.answer === "once" ||
-                e.answer === "grant" ||
-                e.answer === "here" ||
-                e.answer === "more"
-              ? "→ you said yes"
-              : "→ you said no";
+            : // `more`: `m` on an API write, a yes that says what else it allows
+              // (agent-apis behaviour 42).
+              e.answer === "more"
+              ? moreAnswerText(asked)
+              : // `here`: `a` on a form checkpoint, which allows it (mcp-consequence K5).
+                e.answer === "once" || e.answer === "grant" || e.answer === "here"
+                ? "→ you said yes"
+                : "→ you said no";
     } else {
       step.text = stepText(asked);
       step.outcome =
