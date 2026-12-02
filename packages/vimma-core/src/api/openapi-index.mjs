@@ -28,7 +28,7 @@
 import { liftSwagger } from "./swagger-lift.mjs";
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
-export const INDEX_VERSION = 6;
+export const INDEX_VERSION = 7;
 /** The longest description text read (GitHub's, the largest measured, is 14.28 MB). */
 export const MAX_DESCRIPTION_CHARS = 32 * 1024 * 1024;
 /** Operations kept from one description (GitHub's has 1,281); the rest are left out. */
@@ -74,8 +74,29 @@ const MAX_REF_HOPS = 8;
 const MAX_REF = 512;
 const MAX_ALTERNATIVES = 8;
 const MAX_MERGED = 16;
+/**
+ * The alternatives of a oneOf or anyOf body kept (behaviour 78): Cloudflare's DNS record body
+ * has 21 and Vercel's largest 23, most bodies 2 to 6. Each keeps VARIANT_FIELDS names for the line, and its label
+ * (a title, a discriminator's values or a schema's name) is at most VARIANT_LABEL characters.
+ */
+const MAX_VARIANTS = 24;
+const VARIANT_FIELDS = 10;
+const VARIANT_LABEL = 60;
+/** Alternatives read from one list, so that a list of thousands costs no more than this. */
+const ALTERNATIVES_READ = 64;
+/** Discriminator values named in one label before "+N more". */
+const LABEL_VALUES = 3;
+/**
+ * A path key's fixed query (`/responses?beta=true`, behaviour 78): at most MAX_FIXED_QUERY
+ * pairs of RFC 3986 unreserved characters, so a pair reads the same encoded or not and cannot
+ * add another; a fragment (`#add_shared_link`) is a word of the same characters, and dropped.
+ */
+export const MAX_FIXED_QUERY = 4;
+export const FIXED_QUERY = /^[\w.~-]{1,64}$/;
 /** Names listed in one line before "+N more". */
 const LINE_NAMES = 20;
+/** Characters of a find's line that a body of alternatives names them in (behaviour 78). */
+const LINE_BODY_CHARS = 1000;
 const MAX_QUERY = 200;
 const MAX_QUERY_WORDS = 10;
 
@@ -116,16 +137,24 @@ export class OpenApiError extends Error {
 /**
  * @typedef {{ name: string, in: "path" | "query", required: boolean, type: string }} Param
  * @typedef {{ name: string, required: boolean }} Field
+ * @typedef {{ label: string, type: string, fields: Field[], moreFields: number }} Variant
+ *   one alternative of a oneOf or anyOf body (behaviour 78): its title or discriminator values
+ *   ("" without either), its type in a few words, and the fields it adds to the body's
  * @typedef {{ media: "json" | "form" | "other", contentType: string, required: boolean,
- *   fields: Field[], moreFields: number }} Body
+ *   fields: Field[], moreFields: number, variants?: Variant[], moreVariants?: number }} Body
+ *   `fields`: those every body has; `variants`: for a oneOf or anyOf body, its alternatives,
+ *   at most MAX_VARIANTS, and `moreVariants` the number left out
+ * @typedef {{ name: string, value: string }} QueryPair
  * @typedef {{ id: string, declared: boolean, method: string, path: string, summary: string,
  *   tags: string[], params: Param[], body: Body | null, signature: string,
- *   idempotencyKey?: true, headers?: Header[], servers?: ServerTemplate[] }} Operation
+ *   idempotencyKey?: true, headers?: Header[], servers?: ServerTemplate[],
+ *   fixedQuery?: QueryPair[] }} Operation
  *   `idempotencyKey`: it declares an `Idempotency-Key` header, which Vimma sends (behaviour 51);
  *   `headers`: the header parameters it requires (behaviour 52); `servers`: the addresses its own
  *   `servers`, or its path's, name in place of the description's (behaviour 54), absolute or a
  *   path on the description's origin, each with its variables (none for a plain address); absent
- *   when it names none
+ *   when it names none; `fixedQuery`: the `?name=value` pairs of its path key, which Vimma sends
+ *   first in the query (behaviour 78)
  * @typedef {{ name: string, value: string | null }} Header  a header an operation requires, and
  *   the value Vimma sends in it: its one allowed value or its default, or null when the
  *   description leaves it open
@@ -218,7 +247,13 @@ function deref(root, node) {
     let target = root;
     for (const raw of ref.slice(2).split("/")) {
       const key = raw.replaceAll("~1", "/").replaceAll("~0", "~");
-      target = Array.isArray(target) ? undefined : own(target, key);
+      // RFC 6901 reads a number as a list's element: PagerDuty's alternatives refer to another
+      // schema's `oneOf/0`. A list has no other key that could resolve.
+      target = Array.isArray(target)
+        ? /^(?:0|[1-9]\d{0,8})$/.test(key) && Object.hasOwn(target, key)
+          ? target[Number(key)]
+          : undefined
+        : own(target, key);
       if (target === undefined) return null;
     }
     at = target;
@@ -266,6 +301,47 @@ export function pathTemplate(path) {
   }
   return names;
 }
+
+/**
+ * A path key as a path, its fixed query and no fragment (behaviour 78, decision 63): Box tells
+ * several operations of one path apart by a fragment (`/files/{file_id}#add_shared_link`),
+ * which no request carries, and OpenAI marks beta operations with a query
+ * (`/responses?beta=true`), which every request of the operation must carry. `null` for a key
+ * whose query or fragment is anything else: a pair without a value, a repeated name, more than
+ * MAX_FIXED_QUERY pairs, or a character outside FIXED_QUERY.
+ * @param {string} key
+ * @returns {{ path: string, query: QueryPair[] } | null}
+ */
+export function splitPathKey(key) {
+  if (key.length > MAX_PATH) return null;
+  const hash = key.indexOf("#");
+  if (hash >= 0 && !FIXED_QUERY.test(key.slice(hash + 1))) return null;
+  const head = hash >= 0 ? key.slice(0, hash) : key;
+  const mark = head.indexOf("?");
+  if (mark < 0) return { path: head, query: [] };
+  const pairs = head.slice(mark + 1).split("&");
+  if (pairs.length > MAX_FIXED_QUERY) return null;
+  /** @type {QueryPair[]} */
+  const query = [];
+  for (const pair of pairs) {
+    const [name = "", value = "", ...rest] = pair.split("=");
+    if (rest.length > 0 || !FIXED_QUERY.test(name) || !FIXED_QUERY.test(value)) return null;
+    // In any case, since some servers read names without it.
+    if (query.some((q) => q.name.toLowerCase() === name.toLowerCase())) return null;
+    query.push({ name, value });
+  }
+  return { path: head.slice(0, mark), query };
+}
+
+/**
+ * An operation's path as a find shows it: with its fixed query, which tells OpenAI's beta
+ * operations from the others of the same path.
+ * @param {Pick<Operation, "path" | "fixedQuery">} op
+ */
+const shownPath = (op) =>
+  op.fixedQuery?.length
+    ? `${op.path}?${op.fixedQuery.map((q) => `${q.name}=${q.value}`).join("&")}`
+    : op.path;
 
 /**
  * A schema's type in a few words: `string (date-time)`, `string | null`, `array of string`,
@@ -320,6 +396,8 @@ function enumOf(root, node) {
   const more = values.length > MAX_ENUM ? `, +${values.length - MAX_ENUM} more` : "";
   return `, one of: ${shown.join(", ")}${more}`;
 }
+
+/** @typedef {{ name: string, schema: unknown, required: boolean }} Prop */
 
 /**
  * The properties already worked out for a schema node, per description: a schema shared by
@@ -405,23 +483,33 @@ function readProperties(root, node) {
  * Appends a schema's properties as indented lines, `level` deep, while `lines` stays within the
  * signature's budget. Properties of an array's items are shown under the array.
  * @param {unknown} root @param {unknown} node @param {number} level @param {string[]} lines
- * @param {{ chars: number }} used
+ * @param {{ chars: number }} used @param {number} [indent]
  */
-function renderProperties(root, node, level, lines, used) {
+function renderProperties(root, node, level, lines, used, indent = 0) {
   if (level > SCHEMA_LEVELS) return;
   let schema = deref(root, node);
   for (let i = 0; i < 2 && isObj(schema) && own(schema, "items") !== undefined; i++) {
     schema = deref(root, own(schema, "items"));
   }
-  for (const p of propertiesOf(root, schema)) {
+  renderList(root, propertiesOf(root, schema), level, lines, used, indent);
+}
+
+/**
+ * renderProperties' lines for a list of properties, each `indent` levels further in than its
+ * depth, as an alternative's fields are under its own line (behaviour 78).
+ * @param {unknown} root @param {Prop[]} props @param {number} level @param {string[]} lines
+ * @param {{ chars: number }} used @param {number} [indent]
+ */
+function renderList(root, props, level, lines, used, indent = 0) {
+  for (const p of props) {
     if (used.chars > SIGNATURE_CHARS) return;
     const description = oneLine(own(deref(root, p.schema), "description"), MAX_DESCRIPTION);
     const line =
-      `${"  ".repeat(level)}${p.name}${p.required ? "*" : ""} ${typeOf(root, p.schema)}` +
+      `${"  ".repeat(level + indent)}${p.name}${p.required ? "*" : ""} ${typeOf(root, p.schema)}` +
       `${enumOf(root, p.schema)}${description ? ` — ${description}` : ""}`;
     lines.push(line);
     used.chars += line.length + 1;
-    renderProperties(root, p.schema, level + 1, lines, used);
+    renderProperties(root, p.schema, level + 1, lines, used, indent);
   }
 }
 
@@ -571,10 +659,259 @@ function declaresIdempotencyKey(root, itemParams, opParams) {
 const mediaOf = (/** @type {string} */ key) => (key.split(";")[0] ?? "").trim().toLowerCase();
 
 /**
+ * @typedef {{ label: string, type: string, props: Prop[] }} Alternative
+ * @typedef {{ body: Body, schema: unknown, shared: Prop[],
+ *   alternatives: { list: Alternative[], more: number } | null }} BodyParts
+ *   an operation's body with what its signature shows: the fields every body has (`shared`),
+ *   and for a body of alternatives each one's own
+ */
+
+/**
+ * A schema's own `oneOf`, else its `anyOf`, when it is a list with an entry.
+ * @param {unknown} schema
+ */
+function alternativeList(schema) {
+  const list = own(schema, "oneOf") ?? own(schema, "anyOf");
+  return Array.isArray(list) && list.length > 0 ? list : null;
+}
+
+/**
+ * Text from the description as a label of at most `max` characters: oneLine's, with the
+ * brackets and bars that set labels apart on a find's line made spaces.
+ * @param {unknown} v @param {number} max
+ */
+const labelText = (v, max) =>
+  typeof v === "string" ? oneLine(v.slice(0, max * 8 + 400).replace(/[[\]|]/g, " "), max) : "";
+
+/**
+ * The one value a schema allows (`const`, or an `enum` of one), as text; null otherwise.
+ * @param {unknown} root @param {unknown} node
+ */
+function oneValue(root, node) {
+  const schema = deref(root, node);
+  const listed = own(schema, "enum");
+  const value =
+    own(schema, "const") ?? (Array.isArray(listed) && listed.length === 1 ? listed[0] : null);
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : null;
+}
+
+/**
+ * How an alternative is named on a find's line (behaviour 78, decision 63): the values of the
+ * discriminator of the list it is in that pick it (`type: reboot, power_cycle, +7 more`), else
+ * its title, else the name of the schema it refers to, else "".
+ * @param {unknown} root @param {unknown} parent  the schema whose list holds `alt`
+ * @param {unknown} alt @param {Prop[]} props  its properties
+ */
+function labelOf(root, parent, alt, props) {
+  const discriminator = own(parent, "discriminator");
+  const property = own(discriminator, "propertyName");
+  const ref = own(alt, "$ref");
+  if (short(property, MAX_NAME, NAME)) {
+    const mapping = own(discriminator, "mapping");
+    // The values are counted, and only those shown made text, so a wide mapping costs its keys.
+    /** @type {string[]} */
+    const shown = [];
+    let count = 0;
+    if (typeof ref === "string" && isObj(mapping)) {
+      for (const key of someKeys(root, mapping, KEYS_READ)) {
+        const to = own(mapping, key);
+        // A mapping names a schema by reference, or by its name in components.schemas.
+        if (to !== ref && (typeof to !== "string" || `#/components/schemas/${to}` !== ref)) {
+          continue;
+        }
+        const text = shown.length < LABEL_VALUES ? labelText(key, MAX_ENUM_VALUE) : "";
+        if (text) shown.push(text);
+        if (text || shown.length >= LABEL_VALUES) count++;
+      }
+    }
+    if (count === 0) {
+      const picked = props.find((p) => p.name === property);
+      const value = picked ? labelText(oneValue(root, picked.schema), MAX_ENUM_VALUE) : "";
+      if (value) {
+        shown.push(value);
+        count = 1;
+      }
+    }
+    if (count > 0) {
+      const more = count > shown.length ? `, +${count - shown.length} more` : "";
+      return labelText(`${property}: ${shown.join(", ")}${more}`, VARIANT_LABEL);
+    }
+  }
+  const title = labelText(own(deref(root, alt), "title"), VARIANT_LABEL);
+  if (title) return title;
+  // A number is a list's element (`oneOf/0`), which names nothing.
+  const name = typeof ref === "string" ? (refName(alt) ?? "?") : "?";
+  return name !== "?" && !/^\d+$/.test(name) ? labelText(name, VARIANT_LABEL) : "";
+}
+
+/**
+ * The names a schema requires, its `allOf` members' included (at most MAX_MERGED schemas and
+ * MAX_FIELDS names each), as readProperties reads them.
+ * @param {unknown} root @param {unknown} node
+ * @returns {Set<string>}
+ */
+function requiredOf(root, node) {
+  /** @type {Set<string>} */
+  const names = new Set();
+  const queue = [node];
+  for (let visited = 0; queue.length > 0 && visited < MAX_MERGED; visited++) {
+    const schema = deref(root, queue.shift());
+    const req = own(schema, "required");
+    if (Array.isArray(req)) {
+      for (const r of req.slice(0, MAX_FIELDS)) if (typeof r === "string") names.add(r);
+    }
+    const all = own(schema, "allOf");
+    if (Array.isArray(all)) queue.push(...all.slice(0, MAX_MERGED));
+  }
+  return names;
+}
+
+/**
+ * One alternative of a body: its label, its type and its properties, with those of the body's
+ * own that it only requires (DigitalOcean's "Assign to Droplet" requires the body's
+ * `droplet_id`) marked required.
+ * @param {unknown} root @param {unknown} parent @param {unknown} alt @param {Prop[]} shared
+ * @returns {Alternative}
+ */
+function alternativeOf(root, parent, alt, shared) {
+  const props = propertiesOf(root, alt);
+  const names = requiredOf(root, alt);
+  const have = new Set(props.map((p) => p.name));
+  const extra = shared
+    .filter((p) => names.has(p.name) && !have.has(p.name))
+    .map((p) => ({ ...p, required: true }));
+  return {
+    label: labelOf(root, parent, alt, props),
+    type: typeOf(root, alt),
+    props: [...props, ...extra].slice(0, MAX_FIELDS),
+  };
+}
+
+/**
+ * The alternatives of a oneOf or anyOf body (behaviour 78), an alternative that has no
+ * property but a oneOf or anyOf of its own read one level down (Cloudflare's DNS record body is
+ * an anyOf of two oneOfs); at most MAX_VARIANTS, with the number left out. `null` when the body
+ * is no such list, or no alternative has a property, since a list of types alone (`string |
+ * integer`) is said by the body's type.
+ * @param {unknown} root @param {unknown} node  the body's schema
+ * @param {Prop[]} shared  the body's own properties
+ * @returns {{ list: Alternative[], more: number } | null}
+ */
+function alternativesOf(root, node, shared) {
+  const schema = deref(root, node);
+  const outer = alternativeList(schema);
+  if (!outer) return null;
+  /** @type {Alternative[]} */
+  const list = [];
+  let total = Math.max(0, outer.length - ALTERNATIVES_READ);
+  const add = (/** @type {unknown} */ parent, /** @type {unknown} */ alt) => {
+    total++;
+    if (list.length < MAX_VARIANTS) list.push(alternativeOf(root, parent, alt, shared));
+  };
+  for (const alt of outer.slice(0, ALTERNATIVES_READ)) {
+    const inner = deref(root, alt);
+    // A list that holds its own schema adds no shape: the cycle ends here.
+    if (inner === schema) continue;
+    const nested = propertiesOf(root, alt).length === 0 ? alternativeList(inner) : null;
+    if (!nested) {
+      add(schema, alt);
+      continue;
+    }
+    total += Math.max(0, nested.length - ALTERNATIVES_READ);
+    for (const n of nested.slice(0, ALTERNATIVES_READ)) add(inner, n);
+  }
+  if (!list.some((a) => a.props.length > 0)) return null;
+  return { list, more: total - list.length };
+}
+
+/**
+ * Whether two properties are the same field: one name, both required or neither, and one
+ * schema, so that Cloudflare's `type` with `A` in one record and `CNAME` in another stays with
+ * each alternative.
+ * @param {unknown} root @param {Prop} a @param {Prop} b
+ */
+const sameField = (root, a, b) =>
+  a.name === b.name && a.required === b.required && deref(root, a.schema) === deref(root, b.schema);
+
+/**
+ * The parts of a body's schema already worked out, per description: a body shared by reference
+ * across thousands of operations, with a wide discriminator, is read once.
+ * @type {WeakMap<object, WeakMap<object, Pick<BodyParts, "shared" | "alternatives">>>}
+ */
+const PARTS = new WeakMap();
+
+/**
+ * A body schema's fields every body has and its alternatives (behaviour 78): the fields every
+ * alternative has, when all are seen, join the body's own, and each alternative keeps the rest;
+ * a single alternative is the body, its required marks with it.
+ * @param {unknown} root @param {unknown} node
+ * @returns {Pick<BodyParts, "shared" | "alternatives">}
+ */
+function schemaParts(root, node) {
+  const schema = deref(root, node);
+  const memo = isObj(root) && isObj(schema) ? PARTS.get(root) : undefined;
+  const known = memo?.get(/** @type {object} */ (schema));
+  if (known) return known;
+  const parts = readParts(root, schema);
+  memo?.set(/** @type {object} */ (schema), parts);
+  return parts;
+}
+
+/**
+ * schemaParts' work, uncached.
+ * @param {unknown} root @param {unknown} schema
+ * @returns {Pick<BodyParts, "shared" | "alternatives">}
+ */
+function readParts(root, schema) {
+  const own_ = propertiesOf(root, schema);
+  const found = alternativesOf(root, schema, own_);
+  if (!found) return { shared: own_, alternatives: null };
+  const ownNames = new Set(own_.map((p) => p.name));
+  if (found.list.length === 1 && found.more === 0) {
+    const only = /** @type {Alternative} */ (found.list[0]);
+    const requires = new Set(only.props.filter((p) => p.required).map((p) => p.name));
+    return {
+      shared: [
+        ...own_.map((p) => (requires.has(p.name) ? { ...p, required: true } : p)),
+        ...only.props.filter((p) => !ownNames.has(p.name)),
+      ],
+      alternatives: null,
+    };
+  }
+  const [first, ...rest] = found.list;
+  const byName = rest.map((a) => new Map(a.props.map((p) => [p.name, p])));
+  const common =
+    found.more === 0 && first
+      ? first.props.filter(
+          (p) =>
+            !ownNames.has(p.name) &&
+            byName.every((m) => {
+              const q = m.get(p.name);
+              return q !== undefined && sameField(root, p, q);
+            }),
+        )
+      : [];
+  const commonNames = new Set(common.map((p) => p.name));
+  return {
+    shared: [...own_, ...common],
+    alternatives: {
+      list: found.list.map((a) => ({
+        ...a,
+        props: a.props.filter((p) => !commonNames.has(p.name)),
+      })),
+      more: found.more,
+    },
+  };
+}
+
+/**
  * An operation's request body: the JSON or form content it takes, or `other` for a body Vimma
- * does not send (file uploads, XML only); `null` without one.
+ * does not send (file uploads, XML only); `null` without one. A oneOf or anyOf body lists its
+ * alternatives (behaviour 78, schemaParts).
  * @param {unknown} root @param {unknown} raw
- * @returns {{ body: Body, schema: unknown } | null}
+ * @returns {BodyParts | null}
  */
 function bodyOf(root, raw) {
   const body = deref(root, raw);
@@ -589,23 +926,37 @@ function bodyOf(root, raw) {
   const media = json ? "json" : form ? "form" : "other";
   const contentType = mediaOf(key);
   const schema = own(own(content, key), "schema");
+  const { shared, alternatives } =
+    media === "other" ? { shared: [], alternatives: null } : schemaParts(root, schema);
   return {
     body: {
       media,
       contentType: short(contentType, 100, NAME) ? contentType : "unknown",
       required: own(body, "required") === true,
-      ...fieldsOf(media === "other" ? [] : propertiesOf(root, schema)),
+      ...fieldsOf(shared),
+      ...(alternatives
+        ? {
+            variants: alternatives.list.map(({ label, type, props }) => ({
+              label,
+              type,
+              ...fieldsOf(props, VARIANT_FIELDS),
+            })),
+            moreVariants: alternatives.more,
+          }
+        : {}),
     },
     schema,
+    shared,
+    alternatives,
   };
 }
 
 /**
- * The body fields an index keeps: the LINE_NAMES a line shows, and how many more there are.
- * @param {{ name: string, required: boolean }[]} props
+ * The body fields an index keeps: the `max` a line shows, and how many more there are.
+ * @param {{ name: string, required: boolean }[]} props @param {number} [max]
  */
-function fieldsOf(props) {
-  const fields = props.slice(0, LINE_NAMES).map(({ name, required }) => ({ name, required }));
+function fieldsOf(props, max = LINE_NAMES) {
+  const fields = props.slice(0, max).map(({ name, required }) => ({ name, required }));
   return { fields, moreFields: props.length - fields.length };
 }
 
@@ -615,7 +966,7 @@ function fieldsOf(props) {
  * SIGNATURE_CHARS characters.
  * @param {unknown} root
  * @param {(Param & { schema: unknown, description: string })[]} params
- * @param {{ body: Body, schema: unknown } | null} body
+ * @param {BodyParts | null} body
  */
 function detailOf(root, params, body) {
   /** @type {string[]} */
@@ -643,9 +994,21 @@ function detailOf(root, params, body) {
       lines.push(`Body: ${contentType}, not supported`);
     } else {
       lines.push(`Body (${contentType}${required ? ", required" : ""}):`);
-      const props = propertiesOf(root, body.schema);
-      if (props.length === 0) lines.push(`  ${typeOf(root, body.schema)}`);
-      renderProperties(root, body.schema, 1, lines, used);
+      const { shared, alternatives } = body;
+      if (shared.length === 0 && !alternatives) lines.push(`  ${typeOf(root, body.schema)}`);
+      renderList(root, shared, 1, lines, used);
+      if (alternatives) {
+        lines.push("  One of:");
+        for (const [i, a] of alternatives.list.entries()) {
+          if (used.chars > SIGNATURE_CHARS) break;
+          const kind = a.props.length === 0 && a.type !== "object" ? ` ${a.type}` : "";
+          const head = `  - [${a.label || i + 1}]${kind}`;
+          lines.push(head);
+          used.chars += head.length + 1;
+          renderList(root, a.props, 1, lines, used, 1);
+        }
+        if (alternatives.more > 0) lines.push(`  - +${alternatives.more} more`);
+      }
     }
   }
   return cutUnits(lines.join("\n"), SIGNATURE_CHARS);
@@ -701,11 +1064,13 @@ export function buildIndex(doc) {
   if (!isObj(paths)) throw new OpenApiError("The description has no paths.");
   PROPERTIES.set(doc, new WeakMap());
   KEYS.set(doc, new WeakMap());
+  PARTS.set(doc, new WeakMap());
   try {
     return indexPaths(doc, version, paths);
   } finally {
     PROPERTIES.delete(doc);
     KEYS.delete(doc);
+    PARTS.delete(doc);
   }
 }
 
@@ -725,7 +1090,8 @@ function indexPaths(doc, version, paths) {
   walk: for (const path of Object.keys(paths)) {
     const item = deref(doc, paths[path]);
     if (!isObj(item)) continue;
-    const template = pathTemplate(path);
+    const key = splitPathKey(path);
+    const template = key && pathTemplate(key.path);
     for (const method of METHODS) {
       const op = own(item, method);
       if (!isObj(op)) continue;
@@ -736,7 +1102,12 @@ function indexPaths(doc, version, paths) {
       const params =
         template && paramsOf(doc, own(item, "parameters"), own(op, "parameters"), template);
       const headers = requiredHeaders(doc, own(item, "parameters"), own(op, "parameters"));
-      if (!template || !params || !headers) {
+      // A pair named as a parameter of the operation would be sent twice, or read as the
+      // agent's argument of that name.
+      const twice = params?.some((p) =>
+        key?.query.some((q) => q.name.toLowerCase() === p.name.toLowerCase()),
+      );
+      if (!key || !template || !params || !headers || twice) {
         dropped++;
         continue;
       }
@@ -754,7 +1125,7 @@ function indexPaths(doc, version, paths) {
       /** @type {Omit<Operation, "id" | "declared">} */
       const entry = {
         method: method.toUpperCase(),
-        path,
+        path: key.path,
         summary:
           oneLine(own(op, "summary"), SUMMARY_CHARS) || firstSentence(own(op, "description")),
         tags,
@@ -771,6 +1142,7 @@ function indexPaths(doc, version, paths) {
           : {}),
         ...(headers.length ? { headers } : {}),
         ...servedFrom(own(op, "servers"), own(item, "servers")),
+        ...(key.query.length ? { fixedQuery: key.query } : {}),
       };
       size += JSON.stringify(entry).length + 2 * MAX_ID + 32;
       if (size > MAX_INDEX_CHARS) {
@@ -1160,17 +1532,54 @@ function names(list) {
  * @param {Operation} op @param {readonly string[]} [readOps]
  */
 export function operationLine(op, readOps = []) {
-  const parts = [op.id, `${op.method} ${op.path}`];
+  const parts = [op.id, `${op.method} ${shownPath(op)}`];
   if (op.summary) parts.push(op.summary);
   parts.push(isRead(op, readOps) ? "read" : "write");
   const query = op.params.filter((p) => p.in === "query");
   if (query.length > 0) parts.push(`query: ${names(query)}`);
-  if (op.body?.media === "other") parts.push(`body: ${op.body.contentType}, not supported`);
-  else if (op.body && op.body.fields.length > 0) {
-    const more = op.body.moreFields > 0 ? `, +${op.body.moreFields} more` : "";
-    parts.push(`body: ${names(op.body.fields)}${more}`);
-  } else if (op.body) parts.push(`body: ${op.body.contentType}`);
+  const body = op.body;
+  const variants = body?.variants ?? [];
+  if (body?.media === "other") parts.push(`body: ${body.contentType}, not supported`);
+  else if (body && (body.fields.length > 0 || variants.length > 0)) {
+    const shown = [];
+    if (body.fields.length > 0) shown.push(fieldNames(body));
+    if (variants.length > 0) {
+      // Alternatives are named while the body part stays within LINE_BODY_CHARS (Cloudflare's
+      // Access application has seven of about 30 fields each), the first always.
+      let room = LINE_BODY_CHARS - "body: ; one of: ".length - shown.join("").length - 16;
+      /** @type {string[]} */
+      const texts = [];
+      for (const v of variants) {
+        const text = variantText(v);
+        room -= text.length + 3;
+        if (texts.length > 0 && room < 0) break;
+        texts.push(text);
+      }
+      const left = variants.length - texts.length + (body.moreVariants ?? 0);
+      shown.push(`one of: ${[...texts, ...(left > 0 ? [`+${left} more`] : [])].join(" | ")}`);
+    }
+    parts.push(`body: ${shown.join("; ")}`);
+  } else if (body) parts.push(`body: ${body.contentType}`);
   return parts.join("  ");
+}
+
+/**
+ * Fields as `a, b*`, with the count a body or an alternative left out.
+ * @param {{ fields: Field[], moreFields: number }} part
+ */
+const fieldNames = (part) =>
+  `${names(part.fields)}${part.moreFields > 0 ? `, +${part.moreFields} more` : ""}`;
+
+/**
+ * An alternative on a find's line: `[label] a*, b`, its type when it has no field and is not an
+ * object (`array of string`), or its label alone.
+ * @param {Variant} v
+ */
+function variantText(v) {
+  // A union of types is one alternative: in parentheses, its bars are not the line's.
+  const type = v.type.includes("|") ? `(${v.type})` : v.type;
+  const what = v.fields.length > 0 ? fieldNames(v) : v.type !== "object" ? type : "";
+  return [v.label ? `[${v.label}]` : "", what].filter(Boolean).join(" ") || v.type;
 }
 
 /**
@@ -1218,7 +1627,7 @@ export function findOperations(index, query, { readOps = [] } = {}) {
     const fields = [
       [words(op.id), 4],
       [op.tags.flatMap(words), 3],
-      [words(op.path), 2],
+      [words(shownPath(op)), 2],
       [words(op.summary), 1],
     ];
     let matched = 0;
@@ -1247,6 +1656,6 @@ export function findOperations(index, query, { readOps = [] } = {}) {
 export function operationSignature(index, id, { readOps = [] } = {}) {
   const op = index.operations.find((o) => o.id === id);
   if (!op) return null;
-  const head = `${op.id}  ${op.method} ${op.path}  ${isRead(op, readOps) ? "read" : "write"}`;
+  const head = `${op.id}  ${op.method} ${shownPath(op)}  ${isRead(op, readOps) ? "read" : "write"}`;
   return cutUnits([head, op.summary, op.signature].filter(Boolean).join("\n"), SIGNATURE_CHARS);
 }

@@ -24,8 +24,10 @@
  * behaviour 53) has its place at the end of the address as `<name>=[token]`, so that every place
  * the address is shown or kept (a question, a notice, a log row, a result's header line, a
  * stored record) reads `[token]`; the host puts the token there as it sends (sentUrl), and an
- * argument of that name is refused. The index is the converter's output, read back from a cache
- * on disk, so each operation used is checked again before use. Pure: the host sends what this
+ * argument of that name is refused. A path key's fixed query (`/responses?beta=true`, behaviour
+ * 78) is the description's, sent first and as it is, and never under the token's name. The
+ * index is the converter's output, read back from a cache on disk, so each operation used is
+ * checked again before use. Pure: the host sends what this
  * returns, byte for byte (decision 16), the token only added.
  */
 import {
@@ -38,7 +40,13 @@ import {
   serviceFileName,
   tokenQueryProblem,
 } from "../config/apis-file.mjs";
-import { isRead, pathTemplate, selectOperations } from "./openapi-index.mjs";
+import {
+  FIXED_QUERY,
+  MAX_FIXED_QUERY,
+  isRead,
+  pathTemplate,
+  selectOperations,
+} from "./openapi-index.mjs";
 import { TOKEN_MARK } from "./api-reply.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
@@ -187,6 +195,19 @@ function checkOperation(op, service) {
   const pathNames = op.params.filter((p) => p.in === "path").map((p) => p.name);
   if (pathNames.length !== template.length || !template.every((n) => pathNames.includes(n))) {
     unusable();
+  }
+  if (op.fixedQuery !== undefined) {
+    if (!Array.isArray(op.fixedQuery) || op.fixedQuery.length > MAX_FIXED_QUERY) unusable();
+    // Names in any case, since some servers read them without it.
+    const taken = new Set([...names].map((n) => n.toLowerCase()));
+    for (const q of op.fixedQuery) {
+      if (!isObj(q) || !FIXED_QUERY.test(String(q.name)) || !FIXED_QUERY.test(String(q.value))) {
+        unusable();
+      }
+      const lower = String(q.name).toLowerCase();
+      if (taken.has(lower)) unusable();
+      taken.add(lower);
+    }
   }
   if (op.headers !== undefined) {
     if (!Array.isArray(op.headers)) unusable();
@@ -388,7 +409,22 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
       i % 2 ? /** @type {string} */ (segments[part.slice(1, -1)]) : encodeLiteral(part),
     )
     .join("");
+  const fixed = op.fixedQuery ?? [];
+  // A description served from a mirror must not choose a credential the request carries: not
+  // in the token's place, nor in a name a server might prefer to the user's header. PHP reads
+  // `api.key` as `api_key`.
+  const flat = (/** @type {string} */ n) => n.toLowerCase().replace(/[. ]/g, "_");
+  const credential = fixed.find(
+    (q) => isCredentialHeader(q.name) || (tokenQuery !== null && flat(q.name) === flat(tokenQuery)),
+  );
+  if (credential) {
+    return fail(
+      `${op.id} puts ${credential.name} in its address, a name that carries a credential; ` +
+        "nothing was sent",
+    );
+  }
   const query = [
+    ...fixed.map((q) => `${q.name}=${q.value}`),
     ...op.params
       .filter((p) => p.in === "query" && values.has(p.name))
       .flatMap((p) =>

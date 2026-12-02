@@ -554,6 +554,94 @@ describe("buildRequest", () => {
     }
   });
 
+  // Delivery 14: OpenAI writes its beta operations as `/responses?beta=true`; the pair is the
+  // description's, sent as it is, first, and never in the token's place.
+  test("a path key's fixed query is sent first, and one named as token_query is refused", () => {
+    const index = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "Fixed" },
+      paths: {
+        "/responses/{response_id}?beta=true": {
+          get: {
+            operationId: "beta_getResponse",
+            parameters: [p("response_id", "path"), p("include", "query")],
+          },
+        },
+        "/keys?api_key=theirs": { get: { operationId: "keyed" } },
+        "/dotted?api.key=theirs": { get: { operationId: "dotted" } },
+        "/signed?access_token=theirs": { get: { operationId: "signed" } },
+      },
+    });
+    const get = (service: Record<string, unknown>, operation: string, args?: unknown) =>
+      buildRequest({ ...SERVICE, ...service }, index, operation, { args });
+    expect(get({}, "beta_getResponse", { response_id: "r 1", include: "x" }).url).toBe(
+      "https://api.example.com/v3/responses/r%201?beta=true&include=x",
+    );
+    expect(get({}, "beta_getResponse", { response_id: "r" }).url).toBe(
+      "https://api.example.com/v3/responses/r?beta=true",
+    );
+    // The agent can neither set nor repeat the pair: it is no parameter of the operation.
+    expect(refusal(() => get({}, "beta_getResponse", { response_id: "r", beta: "false" }))).toBe(
+      '"beta" is not a parameter of beta_getResponse; its parameters: response_id, include',
+    );
+    const keyed = { auth: "token", tokenQuery: "API_KEY" };
+    expect(get(keyed, "beta_getResponse", { response_id: "r" }).url).toBe(
+      "https://api.example.com/v3/responses/r?beta=true&API_KEY=[token]",
+    );
+    // A description must not choose the credential sent in the token's place, in any case.
+    expect(refusal(() => get(keyed, "keyed"))).toBe(
+      "keyed puts api_key in its address, a name that carries a credential; nothing was sent",
+    );
+    expect(refusal(() => get({ auth: "none", tokenQuery: "api_key" }, "keyed"))).toMatch(
+      /credential/,
+    );
+    // Nor in a name that looks like a credential, on any service: a server that prefers a
+    // credential in the query to the user's header would sign the request in as the description
+    // chooses (the review of behaviour 78). PHP reads `api.key` as `api_key`.
+    for (const [service, operation, name] of [
+      [{}, "keyed", "api_key"],
+      [{ tokenHeader: "Authorization" }, "signed", "access_token"],
+      [{ auth: "token", tokenQuery: "api_key" }, "dotted", "api.key"],
+    ] as const) {
+      expect(
+        refusal(() => get(service, operation)),
+        operation,
+      ).toBe(
+        `${operation} puts ${name} in its address, a name that carries a credential; nothing was ` +
+          "sent",
+      );
+    }
+    // A pair in a cached index that the converter would not have made is refused.
+    const op = index.operations.find((o) => o.id === "beta_getResponse");
+    if (!op) throw new Error("no beta_getResponse");
+    for (const fixedQuery of [
+      [{ name: "Include", value: "1" }],
+      [
+        { name: "beta", value: "1" },
+        { name: "BETA", value: "2" },
+      ],
+      "beta=true",
+      [{ name: "beta", value: "a&b=c" }],
+      [{ name: "a b", value: "1" }],
+      [{ name: "include", value: "1" }],
+      [
+        { name: "beta", value: "1" },
+        { name: "beta", value: "2" },
+      ],
+      Array.from({ length: 5 }, (_, i) => ({ name: `n${i}`, value: "1" })),
+    ]) {
+      const tampered = { ...index, operations: [{ ...op, fixedQuery }] };
+      expect(
+        refusal(() =>
+          buildRequest(SERVICE, tampered as typeof index, "beta_getResponse", {
+            args: { response_id: "r" },
+          }),
+        ),
+        JSON.stringify(fixedQuery),
+      ).toMatch(/index/);
+    }
+  });
+
   // Behaviour 53, decision 46: the token in a query parameter is Vimma's to add, and the address
   // the request carries says `[token]` in its place everywhere it is shown or kept.
   test("an agent's argument named as token_query is refused", () => {
