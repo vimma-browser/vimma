@@ -338,7 +338,7 @@ export function splitPathKey(key) {
  * operations from the others of the same path.
  * @param {Pick<Operation, "path" | "fixedQuery">} op
  */
-const shownPath = (op) =>
+export const shownPath = (op) =>
   op.fixedQuery?.length
     ? `${op.path}?${op.fixedQuery.map((q) => `${q.name}=${q.value}`).join("&")}`
     : op.path;

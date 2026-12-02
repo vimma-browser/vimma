@@ -2021,9 +2021,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   row with the reply's status or why it stopped. What comes from the network, a reply, its next
   page's address, a redirect's target, and the summaries and signatures of a description,
   **must** come back inside the untrusted-content delimiters (M7), which `wrapUntrusted` keeps
-  well-formed whatever the text holds; so **must** the names a description chose (its parameters,
-  its header names and its fixed query names) when a tool error lists or names them, after
-  Vimma's own words, because twenty short names in a row can read as a sentence; the header line outside them is Vimma's own words and
+  well-formed whatever the text holds; so **must** the names a description chose (its
+  parameters, header names, fixed query names and body types) when a tool error lists them or
+  names one the agent did not give, after Vimma's own words, because twenty short names in a
+  row can read as a sentence; the header line outside them is Vimma's own words and
   numbers, with only short printable keys of a JSON reply and a media type shown in full only
   when it is one of a fixed list (else as `application/*+json` and the like). A reply is cut at the service's or
   the agent's cap (20,000 characters by default), and one that is not JSON or text is refused
@@ -2260,7 +2261,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   error or stored conversation record shows or keeps; `ApiHost` puts the token, percent-encoded,
   in that place only as it hands the address to the network (`sentUrl`, which refuses an
   address that does not end with it), after the checks above. An agent's argument of that name, in
-  any case and with `.` and a space read as `_` (as PHP reads `api.key`), is a tool error, also for an operation that does not declare it, and so is a
+  any reading PHP gives it (any case, cut at a NUL, leading spaces dropped, `.` and a space
+  as `_`, the name before a `[`, and an unmatched `[` as `_`), is a tool error, also for an
+  operation that does not declare it, and so is a
   top-level body field of that name, since some frameworks read body fields as query
   parameters: an agent cannot set the parameter itself, so it can neither choose the credential
   the service takes nor learn the token from a reply that echoes a value of its own. A query
@@ -2878,9 +2881,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   before it is ignored. `m` sends the write that was asked, as `y` does, and allows, for that
   connection under that grant, at most 10 later single writes of the same service at the same
   origin and the same operation id (`api:<name>:<origin>:<operation>`). A later write is
-  covered only when its operation has the method and path template the allowance recorded
-  when it was made, since a description downloaded again or a local description edited can
-  give the id another of either without moving the service's revision, and it has the same top-level body keys and the same query parameter names as
+  covered only when its operation has the method and the path key (the path template with
+  its fixed query) the allowance recorded when it was made, since a description downloaded
+  again or a local description edited can give the id another of either without moving the
+  service's revision, and when it has the same top-level body keys and the same query
+  parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
   most twice the length of the one asked or 2,000 characters when that is more; any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -2945,6 +2950,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a kept service an agent proposed offers no m until the user confirms it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a held allowance covers a write only while the service is as it was and still offers it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`an operation whose method or path template changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an operation whose path key's fixed query changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an_operation_whose_method_changed_in_its_description_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),

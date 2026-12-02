@@ -165,7 +165,7 @@ const isScalar = (v) =>
   typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
 
 /**
- * Names the description chose (its parameters, headers and fixed query), after `lead`: inside
+ * Names the description chose (its parameters, headers, fixed query and body types), after `lead`: inside
  * the untrusted-content delimiters, as the rest of a description's text reaches the agent
  * (security M70), since together they can read as a sentence.
  * @param {string} lead @param {readonly string[]} names
@@ -178,11 +178,20 @@ const described = (lead, names) =>
   );
 
 /**
- * A parameter name as servers may read it: in any case, with `.` and a space as `_`, as PHP
- * reads them, so that `api.key` and `API KEY` reach such a server as `api_key`.
+ * A parameter name as servers may read it: in any case, cut at a NUL (a C string), without
+ * leading spaces, and with `.` and a space as `_`, as PHP reads names, so that `api.key` and
+ * `API KEY` reach such a server as `api_key`.
  * @param {string} name
  */
-const flat = (name) => name.toLowerCase().replace(/[. ]/g, "_");
+const flat = (name) =>
+  (name.split("\0")[0] ?? "").replace(/^ +/, "").toLowerCase().replace(/[. ]/g, "_");
+
+/**
+ * The names a server may read `name` as: `flat`, and PHP's two readings of a `[`, the name
+ * before it (`api_key[x]` as a list of `api_key`) and an unmatched one as `_` (`api[key`).
+ * @param {string} name
+ */
+const readings = (name) => [flat(name.split("[")[0] ?? ""), flat(name.replace("[", "_"))];
 
 /**
  * Throws when an index entry is not one the converter makes: a method, a path template, path
@@ -381,9 +390,9 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   }
   // Behaviour 53: the token's place is added only while Vimma sends the token.
   const placed = tokenQuery !== null && service.auth === "token";
-  /** Whether `key` names the token's parameter as some server may read it (`flat`). */
+  /** Whether `key` names the token's parameter as some server may read it (`readings`). */
   const isTokenName = (/** @type {string} */ key) =>
-    tokenQuery !== null && flat(key) === flat(tokenQuery);
+    tokenQuery !== null && readings(key).includes(flat(tokenQuery));
   /** @type {Map<string, string[]>} */
   const values = new Map();
   for (const key of Object.keys(given)) {
@@ -497,7 +506,13 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     if (hasBody) fail(`${op.id} takes no body`);
   } else if (op.body.media === "other") {
     if (hasBody || op.body.required) {
-      fail(`${op.id} takes a ${op.body.contentType} body, which Vimma does not send`);
+      fail(
+        described(
+          `${op.id} takes a body of a type Vimma does not send. The type, as the description ` +
+            "names it",
+          [op.body.contentType],
+        ),
+      );
     }
   } else if (!hasBody) {
     if (op.body.required) fail(`${op.id} needs a body`);

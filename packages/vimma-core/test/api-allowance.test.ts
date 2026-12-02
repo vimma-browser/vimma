@@ -772,4 +772,23 @@ describe("an allowance names the operation's method and path", () => {
       expect(fitsAllowance(offer, writeShape(op, later, gh))).toBe(false);
     }
   });
+
+  test("an operation whose path key's fixed query changed is not covered", () => {
+    const first = moved("post", "/repos/{owner}/{repo}/issues/{issue_number}/labels?mode=a");
+    const firstOp = first.operations[0];
+    if (!firstOp) throw new Error("no operation");
+    const offer = allowanceOffer(gh, firstOp, write(first, 1), {
+      granted: true,
+      tried: false,
+      batch: false,
+    });
+    if (!offer) throw new Error("no offer");
+    expect(offer.path).toBe("/repos/{owner}/{repo}/issues/{issue_number}/labels?mode=a");
+    const held = { ...offer, rev: 0 };
+    expect(coveredBy(held, gh, firstOp, write(first, 2), 0)).toBe(true);
+    const later = moved("post", "/repos/{owner}/{repo}/issues/{issue_number}/labels?mode=b");
+    const op = later.operations[0];
+    if (!op) throw new Error("no operation");
+    expect(coveredBy(held, gh, op, write(later, 2), 0)).toBe(false);
+  });
 });

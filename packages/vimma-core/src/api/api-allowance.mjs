@@ -12,6 +12,7 @@
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { encodeLiteral } from "./api-request.mjs";
+import { shownPath } from "./openapi-index.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { Operation } from "./openapi-index.mjs" */
@@ -183,7 +184,7 @@ function bodyKeys(body) {
 
 /**
  * The shape of a write `request` of `op` sent to `service` (decision 42).
- * @param {Pick<Operation, "id" | "method" | "path">} op
+ * @param {Pick<Operation, "id" | "method" | "path" | "fixedQuery">} op
  * @param {Readonly<ApiRequest>} request
  * @param {Pick<ApiService, "name" | "origin" | "base">} service
  * @returns {WriteShape}
@@ -212,7 +213,8 @@ export function writeShape(op, request, service) {
     service: service.name,
     op: op.id,
     method: request.method,
-    path: op.path,
+    // With the path key's fixed query (behaviour 78): either changing is another operation.
+    path: shownPath(op),
     args,
     query: [...new Set([...url.searchParams.keys()])].sort(),
     body: bodyKeys(request.body),

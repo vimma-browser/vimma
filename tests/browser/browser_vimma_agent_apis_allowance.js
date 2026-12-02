@@ -488,3 +488,35 @@ add_task(async function m_pressed_in_the_window_makes_the_allowance() {
   });
   await SpecialPowers.popPrefEnv();
 });
+
+add_task(async function an_operation_whose_method_changed_in_its_description_asks_again() {
+  // A local description: refreshing it changes the index without changing the service's file.
+  const text = await (await fetch(`${SERVICE}?allowance`, { cache: "no-store" })).text();
+  const entry = `spec = "described.json"\nbase = "${BASE}"\n`;
+  await withApis(entry, async (dir) => {
+    const local = PathUtils.join(dir, "apis", "described.json");
+    await IOUtils.writeUTF8(local, text);
+    const c = await agentClient();
+    await grant(c);
+    await allow(c, 1);
+    Assert.equal((await unasked(c, write(2))).result?.status, 201, "covered as it was");
+    // addLabels becomes the PUT and setLabels the POST of the same path.
+    const swapped = JSON.parse(text);
+    const item = swapped.paths["/{folder}/{script}"];
+    [item.post.operationId, item.put.operationId] = [item.put.operationId, item.post.operationId];
+    await IOUtils.writeUTF8(local, JSON.stringify(swapped));
+    Assert.ok(!(await ApiHost.refresh("fixture")).error, "the description is read again");
+    const { id, q } = await asked(c, write(3));
+    Assert.equal(q.what.method, "PUT", "the write asks, with the method it has now");
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
+    Assert.deepEqual(
+      (await served()).map((s) => [s.n, s.method]),
+      [
+        [1, "POST"],
+        [2, "POST"],
+      ],
+    );
+    c.close();
+  });
+});
