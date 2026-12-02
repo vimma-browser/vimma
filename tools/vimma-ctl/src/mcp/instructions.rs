@@ -215,7 +215,7 @@ mod tests {
     /// CLI that loads tool descriptions only on demand (Claude Code's tool search) sees the
     /// instructions and the tools' names alone, so a task that gave a service's description
     /// read its pages instead of proposing it, and a task that asked for a CSV file reached for
-    /// the CLI's own file tools instead of save_as. The instructions name both; the proposal
+    /// the CLI's own file tools instead of `save_as`. The instructions name both; the proposal
     /// only for a description the user gave or the task needs, so that a description met on a
     /// page is not turned into a question, and only when the agent has the tool, since the
     /// built-in agent is offered the API tools only while a service is set up (decision 11).
