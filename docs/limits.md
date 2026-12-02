@@ -201,12 +201,17 @@ the [user guide](guide.md); planned work is on the
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
-- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON
-  only, never YAML or Swagger 2.0; a service authenticates with no token or with one token in a
-  header, never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies
-  and streams are not supported. A `GET` that changes something on a service that misuses the
-  method runs as a read, under the agent's grant. What an agent reads with your token can leave
-  in the address of a page it opens later, as page text can. A write's question cuts each value
+- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON only,
+  never YAML or Swagger 2.0; a service authenticates with no token or with one token in a header,
+  never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies and streams
+  are not supported. A body that takes one of several shapes shows the agent its first 24, and a
+  find's line names the first and as many more as fit in 1,000 characters; an operation whose path
+  the description writes with a query other than up to four fixed `name=value` pairs, or with a
+  fragment that is not one word, is left out, and one whose fixed pair's name looks like a
+  credential (`access_token=…`) cannot be called. A `GET` that changes something on a service that
+  misuses the method runs as a read, under the agent's grant. What an agent reads with your token
+  can leave in the address of a page it opens later, as page text can. A write's question cuts each
+  value
   at 40 columns; `:mcp request` shows the whole body. `base` cannot be a local address or name,
   so a service on your own network is reachable only through its pages, and the check of the
   address a name resolves to does not see through a proxy. `:mcp log` keeps the last 500 requests

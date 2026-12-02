@@ -2049,12 +2049,31 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   names `token_header` and `:api token`. A required header the description leaves open is a
   tool error that names the header and `[headers]`, before anything is asked or sent. The
   headers are part of the frozen request that M72's checks of the entry hold to, go to `base`
-  alone, and never follow a redirect, since none is followed. Not covered: a description can
+  alone, and never follow a redirect, since none is followed. A path key's fixed query (behaviour
+  78, decision 63: OpenAI's `/responses?beta=true`) is the description's as well: the converter
+  keeps at most four `name=value` pairs of RFC 3986 unreserved
+  characters, each name once and none the operation also declares, compared in any case, and the
+  request **must** carry them first in its query, as they are, never as an argument of the agent's;
+  a pair named as the service's `token_query` (in any case, `.` and space read as `_`, as PHP reads
+  them) or with a name that looks like a credential by the words above makes the call a tool error
+  before anything is asked, on every service, because a description served from a mirror could
+  otherwise choose the credential sent, in the token's place or in a query parameter a service
+  prefers to the user's header. The pairs are part of the whole address that the question, the
+  notice and `:mcp log` show; a fragment in a path key is dropped and never sent. The labels of a
+  body's alternatives (a discriminator's values, a title or a schema's name) are description text
+  like a summary: one line of at most 60 characters without controls or markup, inside the
+  untrusted-content delimiters with the rest of a find's result. Not covered: a description can
   make Vimma send a header of its choosing whose name is not a credential's, such as an account
-  or tenant name, to `base`; a write's question says that headers go with it and its
-  `:mcp request` shows each with its value (M72), while a read under a grant is not asked.
+  or tenant name, to `base`, or a fixed query pair whose name does not look like a
+  credential's; a write's
+  question says that headers go with it and its `:mcp request` shows each with its value
+  (M72), and shows the address whole, while a read under a grant is not asked.
   [`a required header with one value or a default is recorded to be sent`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a required header is sent from the description or the headers table, and none is open`](../../packages/vimma-core/test/api-request.test.ts),
+  [`a path key's fixed query is sent first, and one named as token_query is refused`](../../packages/vimma-core/test/api-request.test.ts),
+  [`a path key's fragment is dropped and its ?name=value pairs are sent as they are`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`alternatives stay within their limits, and their labels are one short line`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a shared body of alternatives with a wide discriminator is read once`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
