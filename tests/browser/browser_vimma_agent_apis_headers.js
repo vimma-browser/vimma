@@ -167,9 +167,10 @@ add_task(
       Assert.equal(r.error?.code, "invalid-args");
       Assert.equal(
         r.error?.message,
-        "lookup needs the header X-Account, which the description leaves open: tell the user to " +
-          "set it in the [headers] table of apis/fixture.toml",
-        "the error names the header and the table",
+        "lookup needs a header the description leaves open: tell the user to set it in the " +
+          "[headers] table of apis/fixture.toml. The header, as the description names it:\n" +
+          "<untrusted-web-content>\nX-Account\n</untrusted-web-content>",
+        "the error names the table, and the header as untrusted text",
       );
       Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
       Assert.equal(await calls(), 0, "nothing was sent");

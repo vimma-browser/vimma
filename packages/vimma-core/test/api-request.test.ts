@@ -3,6 +3,7 @@
 // an address under the service's base, with each path argument one encoded segment, and the agent
 // can set neither a header nor the method.
 import { describe, expect, test } from "vitest";
+import { wrapUntrusted } from "../src/agent/agent.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import {
   ApiRequestError,
@@ -243,13 +244,14 @@ describe("buildRequest", () => {
 
   test("an undeclared argument, a missing required one and a stray body are errors", () => {
     expect(refusal(() => list({ stat: "open" }))).toBe(
-      '"stat" is not a parameter of issues/list; its parameters: owner, repo, state, per_page, labels[], since',
+      '"stat" is not a parameter of issues/list; its parameters, as the description names them:\n' +
+        wrapUntrusted("owner, repo, state, per_page, labels[], since"),
     );
     expect(refusal(() => build("issues/list", { owner: "o", repo: "r" }))).toBe(
-      "issues/list needs since",
+      "issues/list needs parameters the description names:\n" + wrapUntrusted("since"),
     );
     expect(refusal(() => build("issues/list", { since: "x" }))).toBe(
-      "issues/list needs owner, repo",
+      "issues/list needs parameters the description names:\n" + wrapUntrusted("owner, repo"),
     );
     expect(refusal(() => build("repos/check", { owner: "o", repo: "r" }, {}))).toBe(
       "repos/check takes no body",
@@ -258,7 +260,9 @@ describe("buildRequest", () => {
       "issues/create needs a body",
     );
     expect(refusal(() => build("upload", undefined, { a: 1 }))).toBe(
-      "upload takes a multipart/form-data body, which Vimma does not send",
+      "upload takes a body of a type Vimma does not send. The type, as the description names " +
+        "it:\n" +
+        wrapUntrusted("multipart/form-data"),
     );
     expect(refusal(() => build("nope"))).toBe(
       'test has no operation "nope": search with vimma_api_find, or use the service\'s pages',
@@ -377,22 +381,25 @@ describe("buildRequest", () => {
     expect(build("root")).not.toHaveProperty("headers");
     // A required header without a value: a tool error naming it and the table, nothing built.
     expect(refusal(() => call("open"))).toBe(
-      "open needs the header X-Account, which the description leaves open: tell the user to " +
-        "set it in the [headers] table of apis/test.toml",
+      "open needs a header the description leaves open: tell the user to set it in the " +
+        "[headers] table of apis/test.toml. The header, as the description names it:\n" +
+        wrapUntrusted("X-Account"),
     );
     expect(call("open", { headers: [["X-Account", "acme"]] }).headers).toEqual([
       ["X-Account", "acme"],
     ]);
     // One that looks like a credential is the token's: it points to token_header and :api token.
     expect(refusal(() => call("key"))).toBe(
-      "key needs the header X-Api-Key, which holds a credential: tell the user to set " +
-        'token_header = "X-Api-Key" in apis/test.toml and run :api token test',
+      "key needs a header that holds a credential: tell the user to set token_header in " +
+        "apis/test.toml to its name and run :api token test. The header, as the description " +
+        "names it:\n" +
+        wrapUntrusted("X-Api-Key"),
     );
     expect(call("key", { auth: "token", tokenHeader: "x-api-key" })).not.toHaveProperty("headers");
     // A description's value for such a name is never sent, since a description from a mirror
     // could sign the user's requests in to another account with it: only the token covers it.
     expect(refusal(() => call("keyDefault"))).toMatch(
-      /^keyDefault needs the header X-Api-Key, which holds a credential/,
+      /^keyDefault needs a header that holds a credential/,
     );
     expect(call("keyDefault", { auth: "token", tokenHeader: "X-Api-Key" })).not.toHaveProperty(
       "headers",
@@ -582,7 +589,9 @@ describe("buildRequest", () => {
     );
     // The agent can neither set nor repeat the pair: it is no parameter of the operation.
     expect(refusal(() => get({}, "beta_getResponse", { response_id: "r", beta: "false" }))).toBe(
-      '"beta" is not a parameter of beta_getResponse; its parameters: response_id, include',
+      '"beta" is not a parameter of beta_getResponse; its parameters, as the description names ' +
+        "them:\n" +
+        wrapUntrusted("response_id, include"),
     );
     const keyed = { auth: "token", tokenQuery: "API_KEY" };
     expect(get(keyed, "beta_getResponse", { response_id: "r" }).url).toBe(
@@ -590,7 +599,9 @@ describe("buildRequest", () => {
     );
     // A description must not choose the credential sent in the token's place, in any case.
     expect(refusal(() => get(keyed, "keyed"))).toBe(
-      "keyed puts api_key in its address, a name that carries a credential; nothing was sent",
+      "keyed puts a name that carries a credential in its address; nothing was sent. The name, " +
+        "as the description gives it:\n" +
+        wrapUntrusted("api_key"),
     );
     expect(refusal(() => get({ auth: "none", tokenQuery: "api_key" }, "keyed"))).toMatch(
       /credential/,
@@ -607,8 +618,8 @@ describe("buildRequest", () => {
         refusal(() => get(service, operation)),
         operation,
       ).toBe(
-        `${operation} puts ${name} in its address, a name that carries a credential; nothing was ` +
-          "sent",
+        `${operation} puts a name that carries a credential in its address; nothing was sent. ` +
+          `The name, as the description gives it:\n${wrapUntrusted(name)}`,
       );
     }
     // A pair in a cached index that the converter would not have made is refused.
@@ -719,7 +730,7 @@ describe("buildRequest", () => {
           args: { repo: "r", since: "s" },
         }),
       ),
-    ).toBe("issues/list needs owner");
+    ).toBe("issues/list needs parameters the description names:\n" + wrapUntrusted("owner"));
     // Without auth = "token" no place is added, and a required parameter is still required.
     expect(
       refusal(() =>
@@ -727,6 +738,120 @@ describe("buildRequest", () => {
           args: { owner: "o", repo: "r" },
         }),
       ),
-    ).toBe("issues/list needs since");
+    ).toBe("issues/list needs parameters the description names:\n" + wrapUntrusted("since"));
+  });
+});
+
+describe("the token parameter's name, folded as servers read it", () => {
+  // PHP reads `.` and a space in a parameter name as `_`, and some servers read names in any
+  // case, so each of these names reaches such a server as the token's parameter.
+  const keyed = { ...SERVICE, auth: "token" as const, tokenQuery: "api_key" };
+  const dotted = buildIndex({
+    openapi: "3.0.3",
+    info: { title: "Dotted" },
+    paths: {
+      "/search": {
+        get: { operationId: "find", parameters: [p("api.key", "query"), p("q", "query")] },
+      },
+    },
+  });
+
+  test("an argument or a body field named as token_query after folding is refused", () => {
+    for (const name of [
+      "api.key",
+      "API KEY",
+      "Api.Key",
+      "api_key",
+      "api[key",
+      " api_key",
+      "api_key\u0000x",
+      "api_key[x]",
+      "api_key[]",
+    ]) {
+      expect(
+        refusal(() =>
+          buildRequest(keyed, INDEX, "PostCustomers", { body: { [name]: "x", email: "e" } }),
+        ),
+        name,
+      ).toMatch(/has the name of the service's token parameter, which Vimma sets; leave it out$/);
+      expect(
+        refusal(() => buildRequest(keyed, INDEX, "search", { body: { [name]: "x" } })),
+        name,
+      ).toMatch(/token parameter/);
+      expect(
+        refusal(() => buildRequest(keyed, INDEX, "root", { args: { [name]: "x" } })),
+        name,
+      ).toMatch(/is the service's token parameter, which Vimma sets; leave it out$/);
+    }
+    // A parameter the description declares under such a name is the token's too.
+    expect(
+      refusal(() => buildRequest(keyed, dotted, "find", { args: { "api.key": "x", q: "y" } })),
+    ).toBe("api.key is the service's token parameter, which Vimma sets; leave it out");
+    expect(buildRequest(keyed, dotted, "find", { args: { q: "y" } }).url).toBe(
+      "https://api.example.com/v3/search?q=y&api_key=[token]",
+    );
+    // Other names stay the agent's.
+    expect(
+      buildRequest(keyed, INDEX, "PostCustomers", { body: { apikey: "x", api_keys: "y" } }).body,
+    ).toBe("apikey=x&api_keys=y");
+  });
+});
+
+describe("the description's names in an error are untrusted text", () => {
+  const names = ["first_name", "second_name", "q"];
+  const index = buildIndex({
+    openapi: "3.0.3",
+    info: { title: "Names" },
+    paths: {
+      "/search": {
+        get: {
+          operationId: "find",
+          parameters: names.map((n) => p(n, "query", { required: true })),
+        },
+      },
+      "/open": {
+        get: {
+          operationId: "open",
+          parameters: [{ name: "X-Account", in: "header", required: true }],
+        },
+      },
+      "/key": {
+        get: {
+          operationId: "key",
+          parameters: [{ name: "X-Api-Secret", in: "header", required: true }],
+        },
+      },
+      "/fixed?access_token=theirs": { get: { operationId: "fixed" } },
+    },
+  });
+  const call = (id: string, args?: unknown) => buildRequest(SERVICE, index, id, { args });
+
+  test("parameter names are listed only inside the untrusted-content delimiters", () => {
+    expect(refusal(() => call("find", { q: "x" }))).toBe(
+      "find needs parameters the description names:\n" + wrapUntrusted("first_name, second_name"),
+    );
+    expect(refusal(() => call("find", { other: "x" }))).toBe(
+      '"other" is not a parameter of find; its parameters, as the description names them:\n' +
+        wrapUntrusted(names.join(", ")),
+    );
+  });
+
+  test("header and query names are named only inside the untrusted-content delimiters", () => {
+    expect(refusal(() => call("open"))).toBe(
+      "open needs a header the description leaves open: tell the user to set it in the " +
+        "[headers] table of apis/test.toml. The header, as the description names it:\n" +
+        wrapUntrusted("X-Account"),
+    );
+    expect(refusal(() => call("key"))).toBe(
+      "key needs a header that holds a credential: tell the user to set token_header in " +
+        "apis/test.toml to its name and run :api token test. The header, as the description " +
+        "names it:\n" +
+        wrapUntrusted("X-Api-Secret"),
+    );
+    expect(refusal(() => call("fixed"))).toBe(
+      "fixed puts a name that carries a credential in its address; nothing was sent. The name, " +
+        "as the description gives it:\n" +
+        wrapUntrusted("access_token"),
+    );
   });
 });

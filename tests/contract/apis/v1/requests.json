@@ -322,7 +322,7 @@
         "api_key": "x"
       },
       "expect": {
-        "error": "\"api_key\" is not a parameter of deletePet; its parameters: petId"
+        "error": "\"api_key\" is not a parameter of deletePet; its parameters, as the description names them:\n<untrusted-web-content>\npetId\n</untrusted-web-content>"
       }
     },
     {
@@ -361,7 +361,7 @@
       "service": "petstore",
       "operation": "getPetById",
       "expect": {
-        "error": "getPetById needs petId"
+        "error": "getPetById needs parameters the description names:\n<untrusted-web-content>\npetId\n</untrusted-web-content>"
       }
     }
   ]
