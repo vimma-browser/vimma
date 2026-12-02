@@ -54,7 +54,14 @@ import {
   takenAs,
   widening,
 } from "../core/api-propose.mjs";
-import { TRIED_ID, checkRename, onlyNotice, shownName, unusedTokens } from "../core/api-list.mjs";
+import {
+  TRIED_ID,
+  checkRename,
+  confirmSeenNotice,
+  onlyNotice,
+  shownName,
+  unusedTokens,
+} from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult, callSave } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
@@ -85,6 +92,10 @@ import {
   cacheKeySource,
   isStale,
   operationChanges,
+  operationsSeen,
+  operationsSeenText,
+  newOperationsNotice,
+  readOperationsSeen,
   operationsText,
   readCacheEntry,
   refreshNotice,
@@ -94,7 +105,7 @@ import {
 /** @import { ApiService } from "../core/apis-file.mjs" */
 /** @import { ConfigError } from "../core/config.mjs" */
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
-/** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
+/** @import { CacheEntry, OperationsSeen, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
 /** @import { Secrets } from "../core/api-reply.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
@@ -141,8 +152,9 @@ const DIR_MODE = 0o700;
  * A service's index with `only` applied, or why there is none.
  * `total`: its operations before `only`, after those left out for their servers, which `outside`
  * counts (behaviour 54). `failed`: the download or conversion that failed while the last good
- * index stays in force (behaviour 65).
- * @typedef {{ index: ApiIndex, total: number, outside: number, failed?: string }
+ * index stays in force (behaviour 65). `unseen`: on a forced fetch (`:api refresh`), the
+ * operations under `only` not seen since the approval, when this fetch brought one (behaviour 56).
+ * @typedef {{ index: ApiIndex, total: number, outside: number, failed?: string, unseen?: number }
  *   | { error: string }} IndexResult
  */
 
@@ -511,6 +523,138 @@ async function saveSeen() {
   } catch (e) {
     console.error("vimma: cannot write the seen API files", e);
   }
+}
+
+/**
+ * Where the operations approved under each service's `only` are kept (behaviour 56): the
+ * profile's, since they are state and not configuration (decision 49).
+ */
+const opsSeenPath = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-operations-seen.json");
+/** @type {Map<string, OperationsSeen> | null} by service name, once read */
+let opsSeen = null;
+/** @type {Promise<void>} the last write, so that two never interleave */
+let opsSeenWrite = Promise.resolve();
+/** @type {string[]} the notices of new operations a revalidation found, not yet said */
+let newOperations = [];
+/** Bumped when the feature turns off, so that a read of the record begun before is dropped. */
+let opsSeenGen = 0;
+
+/** @returns {Promise<Map<string, OperationsSeen>>} */
+async function loadOpsSeen() {
+  if (opsSeen) return opsSeen;
+  const gen = opsSeenGen;
+  /** @type {Map<string, OperationsSeen>} */
+  let read;
+  try {
+    read = readOperationsSeen(await IOUtils.readUTF8(opsSeenPath()));
+  } catch {
+    read = new Map();
+  }
+  // The feature turned off meanwhile: what was read is the removed file's, and is not kept.
+  if (gen !== opsSeenGen) return read;
+  // Another call may have read it meanwhile and changed it since.
+  opsSeen ??= read;
+  return opsSeen;
+}
+
+function saveOpsSeen() {
+  const write = async () => {
+    if (!opsSeen) return;
+    try {
+      const path = opsSeenPath();
+      await IOUtils.makeDirectory(PathUtils.parent(path) ?? "/", {
+        createAncestors: true,
+        permissions: DIR_MODE,
+      });
+      await IOUtils.writeUTF8(path, operationsSeenText(opsSeen), { tmpPath: `${path}.tmp` });
+      await IOUtils.setPermissions(path, FILE_MODE);
+    } catch (e) {
+      console.error("vimma: cannot write the API operations seen", e);
+    }
+  };
+  opsSeenWrite = opsSeenWrite.then(write);
+  return opsSeenWrite;
+}
+
+/**
+ * What a record of operations seen is approved under: the `spec`, `only` and `base` the file
+ * says, since `base` decides which operations its servers leave out (behaviour 54), so that a
+ * scope the user changed, by hand or with `:api set` or `:api keep`, starts a new record.
+ * @param {ApiService} service
+ */
+const opsScope = (service) => sha256(JSON.stringify([service.spec, service.only, service.base]));
+
+/**
+ * The ids of the operations a service puts in force: at its `base` (behaviour 54), then under
+ * its `only`.
+ * @param {ApiIndex} index  the description's whole index @param {ApiService} service
+ */
+const inForceIds = (index, service) =>
+  selectOperations(serviceIndex(index, service), service.only).operations.map((o) => o.id);
+
+/**
+ * The operations a kept service with `only` puts in force, checked against its record and the
+ * record written again when that changed (behaviour 56); null for a service without `only`,
+ * which keeps every operation, so nothing it adds is outside what was approved.
+ * @param {ApiService} service @param {ApiIndex} index  the whole index, before `only`
+ */
+async function noteOperations(service, index) {
+  if (!service.only.length) return null;
+  const all = await loadOpsSeen();
+  // A call that started before the file was removed, renamed or edited writes no record for
+  // what is no longer in force.
+  if (!sameService(serviceNamed(service.name), service)) return null;
+  const ids = inForceIds(index, service);
+  const r = operationsSeen(all.get(service.name) ?? null, opsScope(service), ids);
+  if (r.changed) {
+    all.set(service.name, r.record);
+    await saveOpsSeen();
+  }
+  return r;
+}
+
+/**
+ * The ids a kept service with `only` holds in its cached index (behaviour 56), or null when no
+ * index is cached or the service has no `only`. Read without a download.
+ * @param {ApiService} service
+ */
+async function cachedIds(service) {
+  if (!service.only.length) return null;
+  const location = locate(service);
+  if (location.kind === "error") return null;
+  const entry = await cached(cacheKeySource(location), { keep: false });
+  return entry ? inForceIds(entry.index, service) : null;
+}
+
+/**
+ * `ids`, read when the command started, recorded as the operations approved (behaviour 56), so
+ * that an operation a revalidation brought meanwhile stays counted rather than approved unseen.
+ * @param {ApiService} service @param {readonly string[]} ids
+ */
+async function recordSeen(service, ids) {
+  const all = await loadOpsSeen();
+  const known = all.get(service.name);
+  const scope = opsScope(service);
+  all.set(service.name, {
+    scope,
+    seen: [...ids],
+    known: known?.scope === scope ? known.known : [...ids],
+  });
+  await saveOpsSeen();
+}
+
+/**
+ * The operations added and gone since they were approved, read from the record without writing
+ * it, for the list and the view; null without a record of this scope.
+ * @param {ApiService} service @param {ApiIndex} index
+ */
+async function opsSinceApproved(service, index) {
+  if (!service.only.length) return null;
+  const record = (await loadOpsSeen()).get(service.name);
+  if (!record || record.scope !== opsScope(service)) return null;
+  const ids = inForceIds(index, service);
+  const { added, gone } = operationsSeen(record, record.scope, ids);
+  return { added, gone };
 }
 
 /**
@@ -1192,10 +1336,17 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   const toWasSeen = known.has(toFile);
   known.add(toFile);
   if (Cu.isInAutomation) ApiHost._duringRenameForTests?.();
+  const records = await loadOpsSeen();
   const moved = await w.rename(fromFile, toFile, asNamed);
   if ("error" in moved) {
     if (!toWasSeen) known.delete(toFile);
     return { text: `${from}: ${moved.error}`, error: true };
+  }
+  // Behaviour 56: the record of operations seen moves with the file, before a poll can drop it.
+  const record = records.get(from);
+  if (record) {
+    records.delete(from);
+    records.set(to, record);
   }
   try {
     await ApiKeys.rename(from, to);
@@ -1206,6 +1357,10 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
     const back = await w.rename(toFile, fromFile, asNamed);
     if ("ok" in back) {
       if (!toWasSeen) known.delete(toFile);
+      if (record) {
+        records.delete(to);
+        records.set(from, record);
+      }
       // Back in place, it is the file Vimma read, even if a poll dropped it meanwhile.
       known.add(fromFile);
     } else {
@@ -1214,6 +1369,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
       known.delete(fromFile);
     }
     await saveSeen();
+    if (record) await saveOpsSeen();
     await readAgain(w);
     if ("error" in back) {
       return {
@@ -1225,6 +1381,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
   }
   known.delete(fromFile);
   await saveSeen();
+  if (record) await saveOpsSeen();
   const problem = problems.get(from);
   problems.delete(from);
   if (problem) problems.set(to, problem);
@@ -1249,7 +1406,7 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
  * (`:api refresh`), with the ETag.
  * @param {ApiService} service @param {boolean} force
  * @returns {Promise<{ index: ApiIndex & { outside: number }, whole: ApiIndex, total: number,
- *   outside: number, failed?: string, fetched?: boolean } | { error: string }>}
+ *   outside: number, failed?: string, fetched?: boolean, unseen?: number } | { error: string }>}
  */
 async function keptIndex(service, force) {
   const name = service.name;
@@ -1294,7 +1451,21 @@ async function keptIndex(service, force) {
   if (r.failed !== undefined) fail(r.failed);
   else if (r.fetched) problems.delete(name);
   const at = serviceIndex(r.index, service);
-  return { ...r, index: at, whole: r.index, total: at.operations.length, outside: at.outside };
+  const result = {
+    ...r,
+    index: at,
+    whole: r.index,
+    total: at.operations.length,
+    outside: at.outside,
+  };
+  // Behaviour 56: the user's refresh says the count in its own notice; any other fetch, the
+  // daily revalidation of an agent's call, leaves it for the next poll to say.
+  const seen = await noteOperations(service, r.index);
+  if (seen?.announce) {
+    if (force) return { ...result, unseen: seen.announce };
+    newOperations.push(newOperationsNotice(name, seen.announce));
+  }
+  return result;
 }
 
 /**
@@ -1378,6 +1549,15 @@ export const ApiHost = {
         console.error("vimma: cannot remove the API index cache", e),
       );
       sweepOldCache().catch((e) => console.error("vimma: cannot remove the old API cache", e));
+      // Behaviour 56's record names the services and their operations: it goes with the cache.
+      opsSeen = null;
+      opsSeenGen++;
+      newOperations = [];
+      opsSeenWrite = opsSeenWrite.then(() =>
+        IOUtils.remove(opsSeenPath(), { ignoreAbsent: true }).catch((e) =>
+          console.error("vimma: cannot remove the API operations seen", e),
+        ),
+      );
       return;
     }
     filePath = read.dir;
@@ -1464,6 +1644,20 @@ export const ApiHost = {
     }
     errors = next.flatMap((r) => r.errors);
     prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
+    // Behaviour 56: a service whose file left the folder leaves no record of operations seen, as
+    // its cached index goes; a file with an error keeps it, since the user is editing it.
+    // Every name listed, past the 32nd too; a file Vimma is writing (a rename moves the record
+    // itself) is left to its write, and a folder that could not be listed drops nothing.
+    const files = new Set(read.names);
+    const records = await loadOpsSeen();
+    const unread = next.some((r) => r.fileName === "");
+    const left = unread
+      ? []
+      : [...records.keys()].filter(
+          (n) => !files.has(serviceFileName(n)) && !writing.has(serviceFileName(n)),
+        );
+    for (const n of left) records.delete(n);
+    if (left.length) await saveOpsSeen();
     // Decision 61: a service file Vimma did not write is said once, when it first appears. The
     // names seen are only those present, so a file that goes and comes back is said again; a
     // file Vimma is writing is left to its write (`writing`).
@@ -1497,6 +1691,16 @@ export const ApiHost = {
   takeNewFilesNotice() {
     const text = newFiles.join(" · ");
     newFiles = [];
+    return text;
+  },
+
+  /**
+   * The notices of operations a revalidation the user did not ask for added under a service's
+   * `only` (behaviour 65's last sentence, behaviour 56), once each, joined, or "".
+   */
+  takeNewOperationsNotices() {
+    const text = newOperations.join(" · ");
+    newOperations = [];
     return text;
   },
 
@@ -2506,36 +2710,73 @@ export const ApiHost = {
 
   /**
    * `:api confirm <name>` before its question (behaviour 43, decision 38): the kept service that
-   * carries `proposed = true`, with its operation count when its index is cached (no download), or
-   * why there is nothing to confirm.
+   * carries `proposed = true`, with its operation count when its index is cached (no download);
+   * a kept service without it whose `only` holds operations added since they were approved
+   * (behaviour 56), whose record `confirmSeen` renews without a question; or why there is
+   * nothing to confirm.
    * @param {string} name
-   * @returns {Promise<{ service: ApiService, operations: string | null } | { error: string }>}
+   * `ids`: the operations in force under `only` now, which a yes records as seen.
+   * @returns {Promise<{ service: ApiService, operations: string | null, ids: string[] | null }
+   *   | { seen: ApiService, ids: string[], added: string[], gone: string[] }
+   *   | { error: string }>}
    */
   async confirmPlan(name) {
     const kept = keptToEdit(name, `then :api confirm ${name}`);
     if ("error" in kept) return kept;
     const { service } = kept;
-    if (!service.proposed) {
-      return { error: `${name}: not proposed by an agent; there is nothing to confirm` };
-    }
     const location = locate(service);
     const entry =
       location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
+    const ids = await cachedIds(service);
+    if (!service.proposed) {
+      const since = entry ? await opsSinceApproved(service, entry.index) : null;
+      if (ids && since && (since.added.length || since.gone.length)) {
+        return { seen: service, ids, added: since.added, gone: since.gone };
+      }
+      return { error: `${name}: not proposed by an agent; there is nothing to confirm` };
+    }
     const operations = entry ? operationsText(countsOf(entry.index, service, service.only)) : null;
-    return { service, operations };
+    return { service, operations, ids };
   },
 
   /**
    * `y` on `:api confirm`'s question (behaviour 43): the `proposed` line removed from the file,
    * every other line as it is, only while the file reads as the service the question showed.
    * @param {ApiService} asked
+   * @param {readonly string[] | null} [ids]  the operations in force when the question was asked
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async confirm(asked) {
+  async confirm(asked, ids = null) {
     const r = await editKept(asked, [{ key: "proposed", value: null }]);
     if ("error" in r) return { text: `${asked.name}: ${r.error}`, error: true };
+    // Behaviour 56: the look at a proposed service approves the operations the question counted.
+    if (ids) await recordSeen(asked, ids);
     return {
       text: `${asked.name}: confirmed; requests go to ${asked.base} (:api set ${asked.name} write on allows writes)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api confirm <name>` on a kept service without the proposed marker (behaviour 56): the
+   * operations in force under its `only` when the command started recorded as seen, while the
+   * service reads as the command found it. Nothing an agent can call changes, so nothing is asked.
+   * @param {ApiService} asked @param {readonly string[]} ids  as confirmPlan read them
+   * @param {{ added: readonly string[], gone: readonly string[] }} changes  what they approve
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async confirmSeen(asked, ids, changes) {
+    if (!sameService(serviceNamed(asked.name), asked)) {
+      return {
+        text: `${asked.name}: its file changed meanwhile; nothing was confirmed`,
+        error: true,
+      };
+    }
+    await recordSeen(asked, ids);
+    // A revalidation that brought one meanwhile: it stays counted, and the notice says so.
+    const later = ((await cachedIds(asked)) ?? []).filter((id) => !ids.includes(id)).length;
+    return {
+      text: confirmSeenNotice(asked.name, { ...changes, inForce: ids.length, later }),
       error: false,
     };
   },
@@ -2904,6 +3145,7 @@ export const ApiHost = {
       total: r.total,
       outside: outsideWithin(r.whole, r.index, only),
       ...(r.failed !== undefined ? { failed: r.failed } : {}),
+      ...(r.unseen ? { unseen: r.unseen } : {}),
     };
   },
 
@@ -3039,14 +3281,22 @@ export const ApiHost = {
         truncated: r.index.truncated,
         outside: r.outside,
       });
-      return { text: refreshNotice(name, { kind: "first", operations }), error: false };
+      return {
+        text: refreshNotice(name, { kind: "first", operations, unseen: r.unseen ?? 0 }),
+        error: false,
+      };
     }
     const { added, gone } = operationChanges(
       selectOperations(serviceIndex(before.index, service), service.only).operations,
       r.index.operations,
     );
     return {
-      text: refreshNotice(name, { kind: "changes", added: added.length, gone: gone.length }),
+      text: refreshNotice(name, {
+        kind: "changes",
+        added: added.length,
+        gone: gone.length,
+        unseen: r.unseen ?? 0,
+      }),
       error: false,
     };
   },
@@ -3115,6 +3365,7 @@ export const ApiHost = {
         const w = widenedFile(s.name);
         let operations = null;
         let wider = "";
+        let unseen = 0;
         /** @type {string | null} */
         let error = null;
         /** @type {number | null} */
@@ -3131,6 +3382,7 @@ export const ApiHost = {
             const count = (only) => operationsText(countsOf(entry.index, s, only));
             operations = count(s.only);
             if (w) wider = count(w.service.only);
+            unseen = (await opsSinceApproved(s, entry.index))?.added.length ?? 0;
           }
           // Behaviour 65: since when; why, too, when no index says what the service has.
           unreachable = problem?.since ?? null;
@@ -3153,6 +3405,7 @@ export const ApiHost = {
           write: s.write,
           off: !s.enabled,
           operations,
+          unseen,
           unreachable,
           // Behaviours 48 and 66: a paused service, with the time it resumes.
           paused: rates.servicePause(s, Date.now()),
@@ -3311,6 +3564,8 @@ export const ApiHost = {
     let error = null;
     /** @type {ApiViewData["unreachable"]} */
     let unreachable = null;
+    /** @type {ApiViewData["seen"]} */
+    let seen = null;
     if (!s) {
       error = formatConfigError(/** @type {ConfigError} */ (row.errors[0]), row.fileName);
     } else {
@@ -3328,6 +3583,7 @@ export const ApiHost = {
         const entry = await cached(cacheKeySource(location), { keep: false });
         if (entry) {
           operations = countsOf(entry.index, s, s.only);
+          seen = await opsSinceApproved(s, entry.index);
         }
       }
     }
@@ -3356,6 +3612,7 @@ export const ApiHost = {
       description: json ? shownPath(PathUtils.join(filePath, json)) : null,
       error,
       unreachable,
+      seen,
     };
   },
 
@@ -3453,6 +3710,10 @@ export const ApiHost = {
     tokenGens.clear();
     refusalSaid.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
+    await opsSeenWrite;
+    opsSeen = null;
+    newOperations = [];
+    await IOUtils.remove(opsSeenPath(), { ignoreAbsent: true });
   },
 };
 

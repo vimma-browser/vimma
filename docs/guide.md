@@ -4193,7 +4193,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api add … <base>`           | Picks the server when the description names several: after the address, or after a name.               |
 | `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
 | `:api drop <name>`            | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
-| `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
+| `:api confirm <name>`         | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
 | `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base` (below).        |
@@ -4216,6 +4216,15 @@ keep the operations of the last description that worked, since a server that is 
 says nothing about the API, and `:api` marks the service `description unreachable since 14:02`
 until a refresh succeeds. A description in a file beside the service's own (`spec = "github.json"`)
 is yours to fix: when it no longer converts, the service has no operations until it does.
+
+**New operations under `only`.** A service you set up for a purpose keeps the tags and paths its
+`only` names, and a publisher can add operations under a tag you accepted. Agents can use them at
+once, under the same questions as the others, and Vimma keeps them visible: the refresh's notice
+says `github: 9 new, 3 gone; 12 new operations since you approved`, the daily check says
+`github: 12 new operations since you approved` once, `:api` shows the count on the service's line,
+and the service's view lists the operations added and gone by name. `:api confirm github`, or `c`
+in the list, marks them as seen. Changing `only` yourself, with `:api set` or in the file, counts
+as approving what it now holds. The record lives in your profile, never in the service's file.
 
 **What asks.**
 

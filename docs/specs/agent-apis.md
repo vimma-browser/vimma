@@ -29,7 +29,7 @@ from `:api`'s list, with the token's dates and the loop breaker's line (behaviou
 `:mcp log <text>` and `:api log <name>` (behaviours 61 and 62, decisions 53 and 54), another
 the refresh results, `:api refresh` with no name and the "APIs" section of `about:vimma` with
 the report's counts (behaviours 65 and 67, decisions 56 and 58; the notice of new operations
-under `only` comes with Delivery 14's count of behaviour 56), and another the token's refusal
+under `only` came with Delivery 14's count of behaviour 56), and another the token's refusal
 after a 401 and the section "Tokens without a service" of `:api`'s list (behaviours 63 and 64,
 decision 55); Delivery 11's first pull request builds a proposal's `purpose` and `only`, the
 description read before the question, the refusal with the description's tags and the count in
@@ -47,7 +47,9 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 `proposed`, because until `:api confirm` its description, whose operation ids, paths and
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
-headers a write sends in `:mcp request`; Delivery 14's first pull request builds the e2e
+headers a write sends in `:mcp request`, and another the count of behaviour 56: the record of
+the operations seen, `:api`'s count, the view's lines of the operations added and gone, `:api
+confirm` on a kept service and the notices of new operations; Delivery 14's first pull request builds the e2e
 harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`,
 another `token_query` and `auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping
 them, and another the lift of a Swagger 2.0 description to 3.0 (decision 45's since-changed
@@ -3004,6 +3006,14 @@ With Delivery 14:
   - `basic_authentication_is_sent_and_scrubbed_in_each_form`
 - `browser_vimma_agent_apis.js`: `a_swagger_2_description_is_lifted_and_indexed_in_the_worker`
 - `browser_vimma_agent_apis_folder.js`: `api_shows_operations_added_since_the_user_last_confirmed`
+- `api-services.test.ts` (behaviour 56): `the operations seen under only`'s
+  `a first index, or one under another scope, is the record: nothing new, nothing said`,
+  `an index that adds operations counts them against the record until it is renewed`,
+  `the record reads back as written, and anything else reads as no record` and
+  `the notice names the service and every operation not seen`, and
+  `a refresh that adds operations not seen under only says their count too`
+- `api-list.test.ts` (behaviour 56): `the row counts them after the operations in force` and
+  `the operations added and gone since they were approved, by id, after only`
 - `browser_vimma_agent_apis_try.js`: `api_add_lists_several_servers_and_takes_a_base`
 - `api-rate.test.ts`:
   - `a reset with a fraction is read rounded up, and an ISO 8601 reset as its time`
@@ -3357,7 +3367,9 @@ Each pull request is independently mergeable and tested; everything from 3 on is
     because a confirmation is a look at what the file says and must not make a request of its
     own. Until behaviour 56 records the operations seen (Delivery 14), `:api confirm` on a kept
     service without the marker says that there is nothing to confirm, because there is no record
-    for it to write yet. Each command edits the file by lines: a key's line is rewritten in place
+    for it to write yet. (Since changed: Delivery 14's count records them, and says there is
+    nothing to confirm only when none was added or gone.) Each command edits the file by lines: a
+    key's line is rewritten in place
     with its comment kept, or removed whole, and a key the file lacks is added as a line at its
     end, since a service file has no table; the result is parsed again and must be the old file
     with that change and read as a service, because a comment or a layout is the user's and an
@@ -3906,6 +3918,49 @@ a forgotten token cannot be restored y/N`, and on `y` forgets the token only whi
     left out though they may be at `base`, both counting too many rather than sending anywhere:
     an `enum` value with a `.` in a host, since labels are compared one by one, and an
     operation's server that is a path without a leading `/`, which the converter does not keep.
+
+    The pull request for the count of new operations builds behaviour 56's count, behaviour 60's
+    lines of the operations added and gone, and behaviour 65's notice of new operations, with
+    these choices, each within decisions 49 and 56. The record is one file of the profile,
+    `vimma/api-operations-seen.json` (mode 0600), beside the index cache and never in a service's
+    file: for each service with `only`, the ids in force when they were approved, the ids in force
+    at the last index, and a digest of the `spec`, `only` and `base` they were approved under
+    (`base`, since it decides which operations their servers leave out, behaviour 54), so that it
+    names no address. A service without `only` has no record and no count, because every
+    operation its description has was approved with it. A service with no record, or whose
+    `spec`, `only` or `base` changed, takes the operations in force at its next index as
+    approved, because the user wrote that file, answered the question that kept it, or ran the
+    `:api set` or `:api keep` that changed it; so does `y` on `:api confirm`'s question of a
+    proposed service.
+    `:api confirm <name>` on a kept service without the marker records the operations in force
+    in the cached index when the command starts, without a question, because recording what the
+    user has seen changes nothing an agent can call; with nothing added or gone it says there is
+    nothing to confirm, as
+    before, and `c` runs it without closing the list. The view's line of the operations gone
+    counts them against the same record, since they were approved, and not against the last
+    refresh alone, because a daily revalidation that finds the same description would otherwise
+    clear the line before the user looked, and `:api refresh` already says what it dropped. Ids
+    are escaped as every name of the view is, since the description's publisher chose them, and
+    each line names the first 20 and counts the rest, so that a description that adds hundreds
+    makes no line of thousands of characters. An operation a revalidation brings after the
+    command or the question read the index stays counted, and the notice says so, and the
+    notice of `:api confirm` names by id the operations it approved, so that one a revalidation
+    brought while the view was open shows where the user reads the outcome. The
+    count is said once for each index that brings an operation not seen that the index before
+    it lacked: in the notice of `:api refresh` itself, after what it found
+    (`pets: 2 new, 1 gone; 2 new operations since you approved`), so that the refresh's own
+    notice is not replaced by a second, and for the daily revalidation, which runs inside an
+    agent's call and has no window, by the next poll of the configuration folder. A rename moves
+    the record with the file, and a poll that read the folder before the move leaves it, as it
+    leaves the files Vimma is writing; a file that leaves the folder leaves no record, as its
+    cached index goes, and the whole file goes when the feature turns off, since it names the
+    services; a file with an error, or a folder that could not be listed, keeps every record,
+    since nothing says the service is gone. A call that started before its service's file was
+    removed or edited writes no record for it. Going back from a
+    service's view to the list reads the rows again after a key changed the service, so that the
+    count gone after `c` is gone from the row too. Tests: the count's entries under "With
+    Delivery 14".
+
 15. **Release.** Removal of `vimma.feature.agent_apis`, every read of it, the feature-off tests
     and the tests' pref setup; the spec becomes `implemented` and the issue closes. It follows
     the maintainer's validation of Deliveries 9 to 14 in real use, and stops at ready, because

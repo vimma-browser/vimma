@@ -23,6 +23,10 @@ import {
   parseApiCommand,
   readCacheEntry,
   operationChanges,
+  operationsSeen,
+  newOperationsNotice,
+  readOperationsSeen,
+  operationsSeenText,
   refreshNotice,
   tabAddSpec,
   specLocation,
@@ -959,5 +963,90 @@ describe("what a refresh found", () => {
     expect(refreshNotice("github", { kind: "failed", reason: "timeout" })).toBe(
       "github: description unreachable (timeout)",
     );
+  });
+
+  test("a refresh that adds operations not seen under only says their count too", () => {
+    expect(refreshNotice("github", { kind: "changes", added: 9, gone: 3, unseen: 12 })).toBe(
+      "github: 9 new, 3 gone; 12 new operations since you approved",
+    );
+    expect(refreshNotice("pets", { kind: "changes", added: 1, gone: 0, unseen: 1 })).toBe(
+      "pets: 1 new; 1 new operation since you approved",
+    );
+    expect(refreshNotice("pets", { kind: "changes", added: 1, gone: 0, unseen: 0 })).toBe(
+      "pets: 1 new",
+    );
+    // No index cached before it, but a record of what was approved: the count still comes.
+    expect(
+      refreshNotice("pets", { kind: "first", operations: "3 operations (of 4; only)", unseen: 1 }),
+    ).toBe("pets: 3 operations (of 4; only); 1 new operation since you approved");
+  });
+});
+
+// Behaviour 56, decision 49: the operations a service with `only` had in force when the user
+// last approved its scope, kept in the profile, and what a later index added and lost against
+// them; a notice only when an index brings an operation not seen that the last index lacked.
+describe("the operations seen under only", () => {
+  test("a first index, or one under another scope, is the record: nothing new, nothing said", () => {
+    const first = operationsSeen(null, "s1", ["a", "b"]);
+    expect(first).toEqual({
+      record: { scope: "s1", seen: ["a", "b"], known: ["a", "b"] },
+      changed: true,
+      added: [],
+      gone: [],
+      announce: 0,
+    });
+    // `only` or `spec` changed: the user wrote the new scope, so what it holds is approved.
+    const moved = operationsSeen(first.record, "s2", ["a", "c"]);
+    expect(moved.record).toEqual({ scope: "s2", seen: ["a", "c"], known: ["a", "c"] });
+    expect(moved.added).toEqual([]);
+    expect(moved.announce).toBe(0);
+  });
+
+  test("an index that adds operations counts them against the record until it is renewed", () => {
+    const record = { scope: "s", seen: ["a", "b"], known: ["a", "b"] };
+    const later = operationsSeen(record, "s", ["a", "c", "d"]);
+    expect(later).toEqual({
+      record: { scope: "s", seen: ["a", "b"], known: ["a", "c", "d"] },
+      changed: true,
+      added: ["c", "d"],
+      gone: ["b"],
+      announce: 2,
+    });
+    // The same index again: still counted, said once.
+    const again = operationsSeen(later.record, "s", ["a", "c", "d"]);
+    expect(again.added).toEqual(["c", "d"]);
+    expect(again.changed).toBe(false);
+    expect(again.announce).toBe(0);
+    // One more operation: the notice says every one not seen, not only the newest.
+    expect(operationsSeen(again.record, "s", ["a", "c", "d", "e"]).announce).toBe(3);
+    // An operation that comes back after it went is not new: the user saw it.
+    expect(operationsSeen(later.record, "s", ["a", "b", "c", "d"]).announce).toBe(0);
+    // One that went and came back unseen is said again, since the record never had it.
+    const without = operationsSeen(later.record, "s", ["a"]);
+    expect(without.announce).toBe(0);
+    expect(operationsSeen(without.record, "s", ["a", "c"]).announce).toBe(1);
+  });
+
+  test("the record reads back as written, and anything else reads as no record", () => {
+    const all = new Map([
+      ["pets", { scope: "s", seen: ["getPetById"], known: ["getPetById", "addPet"] }],
+    ]);
+    expect(readOperationsSeen(operationsSeenText(all))).toEqual(all);
+    for (const text of [
+      "",
+      "{",
+      "[]",
+      '{"services": []}',
+      '{"services": {"pets": {"scope": 1, "seen": [], "known": []}}}',
+      '{"services": {"pets": {"scope": "s", "seen": [1], "known": []}}}',
+      '{"services": {"Not a name": {"scope": "s", "seen": [], "known": []}}}',
+    ]) {
+      expect(readOperationsSeen(text).size, text).toBe(0);
+    }
+  });
+
+  test("the notice names the service and every operation not seen", () => {
+    expect(newOperationsNotice("github", 12)).toBe("github: 12 new operations since you approved");
+    expect(newOperationsNotice("pets", 1)).toBe("pets: 1 new operation since you approved");
   });
 });

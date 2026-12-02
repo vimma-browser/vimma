@@ -940,8 +940,21 @@ export class ApiListPicker extends AddonPicker {
    */
   async reread() {
     if (!this.isOpen) return;
-    if (this.viewing !== null) await this.openView(this.viewing);
-    else await this.refresh();
+    if (this.viewing === null) {
+      await this.refresh();
+      return;
+    }
+    // The rows behind the view are read again too, so that Esc shows the service as it is now
+    // (behaviour 56's count after `c`); they are drawn when the list shows again.
+    const rows = await this.load();
+    this.setRows(rows);
+    if (this.viewing === null) {
+      this.setItems(rows);
+      return;
+    }
+    const { state } = this;
+    if (state) this.state = setPickerItems(state, rows);
+    await this.openView(this.viewing);
   }
 
   /**
