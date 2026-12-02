@@ -1977,20 +1977,29 @@ changes a decision with its reason.
     bodies. The lift, `api/swagger-lift.mjs`, runs in the index worker on the parsed
     description, before the converter, and adds no dependency. Its mapping: `host`, `basePath`
     and `schemes` to one server, `https` only, because behaviour 4 takes nothing else; a
-    missing `schemes` reads as `https`, because 2.0 then means the description's own scheme
-    and a description is downloaded only over `https` or read from a file; a description that
-    lists `http` and not `https` keeps its `http` address, which `:api add` refuses as it
-    refuses a 3.x one, rather than none, which it would read as the description's own origin;
-    no `host` gives `basePath` as a path on the description's origin, as a relative 3.x
-    server does; `consumes` and `produces` to the request body's and responses' media types;
-    body and form parameters to a request body, a form with a `file` field as multipart;
-    `definitions`, and the top-level `parameters` and `responses`, to `components`, with each
-    local reference to them pointed at its 3.0 place; `securityDefinitions` to
-    `securitySchemes`: a key in a header or a query parameter as it is, `basic` as `http`
-    `basic`, and OAuth 2 as `oauth2`, which behaviour 46 reads as an access token the user
-    pastes. Extensions are not read. A reference to another file, or one that resolves
-    nowhere, stays as it is and is unresolved as in 3.x, and a cycle ends as it does there,
-    because the converter, not the lift, follows references.)
+    missing or empty `schemes` reads as `https`, because 2.0 then means the description's own
+    scheme and a description is downloaded only over `https` or read from a file; a
+    description that lists `http` and not `https` keeps its `http` address, which `:api add`
+    refuses as it refuses a 3.x one; no `host` gives `basePath` as a path on the description's
+    origin, as a relative 3.x server does, and a `basePath` without its leading `/` gets one. A
+    `host`, `basePath` or `schemes` that names no address Vimma can read (a host with user
+    information, a path or a space, a `basePath` with a query, `ws` only, `http` without a
+    host) refuses the description, because with no server `:api add` would take the
+    description's own origin and a proposal's check would pass for it, which is the origin of
+    the mirror or the CDN that served the file, not the API's. Body and form parameters become
+    a request body in the one type of `consumes` the converter sends (JSON, then a form, then
+    the first), a form with a `file` field as multipart; `definitions` and the top-level
+    `parameters` go to `components`, with each local reference to them pointed at its 3.0
+    place; `securityDefinitions` become `securitySchemes`: a key in a header or a query
+    parameter as it is, `basic` as `http` `basic`, OAuth 2 as `oauth2`, which behaviour 46
+    reads as an access token the user pastes, and a reference, which 2.0 does not allow, as
+    `other`. Responses, `produces`, extensions and all of `info` but its title are not read,
+    since the converter reads none of them and a content entry for each type of each response
+    made the lift many times larger than the description; operations past the converter's
+    limit are not lifted, for the same reason. A path item's reference is followed only into
+    `paths`. A reference to another file, or one that resolves nowhere, stays as it is and is
+    unresolved as in 3.x, and a cycle ends as it does there, because the converter, not the
+    lift, follows references.)
 46. **A token may go in a query parameter or as basic authentication.** `token_query` names
     the parameter, and `auth = "basic"` takes a user name and a password (behaviour 53),
     because services that take a key only in the address, or only basic authentication,
@@ -2796,6 +2805,10 @@ With Delivery 14:
 - `swagger-lift.test.ts` (decision 45's lift):
   - `a 2.0 description indexes the same as its hand-written 3.0 twin`
   - `host, basePath and https in schemes make one https server`
+  - `a host, basePath or schemes that names no usable address refuses the description`
+  - `no 2.0 description that names a host gives :api add or a proposal the mirror's origin`
+  - `the lifted description is never much larger than the description`
+  - `a reference as a security scheme or a path item outside paths resolves to nothing`
   - `a description with only http names an http server, which base refuses as in 3.x`
   - `a body parameter becomes the request body, required as it says`
   - `form parameters become a form body, and a file makes it multipart`

@@ -678,8 +678,15 @@ export function buildIndex(doc) {
       const named = short(swagger, 20, /^[\w.-]+$/) ? `Swagger ${swagger}` : "not Swagger 2.0";
       throw new OpenApiError(`The description is ${named}. ${READS}`);
     }
-    // Decision 45: Netlify and Slack publish only 2.0, which lifts to 3.0 by a fixed mapping.
-    return { ...buildIndex(liftSwagger(doc)), openapi: "2.0" };
+    // Decision 45: Netlify and Slack publish only 2.0, which lifts to 3.0 by a fixed mapping. One
+    // past the limit, so the index still says it was cut.
+    const lifted = liftSwagger(doc, { maxOperations: MAX_OPERATIONS + 1 });
+    if (lifted.servers === null) {
+      throw new OpenApiError(
+        "The description's host, basePath or schemes names no https address Vimma can use.",
+      );
+    }
+    return { ...buildIndex(lifted), openapi: "2.0" };
   }
   const version = own(doc, "openapi");
   if (typeof version !== "string" || !/^3\.[01]\.\d{1,3}(?:-[\w.]{1,20})?$/.test(version)) {

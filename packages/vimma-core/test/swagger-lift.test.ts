@@ -5,6 +5,7 @@
 // skip exactly as it does in a 3.x description.
 import { describe, expect, test } from "vitest";
 import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.mjs";
+import { addBase, namesBase } from "../src/api/api-propose.mjs";
 import { liftSwagger } from "../src/api/swagger-lift.mjs";
 
 type Index = ReturnType<typeof buildIndex>;
@@ -376,8 +377,9 @@ describe("each mapping", () => {
     // In the index it is kept as a 3.x http server is, so :api add refuses it with its reason
     // rather than taking the description's own origin (api-propose.mjs, addBase).
     expect(buildIndex(swagger({ schemes: ["http"] })).servers).toEqual(["http://api.example"]);
-    expect(lifted({ schemes: ["ws"] }).servers).toEqual([]);
-    expect(lifted({ schemes: "https" }).servers).toEqual([]);
+    // Null: the description says where its API is in a form Vimma cannot use, which is refused.
+    expect(lifted({ schemes: ["ws"] }).servers).toBeNull();
+    expect(lifted({ schemes: "https" }).servers).toBeNull();
   });
 
   test("without a host the server is basePath, a path on the description's own origin", () => {
@@ -385,13 +387,21 @@ describe("each mapping", () => {
     expect((liftSwagger(noHost) as Record<string, any>).servers).toEqual([{ url: "/api/v2" }]);
     expect((liftSwagger(hostless()) as Record<string, any>).servers).toEqual([{ url: "/" }]);
     expect(buildIndex(noHost).servers).toEqual(["/api/v2"]);
-    // A path cannot carry an http scheme, so an http-only description without a host names none.
-    expect((liftSwagger(hostless({ schemes: ["http"] })) as Record<string, any>).servers).toEqual(
-      [],
-    );
+    // A path cannot carry an http scheme, so an http-only description without a host is refused.
+    expect(
+      (liftSwagger(hostless({ schemes: ["http"] })) as Record<string, any>).servers,
+    ).toBeNull();
   });
 
-  test("a host or basePath that is not a plain name and path makes no server", () => {
+  // Review of the lift: no server would make :api add take the description's own origin, and a
+  // proposal's check pass for it, so a description that says where its API is and says it in a
+  // form Vimma cannot read is refused rather than read as having said nothing.
+  test("a host, basePath or schemes that names no usable address refuses the description", () => {
+    const refused = (doc: unknown) => {
+      expect(() => buildIndex(doc), JSON.stringify(doc).slice(0, 120)).toThrow(
+        /host, basePath or schemes/,
+      );
+    };
     for (const host of [
       "user@api.example",
       "api.example/v1",
@@ -403,18 +413,45 @@ describe("each mapping", () => {
       "api.example:",
       "api.example:123456",
       "-api.example",
+      "api.example.",
       "x".repeat(300),
       7,
       "",
     ]) {
-      expect(lifted({ host }).servers).toEqual([]);
+      refused(swagger({ host }));
     }
-    for (const basePath of ["v1", "//evil.example", "/v1?x", "/v1#x", "/a b", "/{v}", "/\\x", 7]) {
-      expect(lifted({ basePath }).servers).toEqual([]);
+    for (const basePath of ["//evil.example", "/v1?x", "/v1#x", "/a b", "/{v}", "/\\x", 7]) {
+      refused(swagger({ basePath }));
+    }
+    for (const schemes of [["ws"], ["wss"], "https", 7]) refused(swagger({ schemes }));
+    refused(hostless({ schemes: ["http"] }));
+    // Read as 2.0 means them: an empty list as no list, a basePath without its leading slash.
+    expect(buildIndex(swagger({ schemes: [] })).servers).toEqual(["https://api.example"]);
+    expect(buildIndex(swagger({ basePath: "v1" })).servers).toEqual(["https://api.example/v1"]);
+    expect(buildIndex(swagger({ host: "api_v2.example" })).servers).toEqual([
+      "https://api_v2.example",
+    ]);
+  });
+
+  test("no 2.0 description that names a host gives :api add or a proposal the mirror's origin", () => {
+    const spec = "https://mirror.example.net/swagger.json";
+    const mirror = {
+      origin: "https://mirror.example.net",
+      specOrigin: "https://mirror.example.net",
+    };
+    for (const extra of [
+      { schemes: ["http"] },
+      { host: "api_v2.example" },
+      { basePath: "v1" },
+      { schemes: [] },
+    ]) {
+      const index = buildIndex(swagger(extra));
+      expect(addBase(index, spec)).not.toEqual({ base: "https://mirror.example.net" });
+      expect(namesBase(index, mirror as never)).toBe(false);
     }
   });
 
-  test("consumes picks the body's media types, the operation's over the description's", () => {
+  test("consumes picks the body's media type, the operation's over the description's", () => {
     const doc = lifted({
       consumes: ["application/xml", "application/json"],
       paths: {
@@ -427,10 +464,9 @@ describe("each mapping", () => {
         },
       },
     });
-    expect(Object.keys(doc.paths["/a"].post.requestBody.content)).toEqual([
-      "application/xml",
-      "application/json",
-    ]);
+    // Only the type the converter sends (JSON, then a form, then the first), so a long list
+    // costs nothing per operation.
+    expect(Object.keys(doc.paths["/a"].post.requestBody.content)).toEqual(["application/json"]);
     expect(Object.keys(doc.paths["/a"].put.requestBody.content)).toEqual([
       "application/vnd.api+json",
     ]);
@@ -441,28 +477,52 @@ describe("each mapping", () => {
     expect(Object.keys(plain.paths["/a"].post.requestBody.content)).toEqual(["application/json"]);
   });
 
-  test("produces gives each response's media types", () => {
+  test("responses and produces are left out: the converter reads neither", () => {
     const doc = lifted({
       produces: ["application/json", "text/csv"],
+      responses: { R: { description: "r", schema: { type: "string" } } },
       paths: {
-        "/a": {
-          get: {
-            responses: { 200: { description: "ok", schema: { type: "string" } } },
-          },
-          put: {
-            produces: ["application/xml"],
-            responses: { 200: { description: "ok", schema: { type: "string" } } },
-          },
-          delete: { responses: { 204: { description: "gone" } } },
-        },
+        "/a": { get: { responses: { 200: { description: "ok", schema: { type: "string" } } } } },
       },
     });
-    expect(Object.keys(doc.paths["/a"].get.responses["200"].content)).toEqual([
-      "application/json",
-      "text/csv",
-    ]);
-    expect(Object.keys(doc.paths["/a"].put.responses["200"].content)).toEqual(["application/xml"]);
-    expect(doc.paths["/a"].delete.responses["204"]).toEqual({ description: "gone" });
+    expect(doc.paths["/a"].get).toEqual({ parameters: [] });
+    expect(doc.components.responses).toBeUndefined();
+  });
+
+  // Review of the lift: a long consumes list once made a content entry per type and operation,
+  // and every response one per produces type, many times the description's own size.
+  test("the lifted description is never much larger than the description", () => {
+    const media = Array.from({ length: 20 }, (_, i) => `application/x-${i}+json`);
+    const paths = Object.fromEntries(
+      Array.from({ length: 3000 }, (_, i) => [
+        `/p${i}`,
+        {
+          post: {
+            parameters: [{ in: "body", name: "b", schema: { type: "object" } }],
+            responses: Object.fromEntries(
+              ["200", "201", "400", "404", "500"].map((c) => [c, { description: "", schema: {} }]),
+            ),
+          },
+        },
+      ]),
+    );
+    const doc = swagger({ consumes: media, produces: media, paths });
+    expect(JSON.stringify(liftSwagger(doc)).length).toBeLessThan(2 * JSON.stringify(doc).length);
+  });
+
+  test("operations past the converter's limit are not lifted", () => {
+    const paths = Object.fromEntries(
+      Array.from({ length: 6000 }, (_, i) => [`/p${i}`, { get: {}, post: {} }]),
+    );
+    const lifted2 = liftSwagger(swagger({ paths }), { maxOperations: 5001 }) as Record<string, any>;
+    const ops = Object.values(lifted2.paths).reduce(
+      (n: number, item) => n + Object.keys(item as object).length,
+      0,
+    );
+    expect(ops).toBe(5001);
+    const index = buildIndex(swagger({ paths }));
+    expect(index.operations).toHaveLength(5000);
+    expect(index.truncated).toBe(true);
   });
 
   test("a body parameter becomes the request body, required as it says", () => {
@@ -614,15 +674,7 @@ describe("each mapping", () => {
         B: { allOf: [{ $ref: "#/definitions/A" }] },
       },
       parameters: { p: { in: "query", name: "p", type: "string" } },
-      responses: { R: { description: "r", schema: { $ref: "#/definitions/A" } } },
-      paths: {
-        "/a": {
-          get: {
-            parameters: [{ $ref: "#/parameters/p" }],
-            responses: { 200: { $ref: "#/responses/R" } },
-          },
-        },
-      },
+      paths: { "/a": { get: { parameters: [{ $ref: "#/parameters/p" }] } } },
     });
     expect(doc.components.schemas).toEqual({
       A: {
@@ -636,14 +688,7 @@ describe("each mapping", () => {
     expect(doc.components.parameters).toEqual({
       p: { in: "query", name: "p", schema: { type: "string" } },
     });
-    expect(doc.components.responses).toEqual({
-      R: {
-        description: "r",
-        content: { "application/json": { schema: { $ref: "#/components/schemas/A" } } },
-      },
-    });
     expect(doc.paths["/a"].get.parameters).toEqual([{ $ref: "#/components/parameters/p" }]);
-    expect(doc.paths["/a"].get.responses).toEqual({ 200: { $ref: "#/components/responses/R" } });
     // A property named $ref is a property, not a reference.
     const prop = lifted({
       definitions: { A: { properties: { $ref: { type: "string", example: "#/definitions/A" } } } },
@@ -698,14 +743,100 @@ describe("each mapping", () => {
     ]);
   });
 
-  test("top-level parameters and responses become components, a body parameter used inline", () => {
+  // Review of the lift: 2.0 allows a reference in neither place, and following one would read a
+  // schema as a security scheme or a path item, which no 2.0 description can mean.
+  test("a reference as a security scheme or a path item outside paths resolves to nothing", () => {
+    const index = buildIndex(
+      swagger({
+        definitions: {
+          B: { type: "http", scheme: "bearer" },
+          P: { post: { parameters: [{ in: "body", name: "b", required: true, schema: {} }] } },
+        },
+        securityDefinitions: { a: { $ref: "#/definitions/B" } },
+        paths: { "/a": { get: { operationId: "a" } }, "/p": { $ref: "#/definitions/P" } },
+      }),
+    );
+    expect(index.schemes).toEqual([{ kind: "other", name: "" }]);
+    expect(index.operations.map((o) => o.id)).toEqual(["a"]);
+    // One into paths is followed, to the lifted path item.
+    const within = buildIndex(
+      swagger({
+        paths: {
+          "/a": { post: { parameters: [{ in: "body", name: "b", required: true, schema: {} }] } },
+          "/b": { $ref: "#/paths/~1a" },
+        },
+      }),
+    );
+    expect(within.operations.map((o) => [o.path, o.body?.required])).toEqual([
+      ["/a", true],
+      ["/b", true],
+    ]);
+  });
+
+  test("an operation's query and header parameters replace the path's, as in the twin", () => {
+    const twoOh = swagger({
+      parameters: { ver: { name: "X-Version", in: "header", required: true, type: "string" } },
+      paths: {
+        "/a/{id}": {
+          parameters: [
+            { $ref: "#/parameters/ver" },
+            { name: "n", in: "query", type: "string" },
+            { name: "id", in: "path", required: true, type: "string" },
+          ],
+          get: {
+            operationId: "a",
+            parameters: [
+              { name: "X-Version", in: "header", type: "string" },
+              { name: "n", in: "query", type: "integer", required: true },
+            ],
+          },
+        },
+      },
+    });
+    const twin = {
+      openapi: "3.0.3",
+      info: { title: "T", version: "1" },
+      servers: [{ url: "https://api.example" }],
+      components: {
+        parameters: {
+          ver: { name: "X-Version", in: "header", required: true, schema: { type: "string" } },
+        },
+      },
+      paths: {
+        "/a/{id}": {
+          parameters: [
+            { $ref: "#/components/parameters/ver" },
+            { name: "n", in: "query", schema: { type: "string" } },
+            { name: "id", in: "path", required: true, schema: { type: "string" } },
+          ],
+          get: {
+            operationId: "a",
+            parameters: [
+              { name: "X-Version", in: "header", schema: { type: "string" } },
+              { name: "n", in: "query", required: true, schema: { type: "integer" } },
+            ],
+          },
+        },
+      },
+    };
+    const index = buildIndex(twoOh);
+    expect(content(index)).toEqual(content(buildIndex(twin)));
+    expect(op(index, "a").headers).toBeUndefined();
+    expect(op(index, "a").params).toContainEqual({
+      name: "n",
+      in: "query",
+      required: true,
+      type: "integer",
+    });
+  });
+
+  test("top-level parameters become components, a body parameter used inline", () => {
     const doc = lifted({
       parameters: {
         limit: { in: "query", name: "limit", type: "integer", maximum: 100 },
         body: { in: "body", name: "body", schema: { type: "object" } },
         form: { in: "formData", name: "f", type: "string" },
       },
-      responses: { Gone: { description: "gone" } },
       paths: {
         "/a": {
           post: {
@@ -723,7 +854,6 @@ describe("each mapping", () => {
     expect(doc.components.parameters).toEqual({
       limit: { in: "query", name: "limit", schema: { type: "integer", maximum: 100 } },
     });
-    expect(doc.components.responses).toEqual({ Gone: { description: "gone" } });
     expect(doc.paths["/a"].post.parameters).toEqual([
       { $ref: "#/components/parameters/limit" },
       { $ref: "#/components/parameters/a~1b" },
@@ -755,11 +885,7 @@ describe("each mapping", () => {
     expect(Object.keys(doc).sort()).toEqual(["components", "info", "openapi", "paths", "servers"]);
     expect(Object.keys(doc.paths)).toEqual(["/a"]);
     expect(Object.keys(doc.paths["/a"])).toEqual(["get"]);
-    expect(doc.paths["/a"].get).toEqual({
-      operationId: "a",
-      parameters: [],
-      responses: { 200: { description: "ok" } },
-    });
+    expect(doc.paths["/a"].get).toEqual({ operationId: "a", parameters: [] });
     expect(buildIndex(swagger({ "x-servers": [{ url: "https://evil.example" }] })).servers).toEqual(
       ["https://api.example"],
     );

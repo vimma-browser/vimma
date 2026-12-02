@@ -393,7 +393,7 @@ const swaggerDescription = fc.record(
 
 /** The servers a lifted 2.0 description may name: an https or http host and path, or a path. */
 const LIFTED_SERVER =
-  /^(?:https?:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?)?(?:\/(?!\/)[\x21-\x22\x24-\x3e\x40-\x5b\x5d-\x7a\x7c\x7e]*)?$/i;
+  /^(?:https?:\/\/[a-z0-9](?:[\w.-]*[a-z0-9])?(?::\d{1,5})?)?(?:\/(?!\/)[\x21-\x22\x24-\x3e\x40-\x5b\x5d-\x7a\x7c\x7e]*)?$/i;
 
 const PRINTABLE = /^[\x21-\x7e]+$/;
 
@@ -460,6 +460,8 @@ describe("OpenAPI converter fuzzing", () => {
           expectNoPollution();
           if (!index) return;
           expectSoundIndex(index, query);
+          // A description that names a host never leaves :api add the description's own origin.
+          if (doc.host !== undefined) expect(index.servers.length).toBe(1);
           for (const server of index.servers) expect(server).toMatch(LIFTED_SERVER);
           expect(index.servers.join(" ")).not.toContain("evil.example");
           expect(index.templates).toEqual([]);

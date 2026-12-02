@@ -2038,18 +2038,26 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `api/swagger-lift.mjs`), in the index worker, before the converter, which then holds the
   result to every rule of a 3.x description: the lift reads own properties only, defines each
   key it copies as an own property, copies each object once without recursion, never changes
-  the description, and makes nothing a 3.x description could not say. Its `servers` come only
-  from `host`, `basePath` and `schemes`: `https`, or `http` when that alone is listed, which
-  `:api add` and M73 refuse as they refuse a 3.x `http` server; a host that is a name or an
-  IPv4 address with an optional port, and a printable path without a query, a fragment, braces
-  or a leading `//`, or no server at all, so no extension or other field of the description
-  names one. Its `securityDefinitions` become the 3.x schemes of the same kind (a key in a
-  header or a query parameter, basic authentication, OAuth), which decide only where the
-  user's token goes (behaviour 46), never where a request goes. A reference to another file
-  stays unresolved, as in 3.x.
+  the description, makes nothing a 3.x description could not say, and stays smaller than the
+  description (one body type an operation, no responses, nothing past the converter's limit of
+  operations). Its `servers` come only from `host`, `basePath` and `schemes`: `https`, or
+  `http` when that alone is listed, which `:api add` and M73 refuse as they refuse a 3.x
+  `http` server; a host that is a name or an IPv4 address with an optional port, and a
+  printable path without a query, a fragment, braces or a leading `//`. A `host`, `basePath`
+  or `schemes` that names no such address **must** refuse the description, never leave it
+  without a server, because `:api add` then takes the description's own origin and M73's
+  check passes for it: the origin of whatever mirror served the file. No extension or other
+  field of the description names a server. Its `securityDefinitions` become the 3.x schemes
+  of the same kind (a key in a header or a query parameter, basic authentication, OAuth; a
+  reference reads as `other`), which decide only where the user's token goes (behaviour 46),
+  never where a request goes. A path item's reference is followed only into `paths`, and a
+  reference to another file stays unresolved, as in 3.x.
   [`a 2.0 description indexes the same as its hand-written 3.0 twin`](../../packages/vimma-core/test/swagger-lift.test.ts),
-  [`a host or basePath that is not a plain name and path makes no server`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a host, basePath or schemes that names no usable address refuses the description`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`no 2.0 description that names a host gives :api add or a proposal the mirror's origin`](../../packages/vimma-core/test/swagger-lift.test.ts),
   [`a description with only http names an http server, which base refuses as in 3.x`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a reference as a security scheme or a path item outside paths resolves to nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`the lifted description is never much larger than the description`](../../packages/vimma-core/test/swagger-lift.test.ts),
   [`prototype names are ordinary keys and pollute nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
   [`no Swagger 2.0 description makes the lift throw, run past its budget or name another server`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts)
   The headers a request carries besides
