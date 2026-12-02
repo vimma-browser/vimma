@@ -737,6 +737,8 @@ run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 
 ["browser_vimma_theme_appearance.js"]
 
+["browser_vimma_font_size.js"]
+
 ["browser_vimma_content_color_scheme.js"]
 
 ["browser_vimma_sidebar_theme.js"]

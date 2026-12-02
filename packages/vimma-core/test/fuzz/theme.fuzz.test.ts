@@ -62,6 +62,12 @@ const font = fc
   .oneof(fc.constantFrom("Caskaydia Mono", "monospace", "A, B, serif", " , ,"), nastyString)
   .filter((f) => parseConfig(`[theme]\nfont = ${JSON.stringify(f)}\n`).errors.length === 0);
 
+/** A font size config.toml accepts (docs/specs/ui-font-size.md), as the host gets it. */
+const fontSize = fc
+  .integer({ min: 0, max: 64 })
+  .map((n) => parseConfig(`[theme]\nfont_size = ${n}\n`).config?.theme.fontSize)
+  .filter((n): n is number => n !== undefined);
+
 describe("Omarchy colors.toml fuzzing", () => {
   test(
     "parseOmarchyColors never throws; a palette has every key, as #rrggbb or a mode",
@@ -84,13 +90,13 @@ describe("Omarchy colors.toml fuzzing", () => {
   );
 
   test(
-    "any theme file and any accepted font give CSS that tokensToCss accepts",
+    "any theme file, any accepted font and font size give CSS that tokensToCss accepts",
     () =>
       fuzz(
         "theme-css",
-        fc.property(colorsToml, font, (text, f) => {
+        fc.property(colorsToml, font, fontSize, (text, f, size) => {
           const { tokens } = resolveTheme({
-            theme: { source: "omarchy", font: f, colors: {} },
+            theme: { source: "omarchy", font: f, fontSize: size, colors: {} },
             omarchy: text,
           });
           const css = tokensToCss(tokens);
@@ -112,7 +118,10 @@ describe("Omarchy colors.toml fuzzing", () => {
         "theme-css-refuses",
         fc.property(
           fc.dictionary(
-            fc.oneof(fc.constantFrom("--vimma-bg", "--vimma-font"), nastyString),
+            fc.oneof(
+              fc.constantFrom("--vimma-bg", "--vimma-font", "--vimma-font-scale"),
+              nastyString,
+            ),
             nastyString,
           ),
           (tokens) => {

@@ -30,6 +30,10 @@ import {
   APPEARANCES,
   BUILTIN_THEMES,
   DEFAULT_THEME_NAME,
+  FONT_SIZE_DEFAULT,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MESSAGE,
+  FONT_SIZE_MIN,
   THEME_COLOR_KEYS,
   isHexColor,
   normalizeHex,
@@ -250,7 +254,7 @@ const TOP_KEYS = [
 ];
 const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites"]);
 const WORKSPACE_KEYS = ["color", "icon", "home", "autofill"];
-const THEME_KEYS = ["source", "name", "appearance", "font", "colors"];
+const THEME_KEYS = ["source", "name", "appearance", "font", "font_size", "colors"];
 const THEME_NAMES = Object.keys(BUILTIN_THEMES);
 /**
  * Built-in palettes Vimma no longer has (#1383). A file that names one still applies, with the
@@ -973,6 +977,12 @@ function validate(raw, warnings = []) {
         else if (FONT_FORBIDDEN.test(v) || hasControl(v)) {
           fail(path, `must not contain quotes, ; { } \\ < > or control characters`);
         }
+      } else if (key === "font_size") {
+        // docs/specs/ui-font-size.md decision 9: refused, not clamped, with the range for any
+        // value that is not one of its integers.
+        if (typeof v !== "bigint" || v < BigInt(FONT_SIZE_MIN) || v > BigInt(FONT_SIZE_MAX)) {
+          fail(path, FONT_SIZE_MESSAGE);
+        }
       } else if (key === "colors") {
         if (!table(path, v)) continue;
         for (const [name, c] of Object.entries(v)) {
@@ -1428,6 +1438,7 @@ export function mergeWithDefaults(user, workspaceOrder, siteOrder) {
       // Only when the file sets it: config.toml then wins over `:theme` (theme-appearance B4).
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
       font: theme.font ?? defTheme.font,
+      fontSize: Number(theme.font_size ?? defTheme.font_size ?? FONT_SIZE_DEFAULT),
       colors,
     },
     panes: {

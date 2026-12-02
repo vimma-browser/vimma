@@ -16,7 +16,7 @@
   line-height: var(--vimma-statusbar-height, 20px);
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
   color-scheme: var(--vimma-color-scheme, dark);
   background-color: var(--vimma-statusbar-bg);
   color: var(--vimma-statusbar-fg);
@@ -111,7 +111,7 @@
   visibility: hidden;
   white-space: pre;
   font-family: var(--vimma-font, monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--vimma-font-scale, 1));
 }
 
 /* Visually hidden, still read. */

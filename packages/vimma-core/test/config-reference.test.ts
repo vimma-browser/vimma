@@ -59,6 +59,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "theme.name",
         "theme.appearance",
         "theme.font",
+        "theme.font_size",
         "theme.colors.accent",
         "panes.max",
         "panes.max_splits",
