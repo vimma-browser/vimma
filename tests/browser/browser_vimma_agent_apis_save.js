@@ -408,7 +408,9 @@ add_task(async function save_as_counts_against_the_save_rate_before_the_read_is_
 // The review of Delivery 3: an agent without a grant learns nothing of the folder, and no notice
 // names its file, before the call is asked (M1).
 add_task(async function the_folder_is_checked_after_the_calls_question() {
-  const bad = PathUtils.join(PathUtils.tempDir, "vimma-apis-save-bad");
+  // /tmp by name, not PathUtils.tempDir: macOS's temp folder is the user's own
+  // /var/folders/…/T, which M12 accepts, so the read would go out and the save be asked.
+  const bad = "/tmp/vimma-apis-save-bad";
   await withApis(
     ENTRY,
     async () => {
