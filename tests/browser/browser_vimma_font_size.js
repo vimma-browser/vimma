@@ -150,7 +150,9 @@ const cmdline = () =>
   opened(
     () => EventUtils.synthesizeKey(":", { shiftKey: true }),
     () => {
-      const p = /** @type {HTMLElement | null} */ (document.querySelector(".vimma-cmdline-panel"));
+      const p = /** @type {HTMLElement | null} */ (
+        document.querySelector("#vimma-cmdline .vimma-cmdline-panel")
+      );
       return p && p.checkVisibility() && p;
     },
     (el) => ({ ...box(el), bar: byId("vimma-statusbar").getBoundingClientRect() }),
