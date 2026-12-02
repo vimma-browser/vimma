@@ -23,6 +23,8 @@ never takes focus or keys, so the page keeps every key it had. It is off by defa
 with `[ui] tabline` in `config.toml` or `:tabline`.
 (Since changed: the line is `"auto"` by default, decision 3: it shows once a workspace has two
 tabs, and `[ui] tabline = "off"` keeps the window without it.)
+(Since changed: `[ui] tabline_mouse = true` lets a click on an entry switch to its tab and a
+double click close it; off by default; [tab-line-mouse](tab-line-mouse.md).)
 
 ## Problem
 
@@ -84,7 +86,9 @@ tabs, and `[ui] tabline = "off"` keeps the window without it.)
     window draws the tab line, since the line shows both. Left out, it is `true`, and the status
     bar is unchanged. The URL segment is never dropped.
 12. The line never takes focus, never takes a key, and does nothing on a click, a drag or the
-    wheel. Pages keep every key they had.
+    wheel. Pages keep every key they had. (Since changed: under `[ui] tabline_mouse = true` a
+    click on an entry switches to its tab and a double click closes it;
+    [tab-line-mouse](tab-line-mouse.md).)
 13. The line takes its colours and font from Vimma's theme: the status bar's background and
     text colours, the accent for the current tab's number, the hint label colours for labels.
     It follows a theme change at once.
@@ -296,7 +300,9 @@ hint_chars)` in tab order, and the host reports mode `hint` while the session la
     no key handler and no pointer handler, so it cannot take focus from the page or a key from
     the dispatcher, and a click on it does what a click on an empty toolbox does. A click to
     select a tab is left for later, because a pointer target in a row of 14-column entries
-    needs its own design (drag, middle-click close) and the keys cover selection.
+    needs its own design (drag, middle-click close) and the keys cover selection. (Since
+    changed: that design is [tab-line-mouse](tab-line-mouse.md), behind `[ui] tabline_mouse`,
+    off by default; the line still takes no focus and no key.)
 18. **Accessibility: speak the switch, not the list.** The line has `aria-label="Tab line"` and
     is not a live region, because re-reading the list on every title change would bury
     everything else a screen reader says. After a `gb` or `{N}gb` jump the status bar's live

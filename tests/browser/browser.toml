@@ -138,6 +138,9 @@ skip-if = ["artifact"]
 
 ["browser_vimma_tabline.js"]
 
+["browser_vimma_tabline_mouse.js"]
+support-files = ["file_vimma_leave_page.html"]
+
 ["browser_vimma_tabstrip.js"]
 
 ["browser_vimma_toolbar.js"]

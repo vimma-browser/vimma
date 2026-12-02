@@ -6,7 +6,9 @@
 // the current workspace's tabs. vimma-core decides what it says (tabline.mjs); this module draws
 // it into #navigator-toolbox before #nav-bar, at most once per frame, and never reads layout on
 // the render path: the row's width and its font's column come from a ResizeObserver, as the
-// status bar's do. It has no tab stop and no key or pointer handler (decision 17).
+// status bar's do. It has no tab stop and no key handler (decision 17), and a pointer handler only
+// under `[ui] tabline_mouse` (docs/specs/tab-line-mouse.md): a press switches, a double press
+// closes.
 
 import { DEFAULT_CONFIG, TABLINE_SETTINGS, TABLINE_WIDTH } from "../core/defaults.mjs";
 import { temporaryMarker } from "../core/tempcontainers.mjs";
@@ -15,10 +17,12 @@ import {
   nextTabLineSetting,
   tabLabelCase,
   tabLineEntries,
+  tabLinePress,
   tabLineShown,
 } from "../core/tabline.mjs";
 
-/** @import { TabLineLabels, TabLineFit } from "../core/tabline.mjs" */
+/** @import { TabLineLabels, TabLineFit, TabLineHold } from "../core/tabline.mjs" */
+/** @import { Mode } from "../core/modes.mjs" */
 /** @import { TabLineSetting } from "../core/defaults.mjs" */
 /** @import { PanelState } from "../core/sidepanel.mjs" */
 
@@ -47,25 +51,32 @@ const TAB_EVENTS = [
   "TabBrowserInserted",
   "SSTabRestored",
 ];
+// A held run (tab-line-mouse decision 10) ends when the list of tabs changes, or the current tab
+// changes other than by a press.
+const HOLD_EVENTS = ["TabSelect", "TabOpen", "TabClose", "TabMove", "TabShow", "TabHide"];
 /** @type {WeakSet<Window>} windows our sheet is loaded into (loading one twice throws) */
 const styled = new WeakSet();
 /** @type {Set<TabLine>} */
 const instances = new Set();
 
 /**
- * `[ui] tabline_width` and `[statusbar] tab` from config.toml, for every window; ConfigHost
- * sets them. A change redraws every line and status bar.
+ * `[ui] tabline_width`, `[ui] tabline_mouse` and `[statusbar] tab` from config.toml, for every
+ * window; ConfigHost sets them. A change redraws every line and status bar, and turns every
+ * line's pointer handler on or off.
  */
 export const TabLineConfig = {
   /** @type {number} */
   width: TABLINE_WIDTH.default,
   statusTab: true,
-  /** @param {{ width: number, statusTab: boolean }} next */
-  set({ width, statusTab }) {
-    if (width === this.width && statusTab === this.statusTab) return;
+  mouse: false,
+  /** @param {{ width: number, statusTab: boolean, mouse: boolean }} next */
+  set({ width, statusTab, mouse }) {
+    if (width === this.width && statusTab === this.statusTab && mouse === this.mouse) return;
     this.width = width;
     this.statusTab = statusTab;
+    this.mouse = mouse;
     for (const line of instances) {
+      line.listen(mouse);
       line.schedule();
       line.host.changed();
     }
@@ -78,6 +89,10 @@ export const TabLineConfig = {
  * @property {() => TabLineLabels | null} labels  gb's labels while they show
  * @property {(fn: () => void) => () => void} subscribe  host state changes; returns unsubscribe
  * @property {() => void} changed  whether the line is drawn changed: the status bar may differ
+ * @property {() => Mode} mode  the mode a press is judged in (core tabLinePress)
+ * @property {() => string} current  the selected tab's id, as the entries name it
+ * @property {(tabId: string) => void} select  a press switches, as a gb label does
+ * @property {(tabId: string) => void} close  a double press closes, as the side panel's x does
  */
 
 export class TabLine {
@@ -139,8 +154,25 @@ export class TabLine {
     this.resize = null;
     /** @type {(() => void) | null} */
     this.unsubscribe = null;
+    /** Each drawn entry's tab: a press names its tab by id, never by text (decision 6). */
+    /** @type {WeakMap<Element, string>} */
+    this.ids = new WeakMap();
+    /** @type {TabLineFit | null} */
+    this.fit = null;
+    /** the run kept under the pointer (tab-line-mouse decision 10) */
+    /** @type {TabLineHold | null} */
+    this.hold = null;
+    /** the tab the last first press landed on (core tabLinePress) */
+    /** @type {string | null} */
+    this.armed = null;
+    this.pressing = false;
+    this.listening = false;
     this.update = () => this.schedule();
     this.start = () => this.build();
+    this.press = (/** @type {MouseEvent} */ e) => this.onPress(e);
+    this.unhold = () => {
+      if (!this.pressing) this.dropHold();
+    };
   }
 
   init() {
@@ -164,6 +196,7 @@ export class TabLine {
     this.unsubscribe = null;
     this.resize?.disconnect();
     this.resize = null;
+    this.listen(false);
     if (this.line) for (const type of TAB_EVENTS) win.removeEventListener(type, this.update, true);
     this.line?.remove();
     this.probe?.remove();
@@ -247,7 +280,88 @@ export class TabLine {
     this.resize.observe(this.probe);
     for (const type of TAB_EVENTS) win.addEventListener(type, this.update, true);
     this.unsubscribe = this.host.subscribe(this.update);
+    this.listen(TabLineConfig.mouse);
     this.schedule();
+  }
+
+  /**
+   * Adds the pointer handler while `[ui] tabline_mouse` is on and removes it when it turns off,
+   * so the default is a line with no pointer handler (tab-line-mouse decision 4). Without
+   * `wantsUntrusted`: only the user's own press counts (decision 20).
+   * @param {boolean} on
+   */
+  listen(on) {
+    const line = this.line;
+    if (!line || on === this.listening) return;
+    this.listening = on;
+    const win = this.win;
+    if (on) {
+      line.addEventListener("mousedown", this.press);
+      line.addEventListener("mouseleave", this.unhold);
+      for (const type of HOLD_EVENTS) win.addEventListener(type, this.unhold, true);
+    } else {
+      line.removeEventListener("mousedown", this.press);
+      line.removeEventListener("mouseleave", this.unhold);
+      for (const type of HOLD_EVENTS) win.removeEventListener(type, this.unhold, true);
+      this.armed = null;
+      this.dropHold();
+    }
+  }
+
+  /**
+   * Whether `e` is a press this line handles, so the window's own press handling (which ends
+   * hint mode and a focused block) leaves it alone.
+   * @param {Event} e
+   */
+  takes(e) {
+    const target = /** @type {Node | null} */ (e.target);
+    return this.listening && !!target && !!this.line?.contains(target);
+  }
+
+  /** @private */
+  dropHold() {
+    if (!this.hold) return;
+    this.hold = null;
+    this.schedule();
+  }
+
+  /**
+   * A press on the line (docs/specs/tab-line-mouse.md): core decides, the host acts. A switch
+   * keeps the run in view, so the entries hold still under the pointer (decision 10).
+   * @private
+   * @param {MouseEvent} e
+   */
+  onPress(e) {
+    const target = /** @type {Element | null} */ (e.target);
+    const entry = target?.closest?.(".vimma-tabline-tab");
+    const tabId = (entry && this.ids.get(entry)) ?? null;
+    const { effect, armed } = tabLinePress({
+      tabId,
+      button: e.button,
+      detail: e.detail,
+      // The selected tab, not the current row: a tab pinned since the draw has no row.
+      current: this.host.current(),
+      mode: this.host.mode(),
+      armed: this.armed,
+    });
+    this.armed = armed;
+    if (effect.kind === "none") return;
+    if (effect.kind === "close") {
+      this.host.close(effect.tabId);
+      return;
+    }
+    const fit = this.fit;
+    const first = fit?.items[0];
+    const last = fit?.items.at(-1);
+    if (fit && first && last && (fit.before || fit.after)) {
+      this.hold = { first: first.tabId, last: last.tabId };
+    }
+    this.pressing = true;
+    try {
+      this.host.select(effect.tabId);
+    } finally {
+      this.pressing = false;
+    }
   }
 
   /** @private */
@@ -275,11 +389,18 @@ export class TabLine {
     // Before the first measure (a window just opened): a generous width; the observer refits.
     const columns =
       this.column > 0 && this.width > 0 ? Math.floor(this.width / this.column + 0.01) : 200;
+    const hold = this.hold;
     const fit = fitTabLine(tabLineEntries(rows, panel?.panes ?? []), {
       width: columns,
       nameWidth: TabLineConfig.width,
       labels,
+      hold,
     });
+    // Core could not keep the run: the line fits itself again from here on.
+    if (hold && (fit.items[0]?.tabId !== hold.first || fit.items.at(-1)?.tabId !== hold.last)) {
+      this.hold = null;
+    }
+    this.fit = fit;
     const key = JSON.stringify([fit, labels?.typed ?? null]);
     if (key === this.last) return;
     this.last = key;
@@ -314,6 +435,7 @@ export class TabLine {
     for (const item of fit.items) {
       const tab = el("vimma-tabline-tab");
       tab.dataset.number = String(item.number);
+      this.ids.set(tab, item.tabId);
       if (item.current) tab.setAttribute("current", "");
       // Muted by CSS, in the same columns, and said in words (tab-sleep, decision 17).
       if (item.asleep) tab.setAttribute("asleep", "");

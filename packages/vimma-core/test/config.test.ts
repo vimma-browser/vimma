@@ -433,6 +433,7 @@ describe("mergeWithDefaults", () => {
         pdfOutline: "shown",
         tabline: "auto",
         tablineWidth: 14,
+        tablineMouse: false,
         noticeMs: 1500,
       },
       statusbar: { tab: true },

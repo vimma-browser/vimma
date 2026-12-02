@@ -76,6 +76,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "ui.pdf_outline",
         "ui.tabline",
         "ui.tabline_width",
+        "ui.tabline_mouse",
         "ui.notice_ms",
         "statusbar.tab",
         "tabs.sleep_after",

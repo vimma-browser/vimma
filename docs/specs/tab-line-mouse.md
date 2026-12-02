@@ -1,10 +1,11 @@
 # Spec: tab-line-mouse
 
-Status: accepted · Area: core (`packages/vimma-core/src/config/config.mjs`,
+Status: implemented · Area: core (`packages/vimma-core/src/config/config.mjs`,
 `packages/vimma-core/src/config/defaults.mjs`, `packages/vimma-core/src/ui/tabline.mjs`), chrome
-(`ui/tabline.mjs`, `host/VimmaHost.sys.mjs`, `config/ConfigHost.sys.mjs`),
-`src/browser/themes/shared/vimma/tabline.css`, `docs/guide.md`,
-`docs/security/06-chrome-ui-rendering.md` · Upstream patches: none · ADR: none
+(`ui/tabline.mjs`, `host/VimmaHost.sys.mjs`, `host/window-state.mjs`,
+`config/ConfigHost.sys.mjs`), `src/browser/themes/shared/vimma/tabline.css`, `docs/guide.md`,
+`docs/security/06-chrome-ui-rendering.md`, `docs/security/13-page-modes.md` · Upstream patches:
+none · ADR: none
 
 Issue: [#1808](https://github.com/vimma-browser/vimma/issues/1808)
 
@@ -237,6 +238,12 @@ the last first press landed on into an effect: nothing, select a tab, or close a
 `ui/tabline.mjs` adds a `mousedown` and a `mouseleave` listener to the line while the option is
 on, finds the entry under a press with `closest(".vimma-tabline-tab")`, and hands the press to
 the host. The host runs the effect through the paths `gb` and the side panel's `x` already use.
+The window's own capture-phase `mousedown` handler, which ends hint mode and a focused block on
+any press, leaves alone a press the line takes while the option is on, so that the labels of
+`f`, `gh` and `gb` and element mode stay as they are (behaviours 10 and 11). Core judges the
+current tab by the window's selected tab, not by the line's rows, because a tab pinned since the
+line was drawn has no row (decision 12). A prompt that types over a panel (a rename, a token)
+counts as a surface that holds the keyboard, as the panel under it does (decision 15).
 
 ### Decisions
 
@@ -403,7 +410,8 @@ the host. The host runs the effect through the paths `gb` and the side panel's `
 
 Vitest (`packages/vimma-core/test`):
 
-- `config.test.ts`: `[ui] tabline_mouse accepts true and false`;
+- `config-v2.test.ts`, beside the other `[ui] tabline` tests: `[ui] tabline_mouse accepts true
+and false`;
   `tabline_mouse "on", 1 and "true" are errors that expect a boolean`;
   `tabline_mouse left out resolves to false`;
   `the annotated config has a tabline_mouse line`.
@@ -448,8 +456,11 @@ and a temporary `vimma.config.path`):
   `a_beforeunload_question_keeps_the_tab_when_refused`, `a_pinned_tab_stays_with_the_notice`.
 - `auto_hides_the_line_after_the_close`.
 - `private_and_agent_workspaces_act_on_their_own_tabs`.
-- `the_line_is_outside_the_drag_region`: the computed `-moz-window-dragging` of the line and of
-  an entry is `default`, and `-moz-user-focus` is `ignore`.
+- `the_line_is_outside_the_drag_region`: no rule that matches the line or an entry sets
+  `-moz-window-dragging`, neither is inside a toolbar or `.browser-titlebar`, and the line's own
+  rule sets `-moz-user-focus: ignore`. The rules are read with `InspectorUtils`, because
+  `getComputedStyle` reports only properties enabled for all content, and both are chrome-only
+  (`layout/style/nsComputedDOMStyle.cpp`).
 - `a_press_a_page_dispatches_changes_nothing`: a page dispatches `mousedown` events with a
   click count of 1 and 2 at the line's coordinates; no tab is switched or closed.
 - `a_saved_change_applies_without_a_restart`: in two windows; removing the key turns it off.

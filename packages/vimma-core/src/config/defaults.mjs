@@ -66,7 +66,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {{ toolbar?: "shown" | "hidden",
  *   bookmarks_toolbar?: import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting,
  *   pdf_outline?: "shown" | "hidden", tabline?: TabLineSetting,
- *   tabline_width?: number, notice_ms?: number }} [ui]
+ *   tabline_width?: number, tabline_mouse?: boolean, notice_ms?: number }} [ui]
  *   Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
  *   (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
  *   (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
@@ -595,6 +595,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     // its row, and a second tab shows the line. ui/tabline.mjs falls back to it too.
     tabline: /** @type {const} */ ("auto"),
     tabline_width: TABLINE_WIDTH.default,
+    // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
+    tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
   },
   statusbar: { tab: true },
@@ -1030,6 +1032,11 @@ export function configTables({ brief = false } = {}) {
             "tabline_width",
             ui.tabline_width,
             `the width of each tab's name in the tab line, in columns (${TABLINE_WIDTH.min}–${TABLINE_WIDTH.max})`,
+          ),
+          set(
+            "tabline_mouse",
+            ui.tabline_mouse,
+            "true: a click on a tab line entry selects, a double click closes",
           ),
           set(
             "notice_ms",
