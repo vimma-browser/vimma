@@ -187,11 +187,16 @@ const flat = (name) =>
   (name.split("\0")[0] ?? "").replace(/^ +/, "").toLowerCase().replace(/[. ]/g, "_");
 
 /**
- * The names a server may read `name` as: `flat`, and PHP's two readings of a `[`, the name
- * before it (`api_key[x]` as a list of `api_key`) and an unmatched one as `_` (`api[key`).
+ * The names a server may read `name` as: `flat`, and PHP's two readings of its first `[`, the
+ * name before it (`api_key[x]` as a list of `api_key`) and, unmatched, as `_` (`api[key`).
+ * PHP turns only that first `[` into `_`, and leaves the rest of the name as it is.
  * @param {string} name
  */
-const readings = (name) => [flat(name.split("[")[0] ?? ""), flat(name.replace("[", "_"))];
+const readings = (name) => {
+  const at = name.indexOf("[");
+  if (at < 0) return [flat(name)];
+  return [flat(name.slice(0, at)), flat(`${name.slice(0, at)}_${name.slice(at + 1)}`)];
+};
 
 /**
  * Throws when an index entry is not one the converter makes: a method, a path template, path
