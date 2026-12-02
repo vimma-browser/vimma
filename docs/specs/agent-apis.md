@@ -2529,6 +2529,23 @@ Vimma makes the API known where it applies and keeps the guarantees equal, so th
 is about cost and never about what is asked. A `prefer` key can be added later if models turn
 out to choose badly, which the agent bench can measure.
 
+(Since changed: the instructions also say "When the user points you to a service's OpenAPI
+description, or the task needs a service that has no API set up and you find its description,
+propose it with vimma_api_propose if you have that tool, rather than reading its pages; the user
+chooses whether to try it, keep it or refuse it, and after a no, use its pages. To save a read's
+whole reply as a .csv or .json file, pass save_as to vimma_api_call rather than writing the file
+yourself.", because in Delivery 14's real runs Claude Code, which loads a tool's description
+only when it searches for the tool, sees the instructions and the tools' names alone: given the
+Petstore's description address, it read the service's pages and never proposed it, and asked
+for a CSV file it tried its own file tools, which Vimma's run refuses, and never found
+`save_as`. With these sentences, the same Petstore task proposed the service, and a task that
+named the API set up in Vimma saved the file with `save_as`. A proposal is named only for a
+description the user gave or the task needs, so that a description an agent meets on a page is
+not turned into a question it did not need, and only "if you have that tool", because the
+built-in agent is offered the API tools only while a service is set up (decision 11); the
+sentences are its system text too. Each proposal and each `save_as` still asks under any
+grant.)
+
 ## Security and privacy
 
 **What is new.** Until now an agent could read only what the agent workspace's pages show, and
