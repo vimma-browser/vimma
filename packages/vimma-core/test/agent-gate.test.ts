@@ -893,6 +893,15 @@ describe("a used-up rate says when the next call is allowed", () => {
     expect(r.refusal(1, 40_000, "opens").retryAfter).toBe(60_000);
   });
 
+  test("retryAfter waits for the oldest call by its time, not by when it was counted", () => {
+    // The clock went back between the calls, so the later-counted call is the older one.
+    const r = new CallRate({ max: 3, ms: 60_000 });
+    r.take(1, 30_000);
+    r.take(1, 10_000);
+    r.take(1, 20_000);
+    expect(r.retryAfter(1, 31_000)).toBe(10_000 + 60_000 - 31_000);
+  });
+
   test("retryAfter counts nothing", () => {
     const r = new CallRate({ max: 1, ms: 60_000 });
     r.retryAfter(1, 0);
@@ -1083,6 +1092,41 @@ describe("a token service's read (agent-apis behaviour 16)", () => {
     q.connect(2, { session: "s", now: 2000 });
     expect(q.ask(2, READ, 2000).kind).toBe("run");
     expect(q.ask(2, CALL, 2000, gh).kind).toBe("wait");
+  });
+
+  test("a made grant releases only this connection's waiting calls, each with a yes", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.connect(2);
+    const first = waiting(q.ask(1, CALL, 0, gh));
+    const page = waiting(q.ask(1, READ, 0));
+    // A harmless form runs under the grant (mcp-consequence K1), so the new grant releases it.
+    const form = waiting(q.ask(1, "vimma_activate", 0, { always: true, covered: true }));
+    const elsewhere = waiting(q.ask(2, READ, 0));
+    const elsewhereGh = waiting(q.ask(2, CALL, 0, gh));
+    const r = q.answer(first.id, { kind: "grant", minutes: 5 }, 0);
+    expect(r.resolved).toEqual([
+      { id: first.id, allow: true },
+      { id: page.id, allow: true },
+      { id: form.id, allow: true },
+    ]);
+    expect(q.waiting.map((w) => w.id)).toEqual([elsewhere.id, elsewhereGh.id]);
+  });
+
+  test("a tool that always asks never makes a grant, even when given a service's key", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const SHOW = "vimma_show";
+    const shown = waiting(q.ask(1, SHOW, 0, { always: true, covered: "api:gh", grants: true }));
+    expect(q.queue.find((r) => r.id === shown.id)).toEqual({
+      id: shown.id,
+      conn: 1,
+      tool: SHOW,
+      always: true,
+    });
+    const r = q.answer(shown.id, { kind: "grant", minutes: 5 }, 0);
+    expect(r.grant).toBeUndefined();
+    expect(q.grants(1)).toEqual([]);
   });
 
   test("an always-ask request without grants: a still only allows that one", () => {
@@ -2227,5 +2271,18 @@ describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
         if (!isGranted) expect(taken).toBe(0);
       }),
     );
+  });
+
+  test("m at or after the grant's end stores no allowance, as none may outlast the grant", () => {
+    for (const at of [MIN, MIN + 1]) {
+      const q = new AgentQueue();
+      q.connect(1);
+      q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 1 }, 0);
+      const asked = waiting(q.ask(1, "vimma_api_call", 1000, { always: true }));
+      const r = q.answer(asked.id, { kind: "more", key: KEY, data: {} }, at);
+      expect(r).toEqual({ resolved: [{ id: asked.id, allow: true }] });
+      expect(q.conns.get(1)?.grant).toBe(0);
+      expect(q.conns.get(1)?.writes).toBeUndefined();
+    }
   });
 });

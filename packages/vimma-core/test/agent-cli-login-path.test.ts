@@ -26,7 +26,15 @@ describe("the login shell's PATH (macOS)", () => {
   test("a mark that is not plain hex is refused, since it goes into a command line", () => {
     expect(() => loginPathArgs("a; rm -rf ~")).toThrow();
     expect(() => loginPathArgs("")).toThrow();
-    expect(() => loginPathArgs("abc")).toThrow();
+    expect(() => loginPathArgs("abc")).toThrow("the mark is not hex");
+  });
+
+  test("the whole mark is hex, so nothing can ride before or after it", () => {
+    const hex = "0123456789abcdef";
+    expect(() => loginPathArgs(`x; rm -rf ~; ${hex}`)).toThrow("the mark is not hex");
+    expect(() => loginPathArgs(`${hex}; rm -rf ~`)).toThrow("the mark is not hex");
+    expect(() => loginPathArgs("a".repeat(65))).toThrow("the mark is not hex");
+    expect(loginPathArgs("a".repeat(64))[3]).toContain("a".repeat(64));
   });
 
   test("what an rc file prints around it is ignored", () => {
@@ -54,6 +62,18 @@ describe("the login shell's PATH (macOS)", () => {
     expect(loginPathFrom(`${MARK}\n${"/x".repeat(LOGIN_PATH_LIMIT)}\n${MARK}\n`, MARK)).toBeNull();
     expect(loginPathFrom(`${MARK}\nrelative:only\n${MARK}\n`, MARK)).toBeNull();
     expect(loginPathFrom(`${MARK}\n\n${MARK}\n`, MARK)).toBeNull();
+  });
+
+  test("no answer when only the closing mark came, however much the rc file printed", () => {
+    // A prompt the rc file printed on the same line, with the opening mark lost.
+    const out = `user@mac-mini ~ % /usr/local/bin:/usr/bin:/bin\n${MARK}\n`;
+    expect(loginPathFrom(out, MARK)).toBeNull();
+  });
+
+  test("a PATH line of exactly LOGIN_PATH_LIMIT characters is still taken", () => {
+    const line = "/x".repeat(LOGIN_PATH_LIMIT / 2);
+    expect(line).toHaveLength(LOGIN_PATH_LIMIT);
+    expect(loginPathFrom(`${MARK}\n${line}\n${MARK}\n`, MARK)).toEqual([line]);
   });
 
   test("a mark the rc file printed itself does not start the answer", () => {
@@ -108,6 +128,17 @@ describe("the folders setup searches on macOS", () => {
       "/Users/u/.local/bin",
       "/opt/homebrew/bin",
       "/usr/local/bin",
+    ]);
+  });
+
+  test("a home with trailing slashes gives one ~/.local/bin, without a doubled slash", () => {
+    expect(searchFolders({ login: null, env: "", home: "/Users/u//" })).toEqual([
+      "/Users/u/.local/bin",
+      ...MAC_FOLDERS,
+    ]);
+    expect(searchFolders({ login: null, env: "", home: "/Users/u/" })).toEqual([
+      "/Users/u/.local/bin",
+      ...MAC_FOLDERS,
     ]);
   });
 
