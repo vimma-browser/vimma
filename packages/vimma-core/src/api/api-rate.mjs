@@ -173,29 +173,128 @@ const count = (value) =>
   value !== undefined && /^\d{1,10}$/.test(value.trim()) ? Number(value) : null;
 
 /**
- * What a reply's rate headers say (behaviour 48): the requests left and the milliseconds until
- * the count resets, each null when absent or malformed. Read: `RateLimit` in both of the IETF
- * draft's forms (`remaining=0, reset=25`; `"default";r=0;t=25`), `RateLimit-Remaining` and
- * `RateLimit-Reset`, and `X-RateLimit-Remaining` and `X-RateLimit-Reset`, whose reset is a time
- * in seconds since 1970 at GitHub and a count of seconds elsewhere. Which of them services send
- * is Delivery 14's measurement.
+ * Seconds from a count with up to nine decimals, rounded up to the second (Discord's reset is a
+ * time with decimals), or null.
+ * @param {string | undefined} value
+ */
+function seconds(value) {
+  const v = value?.trim();
+  return v !== undefined && /^\d{1,10}(?:\.\d{1,9})?$/.test(v) ? Math.ceil(Number(v)) : null;
+}
+
+/**
+ * The time an ISO 8601 date and time with a zone names, rounded up to the second (Jira Cloud's
+ * `X-RateLimit-Reset`), or null: a time without a zone is the reader's local time, which Vimma
+ * cannot know, and a date that does not exist is read as absent rather than rolled over.
+ * @param {string} value
+ */
+function isoTime(value) {
+  const m =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(
+      value.trim(),
+    );
+  if (!m) return null;
+  const [, y, mo, d, h, mi, s, fraction = "", , sign, oh = "0", om = "0"] = m;
+  const parts = [y, mo, d, h, mi, s].map(Number);
+  const utc = Date.UTC(parts[0] ?? NaN, (parts[1] ?? NaN) - 1, ...parts.slice(2));
+  const back = new Date(utc);
+  const again = [
+    back.getUTCFullYear(),
+    back.getUTCMonth() + 1,
+    back.getUTCDate(),
+    back.getUTCHours(),
+    back.getUTCMinutes(),
+    back.getUTCSeconds(),
+  ];
+  if (again.some((n, i) => n !== parts[i])) return null;
+  const offset = (sign === "-" ? -1 : 1) * (Number(oh) * 60 + Number(om));
+  const up = /[1-9]/.test(fraction) ? 1000 : 0;
+  return utc - offset * 60_000 + up;
+}
+
+/**
+ * Milliseconds until a reset: a count of seconds, a time in seconds since 1970 (at or above
+ * 10^9: GitHub's, Discord's with decimals), either rounded up to the second, or an ISO 8601 time
+ * with a zone; null for anything else.
+ * @param {string | undefined} value @param {number} now
+ */
+function resetMs(value, now) {
+  const s = seconds(value);
+  if (s !== null) return s >= EPOCH_SECONDS ? s * 1000 - now : s * 1000;
+  const at = value === undefined ? null : isoTime(value);
+  return at === null ? null : at - now;
+}
+
+/**
+ * Milliseconds in a duration as OpenAI's `x-ratelimit-reset-*` give it (`1s`, `6m0s`, `17ms`,
+ * `2m59.56s`), rounded up to the second, or null.
+ * @param {string | undefined} value
+ */
+function durationMs(value) {
+  const v = value?.trim() ?? "";
+  const ms = /^(\d{1,9}(?:\.\d{1,9})?)ms$/.exec(v);
+  if (ms) return Math.ceil(Number(ms[1]) / 1000) * 1000;
+  const m = /^(?:(\d{1,5})h)?(?:(\d{1,5})m)?(?:(\d{1,5}(?:\.\d{1,9})?)s)?$/.exec(v);
+  if (!m || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return null;
+  const total = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+  return Math.ceil(total) * 1000;
+}
+
+/** The counts OpenAI names in `x-ratelimit-remaining-<count>` and `x-ratelimit-reset-<count>`. */
+const OPENAI_COUNTS = Object.freeze(["requests", "tokens", "project-tokens"]);
+
+/**
+ * What a reply's rate headers say (behaviour 48): each count a service names, with the requests
+ * it has left and the milliseconds until it resets, each null when absent or malformed. Read:
+ * `RateLimit` in both of the IETF draft's forms (`remaining=0, reset=25`; `"default";r=0;t=25`),
+ * `RateLimit-Remaining` and `RateLimit-Reset`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`,
+ * Sentry's `X-Sentry-Rate-Limit-Remaining` and `-Reset`, and OpenAI's
+ * `x-ratelimit-remaining-<count>` and `x-ratelimit-reset-<count>` for requests, tokens and the
+ * project's tokens, whose reset is a duration. Which of them services send is Delivery 14's
+ * measurement.
  * @param {Record<string, string>} headers  lower-case names
  * @param {number} now
+ * @returns {{ remaining: number | null, resetMs: number | null }[]}
  */
 function rateHeaders(headers, now) {
   const field = headers.ratelimit ?? "";
   const part = (/** @type {RegExp} */ re) => re.exec(field)?.[1];
-  const remaining =
-    count(headers["ratelimit-remaining"]) ??
-    count(headers["x-ratelimit-remaining"]) ??
-    count(part(/(?:^|[\s,;])(?:remaining|r)=(\d+)(?=$|[\s,;])/));
-  const reset =
-    count(headers["ratelimit-reset"]) ??
-    count(headers["x-ratelimit-reset"]) ??
-    count(part(/(?:^|[\s,;])(?:reset|t)=(\d+)(?=$|[\s,;])/));
+  const structuredReset = count(part(/(?:^|[\s,;])(?:reset|t)=(\d+)(?=$|[\s,;])/));
+  return [
+    ...["ratelimit", "x-ratelimit", "x-sentry-rate-limit"].map((prefix) => ({
+      remaining: count(headers[`${prefix}-remaining`]),
+      resetMs: resetMs(headers[`${prefix}-reset`], now),
+    })),
+    {
+      remaining: count(part(/(?:^|[\s,;])(?:remaining|r)=(\d+)(?=$|[\s,;])/)),
+      resetMs: structuredReset === null ? null : resetMs(String(structuredReset), now),
+    },
+    ...OPENAI_COUNTS.map((name) => ({
+      remaining: count(headers[`x-ratelimit-remaining-${name}`]),
+      resetMs: durationMs(headers[`x-ratelimit-reset-${name}`]),
+    })),
+  ];
+}
+
+/**
+ * The longest of the waits, or null for none: a reply that names several counts is refused by
+ * whichever is spent, which Vimma cannot tell, and the longest is the one that cannot be short.
+ * @param {(number | null)[]} waits
+ */
+function longest(waits) {
+  const named = /** @type {number[]} */ (waits.filter((w) => w !== null));
+  return named.length ? Math.max(...named) : null;
+}
+
+/**
+ * The longest reset a reply's rate headers name, and the longest of those whose count is spent.
+ * @param {Record<string, string>} headers @param {number} now
+ */
+function resets(headers, now) {
+  const counts = rateHeaders(headers, now);
   return {
-    remaining,
-    resetMs: reset === null ? null : reset >= EPOCH_SECONDS ? reset * 1000 - now : reset * 1000,
+    any: longest(counts.map((c) => c.resetMs)),
+    spent: longest(counts.map((c) => (c.remaining === 0 ? c.resetMs : null))),
   };
 }
 
@@ -204,9 +303,11 @@ export const BATCH_WAIT_MAX_MS = 60_000;
 
 /**
  * How long a batch waits before it sends a refused request once more (behaviour 51, decision 44),
- * or null when the batch stops: a 429 for its Retry-After or its rate headers' reset, a 403 for
- * its Retry-After, when that wait is at most a minute. A wait the reply does not name stops the
- * batch, since the service did not say when it would take the request.
+ * or null when the batch stops: a 429 for its Retry-After or the longest reset its rate headers
+ * name, a 403 for its Retry-After, when that wait is at most a minute. A wait the reply does not
+ * name stops the batch, since the service did not say when it would take the request; so does a
+ * 529, which behaviour 48 reads as a 429 for the pause, since whether a write answered with 500
+ * or above was done is behaviour 51's question.
  * @param {{ status: number, headers: Record<string, string> }} reply  lower-case header names
  * @param {number} now
  * @returns {number | null}
@@ -214,31 +315,34 @@ export const BATCH_WAIT_MAX_MS = 60_000;
 export function batchWaitOf({ status, headers }, now) {
   if (status !== 429 && status !== 403) return null;
   const retry = retryAfterMs(headers["retry-after"], now);
-  const named = status === 429 ? (retry ?? rateHeaders(headers, now).resetMs) : retry;
+  const named = status === 429 ? (retry ?? resets(headers, now).any) : retry;
   if (named === null || named > BATCH_WAIT_MAX_MS) return null;
   return Math.max(0, named);
 }
 
 /**
- * The pause a reply asks for (behaviour 48, decision 40), or null: a 429 for its Retry-After, its
- * rate headers' reset or a minute; a 403 or 503 for its Retry-After; any reply whose rate headers
- * say no request is left for their reset. Never longer than 5 minutes; a wait that has passed
- * pauses nothing.
+ * The pause a reply asks for (behaviour 48, decision 40), or null: a 429, or a 529 (Notion's
+ * overload, which it asks to be retried as a 429), for its Retry-After, the longest reset its
+ * rate headers name, or a minute; a 403 or 503 for its Retry-After; any reply whose rate headers
+ * say a count has no request left, for the longest reset of a spent count. Retry-After comes
+ * first, since it is the wait for this reply. Never longer than 5 minutes; a wait that has passed
+ * pauses nothing. A 403 without either stays a failure: most are permissions, which a pause would
+ * hide.
  * @param {{ status: number, headers: Record<string, string> }} reply  lower-case header names
  * @param {number} now
  * @returns {{ ms: number, cause: string } | null}
  */
 export function backOffOf({ status, headers }, now) {
   const retry = retryAfterMs(headers["retry-after"], now);
-  const rate = rateHeaders(headers, now);
+  const rate = resets(headers, now);
   /** @type {{ ms: number | null, cause: string }} */
   let pause = { ms: null, cause: "" };
-  if (status === 429) {
-    pause = { ms: retry ?? rate.resetMs ?? PAUSE_DEFAULT_MS, cause: "429" };
+  if (status === 429 || status === 529) {
+    pause = { ms: retry ?? rate.any ?? PAUSE_DEFAULT_MS, cause: String(status) };
   } else if ((status === 403 || status === 503) && retry !== null) {
     pause = { ms: retry, cause: String(status) };
-  } else if (rate.remaining === 0 && rate.resetMs !== null) {
-    pause = { ms: rate.resetMs, cause: "rate headers" };
+  } else if (rate.spent !== null) {
+    pause = { ms: rate.spent, cause: "rate headers" };
   }
   if (pause.ms === null || pause.ms <= 0) return null;
   return { ms: Math.min(pause.ms, API_PAUSE_MAX_MS), cause: pause.cause };

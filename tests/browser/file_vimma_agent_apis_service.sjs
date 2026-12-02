@@ -13,7 +13,9 @@
 // - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After
 //   (an image with `as=png`);
 // - `spent`: three pets, with rate headers that say no request is left for 45 s
-//   (browser_vimma_agent_apis_rate.js);
+//   (browser_vimma_agent_apis_rate.js); with `as`, in another service's form: `openai`
+//   (a duration), `sentry` (its own names), `discord` (a reset with a fraction) or `jira` (an
+//   ISO 8601 reset, on a 429 without Retry-After);
 // - `forged`: a reply that tries to close the untrusted-content delimiters;
 // - `png`: an image;
 // - `echo`: the request's Authorization and X-Api-Key headers back, plain and percent-encoded, in
@@ -232,6 +234,25 @@ function handleRequest(request, response) {
     return;
   }
   if (kind === "spent") {
+    const reset = Date.now() / 1000 + 45;
+    const style = params.get("as");
+    if (style === "openai") {
+      response.setHeader("x-ratelimit-remaining-requests", "0", false);
+      response.setHeader("x-ratelimit-reset-requests", "45s", false);
+    } else if (style === "sentry") {
+      response.setHeader("X-Sentry-Rate-Limit-Remaining", "0", false);
+      response.setHeader("X-Sentry-Rate-Limit-Reset", String(Math.floor(reset)), false);
+    } else if (style === "discord") {
+      response.setHeader("X-RateLimit-Remaining", "0", false);
+      response.setHeader("X-RateLimit-Reset", reset.toFixed(3), false);
+    } else if (style === "jira") {
+      response.setStatusLine(request.httpVersion, 429, "Too Many Requests");
+      response.setHeader("X-RateLimit-Reset", new Date(reset * 1000).toISOString(), false);
+    }
+    if (style) {
+      json(response, PETS);
+      return;
+    }
     response.setHeader("X-RateLimit-Remaining", "0", false);
     response.setHeader("X-RateLimit-Reset", "45", false);
     json(response, PETS);

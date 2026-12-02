@@ -8,6 +8,7 @@ import {
   API_PAUSE_MAX_MS,
   ApiRates,
   backOffOf,
+  batchWaitOf,
   pauseNotice,
   pausedText,
 } from "../src/api/api-rate.mjs";
@@ -257,6 +258,227 @@ describe("the service's back-off (behaviour 48, decision 40)", () => {
     const r = new ApiRates();
     r.pause(GH, { ms: 3_600_000, cause: "429" }, NOW);
     expect(r.servicePause(GH, NOW)).toEqual({ until: NOW + 300_000, cause: "429" });
+  });
+
+  // The header samples below are those of each service's documentation (Delivery 14's
+  // measurement, in the spec's Research section).
+  test("a reset with a fraction is read rounded up, and an ISO 8601 reset as its time", () => {
+    // Discord's "Rate Limits" 429 sample: Retry-After: 65, X-RateLimit-Reset: 1470173023.123
+    // (seconds since 1970), X-RateLimit-Reset-After: 64.57. Now is 64.57 s before that reset.
+    const discordNow = 1_470_172_958_553;
+    const discord = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1470173023.123" };
+    expect(
+      backOffOf({ status: 429, headers: { ...discord, "retry-after": "65" } }, discordNow),
+    ).toEqual({ ms: 65_000, cause: "429" });
+    // Without Retry-After, the reset is read, rounded up to the second: 1470173024.
+    expect(backOffOf({ status: 429, headers: discord }, discordNow)).toEqual({
+      ms: 65_447,
+      cause: "429",
+    });
+    expect(backOffOf({ status: 200, headers: discord }, discordNow)).toEqual({
+      ms: 65_447,
+      cause: "rate headers",
+    });
+    // A count of seconds with a fraction, rounded up.
+    expect(
+      backOffOf(
+        { status: 200, headers: { "ratelimit-remaining": "0", "ratelimit-reset": "64.57" } },
+        NOW,
+      ),
+    ).toEqual({ ms: 65_000, cause: "rate headers" });
+
+    // Jira Cloud's "Rate limiting" burst sample: Retry-After: 1, X-RateLimit-Reset:
+    // 2026-01-01T01:01:01Z (only on a 429), RateLimit-Reason: jira-burst-based.
+    const jiraNow = Date.UTC(2026, 0, 1, 1, 1, 0);
+    const jira = {
+      "x-ratelimit-reset": "2026-01-01T01:01:01Z",
+      "ratelimit-reason": "jira-burst-based",
+    };
+    expect(backOffOf({ status: 429, headers: { ...jira, "retry-after": "1" } }, jiraNow)).toEqual({
+      ms: 1_000,
+      cause: "429",
+    });
+    expect(backOffOf({ status: 429, headers: jira }, jiraNow)).toEqual({ ms: 1_000, cause: "429" });
+    // Its quota sample, read whole: the wait it names is held to 5 minutes.
+    const quota = {
+      "x-ratelimit-limit": "100000",
+      "x-ratelimit-remaining": "0",
+      "x-ratelimit-reset": "2025-10-08T15:00:00Z",
+      "ratelimit-reason": "jira-quota-global-based",
+    };
+    const quotaNow = Date.UTC(2025, 9, 8, 14, 59, 0);
+    expect(backOffOf({ status: 429, headers: quota }, quotaNow)).toEqual({
+      ms: 60_000,
+      cause: "429",
+    });
+    expect(backOffOf({ status: 200, headers: quota }, quotaNow)).toEqual({
+      ms: 60_000,
+      cause: "rate headers",
+    });
+    expect(backOffOf({ status: 200, headers: quota }, Date.UTC(2025, 9, 8, 14, 0, 0))).toEqual({
+      ms: 300_000,
+      cause: "rate headers",
+    });
+    // An offset, and a fraction rounded up to the second.
+    const at = (reset: string) =>
+      backOffOf(
+        { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } },
+        NOW,
+      );
+    expect(at("2026-12-01T14:00:30+02:00")).toEqual({ ms: 30_000, cause: "rate headers" });
+    expect(at("2026-12-01T12:00:29.250Z")).toEqual({ ms: 30_000, cause: "rate headers" });
+    // A time without a zone, an impossible date and an HTTP date are read as absent.
+    for (const reset of [
+      "2026-12-01T12:00:30",
+      "2026-02-30T12:00:30Z",
+      "2026-12-01T25:00:30Z",
+      "2026-12-01 12:00:30Z",
+      "Tue, 01 Dec 2026 12:00:30 GMT",
+      "1.5.2",
+      ".5",
+      "64.",
+    ]) {
+      expect(at(reset)).toBeNull();
+    }
+  });
+
+  test("OpenAI's and Sentry's rate headers are read, and the longest reset named holds", () => {
+    // OpenAI's "Rate limits" samples: remaining 59 requests that reset in 1s, 149984 tokens
+    // that reset in 6m0s, and the project's 57000 tokens in 3s; none is spent.
+    const openai = {
+      "x-ratelimit-limit-requests": "60",
+      "x-ratelimit-limit-tokens": "150000",
+      "x-ratelimit-remaining-requests": "59",
+      "x-ratelimit-remaining-tokens": "149984",
+      "x-ratelimit-reset-requests": "1s",
+      "x-ratelimit-reset-tokens": "6m0s",
+      "x-ratelimit-limit-project-tokens": "60000",
+      "x-ratelimit-remaining-project-tokens": "57000",
+      "x-ratelimit-reset-project-tokens": "3s",
+    };
+    expect(backOffOf({ status: 200, headers: openai }, NOW)).toBeNull();
+    // A spent count pauses for its own reset.
+    expect(
+      backOffOf(
+        { status: 200, headers: { ...openai, "x-ratelimit-remaining-requests": "0" } },
+        NOW,
+      ),
+    ).toEqual({ ms: 1_000, cause: "rate headers" });
+    expect(
+      backOffOf(
+        { status: 200, headers: { ...openai, "x-ratelimit-remaining-project-tokens": "0" } },
+        NOW,
+      ),
+    ).toEqual({ ms: 3_000, cause: "rate headers" });
+    expect(
+      backOffOf({ status: 200, headers: { ...openai, "x-ratelimit-remaining-tokens": "0" } }, NOW),
+    ).toEqual({ ms: 300_000, cause: "rate headers" });
+    // A 429 with Retry-After (OpenAI's sample: 56) waits that; without one, the longest reset
+    // named, since Vimma cannot tell which count refused the request.
+    expect(backOffOf({ status: 429, headers: { ...openai, "retry-after": "56" } }, NOW)).toEqual({
+      ms: 56_000,
+      cause: "429",
+    });
+    expect(
+      backOffOf(
+        {
+          status: 429,
+          headers: { ...openai, "x-ratelimit-reset-tokens": "2m59.56s" },
+        },
+        NOW,
+      ),
+    ).toEqual({ ms: 180_000, cause: "429" });
+    // The forms of a duration, and what is not one.
+    const spent = (reset: string) =>
+      backOffOf(
+        {
+          status: 200,
+          headers: { "x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": reset },
+        },
+        NOW,
+      );
+    expect(spent("17ms")).toEqual({ ms: 1_000, cause: "rate headers" });
+    expect(spent("1h0m0s")).toEqual({ ms: 300_000, cause: "rate headers" });
+    expect(spent("6m")).toEqual({ ms: 300_000, cause: "rate headers" });
+    expect(spent("1.5s")).toEqual({ ms: 2_000, cause: "rate headers" });
+    for (const reset of ["", "1", "1 s", "-1s", "1s2m", "s", "6m0", "1.s", "soon"]) {
+      expect(spent(reset)).toBeNull();
+    }
+    // A duration is OpenAI's form only: X-RateLimit-Reset does not take one.
+    expect(
+      backOffOf(
+        { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "30s" } },
+        NOW,
+      ),
+    ).toBeNull();
+
+    // Sentry's "Rate Limits": X-Sentry-Rate-Limit-Remaining, and -Reset in seconds since 1970.
+    expect(
+      backOffOf(
+        {
+          status: 200,
+          headers: {
+            "x-sentry-rate-limit-limit": "40",
+            "x-sentry-rate-limit-remaining": "0",
+            "x-sentry-rate-limit-reset": String(NOW / 1000 + 20),
+          },
+        },
+        NOW,
+      ),
+    ).toEqual({ ms: 20_000, cause: "rate headers" });
+    expect(
+      backOffOf(
+        {
+          status: 429,
+          headers: { "x-sentry-rate-limit-remaining": "0", "x-sentry-rate-limit-reset": "15" },
+        },
+        NOW,
+      ),
+    ).toEqual({ ms: 15_000, cause: "429" });
+
+    // Two families in one reply: a 429 and a spent count each take the longest reset.
+    const both = {
+      "ratelimit-remaining": "0",
+      "ratelimit-reset": "9",
+      "x-ratelimit-remaining": "0",
+      "x-ratelimit-reset": "30",
+    };
+    expect(backOffOf({ status: 429, headers: both }, NOW)).toEqual({ ms: 30_000, cause: "429" });
+    expect(backOffOf({ status: 200, headers: both }, NOW)).toEqual({
+      ms: 30_000,
+      cause: "rate headers",
+    });
+    // A count left in one family does not hide a spent one in another.
+    expect(
+      backOffOf({ status: 200, headers: { ...both, "ratelimit-remaining": "4" } }, NOW),
+    ).toEqual({ ms: 30_000, cause: "rate headers" });
+    // A batch waits out the longest reset of a 429 too, within its minute.
+    expect(batchWaitOf({ status: 429, headers: both }, NOW)).toBe(30_000);
+  });
+
+  test("a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure", () => {
+    // Notion's "Request limits": a 529 service_overload is retried "the same way as a 429",
+    // respecting Retry-After.
+    expect(backOffOf({ status: 529, headers: { "retry-after": "30" } }, NOW)).toEqual({
+      ms: 30_000,
+      cause: "529",
+    });
+    expect(backOffOf({ status: 529, headers: {} }, NOW)).toEqual({ ms: 60_000, cause: "529" });
+    // A batch stops on it, as on any reply of 500 or above: whether the write was done is
+    // behaviour 51's question, not the pause's.
+    expect(batchWaitOf({ status: 529, headers: { "retry-after": "30" } }, NOW)).toBeNull();
+    // Mailchimp's 403 without a body at high volume names no wait: it stays a failure, since
+    // most 403s are permissions, which a pause would hide.
+    expect(backOffOf({ status: 403, headers: {} }, NOW)).toBeNull();
+    expect(
+      backOffOf(
+        { status: 403, headers: { "x-ratelimit-remaining": "3", "x-ratelimit-reset": "30" } },
+        NOW,
+      ),
+    ).toBeNull();
+    // Other 5xx statuses pause only with Retry-After, as a 503 does.
+    expect(backOffOf({ status: 500, headers: {} }, NOW)).toBeNull();
+    expect(backOffOf({ status: 502, headers: { "retry-after": "30" } }, NOW)).toBeNull();
   });
 });
 

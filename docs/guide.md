@@ -4269,9 +4269,13 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you
   confirm it; and 30 writes a minute. A call over a limit is refused with the wait, and nothing
   is sent.
-- When a service asks Vimma to slow down (a `429`, a `Retry-After`, or rate headers that say
-  nothing is left), every agent's calls to it wait for the time it names, at most 5 minutes. A
-  notice says so, `github paused until 14:05 (429)`, and `:api` marks the service `paused`.
+- When a service asks Vimma to slow down (a `429`, Notion's `529`, a `Retry-After`, or rate
+  headers that say nothing is left), every agent's calls to it wait for the time it names, at
+  most 5 minutes. Vimma reads the rate headers of GitHub, GitLab, DigitalOcean, Cloudflare,
+  Discord, Jira, OpenAI, Sentry and the others that use the common `RateLimit` and
+  `X-RateLimit` names. A notice says so, `github paused until 14:05 (429)`, and `:api` marks
+  the service `paused`. A `403` that names no wait is shown as the failure it is, since it
+  usually means the token lacks a permission.
 - An agent that sends the same read a fourth time in a minute, or calls after five failed
   replies in a row, has its calls to that service refused for a minute, with a message that
   tells it to change the request or use the service's pages. Other agents carry on. The
