@@ -286,9 +286,14 @@ Decisions:
     inside the window. The side panel's width, which has no cap today, gets one of half the
     window, because it sits beside the page rather than over it and the page should keep at
     least as much room as the panel; at the default its 18rem is well under that cap, so it
-    does not move. Padding and gaps stay as they are, because they are sized against the
-    window's own font and spacing that grows with the text is not what makes it readable. At the
-    default every width computes to today's (decision 3).
+    does not move. A cap limits only the growth above the default, so that it never moves a
+    surface at the default in a narrow window: the side panel stops at half the window but
+    never below its default width, the help overlay's key and action columns stop at their
+    share of its row (so the description column keeps room) but never below theirs, and the
+    pickers' and the overlay's height give up only what the bars grew. Padding and gaps stay as
+    they are, because they are sized against the window's own font and spacing that grows with
+    the text is not what makes it readable. At the default every width computes to today's
+    (decision 3).
 20. **No run-time command.** The size is set only in `config.toml`, because a saved edit applies
     within two seconds (behaviour 5), so trying sizes needs no command, and a second source for
     the value would need a precedence rule like the one `:theme` has. Default keys for larger

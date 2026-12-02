@@ -1784,14 +1784,15 @@ font_size = 16         # the command line at 16px; the status bar and hint label
 
 - **The bars grow with their text.** The status bar and the tab line are 20 px high at the
   default and taller at larger sizes, and the pickers, the overlay, notices, the find prompt, the
-  side panel and the agent chat widen with the text, never past the window (the side panel at
-  most half of it).
+  side panel and the agent chat widen with the text, never past the window (the side panel not
+  past half of it).
 - **It applies without a restart** in every window and on open start pages, within 2 seconds
   of saving the file, or at once with `:source`. It is the same on every theme, the built-in
   palette and an Omarchy theme alike. A value outside 9 to 32 is a config error: the status bar
   names the line, and the size in force stays.
-- **What does not follow it:** web pages (page zoom and Firefox's Settings → Fonts set their size), and Firefox's own toolbar, menus, dialogs and Settings pages, which keep
-  Firefox's sizes.
+- **What does not follow it:** web pages (page zoom and Firefox's Settings → Fonts set their
+  size), and Firefox's own toolbar, menus, dialogs and Settings pages, which keep Firefox's
+  sizes.
 - **How it combines with other scaling.** The size is in CSS pixels, so your screen's scale, your
   desktop's text scaling and `layout.css.devPixelsPerPx` in `about:config` multiply it as they
   multiply everything else; on Vimma's own pages (the start page, `about:vimma`, the setup page)

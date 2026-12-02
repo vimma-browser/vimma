@@ -8,9 +8,9 @@
 #vimma-help {
   box-sizing: border-box;
   width: min(calc(56rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
-  /* Clear of the status bar and the tab line when they grow with the text; at the default the
-     first term is the smaller, as before (docs/specs/ui-font-size.md decision 4). */
-  max-height: min(calc(100vh - 4rem), calc(100vh - 2 * var(--vimma-statusbar-height, 20px) - 1rem));
+  /* Clear of the status bar and the tab line when they grow with the text: only their growth
+     beyond the default is taken off, so the default is today's (ui-font-size decision 19). */
+  max-height: calc(100vh - 4rem - max(0px, 2 * (var(--vimma-statusbar-height, 20px) - 20px)));
   overflow: auto;
   padding: 0 1.25rem 1rem;
   border: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));

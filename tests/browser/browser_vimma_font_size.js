@@ -103,7 +103,11 @@ async function opened(open, find, measure, what) {
 }
 
 /** @param {HTMLElement} el */
-const box = (el) => ({ size: px(el), rect: el.getBoundingClientRect() });
+const box = (el) => ({
+  size: px(el),
+  rect: el.getBoundingClientRect(),
+  maxHeight: parseFloat(getComputedStyle(el).maxHeight),
+});
 
 /** The picker (tab search, ctrl+b g). */
 const picker = () =>
@@ -460,5 +464,44 @@ add_task(async function the_pickers_and_the_panel_widen_with_the_text() {
     window.innerWidth / 2 + 0.5,
     "the side panel is at most half the window",
   );
+  await useSize(null);
+});
+
+add_task(async function at_the_default_widths_and_heights_stay_in_a_narrow_window() {
+  const { outerWidth, outerHeight } = window;
+  const resized = BrowserTestUtils.waitForEvent(window, "resize");
+  window.resizeTo(500, outerHeight);
+  await resized;
+  await useSize(null);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  Assert.equal((await panel()).rect.width, 18 * rem, "the side panel keeps its 18rem");
+  const shown = { "tab search": await picker(), "the help overlay": await help() };
+  for (const [what, m] of Object.entries(shown)) {
+    Assert.equal(m.maxHeight, window.innerHeight - 4 * rem, `${what}: today's max-height`);
+  }
+  const back = BrowserTestUtils.waitForEvent(window, "resize");
+  window.resizeTo(outerWidth, outerHeight);
+  await back;
+});
+
+add_task(async function the_request_view_scrolls_by_a_line_of_its_text() {
+  const { RequestView } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/ui/request-view.mjs",
+  );
+  /** @param {number | null} size */
+  async function step(size) {
+    await useSize(size);
+    const view = new RequestView(window);
+    const text = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n");
+    view.open({ title: "font size", body: text }, () => true);
+    const body = /** @type {HTMLElement} */ (view.body);
+    await until(() => body.scrollHeight > body.clientHeight, "the body scrolls");
+    view.key("j");
+    const moved = body.scrollTop;
+    view.close();
+    return moved;
+  }
+  Assert.equal(await step(null), 20, "a line at the default is 20px, as before");
+  near(await step(26), 40, "a line at 26 is twice that");
   await useSize(null);
 });

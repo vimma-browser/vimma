@@ -62,7 +62,7 @@ const font = fc
   .oneof(fc.constantFrom("Caskaydia Mono", "monospace", "A, B, serif", " , ,"), nastyString)
   .filter((f) => parseConfig(`[theme]\nfont = ${JSON.stringify(f)}\n`).errors.length === 0);
 
-/** A font size that config.toml accepts (docs/specs/ui-font-size.md), resolved as the host gets it. */
+/** A font size config.toml accepts (docs/specs/ui-font-size.md), as the host gets it. */
 const fontSize = fc
   .integer({ min: 0, max: 64 })
   .map((n) => parseConfig(`[theme]\nfont_size = ${n}\n`).config?.theme.fontSize)

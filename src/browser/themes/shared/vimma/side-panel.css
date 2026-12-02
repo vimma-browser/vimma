@@ -10,9 +10,12 @@
 .vimma-side-panel {
   order: -1 !important;
   box-sizing: border-box;
-  /* Wider with the text, at most half the window: the page beside it keeps at least as much
-     (docs/specs/ui-font-size.md decision 19). */
-  width: min(calc(var(--vimma-panel-width, 18rem) * var(--vimma-font-scale, 1)), 50vw);
+  /* Wider with the text, but not past half the window, so the page beside it keeps at least as
+     much; at the default (or narrower) its width is today's (ui-font-size decision 19). */
+  width: min(
+    calc(var(--vimma-panel-width, 18rem) * var(--vimma-font-scale, 1)),
+    max(var(--vimma-panel-width, 18rem), 50vw)
+  );
   min-width: 0;
   overflow: hidden;
   border-inline-end: 1px solid var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
