@@ -570,6 +570,20 @@ async function leave(priv) {
   await turns();
 }
 
+/**
+ * What `win`'s workspaces model and its open tabs disagree on; [] when they agree.
+ * @param {BrowserWindow} win
+ */
+function outOfStep(win) {
+  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+  const listed = ww.model.workspaces.flatMap((/** @type {WorkspaceState} */ w) => w.tabs);
+  const open = win.gBrowser.tabs.filter((t) => !t.pinned && !t.closing).map((t) => ww.idOf(t));
+  return [
+    ...listed.filter((id) => !ww.tabOf(id)).map((id) => `the model's ${id} is no open tab`),
+    ...open.filter((id) => !listed.includes(id)).map((id) => `tab ${id} is in no workspace`),
+  ];
+}
+
 /** Two turns of the event loop: past every swap's frame check. */
 async function turns() {
   for (let i = 0; i < 2; i++)
@@ -702,11 +716,18 @@ add_task(async function going_back_before_a_new_window_starts_up_hides_nothing()
 add_task(async function activations_and_new_tabs_during_a_swap_are_its_own() {
   await start();
   // As if macOS activated, or a tab opened in, a window in the middle of the swap that hid it.
+  // A real tab, in the shown workspace's container: its TabOpen comes from the tab, as
+  // tabbrowser's does. One sent to the window itself reached every TabOpen listener as a tab
+  // that was no tab, and the workspaces model kept the window as one (#1873).
+  /** @type {MozTabbrowserTab[]} */
+  const opened = [];
   log.push = function (/** @type {{ win: BrowserWindow, visible: boolean }} */ e) {
     const n = Array.prototype.push.call(this, e);
     if (!e.visible) {
       e.win.dispatchEvent(new e.win.Event("activate"));
-      e.win.dispatchEvent(new e.win.Event("TabOpen", { bubbles: true }));
+      const tabs = e.win.gBrowser;
+      const userContextId = tabs.selectedTab.userContextId;
+      opened.push(tabs.addTrustedTab("about:blank", { userContextId, skipAnimation: true }));
     }
     return n;
   };
@@ -717,6 +738,15 @@ add_task(async function activations_and_new_tabs_during_a_swap_are_its_own() {
   await turns();
   Assert.ok(hidden(priv), "leaving: the private window stays hidden");
   Reflect.deleteProperty(log, "push");
+  Assert.deepEqual(
+    opened.map((t) => (t.ownerDocument.defaultView === window ? "normal" : "private")),
+    ["normal", "private"],
+    "a tab opened in each window as the swap hid it",
+  );
+  for (const t of opened) BrowserTestUtils.removeTab(t);
+  // The workspaces model keeps no tab that is not open: a later file that switches to a
+  // workspace naming one is shown nothing (#1873).
+  Assert.deepEqual(outOfStep(window), [], "the normal window's workspaces name its open tabs");
 });
 
 add_task(async function nothing_swaps_while_vimma_quits() {
