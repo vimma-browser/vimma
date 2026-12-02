@@ -501,7 +501,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     changes only these keys (`proposed`, `write`, `write_allowance`, `enabled`, `auth`, `token_header`,
     `purpose`, `sites`, `max_chars`, `only`, `base`), each on a plain `key = value` line, an
     array only when it is on one line, which it rewrites in place with its comment, removes
-    whole, or adds at the file's end; `spec` and `read_ops` stay edits by hand. The result is
+    whole, or adds where the file's top level ends (above `[headers]`, which it keeps byte for
+    byte); `spec`, `read_ops` and `[headers]` stay edits by hand. The result is
     parsed again and must equal the old file with that change and read as a service, or
     nothing is written. `only -<entry>` never removes the last entry, because a file without
     `only` keeps every operation and a command that reads as narrowing must not widen;
@@ -539,6 +540,30 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js),
     [`a widening's keep rewrites only and purpose and keeps every other line`](../../packages/vimma-core/test/apis-file.test.ts),
     [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+  - **`[headers]`** (Delivery 14, behaviour 52) is the one table a service file may hold: at
+    most 8 header names (RFC 9110 tokens of at most 64 characters, each once in any case) with
+    string values of 1 to 256 printable ASCII characters, so no value can carry a line break
+    that starts another header and none is empty, which Necko drops after `:mcp request` showed
+    it; `__proto__` is no name. Vimma sends them with every request of the service, to `base`
+    alone (12-agents-mcp.md M70). Because the file may be published or synced and decision 6
+    keeps secrets out of it, a name that looks like a credential is an error at its line that
+    names `token_header`: `Authorization`, `Cookie`, any name with `auth`, `token`, `key`,
+    `secret`, `session`, `passw`, `passphrase`, `credential`, `signature`, `csrf`, `jwt` or
+    `bearer` in it, and the name `token_header` holds; so is a name the browser sets or that
+    routes or frames the request (the list `token_header` is held to, which holds the
+    method-override names and those some servers route by, such as `X-Original-URL`). A file with
+    such an error puts its own service out of force, as any error does. Vimma never writes the
+    table: no proposal, `:api add`, `:api keep`, `:api set`, `:api confirm` or token step
+    writes it, and the edits above keep it as it is, adding a key above it. Not covered: a
+    credential under a name that contains none of those words is taken, and the guide says
+    that a credential belongs in `:api token`; and a file synced or copied in can carry a
+    header that picks an account or a tenant, which the notice of a new file (below) does not
+    show, since it names only `base`: a write's question says that headers go with it, and its
+    `:mcp request` shows them (12-agents-mcp.md M72).
+    [`a headers table refuses names that look like credentials`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`a command keeps the headers table and adds a key above it`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`](../../tests/browser/browser_vimma_agent_apis_headers.js)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said
