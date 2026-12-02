@@ -1,6 +1,6 @@
 # Spec: tab-line-mouse
 
-Status: draft · Area: core (`packages/vimma-core/src/config/config.mjs`,
+Status: accepted · Area: core (`packages/vimma-core/src/config/config.mjs`,
 `packages/vimma-core/src/config/defaults.mjs`, `packages/vimma-core/src/ui/tabline.mjs`), chrome
 (`ui/tabline.mjs`, `host/VimmaHost.sys.mjs`, `config/ConfigHost.sys.mjs`),
 `src/browser/themes/shared/vimma/tabline.css`, `docs/guide.md`,
@@ -36,9 +36,6 @@ strip, and it does nothing on a click ([tab-line](tab-line.md), behaviour 12).
 The keys stay the way to work in Vimma, so the answer is an option, not a new default.
 
 ## Behaviour
-
-The behaviours are written with the answers the open questions recommend. Each question names
-the behaviours and decisions that another answer changes.
 
 A _press_ is the primary mouse button going down, unless another button is named: the line acts
 then, not when the button comes up (decision 5), so a click is a press and a double click is a
@@ -246,10 +243,14 @@ the host. The host runs the effect through the paths `gb` and the side panel's `
 1. **Off by default, turned on in `config.toml`.** With the key left out the line has no pointer
    handler and every press does what it does today, because Vimma is driven from the keyboard
    and a window whose top row reacts to a stray press is a change nobody opted into.
-2. **The key is `[ui] tabline_mouse`, a boolean** (open question 1). It sits beside `tabline`
-   and `tabline_width`, because every key in `[ui]` names the surface it sets
-   ([tab-line](tab-line.md), decision 4), and it is a boolean because the two gestures are fixed
-   and there is no third state to name.
+2. **The key is `[ui] tabline_mouse`, a boolean.** It sits beside `tabline` and
+   `tabline_width`, because every key in `[ui]` names the surface it sets
+   ([tab-line](tab-line.md), decision 4), it is the smallest answer, and it leaves room without
+   promising more surfaces. It is a boolean because the two gestures are fixed and there is no
+   third state to name. Rejected: a new table, `[mouse] tabline = true`, because it would be a
+   table with one key and would put the line's settings in two tables; and `[ui] mouse = true`,
+   one switch for every surface that ever takes a press, because a later surface would then be
+   turned on for readers who did not ask for it.
 3. **Applied on every config load, with no pref and no command.** The value reaches the windows
    through `TabLineConfig.set`, as `tabline_width` does, so a saved edit applies within two
    seconds in every window. There is no `:` command and no key to toggle it, because it is a
@@ -281,10 +282,13 @@ the host. The host runs the effect through the paths `gb` and the side panel's `
    second press that switched to whichever tab slid under the pointer would let a page move
    the reader to a tab they did not choose. Rejected: Vimma's own timer for the second press,
    because it would disagree with the desktop's double-press setting.
-9. **A double press closes any tab, not only one that was current** (open question 2). The first
-   press switches to the tab and the second closes it, because that is the rule that needs no
-   exception to explain: a double press on an entry closes that tab. Its cost is decision 10,
-   and that a sleeping tab wakes for a moment before it closes.
+9. **A double press closes any tab, not only one that was current.** The first press switches
+   to the tab and the second closes it, because that is the rule that needs no exception to
+   explain: a double press on an entry closes that tab. Its cost is decision 10 (about forty
+   lines in core and the line), and that a sleeping tab wakes for a moment before it closes.
+   Rejected: Firefox's rule under `browser.tabs.closeTabByDblclick`, where a double press closes
+   only the tab that was current before the first press, because it would make closing a
+   background tab take a press and then a double press, an exception every reader has to learn.
 10. **The entries hold still under the pointer.** When a press switches to a tab in view, the
     line records the first and last tab of the run it shows and passes them to `fitTabLine` as
     `hold`; core keeps that run while both tabs are still in the list in that order, the current
@@ -317,12 +321,18 @@ the host. The host runs the effect through the paths `gb` and the side panel's `
     `drag` value, so a press never starts a window move and a double press never runs the title
     bar's action in place of the close (Research). A test pins the computed
     `-moz-window-dragging`.
-15. **A press acts only where no surface holds the keyboard** (open question 4). `tabLinePress`
+15. **A press acts only where no surface holds the keyboard.** `tabLinePress`
     returns nothing unless the mode is normal, insert, visual or element, because the other
     modes belong to a surface that stays open until its own key closes it, a picker takes every
     key so that nothing changes under it, and a press that switched or closed a tab beneath one
-    would need a rule per surface for what it then shows. While `gb`'s labels show, a press
-    leaves them up for the same reason; any key removes them.
+    would need a rule per surface for what it then shows. It adds no new state to any surface,
+    and each keeps its one way out; its cost is a press that does nothing while, for example,
+    the side panel is open. While `gb`'s labels show, a press leaves them up for the same reason;
+    any key removes them. Rejected: a press that acts in every mode and leaves the surface open
+    over the new tab, because the surface would then show over a tab it was not opened for; and
+    a press that closes the surface first, as `Esc` would, because it adds a second way out of
+    every surface. That second answer is the natural next step if a press that does nothing
+    proves annoying, and it changes no config key.
 16. **Only an entry reacts.** The `‹n` and `n›` marks do nothing, because the line has no scroll
     position of its own: it always shows the current tab's surroundings, and a mark that jumped
     would pick a tab the reader cannot see. The secondary button opens no menu, because the
@@ -330,7 +340,11 @@ the host. The host runs the effect through the paths `gb` and the side panel's `
     nothing, because a scroll that passes over the top row would switch tabs by accident, which
     is why Firefox ships its own wheel switching off. A drag does nothing, because reordering
     has keys (`ctrl+shift+pageup`, `ctrl+shift+pagedown`) and a drag target needs a design of
-    its own. The middle button is open question 3.
+    its own. The middle button does nothing in this version, because the two gestures already
+    cover switching and closing, and each gesture added is one more thing a stray press can do
+    on the window's top row: a middle press would close a tab the reader never saw become
+    current, and on Linux the middle button is also the paste button. A middle press that closes
+    the tab under it, as in Firefox, can be added later without changing the key.
 17. **The line looks the same.** No close button, no highlight under the pointer, no tooltip and
     no hand cursor are added, because the option changes what a press does, not what the window
     shows: a close button costs columns in every entry, a highlight would draw a second block
@@ -471,40 +485,4 @@ separate review.
 
 ## Open questions
 
-1. **The config key.** Options: (a) `[ui] tabline_mouse = true`, a boolean beside `tabline` and
-   `tabline_width`; a later surface gets its own `<surface>_mouse` key; (b) a new table,
-   `[mouse] tabline = true`, that the status bar and the side panel could join later, at the
-   cost of a table with one key and of the line's settings living in two tables; (c)
-   `[ui] mouse = true`,
-   one switch for every surface of Vimma's that ever takes a press, which today is only the
-   line, and which would later turn on surfaces a reader did not ask for. Recommendation: (a),
-   because it is the smallest, it reads beside the keys it belongs with, and it leaves room
-   without promising more surfaces. Another answer changes behaviour 1 and decision 2 and
-   nothing else.
-2. **Which tab can a double press close?** Options: (a) any tab: the first press switches to it
-   and the second closes it, with the entries held still under the pointer (decision 10) so
-   that the second press finds the same tab in a line that overflows; a sleeping tab wakes for
-   a moment before it closes; (b) only the tab that was current before the first press, which
-   is Firefox's rule under `browser.tabs.closeTabByDblclick`: a double press on another tab
-   only switches to it, and closing it takes a press and then a double press. (b) needs no
-   hold, since a press on the current tab moves nothing, and it protects a background tab from
-   a double press made out of habit. Recommendation: (a), because "a double press closes the
-   tab" then holds for every entry with no exception to learn, and the hold is about forty
-   lines in core and the line. With (b), behaviours 5 and 8 and decisions 9 and 10 change and
-   the hold is not built.
-3. **Does the middle button close a tab?** Options: (a) no: a middle press does nothing in this
-   version; (b) yes: a middle press on an entry closes that tab without switching to it, as in
-   Firefox and other tabbed browsers, which also closes a sleeping tab without waking it.
-   Recommendation: (a), because the two gestures already cover switching and closing, and each
-   gesture added is one more thing a stray press can do on the window's top row: a middle press
-   closes a tab the reader never saw become current, and on Linux the middle button is also
-   the paste button. (b) can be added later without changing the key. With (b), behaviour 9 and
-   decision 16 change, and the close runs `closeTabById` on the tab under the press.
-4. **A press while a surface of Vimma's holds the keyboard.** Options: (a) it does nothing in
-   help, command, hint, panel, resize and index mode (decision 15); (b) it acts in every mode,
-   and an open surface stays open over the new tab, as it does when a page opens a tab behind
-   it; (c) it closes the surface first, as `Esc` would, and then acts. Recommendation: (a),
-   because it adds no new state to any surface and each keeps its one way out; its cost is a
-   press that does nothing while, for example, the side panel is open. (c) is the natural next
-   step if that proves annoying, and it changes no config key. Another answer changes
-   behaviour 11 and decision 15.
+None.
