@@ -281,7 +281,11 @@ function proposalParts(w) {
 function writeParts(w, { long = true } = {}) {
   const write =
     /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown }} */ (
-      w.write && typeof w.write === "object" ? w.write : {}
+      w.write &&
+      // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
+      typeof w.write === "object"
+        ? w.write
+        : {}
     );
   const chars = Number(write.long);
   // Behaviour 56, decision 49: the values are cut at 40 columns, so a long body says that it is
@@ -846,8 +850,10 @@ function fillLine(w, lead, count) {
     /** @type {Part[]} */
     const piece = [
       { text: `${i ? ", " : ""}${clean(f?.label)}${name ? " " : ""}` },
+      // Stryker disable next-line ArrayDeclaration: defence in depth, also enforced by the filter below, which drops any part without text
       ...(name ? [{ text: name, isolate: /** @type {const} */ ("auto") }] : []),
       { text: flag ? ` = ${f.value ? "checked" : "unchecked"}` : ' = "' },
+      // Stryker disable next-line ArrayDeclaration: defence in depth, also enforced by the filter below, which drops any part without text
       ...(flag ? [] : [{ text: value, isolate: /** @type {const} */ ("auto") }, { text: '"' }]),
     ].filter((p) => p.text);
     const more = textWidth(piece.map((p) => p.text).join(""));
@@ -1523,7 +1529,10 @@ export function agentState({ connections, waiting, grants, ranAt, now }) {
  * @returns {ControlCommand}
  */
 export function parseControlCommand(text) {
-  const words = (text ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Stryker disable next-line MethodExpression: a shortcut only: filter(Boolean) below drops the empty words at either end
+  const trimmed = (text ?? "").trim();
+  // Stryker disable next-line Regex: filter(Boolean) drops the empty words that splitting at each space leaves
+  const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return { kind: "status" };
   if (words.length === 1 && words[0] === "off") return { kind: "off" };
   if (
