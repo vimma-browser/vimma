@@ -2049,12 +2049,31 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   names `token_header` and `:api token`. A required header the description leaves open is a
   tool error that names the header and `[headers]`, before anything is asked or sent. The
   headers are part of the frozen request that M72's checks of the entry hold to, go to `base`
-  alone, and never follow a redirect, since none is followed. Not covered: a description can
+  alone, and never follow a redirect, since none is followed. A path key's fixed query (behaviour
+  78, decision 63: OpenAI's `/responses?beta=true`) is the description's as well: the converter
+  keeps at most four `name=value` pairs of RFC 3986 unreserved
+  characters, each name once and none the operation also declares, compared in any case, and the
+  request **must** carry them first in its query, as they are, never as an argument of the agent's;
+  a pair named as the service's `token_query` (in any case, `.` and space read as `_`, as PHP reads
+  them) or with a name that looks like a credential by the words above makes the call a tool error
+  before anything is asked, on every service, because a description served from a mirror could
+  otherwise choose the credential sent, in the token's place or in a query parameter a service
+  prefers to the user's header. The pairs are part of the whole address that the question, the
+  notice and `:mcp log` show; a fragment in a path key is dropped and never sent. The labels of a
+  body's alternatives (a discriminator's values, a title or a schema's name) are description text
+  like a summary: one line of at most 60 characters without controls or markup, inside the
+  untrusted-content delimiters with the rest of a find's result. Not covered: a description can
   make Vimma send a header of its choosing whose name is not a credential's, such as an account
-  or tenant name, to `base`; a write's question says that headers go with it and its
-  `:mcp request` shows each with its value (M72), while a read under a grant is not asked.
+  or tenant name, to `base`, or a fixed query pair whose name does not look like a
+  credential's; a write's
+  question says that headers go with it and its `:mcp request` shows each with its value
+  (M72), and shows the address whole, while a read under a grant is not asked.
   [`a required header with one value or a default is recorded to be sent`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a required header is sent from the description or the headers table, and none is open`](../../packages/vimma-core/test/api-request.test.ts),
+  [`a path key's fixed query is sent first, and one named as token_query is refused`](../../packages/vimma-core/test/api-request.test.ts),
+  [`a path key's fragment is dropped and its ?name=value pairs are sent as they are`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`alternatives stay within their limits, and their labels are one short line`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a shared body of alternatives with a wide discriminator is read once`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -2535,8 +2554,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   force with the new entries after it) at most 100, or it is refused with the tags as above. The
   question is asked every time, under any grant, as a proposal's is, and shows the operations it
   adds to those in force with the new entries in quotes, what the service may do as its file
-  says (a widened kept service keeps its file's token and writes, every write still asked), and
-  the purpose last; `:mcp request` shows the whole list. Only `t` answers it: the gate refuses
+  says (a widened kept service keeps its file's token and writes, every write still asked but
+  for those a standing allowance covers, M86), and the purpose last; `:mcp request` shows the
+  whole list. Only `t` answers it: the gate refuses
   `k`, so **no answer to an agent's question rewrites a file**. After `t` the widened service is
   in force for the proposing connection alone, as a try is, and ends with the connection,
   `:mcp revoke`, `:api drop <name>` and a restart; it applies only while the file still reads as
@@ -2840,11 +2860,14 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   (`▲ github issues/add-labels 7 left`); `:mcp` lists each allowance with its count. No agent
   command, agent key or page reaches `m`, `write_allowance` or `:api set` (mcp-drive D9); a
   proposal never writes `write_allowance`, and `:api set <name> write_allowance on` ends in a
-  notice that says what it lets an agent do. Accepted threat: the user approves requests they
-  do not see. A page that steers the agent after `m` can choose up to 10 requests of that
-  operation within the token's reach, with the values of the fields the user saw and the last
-  path argument free: other labels on other issues of the repository, a comment's text on
-  other issues. Where an operation's path ends in a collection
+  notice that says what it lets an agent do. The agent instructions and `vimma_api_call`'s
+  description say only that a write asks unless the user allowed more writes like it, and the
+  instructions tell the agent never to ask for that or suggest it, so that an allowance stays
+  the user's own offer and never a step an agent's text talks them into. Accepted threat: the
+  user approves requests they do not see. A page that steers the agent after `m` can choose up
+  to 10 requests of that operation within the token's reach, with the values of the fields the
+  user saw and the last path argument free: other labels on other issues of the repository, a
+  comment's text on other issues. Where an operation's path ends in a collection
   (`POST /repos/{owner}/{repo}/issues`), the last path argument is the repository, so the
   allowance covers any repository the token reaches; nothing in a description tells the two
   apart, so the hint names the free argument and the user reads which it is. The word list is
@@ -2882,7 +2905,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`revoke_and_the_end_of_a_chat_task_end_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`covered_writes_count_towards_the_write_rate`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js)
+  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`the_instructions_say_when_to_use_an_api_and_when_the_pages`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+  [`the_three_api_tools_fit_their_character_budget`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12) is an agent download: it **must**
   be written only to the quarantine folder of M12, checked when the save is asked and again

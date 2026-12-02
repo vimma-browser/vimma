@@ -14,6 +14,7 @@
  */
 import { closest } from "../keys/actions.mjs";
 import {
+  FIXED_QUERY,
   INDEX_VERSION,
   MAX_INDEX_CHARS,
   MAX_SCHEMES,
@@ -625,9 +626,30 @@ function isOperation(op) {
         typeof p.type === "string",
     ) &&
     (op.body === null || isBody(op.body)) &&
-    (op.servers === undefined || (Array.isArray(op.servers) && op.servers.every(isTemplate)))
+    (op.servers === undefined || (Array.isArray(op.servers) && op.servers.every(isTemplate))) &&
+    (op.fixedQuery === undefined ||
+      (Array.isArray(op.fixedQuery) &&
+        op.fixedQuery.length > 0 &&
+        op.fixedQuery.every(
+          (q) =>
+            isObj(q) &&
+            typeof q.name === "string" &&
+            typeof q.value === "string" &&
+            FIXED_QUERY.test(q.name) &&
+            FIXED_QUERY.test(q.value),
+        )))
   );
 }
+
+/**
+ * Whether `fields` and `more` are the converter's list of fields and its count of the rest.
+ * @param {unknown} fields @param {unknown} more
+ */
+const isFields = (fields, more) =>
+  Array.isArray(fields) &&
+  fields.every((f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean") &&
+  Number.isSafeInteger(more) &&
+  /** @type {number} */ (more) >= 0;
 
 /**
  * Whether `body` has the shape the converter gives an operation's body, which a find's line and
@@ -640,12 +662,19 @@ function isBody(body) {
     (body.media === "json" || body.media === "form" || body.media === "other") &&
     typeof body.contentType === "string" &&
     typeof body.required === "boolean" &&
-    Array.isArray(body.fields) &&
-    body.fields.every(
-      (f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean",
-    ) &&
-    Number.isSafeInteger(body.moreFields) &&
-    /** @type {number} */ (body.moreFields) >= 0
+    isFields(body.fields, body.moreFields) &&
+    // A body of alternatives (behaviour 78): each one's label, type and fields.
+    ((body.variants === undefined && body.moreVariants === undefined) ||
+      (Array.isArray(body.variants) &&
+        body.variants.every(
+          (v) =>
+            isObj(v) &&
+            typeof v.label === "string" &&
+            typeof v.type === "string" &&
+            isFields(v.fields, v.moreFields),
+        ) &&
+        Number.isSafeInteger(body.moreVariants) &&
+        /** @type {number} */ (body.moreVariants) >= 0))
   );
 }
 
