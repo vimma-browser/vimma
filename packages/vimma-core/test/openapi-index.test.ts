@@ -22,7 +22,7 @@ import {
   selectOperations,
 } from "../src/api/openapi-index.mjs";
 import { MAX_YAML_ALIASES, MAX_YAML_DEPTH, MAX_YAML_MARKS } from "../src/api/openapi-yaml.mjs";
-import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
+import { allocated, budget, growth, LINEAR_GROWTH } from "./budget.ts";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/openapi/${name}.json`, import.meta.url), "utf8");
@@ -615,7 +615,7 @@ describe("YAML descriptions (decision 45)", () => {
     // An alias inside its own anchor is a cycle, which no JSON can hold.
     expect(
       refusal(() => indexDescription("openapi: 3.0.3\npaths: &p {/a: {get: {x: *p}}}\n")),
-    ).toMatch(/nested deeper than/);
+    ).toMatch(/refers to itself/);
     // Nesting past the limit, written out or reached through aliases.
     const deep = (n: number) => `openapi: 3.0.3\nx: ${"[".repeat(n)}${"]".repeat(n)}\n`;
     expect(refusal(() => indexDescription(deep(MAX_YAML_DEPTH + 1)))).toMatch(
@@ -637,6 +637,33 @@ describe("YAML descriptions (decision 45)", () => {
     expect(
       refusal(() => indexDescription(`openapi: 3.0.3\n${"#".repeat(MAX_DESCRIPTION_CHARS)}`)),
     ).toMatch(/larger than 32 MiB/);
+  });
+});
+
+describe("review findings: YAML that costs more than its text", () => {
+  test("a wide sequence that holds itself is refused without walking its copies", () => {
+    // 400,000 items and one alias to the sequence itself: a walk that queued every item of every
+    // copy grew to tens of millions of entries (about 3 GB) before it refused.
+    const text = `openapi: 3.0.3\nx: &a [${"0,".repeat(400_000)}*a]\n`;
+    let message = "";
+    const start = performance.now();
+    const heap = allocated(() => {
+      message = refusal(() => indexDescription(text));
+    });
+    expect(message).toMatch(/refers to itself/);
+    expect(performance.now() - start).toBeLessThan(budget(2000));
+    expect(heap).toBeLessThan(400 * 1024 * 1024);
+  });
+
+  test("bare documents after a document end count against the item limit, before parsing", () => {
+    // `a` after `...` is a document of its own that no item mark introduces.
+    const text = "a\n...\n".repeat(MAX_YAML_MARKS + 1);
+    const start = performance.now();
+    expect(refusal(() => indexDescription(text))).toMatch(/too many items/);
+    expect(refusal(() => indexDescription("---\na\n".repeat(MAX_YAML_MARKS + 1)))).toMatch(
+      /too many items/,
+    );
+    expect(performance.now() - start).toBeLessThan(budget(500));
   });
 });
 

@@ -24,8 +24,8 @@ and reads with YAML 1.2's core schema and limits on aliases, depth and item coun
 ## Reasoning
 
 - js-yaml is one ES module with no imports and no dependencies, so it is vendored as one file,
-  as ADR-012 requires for Surfer's licence check, without a bundler. It passes the YAML test
-  suite, is maintained, and has the limits untrusted text needs (`maxAliases`, `maxDepth`); its
+  as ADR-012 requires for Surfer's licence check, without a bundler. Its authors report that it
+  passes the YAML test suite; it is maintained, and has the limits untrusted text needs (`maxAliases`, `maxDepth`); its
   default schema is the core schema, which refuses every tag outside it.
 - It is already the repository's devDependency (5.5.0, the version vendored), used by the tools'
   tests to read workflows, so its licence is already checked by `npm run license-check`.

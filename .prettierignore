@@ -11,7 +11,7 @@ tools/upstream/fixtures/surfer-*.json
 
 # vendored smol-toml, generated from the upstream tarball by tools/vendor-smol-toml.ts
 packages/vimma-core/src/vendor/smol-toml/smol-toml.mjs
-# vendored js-yaml, copied byte for byte from the upstream tarball by tools/vendor-js-yaml.ts
+# vendored js-yaml, copied from the upstream tarball by tools/vendor-js-yaml.ts
 packages/vimma-core/src/vendor/js-yaml/js-yaml.mjs
 
 # release-please writes CHANGELOG.md and its manifest in its own style ("*" bullets); prettier

@@ -2062,11 +2062,13 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   schema only, so a tag outside it (`!!python/object`, `!!binary`, a publisher's own) refuses the
   description instead of making anything but plain data, and a merge key is a plain key; with at
   most 1,000 aliases, 100 levels of nesting and 500,000 of the characters that can start an item
-  (`-`, `,`, `:`, `[`, `{`, `?`), counted before parsing, which bounds the parser's memory to
-  about what 32 MiB of JSON costs; and a value whose JSON would be longer than 32 MiB or deeper
-  than 100 levels, aliases followed where they stand, **must** be refused before the converter
-  reads it, so a few lines of nested aliases (a billion laughs) or an alias inside its own anchor
-  cost no more than the largest JSON description. A refusal names a line, never the text's own
+  (`-`, `,`, `:`, `[`, `{`, `?`, and a document end `...` at a line's start), counted before
+  parsing, which bounds the parser's memory to a few hundred megabytes, the order of what 32 MiB
+  of JSON costs; and a value whose JSON would be longer than 32 MiB, deeper than 100 levels, or
+  that holds itself, aliases followed where they stand, **must** be refused before the converter
+  reads it, by a walk that keeps one frame per open collection, so a few lines of nested aliases
+  (a billion laughs) or an alias inside its own anchor are refused without their copies being
+  built. A refusal names a line, never the text's own
   words, since it reaches the user's notice and the agent's result. The converter then reads
   only own properties and bounds every walk, for JSON and YAML alike, and both are fuzzed. Not
   covered: js-yaml is third-party code, kept at the repository's devDependency version by a
@@ -2077,6 +2079,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`anchors and aliases are capped`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a custom tag is refused, and the refusal does not repeat it`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a YAML bomb is refused within the size and time limits`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a wide sequence that holds itself is refused without walking its copies`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`bare documents after a document end count against the item limit, before parsing`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a description written as YAML indexes as its JSON, or is refused as it is`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts),
   [`no text makes indexDescription throw anything but its refusal`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts),
   [`is the devDependency's dist/js-yaml.mjs, changed only as the generator says`](../../tools/test/vendor-js-yaml.test.ts),

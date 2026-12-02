@@ -1976,16 +1976,19 @@ changes a decision with its reason.
     address need not end in `.yaml`, while YAML is a superset of JSON, so no JSON description
     is misread; broken JSON is not tried again as YAML, so that its refusal says what is wrong.
     The parser is js-yaml, vendored into vimma-core as one file (ADR-027), because it is MIT,
-    has no dependencies, is one ES module that runs unchanged in the worker, passes the YAML
-    test suite, offers limits on aliases and depth, and is already the repository's
+    has no dependencies, is one ES module that runs unchanged in the worker, is reported by
+    its authors to pass the YAML test suite, offers limits on aliases and depth, and is already
+    the repository's
     devDependency, whose version a test keeps the vendored copy at. It reads YAML 1.2's core
     schema only, so any other tag is refused rather than turned into anything but plain data,
     and a merge key is a plain key; at most 1,000 aliases (none of the six uses one), 100
     levels of nesting (the deepest of the 25 nests 36) and 500,000 of the characters `-`, `,`,
-    `:`, `[`, `{` and `?` that can start an item (GitLab's has 175,198), because the parser
-    takes 100 to 400 bytes a node and every node but the root needs one of them, which bounds
-    its memory to about what JSON.parse takes for 32 MiB; and a value whose JSON would pass
-    32 MiB, or 100 levels, aliases followed, is refused before the converter reads it, because
+    `:`, `[`, `{` and `?` that can start an item, with each document end `...` (GitLab's has
+    175,198), because the parser takes 100 to 400 bytes a node and every node but a
+    document's root needs one of them, which bounds its memory to a few hundred megabytes, the
+    order of what JSON.parse takes for 32 MiB; and a value whose JSON would pass
+    32 MiB, or 100 levels, or that holds itself, aliases followed, is refused before the
+    converter reads it, by a walk that keeps one frame per open collection, because
     an alias costs nothing in the text and a few lines of nested aliases stand for gigabytes.
     A refusal names a line but never the text's own words. The tab of behaviour 77 still gives
     its address only for a JSON content type, because the publishers serve YAML as
@@ -2804,6 +2807,8 @@ With Delivery 14:
   - `anchors and aliases are capped`
   - `a custom tag is refused, and the refusal does not repeat it`
   - `a YAML bomb is refused within the size and time limits`
+  - `a wide sequence that holds itself is refused without walking its copies`
+  - `bare documents after a document end count against the item limit, before parsing`
 - `openapi.fuzz.test.ts`: `a description written as YAML indexes as its JSON, or is refused as it is`
 - `vendor-js-yaml.test.ts` (`tools/test/`):
   - `is the devDependency's dist/js-yaml.mjs, changed only as the generator says`
