@@ -318,6 +318,117 @@ describe("buildRequest", () => {
     expect(Object.isFrozen(r)).toBe(true);
   });
 
+  // Behaviour 52: the headers a request carries are the description's fixed values and the
+  // user's [headers], never the agent's; a required header left open is a tool error that names
+  // it and the table, and the token's header is the token's alone.
+  test("a required header is sent from the description or the headers table, and none is open", () => {
+    const h = (name: string, schema: unknown) => ({ name, in: "header", required: true, schema });
+    const index = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "Headers" },
+      paths: {
+        "/fixed": {
+          get: {
+            operationId: "fixed",
+            parameters: [
+              h("X-Api-Version", { enum: ["2022-11-28"] }),
+              h("Accept", { enum: ["application/vnd.example+json"] }),
+              h("Content-Type", { default: "text/plain" }),
+              h("X-Original-URL", { default: "/admin" }),
+            ],
+          },
+          post: { operationId: "fixedWrite", parameters: [h("X-Api-Version", { default: "1" })] },
+        },
+        "/open": { get: { operationId: "open", parameters: [h("X-Account", { type: "string" })] } },
+        "/key": { get: { operationId: "key", parameters: [h("X-Api-Key", { type: "string" })] } },
+        "/key-default": {
+          get: { operationId: "keyDefault", parameters: [h("X-Api-Key", { default: "DEMO_KEY" })] },
+        },
+        "/auth": {
+          get: { operationId: "auth", parameters: [h("Authorization", { type: "string" })] },
+        },
+        "/auth-default": {
+          get: {
+            operationId: "authDefault",
+            parameters: [h("Authorization", { default: "Bearer YOUR_TOKEN" })],
+          },
+        },
+      },
+    });
+    const call = (id: string, service: Record<string, unknown> = {}) =>
+      buildRequest({ ...SERVICE, ...service } as typeof SERVICE, index, id, {});
+    // The description's one value; the names the browser sets are left to it.
+    const fixed = call("fixed");
+    expect(fixed.headers).toEqual([["X-Api-Version", "2022-11-28"]]);
+    expect(Object.isFrozen(fixed.headers)).toBe(true);
+    expect(Object.isFrozen(fixed.headers?.[0])).toBe(true);
+    // The user's table is sent with every request of the service, and wins over the description.
+    const table = [
+      ["x-api-version", "2024-01-01"],
+      ["X-Team", "blue"],
+    ];
+    expect(call("fixed", { headers: table }).headers).toEqual([
+      ["x-api-version", "2024-01-01"],
+      ["X-Team", "blue"],
+    ]);
+    expect(call("fixedWrite", { headers: table }).headers).toEqual(table);
+    // No header at all: the request has no headers key, as before.
+    expect(call("fixed", {})).toHaveProperty("headers");
+    expect(build("root")).not.toHaveProperty("headers");
+    // A required header without a value: a tool error naming it and the table, nothing built.
+    expect(refusal(() => call("open"))).toBe(
+      "open needs the header X-Account, which the description leaves open: tell the user to " +
+        "set it in the [headers] table of apis/test.toml",
+    );
+    expect(call("open", { headers: [["X-Account", "acme"]] }).headers).toEqual([
+      ["X-Account", "acme"],
+    ]);
+    // One that looks like a credential is the token's: it points to token_header and :api token.
+    expect(refusal(() => call("key"))).toBe(
+      "key needs the header X-Api-Key, which holds a credential: tell the user to set " +
+        'token_header = "X-Api-Key" in apis/test.toml and run :api token test',
+    );
+    expect(call("key", { auth: "token", tokenHeader: "x-api-key" })).not.toHaveProperty("headers");
+    // A description's value for such a name is never sent, since a description from a mirror
+    // could sign the user's requests in to another account with it: only the token covers it.
+    expect(refusal(() => call("keyDefault"))).toMatch(
+      /^keyDefault needs the header X-Api-Key, which holds a credential/,
+    );
+    expect(call("keyDefault", { auth: "token", tokenHeader: "X-Api-Key" })).not.toHaveProperty(
+      "headers",
+    );
+    // Authorization is where the token goes without token_header.
+    expect(call("auth", { auth: "token", tokenHeader: null })).not.toHaveProperty("headers");
+    expect(refusal(() => call("auth"))).toBe(
+      "auth needs the header Authorization, which holds a credential: tell the user to run " +
+        ":api token test",
+    );
+    expect(refusal(() => call("authDefault"))).toMatch(
+      /^authDefault needs the header Authorization/,
+    );
+    expect(refusal(() => call("authDefault", { auth: "token", tokenHeader: "X-Api-Key" }))).toBe(
+      "authDefault needs the header Authorization, but the token goes in X-Api-Key " +
+        "(token_header in apis/test.toml): tell the user",
+    );
+    expect(call("authDefault", { auth: "token", tokenHeader: null })).not.toHaveProperty("headers");
+    // An index entry whose headers were tampered with is refused.
+    const op = index.operations.find((o) => o.id === "fixed");
+    if (!op) throw new Error("no fixed");
+    for (const headers of [
+      [{ name: "X-A: b", value: "1" }],
+      [{ name: "X-A", value: "1\r\nX-B: 2" }],
+      [{ name: "X-A", value: 1 }],
+      [{ name: "X-A" }],
+      { name: "X-A", value: "1" },
+    ]) {
+      const tampered = { ...index, operations: [{ ...op, headers }] };
+      expect(
+        refusal(() => buildRequest(SERVICE, tampered as typeof index, "fixed", {})),
+        JSON.stringify(headers),
+      ).toMatch(/index/);
+    }
+  });
+
   test("a form-encoded operation sends a form, a JSON one JSON", () => {
     expect(build("search", undefined, { q: "x", n: [1, 2], o: { a: null } })).toMatchObject({
       method: "POST",

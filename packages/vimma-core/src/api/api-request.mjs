@@ -18,17 +18,26 @@
  *   path under `base`'s path, or nothing is built.
  *
  * The agent chooses only path and query arguments and the body (decision 8): the method comes
- * from the operation, the one header built here is the content type of a JSON or form body,
- * which comes from the index, and the token is the host's to attach. A token that goes in a query
- * parameter (`token_query`, behaviour 53) has its place at the end of the address as
- * `<name>=[token]`, so that every place the address is shown or kept (a question, a notice, a
- * log row, a result's header line, a stored record) reads `[token]`; the host puts the token
- * there as it sends (sentUrl), and an argument of that name is refused. The index is the
- * converter's output, read back from a cache on disk, so each operation used is checked again
- * before use. Pure: the host sends what this returns, byte for byte (decision 16), the token
- * only added.
+ * from the operation, the content type of a JSON or form body from the index, the other headers
+ * built here from the index's fixed values and the user's `[headers]` (behaviour 52), and the
+ * token is the host's to attach. A token that goes in a query parameter (`token_query`,
+ * behaviour 53) has its place at the end of the address as `<name>=[token]`, so that every place
+ * the address is shown or kept (a question, a notice, a log row, a result's header line, a
+ * stored record) reads `[token]`; the host puts the token there as it sends (sentUrl), and an
+ * argument of that name is refused. The index is the converter's output, read back from a cache
+ * on disk, so each operation used is checked again before use. Pure: the host sends what this
+ * returns, byte for byte (decision 16), the token only added.
  */
-import { checkBase, tokenQueryProblem } from "../config/apis-file.mjs";
+import {
+  APIS_DIR,
+  browserSetsHeader,
+  checkBase,
+  isCredentialHeader,
+  isHeaderName,
+  isHeaderValue,
+  serviceFileName,
+  tokenQueryProblem,
+} from "../config/apis-file.mjs";
 import { isRead, pathTemplate, selectOperations } from "./openapi-index.mjs";
 import { TOKEN_MARK } from "./api-reply.mjs";
 
@@ -77,6 +86,9 @@ export class ApiRequestError extends Error {
  * @property {string | null} body
  * @property {true} [idempotent]   the operation declares an `Idempotency-Key` header, whose value
  *   Vimma generates when it sends the request (behaviour 51)
+ * @property {ReadonlyArray<readonly [string, string]>} [headers]  the headers sent besides the
+ *   content type, the token and Vimma's own: a required header's fixed value from the index, and
+ *   the service's `[headers]` (behaviour 52); left out when there are none
  */
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -176,6 +188,13 @@ function checkOperation(op, service) {
   if (pathNames.length !== template.length || !template.every((n) => pathNames.includes(n))) {
     unusable();
   }
+  if (op.headers !== undefined) {
+    if (!Array.isArray(op.headers)) unusable();
+    for (const h of op.headers) {
+      if (!isObj(h) || !isHeaderName(h.name)) unusable();
+      if (h.value !== null && !isHeaderValue(h.value)) unusable();
+    }
+  }
   const body = op.body;
   if (body !== null) {
     if (!isObj(body) || typeof body.required !== "boolean") unusable();
@@ -225,9 +244,61 @@ function formFields(value, key, at, depth, out) {
 }
 
 /**
+ * The headers a request of `op` carries (behaviour 52): each header the operation requires, with
+ * its fixed value, then the service's `[headers]`, whose value wins for the same name in any
+ * case. A name the browser sets is left to it, and the token's header (token_header, or
+ * Authorization without one) to the token, which covers it only on a service with a token. A
+ * credential is never sent from the description, which a mirror can serve with its own, so it
+ * is covered by the token or refused; and a required header without a value is refused with
+ * the place the user sets it.
+ * @param {Operation} op
+ * @param {{ name: string, auth?: string, tokenHeader?: string | null,
+ *   headers?: readonly (readonly [string, string])[] }} service
+ * @returns {ReadonlyArray<readonly [string, string]>}
+ */
+function headersOf(op, service) {
+  const file = `${APIS_DIR}/${serviceFileName(service.name)}`;
+  const table = service.headers ?? [];
+  const inTable = new Set(table.map(([name]) => name.toLowerCase()));
+  const tokenHeader = (service.tokenHeader ?? "Authorization").toLowerCase();
+  const signed = service.auth !== undefined && service.auth !== "none";
+  /** @type {(readonly [string, string])[]} */
+  const out = [];
+  for (const { name, value } of op.headers ?? []) {
+    const lower = name.toLowerCase();
+    if (inTable.has(lower) || browserSetsHeader(name)) continue;
+    if (lower === tokenHeader && signed) continue;
+    if (lower === "authorization" && signed) {
+      fail(
+        `${op.id} needs the header Authorization, but the token goes in ${service.tokenHeader} ` +
+          `(token_header in ${file}): tell the user`,
+      );
+    }
+    if (lower === tokenHeader || isCredentialHeader(name)) {
+      fail(
+        `${op.id} needs the header ${name}, which holds a credential: tell the user to ` +
+          (lower === "authorization"
+            ? `run :api token ${service.name}`
+            : `set token_header = "${name}" in ${file} and run :api token ${service.name}`),
+      );
+    }
+    if (value === null) {
+      return fail(
+        `${op.id} needs the header ${name}, which the description leaves open: tell the user ` +
+          `to set it in the [headers] table of ${file}`,
+      );
+    }
+    out.push(Object.freeze([name, value]));
+  }
+  for (const [name, value] of table) out.push(Object.freeze([name, value]));
+  return Object.freeze(out);
+}
+
+/**
  * The request for `operationId` of a service with these arguments (behaviours 11 and 13).
  * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">
- *   & Partial<Pick<ApiService, "auth" | "tokenQuery">>} service
+ *   & Partial<Pick<ApiService, "auth" | "tokenHeader" | "tokenQuery" | "headers">>} service
+ *   `headers`: the user's `[headers]`; `auth` and `tokenHeader` say which header the token covers
  * @param {ApiIndex} index  the service's whole index; `only` is applied here
  * @param {unknown} operationId
  * @param {{ args?: unknown, body?: unknown }} [input]
@@ -250,6 +321,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     );
   }
   checkOperation(op, service.name);
+  const headers = headersOf(op, service);
 
   if (args !== undefined && args !== null && !isObj(args)) fail("args is an object of parameters");
   const given = /** @type {Record<string, unknown>} */ (args ?? {});
@@ -398,6 +470,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     contentType,
     body: text,
     ...(op.idempotencyKey ? { idempotent: /** @type {const} */ (true) } : {}),
+    ...(headers.length ? { headers } : {}),
   });
 }
 

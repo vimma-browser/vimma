@@ -2159,8 +2159,14 @@ export const ApiHost = {
     if (asked.name !== request.service || !still())
       return { net: "changed", error: changed(asked) };
     const service = asked;
+    // A map without a prototype, so that no header name can reach one (behaviour 52's review).
     /** @type {Record<string, string>} */
-    const headers = { Accept: "application/json, text/*;q=0.5" };
+    const headers = Object.assign(Object.create(null), {
+      Accept: "application/json, text/*;q=0.5",
+    });
+    // Behaviour 52: a required header's fixed value and the user's `[headers]`, as buildRequest
+    // made them from the entry asked; it left out the names the browser or the token sets.
+    for (const [name, value] of request.headers ?? []) headers[name] = value;
     let token = null;
     /** @type {Secrets | undefined} what the result is scrubbed of */
     let secrets;

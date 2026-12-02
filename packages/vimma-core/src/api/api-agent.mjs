@@ -179,9 +179,11 @@ export function callWhat(request, { token = false, proposed } = {}) {
       request.body !== null && request.body.length > LONG_BODY_CHARS
         ? { long: request.body.length }
         : {};
+    // Behaviour 52: the question says that headers go with it; `:mcp request` shows them.
+    const headers = request.headers?.length ? { headers: request.headers.length } : {};
     return {
       ...head,
-      write: { ...write, ...long },
+      write: { ...write, ...long, ...headers },
       detail: `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
     };
   }
@@ -341,10 +343,19 @@ export function writeFields(request) {
  * cuts each value at WRITE_VALUE_COLUMNS: JSON indented by two spaces with every character
  * outside printable ASCII escaped, so the line breaks are the indentation's alone and nothing
  * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
- * that does not parse as one escaped JSON string.
+ * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
+ * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
+ * ASCII.
  * @param {Readonly<ApiRequest>} request
  */
 export function requestText(request) {
+  const headers = (request.headers ?? []).map(([name, value]) => `${name}: ${value}`);
+  const body = bodyText(request);
+  return headers.length ? `${headers.join("\n")}\n\n${body}` : body;
+}
+
+/** requestText's body. @param {Readonly<ApiRequest>} request */
+function bodyText(request) {
   if (request.body === null) return "no body";
   if (request.contentType === "application/x-www-form-urlencoded") {
     const decode = (/** @type {string} */ s) => {

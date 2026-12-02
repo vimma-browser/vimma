@@ -2033,7 +2033,30 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   Vimma. A page tool's result for a page whose host a service's `sites` holds gains one line
   naming that service, once per service and connection (behaviour 21); the line holds only a
   service name of `apis/`, never the page's text, and the validator and both renderers
-  refuse any other value, so a page cannot write it.
+  refuse any other value, so a page cannot write it. The headers a request carries besides
+  Vimma's own (`Accept`, the content type, the token of M71 and the `Idempotency-Key` of M85)
+  **must** be fixed when the request is built, before the question, never by the agent
+  (behaviour 52, decision 45): each header parameter the operation requires, with its one
+  allowed value or its default, kept by the converter only when it is printable ASCII of at
+  most 256 characters and not empty; and the user's `[headers]` (08-config-toml.md F10), whose value wins for
+  the same name in any case. A name the browser sets is never sent from either; the token's
+  header (`token_header`, or `Authorization` without one) is the token's alone; and a
+  description's value is never sent in a name that looks like a credential (`Authorization`,
+  `Cookie`, or one with `auth`, `token`, `key`, `secret`, `session`, `passw`, `passphrase`,
+  `credential`, `signature`, `csrf`, `jwt` or `bearer` in it), because a
+  description served from a mirror could otherwise sign the user's requests in to an account
+  of its choosing: such a header is covered by the token, or the call is a tool error that
+  names `token_header` and `:api token`. A required header the description leaves open is a
+  tool error that names the header and `[headers]`, before anything is asked or sent. The
+  headers are part of the frozen request that M72's checks of the entry hold to, go to `base`
+  alone, and never follow a redirect, since none is followed. Not covered: a description can
+  make Vimma send a header of its choosing whose name is not a credential's, such as an account
+  or tenant name, to `base`; a write's question says that headers go with it and its
+  `:mcp request` shows each with its value (M72), while a read under a grant is not asked.
+  [`a required header with one value or a default is recorded to be sent`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a required header is sent from the description or the headers table, and none is open`](../../packages/vimma-core/test/api-request.test.ts),
+  [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.js),
+  [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_page_tool_names_the_api_of_its_site_once`](../../tests/browser/browser_vimma_agent_apis.js),
   [`names each service whose sites hold the page's host, once per connection`](../../packages/vimma-core/test/api-agent.test.ts),
@@ -2306,7 +2329,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   answered, withdrawn or timed out the view closes and says so, so a new question with other
   values never comes back on the line behind an old body. It shows the question's words up to
   the address, then the body made from the same frozen request (`requestText`), JSON indented
-  with every character outside printable ASCII escaped, a form one escaped field a line. It
+  with every character outside printable ASCII escaped, a form one escaped field a line, below
+  the headers Vimma sends for the user (M70), one `name: value` a line; the question itself,
+  a single write's or a batch's, ends with `· with 2 headers (:mcp request shows them)` when
+  headers go with it, so that a value the description chose is not approved unseen. It
   reads the gate's frozen copy of the question (M62), puts its text in as text, takes only keys
   that scroll and close it, and never answers the question. On a write's question `:` opens the
   command line for it and sends the question back to waiting, as any surface opened over the
@@ -2333,6 +2359,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`mcp_request_shows_the_waiting_write_whole`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`the_request_view_follows_its_question_and_stays_out_of_private_windows`](../../tests/browser/browser_vimma_agent_apis_write.js),
   [`a JSON body is indented, nested values whole, invisible characters escaped`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the headers a write sends are shown above its body`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a batch's question says that headers go with its requests`](../../packages/vimma-core/test/api-batch.test.ts),
+  [`a_write_shows_the_headers_it_sends_in_mcp_request`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`its hint names :mcp request, which shows the whole body`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M73. A proposal of a service (`agent-api-propose`, [agent-apis](../specs/agent-apis.md)

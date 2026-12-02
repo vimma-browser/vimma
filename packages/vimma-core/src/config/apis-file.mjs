@@ -103,7 +103,58 @@ const RESERVED_HEADERS = new Set([
   "x-http-method-override",
   "x-http-method",
   "x-method-override",
+  // Some servers route by these as by the method-override ones (IIS URL Rewrite, older Symfony
+  // and Zend), so a value in them could reach a path outside `base`'s or `only`'s.
+  "x-original-url",
+  "x-rewrite-url",
+  "x-original-host",
+  "x-host",
+  "x-http-host-override",
 ]);
+
+/**
+ * Whether the browser sets `name`, or it routes or frames the request: neither the token nor a
+ * `[headers]` value is ever sent in it (decision 5, behaviour 52).
+ * @param {string} name
+ */
+export const browserSetsHeader = (name) =>
+  RESERVED_HEADERS.has(name.toLowerCase()) || /^(?:proxy-|sec-|x-forwarded-)/i.test(name);
+
+/**
+ * Whether `name` is a header whose value is a credential (behaviour 52): `Authorization`,
+ * `Cookie`, and any name with `auth`, `token`, `key`, `secret`, `session`, `passw`,
+ * `passphrase`, `credential`, `signature`, `csrf`, `jwt` or `bearer` in it. Such a value belongs
+ * in Vimma's store, sent as the token, never in a file that may be published.
+ * @param {string} name
+ */
+export const isCredentialHeader = (name) =>
+  /auth|token|key|secret|session|passw|passphrase|credential|signature|csrf|jwt|bearer|^cookie$/i.test(
+    name,
+  );
+
+/**
+ * Whether `name` is a header name: an RFC 9110 token of at most 64 characters, and not
+ * `__proto__`, which a plain object of headers would take as its prototype and never send.
+ * @param {unknown} name
+ * @returns {name is string}
+ */
+export const isHeaderName = (name) =>
+  typeof name === "string" && HEADER_NAME.test(name) && name !== "__proto__";
+
+/** The most names `[headers]` holds (behaviour 52). */
+export const MAX_HEADERS = 8;
+/** The longest value of `[headers]`, or of a header the description fixes (behaviour 52). */
+export const MAX_HEADER_VALUE = 256;
+/**
+ * Whether `value` can be a header's value as it is: 1 to MAX_HEADER_VALUE printable ASCII
+ * characters, so that no line break can start another header and nothing is changed on the way
+ * (behaviour 52); an empty value is one Necko drops (nsHttpHeaderArray::SetHeader), which would
+ * be shown and never sent.
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+export const isHeaderValue = (value) =>
+  typeof value === "string" && value.length <= MAX_HEADER_VALUE && /^[\x20-\x7e]+$/.test(value);
 
 /** Keys a service may have, in the order the spec lists them (behaviour 3). */
 const KEYS = [
@@ -121,6 +172,7 @@ const KEYS = [
   "write_allowance",
   "purpose",
   "enabled",
+  "headers",
 ];
 
 /**
@@ -145,6 +197,8 @@ const KEYS = [
  * @property {boolean} enabled     false: the user turned it off (behaviour 58)
  * @property {boolean} writeAllowance  false: a write's question never offers the standing
  *   allowance (behaviours 40 and 50)
+ * @property {[string, string][]} headers  `[headers]` in file order: each name and value, sent
+ *   with every request of the service (behaviour 52)
  */
 
 /**
@@ -300,10 +354,10 @@ export function isLocalHost(host) {
  * @param {unknown} name
  */
 export function tokenHeaderProblem(name) {
-  if (typeof name !== "string" || !HEADER_NAME.test(name)) {
+  if (!isHeaderName(name)) {
     return "token_header is a header name, such as X-Api-Key";
   }
-  if (RESERVED_HEADERS.has(name.toLowerCase()) || /^(?:proxy-|sec-|x-forwarded-)/i.test(name)) {
+  if (browserSetsHeader(name)) {
     return `token_header cannot be ${name}: the browser sets it`;
   }
   return null;
@@ -498,8 +552,8 @@ function readService(raw) {
   /** @param {string} key @param {string} message */
   const bad = (key, message) => problems.push({ path: [key], message });
   for (const key of Object.keys(raw)) {
-    if (isTable(raw[key])) {
-      bad(key, "a service file holds keys at its top level, and no table");
+    if (isTable(raw[key]) && key !== "headers") {
+      bad(key, "a service file holds keys at its top level, and no table but [headers]");
     } else if (!KEYS.includes(key)) {
       bad(key, `unknown key; a service has ${KEYS.slice(0, -1).join(", ")} and ${KEYS.at(-1)}`);
     }
@@ -542,6 +596,12 @@ function readService(raw) {
       }
     }
   }
+
+  const headers = readHeaders(
+    own(raw, "headers"),
+    typeof tokenHeader === "string" ? tokenHeader : null,
+    problems,
+  );
 
   /** @type {Record<string, string[]>} */
   const lists = {};
@@ -660,8 +720,70 @@ function readService(raw) {
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
       enabled: own(raw, "enabled") !== false,
       writeAllowance: own(raw, "write_allowance") !== false,
+      headers,
     },
   };
+}
+
+/**
+ * `[headers]` (behaviour 52): at most MAX_HEADERS header names with printable ASCII values,
+ * none that the browser sets, that token_header holds or that looks like a credential, since a
+ * credential belongs in Vimma's store and the file may be published (decision 6). Each problem
+ * is at its name's line.
+ * @param {unknown} raw  the table, or undefined
+ * @param {string | null} tokenHeader
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @returns {[string, string][]}
+ */
+function readHeaders(raw, tokenHeader, problems) {
+  if (raw === undefined) return [];
+  if (!isTable(raw)) {
+    problems.push({
+      path: ["headers"],
+      message: "headers is a table of header names and their values, written [headers]",
+    });
+    return [];
+  }
+  const names = Object.keys(raw);
+  if (names.length > MAX_HEADERS) {
+    problems.push({
+      path: ["headers"],
+      message: `headers holds at most ${MAX_HEADERS} header names`,
+    });
+    return [];
+  }
+  /** @type {[string, string][]} */
+  const out = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const name of names) {
+    /** @param {string} message */
+    const bad = (message) => problems.push({ path: ["headers", name], message });
+    const value = raw[name];
+    if (!isHeaderName(name)) {
+      bad(
+        "headers holds header names such as X-Api-Version (letters, digits and -) and their values",
+      );
+    } else if (browserSetsHeader(name)) {
+      bad(
+        `headers cannot hold ${name}: the browser sets it, and neither headers nor token_header can`,
+      );
+    } else if (tokenHeader !== null && tokenHeader.toLowerCase() === name.toLowerCase()) {
+      bad(`headers cannot hold ${name}: token_header sends the token in it`);
+    } else if (isCredentialHeader(name)) {
+      bad(
+        `headers cannot hold ${name}: a credential goes in Vimma's store, with :api token and token_header`,
+      );
+    } else if (seen.has(name.toLowerCase())) {
+      bad(`headers holds ${name} twice (header names are the same in any case)`);
+    } else if (!isHeaderValue(value)) {
+      bad(`a header's value is 1 to ${MAX_HEADER_VALUE} printable ASCII characters, in quotes`);
+    } else {
+      out.push([name, value]);
+    }
+    if (isHeaderName(name)) seen.add(name.toLowerCase());
+  }
+  return out;
 }
 
 /**
@@ -802,9 +924,9 @@ export function removedStems(present) {
 
 /**
  * The keys a command of the user's sets in a service file (agent-apis behaviours 43 to 45, 57 and
- * 58). `spec` and `read_ops` stay edits of the file (decision 50). A key the file lacks is added
- * at its end, which is the top level only while a service file has no table: a table, once the
- * file may hold one, makes such an edit fail its read-back check rather than write.
+ * 58). `spec`, `read_ops` and `[headers]` stay edits of the file (decision 50, behaviour 52). A key
+ * the file lacks is added where its top level ends: above `[headers]`, or at the end of a file
+ * without that table.
  */
 const EDITABLE = new Set([
   "proposed",
@@ -930,12 +1052,30 @@ function arrayEndAcross(text, i) {
 }
 
 /**
+ * The line (from 0) above which a key is added to the top level of a file with a `[headers]`
+ * table: the table's header, or the comment and blank lines right above it, which belong to
+ * it; null when the file has no such table (an inline `headers = { … }` is a line of the top
+ * level).
+ * @param {string} text
+ */
+function headersStart(text) {
+  const line = locateKeys(text)(["headers"]);
+  if (line === undefined) return null;
+  const lines = text.split("\n");
+  let at = line - 1;
+  if (!/^[ \t]*\[/.test(lines[at] ?? "")) return null;
+  while (at > 0 && /^[ \t]*#/.test(lines[at - 1] ?? "")) at--;
+  while (at > 0 && /^[ \t]*\r?$/.test(lines[at - 1] ?? "")) at--;
+  return at;
+}
+
+/**
  * A service file's text with `edits` made by their lines alone (agent-apis behaviours 43 to 45,
  * 57 and 58, decisions 38, 50 and 51): `:api confirm` removes `proposed`, `:api set` sets
  * `write`, `enabled` and the keys of behaviour 57, and the token step sets `auth`. A key's line,
  * an array's included when it is on one line, is rewritten in place, its comment kept, or removed whole;
- * a key the file lacks is added as a line at its end, since a service file has no table. Every
- * other line stays byte for byte. The result is parsed again and must be the old file with those
+ * a key the file lacks is added as a line where the top level ends (headersStart). Every other
+ * line stays byte for byte, `[headers]` included, which only the user writes (behaviour 52). The result is parsed again and must be the old file with those
  * keys changed, and read as a service, so an edit the line scan got wrong is an error, never a
  * changed file. The refusals name the file in fixed words and never quote its text.
  * @param {string} fileName  `<name>.toml`
@@ -995,8 +1135,14 @@ export function editServiceFile(fileName, text, edits, { joinLists = false } = {
       } else lines[at] = `${m[0]}${literal(value)}${current.slice(stop)}`;
       out = lines.join("\n");
     } else if (value !== null) {
-      const ended = out === "" || out.endsWith("\n");
-      out = `${out}${ended ? "" : eol}${key} = ${literal(value)}${eol}`;
+      const at = headersStart(out);
+      if (at === null) {
+        const ended = out === "" || out.endsWith("\n");
+        out = `${out}${ended ? "" : eol}${key} = ${literal(value)}${eol}`;
+      } else {
+        lines.splice(at, 0, `${key} = ${literal(value)}${eol === "\r\n" ? "\r" : ""}`);
+        out = lines.join("\n");
+      }
     }
     if (value === null) delete want[key];
     else want[key] = typeof value === "object" ? [...value] : value;
