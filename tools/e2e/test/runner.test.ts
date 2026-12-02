@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tempDir } from "../../test/temp-dir.ts";
 import {
+  DEFAULT_BUDGET_MS,
   exitCode,
   formatReport,
   githubAnnotations,
   runScenarios,
   warmUpAnnotations,
 } from "../runner.ts";
+import { loadScenarios } from "../scenario.ts";
 import { shotFailure } from "../screenshot.ts";
 
 const scn = (name: string, over: object = {}) => ({
@@ -275,6 +278,21 @@ describe("runScenarios", () => {
 
   it("an empty selection is not a pass", () => {
     expect(exitCode([])).toBe(1);
+  });
+});
+
+describe("the default budget", () => {
+  // The slowest CI suites ran at about 9.4 s of wall time a scenario, start and quit included:
+  // 300.1 s for 32 scenarios on #1884, 299.0 s for 32 on #1874 (the mochitest job's e2e step,
+  // 2026-12-01 and 02). A suite whose committed scenarios no longer fit at that pace times out at
+  // random on the slowest runners; this fails first, in the pull request that adds the scenario.
+  const WORST_SECONDS_PER_SCENARIO = 9.5;
+
+  it("fits every committed scenario at the slowest measured CI pace", () => {
+    const dir = fileURLToPath(new URL("../../../tests/e2e/scenarios/", import.meta.url));
+    // CI reports a pending scenario without starting it, and an update scenario too (no --updater)
+    const runs = loadScenarios(dir).filter((s) => !s.pending && !s.update);
+    expect(runs.length * WORST_SECONDS_PER_SCENARIO * 1000).toBeLessThanOrEqual(DEFAULT_BUDGET_MS);
   });
 });
 
