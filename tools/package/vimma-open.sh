@@ -16,8 +16,8 @@
 # Any other arguments go to `vimma` unchanged.
 #
 # On Linux a step of the walk starts no process (the shell's `read` on /proc, never cat or tr;
-# only under an AppImage runtime, a readlink to recognise it). macOS has no /proc: there it takes
-# one `ps` listing of the user's own processes and walks that in the shell. The walk never runs a
+# only under an AppImage runtime, a readlink to recognise it). macOS has no /proc: there each step
+# asks `ps` about that one process, so a name cannot print a line for another. The walk never runs a
 # command of a multiplexer it passes: its server ends the list, since nothing it could ask names
 # the right terminal (app-routes, decision 7).
 #
@@ -27,19 +27,27 @@
 # child (app-routes, decision 9).
 #
 # VIMMA_BIN (the browser), VIMMA_OPEN_PROC and VIMMA_OPEN_PPID (a fake /proc, for tests) and
-# VIMMA_OPEN_MACOS_TOOLS (a directory holding the ps, pgrep and open to run, for tests; it selects
-# the macOS walk) override. They give the caller no more than `--from` does: whatever they point
-# at comes out only as token names, and the caller could run any of those programs itself.
+# VIMMA_OPEN_MACOS_TOOLS (an absolute directory holding the ps, pgrep and open to run, for tests;
+# it selects the macOS walk) override. The fake /proc and pid give the caller no more than `--from`
+# does: what they point at comes out only as token names. VIMMA_BIN and VIMMA_OPEN_MACOS_TOOLS run
+# the programs they name, as the caller, which could run those programs itself.
 
 proc=${VIMMA_OPEN_PROC:-/proc}
+nl='
+'
 
-# macOS: no /proc, one ps listing instead, and `open` to start Vimma.
+# macOS: no /proc, ps instead, and `open` to start Vimma. The test tools only as an absolute
+# path: a relative one would run whatever ps sits where the caller stands.
 macos=
-if [ -n "${VIMMA_OPEN_MACOS_TOOLS:-}" ]; then
+case ${VIMMA_OPEN_MACOS_TOOLS:-} in
+  /*) tools=$VIMMA_OPEN_MACOS_TOOLS ;;
+  *) tools= ;;
+esac
+if [ -n "$tools" ]; then
   macos=1
-  ps=$VIMMA_OPEN_MACOS_TOOLS/ps
-  pgrep=$VIMMA_OPEN_MACOS_TOOLS/pgrep
-  open=$VIMMA_OPEN_MACOS_TOOLS/open
+  ps=$tools/ps
+  pgrep=$tools/pgrep
+  open=$tools/open
 elif [ -z "${VIMMA_OPEN_PROC:-}" ] && [ ! -d /proc/self ] && [ "$(uname -s)" = Darwin ]; then
   macos=1
   ps=/bin/ps
@@ -143,45 +151,23 @@ $line"; fi
   [ -n "$stat" ]
 }
 
-# macOS: the user's processes from one ps listing, indexed in the shell by pid, as n_<pid>
-# (ucomm) and pp_<pid> (the parent). ps prints a name as it is, so a name holding a newline
-# makes a line of its own: a pid listed twice (d_<pid>) is never believed, so such a name cannot
-# forge a parent. -U selects by real user, which keeps the setuid login between a terminal and
-# its shell in the listing; -A would list every user's processes.
-index_ps() {
-  listing=$("$ps" -U "$(id -u)" -o pid=,ppid=,ucomm= 2>/dev/null) || listing=
-  while IFS= read -r row; do
-    row=${row#"${row%%[! ]*}"}
-    p=${row%% *}
-    row=${row#"$p"}
-    row=${row#"${row%%[! ]*}"}
-    pp=${row%% *}
-    # One space before ucomm, which keeps any spaces of its own; ps pads it to 16 columns.
-    name=${row#"$pp"}
-    name=${name# }
-    name=${name%"${name##*[! ]}"}
-    case $p in '' | *[!0123456789]*) continue ;; esac
-    case $pp in '' | *[!0123456789]*) continue ;; esac
-    # $p is digits only, so it can be part of a variable name; the name itself is only ever
-    # assigned, never parsed.
-    eval "seen=\${n_$p+x}"
-    if [ -n "$seen" ]; then
-      eval "d_$p=1"
-    else
-      eval "n_$p=\$name pp_$p=\$pp"
-    fi
-  done <<EOF
-$listing
-EOF
-}
-
 # The name of process $1 into $comm and its parent into $ppid; fails when it is not known.
 step() {
   if [ -n "$macos" ]; then
-    case $1 in '' | *[!0123456789]*) return 1 ;; esac
-    eval "seen=\${n_$1+x} twice=\${d_$1-}"
-    [ -n "$seen" ] && [ -z "$twice" ] || return 1
-    eval "comm=\$n_$1 ppid=\$pp_$1"
+    # What ps prints for one process is that process's alone: its first line holds the real
+    # parent. ps prints a name as it is, so more lines mean a newline in the name: the name is
+    # passed over (not a token) and the walk goes on by the real parent, so a name can neither
+    # forge a parent nor hide an agent CLI's name above it. Nothing printed: the process is gone.
+    out=$("$ps" -o ppid=,ucomm= -p "$1" 2>/dev/null) || return 1
+    first=${out%%"$nl"*}
+    first=${first#"${first%%[! ]*}"}
+    ppid=${first%% *}
+    case $ppid in '' | *[!0123456789]*) return 1 ;; esac
+    # One space before ucomm, which keeps any spaces of its own; ps pads it to 16 columns.
+    comm=${first#"$ppid"}
+    comm=${comm# }
+    comm=${comm%"${comm##*[! ]}"}
+    case $out in *"$nl"*) comm=$nl ;; esac
     return 0
   fi
   read_stat "$1" 2>/dev/null || return 1
@@ -194,7 +180,6 @@ step() {
 }
 
 walk() {
-  [ -z "$macos" ] || index_ps
   list=
   count=0
   last=

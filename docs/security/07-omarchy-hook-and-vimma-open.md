@@ -10,8 +10,8 @@ programs that opened a link, nearest first, for routing (spec
 own session.
 
 **Reach:** the hook gets the theme name, which comes from a theme anyone can publish.
-`vimma-open` gets a URL and its arguments from any local program, reads `/proc` (on macOS, one
-`ps` listing of your own processes) for the names of its parent processes, and reads
+`vimma-open` gets a URL and its arguments from any local program, reads `/proc` (on macOS,
+asks `ps` about each parent process in turn) for the names of its parent processes, and reads
 `TERM_PROGRAM`, which any program can set.
 
 - O1. The hook **must** only ask running Vimmas to reload their theme (D-Bus, else
@@ -33,7 +33,9 @@ own session.
   above it (R8), and an inherited `VIMMA_FROM` is **never** passed on. `TERM_PROGRAM` is added
   only when the walk could not see the terminal (it passed a name that is not a token, or hit
   the 32-step limit), so a job an agent CLI left behind, reparented to pid 1, does not take the
-  terminal's name.
+  terminal's name. On macOS, where `ps` prints a name as it is, a newline included, each step
+  asks `ps` about that one process, whose first line holds its real parent, so a name with a
+  newline is passed over and can neither forge a parent nor hide a name above it.
   [`never passes a name that is not a simple token, and keeps the names before it`](../../tools/package/test/vimma-open.test.ts),
   [`refuses a name with a newline in it`](../../tools/package/test/vimma-open.test.ts),
   [`never passes a VIMMA_FROM it did not set`](../../tools/package/test/vimma-open.test.ts),
@@ -41,8 +43,9 @@ own session.
   [`a_detached_child_under_an_agent_cli_gets_no_TERM_PROGRAM_name`](../../tools/package/test/vimma-open.test.ts),
   [`stops at the compositor without naming it`](../../tools/package/test/vimma-open.test.ts),
   [`a name that is not a token never hides the names beyond it`](../../tools/package/test/vimma-open.test.ts),
-  [`a pid listed twice ends the walk: a name with a newline cannot forge a parent`](../../tools/package/test/vimma-open.test.ts),
-  [`walks one ps listing of the user's own processes`](../../tools/package/test/vimma-open.test.ts)
+  [`a name with a newline cannot forge an ancestor's line and hide an agent CLI's name`](../../tools/package/test/vimma-open.test.ts),
+  [`a name with a newline cannot forge a parent that is not on the chain`](../../tools/package/test/vimma-open.test.ts),
+  [`asks ps about each process on the chain, one at a time`](../../tools/package/test/vimma-open.test.ts)
 - O7. A theme's `colors.toml` (anyone can publish a theme) **must** give only `#rrggbb` colours
   and one CSS rule, and be read in bounded time however deep or large it is.
   [`parseOmarchyColors never throws; a palette has every key, as #rrggbb or a mode`](../../packages/vimma-core/test/fuzz/theme.fuzz.test.ts),
@@ -128,12 +131,19 @@ own session.
   [`set_default_browser_respects_the_locked_button_pref`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`set_default_browser_does_nothing_when_vimma_already_is`](../../tests/browser/browser_vimma_setup_moving_in.js),
   [`asks for Make default and the import wizard only from the setup host`](../../tools/security/test/chrome-source.test.ts)
-- O12. On macOS, `vimma-open` **never** sends an Apple Event and **never** makes a Vimma it starts
-  the caller's child: a running Vimma gets the link from the bundle's own `vimma`, which forwards
-  it over Firefox's remote port and exits; otherwise LaunchServices starts Vimma
-  (`/usr/bin/open -a`), with the URL as an argument and the names only in `--env VIMMA_FROM`.
-  A `VIMMA_FROM` inherited from the caller is unset first, since `open` passes its environment
-  on (R7). The URL that is a flag is refused (O5) before any of this runs.
+- O12. On macOS, `vimma-open` **never** sends an Apple Event. Run from the bundle with one URL
+  (or `--from`), it starts Vimma through LaunchServices (`/usr/bin/open -a`) when `pgrep` finds
+  no process of yours named `vimma`, with the URL as an argument and the names only in
+  `--env VIMMA_FROM`, so that Vimma is launchd's child, not the caller's; when `pgrep` finds one,
+  the bundle's own `vimma` gets the link (`nohup … &`), forwards it over Firefox's remote port
+  and exits. A `VIMMA_FROM` inherited from the caller is unset first, since `open` passes its
+  environment on (R7). The URL that is a flag is refused (O5) before any of this runs. The
+  bundle's `vimma` starts a Vimma itself, as the caller's child, when what `pgrep` found does not
+  take the link: a stub or another program named `vimma`, a development build, a Vimma on another
+  profile, one quitting, or one a concurrent `vimma-open` has just started. So does a `vimma-open`
+  outside a bundle (a build from source), and one given no argument or two or more, which runs
+  `vimma` with them (`exec`) as `vimma` itself would run. A Vimma started so runs as you, as
+  one you start from that terminal does; only the process tree differs.
   CI's macOS smoke ([tools/e2e/macos-app-routes.ts](../../tools/e2e/macos-app-routes.ts),
   `macos.yml`) runs the bundle's `vimma-open` under stub processes, with Vimma running and from
   a cold start, and checks that the started Vimma is launchd's child.
@@ -150,7 +160,11 @@ runs `vimma-open` with its own flags could run `vimma` with them directly. Any l
 also name itself as any program, by `--from`, by the name of its executable or by a chain it
 forges (a renamed, detached process): the names are a hint that only selects a workspace a rule
 already routes to (R4), the boundary §11 accepts for programs running as you. For the same
-reason `VIMMA_BIN`, `VIMMA_OPEN_PROC`, `VIMMA_OPEN_PPID` and `VIMMA_OPEN_MACOS_TOOLS` (the `ps`,
-`pgrep` and `open` to run), which the tests use, are honoured:
-they give the caller no more than `--from`, and what they point at comes out only as token names.
-[`passes anything but one URL through unchanged`](../../tools/package/test/vimma-open.test.ts)
+reason the overrides the tests use are honoured. `VIMMA_OPEN_PROC` and `VIMMA_OPEN_PPID` (a fake
+`/proc` and parent) give the caller no more than `--from`: what they point at comes out only as
+token names. `VIMMA_BIN` (the browser) and `VIMMA_OPEN_MACOS_TOOLS` (a directory with the `ps`,
+`pgrep` and `open` to run, taken only as an absolute path) make `vimma-open` run the programs they
+name, as you, with the URL and names: a caller that can set them can run those programs itself,
+so they grant nothing.
+[`passes anything but one URL through unchanged`](../../tools/package/test/vimma-open.test.ts),
+[`takes VIMMA_OPEN_MACOS_TOOLS only as an absolute path`](../../tools/package/test/vimma-open.test.ts)

@@ -129,17 +129,26 @@ export function stateShows(state: State, { workspace, url }: { workspace: string
 }
 
 /**
- * vimma-open's environment: the runner's without a VIMMA_FROM, plus XRE_PROFILE_PATH, which
- * Firefox's profile selection takes before anything else (nsToolkitProfileService.cpp,
- * SelectStartupProfile). So the vimma that forwards a link looks for the test profile's instance,
- * and a Vimma that `open -a` starts, which inherits open's environment, runs on that profile.
+ * A VIMMA_FROM the cold start's caller inherits, a name no rule of smokeConfig matches: the link
+ * shown in dev proves vimma-open's own names replaced it (R7).
+ */
+export const INHERITED_FROM = "nobody-matches";
+
+/**
+ * vimma-open's environment: the runner's, with VIMMA_FROM set to `from` or else removed, plus
+ * XRE_PROFILE_PATH, which Firefox's profile selection takes before anything else
+ * (nsToolkitProfileService.cpp, SelectStartupProfile). So the vimma that forwards a link looks for
+ * the test profile's instance, and a Vimma that `open -a` starts, which inherits open's
+ * environment, runs on that profile.
  */
 export function vimmaOpenEnv(
   profile: string,
   env: Record<string, string | undefined>,
+  from?: string,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) if (v !== undefined && k !== "VIMMA_FROM") out[k] = v;
+  if (from !== undefined) out.VIMMA_FROM = from;
   out.XRE_PROFILE_PATH = profile;
   return out;
 }
@@ -168,12 +177,18 @@ async function buildChain(root: string) {
  * Runs the bundle's vimma-open on `url` under the stub chain, as a CLI in a terminal does with
  * `BROWSER=vimma-open`, and waits for it: it must hand the link off and exit 0 at once.
  */
-async function openFromTerminal(chain: string[], vimma: string, url: string, profile: string) {
+async function openFromTerminal(
+  chain: string[],
+  vimma: string,
+  url: string,
+  profile: string,
+  from?: string,
+) {
   const [top, ...rest] = chain;
   if (!top) throw new Error("no stub chain");
   const started = Date.now();
   await run(top, [...rest, join(vimma, "Contents/Resources/vimma-open"), url], {
-    env: vimmaOpenEnv(profile, process.env),
+    env: vimmaOpenEnv(profile, process.env, from),
     timeout: 20_000,
   });
   console.log(`vimma-open: returned in ${Date.now() - started} ms`);
@@ -409,7 +424,8 @@ async function main() {
     await check("vimma-open, cold start", async () => {
       const dir = profile(root, pages.base);
       // Returns before Vimma has started: the started Vimma is launchd's child, not the chain's.
-      await openFromTerminal(chain, apps.vimma, lean, dir);
+      // The caller's VIMMA_FROM names nothing a rule matches; vimma-open's names replace it.
+      await openFromTerminal(chain, apps.vimma, lean, dir, INHERITED_FROM);
       const vimma = await connect(dir);
       try {
         const parent = await parentOf(vimma.pid);

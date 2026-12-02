@@ -5163,7 +5163,7 @@ the `.dmg`, give its full path instead:
 export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
 ```
 
-There it reads the programs from one `ps` listing of your own processes. When Vimma is running,
+There it asks `ps` for the name of each program in turn. When Vimma is running,
 it hands the link to it; when Vimma is not, it has macOS start Vimma (as `open -a` does), so
 Vimma does not become a child of the terminal. A Python from python.org or Homebrew runs as
 `Python`, so `az login` in Ghostty carries `python, zsh, ghostty` on a Mac.

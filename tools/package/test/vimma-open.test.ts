@@ -668,10 +668,22 @@ describe("vimma-open on macOS", () => {
   beforeEach(() => {
     tools = join(dir, "tools");
     mkdirSync(tools);
-    // ps prints the listing in ps.txt, as `ps -o pid=,ppid=,ucomm=` does, and logs its arguments.
+    // ps logs its arguments and, asked about one process (`-p <pid>`), prints that process's
+    // `ppid ucomm` from psdb/<pid>, a newline in the name included, as the real ps does; it fails
+    // for a process that is not there. It answers nothing else.
     writeFileSync(
       join(tools, "ps"),
-      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${dir}/ps-args"\ncat "${dir}/ps.txt"\n`,
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "${dir}/ps-args"
+case " $* " in
+  *" -p "*)
+    for a in "$@"; do last=$a; done
+    [ -f "${dir}/psdb/$last" ] || exit 1
+    cat "${dir}/psdb/$last"
+    ;;
+  *) exit 1 ;;
+esac
+`,
     );
     // pgrep finds a Vimma while the file "running" exists.
     writeFileSync(
@@ -701,15 +713,15 @@ mv "${dir}/calls.tmp" "${dir}/calls"
   });
 
   /**
-   * The listing `ps` prints: `[pid, ppid, ucomm]`, right-aligned as ps aligns them.
+   * The processes `ps` knows, `[pid, ppid, ucomm]`: for each, what `ps -o ppid=,ucomm= -p <pid>`
+   * prints, the ppid right-aligned and ucomm padded to 16 columns as ps prints them.
    */
   function listing(rows: [number, number, string][]) {
-    writeFileSync(
-      join(dir, "ps.txt"),
-      rows
-        .map(([p, pp, c]) => `${String(p).padStart(5)} ${String(pp).padStart(5)} ${c}`)
-        .join("\n") + "\n",
-    );
+    rmSync(join(dir, "psdb"), { recursive: true, force: true });
+    mkdirSync(join(dir, "psdb"));
+    for (const [p, pp, c] of rows) {
+      writeFileSync(join(dir, "psdb", String(p)), `${String(pp).padStart(5)} ${c.padEnd(16)}\n`);
+    }
   }
 
   /**
@@ -748,14 +760,17 @@ mv "${dir}/calls.tmp" "${dir}/calls"
     return { ...waitForCall(), status: r.status, stderr: r.stderr };
   }
 
-  it("walks one ps listing of the user's own processes", () => {
+  it("asks ps about each process on the chain, one at a time", () => {
     const near = macChain(["ghostty", "login", "zsh", "herdr", "herdr", "zsh", "Python"]);
     writeFileSync(join(dir, "running"), "");
     const r = macRun([LINK], { ppid: near });
     expect(r.args).toEqual(["-vimma-from", "python,zsh,herdr,zsh,ghostty", LINK]);
     expect(r.from).toBe("VIMMA_FROM=python,zsh,herdr,zsh,ghostty");
-    // One listing, by real user: -A would list every user's processes.
-    expect(readFileSync(join(dir, "ps-args"), "utf8")).toBe(`-U ${UID} -o pid=,ppid=,ucomm=\n`);
+    // One process per call: what ps prints for it belongs to that process alone, so a name
+    // cannot print a line for another (no listing of every process, no -A).
+    expect(readFileSync(join(dir, "ps-args"), "utf8")).toBe(
+      [106, 105, 104, 103, 102, 101, 100].map((p) => `-o ppid=,ucomm= -p ${p}\n`).join(""),
+    );
   });
 
   it("stops at launchd and names the app below it", () => {
@@ -784,19 +799,32 @@ mv "${dir}/calls.tmp" "${dir}/calls"
     ]);
   });
 
-  it("a pid listed twice ends the walk: a name with a newline cannot forge a parent", () => {
+  it("a name with a newline cannot forge an ancestor's line and hide an agent CLI's name", () => {
     writeFileSync(join(dir, "running"), "");
-    // A process named "x\n  101     1 ghostty" makes ps print a second line for pid 101.
+    // A child of claude named "ghostty\n102 1 y": a listing would show a second line for
+    // claude's pid, with launchd as its parent.
     listing([
       [1, 0, "launchd"],
       [100, 1, "ghostty"],
       [101, 100, "zsh"],
       [102, 101, "claude"],
-      [103, 102, "x"],
-      [101, 1, "ghostty"],
+      [103, 102, "ghostty\n  102     1 y"],
     ]);
-    // The walk stops at the doubled pid; claude's name stays, and nothing past it is believed.
-    expect(macRun([LINK], { ppid: 103 }).args).toEqual(["-vimma-from", "x,claude", LINK]);
+    // The name is passed over, and claude stays, so a rule naming it still drops the names (R8).
+    const r = macRun([LINK], { ppid: 103, env: { TERM_PROGRAM: "ghostty" } });
+    expect(r.args).toEqual(["-vimma-from", "claude,zsh,ghostty", LINK]);
+  });
+
+  it("a name with a newline cannot forge a parent that is not on the chain", () => {
+    writeFileSync(join(dir, "running"), "");
+    // gh's real parent is zsh (400); its name forges a line for pid 777, "admintool".
+    listing([
+      [1, 0, "launchd"],
+      [300, 1, "ghostty"],
+      [400, 300, "zsh"],
+      [500, 400, "gh\n  500   777 gh\n  777     1 admintool"],
+    ]);
+    expect(macRun([LINK], { ppid: 500 }).args).toEqual(["-vimma-from", "zsh,ghostty", LINK]);
   });
 
   it("a multiplexer server under launchd ends the list", () => {
@@ -877,6 +905,27 @@ mv "${dir}/calls.tmp" "${dir}/calls"
     ]);
   });
 
+  it("takes VIMMA_OPEN_MACOS_TOOLS only as an absolute path", () => {
+    // Relative, it would run ./ps, ./pgrep and ./open from wherever the caller stands.
+    processEntry(1, "systemd", 0);
+    processEntry(100, "slack", 1);
+    rmSync(join(dir, "calls"), { force: true });
+    const r = spawnSync("/bin/sh", [LAUNCHER, LINK], {
+      cwd: dir,
+      env: {
+        PATH: "/usr/bin:/bin",
+        VIMMA_OPEN_MACOS_TOOLS: "tools",
+        VIMMA_OPEN_PROC: proc,
+        VIMMA_OPEN_PPID: "100",
+        VIMMA_BIN: join(dir, "vimma"),
+      },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(waitForCall().args).toEqual(["-vimma-from", "slack", LINK]);
+    expect(existsSync(join(dir, "ps-args"))).toBe(false);
+  });
+
   it("refuses a URL that is a flag before it runs anything", () => {
     macChain(["ghostty", "zsh"]);
     const r = spawnSync("/bin/sh", [launcher, "-profile"], {
@@ -899,7 +948,7 @@ mv "${dir}/calls.tmp" "${dir}/calls"
 const CC = process.platform === "darwin" && spawnSync("xcrun", ["--find", "cc"]).status === 0;
 
 describe.skipIf(!CC || !PYTHON)("vimma-open with real processes on macOS", () => {
-  it("BROWSER=vimma-open through CPython's webbrowser names the chain from one ps listing", async () => {
+  it("BROWSER=vimma-open through CPython's webbrowser names the chain through ps", async () => {
     const bin = join(dir, "bin");
     mkdirSync(bin);
     // A minimum below the toolchain's own: a newer SDK's default can be newer than the Mac.

@@ -435,9 +435,13 @@ macOS app ─ kAEGetURL ─▶ openURLs: (patch) ─▶ -vimma-from N, or VIMMA_
    `/bin/ps -U "$(id -u)" -o pid=,ppid=,ucomm=`, and walks it in the shell; `-U` selects by real
    user, so the setuid `login` between Ghostty and the shell stays in it (observed), and `-A` is
    left out because on macOS it widens the listing to every user's processes. (Since changed:
-   `ps` pads `ucomm` with spaces, which the walk drops, and prints a name as it is, so a name
-   holding a newline makes a line of its own; a pid listed twice ends the walk there, as a
-   parent that is gone does, so such a name cannot forge a parent.) Each name is
+   `ps` prints a name as it is, so in a listing a name holding a newline makes lines of its own
+   and can forge a parent, or a second line for an ancestor's pid that hides an agent CLI's name.
+   Each step instead asks about one process, `/bin/ps -o ppid=,ucomm= -p <pid>`: what it prints
+   is that process's alone, and its first line holds the real parent, so a name holding a newline
+   is passed over as a name that is not a token, and the walk goes on by the real parent. `-p`
+   finds the setuid `login` too. Nothing printed ends the walk, as a parent that is gone does.
+   `ps` pads `ucomm` with spaces, which the walk drops.) Each name is
    lower-cased, and the walk:
    - skips openers and wrappers that are never the program meant (`xdg-open`, `gio`,
      `gio-launch-desktop`, `gtk-launch`, `kde-open*`, `kioclient*`, `exo-open`, `gnome-open`,
@@ -759,7 +763,7 @@ at most eight, never two equal neighbours`.
     `stops at launchd and names the app below it`; `skips login, open and osascript`
   - `a daemonised tmux server ends the list at tmux, whatever its clients`;
     `a server under systemd --user ends the list too`; `maps tmux: server to tmux`;
-    `never runs tmux or herdr`; `walks one ps listing of the user's own processes` (macOS)
+    `never runs tmux or herdr`; `asks ps about each process on the chain, one at a time` (macOS)
   - `adds TERM_PROGRAM last when the walk ends at a name that is not a token` (VS Code: a chain
     ending at `code helper (plu` with `TERM_PROGRAM=vscode` gives `zsh,vscode`)
   - `a_detached_child_under_an_agent_cli_gets_no_TERM_PROGRAM_name`: a chain `node` whose parent

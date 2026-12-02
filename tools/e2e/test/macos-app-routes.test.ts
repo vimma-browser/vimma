@@ -5,6 +5,7 @@ import { parseConfig } from "../../../packages/vimma-core/src/config/config.mjs"
 import { matchRoute, parseAppList } from "../../../packages/vimma-core/src/config/routes.mjs";
 import {
   BARE_EXE,
+  INHERITED_FROM,
   OPENER_EXE,
   TERMINAL_CHAIN,
   TERMINAL_PAGE,
@@ -108,6 +109,19 @@ describe("the vimma-open checks", () => {
     ).toEqual({
       PATH: "/usr/bin:/bin",
       HOME: "/Users/x",
+      XRE_PROFILE_PATH: "/tmp/p",
+    });
+  });
+
+  it("give the cold start an inherited VIMMA_FROM that would not route the link to dev", () => {
+    // Shown in dev, the link proves vimma-open's names replaced the inherited ones (R7).
+    expect(INHERITED_FROM).toMatch(/^[a-z0-9][a-z0-9._+-]*$/);
+    expect(routed(TERMINAL_PAGE(BASE), INHERITED_FROM)).not.toBe("dev");
+    expect(
+      vimmaOpenEnv("/tmp/p", { PATH: "/usr/bin:/bin", VIMMA_FROM: "x" }, INHERITED_FROM),
+    ).toStrictEqual({
+      PATH: "/usr/bin:/bin",
+      VIMMA_FROM: INHERITED_FROM,
       XRE_PROFILE_PATH: "/tmp/p",
     });
   });
