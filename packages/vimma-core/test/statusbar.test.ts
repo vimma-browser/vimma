@@ -1441,3 +1441,88 @@ describe("statusSegments and truncateUrl: small cases", () => {
     expect(ids).not.toContain("url");
   });
 });
+
+describe("truncateUrl and the agent and hover segments: exact edges", () => {
+  test("a host named like the scheme is found after the scheme, not inside it", () => {
+    const ftp = { host: "ftp", base: "ftp" };
+    // Too narrow for scheme and host: the host after the scheme is what stays.
+    expect(truncateUrl("ftp://ftp/long/path/here", 9, ftp)).toBe("…ftp…");
+  });
+
+  test("a URL that is its host alone and exactly as wide as the room is whole", () => {
+    const example = { host: "example.com", base: "example.com" };
+    expect(truncateUrl("example.com", 11, example)).toBe("example.com");
+    expect(truncateUrl("https://example.com", 19, example)).toBe("https://example.com");
+  });
+
+  test("the hover segment is bright and cut at its end", () => {
+    const segs = statusSegments({
+      mode: "normal",
+      hover: { text: "a long link target here", agent: false },
+    });
+    const hover = segs.find((s) => s.id === "hover");
+    expect(hover).toMatchObject({ fg: "--vimma-fg-bright", cut: "end" });
+    expect(fitStatus(segs, 22).find((s) => s.id === "hover")?.text).toBe("hover · a long…");
+  });
+
+  test("a standing write allowance is the agent's text, in the warning colour, and its label", () => {
+    const agent = (more: object) =>
+      statusSegments({
+        mode: "normal",
+        agent: { waiting: 0, minutes: 9, ran: false, ...more },
+      }).find((s) => s.id === "agent");
+    expect(agent({ allowance: "▲ github issues/add-labels 7 left" })).toMatchObject({
+      text: "▲ github issues/add-labels 7 left",
+      fg: "--vimma-text-yellow",
+      label: "agent writes allowed: github issues/add-labels 7 left",
+    });
+    // A question waiting comes first: the allowance is not said, nor its colour or label.
+    const waiting = agent({ waiting: 1, allowance: "▲ github issues/add-labels 7 left" });
+    expect(waiting).toMatchObject({ text: "◇ agent 1?", fg: "--vimma-text-cyan" });
+    expect(waiting).not.toHaveProperty("label");
+  });
+});
+
+describe("fitStatus: segments at their limits", () => {
+  const seg = (s: Partial<Segment> & Pick<Segment, "id" | "text" | "priority">): Segment => ({
+    fg: "--vimma-fg-dim",
+    bg: null,
+    side: "left",
+    min: 0,
+    cut: "none",
+    ...s,
+  });
+  const www = { host: "www.example.com", base: "example.com" };
+
+  test("the mode keeps one column whatever its min, when all else is gone", () => {
+    const segs = [
+      seg({ id: "mode", text: "ABCDE", priority: 0, min: 3, cut: "middle" }),
+      seg({ id: "info", text: "a long info text", priority: 8, min: 7, cut: "middle" }),
+    ];
+    expect(fitStatus(segs, 1).map((s) => s.text)).toEqual(["A"]);
+  });
+
+  test("a URL cut to exactly its min is still cut as a URL, keeping its domain", () => {
+    const segs = [
+      seg({ id: "mode", text: "N", priority: 0, min: 1 }),
+      seg({
+        id: "url",
+        text: "https://www.example.com/path",
+        priority: 8,
+        min: 13,
+        cut: "url",
+        origin: www,
+      }),
+    ];
+    // " N" + separator + 13 columns of URL.
+    expect(fitStatus(segs, 15).map((s) => s.text)).toEqual(["N", "…example.com…"]);
+  });
+
+  test("a URL with no room left at all goes, rather than staying with no text", () => {
+    const segs = [
+      seg({ id: "mode", text: "N", priority: 0, min: 1 }),
+      seg({ id: "url", text: "www.example.com/p", priority: 8, min: 0, cut: "url", origin: www }),
+    ];
+    expect(fitStatus(segs, 2)).toEqual([segs[0]]);
+  });
+});

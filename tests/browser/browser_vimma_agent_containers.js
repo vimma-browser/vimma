@@ -316,6 +316,11 @@ addTidyTask(async function test_a_released_tab_is_reopened_in_the_shared_contain
   await until(() => gBrowser.selectedTab === tab, "the conversation's tab is selected");
   chat().open({ conversation: c.id, focus: false });
   await until(() => chat().isOpen, "the window opened");
+  // The copy starts on its initial about:blank, which its page then replaces; a spawn sent to
+  // the copy meanwhile reaches the outgoing document and is aborted with it ("Actor
+  // 'SpecialPowers' destroyed"), as on the slower macOS runner. So its load is awaited, from
+  // the moment it opens, before the page is read.
+  const copyLoaded = BrowserTestUtils.waitForNewTab(gBrowser, `${SHOP}?set=conv`, true);
   chat().release();
   await until(
     () => transcriptText(c.id).includes('you released tab "Cookie shop"'),
@@ -333,7 +338,7 @@ addTidyTask(async function test_a_released_tab_is_reopened_in_the_shared_contain
   } finally {
     client.close();
   }
-  await until(async () => (await sentCookie(fresh)).startsWith("sent:"), "the copy loaded");
+  Assert.equal(await copyLoaded, fresh, "the copy loaded at the same address");
   Assert.equal(await sentCookie(fresh), "sent: none", "without the conversation's login");
 });
 
