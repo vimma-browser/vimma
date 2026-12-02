@@ -157,11 +157,26 @@ describe("bookmarkOpenTarget: what the typed title does", () => {
     expect(bookmarkOpenTarget(rows, "")).toEqual({ kind: "pick", query: "" });
   });
 
+  test("a title's own outer spaces do not stop it opening", () => {
+    const rows = bookmarkOpenItems(
+      fromPlaces(
+        folder("r", "", [
+          folder(PLACES_ROOTS.menu, "menu", [bm("b", "  Spaced  ", "https://b.example/")]),
+        ]),
+      ),
+    );
+    expect(bookmarkOpenTarget(rows, "spaced")).toEqual({ kind: "open", id: "b" });
+  });
+
   test("a refusal quotes a title of exactly the limit whole, and a longer one cut", () => {
     const at = "q".repeat(BOOKMARK_OPEN_QUOTE_MAX);
     expect(bookmarkOpenTarget(items(), at)).toEqual({
       kind: "refuse",
       text: `bookmark: none matches "${at}"`,
+    });
+    expect(bookmarkOpenTarget(items(), "  zzzz  ")).toEqual({
+      kind: "refuse",
+      text: 'bookmark: none matches "zzzz"',
     });
     expect(bookmarkOpenTarget(items(), `${at}z`)).toEqual({
       kind: "refuse",
