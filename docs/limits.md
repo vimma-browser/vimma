@@ -201,8 +201,8 @@ the [user guide](guide.md); planned work is on the
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
-- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON
-  only, never YAML or Swagger 2.0; a service authenticates with no token or with one token in a
+- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 and Swagger 2.0
+  descriptions in JSON only, never YAML; a service authenticates with no token or with one token in a
   header, never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies
   and streams are not supported. A `GET` that changes something on a service that misuses the
   method runs as a read, under the agent's grant. What an agent reads with your token can leave

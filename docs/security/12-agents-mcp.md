@@ -2033,7 +2033,26 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   Vimma. A page tool's result for a page whose host a service's `sites` holds gains one line
   naming that service, once per service and connection (behaviour 21); the line holds only a
   service name of `apis/`, never the page's text, and the validator and both renderers
-  refuse any other value, so a page cannot write it. The headers a request carries besides
+  refuse any other value, so a page cannot write it. A Swagger 2.0 description **must** be read
+  only through its lift to 3.0 ([agent-apis](../specs/agent-apis.md) decision 45,
+  `api/swagger-lift.mjs`), in the index worker, before the converter, which then holds the
+  result to every rule of a 3.x description: the lift reads own properties only, defines each
+  key it copies as an own property, copies each object once without recursion, never changes
+  the description, and makes nothing a 3.x description could not say. Its `servers` come only
+  from `host`, `basePath` and `schemes`: `https`, or `http` when that alone is listed, which
+  `:api add` and M73 refuse as they refuse a 3.x `http` server; a host that is a name or an
+  IPv4 address with an optional port, and a printable path without a query, a fragment, braces
+  or a leading `//`, or no server at all, so no extension or other field of the description
+  names one. Its `securityDefinitions` become the 3.x schemes of the same kind (a key in a
+  header or a query parameter, basic authentication, OAuth), which decide only where the
+  user's token goes (behaviour 46), never where a request goes. A reference to another file
+  stays unresolved, as in 3.x.
+  [`a 2.0 description indexes the same as its hand-written 3.0 twin`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a host or basePath that is not a plain name and path makes no server`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a description with only http names an http server, which base refuses as in 3.x`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`prototype names are ordinary keys and pollute nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`no Swagger 2.0 description makes the lift throw, run past its budget or name another server`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts)
+  The headers a request carries besides
   Vimma's own (`Accept`, the content type, the token of M71 and the `Idempotency-Key` of M85)
   **must** be fixed when the request is built, before the question, never by the agent
   (behaviour 52, decision 45): each header parameter the operation requires, with its one

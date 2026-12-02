@@ -443,7 +443,7 @@ describe("indexing real descriptions", () => {
 });
 
 describe("refusals", () => {
-  test("a YAML or Swagger 2.0 description is refused with a reason", () => {
+  test("a YAML description, or a Swagger one other than 2.0, is refused with a reason", () => {
     const refusal = (fn: () => unknown) => {
       try {
         fn();
@@ -458,10 +458,10 @@ describe("refusals", () => {
     );
     expect(refusal(() => indexDescription("---\nswagger: '2.0'\n"))).toMatch(/YAML/);
     expect(
-      refusal(() => indexDescription(JSON.stringify({ swagger: "2.0", paths: { "/a": {} } }))),
-    ).toMatch(/Swagger 2\.0.*OpenAPI 3\.0 and 3\.1/);
+      refusal(() => indexDescription(JSON.stringify({ swagger: "1.2", paths: { "/a": {} } }))),
+    ).toMatch(/Swagger 1\.2.*Swagger 2\.0 and OpenAPI 3\.0 and 3\.1/);
     expect(refusal(() => buildIndex({ openapi: "3.2.0", paths: {} }))).toMatch(
-      /OpenAPI 3\.2\.0.*3\.0 and 3\.1/,
+      /OpenAPI 3\.2\.0.*Swagger 2\.0 and OpenAPI 3\.0 and 3\.1/,
     );
     expect(refusal(() => buildIndex({ openapi: 3, paths: {} }))).toMatch(/3\.0 and 3\.1/);
     expect(refusal(() => indexDescription("{ not json"))).toMatch(/not valid JSON/);

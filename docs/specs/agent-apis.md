@@ -47,7 +47,8 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 `proposed`, because until `:api confirm` its description, whose operation ids, paths and
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
-headers a write sends in `:mcp request`; Deliveries 10 to 15
+headers a write sends in `:mcp request`, and another the lift of a Swagger 2.0 description to
+3.0 (decision 45's since-changed note); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -55,7 +56,8 @@ place of file edits, rates by kind of call with the service's back-off, a narrow
 allowance, paced batches and what published descriptions need, built in Deliveries 10 to 14) ·
 Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
-operation index out, and the search over it; new `api/api-request.mjs`: the
+operation index out, and the search over it; new `api/swagger-lift.mjs`: a Swagger 2.0
+description lifted to 3.0 before it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
 `api/api-reply.mjs`: field selection and the cap of a reply; new `config/apis-file.mjs`: parse
 and validate `apis.toml`; `agent/agent.mjs` for the three tools and their rate;
@@ -184,7 +186,7 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 
    | Key               | Value                                                                                                                                 | Default         |
    | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-   | `spec`            | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON              | required        |
+   | `spec`            | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON (or 2.0)     | required        |
    | `base`            | An `https://` address with an optional path and nothing else: the only place requests go                                              | required        |
    | `auth`            | `"none"` or `"token"` (decision 19)                                                                                                   | `"none"`        |
    | `token_header`    | A header name; unset, the token goes as `Authorization: Bearer <token>`                                                               | unset           |
@@ -1969,6 +1971,26 @@ changes a decision with its reason.
     which the converter resolves only references inside the description. Rejected: adding
     YAML and the 2.0 lift unmeasured, because each is code and a dependency that reads
     untrusted input; letting the agent set headers the description names, against decision 8.
+    (Since changed: the measurement called for the lift, and a Swagger 2.0 description is no
+    longer refused. Netlify, which is maintained, and Slack publish only 2.0, and lifted, all
+    188 and 174 of their operations index with none left out, Slack's form bodies as form
+    bodies. The lift, `api/swagger-lift.mjs`, runs in the index worker on the parsed
+    description, before the converter, and adds no dependency. Its mapping: `host`, `basePath`
+    and `schemes` to one server, `https` only, because behaviour 4 takes nothing else; a
+    missing `schemes` reads as `https`, because 2.0 then means the description's own scheme
+    and a description is downloaded only over `https` or read from a file; a description that
+    lists `http` and not `https` keeps its `http` address, which `:api add` refuses as it
+    refuses a 3.x one, rather than none, which it would read as the description's own origin;
+    no `host` gives `basePath` as a path on the description's origin, as a relative 3.x
+    server does; `consumes` and `produces` to the request body's and responses' media types;
+    body and form parameters to a request body, a form with a `file` field as multipart;
+    `definitions`, and the top-level `parameters` and `responses`, to `components`, with each
+    local reference to them pointed at its 3.0 place; `securityDefinitions` to
+    `securitySchemes`: a key in a header or a query parameter as it is, `basic` as `http`
+    `basic`, and OAuth 2 as `oauth2`, which behaviour 46 reads as an access token the user
+    pastes. Extensions are not read. A reference to another file, or one that resolves
+    nowhere, stays as it is and is unresolved as in 3.x, and a cycle ends as it does there,
+    because the converter, not the lift, follows references.)
 46. **A token may go in a query parameter or as basic authentication.** `token_query` names
     the parameter, and `auth = "basic"` takes a user name and a password (behaviour 53),
     because services that take a key only in the address, or only basic authentication,
@@ -2513,7 +2535,8 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `only keeps operations by tag or path`
   - `a path in only matches on a / boundary, never part of a segment`
   - `an operation without an id gets one from its method and path`
-  - `a YAML or Swagger 2.0 description is refused with a reason`
+  - `a YAML or Swagger 2.0 description is refused with a reason` (Since changed: `a YAML
+description, or a Swagger one other than 2.0, is refused with a reason`; decision 45.)
   - `ids, tags and parameter names that are long or unprintable are dropped`
   - `a reference cycle ends at three levels`
   - `find returns at most 8 lines, best first, the same for the same input`
@@ -2770,6 +2793,18 @@ With Delivery 13:
 
 With Delivery 14:
 
+- `swagger-lift.test.ts` (decision 45's lift):
+  - `a 2.0 description indexes the same as its hand-written 3.0 twin`
+  - `host, basePath and https in schemes make one https server`
+  - `a description with only http names an http server, which base refuses as in 3.x`
+  - `a body parameter becomes the request body, required as it says`
+  - `form parameters become a form body, and a file makes it multipart`
+  - `definitions become components.schemas and every local reference is rewritten`
+  - `securityDefinitions become the matching securitySchemes, in their order`
+  - `a reference to another file or that resolves nowhere is unresolved, as in 3.x`
+  - `a reference cycle ends at three levels, as in the 3.0 twin`
+- `openapi.fuzz.test.ts`:
+  `no Swagger 2.0 description makes the lift throw, run past its budget or name another server`
 - `openapi-index.test.ts`:
   - `a required header with one value or a default is recorded to be sent`
   - `an operation whose servers are not under base is left out and counted`

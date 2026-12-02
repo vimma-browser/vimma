@@ -4071,8 +4071,10 @@ base = "https://petstore3.swagger.io/api/v3"
 ```
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
-  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
-  with a message that says so.
+  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON,
+  or an older Swagger 2.0 one, which Vimma reads as its 3.0 form (Netlify and Slack publish only
+  2.0); of a 2.0 description's `schemes`, only `https` gives `:api add` an address. YAML is
+  refused with a message that says so.
 - **`base`** is where every request goes: `https`, with a host that is not a local address or
   name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
   under `base`, never follows a redirect, and is never sent to a name that turns out to be a
