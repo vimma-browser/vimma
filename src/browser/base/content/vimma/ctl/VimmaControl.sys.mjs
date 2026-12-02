@@ -51,7 +51,7 @@ import { AgentError, forgetAgentConnection, runAgentCommand } from "./agent-comm
 
 /**
  * @typedef {"AppConstants" | "AsyncShutdown" | "BrowserWindowTracker" | "clearTimeout"
- *   | "PrivateBrowsingUtils" | "setTimeout"} LazyName
+ *   | "PrivateBrowsingUtils" | "SessionStore" | "setTimeout"} LazyName
  */
 const lazy = /** @type {Lazy<LazyName>} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -59,6 +59,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -500,6 +501,21 @@ function tabLoading(win, tab) {
   // would insert the browser and start a content process: `state` stays read-only (S9).
   if (!tab.linkedPanel || tab.hasAttribute("pending")) return false;
   const browser = tab.linkedBrowser;
+  // SessionStore takes `pending` away as it starts to restore a tab (one woken by selecting it,
+  // or the selected tab of a restored window), and the tab turns busy only once its load has
+  // started, if at all (browser_vimma_control_state_read.js). Until its page commits, a
+  // restoring browser sits on its initial document or about:blank (Tabbrowser.sys.mjs,
+  // #uriForDuplicateCheck), and read as loaded there (#1863). After the commit the checks below
+  // hold again, so a restore stopped then reads as stopped; one stopped before its page committed
+  // (a download, a hand-off to another app) stays loading, as SessionStore still counts it
+  // restoring.
+  if (
+    lazy.SessionStore.isTabRestoring(tab) &&
+    (browser.currentURI?.spec === "about:blank" ||
+      browser.browsingContext?.currentWindowGlobal?.isInitialDocument !== false)
+  ) {
+    return true;
+  }
   if (browser.webProgress?.isLoadingDocument) return true;
   if (win.gBrowserInit?.delayedStartupFinished === true) return false;
   return browser.browsingContext?.currentWindowGlobal?.isInitialDocument ?? true;
