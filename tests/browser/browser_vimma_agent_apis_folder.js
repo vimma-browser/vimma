@@ -749,9 +749,12 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
 
       const record = PathUtils.join(PathUtils.profileDir, "vimma", "api-operations-seen.json");
       Assert.equal(((await IOUtils.stat(record)).permissions & 0o777).toString(8), "600");
-      const kept = await IOUtils.readUTF8(record);
-      Assert.ok(!kept.includes("example.com"), "the record holds no address");
-      Assert.stringContains(kept, '"pets"');
+      // Ids and a digest of spec and only, and nothing else: no address.
+      const kept = await IOUtils.readJSON(record);
+      Assert.deepEqual(Object.keys(kept.services), ["pets"]);
+      Assert.deepEqual(Object.keys(kept.services.pets).sort(), ["known", "scope", "seen"]);
+      Assert.stringMatches(kept.services.pets.scope, /^[0-9a-f]{64}$/, "the scope is a digest");
+      Assert.deepEqual(kept.services.pets.seen, ["getPetById", "deletePet"]);
       Assert.equal(await IOUtils.readUTF8(file), written, "the service's file is not touched");
 
       // c in the view records them as seen: nothing is asked, the view stays and is read again.
