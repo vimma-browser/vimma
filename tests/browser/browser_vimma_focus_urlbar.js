@@ -353,18 +353,19 @@ add_task(async function in_a_split_one_esc_focuses_the_focused_pane() {
 });
 
 // Only Esc changes: another key bound to normal_mode keeps today's behaviour in the address bar,
-// where it is not runnable and reaches the field.
+// where it is not runnable and reaches the field. F8, because it types nothing and neither Firefox
+// nor Vimma binds it on any platform; an alt letter types a character on macOS (Option+i).
 add_task(async function another_normal_mode_key_stays_in_the_address_bar() {
   const mac = { mac: Services.appinfo.OS === "Darwin" };
-  VimmaHost.configure({ keymap: compileKeymap({ keys: { normal_mode: ["esc", "alt+i"] } }, mac) });
+  VimmaHost.configure({ keymap: compileKeymap({ keys: { normal_mode: ["esc", "f8"] } }, mac) });
   try {
     await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
       await focusContent(browser);
       await waitForMode(browser, "normal");
       await editUrlbar(browser, "kept");
-      EventUtils.synthesizeKey("i", { altKey: true });
+      EventUtils.synthesizeKey("KEY_F8");
       await new Promise((r) => setTimeout(r, 300));
-      Assert.ok(gURLBar.focused, "alt+i leaves focus in the address bar");
+      Assert.ok(gURLBar.focused, "f8 leaves focus in the address bar");
       Assert.equal(gURLBar.value, "kept", "and the typed text as it was");
       await leaveUrlbar();
     });
