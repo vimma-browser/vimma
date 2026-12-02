@@ -95,9 +95,13 @@ export function hintLabels(n, chars = DEFAULT_HINT_CHARS) {
     throw new HintError("bad-count", `hint count must be a non-negative integer, got ${n}`);
   }
   const k = list.length;
+  // Stryker disable next-line EqualityOperator: at n = k the extension below gives the same k
+  // labels
   if (n <= k) return list.slice(0, n);
   // base: every string of length L - 1, where k^(L-1) < n <= k^L
   let base = [""];
+  // Stryker disable next-line EqualityOperator: at base.length * k = n one level deeper keeps all n
+  // labels unextended
   while (base.length * k < n) base = base.flatMap((p) => list.map((c) => p + c));
   // Extending one base string loses it and gains k labels: extend the fewest, from the end.
   const s = Math.ceil((n - base.length) / (k - 1));
@@ -328,6 +332,7 @@ const YIELDING = new Set(["listener", "block"]);
  * @returns {boolean[]} whether each keeps its label
  */
 export function innermostHover(candidates) {
+  // Stryker disable next-line ArrowFunction: undefined and false both read as not held
   const holds = candidates.map(() => false);
   candidates.forEach((c, i) => {
     // Every candidate around this one holds it; a loop in what a child sent stops at a repeat.
@@ -377,13 +382,15 @@ export const HOVER_REPLY_MAX_TEXT = 4096;
  */
 export function parseHoverReply(value) {
   try {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: a number or an array has no
+    // boolean hovered, and destructuring null throws into the catch: null either way
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
     const { hovered, text } = /** @type {Record<string, unknown>} */ (value);
     if (typeof hovered !== "boolean") return null;
     if (!hovered) return { hovered, text: "" };
     if (typeof text !== "string" || text.length > HOVER_REPLY_MAX_TEXT) return null;
     return { hovered, text: hoverStatusText(text) };
-  } catch {
+  } /* Stryker disable next-line BlockStatement: nothing in the try throws after the checks */ catch {
     return null;
   }
 }
@@ -404,6 +411,8 @@ export function parseHoverReply(value) {
 const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
 
 /** @param {unknown} n */
+// Stryker disable next-line LogicalOperator: Number.isFinite is false for anything but a number,
+// and Infinity fails the bound
 const isCoord = (n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < MAX_COORD;
 
 /**

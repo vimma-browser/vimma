@@ -237,8 +237,11 @@ export function dangerousType(type) {
 }
 
 /** @param {Uint8Array} b @param {number[]} sig @param {number} [at] */
-const starts = (b, sig, at = 0) =>
-  b.length >= at + sig.length && sig.every((v, i) => b[at + i] === v);
+const starts = (b, sig, at = 0) => {
+  // Stryker disable next-line ConditionalExpression,ArithmeticOperator: defence in depth, also enforced by every() below: past the end b[i] is undefined, which is no byte of a signature
+  if (b.length < at + sig.length) return false;
+  return sig.every((v, i) => b[at + i] === v);
+};
 
 /** How many bytes from the start dangerousContent reads. */
 export const HEAD_BYTES = 512;
@@ -307,7 +310,12 @@ export function zipLocate(tail, size) {
     const entries = u16(tail, i + 10);
     const length = u32(tail, i + 12);
     const offset = u32(tail, i + 16);
-    if (entries === 0xffff || length === 0xffffffff || offset === 0xffffffff) {
+    if (
+      entries === 0xffff ||
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced below: a length of 0xffffffff is over ZIP_MAX_DIRECTORY
+      length === 0xffffffff ||
+      offset === 0xffffffff
+    ) {
       return { kind: "unlistable" };
     }
     const end = base + i;
@@ -340,8 +348,9 @@ export function zipEntryList(cd, entries) {
   const out = [];
   let at = 0;
   for (let n = 0; n < entries; n++) {
-    // Stryker disable next-line ArithmeticOperator: defence in depth, also enforced by the `next > cd.length` check below
-    if (at + 46 > cd.length || u32(cd, at) !== 0x02014b50) return null;
+    // Stryker disable next-line ArithmeticOperator,ConditionalExpression: defence in depth, also enforced by the signature check (0 past the end) and `next > cd.length` below
+    if (at + 46 > cd.length) return null;
+    if (u32(cd, at) !== 0x02014b50) return null;
     const madeOnUnix = byte(cd, at + 5) === 3;
     const attributes = u32(cd, at + 38);
     const nameLength = u16(cd, at + 28);
@@ -487,7 +496,9 @@ export function clamDefinitionsDate(text) {
   if (!m) return null;
   const month = MONTHS.indexOf(String(m[1]));
   const [day = 0, h = 0, min = 0, sec = 0, year = 0] = m.slice(2).map(Number);
-  if (month < 0 || day < 1 || day > 31 || h > 23 || min > 59 || sec > 60) return null;
+  if (month < 0 || min > 59 || sec > 60) return null;
+  // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the getDate() check below: a day or hour out of range rolls the date over to another day
+  if (day < 1 || day > 31 || h > 23) return null;
   const date = new Date(year, month, day, h, min, sec);
   return date.getDate() === day ? date.getTime() : null;
 }
@@ -705,7 +716,7 @@ export function clamdConfig(text) {
     }
     // clamd strips leading spaces and tabs only, then skips a comment.
     const line = raw.replace(/^[ \t]+/, "");
-    // Stryker disable next-line LogicalOperator: defence in depth, also enforced by the name lookup below ("" and "#…" name no option)
+    // Stryker disable next-line LogicalOperator,ConditionalExpression: defence in depth, also enforced by the name lookup below ("" and "#…" name no option)
     if (!line || line.startsWith("#")) continue;
     const m = /^([^ \t]*)[ \t]*(.*?)[ \t]*$/.exec(line);
     const name = m?.[1] ?? "";
@@ -863,7 +874,7 @@ export function formatBytes(n) {
     v /= 1000;
     unit = u;
   }
-  // Stryker disable next-line Regex: under 10, toFixed(1) gives one digit, a dot and one digit, so .0 is only ever at the end
+  // Stryker disable next-line Regex,EqualityOperator: under 10, toFixed(1) gives one digit, a dot and one digit, so .0 is only ever at the end; at exactly 10 both ways show "10"
   const shown = v < 10 ? v.toFixed(1).replace(/\.0$/, "") : String(Math.round(v));
   return `${shown} ${unit}`;
 }

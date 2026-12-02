@@ -18,7 +18,6 @@
 import {
   ACT_RATE,
   AGENT_TOOLS,
-  API_FIND_RATE,
   API_RATE,
   BOOKMARKLET_RATE,
   CallRate,
@@ -36,13 +35,17 @@ import {
   wrapUntrusted,
 } from "../core/agent.mjs";
 import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
+import { needsWords } from "../core/apis-file.mjs";
 import {
   ApiAgentError,
   callAsk,
   callWhat,
   findResult,
   findWhat,
+  requestText,
   serviceRow,
+  siteServices,
+  writeRecord,
 } from "../core/api-agent.mjs";
 import {
   ApiProposeError,
@@ -50,10 +53,31 @@ import {
   PROPOSE_RATE,
   checkProposal,
   proposeWhat,
+  takenAs,
 } from "../core/api-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
+import {
+  BATCH_PACE_MS,
+  IdempotencyKeys,
+  batchCap,
+  batchItemWhat,
+  batchResult,
+  batchSummary,
+  batchWhat,
+  buildBatch,
+} from "../core/api-batch.mjs";
+import {
+  allowanceNotice,
+  allowanceOffer,
+  allowanceOutcome,
+  coveredBy,
+  writeKey,
+} from "../core/api-allowance.mjs";
+import { isRead } from "../core/openapi-index.mjs";
 import { ApiReplyError, parseFields, replyCap } from "../core/api-reply.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { BATCH_WAIT_MAX_MS, pauseNotice } from "../core/api-rate.mjs";
+import { tokenRefusedNotice } from "../core/api-services.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -76,8 +100,10 @@ import {
 import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import {
   AGENT_COMMANDS,
+  API_HINT_COMMANDS,
   MAX_LINE_LENGTH,
   MAX_READ_CHARS,
+  MAX_RETRY_AFTER,
   parseAgentRequest,
 } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
@@ -121,6 +147,7 @@ import {
   own as ownTab,
   ownerOf,
   release as releaseTab,
+  sameAgentWorkspace,
   setStoredId,
   siteOfTab,
   stillAsAsked,
@@ -145,6 +172,7 @@ import { LOAD_TIMEOUT_MS, docOf, notLoading, raisePriority, within } from "./age
 export { AgentError };
 
 /** @import { ConnId, LogOutcome } from "../core/agent.mjs" */
+/** @import { ApiService } from "../core/apis-file.mjs" */
 /** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
 /** @import { AgentArgs, AgentCommand } from "../core/control.mjs" */
 /** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
@@ -203,12 +231,30 @@ const shotCalls = new CallRate(SCREENSHOT_RATE);
 /** Each connection's `agent-console`: at most CONSOLE_RATE a minute, counted when asked (F26). */
 const consoleCalls = new CallRate(CONSOLE_RATE);
 /**
- * Each connection's `agent-api-call`, at most `[mcp] api_per_minute` a minute, and its
- * `agent-api-find`, at most API_FIND_RATE: counted before anything is checked or asked, so a
- * call counts whether it was asked, ran under a grant or was refused (agent-apis behaviour 20).
+ * The API tools' rates, each service's pause and the loop breaker (agent-apis behaviours 47 to 49):
+ * ApiHost's one instance, since a service's counts and pause hold across connections.
  */
-const apiCalls = new CallRate(API_RATE, () => McpHost.config?.apiPerMinute ?? API_RATE.max);
-const apiFinds = new CallRate(API_FIND_RATE);
+const apiRates = ApiHost.rates;
+/** `[mcp] api_per_minute` in force, read at every call. */
+const apiPerMinute = () => McpHost.config?.apiPerMinute ?? API_RATE.max;
+
+/**
+ * The `busy` denial of an API rate, a service's pause or the loop breaker (agent-apis behaviours
+ * 47 to 49). The message says the whole wait; `retryAfter` is held to the protocol's minute, so
+ * an agent told to wait longer is told again when it calls back.
+ * @param {ConnId} conn @param {import("../core/api-rate.mjs").ApiRefusal} refusal
+ */
+function apiBusy(conn, { message, retryAfter, loop }) {
+  const wait = Math.min(MAX_RETRY_AFTER, Math.max(1, Math.ceil(retryAfter)));
+  const e = new AgentError(
+    "denied",
+    message,
+    "busy",
+    currentCtl.has(conn) || isBuiltinConn(conn) ? wait : undefined,
+  );
+  e.noRetry = !!loop;
+  return e;
+}
 /**
  * Each connection's `agent-api-propose`, at most PROPOSE_RATE a minute and
  * PROPOSALS_PER_CONNECTION in all, counted before anything is checked or asked (agent-apis
@@ -232,6 +278,24 @@ const saveCounts = new Map();
  */
 const proposedHere = new Map();
 /**
+ * The services each connection's page tools have named (agent-apis behaviour 21): a page on a
+ * host a service's `sites` holds names it once per connection. Forgotten with the connection.
+ * @type {Map<ConnId, Set<string>>}
+ */
+const apiHinted = new Map();
+// docs/specs/agent-apis.md decision 59: a service the user removed leaves no record behind, so
+// one added again under its name is asked about as a new one.
+ApiHost.onRemoved((name) => {
+  for (const mine of proposedHere.values()) {
+    for (const key of [...mine]) if (key.startsWith(`${name} `)) mine.delete(key);
+  }
+  for (const told of apiHinted.values()) told.delete(name);
+  AgentGate.endApiAllowances(name);
+});
+// docs/specs/agent-apis.md behaviour 41: a standing write allowance ends when its service's file
+// or token changes, since `m` was pressed for the service as it stood.
+ApiHost.onChanged((name) => AgentGate.endWriteAllowances(name));
+/**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
  */
@@ -252,6 +316,12 @@ const pageUrl = (url) => wf(agentUrl(url, AGENT_PAGE_URL_MAX));
 const pageTitle = (tab, max = Infinity) => wf(cut(tabTitle(tab), max).text);
 /** The longest an `agent-keys` call runs after the yes (mcp-drive D15). */
 const KEYS_CALL_MS = 60000;
+/**
+ * How long after a step with `read` starts its read's question may still wait (lean-page-reading
+ * Design 13): the step's own question, its load and the extraction stay within vimma-ctl's
+ * 390 s for a call's answer, so that a step that ran is never reported as unanswered.
+ */
+const STEP_READ_MS = 330000;
 
 /**
  * Whether the user is using the tab of `browser` (mcp-drive D13), or a screenshot of it is
@@ -281,7 +351,11 @@ function rateDenied(rate, conn, calls) {
 }
 
 /**
- * @typedef {{ agent?: { client: string, via?: string }, cancels?: Map<number, () => void> }} AgentConn
+ * The connection's state: its hello; the way to withdraw each request's waiting question
+ * (`cancels`); the requests in flight (`running`); and those of them withdrawn while no question
+ * waited (`withdrawn`), which ask none after (lean-page-reading Design 13: a step's read).
+ * @typedef {{ agent?: { client: string, via?: string }, cancels?: Map<number, () => void>,
+ *   running?: Set<number>, withdrawn?: Set<number> }} AgentConn
  */
 
 /**
@@ -322,7 +396,12 @@ async function ask(
       ...(grants ? { grants } : {}),
       onCancel,
     });
-    if (!outcome.allow) throw denied(outcome.reason);
+    if (!outcome.allow) {
+      // A vimma-ctl older than Vimma rejects a reason it does not know (issue #1786): it is told
+      // `muted`, as before `ignored` was told apart.
+      const older = outcome.reason === "ignored" && !currentCtl.has(conn) && !isBuiltinConn(conn);
+      throw denied(older ? "muted" : outcome.reason);
+    }
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
@@ -342,7 +421,7 @@ async function ask(
  * @returns {Promise<{ elements: string, dropped: number, repeated?: string[] }
  *   | { refused: string }>}
  */
-async function pageElements(conn, tab, still, { query, kinds, full = false } = {}) {
+async function pageElements(conn, tab, still, { query, kinds, hrefs, full = false } = {}) {
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
   const scroll = await VimmaActors.scrollPosition(tab.linkedBrowser);
@@ -351,6 +430,7 @@ async function pageElements(conn, tab, still, { query, kinds, full = false } = {
     listed = await AgentAct.elements(tab, {
       query,
       kinds,
+      hrefs,
       seen: (site) => (full ? undefined : listedSites.get(conn, site)),
     });
   } catch (e) {
@@ -370,9 +450,10 @@ async function pageElements(conn, tab, still, { query, kinds, full = false } = {
 }
 
 /**
- * An element list's options: its filters (builtin-agent B2) and whether to give every line
- * (agent-speed S4).
- * @typedef {{ query?: string, kinds?: string[], full?: boolean }} ListOptions
+ * An element list's options: its filters (builtin-agent B2), whether its links keep their hrefs
+ * (lean-page-reading Design 12; kept unless false) and whether to give every line (agent-speed
+ * S4).
+ * @typedef {{ query?: string, kinds?: string[], hrefs?: boolean, full?: boolean }} ListOptions
  */
 
 /**
@@ -397,7 +478,7 @@ function takeListSlot(conn, tool, what) {
  * `failed` refusal that says nothing of its page, noted in `:mcp log` (M23).
  * @param {ConnId} conn @param {string} tool @param {GateWhat} what  the step's, for the log
  * @param {AgentWorkspace} agent @param {Win} win @param {Tab} tab
- * @param {() => Promise<boolean>} ready @param {ListOptions} filters  the step's `query` and `kinds`
+ * @param {() => Promise<boolean>} ready @param {ListOptions} filters  the step's `query`, `kinds` and `hrefs`
  * @returns {Promise<{ url: string, title: string }
  *   & ({ elements: string, dropped: number, repeated?: string[] }
  *     | { unlisted: string, loadError?: string })>}
@@ -405,13 +486,8 @@ function takeListSlot(conn, tool, what) {
 async function stepList(conn, tool, what, agent, win, tab, ready, filters) {
   /** The tab's page now, after checking that it is still an agent tab; or the refusal. */
   const page = () => {
-    const now = WorkspaceStore.agent;
     const still =
-      !!now &&
-      now.id === agent.id &&
-      now.userContextId === agent.userContextId &&
-      !win.closed &&
-      isAgentTab(win, tab, agent, conn);
+      sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn);
     if (!still) {
       AgentGate.note(conn, tool, what, "stopped", "changed");
       throw new AgentError("failed", "the tab left the agent workspace before its page was listed");
@@ -456,6 +532,67 @@ async function stepList(conn, tool, what, agent, win, tab, ready, filters) {
 }
 
 /**
+ * A step's read, asked with `read` (lean-page-reading Design 13; security.md M7, M8): once
+ * `ready` says the page the step left `tab` on is ready, its overview, made by `agent-read`
+ * itself, so that it asks its own question naming that page, or runs under the grant, exactly as
+ * `vimma_read_page` would. It starts only once the step's own question was answered and its work
+ * done, so it never outruns a checkpoint. Or why there is none, in STEP_UNREAD's words:
+ * `loading`, `error` (Firefox's error page, named in `loadError`), `denied` (the read's question
+ * was answered no or not at all; the step stands), `changed` (the page moved on while the read
+ * was asked or made) or `failed`. A tab that left the agent workspace meanwhile is a `failed`
+ * refusal that says nothing of its page, as for a step's list (M23). The read's question is
+ * withdrawn at `until`, the step's call's end (STEP_READ_MS), and a call the agent withdrew
+ * before it asks none.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {string} tool @param {GateWhat} what  the step's, for the log
+ * @param {AgentWorkspace} agent @param {Win} win @param {Tab} tab
+ * @param {() => Promise<boolean>} ready @param {number} until
+ */
+async function stepRead(conn, state, rid, tool, what, agent, win, tab, ready, until) {
+  const still = () => {
+    if (!(sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn))) {
+      AgentGate.note(conn, tool, what, "stopped", "changed");
+      throw new AgentError("failed", "the tab left the agent workspace before its page was read");
+    }
+  };
+  const isReady = await ready();
+  still();
+  if (!isReady) return { unread: "loading" };
+  const loadError = AgentAct.loadError(tab.linkedBrowser);
+  if (loadError) return { unread: "error", loadError };
+  // A call the agent withdrew ends whole, as any call it withdraws, and asks nothing more.
+  if (rid !== undefined && state.withdrawn?.has(rid)) throw denied("cancelled");
+  if (Date.now() >= until) return { unread: "denied" };
+  try {
+    const read = await COMMANDS["agent-read"](
+      conn,
+      state,
+      { tab: tabId(tab), overview: true },
+      rid,
+      until,
+    );
+    return { read };
+  } catch (e) {
+    if (e instanceof AgentError && e.reason === "cancelled") {
+      // Withdrawn at `until`: unanswered in the call's time, which the step's own result keeps.
+      if (Date.now() >= until && !state.withdrawn?.has(/** @type {number} */ (rid))) {
+        return { unread: "denied" };
+      }
+      throw e;
+    }
+    if (e instanceof AgentError && e.code === "denied") {
+      // A queue too full to ask is no answer of the user's (`busy`): the read could not be made.
+      if (e.reason === "busy") return { unread: "failed" };
+      return { unread: e.reason === "changed" ? "changed" : "denied" };
+    }
+    // The step ran whatever the read met (a page the extractor cannot answer for, say): it is
+    // said as done, with fixed words for the read, never the error's, which may hold the page's.
+    if (!(e instanceof AgentError)) console.error("vimma step read:", e);
+    return { unread: "failed" };
+  }
+}
+
+/**
  * The release of a raise of the agent tab an agent names by `id`, or null when it names none
  * that `conn` may see: a command that refuses it then runs as it would.
  * @param {ConnId} conn @param {unknown} id
@@ -464,7 +601,7 @@ function raiseNamedTab(conn, id) {
   if (typeof id !== "string") return null;
   let found;
   try {
-    found = agentTabs(agentWorkspace(), conn).find(({ tab }) => tabId(tab) === id);
+    found = agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id);
   } catch {
     return null;
   }
@@ -496,22 +633,100 @@ async function loadedPage(win, tab, url, userContextId) {
 /** The clients (name and vimma-ctl version) told about once this session. */
 const ctlNoticed = new Set();
 
+/**
+ * The rest of a proposal that names a service in force for this agent (docs/specs/agent-apis.md
+ * behaviours 37 and 55, decision 48), after the question of any command for an agent without a
+ * grant: refused as taken when it adds nothing, refused with the description's tags above 100
+ * operations or for an entry that keeps none, and otherwise asked every time, under any grant,
+ * with `t` and `n` alone (a checkpoint), showing the operations it adds, what the service may do
+ * and the purpose. After `t` the widened service is in force for this connection alone, as a try
+ * is; `:api keep` writes it.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {import("../core/api-propose.mjs").Proposal} proposal
+ * @param {Record<string, unknown>} before  the question asked before, for the log
+ * @returns {Promise<{ widened: string, operations: number, tried?: undefined,
+ *   added?: undefined }>}
+ */
+async function widenService(conn, state, rid, proposal, before) {
+  const tool = "vimma_api_propose";
+  const off = () => (McpHost.config?.apiPropose ?? "ask") === "off";
+  const prepared = await ApiHost.prepareWidening(proposal, conn);
+  if (off()) {
+    AgentGate.note(conn, tool, before, "stopped", "proposals off");
+    throw new AgentError("failed", PROPOSE_OFF);
+  }
+  if ("taken" in prepared) {
+    AgentGate.note(conn, tool, before, "stopped", "not asked");
+    throw new AgentError("invalid-args", prepared.taken);
+  }
+  if ("error" in prepared) {
+    AgentGate.note(conn, tool, before, "stopped", "not asked");
+    throw new AgentError("failed", prepared.error);
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was asked");
+  }
+  const what = proposeWhat(proposal, {
+    lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
+    widen: prepared.widen,
+    access: prepared.access,
+  });
+  const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+  if (off()) {
+    AgentGate.note(conn, tool, what, "stopped", "proposals off");
+    throw new AgentError("failed", PROPOSE_OFF);
+  }
+  // Decision 48: only `t` answers a widening (the gate refuses `k` there too).
+  if (outcome.choice !== "try") {
+    AgentGate.note(conn, tool, what, "stopped", "no answer");
+    throw new AgentError("failed", "the user did not answer whether to try it");
+  }
+  if (!AgentGate.isConnected(conn)) {
+    throw new AgentError("failed", "the connection closed; nothing was tried");
+  }
+  const done = ApiHost.tryWidening(proposal, prepared, conn, state.agent?.client ?? "an agent");
+  if ("error" in done) {
+    AgentGate.note(conn, tool, what, "stopped", "not tried");
+    throw new AgentError("failed", done.error);
+  }
+  AgentGate.note(conn, tool, what, "tried");
+  // Behaviour 25: the question showed base whole, so this connection is not asked again at the
+  // service's first call.
+  let mine = proposedHere.get(conn);
+  if (!mine) proposedHere.set(conn, (mine = new Set()));
+  mine.add(`${proposal.name} ${proposal.origin}`);
+  return { widened: proposal.name, operations: done.operations };
+}
+
 /** The agent commands of the agent APIs, which exist only while their feature is on. */
 const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
 
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
-  "name, its description's address and its base, for them to add to apis.toml";
+  "name, its description's address and its base, for them to add in Vimma";
 
-/** @param {string} name  a service with `auth = "token"` and no token for its base */
-const noToken = (name) =>
-  `${name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${name} (the user enters it; no agent can)`;
+/**
+ * @param {Pick<ApiService, "name" | "auth">} service  one that signs in, with no token for its
+ *   base
+ */
+const noToken = ({ name, auth }) =>
+  `${name} needs ${needsWords(auth)} and has none: tell the user to run :api token ${name} on its ` +
+  `own and type ${auth === "basic" ? "them" : "the token"} in the masked field it opens (no agent can)`;
 
 /** @param {string} name  a service name the validator accepted */
 const noApi = (name) =>
-  `no service ${name} in apis.toml: vimma_api_find with no arguments lists the services`;
+  `no service ${name} in Vimma: vimma_api_find with no arguments lists the services`;
+/**
+ * agent-apis behaviour 58, decision 51: a service the user turned off, said so that an agent that
+ * used it earlier stops instead of proposing it again.
+ * @param {string} name
+ */
+const offApi = (name) =>
+  `${name} is turned off by the user: do not call or propose it; use the service's pages instead`;
+
+/** What ApiHost.call answers when no request went out: such a read is not counted as sent. */
+const NOT_SENT = new Set(["changed", "off", "no-token", "unchecked", "paused", "unresolved"]);
 
 /** Why a call that ran stopped, as its `:mcp log` row says. @param {string} kind */
 const stopWhy = (kind) =>
@@ -520,12 +735,366 @@ const stopWhy = (kind) =>
     unchecked: "local network check off",
     "too-large": "over 5 MiB",
     timeout: "timeout",
+    unresolved: "did not resolve",
     "no-token": "no token",
   })[kind] ?? "failed";
 
+/** Batches asked this session, which numbers each in `:mcp log` (agent-apis behaviour 38). */
+let batches = 0;
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
+
+/**
+ * When each service may get the next request of a batch, by name and origin: the pace of one a
+ * second (decision 44) holds for the service, so two batches to it share it.
+ * @type {Map<string, number>}
+ */
+const batchNext = new Map();
+
+/**
+ * Waits for the service's next turn of the pace, and takes it.
+ * @param {{ name: string, origin: string }} service
+ */
+async function batchTurn(service) {
+  const key = `${service.name} ${service.origin}`;
+  const now = Date.now();
+  const at = Math.max(now, batchNext.get(key) ?? 0);
+  batchNext.set(key, at + BATCH_PACE_MS);
+  // Entries of services idle for longer than the pace go, so the map holds only busy ones.
+  for (const [k, t] of batchNext) if (t < now) batchNext.delete(k);
+  if (at > now) await sleep(at - now);
+}
+
+/** A batch's item after the agent withdrew the call or went away. */
+const WITHDRAWN = "the agent withdrew the call; nothing more was sent";
+
+/** A wait in whole seconds, as a log row says it. @param {number} ms */
+const seconds = (ms) => `${Math.ceil(ms / 1000)} s`;
+
+/** What ApiHost.call answers when a write may have reached the service (decision 44). */
+const MAYBE_SENT = new Set(["timeout", "error", "too-large"]);
+
+/**
+ * The idempotency keys of each connection's writes (agent-apis behaviour 51): a random UUID,
+ * the same one again for a byte-identical write sent after an unknown outcome or a status of 500
+ * or above.
+ */
+const idempotency = new IdempotencyKeys(() => Services.uuid.generateUUID().toString().slice(1, -1));
+
+/**
+ * Sends one write with its idempotency key, and keeps or forgets the key by how it ended.
+ * @param {Readonly<import("../core/api-request.mjs").ApiRequest>} request
+ * @param {Parameters<typeof ApiHost.call>[1] & { owner: ConnId }} options
+ */
+async function callWithKey(request, options) {
+  const idempotencyKey = request.read ? undefined : idempotency.key(options.owner, request);
+  const sent = await ApiHost.call(request, { ...options, idempotencyKey });
+  idempotency.settle(options.owner, request, idempotencyKey, {
+    unknown: MAYBE_SENT.has(sent.net) && sent.sent === true,
+    status: sent.status,
+  });
+  return sent;
+}
+
+/** A tried service reads only (agent-apis behaviour 31, decision 35). @param {string} name */
+const triedReadsOnly = (name, /** @type {string} */ what) =>
+  `${name} is tried and reads only: ${what} changes something. Tell the user to keep it with ` +
+  `:api keep ${name} and turn on its writes, if they want this`;
+
+/**
+ * A batch of writes of one service under one question (docs/specs/agent-apis.md behaviour 38,
+ * decisions 34 and 44; Delivery 12). Every item is built and checked before anything is asked,
+ * and one that fails refuses the batch; the items count towards the write rate together, and a
+ * batch over it is refused before its question. The question is asked every time, under any
+ * grant, with y and n only, and its list of every body opens with it (host/agent-ui.mjs). After
+ * the yes the items are sent in order, one a second, each through ApiHost.call, which checks the
+ * service's entry and its token again before each; the batch stops at the first request that
+ * fails (400 or above, a timeout, a refusal), and the rest are not sent. Each item is a
+ * `:mcp log` row with its batch's number.
+ * @param {ConnId} conn @param {AgentConn} state
+ * @param {{ service: string, calls: { operation: string, args?: Record<string, unknown>,
+ *   body?: Record<string, unknown> }[], fields?: string[], max_chars?: number }} args
+ * @param {number | undefined} rid
+ */
+async function apiBatch(conn, state, args, rid) {
+  const tool = "vimma_api_call";
+  const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
+    AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
+    return apiBusy(conn, refusal);
+  };
+  // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
+  apiRates.name(conn, state.agent?.client ?? "");
+  const service = ApiHost.serviceFor(args.service, conn);
+  if (!service) {
+    const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) throw busy(taken);
+    // Behaviour 58 (M84): a service the user turned off says so, as for a single call.
+    throw new AgentError(
+      "failed",
+      ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+    );
+  }
+  const paused = apiRates.paused(conn, service, Date.now());
+  if (paused) throw busy(paused);
+  // Counted as a read until the index has built the items, as a single call is (behaviour 47).
+  const readKind = service.proposed ? "proposed-read" : "read";
+  let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
+  if (!("slot" in taken)) throw busy(taken);
+  // A batch holds writes only, and a tried service reads only (behaviour 31).
+  if (ApiHost.isTried(service.name, conn)) {
+    throw new AgentError("invalid-args", triedReadsOnly(service.name, "a batch of writes"));
+  }
+  const withToken = service.auth !== "none";
+  if (withToken && !(await ApiHost.mayHaveToken(service.name, conn))) {
+    throw new AgentError("failed", noToken(service));
+  }
+  let maxChars;
+  try {
+    parseFields(args.fields);
+    maxChars = replyCap(service.maxChars, args.max_chars);
+  } catch (e) {
+    if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
+    throw e;
+  }
+  const indexed = await ApiHost.index(service.name, { owner: conn });
+  // Turned off while its description downloaded: refused before the question (M84).
+  if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
+  if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+  /** @type {readonly Readonly<import("../core/api-request.mjs").ApiRequest>[]} */
+  let requests;
+  try {
+    requests = buildBatch(service, indexed.index, args.calls);
+  } catch (e) {
+    if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
+    throw e;
+  }
+  // Behaviours 38 and 47: each item is a write, counted before anything is asked, so a batch
+  // that would pass the write rate is refused whole.
+  apiRates.release(taken.slot);
+  taken = apiRates.take("write", conn, service, Date.now(), apiPerMinute(), requests.length);
+  if (!("slot" in taken)) throw busy(taken);
+  const marks = { token: withToken, ...(service.proposed ? { proposed: service.base } : {}) };
+  // The question, `:mcp request`'s list and the log are made from the frozen requests that will
+  // be sent, and the gate keeps its own frozen copy (M62): what is asked is what is sent.
+  const number = ++batches;
+  // Behaviour 51: a batch of one operation is summed up when the summary leaves nothing out.
+  const summary = batchSummary(service, indexed.index, args.calls, requests) ?? undefined;
+  const what = batchWhat(requests, { ...marks, batch: number, summary });
+  // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
+  // no grant, and one no counts once towards the mute.
+  await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+  // A withdrawal while the batch is sent (MCP's notifications/cancelled, the stop of Vimma's own
+  // agent, which call the connection's cancels) stops it before the next request.
+  let withdrawn = false;
+  // Its review: a withdrawal ends a wait after a 429 at once, rather than after up to a minute.
+  let wake = () => {};
+  if (rid !== undefined) {
+    (state.cancels ??= new Map()).set(rid, () => {
+      withdrawn = true;
+      wake();
+    });
+  }
+  /** Waits `ms`, or less when the call is withdrawn meanwhile. @param {number} ms */
+  const wait = (ms) =>
+    new Promise((resolve) => {
+      const timer = lazy.setTimeout(resolve, ms);
+      wake = () => {
+        lazy.clearTimeout(timer);
+        resolve(undefined);
+      };
+    });
+  try {
+    return await sendBatch(
+      conn,
+      state,
+      rid,
+      { service, requests, what, marks, number, maxChars },
+      args.fields,
+      () => withdrawn,
+      wait,
+    );
+  } finally {
+    if (rid !== undefined) state.cancels?.delete(rid);
+  }
+}
+
+/**
+ * The sending half of apiBatch, after the yes.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {{ service: import("../core/apis-file.mjs").ApiService,
+ *   requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[],
+ *   what: ReturnType<typeof batchWhat>, marks: { token: boolean, proposed?: string },
+ *   number: number, maxChars: number }} batch
+ * @param {string[] | undefined} fields @param {() => boolean} withdrawn
+ * @param {(ms: number) => Promise<unknown>} wait  sleeps, ended early by a withdrawal
+ */
+async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
+  const tool = "vimma_api_call";
+  const { service, requests, what, marks, number, maxChars } = batch;
+  const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
+    AgentGate.note(conn, tool, { service: service.name, detail: service.name }, "busy");
+    return apiBusy(conn, refusal);
+  };
+  const rows = requests.map((request, i) =>
+    batchItemWhat(callWhat(request, marks), {
+      batch: number,
+      index: i + 1,
+      count: requests.length,
+    }),
+  );
+  /** Every item's row as not sent, before a refusal of the whole batch. */
+  const noneSent = () => {
+    for (const row of rows) AgentGate.note(conn, tool, row, "stopped", "not sent");
+  };
+  const userContextId = agentWorkspace(conn, { create: true }).userContextId;
+  const cap = batchCap(maxChars, requests.length);
+  /** The agent went away or withdrew the call. */
+  const gone = () =>
+    withdrawn() ||
+    !AgentGate.isConnected(conn) ||
+    (rid !== undefined && !!state.withdrawn?.has(rid));
+  /** @type {import("../core/api-batch.mjs").BatchItem[]} */
+  const items = [];
+  for (const [i, request] of requests.entries()) {
+    const row = /** @type {(typeof rows)[number]} */ (rows[i]);
+    const stopped = items.some((it) => it.kind !== "sent");
+    if (stopped) {
+      items.push({ kind: "not-sent" });
+      AgentGate.note(conn, tool, row, "stopped", "not sent");
+      continue;
+    }
+    // Decision 44: one request a second to the service, from the start of the one before.
+    await batchTurn(service);
+    // An agent that went away or withdrew the call gets nothing more sent for it.
+    if (gone()) {
+      items.push({ kind: "failed", error: WITHDRAWN });
+      AgentGate.note(conn, tool, row, "stopped", "withdrawn");
+      continue;
+    }
+    // Behaviours 48 and 49: a pause that began meanwhile holds for the rest of the batch.
+    const late = apiRates.paused(conn, service, Date.now());
+    if (late && i === 0) {
+      noneSent();
+      throw busy(late);
+    }
+    if (late) {
+      items.push({ kind: "failed", error: late.message });
+      AgentGate.note(conn, tool, row, "busy");
+      continue;
+    }
+    /** @type {import("../core/api-batch.mjs").Waited | undefined} */
+    let waited;
+    /** @type {import("../core/api-batch.mjs").BatchItem | null} */
+    let stop = null;
+    /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
+    let sent;
+    for (;;) {
+      sent = await callWithKey(request, {
+        asked: service,
+        owner: conn,
+        userContextId,
+        fields,
+        cap,
+        serviceMax: service.maxChars,
+      });
+      // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
+      // batch that reached the network, as for a single write.
+      const wrote = isBuiltinConn(conn) ? writeRecord(request, sent) : null;
+      if (wrote) AgentGate.wrote(conn, wrote);
+      if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
+      if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+      // Behaviour 63, as for a single call: a write of the batch whose 401 marked the token.
+      if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
+      // Behaviour 51, decision 44: a 429, or a 403 with Retry-After, that names a wait of a
+      // minute or less was not carried out, so the batch waits it out and sends that request
+      // once more under the same yes, after the same checks; a second refusal, a longer wait
+      // or one not named stops it, and behaviour 48 has paused the service.
+      if (waited || !("result" in sent) || sent.retryIn === undefined) break;
+      const pause = apiRates.servicePause(service, Date.now());
+      const ms = Math.max(sent.retryIn, pause ? pause.until - Date.now() : 0);
+      if (ms > BATCH_WAIT_MAX_MS) break;
+      waited = { status: sent.result.status, ms };
+      AgentGate.note(conn, tool, row, "replied", `${sent.result.status}, waiting ${seconds(ms)}`);
+      await wait(ms);
+      await batchTurn(service);
+      if (gone()) {
+        stop = { kind: "failed", error: WITHDRAWN, waited };
+        AgentGate.note(conn, tool, row, "stopped", "withdrawn");
+        break;
+      }
+      // A loop pause of behaviour 49 that began meanwhile holds for the second try too.
+      const again = apiRates.paused(conn, service, Date.now());
+      if (again) {
+        stop = { kind: "failed", error: again.message, waited };
+        AgentGate.note(conn, tool, row, "busy");
+        break;
+      }
+    }
+    if (stop) {
+      items.push(stop);
+      continue;
+    }
+    const after = waited ? { waited } : {};
+    if ("result" in sent) {
+      AgentGate.note(conn, tool, row, "replied", String(sent.result.status));
+      items.push(
+        sent.result.status >= 400
+          ? { kind: "failed", result: sent.result, ...after }
+          : { kind: "sent", result: sent.result, ...after },
+      );
+      continue;
+    }
+    // Behaviour 18: the entry or its token changed while the question waited, so nothing at
+    // all was sent; the agent is told so as for a single write. A second try after a wait is
+    // past the first request.
+    if (i === 0 && !waited && sent.net === "changed") {
+      AgentGate.note(conn, tool, what, "changed");
+      noneSent();
+      throw new AgentError("denied", sent.error, "changed");
+    }
+    if (i === 0 && !waited && sent.net === "paused") {
+      noneSent();
+      throw busy(
+        apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+      );
+    }
+    // Its review: a reply below 400 whose body Vimma refused was carried out.
+    if (sent.status !== undefined && sent.status < 400) {
+      AgentGate.note(conn, tool, row, "replied", String(sent.status));
+      items.push({
+        kind: "sent",
+        result: {
+          header: `${request.method} ${request.url} → ${sent.status}`,
+          body: wrapUntrusted(""),
+          status: sent.status,
+          problem: sent.error,
+        },
+        ...after,
+      });
+      continue;
+    }
+    AgentGate.note(
+      conn,
+      tool,
+      row,
+      sent.net === "changed" ? "changed" : "stopped",
+      stopWhy(sent.net),
+    );
+    // Decision 44: a write that timed out, or whose connection failed or whose reply was too
+    // large after it went out, may have been made.
+    items.push(
+      MAYBE_SENT.has(sent.net) && sent.sent === true
+        ? { kind: "unknown", error: sent.error, ...after }
+        : { kind: "failed", error: sent.error, ...after },
+    );
+  }
+  return batchResult(items);
+}
+
 const COMMANDS = {
   /**
-   * The services of apis.toml, a service's operations, or one operation's signature
+   * The services of apis/, a service's operations, or one operation's signature
    * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
    * run under the connection's grant; the description is downloaded and indexed after the yes,
    * so a find the user refused fetches nothing. A call fetches it before its question, since it
@@ -536,23 +1105,45 @@ const COMMANDS = {
   async "agent-api-find"(conn, state, args, rid) {
     const tool = "vimma_api_find";
     const what = findWhat(args);
-    if (!apiFinds.take(conn, Date.now())) {
+    // agent-apis behaviour 47: counted for the connection and for the service it names, before
+    // anything is asked, so a find counts whether it was asked, ran under a grant or was refused.
+    const named = args.service === undefined ? null : ApiHost.serviceFor(args.service, conn);
+    const taken = apiRates.take("find", conn, named, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) {
       AgentGate.note(conn, tool, what, "busy");
-      throw rateDenied(apiFinds, conn, "vimma_api_find calls");
+      throw apiBusy(conn, taken);
     }
     if (args.service === undefined) {
       await ask(conn, "agent-api-find", what, state, rid);
+      // agent-apis behaviours 31 and 55: this connection's tries, and `:api add`'s, are listed
+      // after the kept services, marked tried.
       const services = await Promise.all(
-        ApiHost.services.map(async (s) =>
-          serviceRow(s, await ApiHost.cachedCount(s.name), await ApiHost.mayHaveToken(s.name)),
-        ),
+        ApiHost.servicesFor(conn).map(async ({ service: s, tried }) => {
+          // Behaviour 54: the operations its servers place elsewhere than base are counted.
+          const counts = await ApiHost.cachedCounts(s.name, conn);
+          return serviceRow(
+            s,
+            counts?.kept ?? null,
+            // A try of `:api add` may hold the user's token in memory (behaviour 45).
+            await ApiHost.mayHaveToken(s.name, conn),
+            { tried, leftOut: counts?.outside ?? 0 },
+          );
+        }),
       );
       return { services };
     }
-    const service = ApiHost.service(args.service);
-    if (!service) throw new AgentError("failed", noApi(args.service));
+    const service = ApiHost.serviceFor(args.service, conn);
+    if (!service) {
+      throw new AgentError(
+        "failed",
+        ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+      );
+    }
     await ask(conn, "agent-api-find", what, state, rid);
-    const indexed = await ApiHost.index(service.name);
+    const indexed = await ApiHost.index(service.name, { owner: conn });
+    // Behaviour 58: turned off while the question waited or the description downloaded; the
+    // agent is told so in its own words, never the command that turns the service on.
+    if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) {
       throw new AgentError("failed", `${service.name}: ${indexed.error}`);
     }
@@ -578,19 +1169,45 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-api-call"(conn, state, args, rid) {
+    if (args.calls) return apiBatch(conn, state, { ...args, calls: args.calls }, rid);
     const tool = "vimma_api_call";
-    if (!apiCalls.take(conn, Date.now())) {
+    const busy = (/** @type {import("../core/api-rate.mjs").ApiRefusal} */ refusal) => {
       AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
-      throw rateDenied(apiCalls, conn, "vimma_api_call calls");
+      return apiBusy(conn, refusal);
+    };
+    // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
+    apiRates.name(conn, state.agent?.client ?? "");
+    const service = ApiHost.serviceFor(args.service, conn);
+    // agent-apis behaviour 41: the revision of the entry this call is built from, read with it,
+    // so that a change during the waits below is never taken for the entry as it was (review
+    // of Delivery 13).
+    const rev = service ? ApiHost.revision(service.name) : 0;
+    if (!service) {
+      // Counted for the connection, so that even a loop of calls to no service is bounded.
+      const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
+      if (!("slot" in taken)) throw busy(taken);
+      throw new AgentError(
+        "failed",
+        ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
+      );
     }
-    const service = ApiHost.service(args.service);
-    if (!service) throw new AgentError("failed", noApi(args.service));
-    const withToken = service.auth === "token";
+    // agent-apis behaviours 48 and 49: a service that asked Vimma to wait, and a connection the
+    // loop breaker paused, are refused before anything is counted, asked or sent.
+    const paused = apiRates.paused(conn, service, Date.now());
+    if (paused) throw busy(paused);
+    // Behaviour 47: a call is counted as a read until the index says it is a write, so that a call
+    // that fails before then (a description that does not download) still counts. A read of a
+    // service an agent proposed (tried, or kept and still marked) has the lower rate.
+    const readKind = service.proposed ? "proposed-read" : "read";
+    let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) throw busy(taken);
+    const tried = ApiHost.isTried(service.name, conn);
+    const withToken = service.auth !== "none";
     const here = !!proposedHere.get(conn)?.has(`${service.name} ${service.origin}`);
     // Without decrypting (ApiHost.mayHaveToken): before the question, no agent may make Vimma ask
     // for the primary password or a keyring. The token itself is read after the yes.
-    if (withToken && !(await ApiHost.mayHaveToken(service.name))) {
-      throw new AgentError("failed", noToken(service.name));
+    if (withToken && !(await ApiHost.mayHaveToken(service.name, conn))) {
+      throw new AgentError("failed", noToken(service));
     }
     // Checked before the index is fetched, so a bad cap or field list costs no request.
     let maxChars;
@@ -601,8 +1218,21 @@ const COMMANDS = {
       if (e instanceof ApiReplyError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const indexed = await ApiHost.index(service.name);
+    const indexed = await ApiHost.index(service.name, { owner: conn });
+    if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    const op = indexed.index.operations.find((o) => o.id === args.operation);
+    if (op && !isRead(op, service.readOps)) {
+      // A write has its own count (behaviour 47), and no longer counts towards api_per_minute.
+      apiRates.release(taken.slot);
+      taken = apiRates.take("write", conn, service, Date.now(), apiPerMinute());
+      if (!("slot" in taken)) throw busy(taken);
+    }
+    // agent-apis behaviour 31, decision 35: a tried service reads only; a write to it is refused
+    // before anything is asked, with what the user does to give it writes.
+    if (tried && op && !isRead(op, service.readOps)) {
+      throw new AgentError("invalid-args", triedReadsOnly(service.name, op.id));
+    }
     /** @type {Readonly<import("../core/api-request.mjs").ApiRequest>} */
     let request;
     try {
@@ -622,6 +1252,9 @@ const COMMANDS = {
         token: withToken,
         ...(service.proposed ? { proposed: service.base } : {}),
       });
+      // Delivery 8: `:mcp request` shows a waiting write's whole body, made from the same frozen
+      // request, since its question cuts each value at 40 columns (behaviour 17).
+      if (!request.read) what = { ...what, whole: requestText(request) };
     } catch (e) {
       // A write whose question could not show every field of its body (behaviour 17).
       if (e instanceof ApiAgentError) throw new AgentError("invalid-args", e.message);
@@ -636,26 +1269,145 @@ const COMMANDS = {
     // the key is the service's name and its base's origin, so a cover is never another
     // service's, nor this one's after its base moved to another origin.
     const how = callAsk(service, request, { proposedHere: here });
-    await ask(
-      conn,
-      "agent-api-call",
-      what,
-      state,
-      rid,
-      undefined,
-      how.always ?? false,
-      how.covered,
-      how.grants ?? false,
-    );
-    // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
-    // the one the request was built from, checked again after the token is read (M8).
-    const sent = await ApiHost.call(request, {
-      asked: service,
-      userContextId: agentWorkspace().userContextId,
-      fields: args.fields,
-      maxChars,
-      serviceMax: service.maxChars,
-    });
+    // agent-apis behaviours 39 to 42 and 50 (Delivery 13): a single write of an operation the
+    // user allowed with `m` runs without a question while its service's file and token are as
+    // they were, it is shaped like the write that was asked (decision 42), and the allowance
+    // has writes left under the grant; any other asks, and the allowance stays for those that
+    // fit. A write that asks under a grant may offer `m`.
+    const key = op && !request.read ? writeKey(service, op.id) : null;
+    /** @type {{ used: number, of: number, gen: number } | null} */
+    let covered = null;
+    if (op && key) {
+      const held = AgentGate.writeAllowances().find((a) => a.conn === conn && a.key === key);
+      const now = ApiHost.revision(service.name);
+      const heldRev = /** @type {{ rev?: unknown } | undefined} */ (held?.data)?.rev;
+      // The entry in force, not the one this call read before its waits.
+      const current = ApiHost.serviceFor(service.name, conn);
+      if (held && (heldRev !== now || rev !== now || !current)) {
+        AgentGate.endWrite(conn, key);
+      } else if (
+        held &&
+        current &&
+        coveredBy(held.data, current, op, request, now) &&
+        // Behaviour 50: a pause sends nothing and leaves the allowance as it was, so it is
+        // checked before a write is counted.
+        !apiRates.paused(conn, service, Date.now())
+      ) {
+        covered = AgentGate.takeWrite(conn, key);
+      }
+      if (!covered && rev === now) {
+        const offer = allowanceOffer(service, op, request, {
+          granted: AgentGate.grants().some((g) => g.conn === conn),
+          tried,
+          batch: false,
+        });
+        if (offer) what = { ...what, more: { ...offer, rev } };
+      }
+    }
+    // Behaviour 49: the fourth read of the same bytes in a minute is refused before it is asked,
+    // and pauses this connection's calls to the service. A read that is then not sent (a no, a
+    // changed entry) is taken back, since only reads sent count.
+    const same = request.read
+      ? apiRates.sameRead(
+          conn,
+          service,
+          `${request.method} ${request.url}\n${request.body ?? ""}`,
+          Date.now(),
+        )
+      : null;
+    if (same && !("release" in same)) throw busy(same);
+    /** @type {Awaited<ReturnType<typeof ApiHost.call>>} */
+    let sent;
+    // agent-chat-v2 Behaviour 21: a built-in conversation hears how each write it was allowed
+    // ended, sent with its status or not sent, so its record holds the line in the task that
+    // asked it; a write not sent makes no line.
+    let allowed = false;
+    const told = (/** @type {typeof sent | undefined} */ outcome) => {
+      const wrote = allowed && isBuiltinConn(conn) ? writeRecord(request, outcome) : null;
+      if (wrote) AgentGate.wrote(conn, wrote);
+    };
+    try {
+      if (covered && op) {
+        // A pause is checked before the write is said to run, so that no row says `allowed`
+        // for a write that was not sent (second review of Delivery 13).
+        const pause = apiRates.paused(conn, service, Date.now());
+        if (pause) throw busy(pause);
+        // Behaviour 42: shown as it happens, a log row, a notice, a transcript line.
+        AgentGate.allowed(
+          conn,
+          tool,
+          what,
+          allowanceOutcome(op.id, covered.used),
+          allowanceNotice(request, covered.used),
+        );
+      } else {
+        await ask(
+          conn,
+          "agent-api-call",
+          what,
+          state,
+          rid,
+          undefined,
+          how.always ?? false,
+          how.covered,
+          how.grants ?? false,
+        );
+      }
+      allowed = true;
+      // Behaviours 48 and 49: a pause that began while the question waited holds for this call
+      // too; ApiHost checks the service's once more right before it sends.
+      const late = apiRates.paused(conn, service, Date.now());
+      if (late) throw busy(late);
+      // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
+      // the one the request was built from, checked again after the token is read (M8).
+      // Behaviour 51: a write of an operation that declares `Idempotency-Key` carries Vimma's
+      // key, the same one when the agent sends it again after an unknown outcome.
+      sent = await callWithKey(request, {
+        asked: service,
+        owner: conn,
+        // A conversation's call carries its own container (agent-chat-v2 V27), made if it has
+        // none yet, so that its connections are partitioned with its pages.
+        userContextId: agentWorkspace(conn, { create: true }).userContextId,
+        fields: args.fields,
+        maxChars,
+        serviceMax: service.maxChars,
+      });
+    } catch (e) {
+      same?.release();
+      told(undefined);
+      // Behaviour 50: a `busy` refusal sends nothing and leaves the allowance as it was.
+      if (covered && key && e instanceof AgentError && e.reason === "busy") {
+        AgentGate.returnWrite(conn, key, covered.gen);
+      } else if (covered && key) {
+        AgentGate.endWrite(conn, key);
+      }
+      throw e;
+    }
+    told(sent);
+    // Behaviour 41: a covered write that fails (a status of 400 or above, a timeout, a refusal)
+    // ends the allowance, so that the next write asks with the failure in view; a pause the
+    // service asked for sent nothing, and leaves it.
+    if (covered && key && sent.net === "paused") AgentGate.returnWrite(conn, key, covered.gen);
+    else if (covered && key) {
+      const fine = "result" in sent && sent.status !== undefined && sent.status < 400;
+      if (!fine) AgentGate.endWrite(conn, key);
+    }
+    // A read that went out counts towards behaviour 49's same-bytes limit; one never sent does not.
+    if (NOT_SENT.has(sent.net)) same?.release();
+    if (sent.net === "paused" && "error" in sent) {
+      throw busy(
+        apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
+      );
+    }
+    // Behaviour 49: a reply of 400 or above lengthens this connection's run of failures on the
+    // service, and any other reply ends it, also one whose body the result refused. Behaviour 66:
+    // a pause the reply started is said, with the service's name, the time it resumes and the
+    // cause, never an address or a token.
+    if (sent.status !== undefined) apiRates.replied(conn, service, sent.status);
+    if (sent.pause) AgentGate.notify(pauseNotice(service.name, sent.pause));
+    // Behaviour 63: a 401 that marked the token refused is said once, with the command that
+    // enters it again; the agent's error stays as behaviour 14 has it.
+    if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
     if ("error" in sent && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       throw new AgentError("denied", sent.error, "changed");
@@ -668,13 +1420,16 @@ const COMMANDS = {
     throw new AgentError("failed", sent.error);
   },
   /**
-   * A service the agent found, proposed for apis.toml (docs/specs/agent-apis.md behaviours 22
-   * to 25, decision 21). Refused before anything is asked while `[mcp] api_propose` is "off",
-   * over the rates, and for a name that is malformed or taken or an address that fails behaviour
-   * 4. Asked every time, under any grant, with y and n only (a checkpoint), showing the name,
-   * `base` whole and `spec` whole; nothing is fetched before the yes. After it, ApiHost downloads
-   * the description and appends the five fixed lines only when the description names `base`'s
-   * origin; this connection is then not asked again at the entry's first call.
+   * A service the agent found, proposed for apis/ (docs/specs/agent-apis.md behaviours 22
+   * to 25 and 35 to 36, decisions 21, 30 and 31). Refused before anything is asked while
+   * `[mcp] api_propose` is "off", over the rates, and for a name that is malformed or taken, an
+   * address that fails behaviour 4, or a purpose or `only` of another shape. Then the
+   * description is downloaded, after the question of any command for an agent without a grant
+   * (M1), and refused with nothing more asked when it does not name `base`'s origin or holds no
+   * operation or more than 100 under `only`. Asked every time, under any grant, with t, k and n
+   * only (a checkpoint), showing the name, the purpose, `base` whole, the operations counted and
+   * `spec` whole. After `t` the service is tried in memory, after `k` its file is written; this
+   * connection is then not asked again at the entry's first call.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
    * @param {number | undefined} rid
    */
@@ -697,32 +1452,101 @@ const COMMANDS = {
       );
     }
     proposalCounts.set(conn, made + 1);
+    // agent-apis behaviours 37 and 55: a name in force for this agent (a kept service, or its
+    // own try) is not taken here; the proposal may widen it, checked once its values are.
+    const widens = typeof args.name === "string" && ApiHost.widenable(args.name, conn);
     let proposal;
     try {
-      proposal = checkProposal(args, { taken: ApiHost.services.map((s) => s.name) });
+      // A name a running try holds is taken too (agent-apis behaviour 31).
+      proposal = checkProposal(args, {
+        taken: ApiHost.takenNames.filter((n) => !widens || n !== args.name),
+      });
     } catch (e) {
       if (e instanceof ApiProposeError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const what = proposeWhat(proposal);
-    // agent-apis behaviour 23: every time, under any grant, the built-in agent's conversation
-    // grant included; the gate treats it as a checkpoint, so its yes makes no grant.
-    await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+    // The validator requires it; `:api add` alone, which the user types, has none.
+    if (proposal.purpose === null) {
+      throw new AgentError("invalid-args", "purpose is required: what you mean to do with it");
+    }
+    // agent-apis decision 31: the description is read before the question, so that the
+    // question can count its operations and a base it does not name costs no question. An agent
+    // without a grant is asked first, as for any command (M1), since the download is a request
+    // to an address it chose; under a grant this runs, as an open would.
+    const before = {
+      name: proposal.name,
+      spec: proposal.spec,
+      specHost: new URL(proposal.spec).host,
+      detail: `${proposal.name} · description ${proposal.spec}`,
+    };
+    // Another spec or base is another service: refused as taken before anything is asked
+    // (behaviour 37).
+    const inForce = widens ? ApiHost.serviceFor(proposal.name, conn) : null;
+    const taken = inForce ? takenAs(inForce, proposal) : null;
+    if (taken) throw new AgentError("invalid-args", taken);
+    await ask(conn, "agent-api-propose", before, state, rid);
+    if (off()) {
+      AgentGate.note(conn, tool, before, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
+    if (widens) return widenService(conn, state, rid, proposal, before);
+    const prepared = await ApiHost.prepareProposal(proposal);
+    // The setting may have changed while the description downloaded.
+    if (off()) {
+      AgentGate.note(conn, tool, before, "stopped", "proposals off");
+      throw new AgentError("failed", PROPOSE_OFF);
+    }
+    if ("error" in prepared) {
+      AgentGate.note(conn, tool, before, "stopped", "not asked");
+      throw new AgentError("failed", prepared.error);
+    }
+    if (!AgentGate.isConnected(conn)) {
+      throw new AgentError("failed", "the connection closed; nothing was asked");
+    }
+    // agent-apis behaviour 55: the hint names how long a try lasts, the conversation of Vimma's
+    // own agent or the connection of an MCP client. Behaviour 36: the purpose and the operations
+    // `only` keeps of the description's.
+    const what = proposeWhat(proposal, {
+      lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
+      operations: prepared.scope,
+    });
+    // agent-apis behaviours 23 and 30: every time, under any grant, the built-in agent's
+    // conversation grant included; the gate treats it as a checkpoint, so its answer makes no
+    // grant, and only `t` or `k` allows it, saying which.
+    const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
     // The setting may have changed while the question waited.
     if (off()) {
       AgentGate.note(conn, tool, what, "stopped", "proposals off");
       throw new AgentError("failed", PROPOSE_OFF);
     }
-    const added = await ApiHost.addProposed(proposal);
-    if ("error" in added) {
-      AgentGate.note(conn, tool, what, "stopped", "not written");
-      throw new AgentError("failed", added.error);
+    // Only `t` or `k` allows a proposal (the gate refuses any other yes); a yes without either
+    // is refused here too, rather than taken for the lasting answer.
+    if (outcome.choice !== "try" && outcome.choice !== "keep") {
+      AgentGate.note(conn, tool, what, "stopped", "no answer");
+      throw new AgentError("failed", "the user did not answer whether to try or keep it");
     }
-    AgentGate.note(conn, tool, what, "added");
+    const trying = outcome.choice === "try";
+    const done = trying
+      ? ApiHost.tryProposed(proposal, prepared, conn, state.agent?.client ?? "an agent")
+      : await ApiHost.addProposed(proposal, prepared);
+    // The connection may have closed while the question waited: its try would have no owner.
+    if (trying && !("error" in done) && !AgentGate.isConnected(conn)) {
+      ApiHost.endTriesOf(conn);
+      throw new AgentError("failed", "the connection closed; nothing was tried");
+    }
+    if ("error" in done) {
+      AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
+      throw new AgentError("failed", done.error);
+    }
+    AgentGate.note(conn, tool, what, trying ? "tried" : "added");
+    // Behaviours 25 and 31: the connection that proposed it is not asked at its first call,
+    // while it is tried and once it is kept.
     let mine = proposedHere.get(conn);
     if (!mine) proposedHere.set(conn, (mine = new Set()));
     mine.add(`${proposal.name} ${proposal.origin}`);
-    return { added: proposal.name, operations: added.operations };
+    return trying
+      ? { tried: proposal.name, operations: done.operations }
+      : { added: proposal.name, operations: done.operations };
   },
 
   /**
@@ -836,7 +1660,11 @@ const COMMANDS = {
    */
   "agent-cancel"(_conn, state, { id }) {
     const cancel = state.cancels?.get(id);
-    if (!cancel) return { cancelled: false };
+    if (!cancel) {
+      // A request between questions (a step whose read would ask next) asks no more.
+      if (state.running?.has(id)) (state.withdrawn ??= new Set()).add(id);
+      return { cancelled: false };
+    }
     state.cancels?.delete(id);
     cancel();
     return { cancelled: true };
@@ -847,10 +1675,10 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-tabs"(conn, state, _args, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     await ask(conn, "agent-tabs", { count: agentTabs(agent, conn).length }, state, rid);
     // The list as it is now, checked again (decision 7).
-    const now = agentWorkspace();
+    const now = agentWorkspace(conn);
     if (now.id !== agent.id) throw denied("changed");
     return {
       tabs: agentTabs(now, conn, true).map(({ tab }) => ({
@@ -865,17 +1693,18 @@ const COMMANDS = {
   /**
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-read"]} args
    * @param {number | undefined} rid
+   * @param {number} [until]  a step's read: when its question is withdrawn (stepRead)
    */
-  async "agent-read"(conn, state, args, rid) {
+  async "agent-read"(conn, state, args, rid, until) {
     const { tab: id, format = "markdown", max_chars, overview, section, find, offset } = args;
     // A part (docs/specs/lean-page-reading.md Design 2, 10): without one the whole text, as
     // today, so that a script's read keeps its result.
     const parted =
       overview === true || section !== undefined || find !== undefined || offset !== undefined;
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
-    await ask(conn, "agent-read", what, state, rid);
+    await ask(conn, "agent-read", what, state, rid, until);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
     const most = Math.min(McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ, MAX_READ_CHARS);
     const limit = Math.min(max_chars ?? Infinity, most);
@@ -889,15 +1718,26 @@ const COMMANDS = {
     } catch {
       throw new AgentError("failed", "Vimma cannot read this page (an error page or a viewer)");
     }
-    const result = await within(
-      EXTRACT_TIMEOUT_MS,
-      extractor.getText({
-        removeBoilerplate: true,
-        useSimpleText: format === "text",
-        sufficientLength: extracted,
-        sourceUrl: what.url,
-      }),
-    );
+    const options = {
+      removeBoilerplate: true,
+      useSimpleText: format === "text",
+      sufficientLength: extracted,
+      sourceUrl: what.url,
+    };
+    const extractBy = Date.now() + EXTRACT_TIMEOUT_MS;
+    /** @type {unknown} */
+    let result;
+    try {
+      result = await within(EXTRACT_TIMEOUT_MS, extractor.getText(options));
+    } catch (e) {
+      // Firefox's extractor fails on a page with an SVG link (issue #1830): its reply cannot be
+      // cloned (DataCloneError), or its markdown of blocks inside the link throws (TypeError).
+      // The text alone, then, read again in the page's process, within the same time.
+      const name = e && typeof e === "object" && "name" in e ? e.name : null;
+      if (name !== "DataCloneError" && name !== "TypeError") throw e;
+      const left = Math.max(0, extractBy - Date.now());
+      result = { text: await within(left, AgentActors.agentText(wg, options)) };
+    }
     // The page's process's answer (PageExtractorChild), checked as any.
     const read = fieldOf(result, "text");
     if (typeof read !== "string") {
@@ -988,8 +1828,15 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-open"]} args
    * @param {number | undefined} rid
    */
-  async "agent-open"(conn, state, { url, tab: id, elements = false, query, kinds }, rid) {
-    const agent = agentWorkspace();
+  async "agent-open"(
+    conn,
+    state,
+    { url, tab: id, elements = false, query, kinds, hrefs, read = false },
+    rid,
+  ) {
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
+    let agent = agentWorkspace(conn);
     const uri = agentUri(url);
     const into = id === undefined ? null : findAgentTab(agent, id, conn);
     const current = into ? describeTab(into.tab) : null;
@@ -1012,13 +1859,13 @@ const COMMANDS = {
     if (!rate.take(conn, Date.now())) {
       throw rateDenied(rate, conn, calls);
     }
-    const principal = agentPrincipal(agent.userContextId);
     /**
-     * The open's result: with `elements`, once the page it loaded is ready, its list too.
+     * The open's result: with `elements`, once the page it loaded is ready, its list too; with
+     * `read`, then its overview (lean-page-reading Design 13).
      * @param {Win} win @param {Tab} tab @param {number} before  the top document it replaces
      */
     const opened = async (win, tab, before, from = "") => {
-      if (!elements) return { tab: tabId(tab) };
+      if (!elements && !read) return { tab: tabId(tab) };
       const browser = tab.linkedBrowser;
       const until = Date.now() + LOAD_TIMEOUT_MS;
       // A URL that differs from the page's only by its fragment stays in the same document.
@@ -1032,39 +1879,47 @@ const COMMANDS = {
         tab.addEventListener("TabClose", onClose, { once: true });
         unlisten = () => tab.removeEventListener("TabClose", onClose);
       });
-      const list = await stepList(
-        conn,
-        "vimma_open",
-        what,
-        agent,
-        win,
-        tab,
-        () =>
-          Promise.race([
-            AgentAct.ready(
-              browser,
-              (wg) =>
-                !wg.isInitialDocument &&
-                (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)),
-              until,
-            ),
-            /** @type {Promise<boolean>} */ (closed),
-          ]),
-        { query, kinds },
-      ).finally(unlisten);
-      return { tab: tabId(tab), ...list };
+      const ready = () =>
+        Promise.race([
+          AgentAct.ready(
+            browser,
+            (wg) =>
+              !wg.isInitialDocument &&
+              (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)),
+            until,
+          ),
+          /** @type {Promise<boolean>} */ (closed),
+        ]);
+      try {
+        const list = elements
+          ? await stepList(conn, "vimma_open", what, agent, win, tab, ready, {
+              query,
+              kinds,
+              hrefs,
+            })
+          : null;
+        const page = read
+          ? await stepRead(conn, state, rid, "vimma_open", what, agent, win, tab, ready, readBy)
+          : null;
+        return { tab: tabId(tab), ...list, ...page };
+      } finally {
+        unlisten();
+      }
     };
     if (current) {
       const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
       const before = docOf(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: principal });
+      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
       return opened(win, tab, before, current.url);
     }
-    const now = WorkspaceStore.agent;
-    if (!now || now.id !== agent.id || now.userContextId !== agent.userContextId)
-      throw denied("changed");
+    if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
+    // A conversation deleted while the open was asked gets no tab, and no container made for it.
+    if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
+    // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
+    agent = agentWorkspace(conn, { create: true });
+    const principal = agentPrincipal(agent.userContextId);
     // The most recently focused normal window, in the background (decision 10): the agent's
     // container explicitly, so no routing rule moves it, and no workspace switch.
     const win =
@@ -1080,13 +1935,12 @@ const COMMANDS = {
         skipAnimation: true,
       }),
     );
-    // Not for a conversation deleted while the open ran: its tab would belong to no one alive.
-    if (isBuiltinConn(conn) && AgentGate.isConnected(conn)) {
+    if (isBuiltinConn(conn)) {
       AgentTabOwners.give(tab, conn);
       usedTab(tab, conn);
     }
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-    if (!elements) return opened(win, tab, 0);
+    if (!elements && !read) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.
     const release = raisePriority(tab.linkedBrowser);
     return opened(win, tab, 0).finally(release);
@@ -1099,7 +1953,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-keys"(conn, state, { tab: id, keys }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const parsed = parseAgentKeys(keys);
     if (!parsed.ok) throw new AgentError("invalid-args", parsed.error);
     const asked = findAgentTab(agent, id, conn);
@@ -1208,16 +2062,8 @@ const COMMANDS = {
           }
         },
         canLoad: () => loads.can(conn, Date.now()),
-        stillAgent: () => {
-          const now = WorkspaceStore.agent;
-          return (
-            !!now &&
-            now.id === agent.id &&
-            now.userContextId === agent.userContextId &&
-            !win.closed &&
-            isAgentTab(win, tab, agent, conn)
-          );
-        },
+        stillAgent: () =>
+          sameAgentWorkspace(agent, conn) && !win.closed && isAgentTab(win, tab, agent, conn),
         load: (url) => {
           const uri = agentUri(url);
           if (!countLoad(uri.spec)) return false;
@@ -1242,7 +2088,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-show"(conn, state, { tab: id }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Counted when asked, before the question, so a refused show cannot loop (D7).
@@ -1292,7 +2138,7 @@ const COMMANDS = {
    */
   async "agent-bookmarklet"(conn, state, { tab: id, name }, rid) {
     if (bookmarkletsSetting() !== "agent") throw new AgentError("failed", AGENTS_OFF);
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const base = { ...describeTab(asked.tab), index: asked.index };
     /**
@@ -1356,8 +2202,8 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-elements"]} args
    * @param {number | undefined} rid
    */
-  async "agent-elements"(conn, state, { tab: id, query, kinds, full = false }, rid) {
-    const agent = agentWorkspace();
+  async "agent-elements"(conn, state, { tab: id, query, kinds, hrefs, full = false }, rid) {
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Counted when asked, before the question, so a refused list cannot loop (F26).
@@ -1381,7 +2227,7 @@ const COMMANDS = {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
     // Only once the tab is as asked: a list of a page that moved on leaves no labels (M25).
-    const listed = await pageElements(conn, tab, still, { query, kinds, full });
+    const listed = await pageElements(conn, tab, still, { query, kinds, hrefs, full });
     if ("refused" in listed) {
       AgentGate.note(conn, "vimma_elements", what, "failed");
       throw new AgentError("failed", listed.refused);
@@ -1404,7 +2250,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-screenshot"(conn, state, { tab: id, labels = false, full = false }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Only a web page is captured (F18): refused before anything is asked or counted, and
@@ -1478,7 +2324,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-console"(conn, state, { tab: id, since = 0 }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     // Only a web page's (as F2): a privileged about: page, the start page or a local file moved
@@ -1528,8 +2374,15 @@ const COMMANDS = {
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-activate"]} args
    * @param {number | undefined} rid
    */
-  async "agent-activate"(conn, state, { tab: id, label, elements = false, query, kinds }, rid) {
-    const agent = agentWorkspace();
+  async "agent-activate"(
+    conn,
+    state,
+    { tab: id, label, elements = false, query, kinds, hrefs, read = false },
+    rid,
+  ) {
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     const base = {
@@ -1674,12 +2527,29 @@ const COMMANDS = {
       ? await stepList(conn, "vimma_activate", what, agent, win, tab, async () => notLoading(tab), {
           query,
           kinds,
+          hrefs,
         })
+      : null;
+    // Then its overview (lean-page-reading Design 13), asked as a read of that page.
+    const page = read
+      ? await stepRead(
+          conn,
+          state,
+          rid,
+          "vimma_activate",
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          readBy,
+        )
       : null;
     return {
       url: pageUrl(tabUrl(tab)),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...list,
+      ...page,
       loading: result.loading,
       navigated: result.navigated,
       ...(result.dialog ? { dialog: result.dialog } : {}),
@@ -1703,7 +2573,7 @@ const COMMANDS = {
    */
   async "agent-hover"(conn, state, args, rid) {
     const { tab: id } = args;
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     if (args.release === true) {
@@ -1714,7 +2584,7 @@ const COMMANDS = {
         released,
       };
     }
-    const { label, elements = false, query, kinds } = args;
+    const { label, elements = false, query, kinds, hrefs } = args;
     // A release or the connection's end that overtakes this call ends it (M67).
     const call = HoverOps.agentCall(browser, conn);
     /** The user's own hover in the tab is theirs: an agent's would replace it. */
@@ -1821,6 +2691,7 @@ const COMMANDS = {
       ? await stepList(conn, "vimma_hover", what, agent, win, tab, async () => notLoading(tab), {
           query,
           kinds,
+          hrefs,
         })
       : null;
     return {
@@ -1849,10 +2720,12 @@ const COMMANDS = {
   async "agent-fill"(
     conn,
     state,
-    { tab: id, fields, submit: submitArg, elements = false, query, kinds },
+    { tab: id, fields, submit: submitArg, elements = false, query, kinds, hrefs, read = false },
     rid,
   ) {
-    const agent = agentWorkspace();
+    // The call's end for a read after the step (lean-page-reading Design 13).
+    const readBy = Date.now() + STEP_READ_MS;
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const browser = asked.tab.linkedBrowser;
     const labels = fields.map((f) => f.label).join(" ");
@@ -2064,12 +2937,29 @@ const COMMANDS = {
       ? await stepList(conn, "vimma_fill", what, agent, win, tab, async () => notLoading(tab), {
           query,
           kinds,
+          hrefs,
         })
+      : null;
+    // Then its overview (lean-page-reading Design 13), asked as a read of that page.
+    const page = read
+      ? await stepRead(
+          conn,
+          state,
+          rid,
+          "vimma_fill",
+          what,
+          agent,
+          win,
+          tab,
+          async () => notLoading(tab),
+          readBy,
+        )
       : null;
     return {
       url: pageUrl(tabUrl(tab)),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...list,
+      ...page,
       filled: result.filled,
       ...(result.reset ? { reset: result.reset } : {}),
       loading: result.loading,
@@ -2085,7 +2975,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-close"(conn, state, { tab: id }, rid) {
-    const agent = agentWorkspace();
+    const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
     await ask(conn, "agent-close", what, state, rid);
@@ -2119,11 +3009,14 @@ export function forgetAgentConnection(conn) {
   actCalls.forget(conn);
   shotCalls.forget(conn);
   consoleCalls.forget(conn);
-  apiCalls.forget(conn);
-  apiFinds.forget(conn);
+  apiRates.forget(conn);
+  idempotency.forget(conn);
   proposals.forget(conn);
   proposalCounts.delete(conn);
   proposedHere.delete(conn);
+  // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
+  ApiHost.endTriesOf(conn);
+  apiHinted.delete(conn);
   saves.forget(conn);
   saveCounts.delete(conn);
   currentCtl.delete(conn);
@@ -2136,14 +3029,14 @@ export function forgetAgentConnection(conn) {
 // (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
 // reach (a tab released, agent-chat-v2 Behaviour 18).
 function recheckHovers() {
-  /** @type {AgentWorkspace | null} */
-  let agent = null;
-  try {
-    agent = agentWorkspace();
-  } catch {
-    // no agent workspace any more: every agent's hover ends
-  }
   HoverOps.recheckAgents((browser, conn) => {
+    /** @type {AgentWorkspace | null} */
+    let agent = null;
+    try {
+      agent = agentWorkspace(conn);
+    } catch {
+      // no agent workspace any more: every agent's hover ends
+    }
     const win = /** @type {Win | null} */ (
       /** @type {unknown} */ (browser.ownerDocument?.defaultView)
     );
@@ -2215,11 +3108,37 @@ export const AgentTabOwners = {
     recheckHovers();
     return true;
   },
+  /**
+   * Conversation `conn`'s container (agent-chat-v2 V22), made now if it has none: where a tab
+   * given to it is reopened (V25). Throws when there is no agent workspace.
+   * @param {ConnId} conn @returns {number}
+   */
+  container(conn) {
+    return agentWorkspace(conn, { create: true }).userContextId;
+  },
+  /**
+   * Deletes the container of the conversation with stored id `uid`, with its tabs, cookies and
+   * site data (agent-chat-v2 Behaviour 40); whether there was one.
+   * @param {string} uid @returns {Promise<boolean>}
+   */
+  deleteContainer(uid) {
+    return WorkspaceStore.deleteConversationContainer(uid);
+  },
+  /**
+   * Deletes the conversations' containers whose stored id is in neither `stored` nor `keep`
+   * (agent-chat-v2 V26), once the workspaces are read.
+   * @param {{ stored: Iterable<string>, keep: () => Iterable<string> }} ids
+   * @returns {Promise<number[]>}
+   */
+  async cleanContainers(ids) {
+    await WorkspaceStore.init();
+    return WorkspaceStore.cleanConversationContainers(ids);
+  },
   /** The conversation's agent tab it used last, or null. @param {ConnId} conn @returns {Tab | null} */
   lastTab(conn) {
     let agent;
     try {
-      agent = agentWorkspace();
+      agent = agentWorkspace(conn);
     } catch {
       return null;
     }
@@ -2233,7 +3152,7 @@ export const AgentTabOwners = {
    */
   find(conn, id) {
     try {
-      return findAgentTab(agentWorkspace(), id, conn).tab;
+      return findAgentTab(agentWorkspace(conn), id, conn).tab;
     } catch {
       return null;
     }
@@ -2312,9 +3231,37 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   // in.
   const tab = "tab" in request.args ? request.args.tab : undefined;
   const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
+  if (rid !== undefined) (state.running ??= new Set()).add(rid);
   try {
-    return await start(request, conn, state, rid);
+    return withApiHint(conn, request, await start(request, conn, state, rid));
   } finally {
     release?.();
+    if (rid !== undefined) {
+      state.running?.delete(rid);
+      state.withdrawn?.delete(rid);
+    }
   }
+}
+
+/**
+ * docs/specs/agent-apis.md behaviour 21, decision 23: a page tool's result for a page whose
+ * host a service's `sites` holds names that service, once per service and connection, so an
+ * agent working on a service's pages learns its API is set up. Only names from apis/ go in.
+ * An open that waits for no page returns only its tab, so its own address stands for the page.
+ * @template T
+ * @param {ConnId} conn @param {{ command: string, args: object }} request @param {T} result
+ * @returns {T}
+ */
+function withApiHint(conn, request, result) {
+  if (!API_HINT_COMMANDS.includes(request.command)) return result;
+  const shown = /** @type {{ url?: unknown } | null} */ (result)?.url;
+  const opened = /** @type {{ url?: unknown }} */ (request.args).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  // Behaviour 58: no hint for a service the user turned off.
+  const on = ApiHost.services.filter((s) => s.enabled);
+  if (typeof url !== "string" || !on.length) return result;
+  let told = apiHinted.get(conn);
+  if (!told) apiHinted.set(conn, (told = new Set()));
+  const api = siteServices(on, url, told);
+  return api.length ? { ...result, api } : result;
 }

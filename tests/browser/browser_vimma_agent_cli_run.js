@@ -21,8 +21,12 @@ Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_co
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
-const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, endProcess, pathPref } =
-  ChromeUtils.importESModule("chrome://browser/content/vimma/agent/AgentCli.sys.mjs");
+const { AgentCli, CLI_ENABLED_PREF, VIMMA_CTL_PREF, pathPref } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/agent/AgentCli.sys.mjs",
+);
+const { endProcess } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/end-process.mjs",
+);
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -115,8 +119,9 @@ const agentConfig = (over) => ({
   ...over,
 });
 
+// A conversation's tabs are in its own container of the agent workspace (agent-chat-v2 V22).
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === WorkspaceStore.agent?.userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId));
 
 /** This test's own folder in the repository, through `surfer import`'s symlink. */
 function repoFile(/** @type {string[]} */ ...parts) {

@@ -21,6 +21,7 @@ import {
   sendNotice,
   whereDataGoes,
 } from "../src/agent/agent-chat.mjs";
+import { stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
 import { reloadConfig } from "../src/config/config.mjs";
 
 const call = (name: string, args = {}, id = "c1") => ({ id, name, args });
@@ -747,6 +748,61 @@ describe("the transcript's edges", () => {
     ]);
   });
 
+  test("a form checkpoint's `a` (here) is a yes", () => {
+    const form = {
+      label: "B1",
+      submit: { method: "post", action: "https://a.example/", host: "a.example" },
+    };
+    const t = new Transcript();
+    t.task({ type: "call", call: call("vimma_activate") });
+    t.gate({ kind: "asked", tool: "vimma_activate", what: form });
+    t.gate({ kind: "answered", tool: "vimma_activate", what: form, answer: "here" });
+    expect(t.entries[0]?.outcome).toBe("→ you said yes");
+  });
+
+  // mcp-consequence K1, K5: a form that sends only the page's own values, or whose button `a`
+  // allowed, runs under the grant without a question. Nothing was asked or answered, so its
+  // line is the step's, and the task did not stop at a checkpoint (issue #1783).
+  test("a form that ran under the grant is a step run under the grant, not a checkpoint", () => {
+    const form = {
+      ...clickWhat,
+      submit: { method: "post", action: "https://shop.example/basket", host: "shop.example" },
+    };
+    const expected = [
+      'step: clicked button "Lisää ostoskoriin" in "Maito · Kauppa" and sent the form to ' +
+        "POST shop.example · ran under grant",
+    ];
+    const t = new Transcript();
+    t.task({ type: "call", call: call("vimma_activate") });
+    t.gate({ kind: "ran", tool: "vimma_activate", what: form });
+    t.task({ type: "result", call: call("vimma_activate"), result: ok });
+    expect(texts(t)).toEqual(expected);
+    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
+    const cli = new Transcript();
+    cli.cliGate({ kind: "ran", tool: "vimma_activate", what: form });
+    expect(texts(cli)).toEqual(expected);
+    expect(stoppedAtCheckpoint(cli.entries)).toBe(false);
+  });
+
+  // mcp-drive D14, mcp-checkpoints C6: `vimma_keys` under the grant asks before a key that may
+  // pay, then announces the link it followed as a step run under the grant. The answered
+  // checkpoint keeps its line, and the task did not stop at it.
+  test("a step run under the grant after a checkpoint of the same call leaves its line", () => {
+    const pay = { title: "Kassa · Kauppa", pay: { site: "pay.example" } };
+    const t = new Transcript();
+    t.task({ type: "call", call: call("vimma_keys") });
+    t.gate({ kind: "asked", tool: "vimma_keys", what: pay });
+    t.gate({ kind: "answered", tool: "vimma_keys", what: pay, answer: "once" });
+    t.gate({
+      kind: "ran",
+      tool: "vimma_keys",
+      what: { title: "Kassa · Kauppa", followed: "pay.example" },
+    });
+    t.task({ type: "result", call: call("vimma_keys"), result: ok });
+    expect(texts(t)).toEqual(["checkpoint: ▲ asked to pay on pay.example · → you said yes"]);
+    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
+  });
+
   test("an answer the window does not know is a denial", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_tabs") });
@@ -925,7 +981,7 @@ describe(":agent's words: edges", () => {
       kind: "refuse",
       text:
         ':agent takes "stop", "new", "model", "list", "clear", "give", "tab", "release", ' +
-        '"forget all" or nothing',
+        '"forget all", "export", "export reply" or nothing',
     });
   });
 });

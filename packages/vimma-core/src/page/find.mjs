@@ -58,6 +58,8 @@ export function findCountText({ current = 0, total, limit }) {
 export function parseScrollPosition(raw) {
   if (!raw || typeof raw !== "object" || !("x" in raw) || !("y" in raw)) return null;
   const { x, y } = raw;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: Number.isFinite below is false
+  // for anything but a number
   if (typeof x !== "number" || typeof y !== "number") return null;
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }

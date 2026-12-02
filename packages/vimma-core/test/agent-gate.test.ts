@@ -11,10 +11,10 @@ import {
   mcpClientName,
   ACT_RATE,
   AGENT_TOOLS,
-  API_FIND_RATE,
   API_RATE,
   ALWAYS_ASK,
   AgentLog,
+  API_LOG_SIZE,
   CallRate,
   CONSOLE_RATE,
   ELEMENTS_RATE,
@@ -39,7 +39,7 @@ import {
   untrustedHeader,
   wrapUntrusted,
 } from "../src/agent/agent.mjs";
-import { logCells, logRow } from "../src/agent/agent-prompt.mjs";
+import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
 import { CLI_IDS } from "../src/agent/agent-cli.mjs";
 import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
@@ -272,12 +272,13 @@ describe("answers", () => {
     const a = waiting(q.ask(1, READ, 0));
     const b = waiting(q.ask(2, READ, 0));
     const c = waiting(q.ask(1, OPEN, 0));
+    // Issue #1786: `ignored`, not the minute's `muted`, so the agent is told the user muted it.
     expect(q.answer(a.id, { kind: "mute" }, 0).resolved).toEqual([
       { id: a.id, allow: false, reason: "user" },
-      { id: c.id, allow: false, reason: "muted" },
+      { id: c.id, allow: false, reason: "ignored" },
     ]);
     expect(q.waiting.map((r) => r.id)).toEqual([b.id]);
-    expect(q.ask(1, READ, 10 * MIN)).toEqual({ kind: "deny", reason: "muted" });
+    expect(q.ask(1, READ, 10 * MIN)).toEqual({ kind: "deny", reason: "ignored" });
     // Until it reconnects: a new connection is a new agent session.
     q.disconnect(1);
     q.connect(1);
@@ -294,6 +295,17 @@ describe("answers", () => {
     expect(q.ask(1, READ, 2000)).toEqual({ kind: "deny", reason: "muted" });
     expect(q.ask(2, READ, 2000).kind).toBe("wait");
     expect(q.ask(1, READ, 1000 + MUTE_MS).kind).toBe("wait");
+  });
+
+  test("x on a connection the three noes muted mutes it until it reconnects", () => {
+    const q = queue();
+    for (let i = 0; i < 2; i++) q.answer(waiting(q.ask(1, READ, i)).id, { kind: "deny" }, 1000);
+    const last = waiting(q.ask(1, READ, 1000));
+    const after = waiting(q.ask(1, OPEN, 1000));
+    q.answer(last.id, { kind: "deny" }, 1000);
+    expect(q.ask(1, READ, 2000)).toEqual({ kind: "deny", reason: "muted" });
+    q.answer(after.id, { kind: "mute" }, 2000);
+    expect(q.ask(1, READ, 2000 + MUTE_MS)).toEqual({ kind: "deny", reason: "ignored" });
   });
 
   test("a yes between denials starts the count again", () => {
@@ -804,33 +816,11 @@ describe("load rate (security.md M3)", () => {
   });
 });
 
-// docs/specs/agent-apis.md behaviour 20 and decision 17: API calls have a rate of their own,
-// `[mcp] api_per_minute`, and finds a fixed one, each per connection.
-describe("the API rates (agent-apis behaviour 20)", () => {
-  test("at most api_per_minute calls per connection in any minute", () => {
-    expect(API_RATE).toEqual({ max: 30, ms: 60_000, key: "api_per_minute" });
-    const r = new CallRate(API_RATE);
-    const ok = [];
-    for (let i = 0; i < 32; i++) ok.push(r.take(1, i * 100));
-    expect(ok.filter(Boolean)).toHaveLength(30);
-    expect(ok.slice(30)).toEqual([false, false]);
-    expect(r.take(2, 3_200)).toBe(true); // per connection
-    expect(r.take(1, 60_000)).toBe(true); // the first one left the window
-    const set = new CallRate(API_RATE, () => 2);
-    expect(set.take(1, 0) && set.take(1, 1)).toBe(true);
-    expect(set.take(1, 2)).toBe(false);
-    expect(set.refusal(1, 2, "vimma_api_call calls").message).toBe(
-      "too many vimma_api_call calls from this agent in the last minute (at most 2, [mcp] api_per_minute)",
-    );
-  });
-
-  test("at most 30 finds per connection a minute, apart from the calls", () => {
-    expect(API_FIND_RATE).toEqual({ max: 30, ms: 60_000 });
-    const finds = new CallRate(API_FIND_RATE);
-    const calls = new CallRate(API_RATE);
-    for (let i = 0; i < 30; i++) expect(finds.take(1, i)).toBe(true);
-    expect(finds.take(1, 31)).toBe(false);
-    expect(calls.take(1, 31)).toBe(true);
+// docs/specs/agent-apis.md behaviour 47 and decision 39: `[mcp] api_per_minute` sets the reads of
+// a service the user looked at or named, 120 by default; api-rate.test.ts covers every limit.
+describe("the API rates' config key (agent-apis behaviour 47)", () => {
+  test("api_per_minute defaults to 120 reads a minute", () => {
+    expect(API_RATE).toEqual({ max: 120, ms: 60_000, key: "api_per_minute" });
   });
 });
 
@@ -901,6 +891,15 @@ describe("a used-up rate says when the next call is allowed", () => {
     r.take(1, 100_000);
     expect(r.retryAfter(1, 40_000)).toBe(60_000);
     expect(r.refusal(1, 40_000, "opens").retryAfter).toBe(60_000);
+  });
+
+  test("retryAfter waits for the oldest call by its time, not by when it was counted", () => {
+    // The clock went back between the calls, so the later-counted call is the older one.
+    const r = new CallRate({ max: 3, ms: 60_000 });
+    r.take(1, 30_000);
+    r.take(1, 10_000);
+    r.take(1, 20_000);
+    expect(r.retryAfter(1, 31_000)).toBe(10_000 + 60_000 - 31_000);
   });
 
   test("retryAfter counts nothing", () => {
@@ -1033,6 +1032,24 @@ describe("a token service's read (agent-apis behaviour 16)", () => {
     expect(q.ask(2, CALL, 4000, gh).kind).toBe("wait");
   });
 
+  // Decision 59: removing a service ends every connection's allowance for it, and no other.
+  test("a removed service's allowance ends on every connection; the grant stays", () => {
+    const q = new AgentQueue();
+    for (const conn of [1, 2]) {
+      q.connect(conn);
+      const first = q.ask(conn, CALL, 0, gh);
+      q.answer(waiting(first).id, { kind: "grant", minutes: 10 }, 0);
+      const another = q.ask(conn, CALL, 0, other);
+      q.answer(waiting(another).id, { kind: "grant", minutes: 10 }, 0);
+    }
+    expect(q.endApiAllowances("gh")).toBe(2);
+    for (const conn of [1, 2]) {
+      expect(q.ask(conn, CALL, 1000, gh).kind).toBe("wait");
+      expect(q.ask(conn, CALL, 1000, other).kind).toBe("run");
+      expect(q.ask(conn, READ, 1000).kind).toBe("run");
+    }
+  });
+
   test("without a grant, a makes the grant and covers the service", () => {
     const q = new AgentQueue();
     q.connect(1);
@@ -1077,6 +1094,41 @@ describe("a token service's read (agent-apis behaviour 16)", () => {
     expect(q.ask(2, CALL, 2000, gh).kind).toBe("wait");
   });
 
+  test("a made grant releases only this connection's waiting calls, each with a yes", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.connect(2);
+    const first = waiting(q.ask(1, CALL, 0, gh));
+    const page = waiting(q.ask(1, READ, 0));
+    // A harmless form runs under the grant (mcp-consequence K1), so the new grant releases it.
+    const form = waiting(q.ask(1, "vimma_activate", 0, { always: true, covered: true }));
+    const elsewhere = waiting(q.ask(2, READ, 0));
+    const elsewhereGh = waiting(q.ask(2, CALL, 0, gh));
+    const r = q.answer(first.id, { kind: "grant", minutes: 5 }, 0);
+    expect(r.resolved).toEqual([
+      { id: first.id, allow: true },
+      { id: page.id, allow: true },
+      { id: form.id, allow: true },
+    ]);
+    expect(q.waiting.map((w) => w.id)).toEqual([elsewhere.id, elsewhereGh.id]);
+  });
+
+  test("a tool that always asks never makes a grant, even when given a service's key", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const SHOW = "vimma_show";
+    const shown = waiting(q.ask(1, SHOW, 0, { always: true, covered: "api:gh", grants: true }));
+    expect(q.queue.find((r) => r.id === shown.id)).toEqual({
+      id: shown.id,
+      conn: 1,
+      tool: SHOW,
+      always: true,
+    });
+    const r = q.answer(shown.id, { kind: "grant", minutes: 5 }, 0);
+    expect(r.grant).toBeUndefined();
+    expect(q.grants(1)).toEqual([]);
+  });
+
   test("an always-ask request without grants: a still only allows that one", () => {
     const q = new AgentQueue();
     q.connect(1);
@@ -1104,7 +1156,7 @@ describe("a proposed entry's call (agent-apis behaviour 25)", () => {
     const elsewhere = callAsk(service, read, { proposedHere: false });
     expect(elsewhere).toEqual({
       always: true,
-      covered: "api:pets:https://pets.example",
+      covered: "api:pets:https://pets.example:none",
       grants: true,
     });
     const here = callAsk(service, read, { proposedHere: true });
@@ -1127,9 +1179,54 @@ describe("a proposed entry's call (agent-apis behaviour 25)", () => {
   test("a write asks every time; a token service's read asks once, proposed or not", () => {
     expect(callAsk(service, { read: false }, { proposedHere: true })).toEqual({ always: true });
     const token = { ...service, auth: "token" as const, proposed: false };
-    const once = { always: true, covered: "api:pets:https://pets.example", grants: true };
+    const once = { always: true, covered: "api:pets:https://pets.example:token", grants: true };
     expect(callAsk(token, read, { proposedHere: false })).toEqual(once);
     expect(callAsk({ ...token, proposed: true }, read, { proposedHere: true })).toEqual(once);
+  });
+});
+
+// Behaviours 16 and 45, decision 38: `a` on a proposed entry's read, before it had a token,
+// never covers the first read with the token the user then enters with `:api token`, which sets
+// `auth = "token"` in place; that read asks, as a token service's first read does.
+describe("a cover and the token step", () => {
+  test("a cover made without a token does not cover the first read with one", () => {
+    const proposed = { name: "pets", origin: "https://pets.example", proposed: true };
+    const read = { read: true };
+    const before = callAsk({ ...proposed, auth: "none" }, read, { proposedHere: false });
+    const after = callAsk({ ...proposed, auth: "token" }, read, { proposedHere: false });
+    expect(after.covered).not.toBe(before.covered);
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, "vimma_api_find", 0)).id, { kind: "grant", minutes: 10 }, 0);
+    q.answer(
+      waiting(q.ask(1, "vimma_api_call", 100, before)).id,
+      { kind: "grant", minutes: 10 },
+      100,
+    );
+    expect(q.ask(1, "vimma_api_call", 200, before).kind).toBe("run");
+    expect(q.ask(1, "vimma_api_call", 300, after).kind).toBe("wait");
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 30, decision 28 (Delivery 10): a proposal's question takes
+// `t` (try it for this agent), `k` (keep it in its file) or `n`; `y`, `a` and a count would hide
+// which of the two lifetimes was picked, so they are no answer, and `x` is a plain no.
+describe("a proposal's answers (agent-apis behaviour 30)", () => {
+  test("t, k and n answer a proposal, and y, a and a count do not", () => {
+    const ask = (key: string, count = "") => promptKey({ count }, key, { propose: true });
+    expect(ask("t")).toEqual({ kind: "answer", answer: { kind: "once", choice: "try" } });
+    expect(ask("k")).toEqual({ kind: "answer", answer: { kind: "once", choice: "keep" } });
+    for (const no of ["n", "N", "esc", "enter", "x"]) {
+      expect(ask(no)).toEqual({ kind: "answer", answer: { kind: "deny" } });
+    }
+    for (const none of ["y", "Y", "shift+y", "a", "1", "5", "backspace", "T", "K", "!"]) {
+      expect(ask(none)).toEqual({ kind: "ignore" });
+    }
+    expect(ask("a", "5")).toEqual({ kind: "ignore" });
+    expect(ask("t", "5")).toEqual({ kind: "answer", answer: { kind: "once", choice: "try" } });
+    // No other question takes t or k as an answer.
+    expect(promptKey({ count: "" }, "t")).toEqual({ kind: "ignore" });
+    expect(promptKey({ count: "" }, "k", { noGrant: true })).toEqual({ kind: "ignore" });
   });
 });
 
@@ -1222,6 +1319,54 @@ describe(":mcp log (mcp-drive D14)", () => {
     expect(log.entries()).toEqual([]);
   });
 
+  // docs/specs/agent-apis.md behaviour 74 (security.md M23): an API tool's rows are counted
+  // apart, the last 500, so a long task's page steps cannot push a service's rows out.
+  test("keeps the last 500 API rows beside the last 100 others, both in one list by time", () => {
+    const log = new AgentLog();
+    const api = (n: number, tool = "vimma_api_call") => ({
+      ...entry(n),
+      tool,
+      title: "",
+      detail: `github GET /repos/${n}`,
+      outcome: "replied" as const,
+      why: "200",
+    });
+    log.add(api(0, "vimma_api_find"));
+    for (let i = 1; i <= 150; i++) log.add(entry(i));
+    // 150 page steps leave the API row and keep only the newest 100 of their own.
+    let rows = log.entries();
+    expect(rows).toHaveLength(101);
+    expect(rows[100]?.tool).toBe("vimma_api_find");
+    expect(rows[99]?.at).toBe(at + 51_000);
+    expect(rows.filter((r) => r.tool === "vimma_keys")).toHaveLength(100);
+    // 500 API rows in all are kept; the 501st drops the oldest API row, and no page step.
+    for (let i = 151; i < 650; i++) log.add(api(i, i % 2 ? "vimma_api_call" : "vimma_api_propose"));
+    rows = log.entries();
+    expect(rows).toHaveLength(600);
+    expect(rows.at(-1)?.tool).toBe("vimma_api_find");
+    log.add(api(650));
+    rows = log.entries();
+    expect(rows).toHaveLength(600);
+    expect(rows.some((r) => r.tool === "vimma_api_find")).toBe(false);
+    expect(rows.filter((r) => r.tool === "vimma_keys")).toHaveLength(100);
+    // Newest first, the two kinds in the order they were added.
+    expect(rows[0]?.at).toBe(at + 650_000);
+    expect(rows.at(-1)?.at).toBe(at + 51_000);
+    expect(rows.map((r) => r.at)).toEqual([...rows.map((r) => r.at)].sort((a, b) => b - a));
+    // A page step now pushes out the oldest page step, not an API row.
+    log.add(entry(651));
+    rows = log.entries();
+    expect(rows).toHaveLength(600);
+    expect(rows.filter((r) => r.tool.startsWith("vimma_api_"))).toHaveLength(500);
+    expect(rows.at(-1)?.at).toBe(at + 52_000);
+    expect(API_LOG_SIZE).toBe(500);
+    // The order is the order the rows came, not their times: a row's time is when it began.
+    log.add(api(0));
+    expect(log.entries()[0]).toMatchObject({ at, tool: "vimma_api_call" });
+    log.clear();
+    expect(log.entries()).toEqual([]);
+  });
+
   test("a row: time, client, tool, tab title, keys or URL, outcome", () => {
     const plain = (t: string) => t.replace(/[\u2068\u2069]/g, "");
     expect(plain(logRow(entry()))).toBe(
@@ -1236,6 +1381,7 @@ describe(":mcp log (mcp-drive D14)", () => {
       ["timeout", "no answer (denied)"],
       ["busy", "denied (busy)"],
       ["muted", "denied (muted)"],
+      ["ignored", "denied (muted until it reconnects)"],
       ["cancelled", "cancelled"],
       ["in-use", "denied (the user was using the tab)"],
       ["changed", "denied (the tab changed)"],
@@ -1781,7 +1927,7 @@ describe("the gate's edges", () => {
     const q = queue();
     q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "mute" }, 0);
     q.connect(1, { now: 0 });
-    expect(q.ask(1, READ, 1)).toEqual({ kind: "deny", reason: "muted" });
+    expect(q.ask(1, READ, 1)).toEqual({ kind: "deny", reason: "ignored" });
   });
 
   test("a connection that claimed a live session parks no grant of its own for it", () => {
@@ -2081,5 +2227,62 @@ describe("the gate at its mutation edges", () => {
     const q = queue();
     q.grantConnection(1);
     expect(q.revoke()).toBe(1);
+  });
+});
+
+// docs/specs/agent-apis.md behaviours 39 to 42 (Delivery 13): `m` on an API write's question
+// stores a standing write allowance beside the grant, which it neither makes nor lengthens.
+describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
+  const KEY = "api:github:https://api.github.com:issues/add-labels";
+  test("an allowance never makes or lengthens a grant", () => {
+    const step = fc.oneof(
+      fc.constant({ kind: "more" } as const),
+      fc.constant({ kind: "take" } as const),
+      fc.constant({ kind: "end" } as const),
+    );
+    fc.assert(
+      fc.property(fc.boolean(), fc.array(step, { maxLength: 30 }), (isGranted, steps) => {
+        const q = new AgentQueue();
+        q.connect(1);
+        if (isGranted) q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+        const before = q.grants(1);
+        let at = 1;
+        let taken = 0;
+        let since = 0;
+        for (const s of steps) {
+          if (s.kind === "more") {
+            const asked = waiting(q.ask(1, "vimma_api_call", at, { always: true }));
+            q.answer(asked.id, { kind: "more", key: KEY, data: {} }, at);
+            since = 0;
+          } else if (s.kind === "take") {
+            if (q.takeWrite(1, KEY, at)) {
+              taken++;
+              since++;
+            }
+          } else {
+            q.endWrite(1, KEY);
+          }
+          at++;
+          // At most 10 covered writes after each `m`.
+          expect(since).toBeLessThanOrEqual(10);
+        }
+        expect(q.grants(at)).toEqual(before);
+        // Without a grant, `m` is a yes to its write only: nothing runs unasked.
+        if (!isGranted) expect(taken).toBe(0);
+      }),
+    );
+  });
+
+  test("m at or after the grant's end stores no allowance, as none may outlast the grant", () => {
+    for (const at of [MIN, MIN + 1]) {
+      const q = new AgentQueue();
+      q.connect(1);
+      q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 1 }, 0);
+      const asked = waiting(q.ask(1, "vimma_api_call", 1000, { always: true }));
+      const r = q.answer(asked.id, { kind: "more", key: KEY, data: {} }, at);
+      expect(r).toEqual({ resolved: [{ id: asked.id, allow: true }] });
+      expect(q.conns.get(1)?.grant).toBe(0);
+      expect(q.conns.get(1)?.writes).toBeUndefined();
+    }
   });
 });

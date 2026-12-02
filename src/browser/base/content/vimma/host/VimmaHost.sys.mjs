@@ -56,9 +56,10 @@ import { privateStatus, privateTabCount } from "./private-ops.mjs";
 import { restartAsking, restartOrSay, tabsKeptBy } from "./restart.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
-import { logCells } from "../core/agent-prompt.mjs";
+import { logCells, logMatches } from "../core/agent-prompt.mjs";
 import { PromptKeys } from "./prompt-keys.mjs";
-import { GotoPicker, MCP_LOG } from "../ui/picker.mjs";
+import { McpLogPicker } from "../ui/picker.mjs";
+/** @import { GotoPicker } from "../ui/picker.mjs" */
 import { UrlbarCommands } from "./urlbar-commands.mjs";
 import { UrlbarQueries } from "./urlbar-queries.mjs";
 import { newWindowState } from "./window-state.mjs";
@@ -81,6 +82,7 @@ export { CONFIG_EDIT_TOPIC, CONFIG_RELOAD_TOPIC } from "./runners.mjs";
 export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.mjs";
 
 /** @import { PageFirstQueue } from "../core/page-first.mjs" */
+/** @import { OpenMenus } from "./open-menus.mjs" */
 /** @import { CommandLine } from "../ui/cmdline.mjs" */
 /** @import { HelpOverlay } from "../ui/help-overlay.mjs" */
 /** @import { HintOverlay } from "../ui/hint-overlay.mjs" */
@@ -88,7 +90,7 @@ export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.
 /** @import { Find } from "./find.mjs" */
 /** @import { ElementFocus } from "./element-focus.mjs" */
 /** @import { Notice } from "../ui/notice.mjs" */
-/** @import { AddonPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
+/** @import { AddonPicker, ApiListPicker, DownloadPicker, PermissionPicker, PopupPicker } from "../ui/picker.mjs" */
 /** @import { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs" */
 /** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
 /** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
@@ -194,6 +196,7 @@ const isRemoteBrowserTarget = (target) =>
  *   parent-process page or a chrome field had it
  * @property {PageFirstQueue<DispatchResult>} pageFirst  bindings waiting for the page to leave
  *   their key alone (core page-first.mjs)
+ * @property {OpenMenus} menus  the open menus, which take every key while open (#1862)
  * @property {FirefoxKeys | null} firefoxKeys  Firefox's own shortcuts off (key-handling-batch)
  * @property {() => void} onTabSelect
  * @property {Element | null} focusNow  the element focus last went to in this window
@@ -227,7 +230,8 @@ const isRemoteBrowserTarget = (target) =>
  *   show: every key is theirs (docs/specs/tab-line.md decision 12)
  * @property {GotoPicker} picker  the prefix+g overlay (m2-picker-rename)
  * @property {WorkspacePicker} wsPicker  the prefix+w overlay (m3-workspaces 5)
- * @property {GotoPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md D14)
+ * @property {McpLogPicker} mcpLog  `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md
+ *   D14), all or a filter's (docs/specs/agent-apis.md behaviour 62)
  * @property {GotoPicker} messages  `:messages`, the window's last notices (issue #1686)
  * @property {AddonPicker} addonPicker  the prefix+e overlay (docs/specs/addon-manager.md)
  * @property {PermissionPicker} permissionPicker  `:site` (docs/specs/site-permissions.md)
@@ -242,6 +246,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {ApiTokenField} apiToken  `:api token`'s masked field (docs/specs/agent-apis.md)
  * @property {RequestView} request  `:mcp request`, the waiting question's text whole
  *   (docs/specs/agent-export.md behaviour 7)
+ * @property {ApiListPicker} apiList  `:api` and `:api list` (docs/specs/agent-apis.md decision 60)
  * @property {AgentPrompt} agentPrompt  the agent question line (docs/specs/vimma-mcp.md)
  * @property {AgentPrompt} updatePrompt  the security update question
  *   (docs/specs/update-notices.md)
@@ -291,6 +296,7 @@ function vimmaSurfaceOpen(s) {
     s.rename.isOpen ||
     s.apiToken.isOpen ||
     s.request.isOpen ||
+    s.apiList.isOpen ||
     s.panel.isOpen ||
     s.bookmarks.isOpen ||
     s.outline.isActive ||
@@ -724,26 +730,27 @@ export const VimmaHost = {
     if (states.has(win)) return;
     const keymap = settings.keymap ?? compileKeymap({}, { mac: MAC });
     // `:mcp log` (docs/specs/mcp-drive.md D14), built here beside the gate's import.
-    const mcpLog = new GotoPicker(
-      win,
-      {
-        items: () =>
-          AgentGate.log.map((e, i) => {
-            const { time, text, outcome } = logCells(e);
-            return {
+    // Filtered by `:mcp log <text>`, `:api log <name>` and `l` (agent-apis behaviour 62): the row
+    // keeps its index in the whole log as its id.
+    const mcpLog = new McpLogPicker(win, {
+      items: (filter) =>
+        AgentGate.log.flatMap((e, i) => {
+          if (filter && !logMatches(e, filter)) return [];
+          const { time, text, outcome } = logCells(e);
+          return [
+            {
               kind: /** @type {const} */ ("log"),
               logId: String(i),
               display: text,
               time,
               outcome,
               active: false,
-            };
-          }),
-        activeId: () => null,
-        select: () => {},
-      },
-      MCP_LOG,
-    );
+            },
+          ];
+        }),
+      activeId: () => null,
+      select: () => {},
+    });
     const state = newWindowState(this, win, keymap, {
       runnable: RUNNABLE,
       setBrowserMode: setBrowserModeByUser,
@@ -949,6 +956,7 @@ export const VimmaHost = {
     win.removeEventListener("dialogopen", state.onDialogOpen, true);
     win.removeEventListener("dialogclose", state.onDialogClose, true);
     state.firefoxKeys?.destroy();
+    state.menus.destroy();
     win.removeEventListener("resize", state.onCancelHints);
     win.removeEventListener("mousedown", state.onMouseDown, true);
     win.removeEventListener("wheel", state.onWheel, { capture: true });
@@ -974,6 +982,7 @@ export const VimmaHost = {
     state.rename.destroy();
     state.apiToken.destroy();
     state.request.destroy();
+    state.apiList.destroy();
     state.panel.destroy();
     state.bookmarks.destroy();
     state.outline.destroy();
@@ -1501,7 +1510,7 @@ export const VimmaHost = {
   _mode(state) {
     if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
     if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
-    if (state.request.isOpen) return "help";
+    if (state.request.isOpen || state.apiList.isOpen) return "help";
     if (state.messages.isOpen) return "help";
     if (state.permissionPicker.isOpen) return "help";
     if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
@@ -1579,6 +1588,8 @@ export const VimmaHost = {
     if (/** @type {ChromeKeyEvent} */ (e).isReplyEventFromRemoteContent) return;
     // An Enter or arrow key Vimma pressed itself (enter-key.mjs) is the page's.
     if (pressingKey()) return;
+    // An open menu takes every key, the prefix too, as Firefox's own keys wait for it (#1862).
+    if (state.menus.takesKeys()) return;
     // A notice shown until the next key goes on any key but a bare modifier, before the key's
     // own action can show another (docs/specs/multiple-splits.md, decision 4).
     if (chordFromEvent(e)) state.notice.keyPressed();
@@ -1660,6 +1671,7 @@ export const VimmaHost = {
       state.splitPicker,
       state.bookmarkPicker,
       state.downloadPicker,
+      state.apiList,
       state.mcpLog,
       state.messages,
       state.grep,

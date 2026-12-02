@@ -17,7 +17,8 @@ import {
   parseMcpCommand,
   planMcpSwitch,
 } from "../core/agent.mjs";
-import { requestView } from "../core/agent-prompt.mjs";
+import { logMatches, requestView, triesEnded } from "../core/agent-prompt.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
@@ -194,7 +195,7 @@ export const McpHost = {
     const agent = WorkspaceStore.agent;
     if (!agent) return { missing: true };
     if (WorkspaceStore.agentIsOurs()) return { adopted: null };
-    return { adopted: { name: agent.name, tabs: countTabs(agent) } };
+    return { adopted: { name: agent.name, tabs: countTabs(agent.id) } };
   },
 
   /** The agent workspace's name, as questions and notices show it. */
@@ -203,12 +204,14 @@ export const McpHost = {
   },
 
   /**
-   * `:mcp [on|off|forget|revoke|log|request]`: returns the notice's text, or null while a y/N
+   * `:mcp [on|off|forget|revoke|log [<text>]|request]`: returns the notice's text, or null while a y/N
    * question, the log or the request is open.
    * @param {string | undefined} text
    * @param {(question: string, yes: () => void) => void} ask
    * @param {(text: string) => void} say  the notice, after the answer
-   * @param {() => void} [showLog]  opens `:mcp log`'s list (docs/specs/mcp-drive.md D14)
+   * @param {(filter: import("../core/agent-prompt.mjs").LogFilter | null) => void} [showLog]
+   *   opens `:mcp log`'s list (docs/specs/mcp-drive.md D14), with `:mcp log <text>`'s filter
+   *   (docs/specs/agent-apis.md behaviour 62)
    * @param {(view: { title: string, body: string }, waits: () => boolean) => boolean}
    *   [showRequest]  opens the view of the waiting question's text (docs/specs/agent-export.md
    *   behaviour 7); it stays open only while `waits` holds
@@ -229,14 +232,19 @@ export const McpHost = {
           waiting: gate.waiting.length,
           grants: gate.grants(),
           now: Date.now(),
+          // agent-apis behaviour 42: each standing write allowance with its count.
+          allowances: gate.writeAllowances(),
         });
         // Decision 29: full control's state too, since an agent could use it.
         return `${mcpStatus({ ...this.state, workspace: name })}${activity} · ${ControlHost.status()}`;
       }
       case "revoke": {
         const n = lazy.AgentGate.revoke();
-        return n
-          ? `mcp: ended ${n} agent grant${n === 1 ? "" : "s"}`
+        // agent-apis decision 36: every agent's tried API ends with its grants; a try the user
+        // made with `:api add` stays.
+        const tries = ApiHost.endAgentTries();
+        return n || tries
+          ? `mcp: ended ${n} agent grant${n === 1 ? "" : "s"}${triesEnded(tries)}`
           : "mcp: no agent grants to end";
       }
       case "forget":
@@ -258,11 +266,12 @@ export const McpHost = {
         return null;
       }
       case "log": {
+        const filter = command.filter === undefined ? null : { text: command.filter };
         if (showLog) {
-          showLog();
+          showLog(filter);
           return null;
         }
-        const n = lazy.AgentGate.log.length;
+        const n = lazy.AgentGate.log.filter((e) => !filter || logMatches(e, filter)).length;
         return `mcp log: ${n} agent call${n === 1 ? "" : "s"}`;
       }
       case "on":
@@ -280,7 +289,7 @@ export const McpHost = {
         }
         if (!agent) return "mcp: there is no agent workspace (containers off?)";
         // A workspace of yours that took the name: agents would read what is already in it.
-        const adopted = WorkspaceStore.agentIsOurs() ? null : { tabs: countTabs(agent) };
+        const adopted = WorkspaceStore.agentIsOurs() ? null : { tabs: countTabs(agent.id) };
         const asked = offs;
         ask(mcpOnQuestion(agent.name, adopted), () => {
           if (WorkspaceStore.agent?.id !== agent.id) {
@@ -338,17 +347,19 @@ function forget(ask, say) {
 }
 
 /**
- * The agent workspace's open tabs, in every browser window.
- * @param {{ userContextId: number | null }} agent
+ * The agent workspace's open tabs, in every browser window, its conversations' included
+ * (docs/specs/agent-chat-v2.md V22).
+ * @param {string} id  the agent workspace's
  */
-function countTabs({ userContextId }) {
-  if (userContextId === null) return 0;
+function countTabs(id) {
   let n = 0;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
     const tabs = /** @type {{ userContextId: number, closing?: boolean }[]} */ (
       w.gBrowser?.tabs ?? []
     );
-    n += tabs.filter((t) => t.userContextId === userContextId && !t.closing).length;
+    n += tabs.filter(
+      (t) => !t.closing && WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === id,
+    ).length;
   }
   return n;
 }

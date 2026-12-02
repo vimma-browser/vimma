@@ -51,6 +51,15 @@ describe("fields Vimma must send", () => {
     );
   });
 
+  test("a hover's result that is no object is a protocol failure, not a thrown error", () => {
+    expect(toolResult("vimma_hover", { tab: "9", label: "sd" }, null)).toEqual(
+      broke("Vimma's result has no boolean hovered"),
+    );
+    expect(toolResult("vimma_hover", { tab: "9", label: "sd", release: true }, undefined)).toEqual(
+      broke("Vimma's result has no boolean hovered"),
+    );
+  });
+
   test("only a protocol failure becomes a result: any other error is thrown", () => {
     const result = {
       get tabs(): never {
@@ -409,10 +418,10 @@ describe("a step whose page did not load", () => {
       );
     }
     expect(asked({ unlisted: "loading", loadError: "dnsNotFound" })).toEqual(
-      broke("Vimma's result has a load error without unlisted error"),
+      broke("Vimma's result has a load error without unlisted or unread error"),
     );
     expect(click({ ...step, loadError: "dnsNotFound" })).toEqual(
-      broke("Vimma's result has a load error without unlisted error"),
+      broke("Vimma's result has a load error without unlisted or unread error"),
     );
   });
 });
@@ -730,6 +739,11 @@ describe("refusals in vimma-ctl's words", () => {
       "Vimma has muted this agent after repeated denials (for a minute, or until it " +
         "reconnects). Stop, and ask the user what they want.",
     );
+    // Issue #1786: `x` mutes until the agent reconnects, not for a minute.
+    expect(denied("ignored")).toBe(
+      "The user muted this agent in Vimma until it reconnects. Stop, and ask the user what " +
+        "they want.",
+    );
     expect(denied("changed")).toBe(
       "The tab changed after the user was asked (it navigated, closed or moved), so nothing was " +
         "done. List the tabs again with vimma_tabs.",
@@ -784,6 +798,13 @@ describe("a wait for a used-up rate", () => {
     expect(rateWaitMs({ ...rate, retryAfterMs: 1 })).toBe(1);
     expect(rateWaitMs({ ...rate, retryAfterMs: 1500.5 })).toBeNull();
     expect(rateWaitMs({ ...rate, retryAfterMs: -5 })).toBeNull();
+  });
+
+  test("is not taken for a refusal Vimma marks not to wait out (agent-apis decision 41)", () => {
+    expect(rateWaitMs({ ...rate, retryAfterMs: 60_000, noRetry: true })).toBeNull();
+    expect(failureText({ ...rate, retryAfterMs: 60_000, noRetry: true })).toContain(
+      "The next call is allowed in 60 s.",
+    );
   });
 
   test("is never taken from another denial or a refusal", () => {

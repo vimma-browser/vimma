@@ -86,9 +86,11 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
-- P12. A service's OpenAPI description in `apis.toml` is downloaded only when its service is
-  first used, again with its `ETag` at most once a day while it is used, and on
-  `:api refresh <name>`; **never** when the file is read, and nothing at all while
+- P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
+  first used, again with its `ETag` at most once a day while it is used (after a failed
+  revalidation of a cached index, at most every 5 minutes until one succeeds), and on
+  `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
+  **never** when the file is read, and nothing at all while
   `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
@@ -99,20 +101,33 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
   `vimma_api_call` downloads a description not yet cached before its question, since the
   request it asks about is built from the index. An agent's proposal of a service downloads
-  its description once, only after the user's yes (12-agents-mcp.md M73), from the `spec` the
-  question showed, to check that it names `base`'s origin; a refused proposal keeps nothing of
-  it. It tells the description's host only that this browser asked for it. At most
+  its description once, only after the user's `t` or `k` (12-agents-mcp.md M73), from the
+  `spec` the question showed, to check that it names `base`'s origin; a refused proposal keeps
+  nothing of it, and a tried one keeps its index in memory only, never in the profile. The
+  user's `:api add <address>` downloads the description at that address before its question,
+  since the question shows the `base` taken from it. It tells the description's host only that this browser asked for it. At most
   32 MiB of the unpacked body is read, counted as each piece arrives, so a compression bomb is
   stopped there rather than buffered. The download and a file's
   read happen in the parent; the worker that converts the description is handed its bytes and
   makes no request and reads no file, so no message to it can reach the network or the disk. What is kept afterwards
-  is the compiled operation index, in `<profile>/vimma/apis/` (mode 0600), which holds the
-  `spec` address or path and nothing else of the user's; an index whose service leaves
-  `apis.toml` is deleted at the next read, and the whole folder when the feature turns off.
+  is the compiled operation index, in `<profile>/vimma/api-index/` (mode 0600), which holds the
+  `spec` address or path and nothing else of the user's. A download that fails, or a
+  downloaded description that no longer converts, leaves the last good index in force and in the
+  cache (behaviour 65), while a description file that no longer converts leaves none, and the time and reason of the failure are held in memory only; an index whose service leaves
+  `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
+  folder when the feature turns off. The indexes earlier builds kept in `<profile>/vimma/apis/`
+  (only the files named by a hash) are deleted at the first read. Beside the stored tokens,
+  `<profile>/vimma/api-tokens.json` (mode 0600) keeps for each token entered the origin it is
+  bound to, the date it was entered, the expiry date the user typed and the expiry notice last
+  said, never any part of the token (12-agents-mcp.md M71); an entry goes when its token is
+  forgotten. A service whose file sets `token_query` (behaviour 53) gets its key in each
+  request's address, which the service and any proxy on the way see and may log, as they would
+  for any client of that service; Vimma shows and keeps that address with `[token]` in its
+  place (12-agents-mcp.md M71), and the guide advises a header where the service takes one.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
   [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`apis_toml_is_read_and_an_error_keeps_the_last_good_services`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`service_files_are_read_and_an_error_puts_only_its_own_out_of_force`](../../tests/browser/browser_vimma_agent_apis.js),
   [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
@@ -120,4 +135,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_description_on_a_name_of_a_local_address_is_not_downloaded`](../../tests/browser/browser_vimma_agent_apis_local.js),
   [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_failed_refresh_keeps_the_index_and_marks_the_row`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
+  [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
+  [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)

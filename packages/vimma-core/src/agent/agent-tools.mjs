@@ -13,6 +13,8 @@ export { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST };
 
 /** @typedef {import("./agent-providers.mjs").ToolDef} AgentToolDef */
 
+/** The tools that reach a service's API (docs/specs/agent-apis.md decision 11). */
+const API_TOOLS = Object.freeze(["vimma_api_find", "vimma_api_call", "vimma_api_propose"]);
 /** `vimma_save` (docs/specs/agent-export.md behaviours 6 to 11). */
 export const SAVE_TOOL_DEF = Object.freeze({
   name: "vimma_save",
@@ -47,13 +49,17 @@ export const SAVE_TOOL_DEF = Object.freeze({
 
 /**
  * The tools offered to a model. A model without vision gets no `vimma_screenshot`, which it
- * could not use and whose definition costs tokens on every request (B7).
- * @param {{ vision: boolean }} opts
+ * could not use and whose definition costs tokens on every request (B7). The API tools are
+ * offered only while apis/ holds a service (docs/specs/agent-apis.md decision 11), for the
+ * same reason: the built-in agent reads the configuration, where `vimma-ctl mcp` cannot.
+ * @param {{ vision: boolean, apis?: boolean }} opts  apis: a service is in force (default false)
  * @returns {AgentToolDef[]}
  */
-export function agentTools({ vision }) {
+export function agentTools({ vision, apis = false }) {
   return [
-    ...AGENT_TOOL_LIST.filter((t) => vision || t.name !== "vimma_screenshot"),
+    ...AGENT_TOOL_LIST.filter(
+      (t) => (vision || t.name !== "vimma_screenshot") && (apis || !API_TOOLS.includes(t.name)),
+    ),
     SAVE_TOOL_DEF,
   ].map((t) => ({
     name: t.name,

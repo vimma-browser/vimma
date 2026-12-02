@@ -216,7 +216,7 @@ add_task(async function no_request_is_sent_while_firefoxs_local_network_check_is
   await SpecialPowers.popPrefEnv();
 });
 
-/** A description with one read on `/pets`, written beside apis.toml. */
+/** A description with one read on `/pets`, written beside its service file in apis/. */
 const DESCRIPTION = JSON.stringify({
   openapi: "3.0.3",
   info: { title: "Local", version: "1" },
@@ -228,10 +228,11 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
   const server = listen();
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-local");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
-  await IOUtils.writeUTF8(PathUtils.join(dir, "pets.json"), DESCRIPTION);
+  await IOUtils.makeDirectory(PathUtils.join(dir, "apis"));
+  await IOUtils.writeUTF8(PathUtils.join(dir, "apis", "pets.json"), DESCRIPTION);
   await IOUtils.writeUTF8(
-    PathUtils.join(dir, "apis.toml"),
-    `[api.near]\nspec = "pets.json"\nbase = "https://${NAME}:${server.port}"\n`,
+    PathUtils.join(dir, "apis", "near.toml"),
+    `spec = "pets.json"\nbase = "https://${NAME}:${server.port}"\n`,
   );
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -246,7 +247,7 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
     Assert.deepEqual(
       ApiHost.services.map((/** @type {{ name: string }} */ s) => s.name),
       ["near"],
-      "the name passes apis.toml's own check: only the check at connect time can stop it",
+      "the name passes the service file's own check: only the check at connect time can stop it",
     );
     const c = new Client(/** @type {number} */ (VimmaControl.port));
     await c.handshake({ protocol: 2, role: "agent" });
@@ -288,9 +289,10 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
   const server = listen();
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-local");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.makeDirectory(PathUtils.join(dir, "apis"));
   await IOUtils.writeUTF8(
-    PathUtils.join(dir, "apis.toml"),
-    `[api.near]\nspec = "https://${NAME}:${server.port}/openapi.json"\nbase = "https://api.vimma-test.example"\n`,
+    PathUtils.join(dir, "apis", "near.toml"),
+    `spec = "https://${NAME}:${server.port}/openapi.json"\nbase = "https://api.vimma-test.example"\n`,
   );
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -303,7 +305,7 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
     const said = await ApiHost.refresh("near");
     Assert.equal(
       said.text,
-      "api near: the description's address is at a local address, which Vimma does not download from",
+      "near: description unreachable (the description's address is at a local address, which Vimma does not download from)",
     );
     await until(
       () => server.seen.closed === server.seen.accepted,
@@ -378,8 +380,9 @@ add_task(async function vimma_api_call_write_to_a_name_vimma_counts_local_sends_
   Services.obs.addObserver(observe, "http-on-opening-request");
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-local");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
+  await IOUtils.makeDirectory(PathUtils.join(dir, "apis"));
   await IOUtils.writeUTF8(
-    PathUtils.join(dir, "pets.json"),
+    PathUtils.join(dir, "apis", "pets.json"),
     JSON.stringify({
       openapi: "3.0.3",
       info: { title: "Bench", version: "1" },
@@ -394,8 +397,8 @@ add_task(async function vimma_api_call_write_to_a_name_vimma_counts_local_sends_
     }),
   );
   await IOUtils.writeUTF8(
-    PathUtils.join(dir, "apis.toml"),
-    `[api.bench]\nspec = "pets.json"\nbase = "https://${BENCH_NAME}"\n`,
+    PathUtils.join(dir, "apis", "bench.toml"),
+    `spec = "pets.json"\nbase = "https://${BENCH_NAME}"\n`,
   );
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -460,5 +463,5 @@ add_task(async function a_request_firefox_refuses_to_open_resolves_as_failed() {
     maxBytes: 1024,
     timeoutMs: 10_000,
   });
-  Assert.deepEqual(r, { kind: "error" });
+  Assert.deepEqual(r, { kind: "error", unsent: true });
 });

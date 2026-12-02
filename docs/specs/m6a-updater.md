@@ -686,6 +686,17 @@ request with the `security` label, because a Vimma security fix needs the same p
 a Firefox one. docs/runbook/ci-update-keys-and-update-host.md, "Update signing keys and the update
 host", step 7, and docs/security/16-update-check.md UP7.)
 
+(Since changed: a pull request counts when it has the `security-fix` label, not the `security`
+label, because `security` marks a change that touches a security area and needs a fresh review,
+which features carry too (CONTRIBUTING.md, "Triage"). Counting it offered 0.1.26 as a security
+update, with the restart question and the red status-bar segment, for a hardening change that
+fixed nothing users had to hurry for, and a prompt that is often wrong teaches users to ignore it.
+`security-fix` marks a change whose release users should be urged to install. A Firefox bump with
+the `security` label still counts, because the autopilot labels a bump whose advisories it could
+not read that way (firefox-versions G3); a pull request with the `upstream` label, which the
+autopilot puts on its bumps alone, counts as a bump too, so a bump squashed under another subject
+is not missed. Label names are matched without case, as GitHub matches them.)
+
 - **Urgency** is computed in `update-sign` by `tools/update/urgency.mjs`: the release is urgent
   when any commit since the previous tag is an `upstream: firefox <version>` bump whose PR carried
   the `security` label, the same classification `tools/upstream/detect.mjs` (since changed:
@@ -693,7 +704,8 @@ host", step 7, and docs/security/16-update-check.md UP7.)
   automatic release on. The advisory IDs in those subjects (firefox-versions decision 9) go into
   `vimmaAdvisories`. (Since changed: no `urgency.mjs` was written; `urgencyOf` in
   `tools/update/manifest.ts` computes it, in update-publish.yml's `prepare` job, from the commits
-  `manifest.ts commits` lists.)
+  `manifest.ts commits` lists, with the `fix(security)` and `security-fix` rules of the notes
+  above.)
 - **Direct push, not a PR**, to the manifest repository, because a PR would need a merge, a
   manual step. The deploy key can write only that repository, and the commit touches only the
   `updates/` tree. A CI check there cannot stop a bad push, because Cloudflare deploys without

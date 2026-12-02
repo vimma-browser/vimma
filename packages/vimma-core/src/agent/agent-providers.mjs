@@ -250,7 +250,12 @@ const estimate = (chars) => Math.ceil(chars / 4);
  * NaN would keep them from ever reaching a limit (security.md M41).
  */
 const count = (/** @type {unknown} */ n) =>
-  typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
+  Number.isFinite(n) &&
+  // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by Number.isFinite, which is false for anything that is not a number
+  typeof n === "number" &&
+  n >= 0
+    ? n
+    : null;
 
 /**
  * A reply's usage, or its estimate where the server gave none (B10): without a valid input count

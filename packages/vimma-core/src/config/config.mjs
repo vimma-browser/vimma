@@ -324,10 +324,9 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
-  // docs/specs/agent-apis.md behaviour 4: accepted while the agent APIs are behind
-  // vimma.feature.agent_apis, and listed in defaults.toml with the feature's last pull request.
+  // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
-  // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service, likewise.
+  // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
   "api_propose",
   // docs/specs/agent-export.md behaviour 9: the most characters of a vimma_save file.
   "save_max_chars",

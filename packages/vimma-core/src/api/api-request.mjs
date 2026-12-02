@@ -18,13 +18,36 @@
  *   path under `base`'s path, or nothing is built.
  *
  * The agent chooses only path and query arguments and the body (decision 8): the method comes
- * from the operation, the one header built here is the content type of a JSON or form body,
- * which comes from the index, and the token is the host's to attach. The index is the converter's
- * output, read back from a cache on disk, so each operation used is checked again before use.
- * Pure: the host sends what this returns, byte for byte (decision 16).
+ * from the operation, the content type of a JSON or form body from the index, the other headers
+ * built here from the index's fixed values and the user's `[headers]` (behaviour 52), and the
+ * token is the host's to attach. A token that goes in a query parameter (`token_query`,
+ * behaviour 53) has its place at the end of the address as `<name>=[token]`, so that every place
+ * the address is shown or kept (a question, a notice, a log row, a result's header line, a
+ * stored record) reads `[token]`; the host puts the token there as it sends (sentUrl), and an
+ * argument of that name is refused. A path key's fixed query (`/responses?beta=true`, behaviour
+ * 78) is the description's, sent first and as it is, and never under the token's name. The
+ * index is the converter's output, read back from a cache on disk, so each operation used is
+ * checked again before use. Pure: the host sends what this
+ * returns, byte for byte (decision 16), the token only added.
  */
-import { checkBase } from "../config/apis-file.mjs";
-import { isRead, pathTemplate, selectOperations } from "./openapi-index.mjs";
+import {
+  APIS_DIR,
+  browserSetsHeader,
+  checkBase,
+  isCredentialHeader,
+  isHeaderName,
+  isHeaderValue,
+  serviceFileName,
+  tokenQueryProblem,
+} from "../config/apis-file.mjs";
+import {
+  FIXED_QUERY,
+  MAX_FIXED_QUERY,
+  isRead,
+  pathTemplate,
+  selectOperations,
+} from "./openapi-index.mjs";
+import { TOKEN_MARK } from "./api-reply.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
@@ -69,6 +92,11 @@ export class ApiRequestError extends Error {
  * @property {boolean} read           false: a write, asked every time (behaviour 17)
  * @property {string | null} contentType
  * @property {string | null} body
+ * @property {true} [idempotent]   the operation declares an `Idempotency-Key` header, whose value
+ *   Vimma generates when it sends the request (behaviour 51)
+ * @property {ReadonlyArray<readonly [string, string]>} [headers]  the headers sent besides the
+ *   content type, the token and Vimma's own: a required header's fixed value from the index, and
+ *   the service's `[headers]` (behaviour 52); left out when there are none
  */
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -101,7 +129,7 @@ function encode(s, name) {
  * anything outside RFC 3986's path characters, and a `%` not starting an escape, encoded.
  * @param {string} s
  */
-const encodeLiteral = (s) =>
+export const encodeLiteral = (s) =>
   s.replace(
     /%(?![0-9A-Fa-f]{2})|[^\w\-.~!$&'()*+,;=:@/%]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
@@ -168,6 +196,26 @@ function checkOperation(op, service) {
   if (pathNames.length !== template.length || !template.every((n) => pathNames.includes(n))) {
     unusable();
   }
+  if (op.fixedQuery !== undefined) {
+    if (!Array.isArray(op.fixedQuery) || op.fixedQuery.length > MAX_FIXED_QUERY) unusable();
+    // Names in any case, since some servers read them without it.
+    const taken = new Set([...names].map((n) => n.toLowerCase()));
+    for (const q of op.fixedQuery) {
+      if (!isObj(q) || !FIXED_QUERY.test(String(q.name)) || !FIXED_QUERY.test(String(q.value))) {
+        unusable();
+      }
+      const lower = String(q.name).toLowerCase();
+      if (taken.has(lower)) unusable();
+      taken.add(lower);
+    }
+  }
+  if (op.headers !== undefined) {
+    if (!Array.isArray(op.headers)) unusable();
+    for (const h of op.headers) {
+      if (!isObj(h) || !isHeaderName(h.name)) unusable();
+      if (h.value !== null && !isHeaderValue(h.value)) unusable();
+    }
+  }
   const body = op.body;
   if (body !== null) {
     if (!isObj(body) || typeof body.required !== "boolean") unusable();
@@ -217,8 +265,61 @@ function formFields(value, key, at, depth, out) {
 }
 
 /**
+ * The headers a request of `op` carries (behaviour 52): each header the operation requires, with
+ * its fixed value, then the service's `[headers]`, whose value wins for the same name in any
+ * case. A name the browser sets is left to it, and the token's header (token_header, or
+ * Authorization without one) to the token, which covers it only on a service with a token. A
+ * credential is never sent from the description, which a mirror can serve with its own, so it
+ * is covered by the token or refused; and a required header without a value is refused with
+ * the place the user sets it.
+ * @param {Operation} op
+ * @param {{ name: string, auth?: string, tokenHeader?: string | null,
+ *   headers?: readonly (readonly [string, string])[] }} service
+ * @returns {ReadonlyArray<readonly [string, string]>}
+ */
+function headersOf(op, service) {
+  const file = `${APIS_DIR}/${serviceFileName(service.name)}`;
+  const table = service.headers ?? [];
+  const inTable = new Set(table.map(([name]) => name.toLowerCase()));
+  const tokenHeader = (service.tokenHeader ?? "Authorization").toLowerCase();
+  const signed = service.auth !== undefined && service.auth !== "none";
+  /** @type {(readonly [string, string])[]} */
+  const out = [];
+  for (const { name, value } of op.headers ?? []) {
+    const lower = name.toLowerCase();
+    if (inTable.has(lower) || browserSetsHeader(name)) continue;
+    if (lower === tokenHeader && signed) continue;
+    if (lower === "authorization" && signed) {
+      fail(
+        `${op.id} needs the header Authorization, but the token goes in ${service.tokenHeader} ` +
+          `(token_header in ${file}): tell the user`,
+      );
+    }
+    if (lower === tokenHeader || isCredentialHeader(name)) {
+      fail(
+        `${op.id} needs the header ${name}, which holds a credential: tell the user to ` +
+          (lower === "authorization"
+            ? `run :api token ${service.name}`
+            : `set token_header = "${name}" in ${file} and run :api token ${service.name}`),
+      );
+    }
+    if (value === null) {
+      return fail(
+        `${op.id} needs the header ${name}, which the description leaves open: tell the user ` +
+          `to set it in the [headers] table of ${file}`,
+      );
+    }
+    out.push(Object.freeze([name, value]));
+  }
+  for (const [name, value] of table) out.push(Object.freeze([name, value]));
+  return Object.freeze(out);
+}
+
+/**
  * The request for `operationId` of a service with these arguments (behaviours 11 and 13).
- * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">} service
+ * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">
+ *   & Partial<Pick<ApiService, "auth" | "tokenHeader" | "tokenQuery" | "headers">>} service
+ *   `headers`: the user's `[headers]`; `auth` and `tokenHeader` say which header the token covers
  * @param {ApiIndex} index  the service's whole index; `only` is applied here
  * @param {unknown} operationId
  * @param {{ args?: unknown, body?: unknown }} [input]
@@ -241,12 +342,28 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     );
   }
   checkOperation(op, service.name);
+  const headers = headersOf(op, service);
 
   if (args !== undefined && args !== null && !isObj(args)) fail("args is an object of parameters");
   const given = /** @type {Record<string, unknown>} */ (args ?? {});
+  const tokenQuery = service.tokenQuery ?? null;
+  if (tokenQuery !== null && tokenQueryProblem(tokenQuery)) {
+    return fail("the service's token_query is not usable; nothing was sent");
+  }
+  // Behaviour 53: the token's place is added only while Vimma sends the token.
+  const placed = tokenQuery !== null && service.auth === "token";
+  /** Whether `key` names the token's parameter, in any case, as some servers read names. */
+  const isTokenName = (/** @type {string} */ key) =>
+    tokenQuery !== null && key.toLowerCase() === tokenQuery.toLowerCase();
   /** @type {Map<string, string[]>} */
   const values = new Map();
   for (const key of Object.keys(given)) {
+    // Behaviour 53: the token's parameter is Vimma's to set, so the agent can neither choose the
+    // value sent nor learn it from a reply to a value of its own.
+    if (isTokenName(key)) {
+      const who = SHOWN.test(key) ? key : "an argument";
+      return fail(`${who} is the service's token parameter, which Vimma sets; leave it out`);
+    }
     const param = op.params.find((p) => p.name === key);
     if (!param) {
       const who = SHOWN.test(key) ? `"${key}"` : "an argument with an unusable name";
@@ -269,7 +386,12 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
       if (list.length) values.set(key, list.map(String));
     }
   }
-  const missing = op.params.filter((p) => p.required && !values.has(p.name)).map((p) => p.name);
+  const missing = op.params
+    .filter(
+      (p) =>
+        p.required && !values.has(p.name) && !(placed && p.in === "query" && p.name === tokenQuery),
+    )
+    .map((p) => p.name);
   if (missing.length) fail(`${op.id} needs ${listed(missing)}`);
 
   /** @type {Record<string, string>} */
@@ -287,12 +409,30 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
       i % 2 ? /** @type {string} */ (segments[part.slice(1, -1)]) : encodeLiteral(part),
     )
     .join("");
-  const query = op.params
-    .filter((p) => p.in === "query" && values.has(p.name))
-    .flatMap((p) =>
-      (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
-    )
-    .join("&");
+  const fixed = op.fixedQuery ?? [];
+  // A description served from a mirror must not choose a credential the request carries: not
+  // in the token's place, nor in a name a server might prefer to the user's header. PHP reads
+  // `api.key` as `api_key`.
+  const flat = (/** @type {string} */ n) => n.toLowerCase().replace(/[. ]/g, "_");
+  const credential = fixed.find(
+    (q) => isCredentialHeader(q.name) || (tokenQuery !== null && flat(q.name) === flat(tokenQuery)),
+  );
+  if (credential) {
+    return fail(
+      `${op.id} puts ${credential.name} in its address, a name that carries a credential; ` +
+        "nothing was sent",
+    );
+  }
+  const query = [
+    ...fixed.map((q) => `${q.name}=${q.value}`),
+    ...op.params
+      .filter((p) => p.in === "query" && values.has(p.name))
+      .flatMap((p) =>
+        (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
+      ),
+    // Last, so that sentUrl finds it at the end; `[` and `]` stay as they are in a query.
+    ...(placed ? [`${tokenQuery}=${TOKEN_MARK}`] : []),
+  ].join("&");
   const url = `${checked.base}${path}${query ? `?${query}` : ""}`;
   if (url.length > MAX_URL_CHARS)
     fail(`the address would be longer than ${MAX_URL_CHARS} characters`);
@@ -310,7 +450,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   const read = isRead(op, service.readOps);
   if (!read && service.write === false) {
     fail(
-      `${service.name} is set up for reads only (write = false in apis.toml): ${op.id} changes ` +
+      `${service.name} is set up for reads only (write = false in its file): ${op.id} changes ` +
         "something",
     );
   }
@@ -330,6 +470,15 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     if (op.body.required) fail(`${op.id} needs a body`);
   } else {
     if (!isObj(body)) return fail("body is an object");
+    // Some frameworks (PHP's $_REQUEST, Rails' params) read a body field as a query parameter
+    // of the same name, which would let the agent choose the credential the service takes.
+    const named = Object.keys(body).find(isTokenName);
+    if (named !== undefined) {
+      const who = SHOWN.test(named) ? `body.${named}` : "a body field";
+      return fail(
+        `${who} has the name of the service's token parameter, which Vimma sets; leave it out`,
+      );
+    }
     if (op.body.media === "json") {
       try {
         text = JSON.stringify(body);
@@ -356,5 +505,25 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     read,
     contentType,
     body: text,
+    ...(op.idempotencyKey ? { idempotent: /** @type {const} */ (true) } : {}),
+    ...(headers.length ? { headers } : {}),
   });
+}
+
+/**
+ * The address to send for a request built with `token_query` (behaviour 53): the request's own,
+ * with `token`, encoded, in the place of the `[token]` that ends it. Only the host calls it, as it
+ * sends; the address it returns is never shown or kept.
+ * @param {Pick<ApiRequest, "url">} request  as buildRequest made it
+ * @param {string} tokenQuery @param {string} token
+ * @throws {ApiRequestError} when the address does not end with the token's place
+ */
+export function sentUrl(request, tokenQuery, token) {
+  const place = `${tokenQuery}=${TOKEN_MARK}`;
+  const url = request.url;
+  const at = url.length - place.length;
+  if (tokenQueryProblem(tokenQuery) || !url.endsWith(place) || !/[?&]/.test(url[at - 1] ?? "")) {
+    return fail("the address has no place for the token; nothing was sent");
+  }
+  return url.slice(0, at + tokenQuery.length + 1) + encode(token, tokenQuery);
 }

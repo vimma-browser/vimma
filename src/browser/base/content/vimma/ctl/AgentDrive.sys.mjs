@@ -100,6 +100,7 @@ const NOT_ALLOWED = /** @type {Record<string, string>} */ ({
   user: "the user did not allow loading",
   timeout: "no answer in Vimma to loading",
   muted: "this agent is muted in Vimma; it did not load",
+  ignored: "the user muted this agent in Vimma until it reconnects; it did not load",
   busy: "too many agent requests wait in Vimma; it did not load",
   cancelled: "the question was withdrawn; it did not load",
 });
@@ -109,6 +110,7 @@ const NOT_PAID = /** @type {Record<string, string>} */ ({
   user: "the user said no at the payment checkpoint; nothing was loaded",
   timeout: "no answer in Vimma at the payment checkpoint; nothing was loaded",
   muted: "this agent is muted in Vimma; nothing was loaded",
+  ignored: "the user muted this agent in Vimma until it reconnects; nothing was loaded",
   busy: "too many agent requests wait in Vimma; nothing was loaded",
   cancelled: "the payment question was withdrawn; nothing was loaded",
 });

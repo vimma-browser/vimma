@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { chatKey, parseAgentCommand } from "../src/agent/agent-chat.mjs";
 import {
   NO_TAB,
+  givenReopenedNotice,
   ownerRefusal,
   releaseRefusal,
   releasedNotice,
@@ -79,4 +80,12 @@ describe("releasing a tab (Behaviour 18, 19)", () => {
       'tab "Maito · Kauppa" belongs to built-in · New conversation; release it there first',
     );
   });
+});
+
+// docs/specs/agent-chat-v2.md Behaviour 38: a given tab is reopened in the conversation's own
+// container, without its logins, and the transcript says so.
+test("a tab given by P says it was reopened signed out", () => {
+  expect(givenReopenedNotice("Maito · Kauppa")).toBe(
+    'you gave tab "Maito · Kauppa" (reopened signed out)',
+  );
 });

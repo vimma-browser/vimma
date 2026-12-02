@@ -18,6 +18,12 @@ const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const RENAME_LABEL = "rename tab: ";
 const RENAME_PLACEHOLDER = "empty: back to the page title";
+/**
+ * Set on the chrome root while the line is open, with its height: cmdline.css moves the notice
+ * above it, as above the command line, so that no notice covers the end of a y/N question.
+ */
+const OPEN_ATTR = "vimma-rename-open";
+const HEIGHT_VAR = "--vimma-rename-height";
 
 /**
  * @typedef {object} RenameCallbacks
@@ -52,12 +58,16 @@ export class RenamePrompt {
     this.answerAfter = 0;
     /** @type {Record<string, () => void> | null} a `choose` question's answers, by key */
     this.choices = null;
+    /** A `choose` question matches keys as typed (`T` is not `t`), not lower-cased. */
+    this.exact = false;
     /** @type {((text: string) => void) | null} a `prompt`'s Enter, while one is open */
     this.submit = null;
     /** @type {((before: string) => string[]) | null} a `prompt`'s Tab candidates */
     this.completer = null;
     /** @type {{ candidates: string[], index: number, after: string } | null} while Tab cycles */
     this.cycle = null;
+    /** @type {ResizeObserver | null} */
+    this.resizeObserver = null;
   }
 
   get isOpen() {
@@ -99,10 +109,17 @@ export class RenamePrompt {
    * Esc answers nothing.
    * @param {string} question
    * @param {Record<string, () => void>} choices
+   * @param {{ settleMs?: number, exact?: boolean }} [options]  keys within `settleMs` of it
+   *   showing are ignored; `exact`: a key answers only as typed (`T` is not `t`; `Escape` and
+   *   `Enter` by name)
+   * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
    */
-  choose(question, choices) {
-    if (!this.show(`${question} `, "", question, "alertdialog")) return;
+  choose(question, choices, { settleMs = 0, exact = false } = {}) {
+    if (!this.show(`${question} `, "", question, "alertdialog")) return false;
     this.choices = choices;
+    this.exact = exact;
+    this.answerAfter = settleMs ? Date.now() + settleMs : 0;
+    return true;
   }
 
   /**
@@ -151,6 +168,7 @@ export class RenamePrompt {
     el.setAttribute("aria-label", ariaLabel);
     input.value = "";
     /** @type {HTMLElement} */ (this.el).hidden = false;
+    this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     input.focus();
     this.changed();
     dropped?.();
@@ -180,6 +198,7 @@ export class RenamePrompt {
       focusOpener(this.win, /** @type {Element} */ (opener));
     }
     /** @type {HTMLElement} */ (this.el).hidden = true;
+    this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     this.changed();
     no?.();
   }
@@ -187,6 +206,9 @@ export class RenamePrompt {
   /** Close and remove the element (VimmaHost.uninit). */
   destroy() {
     this.close({ restoreFocus: false });
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.win.document.documentElement.style.removeProperty(HEIGHT_VAR);
     this.el?.remove();
     this.el = this.input = null;
   }
@@ -201,13 +223,15 @@ export class RenamePrompt {
     const choices = this.choices;
     if (choices) {
       if (["Shift", "CapsLock"].includes(e.key)) return;
-      if (e.repeat) {
+      // A key held from before, or typed within the settle time of a question that came after a
+      // wait (`:api add`'s download), is not an answer.
+      if (e.repeat || (this.answerAfter && Date.now() < this.answerAfter)) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
       this.close();
-      const key = e.key === "Enter" ? "Enter" : e.key.toLowerCase();
+      const key = e.key === "Enter" || this.exact ? e.key : e.key.toLowerCase();
       if (Object.hasOwn(choices, key)) choices[key]?.();
     } else if (yes) {
       // Modifier keys alone (shift for `Y`) are not an answer.
@@ -324,6 +348,16 @@ export class RenamePrompt {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
+    // The panel's height as a long question wraps, for the notice above it (as ui/cmdline.mjs).
+    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
+      this.win
+    ).ResizeObserver;
+    this.resizeObserver = new Observer(() => {
+      if (!this.isOpen) return;
+      const height = Math.ceil(panel.getBoundingClientRect().height);
+      doc.documentElement.style.setProperty(HEIGHT_VAR, `${height}px`);
+    });
+    this.resizeObserver.observe(panel);
     this.el = container;
     this.input = input;
     return input;

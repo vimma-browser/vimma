@@ -13,7 +13,9 @@
 // one; `:route add` appends one `[[routes]]` table to the routes file (routes.toml when it
 // exists, else config.toml; routes-file decision 7), checked to parse first; the built-in agent's setup, `:siteunbind --save` / `:sitebind --delete` and the setup's
 // keys (setConfigKeys, docs/specs/setup-v2.md decision 5) edit their own lines (rewriteConfig);
-// a yes to an agent's proposal appends one `[api.<name>]` table to apis.toml (ApiHost.addProposed).
+// a yes to an agent's proposal creates its own file in apis/, never over one (ApiHost.addProposed),
+// `:api remove` / `:api restore` move a service's files aside and back, and `:api rename` moves
+// one to its new name.
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
 
@@ -36,7 +38,14 @@ import {
   parseRoutesFile,
   routesInForce,
 } from "../core/routes-file.mjs";
-import { APIS_FILE, MAX_APIS_FILE_BYTES } from "../core/apis-file.mjs";
+import {
+  APIS_DIR,
+  MAX_SERVICES,
+  MAX_SERVICE_FILE_BYTES,
+  newestRemoved,
+  removedName,
+  serviceFiles,
+} from "../core/apis-file.mjs";
 import { formatConfigTemplate } from "../core/defaults.mjs";
 import { editSiteUnbindText } from "../core/site-edit.mjs";
 import { updatesCheckAfterRead } from "../core/updates.mjs";
@@ -76,8 +85,9 @@ import {
 /** @import { ActiveConfig, ConfigError, ResolvedConfig } from "../core/config.mjs" */
 /** @import { RoutesFile } from "../core/routes-file.mjs" */
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -362,7 +372,7 @@ function showErrors() {
       ...bookmarksErrors,
       ...routesFileErrors,
       ...routesWarnings.map(warning),
-      ...ApiHost.errors,
+      ...ApiHost.statusErrors,
     ],
     configFile: PathUtils.filename(errorsPath || configPath()),
   });
@@ -561,7 +571,10 @@ async function readConfig(path, maxBytes = MAX_CONFIG_FILE_BYTES) {
     signature = signatureHead(path, info);
     if (info.type !== "regular") return { problem: "not a regular file; not read", signature };
     const tooLarge = {
-      problem: `larger than ${maxBytes / (1024 * 1024)} MiB; not read`,
+      problem:
+        maxBytes < 1024 * 1024
+          ? `larger than ${maxBytes / 1024} KiB; not read`
+          : `larger than ${maxBytes / (1024 * 1024)} MiB; not read`,
       signature,
     };
     if ((info.size ?? 0) > maxBytes) return tooLarge;
@@ -729,7 +742,9 @@ function poll(force = false) {
   running = check(force)
     .catch((e) => console.error("vimma: config check failed", e))
     .then(() => checkApis(force))
-    .catch((e) => console.error("vimma: apis.toml check failed", e))
+    .catch((e) => console.error("vimma: apis/ check failed", e))
+    .then(() => sayTokenExpiry())
+    .catch((e) => console.error("vimma: the API tokens' expiry check failed", e))
     .finally(() => {
       running = null;
       if (again) {
@@ -740,13 +755,31 @@ function poll(force = false) {
   return running;
 }
 
-/** apis.toml's signature at the last read; "" while the feature is off or before a read. */
+/** The folder apis/'s signature at the last read; "" while the feature is off or before one. */
 let apisSignature = "";
 
+/** The folder of service files beside config.toml (docs/specs/agent-apis.md behaviour 27). */
+const apisDir = () => PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_DIR);
+
 /**
- * apis.toml beside config.toml (docs/specs/agent-apis.md behaviour 1), read as routes.toml is
- * and handed to ApiHost, only while vimma.feature.agent_apis is on (decision 18). Its errors
- * join the status bar's.
+ * Every name in the folder, or null when it is missing (or is not a folder).
+ * @param {string} dir
+ * @returns {Promise<string[] | null>}
+ */
+async function folderNames(dir) {
+  try {
+    const info = await IOUtils.stat(dir);
+    if (info.type !== "directory") return null;
+    return (await IOUtils.getChildren(dir)).map((p) => PathUtils.filename(p));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The folder apis/ beside config.toml (docs/specs/agent-apis.md behaviours 27 to 29), its service
+ * files read as routes.toml is and handed to ApiHost, only while vimma.feature.agent_apis is on
+ * (decision 18). A file's errors put only its own service out of force and join the status bar's.
  * @param {boolean} force  read even when unchanged (`:source`)
  */
 async function checkApis(force) {
@@ -754,24 +787,69 @@ async function checkApis(force) {
     if (apisSignature === "") return;
     apisSignature = "";
     const had = ApiHost.errors.length > 0;
-    ApiHost.fileRead(null);
+    await ApiHost.folderRead(null);
     if (had) showErrors();
     return;
   }
-  const path = PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE);
-  const got = await readConfig(path, MAX_APIS_FILE_BYTES);
-  if (!force && got.signature === apisSignature) return;
-  apisSignature = got.signature;
-  const shown = JSON.stringify(ApiHost.errors);
-  if ("missing" in got) {
-    ApiHost.fileRead(
-      isLink(path)
-        ? { path, problem: "a link to a missing file; not read" }
-        : { path, missing: true },
-    );
-  } else
-    ApiHost.fileRead("text" in got ? { path, text: got.text } : { path, problem: got.problem });
-  if (JSON.stringify(ApiHost.errors) !== shown) showErrors();
+  const dir = apisDir();
+  const names = await folderNames(dir);
+  /** @type {import("../services/ApiHost.sys.mjs").ServiceFileRead[]} */
+  const files = [];
+  // A folder that is there but cannot be listed is an error the status bar shows, not "none".
+  if (names === null && (isLink(dir) || existsNow(dir))) {
+    files.push({
+      fileName: "",
+      path: dir,
+      problem: "not a folder Vimma can read; no service read",
+    });
+  }
+  const { read, over } = serviceFiles(names ?? []);
+  const signatures = [];
+  for (const fileName of read) {
+    const path = PathUtils.join(dir, fileName);
+    const got = await readConfig(path, MAX_SERVICE_FILE_BYTES);
+    signatures.push(`${fileName}=${got.signature}`);
+    if ("text" in got) files.push({ fileName, path, text: got.text });
+    else if ("missing" in got) {
+      // A link to nothing, or a file gone between the listing and the read.
+      files.push({ fileName, path, problem: "a link to a missing file, or gone; not read" });
+    } else files.push({ fileName, path, problem: got.problem });
+  }
+  const signature = `${names === null ? "missing" : (names ?? []).join("/")}|${signatures.join("|")}`;
+  if (!force && signature === apisSignature) return;
+  apisSignature = signature;
+  const shown = JSON.stringify(ApiHost.statusErrors);
+  await ApiHost.folderRead({ dir, names: names ?? [], files, over });
+  if (JSON.stringify(ApiHost.statusErrors) !== shown) showErrors();
+  sayNewApiFiles();
+}
+
+/**
+ * The one-time notice of a service file Vimma did not write (decision 61): said in a window once
+ * there is one, so that a file found at start is said when the first window opens.
+ */
+function sayNewApiFiles() {
+  const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
+  if (!win) return;
+  const text = ApiHost.takeNewFilesNotice();
+  if (text) VimmaHost.say(win, text, { untilKey: true });
+}
+
+/**
+ * The notice of a token whose expiry date nears or passed (docs/specs/agent-apis.md behaviour 76),
+ * once a stage: checked on every poll, not on a daily timer, so that a new local day is seen
+ * within one poll also after a suspend, which a timer's monotonic clock does not count.
+ */
+async function sayTokenExpiry() {
+  if (!ApiHost.enabled) return;
+  const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
+  if (!win) return;
+  const text = await ApiHost.takeExpiryNotices();
+  // The window may have closed meanwhile: the next one says it, since it was marked said.
+  const to = win.closed
+    ? [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w))
+    : win;
+  if (text && to) VimmaHost.say(to, text, { untilKey: true });
 }
 
 /**
@@ -1136,21 +1214,197 @@ function readOnly(error, lines) {
 }
 
 /**
- * apis.toml's one writer (docs/specs/agent-apis.md behaviour 24; docs/security/08-config-toml.md
- * F1): a proposal's entry, after the user's yes, appended in the one edit queue through
- * writeFileNow, so that it never races another edit, never writes over a file changed meanwhile,
- * creates a missing file with mode 0600 and keeps a symlinked file a link. ApiHost decides what
- * is written (`compute`, which checks the text again); this module only writes it.
+ * A new file at `path` with `text`, never over one that is there (docs/specs/agent-apis.md
+ * behaviour 24, decision 27): the folder is created with mode 0700 when missing, the text goes
+ * into a 0600 temporary file beside it, which is moved into place only if nothing has the name,
+ * so a file written meanwhile by the user or a sync is never replaced.
+ * @param {string} path @param {string} text
+ * @returns {Promise<{ text: string } | { error: string }>}
+ */
+async function createFileNow(path, text) {
+  const dir = PathUtils.parent(path) ?? "/";
+  const name = PathUtils.filename(path);
+  const tmp = PathUtils.join(
+    dir,
+    `.${name}.${Services.uuid.generateUUID().toString().slice(1, 9)}`,
+  );
+  try {
+    if (!(await IOUtils.exists(dir))) {
+      await IOUtils.makeDirectory(dir, { createAncestors: true, permissions: DIR_MODE });
+    }
+    if (isLink(path) || (await IOUtils.exists(path))) {
+      return { error: `${APIS_DIR}/${name} exists now; nothing was written` };
+    }
+    await IOUtils.writeUTF8(tmp, "", { mode: "create" });
+    await IOUtils.setPermissions(tmp, FILE_MODE, false);
+    await IOUtils.writeUTF8(tmp, text, { mode: "overwrite" });
+    await IOUtils.move(tmp, path, { noOverwrite: true });
+  } catch (e) {
+    await IOUtils.remove(tmp, { ignoreAbsent: true }).catch(() => {});
+    if (isLink(path) || existsNow(path)) {
+      return { error: `${APIS_DIR}/${name} exists now; nothing was written` };
+    }
+    console.error(`vimma: cannot write ${path}`, e);
+    return { error: `cannot write ${APIS_DIR}/${name}; nothing was written` };
+  }
+  return { text };
+}
+
+/**
+ * Moves the files of the folder apis/ named `fileNames` aside, each to its removed name with one
+ * copy number for all of them (docs/specs/agent-apis.md decision 59), never over a removed copy
+ * that is there; returns the names they took. A file that is gone is skipped.
+ * @param {string[]} fileNames
+ * @returns {Promise<{ moved: [string, string][] } | { error: string }>}
+ */
+async function trashFilesNow(fileNames) {
+  const dir = apisDir();
+  const present = (await folderNames(dir)) ?? [];
+  let n = 1;
+  // One copy number free for every file, so that `:api restore` brings them back together.
+  for (;;) {
+    const names = fileNames.map((f) => removedName(f, present, n));
+    if (names.some((x) => x === null)) {
+      return { error: "too many removed copies of it in apis/; nothing was moved" };
+    }
+    const top = Math.max(...names.map((x) => /** @type {{ n: number }} */ (x).n));
+    if (names.every((x) => /** @type {{ n: number }} */ (x).n === top)) {
+      n = top;
+      break;
+    }
+    n = top;
+  }
+  /** @type {[string, string][]} */
+  const moved = [];
+  for (const f of fileNames) {
+    const from = PathUtils.join(dir, f);
+    if (!isLink(from) && !(await IOUtils.exists(from))) continue;
+    const to = /** @type {{ name: string }} */ (removedName(f, present, n)).name;
+    try {
+      // A link is moved as a link: the file it points to is never touched.
+      await IOUtils.move(from, PathUtils.join(dir, to), { noOverwrite: true });
+      moved.push([f, to]);
+    } catch (e) {
+      console.error(`vimma: cannot move ${from} aside`, e);
+      return { error: `cannot move ${APIS_DIR}/${f} aside` };
+    }
+  }
+  return { moved };
+}
+
+/**
+ * Brings back the newest removed copy of `fileName` and of each of `withIt` that has the same
+ * copy number (`:api restore`, decision 59), never over a file that is there.
+ * @param {string} fileName  `<name>.toml`
+ * @param {string[]} withIt  `<name>.json`
+ * @returns {Promise<{ restored: string[], kept: string[] } | { error: string }>}
+ */
+async function restoreFilesNow(fileName, withIt) {
+  const dir = apisDir();
+  const present = (await folderNames(dir)) ?? [];
+  const newest = newestRemoved(fileName, present);
+  if (!newest) return { error: `no removed copy of ${APIS_DIR}/${fileName}` };
+  if (present.includes(fileName)) {
+    return { error: `${APIS_DIR}/${fileName} is there; nothing was restored` };
+  }
+  /** @type {string[]} */
+  const restored = [];
+  /** @type {string[]} */
+  const kept = [];
+  for (const f of [fileName, ...withIt]) {
+    const copy =
+      f === fileName ? newest.name : `${f}.removed${newest.n === 1 ? "" : `.${newest.n}`}`;
+    if (!present.includes(copy)) continue;
+    if (present.includes(f)) {
+      kept.push(copy);
+      continue;
+    }
+    try {
+      await IOUtils.move(PathUtils.join(dir, copy), PathUtils.join(dir, f), { noOverwrite: true });
+      restored.push(f);
+    } catch (e) {
+      console.error(`vimma: cannot restore ${copy}`, e);
+      if (f === fileName) return { error: `cannot restore ${APIS_DIR}/${fileName}` };
+      kept.push(copy);
+    }
+  }
+  return { restored, kept };
+}
+
+/**
+ * Moves the service file `fromFile` of apis/ to `toFile` (`:api rename`, docs/specs/agent-apis.md
+ * behaviour 75), never over a file, and only when `check` accepts its text as read now: a file
+ * changed since the folder was read is not moved under a name given for what it was.
+ * A link is moved as a link. `check` null: the move back after a token that could not be moved.
+ * @param {string} fromFile @param {string} toFile
+ * @param {((text: string) => boolean) | null} check
+ * @returns {Promise<{ ok: true } | { error: string }>}
+ */
+async function renameFileNow(fromFile, toFile, check) {
+  const dir = apisDir();
+  const from = PathUtils.join(dir, fromFile);
+  const to = PathUtils.join(dir, toFile);
+  const taken = { error: `${APIS_DIR}/${toFile} exists now; nothing was renamed` };
+  if (isLink(to) || existsNow(to)) return taken;
+  if (check) {
+    const got = await readConfig(from, MAX_SERVICE_FILE_BYTES);
+    if (!("text" in got) || !check(got.text)) {
+      return { error: `${APIS_DIR}/${fromFile} changed since it was read; nothing was renamed` };
+    }
+  }
+  try {
+    await IOUtils.move(from, to, { noOverwrite: true });
+  } catch (e) {
+    if (isLink(to) || existsNow(to)) return taken;
+    console.error(`vimma: cannot rename ${from}`, e);
+    return { error: `cannot rename ${APIS_DIR}/${fromFile}; nothing was renamed` };
+  }
+  return { ok: true };
+}
+
+/**
+ * The folder apis/'s one writer (docs/specs/agent-apis.md behaviour 24 and decisions 27 and 59;
+ * docs/security/08-config-toml.md F1, F10): a proposal's new file after the user's yes, and the
+ * moves of `:api remove`, `:api restore` and `:api rename`, and the one-line edits of
+ * `:api confirm`, `:api set` and the token step, each run in the one edit queue so that none races
+ * another edit. ApiHost decides what is written (`compute`, which checks the text again); this
+ * module only writes it.
  */
 ApiHost.connectFile({
-  append: (compute) =>
-    edits.run(() =>
-      writeFileNow(
-        PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS_FILE),
-        compute,
-        MAX_APIS_FILE_BYTES,
-      ),
-    ),
+  dir: () => apisDir(),
+  create: (fileName, compute) =>
+    edits.run(async () => {
+      const path = PathUtils.join(apisDir(), fileName);
+      // Counted again inside the queue: a file added meanwhile must not push the user's
+      // last-named file past the 32nd (behaviour 27).
+      if (serviceFiles((await folderNames(apisDir())) ?? []).read.length >= MAX_SERVICES) {
+        return {
+          error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
+        };
+      }
+      const r = compute(isLink(path) || existsNow(path) ? "" : null);
+      if ("error" in r) return r;
+      return createFileNow(path, r.text);
+    }),
+  trash: (fileNames) => edits.run(() => trashFilesNow(fileNames)),
+  restore: (fileName, withIt) => edits.run(() => restoreFilesNow(fileName, withIt)),
+  rename: (fromFile, toFile, check) => edits.run(() => renameFileNow(fromFile, toFile, check)),
+  // docs/specs/agent-apis.md behaviours 43 to 45: one line of a service's file, through the same
+  // writer as config.toml's edits, never a file that is gone or changed meanwhile.
+  edit: (fileName, compute) =>
+    edits.run(async () => {
+      const path = PathUtils.join(apisDir(), fileName);
+      const shown = `${APIS_DIR}/${fileName}`;
+      const r = await writeFileNow(
+        path,
+        (text) =>
+          text === null ? { error: `${shown} is gone; nothing was written` } : compute(text),
+        MAX_SERVICE_FILE_BYTES,
+      );
+      if (!("error" in r)) return { ok: /** @type {const} */ (true) };
+      // writeFileNow names the file by its path; the notice names it as the folder's.
+      return { error: r.error.split(path).join(shown) };
+    }),
   reload: () => ConfigHost.reload(),
 });
 
@@ -1226,6 +1480,7 @@ export const ConfigHost = {
     const first = windows.size === 0;
     windows.add(win);
     if (active) applyToWindow(win, active.config);
+    sayNewApiFiles();
     win.addEventListener(
       "unload",
       () => {

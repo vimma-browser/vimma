@@ -10,10 +10,19 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   only key is `[passwords] save`, and its primary password offer writes nothing: the password
   is typed into Firefox's own dialog, `changemp.xhtml`, which the page never reads), the built-in agent's
   setup, `:siteunbind --save` / `:sitebind --delete`, the bookmarks write-back into
-  config.toml's inline `[bookmarks.<name>]` tables (F7), and the user's yes to an agent's
-  proposal of a service, which appends one table to `apis.toml` (F10; the one entry of this list
-  whose values come from an agent), each run one at a time in the one queue of config.toml,
-  routes.toml, bookmarks.toml and apis.toml edits, so that no two edits race. A
+  config.toml's inline `[bookmarks.<name>]` tables (F7), the user's yes to an agent's proposal
+  of a service, which creates one new file `apis/<name>.toml` (F10; the one entry of this list
+  whose values come from an agent), the user's `:api keep` of a tried service and `k` on
+  `:api add`'s question, which create one such file the same way (F10), and the user's
+  `:api remove` (or `d` in `:api list`) and
+  `:api restore`, which move one service's files aside and back within `apis/` (F10), and the
+  user's `:api rename`, which moves one service's file to a new name within `apis/` (F10), and the
+  user's `:api confirm`, `:api set` and `:api token` on a service without
+  `auth = "token"` (or `c`, `w` and `t` on its row of `:api` or in its view, which run those
+  commands), which each rewrite one line of a service's file in place, and the user's
+  `:api keep` of a widening, which rewrites its `only` and `purpose` lines (F10), each run
+  one at a time in the one queue of config.toml, routes.toml, bookmarks.toml and `apis/` edits,
+  so that no two edits race. A
   table the line edit cannot change safely (an inline `table = { … }`) is refused with the line
   to set by hand; one written as dotted `table.key = …` lines is edited on those lines. Every edit goes through
   `ConfigHost`'s atomic writer (`writeFileNow`; `rewriteConfig`; the setup's keys through
@@ -356,34 +365,249 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.js),
   [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
-- F10. `apis.toml` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md), behaviours
-  1 to 4 and 22 to 25) lists the services agents may call. It is read as `routes.toml` is (a
-  regular file of up to 256 KiB, strict validation, every error at its line, a file with an
-  error keeping the last good services) and only while `vimma.feature.agent_apis` is on. Vimma
-  writes it **only** after the user's yes to an agent's proposal (12-agents-mcp.md M73), and
-  then appends exactly one table of five lines, `[api.<name>]`, `spec`, `base`, `write = false`
-  and `proposed = true`: the name is 1 to 32 of `a`-`z`, `0`-`9` and `-` and is written as a bare
-  key, and `spec` and `base` are `https` addresses that pass `checkBase` (no local host, no user
-  name, query, fragment, `%`, double quote, backslash, space or control) in the form it writes them,
-  serialised by Vimma as TOML strings. No comment, summary, token, `auth`, `only`, `read_ops`,
-  `sites` or other text from the agent or the description reaches the file. The text of the
-  file before is kept byte for byte; the append goes through `ConfigHost`'s one edit queue and
-  atomic writer (`writeFileNow`, F1), which creates a missing file with mode 0600 (in a 0700
-  folder when that is missing too), keeps an existing file's mode and a symlinked file a link,
-  and writes nothing over a file changed while it was edited. The new text is checked on the
-  file as it is inside the queue: nothing is written when the file has an error, already has the
-  name, or would not read back with the entry as exactly the read-only, proposed service and
-  every other entry as it was. This is the one write of F1 whose values an agent chose, and a
-  page may have steered that agent; it stays within F1's intent because the yes answers a
-  question that shows each value whole, the values are validated to a fixed shape and
-  serialised by Vimma, the other two lines are fixed, and the write appends a new table and never
-  changes an existing one. The question is asked only in a normal window, so nothing is written
-  from a private window.
-  [`the entry a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
-  [`a file with an error, a taken name or a full file is not written`](../../packages/vimma-core/test/api-propose.test.ts),
-  [`a proposal's entry holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
-  [`no apis.toml text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
-  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_entry_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_file_with_an_error_or_changed_meanwhile_is_not_written`](../../tests/browser/browser_vimma_agent_apis_propose.js)
+- F10. The folder `apis/` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md),
+  behaviours 2 to 4, 22 to 29 and 68 to 73, decisions 27 and 59 to 61) holds the services agents
+  may call, one file `<name>.toml` each. It is read only while `vimma.feature.agent_apis` is
+  on: the first 32 `.toml` files in name order, each as `routes.toml` is (a regular file of up
+  to 64 KiB, strict validation, every error at its line), and a file with an error puts only
+  its own service out of force. `apis.toml` is not read. Any other file of the folder is read
+  only when a service's `spec` names it. The view of `:api` (behaviour 60) shows the values of a
+  file with an error that passed their own checks, escaped, for the user to read; none of them
+  is in force.
+  [`a file with an error keeps the values that passed their own checks`](../../packages/vimma-core/test/apis-file.test.ts)
+  - **A proposal's file.** Vimma creates a file there **only** after the user's `k` to an
+    agent's proposal (12-agents-mcp.md M73) or the user's `:api keep <name>` of a service tried
+    from one (no second question, because the user typed it; its notice names the `base` it
+    wrote): `apis/<name>.toml` of exactly four lines, `spec`, `base`, `write = false` and
+    `proposed = true`; or after the user's `k` on the question of `:api add <address>`: the
+    same lines without `proposed`, since the address came from the user (Delivery 10,
+    behaviours 32 and 33), and `auth = "token"` with the `token_header` the description's
+    `securitySchemes` name when they name a bearer token, an OAuth or OpenID Connect access token
+    or a key in a header (behaviour 46), `auth = "token"` with the `token_query` they name for a
+    key in a query parameter, or `auth = "basic"` for basic authentication (behaviour 53): the
+    converter keeps only each scheme's kind and a header or parameter name that is an RFC 9110
+    token of at most 64 characters, `token_header` is held to the file's own rule (no header
+    that routes or frames the request or that the browser sets), `token_query` to its own (RFC
+    3986 unreserved characters, at most 64), and the question shows it before `k`.
+    [`a kept file holds the auth and token_header it shows, and a proposal never does`](../../packages/vimma-core/test/api-propose.test.ts) These decide where in a request the user's token
+    goes, never where the request goes, which stays `base`; a proposal never writes them
+    (`proposalFile` refuses `auth` with `proposed`). A `t` writes nothing: the tried service lives in memory only, and so
+    does its index; and no `k` or `:api keep` writes a file while another try of that name
+    runs. `:api add` holds its address to a proposal's `spec` rules and takes `base` from the
+    one absolute `https` server of the description that passes `checkBase`, or, when the
+    description names no absolute server, from its own origin with a relative server's path;
+    when every absolute server fails it refuses rather than fall back to the description's
+    origin, and when the servers name several addresses or a template it lists them and takes
+    none, so that the user types the one meant after the address, held to `checkBase` too.
+    It asks with both shown whole before anything is written or sent, and takes no key
+    within Firefox's dialog delay (`security.dialog_enable_delay`) of the question showing, nor
+    `T` or `K` for `t` or `k`, since the question follows a download during which the user may
+    type elsewhere. `:api add` with no address (behaviour 77) takes the selected tab's address,
+    as the browser holds it and without its fragment, only when the tab's document was loaded
+    as `application/json` or `application/<x>+json`, never in a private window and never from a
+    tab of the agent workspace or a conversation's container, where an agent may have chosen
+    the address and would get a file without `proposed`. The address then meets the same
+    `spec` rules and the same download as a typed one: what the tab shows is never read, so a
+    page cannot hand Vimma a description other than what Vimma's own request gets. Not
+    covered: a page that opened the JSON tab with `window.open` can point it at another https
+    JSON address until Enter is pressed; the question then shows that address whole, and the
+    user's answer is the check, as for a typed address. A tab the user moved out of the agent
+    workspace counts as the user's own.
+    [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
+    [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
+    [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+    No agent command or page reaches `:api add` or `:api keep`, within what
+    `:control on` grants (S13). The name is 1 to 32 of `a`-`z`, `0`-`9` and
+    `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
+    addresses that pass `checkBase` (no local host, no user name, query, fragment, `%`, double
+    quote, backslash, space or control) in the form it writes them, serialised by Vimma as TOML
+    strings. A proposal's `purpose` (Delivery 11) is 1 to 120 characters on one line, with no
+    control, format character (bidirectional controls included), line or paragraph separator or
+    filler that draws nothing, and its `only` at most 16 tags or paths of a service file's form
+    (decision 26) held to the same characters, each checked by the socket's validator, by
+    `vimma-ctl` and again in the browser, and serialised by Vimma as TOML strings. Every entry of
+    `only` must keep an operation of the description, so an entry is one of its tags or a path
+    prefix of its paths, never other text; `purpose` is the one free text of an agent's that
+    reaches a file, so it is shown to the user in the question and `:api` and never in a tool
+    result, and neither is `only`.
+    [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+    [`the_kept_file_records_purpose_and_only`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+    No comment, summary, token, `auth`, `read_ops`, `sites` or other text from the agent or the
+    description reaches the file. The text is checked to read back
+    as exactly that read-only, proposed service, and written into a 0600 temporary file in the
+    folder that is moved into place only when no file or link has the name, checked inside the
+    edit queue immediately before the move (`IOUtils.move` with `noOverwrite`, which is a check
+    and then `rename()`, not an atomic no-replace), so a file the user or a sync made before
+    that check is never replaced; a local writer that creates the name in the instant between
+    the check and the rename is outside this guarantee, as any local process with write access
+    to the folder is (§11);
+    a name any file of the folder already has, one with an error included, is refused before
+    the question. The folder is created with mode 0700 when it is missing; a folder the user
+    made keeps its mode. This is the one write of F1 whose values an agent chose, and a page may
+    have steered that agent; it stays within F1's intent because the yes answers a question that
+    shows each value whole, the values are validated to a fixed shape and serialised by Vimma,
+    the other lines are fixed, and the write creates a new file and never changes one. The
+    question is asked only in a normal window, so nothing is written from a private window.
+  - **Removing and restoring.** `:api remove <name>` and `d` in `:api list` are the user's,
+    typed on the command line or pressed in Vimma's own list, neither of which agent keys or
+    pages reach (mcp-drive D9), within what `:control on` grants (full control's `send-keys`
+    presses trusted keys, so it can type the command and its `y`, as it can any command: S13);
+    no agent command removes, restores or renames a file. A removal moves only the files its
+    question named, and the folder holds at most 32 service files when a proposal's file is
+    created, counted again inside the queue. After one `y` to a question that names the files, Vimma renames the
+    service's own file, and `<name>.json` when the service's `spec` names exactly that file in
+    the folder, to `<file>.removed` (or `.removed.<n>`, never over an existing copy); it deletes
+    nothing and moves no other file. A symlink is moved as a link, so the file it points to is
+    never touched. `:api restore <name>` moves the newest copy back, never over a file of that
+    name (checked as above). The service's token is forgotten on removal (12-agents-mcp.md M71);
+    when the login store cannot forget it (a refused primary password), the notice says so as an
+    error and names `:api token <name> --forget`. Every agent's allowance for a service and each
+    connection's record of its proposal end when its name leaves the services in force, however
+    it left (removed, deleted by hand, broken), so a file of that name later asks as a new one.
+    File names from the folder are shown with control, format and bidi characters escaped.
+  - **Renaming.** `:api rename <old> <new>` is the user's, typed on the command line as above,
+    and asks nothing, because the user typed both names and nothing is lost. It moves
+    `apis/<old>.toml` to `apis/<new>.toml` with `IOUtils.move(…, { noOverwrite: true })` inside
+    the one queue, after checking there that nothing has the new name (a link included) and that
+    the file still reads as the service in force when the command ran, so a file changed since
+    the folder was read is not moved under a name chosen for what it was. The new name follows
+    the rule for a service's name, so the move stays in the folder; it is refused when any file
+    of the folder, a try or a stored token already has it, and while the folder holds more than
+    32 service files. The file's content and mode are unchanged, `proposed` included; a link is
+    moved as a link, and a link at the new name, one to nothing included, is never replaced (up
+    to the same check-then-rename window as a proposal's file). When the token cannot be moved
+    (12-agents-mcp.md M71), the file is moved back, with the same check, and a notice that names
+    both files says so if that fails; a file that took the old name meanwhile is then said as a
+    new file. The old name's
+    allowances and records end as for a removal, since its name leaves the services in force;
+    the new file is added to `vimma/apis-seen.json` before the move, so the rename is not said
+    as a new file.
+    [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
+  - **Line edits.** `:api confirm <name>` (after a `y` to a question in Vimma's own question
+    line that shows `base` and `spec` whole), `:api set <name> write on|off`,
+    `:api set <name> write_allowance on|off`,
+    `:api set <name> on|off`, `:api set <name> purpose|sites|max_chars|only|base` (`base` after a `y` to a
+    question that shows the old and the new address whole), and the masked field of
+    `:api token <name>` on a kept service without `auth = "token"` (once a token is entered)
+    each rewrite one line of that service's file: `proposed` removed, `write`,
+    `write_allowance` or `enabled` set,
+    one of the keys of behaviour 57 set or, for `sites` with no host, removed, or
+    `auth = "token"` added (behaviours 43 to 45, 57 and 58, decisions 38, 50 and 51). They are
+    the user's, typed on the command line or answered in Vimma's own interface, which agent
+    keys and pages do not reach (mcp-drive D9), within what `:control on` grants (S13); no
+    agent command or question leads to one. Each value is held to the file's own rules
+    (`serviceValueProblem`, `checkBase`) before anything is asked or written, and serialised by
+    Vimma as a TOML string, integer, boolean or one-line array of strings. `editServiceFile`
+    changes only these keys (`proposed`, `write`, `write_allowance`, `enabled`, `auth`, `token_header`,
+    `purpose`, `sites`, `max_chars`, `only`, `base`), each on a plain `key = value` line, an
+    array only when it is on one line, which it rewrites in place with its comment, removes
+    whole, or adds where the file's top level ends (above `[headers]`, which it keeps byte for
+    byte); `spec`, `read_ops` and `[headers]` stay edits by hand. The result is
+    parsed again and must equal the old file with that change and read as a service, or
+    nothing is written. `only -<entry>` never removes the last entry, because a file without
+    `only` keeps every operation and a command that reads as narrowing must not widen;
+    `only +<entry>`, `base` and `on` are the forms that can widen what agents reach, and each
+    says what is now in force: `only`'s notice the operations before and after when the
+    description's index is cached (it is never downloaded for the notice), `on`'s notice that
+    agents can find and call the service again, `base`'s question both
+    addresses whole and, when the origin moves, that the token stays bound to the old one
+    (12-agents-mcp.md M71). `:api keep <name>` of a widening an agent tried (Delivery 11,
+    behaviour 55, decision 48) rewrites the `only` and `purpose` lines of any service file, one
+    the user wrote included, with the values the widening's question showed: the list in force
+    with the new entries after it, each a tag or path of the description (12-agents-mcp.md
+    M73), and the new purpose held to its fixed shape; for this edit alone a list written over
+    several lines becomes one line, and one the scan cannot read (a multi-line string in it) is
+    refused with the line to set by hand. No answer to an agent's question rewrites a file: a
+    widening's question offers `t` and `n` alone, and the gate refuses `k` on it. The write runs in the
+    one queue through `writeFileNow` (the file's mode kept, a symlink's target replaced through
+    a temporary file, refused when the text changed between its read and the rename), only
+    while the file still reads as the service the command or question was about, never on a
+    file with an error, a file that is gone, or from a private window, where `:api` does
+    nothing. `write on` is refused while the file carries `proposed = true`, so a service whose
+    origin an agent chose reads only until the user has looked at it with `:api confirm`.
+    [`confirm, set write and set auth each rewrite one line and keep the rest`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`a line the edit cannot rewrite safely, a broken file and other keys are refused`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`each form of set rewrites one line and keeps the rest`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`an array over several lines, and a value the rules refuse, are never written`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`set only removes or adds one entry and refuses to remove the last`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
+    [`api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
+    [`api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`](../../tests/browser/browser_vimma_agent_apis_set.js),
+    [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`a widening's keep rewrites only and purpose and keeps every other line`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+  - **`[headers]`** (Delivery 14, behaviour 52) is the one table a service file may hold: at
+    most 8 header names (RFC 9110 tokens of at most 64 characters, each once in any case) with
+    string values of 1 to 256 printable ASCII characters, so no value can carry a line break
+    that starts another header and none is empty, which Necko drops after `:mcp request` showed
+    it; `__proto__` is no name. Vimma sends them with every request of the service, to `base`
+    alone (12-agents-mcp.md M70). Because the file may be published or synced and decision 6
+    keeps secrets out of it, a name that looks like a credential is an error at its line that
+    names `token_header`: `Authorization`, `Cookie`, any name with `auth`, `token`, `key`,
+    `secret`, `session`, `passw`, `passphrase`, `credential`, `signature`, `csrf`, `jwt` or
+    `bearer` in it, and the name `token_header` holds; so is a name the browser sets or that
+    routes or frames the request (the list `token_header` is held to, which holds the
+    method-override names and those some servers route by, such as `X-Original-URL`). A file with
+    such an error puts its own service out of force, as any error does. Vimma never writes the
+    table: no proposal, `:api add`, `:api keep`, `:api set`, `:api confirm` or token step
+    writes it, and the edits above keep it as it is, adding a key above it. Not covered: a
+    credential under a name that contains none of those words is taken, and the guide says
+    that a credential belongs in `:api token`; and a file synced or copied in can carry a
+    header that picks an account or a tenant, which the notice of a new file (below) does not
+    show, since it names only `base`: a write's question says that headers go with it, and its
+    `:mcp request` shows them (12-agents-mcp.md M72).
+    [`a headers table refuses names that look like credentials`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`a command keeps the headers table and adds a key above it`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`](../../tests/browser/browser_vimma_agent_apis_headers.js)
+  - **A file Vimma did not write** is said once in a notice with its `base` when its name first
+    appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
+    in the folder, and only while the file is there, so a file that goes and comes back is said
+    again. A change to a seen file's content is not said: the file is the user's, as
+    `config.toml` is. The files Vimma writes, moves or removes (a kept proposal, `:api add`,
+    `:api keep`, `:api rename`'s two names, `:api remove`, `:api restore`) are held until the
+    write has read the folder again: a poll that listed the folder before the write and lands
+    during it neither drops such a name from the seen record nor says a file of that name. When
+    the write ends, each held name is checked against the folder as last read: a file there but
+    not seen, one that took the name meanwhile and is not Vimma's, and a name seen but no longer
+    there, which would leave a later file of that name unsaid, each make Vimma read the folder
+    again, so the first is said once and the second leaves the record. A file of a held name is
+    in force while the write runs (a removal or rename can wait on the login store's primary
+    password) and is said when it ends. One notice names at most five files and counts the
+    rest; the files past the 32nd are listed up to 32 more, then counted in one row. The folder
+    is trusted as `config.toml` is: a file put there by hand, a sync or a repository is in force
+    at once, which the guide says, with the advice to bring such files only from a repository
+    one controls.
+    [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`a file of that name is never replaced, whatever it holds`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`a proposal's file holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+    [`no service file text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
+    [`a removed copy never takes the name of an earlier one, and restore takes the newest`](../../packages/vimma-core/test/apis-file.test.ts),
+    [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+    [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`api_keep_writes_the_tried_service_after_the_try_ended`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`api_add_downloads_derives_base_and_name_and_asks`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`api_add_refuses_a_local_base_and_a_taken_name_without_asking`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`base comes from the first public https server, or from the description's own origin`](../../packages/vimma-core/test/api-propose.test.ts),
+    [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_poll_in_flight_says_nothing_of_vimmas_own_writes`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+    [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.js)

@@ -18,18 +18,25 @@ import {
   FULL_CONTROL,
   grantNotice,
   isCheckpoint,
+  isProposal,
   mayOpenByItself,
+  moreNotice,
   noGrant,
+  offersMore,
   promptKey,
   questionLine,
   RAN_MS,
   ranNotice,
+  opensRequestList,
   requestView,
+  triesEnded,
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
+import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
@@ -174,11 +181,18 @@ function open(win, q, slot = false) {
   const line = questionLine(q, {
     grantMinutes: grantMinutes(),
     agentWorkspace: McpHost.workspaceName,
+    slot,
   });
   const shown = prompt.show(line, armMs());
   if (!shown) return false;
   current = { id: q.id, win, count: "", question: q, slot };
   if (slot) w.slotChanged?.();
+  // agent-apis behaviour 51, decision 44: a batch's list of every request opens with its
+  // question, each time the question shows, in this window or another, so that no request
+  // waits behind a line the window cut; `q` closes it and the question is answered after, as
+  // from `:mcp request`.
+  const view = opensRequestList(q) ? requestView(q) : null;
+  if (view) w.showRequest?.(view, () => AgentGate.waiting.some((x) => x.id === q.id));
   return true;
 }
 
@@ -327,11 +341,15 @@ function onGate(event) {
       event.answer === "once" &&
       isCheckpoint(event.question)
     ) {
-      // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made.
-      w.notice(checkpointNotice(event.question));
+      // mcp-checkpoints Behaviour 6: where the form went, or where the payment was made; for a
+      // proposal, whether it is tried or kept (agent-apis behaviour 30).
+      w.notice(checkpointNotice(event.question, false, event.choice));
     } else if (event.kind === "answered" && event.answer === "here") {
       // mcp-consequence Behaviour 4: that button on that site, for the rest of the grant.
       w.notice(checkpointNotice(event.question, true));
+    } else if (event.kind === "answered" && event.answer === "more") {
+      // agent-apis behaviour 39: the write sent, and what may follow it unasked.
+      w.notice(moreNotice(event.question));
     } else if (event.kind === "answered" && event.answer === "deny") {
       w.notice(deniedNotice(event.question, "user"));
     } else if (event.kind === "answered" && event.answer === "mute") {
@@ -340,13 +358,21 @@ function onGate(event) {
       w.notice(deniedNotice(event.question, "timeout"));
     } else if (event.kind === "ran") {
       w.notice(ranNotice(event, event.until, Date.now()));
+    } else if (event.kind === "allowed") {
+      // agent-apis behaviour 42: every write a standing allowance covers is said as it happens,
+      // a built-in conversation's too.
+      w.notice(event.text);
     } else if (event.kind === "notice" && event.hold) {
       held = event.text;
     } else if (event.kind === "notice") {
       w.notice(event.text);
     }
   }
-  if (event?.kind === "ran" || (event?.kind === "answered" && event.answer !== "deny")) {
+  if (
+    event?.kind === "ran" ||
+    event?.kind === "allowed" ||
+    (event?.kind === "answered" && event.answer !== "deny")
+  ) {
     // `◇ agent ·` for RAN_MS, then back.
     lazy.setTimeout(redraw, RAN_MS + 50);
   }
@@ -467,6 +493,12 @@ export const AgentUi = {
       dangerous: !!fieldsOf(q.what).danger,
       // mcp-consequence K5: a form checkpoint under a grant may offer `a`; a payment never.
       here: isCheckpoint(q) && !!fieldsOf(q.what).here && !fieldsOf(q.what).pay,
+      // agent-apis behaviour 50: a single API write under a grant may offer `m`.
+      more: offersMore(q),
+      // agent-apis behaviour 30: a proposal is tried (`t`) or kept (`k`); a widening is only
+      // tried (decision 48).
+      propose: isProposal(q),
+      tryOnly: q.what?.widen === true,
     });
     if (result.kind === "count") {
       current.count = result.count;
@@ -522,9 +554,11 @@ export const AgentUi = {
     // The built-in agent's running tasks stop too (docs/specs/builtin-agent.md Behaviour 16).
     HostServices.agentChat.stopAll();
     const ended = AgentGate.revoke();
+    // agent-apis decision 36: every agent's tried API ends with its grants.
+    const tries = ApiHost.endAgentTries();
     w.notice(
-      ended
-        ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}`
+      ended || tries
+        ? `mcp: ended ${ended} agent grant${ended === 1 ? "" : "s"}${triesEnded(tries)}`
         : "no agent requests waiting and no grants",
     );
   },
@@ -545,7 +579,9 @@ export const AgentUi = {
     const running = HostServices.agentChat
       .list()
       .flatMap((c) => (c.running && c.budget ? [c.budget] : []));
-    return { ...state, builtin: builtinStatus(running) };
+    // agent-apis behaviour 42: a standing write allowance in force, with the writes it has left.
+    const allowance = allowanceStatus(AgentGate.writeAllowances());
+    return { ...state, builtin: builtinStatus(running), allowance };
   },
 
   /**
@@ -573,5 +609,13 @@ export const AgentUi = {
   /** Test-only: the question on screen. */
   get _current() {
     return current;
+  },
+
+  /**
+   * Test-only: forget a held notice not yet shown (its timer then finds none), so that one test
+   * file's notice never shows in the next file of the same browser.
+   */
+  _dropHeld() {
+    held = null;
   },
 };

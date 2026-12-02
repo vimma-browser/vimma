@@ -43,6 +43,9 @@ const { questionLine } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+const { DownloadHistory } = ChromeUtils.importESModule(
+  "resource://gre/modules/DownloadHistory.sys.mjs",
+);
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
@@ -132,6 +135,8 @@ add_task(async function setup() {
     await VimmaControl.settled();
     const list = await Downloads.getList(Downloads.ALL);
     for (const d of await list.getAll()) await list.remove(d);
+    // Each save is in history too, which would outlast this file in later tests' lists.
+    await PlacesUtils.history.clear();
     for (const dir of [quarantine, clamDir]) {
       await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     }
@@ -276,6 +281,77 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
       await IOUtils.remove(other, { recursive: true });
     }
   });
+});
+
+// A restart keeps no finished download in the session's list (DownloadIntegration.sys.mjs,
+// shouldPersistDownload): the downloads picker then lists it from history, as it lists a page's.
+add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart() {
+  await emptyFolder();
+  await withConversation(async (conn, state) => {
+    const pending = save(conn, state, { name: "kept.json", content: { kept: true } });
+    AgentGate.answer((await question()).id, { kind: "once" });
+    Assert.equal((await pending).error, null, "the save ran");
+  });
+  const path = PathUtils.join(quarantine, "kept.json");
+  const list = await Downloads.getList(Downloads.PUBLIC);
+  const listed = (await list.getAll()).find((d) => d.target.path === path);
+  if (!listed) throw new Error("the save is not listed in this session");
+  await list.remove(listed);
+  const history = await DownloadHistory.getList({
+    type: Downloads.PUBLIC,
+    maxHistoryResults: 100,
+  });
+  /** @type {DownloadListEntry | undefined} */
+  let kept;
+  await until(async () => {
+    kept = (await history.getAll()).find((d) => d.target.path === path);
+    return !!kept;
+  }, "the save is in the list that a restart leaves");
+  if (!kept) throw new Error("unreachable: the wait found it");
+  Assert.ok(kept.succeeded, "as a finished download");
+  Assert.ok(AgentDownloads.isAgentDownload(kept), "with the agent mark");
+  Assert.ok(
+    /^urn:uuid:[0-9a-f-]{36}$/.test(kept.source.url),
+    `its source is an inert urn:uuid, not the file's address: ${kept.source.url}`,
+  );
+  // What a real restart reads back: the page's annotations, not this session's cache.
+  const page = await PlacesUtils.history.fetch(kept.source.url, { includeAnnotations: true });
+  Assert.equal(
+    page?.annotations.get("downloads/destinationFileURI"),
+    PathUtils.toFileURI(path),
+    "history keeps the file's path",
+  );
+  Assert.equal(
+    JSON.parse(page?.annotations.get("downloads/metaData") ?? "{}").state,
+    1,
+    "and its finished state",
+  );
+  // Firefox's Library and panel open a history entry through a Download made for it
+  // (DownloadsCommon.openDownload, from the entry's own fields), which the agent downloads'
+  // launchDownload refuses.
+  const rebuilt = await Downloads.createDownload({
+    source: kept.source.url,
+    target: path,
+    succeeded: true,
+  });
+  await Assert.rejects(
+    /** @type {{ launch(): Promise<void> }} */ (/** @type {unknown} */ (rebuilt)).launch(),
+    /never opened/,
+    "it is never opened",
+  );
+  // The mark must not depend on the folder alone: [mcp] download_dir may change later.
+  const other = await IOUtils.createUniqueDirectory(
+    Services.dirsvc.get("Home", Ci.nsIFile).path,
+    "vimma-test-save-moved",
+  );
+  try {
+    configure({ downloadDir: other });
+    Assert.ok(AgentDownloads.isAgentDownload(kept), "with the mark after the folder changed too");
+  } finally {
+    configure();
+    await IOUtils.remove(other, { recursive: true, ignoreAbsent: true });
+  }
+  await PlacesUtils.history.clear();
 });
 
 add_task(async function a_no_writes_nothing() {
@@ -450,6 +526,54 @@ add_task(async function mcp_request_shows_the_text_whole_while_the_question_wait
   });
 });
 
+// Issue #1815: while `:mcp request` is open, a notice sits above it, as above the command line and
+// the question line, never over the end of the text a yes acts on or the keys row under it.
+add_task(async function a_notice_sits_above_the_mcp_request_view() {
+  await emptyFolder();
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
+  const host = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+    VimmaHost._state(window)
+  );
+  const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const view = () => /** @type {HTMLElement} */ (document.getElementById("vimma-request-view"));
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  /** @param {string} when */
+  const above = async (when) => {
+    await frames();
+    const panel = /** @type {Element} */ (
+      view().querySelector(".vimma-cmdline-panel")
+    ).getBoundingClientRect();
+    Assert.greater(panel.height, 0, `${when}: the view shows`);
+    Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
+    Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, `${when}: above it`);
+  };
+  try {
+    await withConversation(async (conn, state) => {
+      const text = `# Weekly groceries\n\n${"- oat drink 1.39\n".repeat(60)}`;
+      const pending = save(conn, state, { name: "list.md", content: text });
+      const q = await question();
+      await focusContent(tab.linkedBrowser);
+      EventUtils.synthesizeKey(":", { shiftKey: true });
+      EventUtils.sendString("mcp request");
+      EventUtils.synthesizeKey("KEY_Enter");
+      await until(() => view() && !view().hidden, ":mcp request opens");
+      host.notice.show("a notice shown while the view is open", { ms: 60000 });
+      await above("notice during the view");
+      EventUtils.synthesizeKey("q");
+      await until(() => view().hidden, "q closes it");
+      Assert.ok(
+        !document.documentElement.hasAttribute("vimma-request-view-open"),
+        "closed, the view no longer moves the notice",
+      );
+      AgentGate.answer(q.id, { kind: "deny" });
+      await pending;
+    });
+  } finally {
+    host.notice.hide();
+    BrowserTestUtils.removeTab(tab);
+  }
+});
+
 add_task(async function an_mcp_client_has_no_agent_save() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
@@ -510,6 +634,64 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     Assert.ok(slot()?.textContent?.includes('wants to save a file: "list.md"'), "the question");
     // Past the arming delay, so a key would answer it if the slot took it as an answer.
     await new Promise((r) => setTimeout(r, 1200));
+    const panel = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-cmdline-panel"));
+    const hint = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-agent-prompt-hint"));
+    Assert.ok(!hint.hidden, "armed: the hint shows");
+    const words = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-agent-prompt-text"));
+    // Issue #1788: every line of the question and its hint inside the slot's border, at the
+    // window's width and in a window narrow enough that the hint must wrap.
+    const chat = /** @type {HTMLElement} */ (document.getElementById("vimma-agent-chat"));
+    for (const width of ["", "240px"]) {
+      chat.style.width = width;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const box = panel.getBoundingClientRect();
+      const left = box.left + panel.clientLeft;
+      const inner = { left, right: left + panel.clientWidth };
+      for (const part of [words, hint, ...words.children]) {
+        for (const r of part.getClientRects()) {
+          Assert.lessOrEqual(
+            r.right,
+            inner.right + 0.5,
+            `${width || "default"}: "${part.textContent?.slice(0, 24)}" ends inside the border`,
+          );
+          Assert.greaterOrEqual(r.left, inner.left - 0.5, "and starts inside it");
+        }
+      }
+    }
+    chat.style.width = "";
+    // Issue #1790: a notice that comes while the slot asks keeps to the right of the chat
+    // window, also when the window takes most of the width, so it never covers the hint.
+    const root = document.documentElement;
+    root.style.setProperty("--vimma-agent-chat-width", "70vw");
+    const notice = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
+      VimmaHost._state(window)
+    ).notice;
+    notice.show(`claude-code opened ${"example.com/a-long-path/".repeat(8)} (grant)`, {
+      ms: 60000,
+    });
+    try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const toast = /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+      Assert.ok(toast.matches(":popover-open"), "the notice shows");
+      Assert.greaterOrEqual(
+        toast.getBoundingClientRect().left,
+        chat.getBoundingClientRect().right,
+        "to the right of the chat window, clear of the slot",
+      );
+    } finally {
+      notice.hide();
+      root.style.removeProperty("--vimma-agent-chat-width");
+    }
+    // Issue #1788: the slot takes every key, so the hint names `:`, not `:mcp request`.
+    Assert.equal(hint.textContent, "y save it · n stop · : shows the text", "the slot's hint");
+    // Issue #1789: the verb in the warning colour, as the glyph and every other checkpoint's.
+    const partOf = (/** @type {string} */ s) =>
+      [...words.children].find((c) => c.textContent === s) ?? words;
+    const colour = (/** @type {Element} */ e) => window.getComputedStyle(e).color;
+    const verb = partOf("wants to save a file");
+    Assert.notEqual(verb, words, "the verb is a part of its own");
+    Assert.equal(colour(verb), colour(partOf("▲")), "the warning colour");
+    Assert.notEqual(colour(verb), colour(words), "not the question's");
     EventUtils.synthesizeKey(":", { shiftKey: true });
     const view = () => document.getElementById("vimma-request-view");
     await until(() => view() && !view()?.hidden, "`:` opens the text");

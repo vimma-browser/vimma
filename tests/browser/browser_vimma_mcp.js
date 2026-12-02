@@ -389,7 +389,7 @@ add_task(async function mcp_forget_clears_its_site_data_and_the_workspace_stays(
   await until(promptOpen, ":mcp forget asks");
   Assert.equal(
     promptText(),
-    "Delete the agent workspace's cookies and site data (its logins)? y/N",
+    "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N",
     "the question",
   );
   EventUtils.synthesizeKey("n");

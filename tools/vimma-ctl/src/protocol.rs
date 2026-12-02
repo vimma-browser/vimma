@@ -41,7 +41,7 @@ pub const ERROR_CODES: [&str; 11] = [
 /// the window of every per-connection rate).
 pub const MAX_RETRY_AFTER: u64 = 60_000;
 /// vimma-core's `DENY_REASONS`: why an agent request was denied.
-pub const DENY_REASONS: [&str; 7] = [
+pub const DENY_REASONS: [&str; 8] = [
     "user",
     "timeout",
     "busy",
@@ -49,6 +49,7 @@ pub const DENY_REASONS: [&str; 7] = [
     "changed",
     "cancelled",
     "in-use",
+    "ignored",
 ];
 
 /// A connection's role (protocol 2). Protocol 1 is always `Full`.

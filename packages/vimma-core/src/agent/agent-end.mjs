@@ -54,6 +54,8 @@ export const isContinue = (text, last, kind) =>
  */
 export function lastTaskText(stored) {
   let end = stored.length;
+  // A task's record lines follow its summary (agent-chat-v2 Behaviour 22).
+  while (stored[end - 1]?.kind === "record") end--;
   if (stored[end - 1]?.kind === "summary") end--;
   let start = end;
   while (start > 0 && stored[start - 1]?.kind !== "summary") start--;

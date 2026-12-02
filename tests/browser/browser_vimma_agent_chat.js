@@ -120,8 +120,9 @@ const statusText = (/** @type {string} */ id) =>
   $("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)?.textContent ?? "";
 /** The window's state: VimmaHost has started this window. */
 const hostState = () => found(VimmaHost._state(window));
+/** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
-  gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
+  gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 /** The prompt line's text: it is open whenever this is read. */
 const renameText = () => found($("vimma-rename")).textContent;
 
@@ -675,6 +676,40 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   await until(() => inView(29), "k scrolls up with the selection");
 });
 
+// The transcript follows new lines while its reader is at its end, also once a question has
+// opened in the slot under it and made it shorter; scrolled up, it stays where they left it.
+addTidyTask(async function test_the_transcript_follows_new_lines_after_a_question() {
+  await openChat();
+  const chat = hostState().agentChat;
+  const transcript = AgentChat.transcript(openId());
+  for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
+  chat.render();
+  await until(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
+  const atEnd = () => log().scrollTop + log().clientHeight >= log().scrollHeight - 4;
+  await until(atEnd, "it shows its end");
+  send(script([openStep(PAGE), { reply: "The last line." }]), { ask: true });
+  await until(slotOpen, "the step asks in the prompt slot");
+  await until(atEnd, "the transcript still shows its end above the question");
+  // Armed, the slot draws its keys and grows, with no redraw of the transcript.
+  await until(() => chat.slot.hintShown, "armed: the slot shows its keys");
+  await until(atEnd, "the transcript still shows its end above the armed question");
+  EventUtils.synthesizeKey("y");
+  await until(() => !slotOpen(), "the armed y answered it");
+  await finished();
+  await until(() => logText().includes("The last line."), "the reply is drawn");
+  await until(atEnd, "and the transcript followed it");
+
+  const scrolled = BrowserTestUtils.waitForEvent(log(), "scroll");
+  log().scrollTop = 0;
+  await scrolled;
+  send(script([openStep(PAGE), { reply: "never shown" }]), { ask: true });
+  await until(slotOpen, "a second question opens in the slot");
+  transcript.notice("one more line");
+  chat.render();
+  await until(() => logText().includes("one more line"), "a new line is drawn");
+  Assert.equal(log().scrollTop, 0, "the transcript scrolled up stays where the reader left it");
+});
+
 addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   await openChat();
   send(script([{ hold: true }, { reply: "never" }]));
@@ -823,9 +858,17 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
   EventUtils.synthesizeKey("y");
   await until(() => !tab.isConnected, "the tab moved");
   const moved = agentTabs()[0];
-  Assert.ok(moved, "reopened in the agent workspace, with its container");
+  Assert.ok(moved, "reopened in the agent workspace");
+  Assert.equal(
+    moved.userContextId,
+    AgentChat.container(id),
+    "in the conversation's own container (agent-chat-v2 Behaviour 38)",
+  );
   Assert.equal(AgentChat.ownerOf(moved), id, "and it is the conversation's (Behaviour 17)");
-  await until(() => logText().includes('you gave tab "Agent fixture"'), "the transcript says so");
+  await until(
+    () => logText().includes('you gave tab "Agent fixture" (reopened signed out)'),
+    "the transcript says so",
+  );
 });
 
 addTidyTask(async function test_external_provider_notice_before_first_task() {
@@ -1193,7 +1236,7 @@ addTidyTask(async function test_opened_from_another_workspace_reads_none_of_its_
     .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join(""))
     .join("");
   Assert.ok(!listed.includes("Agent fixture"), "the main workspace's page is not listed");
-  Assert.ok(gBrowser.selectedTab.userContextId !== found(WorkspaceStore.agent).userContextId);
+  Assert.ok(!WorkspaceStore.isAgentContainer(gBrowser.selectedTab.userContextId));
 });
 
 // agent-speed S7 (issue #601): a used-up rate is waited out for the built-in agent, which

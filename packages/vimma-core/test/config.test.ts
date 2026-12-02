@@ -422,7 +422,7 @@ describe("mergeWithDefaults", () => {
         clamavMaxAgeDays: 7,
         openPerMinute: 15,
         loadPerMinute: 60,
-        apiPerMinute: 30,
+        apiPerMinute: 120,
         apiPropose: "ask",
         saveMaxChars: 500000,
       },

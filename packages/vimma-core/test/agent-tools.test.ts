@@ -18,6 +18,57 @@ describe("agent tools", () => {
     expect(AGENT_TOOL_LIST, regen).toEqual(fixture.tools);
   });
 
+  // lean-page-reading Tests: the built-in agent reads a page's parts as MCP agents do.
+  test("agent-tools-data: vimma_read_page's schema lists section, find, offset and links", () => {
+    const read = AGENT_TOOL_LIST.find((t) => t.name === "vimma_read_page")!;
+    const props = (read.inputSchema as { properties: Record<string, { type: string }> }).properties;
+    expect(Object.fromEntries(Object.entries(props).map(([k, v]) => [k, v.type]))).toEqual({
+      tab: expect.anything(),
+      format: "string",
+      max_chars: "integer",
+      section: "string",
+      find: "string",
+      offset: "integer",
+      links: "boolean",
+    });
+    expect(AGENT_INSTRUCTIONS).toContain("with only a tab it gives the page's overview");
+  });
+
+  // lean-page-reading Design 12: every tool that returns an element list takes hrefs.
+  test("agent-tools-data: every element list takes hrefs, a boolean", () => {
+    for (const name of [
+      "vimma_elements",
+      "vimma_open",
+      "vimma_activate",
+      "vimma_fill",
+      "vimma_hover",
+    ]) {
+      const tool = AGENT_TOOL_LIST.find((t) => t.name === name)!;
+      const props = (tool.inputSchema as { properties: Record<string, { type: string }> })
+        .properties;
+      expect(props.hrefs?.type, name).toBe("boolean");
+    }
+    const elements = AGENT_TOOL_LIST.find((t) => t.name === "vimma_elements")!;
+    expect(elements.description).toContain("hrefs: true");
+  });
+
+  // lean-page-reading Design 13: the steps that change a page take read, a boolean, and the
+  // system text says what it saves.
+  test("agent-tools-data: vimma_open, vimma_activate and vimma_fill take read, a boolean", () => {
+    for (const name of ["vimma_open", "vimma_activate", "vimma_fill"]) {
+      const tool = AGENT_TOOL_LIST.find((t) => t.name === name)!;
+      const props = (tool.inputSchema as { properties: Record<string, { type: string }> })
+        .properties;
+      expect(props.read?.type, name).toBe("boolean");
+    }
+    for (const name of ["vimma_hover", "vimma_elements", "vimma_keys"]) {
+      const tool = AGENT_TOOL_LIST.find((t) => t.name === name)!;
+      const props = (tool.inputSchema as { properties: Record<string, unknown> }).properties;
+      expect(props.read, name).toBeUndefined();
+    }
+    expect(AGENT_INSTRUCTIONS).toContain("read: true to get its overview");
+  });
+
   test("the system text equals vimma-ctl's INSTRUCTIONS", () => {
     expect(AGENT_INSTRUCTIONS, regen).toBe(rustStringConst(mcpRs, "INSTRUCTIONS"));
     expect(AGENT_INSTRUCTIONS).toMatch(/^Vimma is the user's web browser\. These tools reach/);
@@ -25,15 +76,24 @@ describe("agent tools", () => {
   });
 
   test("screenshot is left out for a provider without vision", () => {
-    const names = (vision: boolean) => agentTools({ vision }).map((t) => t.name);
+    const names = (vision: boolean) => agentTools({ vision, apis: true }).map((t) => t.name);
     // vimma_save is the built-in agent's own (docs/specs/agent-export.md decision 13).
     expect(names(true)).toEqual([...fixture.tools.map((t: any) => t.name), "vimma_save"]);
     expect(names(true)).toContain("vimma_screenshot");
     expect(names(false)).toEqual(names(true).filter((n) => n !== "vimma_screenshot"));
   });
 
+  // docs/specs/agent-apis.md decision 11: the built-in agent reads the configuration, so it
+  // lists the API tools only while apis/ holds a service; vimma-ctl always lists them.
+  test("the API tools are listed only while a service is in force", () => {
+    const names = (apis: boolean) => agentTools({ vision: true, apis }).map((t) => t.name);
+    const api = ["vimma_api_find", "vimma_api_call", "vimma_api_propose"];
+    for (const n of api) expect(names(true)).toContain(n);
+    expect(names(false)).toEqual(names(true).filter((n) => !api.includes(n)));
+  });
+
   test("each tool carries only what a provider takes: name, description, input schema", () => {
-    for (const t of agentTools({ vision: true })) {
+    for (const t of agentTools({ vision: true, apis: true })) {
       expect(Object.keys(t).sort()).toEqual(["description", "inputSchema", "name"]);
       expect(t.inputSchema.type).toBe("object");
     }

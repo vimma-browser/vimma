@@ -6,10 +6,12 @@
 // and its words, and giving the selected tab to a conversation, which moves it to the agent
 // workspace after a y/N, as the workspace picker's `m` does (host/workspace-ops.mjs), so that
 // one rule describes sharing a tab with any agent (B16); going to the conversation's tab and
-// releasing it (docs/specs/agent-chat-v2.md Behaviours 17-19).
+// releasing it (docs/specs/agent-chat-v2.md Behaviours 17-19). A tab that changes hands is
+// reopened by its address in the container it moves to: the conversation's own on a give, the
+// agent workspace's own on a release (agent-chat-v2 Behaviours 38-39, V25).
 
 import { parseAgentCommand } from "../core/agent-chat.mjs";
-import { NO_TAB, ownerRefusal } from "../core/agent-chat-tabs.mjs";
+import { NO_TAB, givenReopenedNotice, ownerRefusal } from "../core/agent-chat-tabs.mjs";
 import { transcriptTabTitle } from "../core/agent-owners.mjs";
 import { moveTabQuestion } from "../core/workspacedefs.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
@@ -18,6 +20,7 @@ import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 
 /** @import { AgentChatServices } from "../ui/agent-chat.mjs" */
+/** @import { WindowWorkspacesImpl } from "../workspaces/WindowWorkspaces.sys.mjs" */
 
 /**
  * What the chat window (ui/agent-chat.mjs) uses of the agent, config.toml and `[agent]`, which
@@ -47,9 +50,48 @@ export const CHAT_SERVICES = Object.freeze({
 const tabTitle = (tab) => transcriptTabTitle(tab.label);
 
 /**
+ * Whether `tab` is in the agent workspace: in its container or a conversation's, and not adopted
+ * there as a foreign tab.
+ * @param {WindowWorkspacesImpl} ww @param {MozTabbrowserTab} tab
+ * @param {{ id: string, userContextId: number | null }} agent
+ */
+const inAgentWorkspace = (ww, tab, agent) =>
+  (tab.userContextId === agent.userContextId ||
+    WorkspaceStore.conversationWorkspace(tab.userContextId) === agent.id) &&
+  !ww.isForeign(tab);
+
+/**
+ * Reopens `tab` by its address in container `container` of the agent workspace (V25), and
+ * hands the copy to `then` before the original closes. Returns why not, or null.
+ * @param {WindowWorkspacesImpl} ww @param {MozTabbrowserTab} tab
+ * @param {{ id: string }} agent @param {number} container
+ * @param {(fresh: MozTabbrowserTab) => void} then
+ */
+function reopenIn(ww, tab, agent, container, then) {
+  return ww.moveTab(
+    tab,
+    { id: agent.id },
+    {
+      container,
+      onMoved: (fresh) => {
+        // Inside moveTab, before the old tab closes: a throw here would leave both open.
+        try {
+          then(fresh);
+        } catch (e) {
+          console.error("vimma agent: the reopened tab could not be handed on", e);
+        }
+      },
+    },
+  );
+}
+
+/**
  * `P`, `:agent give` (Behaviour 17): the browser window's selected tab becomes conversation
- * `id`'s. A tab of another workspace moves to the agent workspace after a y, reopened there with
- * its cookies and without its history; the agent never reads it where it is (B16).
+ * `id`'s. It is reopened by its address in the conversation's own container, without its
+ * history and signed out (agent-chat-v2 Behaviour 38), so that no login of the user's or of MCP
+ * agents reaches the model. A tab of another workspace moves to the agent workspace after a y;
+ * the agent never reads it where it is (B16). A tab of the agent workspace that no conversation
+ * owns needs no question, as before: it is already the agents'.
  * @param {BrowserWindow} win @param {number} id
  * @param {(question: string, yes: () => void) => void} ask
  * @param {(text: string) => void} say
@@ -64,15 +106,39 @@ export function giveSelectedTab(win, id, ask, say) {
   const gBrowser = win.gBrowser;
   const tab = gBrowser.selectedTab;
   const title = tabTitle(tab);
-  if (tab.userContextId === agent.userContextId && !ww.isForeign(tab)) {
-    const owner = HostServices.agentChat.ownerOf(tab);
+  const chat = HostServices.agentChat;
+  /** Reopens it in the conversation's container; whether it was. */
+  const reopen = () => {
+    let container;
+    try {
+      container = chat.container(id);
+    } catch (e) {
+      say(`agent: ${/** @type {Error} */ (e).message}`);
+      return false;
+    }
+    // A tab of the conversation's container owned by none (restored after a restart, V12) is
+    // already where it belongs: it is given as it is.
+    if (tab.userContextId === container && inAgentWorkspace(ww, tab, agent)) {
+      chat.give(id, tab, title);
+      return false;
+    }
+    let given = false;
+    const refused = reopenIn(ww, tab, agent, container, (fresh) => {
+      chat.give(id, fresh, title, givenReopenedNotice(title));
+      given = true;
+    });
+    if (refused) say(`agent: ${refused}`);
+    return given;
+  };
+  if (inAgentWorkspace(ww, tab, agent)) {
+    const owner = chat.ownerOf(tab);
     if (owner === id) say("agent: that tab is this conversation's already");
     // Another conversation's tab stays its own: one model never reaches another's pages (B17).
     // The user is told whose it is, to release it there (agent-chat-v2 Behaviour 19, V10).
     else if (owner !== null) {
-      const { title: ownerTitle, provider } = HostServices.agentChat.get(owner);
+      const { title: ownerTitle, provider } = chat.get(owner);
       say(`agent: ${ownerRefusal(title, ownerTitle, provider)}`);
-    } else HostServices.agentChat.give(id, tab, title);
+    } else reopen();
     return;
   }
   ask(moveTabQuestion(agent.name, { agent: WorkspaceStore.agentName }), () => {
@@ -82,28 +148,11 @@ export function giveSelectedTab(win, id, ask, say) {
       return;
     }
     // A conversation deleted meanwhile gets nothing: the tab stays where it was.
-    if (!HostServices.agentChat.list().some((c) => c.id === id)) {
+    if (!chat.list().some((c) => c.id === id)) {
       say("agent: that conversation is gone; nothing was moved");
       return;
     }
-    let given = false;
-    const refused = ww.moveTab(
-      tab,
-      { id: agent.id },
-      {
-        onMoved: (fresh) => {
-          // Inside moveTab, before the old tab closes: a throw here would leave both open.
-          try {
-            HostServices.agentChat.give(id, fresh, title);
-            given = true;
-          } catch (e) {
-            console.error("vimma agent: giving the tab failed", e);
-          }
-        },
-      },
-    );
-    if (refused) say(`agent: ${refused}`);
-    else if (given) say(`agent: gave "${title}" to the agent; it was reopened in "${agent.name}"`);
+    if (reopen()) say(`agent: gave "${title}" to the agent; it was reopened in "${agent.name}"`);
   });
 }
 
@@ -128,14 +177,36 @@ export function showConversationTab(win, id, say) {
 }
 
 /**
- * `:agent release` (agent-chat-v2 Behaviour 18): the browser window's selected tab, when
- * conversation `id` owns it, goes to no one, so that MCP agents can use it.
+ * `:agent release` (agent-chat-v2 Behaviours 18 and 39): the browser window's selected tab, when
+ * conversation `id` owns it, goes to no one, so that MCP agents can use it. It is reopened by
+ * its address in the agent workspace's own container, the one MCP agents share, so that none of
+ * the conversation's logins goes with it; the conversation keeps its container and other tabs.
  * @param {BrowserWindow} win @param {number} id @param {(text: string) => void} say
  */
 export function releaseSelectedTab(win, id, say) {
   const tab = win.gBrowser.selectedTab;
-  const refused = HostServices.agentChat.release(id, tab, tabTitle(tab));
-  if (refused) say(`agent: ${refused}`);
+  const title = tabTitle(tab);
+  const chat = HostServices.agentChat;
+  const refused = chat.releaseRefusal(id, tab, title);
+  if (refused) {
+    say(`agent: ${refused}`);
+    return;
+  }
+  const agent = WorkspaceStore.agent;
+  const ww = WindowWorkspaces.get(win);
+  if (!agent || agent.userContextId === null || !ww?.model) {
+    say("agent: there is no agent workspace (containers off?)");
+    return;
+  }
+  // Already in the shared container: released where it is.
+  if (tab.userContextId === agent.userContextId) {
+    chat.release(id, tab, title);
+    return;
+  }
+  // The original is released inside the move, before it closes: the tabs opened from it stay
+  // the conversation's (AgentTabOwners.release). The copy is new, so no conversation owns it.
+  const moved = reopenIn(ww, tab, agent, agent.userContextId, () => chat.release(id, tab, title));
+  if (moved) say(`agent: ${moved}`);
 }
 
 /**
@@ -172,7 +243,14 @@ export function openReplyLink(win, id, href, say) {
     say("agent: that conversation is gone; nothing was opened");
     return;
   }
-  const userContextId = agent.userContextId;
+  // The conversation's own container (agent-chat-v2 Behaviour 36), as its agent's own opens.
+  let userContextId;
+  try {
+    userContextId = HostServices.agentChat.container(id);
+  } catch (e) {
+    say(`agent: ${/** @type {Error} */ (e).message}`, true);
+    return;
+  }
   // No AgentDownloads.openedBy and no gate or rate limit, unlike an agent's own open: the user,
   // not the model, asked for this load, and a download from it is then the page's own (M11),
   // the stricter case.
@@ -236,6 +314,12 @@ export function runAgentCommand(chat, text, say) {
       return;
     case "forget":
       chat.forgetAll();
+      return;
+    case "export":
+      chat.exportFile();
+      return;
+    case "export-reply":
+      chat.exportFile({ reply: true });
       return;
     default:
       say(command.text, true);

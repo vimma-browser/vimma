@@ -210,6 +210,74 @@ declare const openStep: (url: string) => {
   };
 };
 
+// tests/browser/head_vimma_apis.js
+
+/**
+ * The folder of service files beside config.toml in `dir`.
+ * @param {string} dir
+ */
+declare function apisFolder(dir: string): string;
+/**
+ * `toml`'s `[api.<name>]` tables as the texts of their files, by file name: each table's lines,
+ * up to the next table, without its header.
+ * @param {string} toml
+ * @returns {Record<string, string>}
+ */
+declare function apiFileTexts(toml: string): Record<string, string>;
+/**
+ * Writes `toml`'s tables as the service files of `dir`'s folder apis/, in place of the `.toml`
+ * files there; returns the folder's path.
+ * @param {string} dir  the folder that holds config.toml
+ * @param {string} toml
+ * @param {{ mode?: number }} [options]  each file's permissions
+ */
+declare function writeApis(
+  dir: string,
+  toml: string,
+  {
+    mode,
+  }?: {
+    mode?: number;
+  },
+): Promise<string>;
+/**
+ * The folder apis/ in `folder` as a poll of ConfigHost reads it now, to hand to
+ * ApiHost.folderRead later: a poll whose read lands in the middle of one of Vimma's writes.
+ * @param {string} folder
+ * @returns {Promise<{ dir: string, names: string[], over: string[],
+ *   files: { fileName: string, path: string, text: string }[] }>}
+ */
+declare function readApisFolder(folder: string): Promise<{
+  dir: string;
+  names: string[];
+  over: string[];
+  files: {
+    fileName: string;
+    path: string;
+    text: string;
+  }[];
+}>;
+/**
+ * The question of the proposal `client` sent as request `id`, or null when the proposal was
+ * answered without one (docs/specs/agent-apis.md decision 31). Vimma reads the description before
+ * a proposal's own question, and an agent without a grant is first asked as for any command; that
+ * question is answered yes here.
+ * @param {{ messages: { type?: unknown, id?: unknown }[] }} client  a head_vimma_control.js Client
+ * @param {number} id
+ * @param {readonly number[]} [besides]  the ids of other connections' questions that wait
+ * @returns {Promise<AskedQuestion | null>}
+ */
+declare function proposalQuestion(
+  client: {
+    messages: {
+      type?: unknown;
+      id?: unknown;
+    }[];
+  },
+  id: number,
+  besides?: readonly number[],
+): Promise<AskedQuestion | null>;
+
 // tests/browser/head_vimma_aus.js
 
 declare const AUS_HOST = "aus5.mozilla.org";

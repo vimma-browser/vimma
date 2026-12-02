@@ -156,6 +156,9 @@ the [user guide](guide.md); planned work is on the
 - Pages in the agent workspace open no pop-up, so a page loaded over HTTP there loses its
   `Cross-Origin-Opener-Policy`, which Firefox refuses in such a tab. A page that also sends
   `Cross-Origin-Embedder-Policy` is not cross-origin isolated there: it has no `SharedArrayBuffer`.
+- `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
+  Firefox's page extractor does. A page with blocks of HTML inside an SVG link is read as plain
+  text, without its links, in every format, because the extractor fails on such a link's markdown.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.
@@ -201,6 +204,25 @@ the [user guide](guide.md); planned work is on the
   ([checkpoints](guide.md#checkpoints-sending-a-form-and-paying)). A button whose script sends data
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
+- [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON only,
+  never YAML or Swagger 2.0; a service authenticates with no token or with one token in a header,
+  never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies and streams
+  are not supported. A body that takes one of several shapes shows the agent its first 24, and a
+  find's line names the first and as many more as fit in 1,000 characters; an operation whose path
+  the description writes with a query other than up to four fixed `name=value` pairs, or with a
+  fragment that is not one word, is left out, and one whose fixed pair's name looks like a
+  credential (`access_token=…`) cannot be called. A `GET` that changes something on a service that
+  misuses the method runs as a read, under the agent's grant. What an agent reads with your token
+  can leave in the address of a page it opens later, as page text can. A write's question cuts each
+  value
+  at 40 columns; `:mcp request` shows the whole body. `base` cannot be a local address or name,
+  so a service on your own network is reachable only through its pages, and the check of the
+  address a name resolves to does not see through a proxy. `:mcp log` keeps the last 500 requests
+  of the API tools (finding, calls and proposals) and the last 100 other agent requests, in
+  memory only; older rows are gone. The rates of API calls, a service's pause after it asks
+  Vimma to wait (at most 5 minutes) and the loop breaker's pause are held in memory: a restart
+  forgets them, and an agent that reconnects starts with fresh rates of its own, while each
+  service's rates hold across agents.
 - Each agent tool's own approvals, sandbox and timeouts are its own; Vimma neither reads nor
   changes them. What an agent does outside Vimma, with its shell and files, is up to that tool
   ([what Vimma protects](guide.md#what-vimma-protects-and-what-it-does-not)).
@@ -220,9 +242,18 @@ the [user guide](guide.md); planned work is on the
 - Conversations share the agent workspace's cookies and logins with each other and with MCP
   agents; only their tabs are apart.
 - A stored reply may quote page text, since the agent writes its replies from what it read.
-- Without a desktop keyring, stored conversations and API keys are protected as Firefox's saved
-  passwords are: by a primary password if one is set, otherwise readable by anything that can
-  read the profile.
+- On a Linux system without libsecret, the key that encrypts stored conversations and API keys
+  is kept in the profile, so they are protected as Firefox's saved passwords are: by a primary
+  password if one is set, otherwise readable by anything that can read the profile.
+- On a Linux system with libsecret but no keyring answering (none running, or an unlock prompt
+  left open for 30 seconds), a conversation is stored with the key of Firefox's saved passwords,
+  so it is protected as above until its next save after the keyring answers. API keys cannot be
+  stored or used while no keyring runs; behind an unlock prompt, storing one waits for it. With a primary password set and not entered that session, the conversation is
+  kept only until Vimma quits, since a save never asks for the password; a line in the
+  conversation says which applies. A save still waiting for the keyring when Vimma quits is
+  lost; the conversation keeps its previous save.
+- While a checkpoint waits in the chat window's slot, the window's keys answer only it: to stop
+  the task without answering, run `:agent stop` from outside the window, such as from the page.
 - The window does not open in a private window.
 - A file the agent saves (`vimma_save`) holds at most `[mcp] save_max_chars` characters
   (500,000 by default, 1,000 to 5,000,000), and an agent saves at most 5 files a minute and 50 in
@@ -315,17 +346,9 @@ the [user guide](guide.md); planned work is on the
   `XDG_CURRENT_DESKTOP` are cleared for it, `omarchy default browser` does not list Vimma, and a
   link from another app may not raise Vimma's window, since Omarchy's launcher looks for a window
   named after the command it ran (issue #855).
-- The Flatpak (`dev.vimma.browser`) is not on Flathub yet (issue #465). Once it is:
-  - Links from other apps are not routed by app: its desktop entry runs `vimma` without
-    `vimma-open`, whose look-up of the app that asked ends at Flatpak's own processes inside the
-    sandbox. `domain` and `url` routing rules still apply.
-  - The Omarchy hook is not installed (the sandbox cannot reach `~/.config/omarchy/hooks`), so
-    a new theme reaches Vimma within 2 seconds, when it next reads the theme (read-only), not
-    as soon as `omarchy-theme-set` finishes.
-  - Its profile and `config.toml` are under `~/.var/app/dev.vimma.browser/`, apart from any
-    other install's `~/.config/vimma`.
-  - It shows the update notice with `flatpak update dev.vimma.browser` even when a software
-    centre updates it on its own, and Flathub builds a release some hours after it is out.
+- Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
+  builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
+  and publishes nothing.
 - Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
   published releases only: a pre-release is never in them. A `.deb` or `.rpm` installed from the
   release file instead is not updated by `apt upgrade`, `dnf upgrade` or `zypper up` until the

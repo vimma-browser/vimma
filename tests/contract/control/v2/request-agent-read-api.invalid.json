@@ -1,0 +1,13 @@
+{
+  "description": "A read takes no list of services",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 3,
+    "command": "agent-read",
+    "args": {
+      "tab": "12",
+      "api": ["github"]
+    }
+  }
+}

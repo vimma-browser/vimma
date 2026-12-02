@@ -29,6 +29,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/user-gesture.mjs": typeof import("../src/browser/base/content/vimma/actors/user-gesture.mjs");
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mjs");
   "chrome://browser/content/vimma/agent/AgentCli.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mjs");
+  "chrome://browser/content/vimma/agent/AgentExport.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentExport.sys.mjs");
   "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mjs");
   "chrome://browser/content/vimma/agent/AgentStore.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentStore.sys.mjs");
   "chrome://browser/content/vimma/config/BookmarksFile.sys.mjs": typeof import("../src/browser/base/content/vimma/config/BookmarksFile.sys.mjs");
@@ -47,6 +48,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-downloads.mjs": typeof import("../src/browser/base/content/vimma/core/agent-downloads.mjs");
   "chrome://browser/content/vimma/core/agent-element.mjs": typeof import("../src/browser/base/content/vimma/core/agent-element.mjs");
   "chrome://browser/content/vimma/core/agent-end.mjs": typeof import("../src/browser/base/content/vimma/core/agent-end.mjs");
+  "chrome://browser/content/vimma/core/agent-export.mjs": typeof import("../src/browser/base/content/vimma/core/agent-export.mjs");
   "chrome://browser/content/vimma/core/agent-keys.mjs": typeof import("../src/browser/base/content/vimma/core/agent-keys.mjs");
   "chrome://browser/content/vimma/core/agent-list.mjs": typeof import("../src/browser/base/content/vimma/core/agent-list.mjs");
   "chrome://browser/content/vimma/core/agent-loop.mjs": typeof import("../src/browser/base/content/vimma/core/agent-loop.mjs");
@@ -65,7 +67,11 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-wait.mjs": typeof import("../src/browser/base/content/vimma/core/agent-wait.mjs");
   "chrome://browser/content/vimma/core/agent.mjs": typeof import("../src/browser/base/content/vimma/core/agent.mjs");
   "chrome://browser/content/vimma/core/api-agent.mjs": typeof import("../src/browser/base/content/vimma/core/api-agent.mjs");
+  "chrome://browser/content/vimma/core/api-allowance.mjs": typeof import("../src/browser/base/content/vimma/core/api-allowance.mjs");
+  "chrome://browser/content/vimma/core/api-batch.mjs": typeof import("../src/browser/base/content/vimma/core/api-batch.mjs");
+  "chrome://browser/content/vimma/core/api-list.mjs": typeof import("../src/browser/base/content/vimma/core/api-list.mjs");
   "chrome://browser/content/vimma/core/api-propose.mjs": typeof import("../src/browser/base/content/vimma/core/api-propose.mjs");
+  "chrome://browser/content/vimma/core/api-rate.mjs": typeof import("../src/browser/base/content/vimma/core/api-rate.mjs");
   "chrome://browser/content/vimma/core/api-reply.mjs": typeof import("../src/browser/base/content/vimma/core/api-reply.mjs");
   "chrome://browser/content/vimma/core/api-request.mjs": typeof import("../src/browser/base/content/vimma/core/api-request.mjs");
   "chrome://browser/content/vimma/core/api-services.mjs": typeof import("../src/browser/base/content/vimma/core/api-services.mjs");
@@ -193,6 +199,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/key-log.mjs": typeof import("../src/browser/base/content/vimma/host/key-log.mjs");
   "chrome://browser/content/vimma/host/mcp-ops.mjs": typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs");
   "chrome://browser/content/vimma/host/native-swap.mjs": typeof import("../src/browser/base/content/vimma/host/native-swap.mjs");
+  "chrome://browser/content/vimma/host/open-menus.mjs": typeof import("../src/browser/base/content/vimma/host/open-menus.mjs");
   "chrome://browser/content/vimma/host/outline-ops.mjs": typeof import("../src/browser/base/content/vimma/host/outline-ops.mjs");
   "chrome://browser/content/vimma/host/page-ops.mjs": typeof import("../src/browser/base/content/vimma/host/page-ops.mjs");
   "chrome://browser/content/vimma/host/pane-ops.mjs": typeof import("../src/browser/base/content/vimma/host/pane-ops.mjs");
@@ -229,6 +236,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mjs");
   "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mjs");
   "chrome://browser/content/vimma/services/api-net.mjs": typeof import("../src/browser/base/content/vimma/services/api-net.mjs");
+  "chrome://browser/content/vimma/services/end-process.mjs": typeof import("../src/browser/base/content/vimma/services/end-process.mjs");
   "chrome://browser/content/vimma/setup/SetupHost.sys.mjs": typeof import("../src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
   "chrome://browser/content/vimma/setup/flow.mjs": typeof import("../src/browser/base/content/vimma/setup/flow.mjs");
   "chrome://browser/content/vimma/split/PaneView.mjs": typeof import("../src/browser/base/content/vimma/split/PaneView.mjs");

@@ -1,7 +1,7 @@
 // docs/specs/lean-page-reading.md, Design 1, 3 to 7 and 11: the parts of a page's extracted text
 // an agent reads instead of the whole text (the overview, a section, a find, a range).
 import { describe, expect, test } from "vitest";
-import { LINEAR_GROWTH, budget, growth } from "./budget.ts";
+import { INSTRUMENTED, LINEAR_GROWTH, allocated, budget, flat, growth } from "./budget.ts";
 import {
   PAGE_PARTS,
   pageFind,
@@ -78,7 +78,7 @@ describe("page-parts", () => {
         (n: number) => "[a](x) ".repeat(n),
       ]) {
         const g = growth((size) => {
-          const input = make(size);
+          const input = flat(make(size));
           return () => pageText(input);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -101,7 +101,7 @@ describe("page-parts", () => {
         [(n: number) => "a b\n".repeat(n / 4), "a b c"],
       ] as const) {
         const g = growth((size) => {
-          const input = make(size);
+          const input = flat(make(size));
           return () => pageFind(input, [], words);
         }, 160_000);
         expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
@@ -112,21 +112,42 @@ describe("page-parts", () => {
 
   // growth() as above: trailing permalink marks stripped by an unanchored regex backtrack over
   // every run of marks inside a line, which makes a page of one long line of marks quadratic.
+  const markLines = [
+    (n: number) => `x${"§".repeat(n)}y`,
+    (n: number) => `x${" #".repeat(n / 2)}y\nHeading`,
+  ];
   test(
     "sections are found in linear time, whatever marks a line holds",
     () => {
-      for (const make of [
-        (n: number) => `x${"§".repeat(n)}y`,
-        (n: number) => `x${" #".repeat(n / 2)}y\nHeading`,
-      ]) {
+      for (const make of markLines) {
         const g = growth((size) => {
-          const input = make(size);
+          const input = flat(make(size));
           return () => pageSection(input, [{ level: 2, text: "Heading" }], 1);
         }, 160_000);
-        expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+        expect(g.smallest, `${JSON.stringify(make(4))}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
       }
     },
     budget(60_000),
+  );
+  // A line read as a heading (headingKey) makes no garbage per character. An array of its
+  // characters, sliced and joined again, and its white space collapsed match by match made
+  // 2.9 MB for a line of 160,000 `§` and 12.3 MB for `x # # …`. That overflowed V8's young
+  // generation in the large runs of the test above alone, which took 10 to 14 times the small
+  // runs' page faults, and read 20.2, 13.0, 12.8 on the macOS runner (#1870, budget.ts). Left out
+  // under Stryker, whose coverage counters allocate at every statement.
+  test(
+    "a line of marks is read as a heading without garbage per mark",
+    { skip: INSTRUMENTED },
+    () => {
+      const over = [...markLines, (n: number) => `x${"🔗".repeat(n / 2)}y`].flatMap((make) => {
+        const input = flat(make(160_000));
+        const read = () => pageSection(input, [{ level: 2, text: "Heading" }], 1);
+        read();
+        const bytes = allocated(read);
+        return bytes < input.length ? [] : [`${JSON.stringify(make(4))}: ${bytes} bytes`];
+      });
+      expect(over).toEqual([]);
+    },
   );
 
   test("the outline numbers h1 to h3, and h4 only when there are fewer than five sections", () => {
@@ -282,6 +303,14 @@ describe("page-parts", () => {
     expect(pageSection(marked, marks, 2)?.text).toBe("# Notes #\nOne.");
     expect(pageSection(marked, [{ level: 2, text: "Basic use ¶" }], 1)?.length).toBeGreaterThan(0);
     expect(pageSection("a\n\nb", [{ level: 2, text: "¶" }], 1)?.length).toBe(0);
+    // Marks past Latin-1 (🔗, ⚓) go too, and the words keep a mark between them. A heading and
+    // its line are compared as NFC with their white space collapsed, a lone space included.
+    const far = "Intro\n🔗 Setup ⚓🔗\nInstall it.\nCafe\u0301\tand\u00a0 tea\nTwo.\nA # B\nThree.";
+    const farHeads = ["Setup", "Café and tea", "A # B"].map((text) => ({ level: 2, text }));
+    expect(pageSection(far, farHeads, 1)?.text).toBe("🔗 Setup ⚓🔗\nInstall it.\n");
+    expect(pageSection(far, farHeads, 2)?.text).toBe("Cafe\u0301\tand\u00a0 tea\nTwo.\n");
+    expect(pageSection(far, farHeads, 3)?.text).toBe("A # B\nThree.");
+    expect(pageSection(far, [{ level: 2, text: "A B" }], 1)?.length).toBe(0);
     // A heading's own punctuation inside its words stays: "C++" is not "C".
     expect(pageSection("C\nx\nC++\ny", [{ level: 2, text: "C++" }], 1)?.text).toBe("C++\ny");
     // A heading that is a link is still found; with links, the section keeps the URL.

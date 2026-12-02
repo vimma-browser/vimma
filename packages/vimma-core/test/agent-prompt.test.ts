@@ -23,6 +23,7 @@ import {
   parseControlCommand,
   promptKey,
   questionLine,
+  requestView,
   logRow,
   fillFits,
   ranNotice,
@@ -1212,7 +1213,7 @@ describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
     );
     // An entry that changed after the yes is not a tab that changed (behaviour 18).
     expect(logRow({ ...e, outcome: "changed" })).toMatch(
-      / · denied \(apis\.toml or the token changed\)$/,
+      / · denied \(its file or the token changed\)$/,
     );
   });
   test("a write's value keeps its runs of spaces, as it is sent", () => {
@@ -1795,7 +1796,7 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
       "▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues" +
         '  title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"], + 1 more',
     );
-    expect(line.hint).toBe("y send it · n stop");
+    expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
     // y and n only: a, a count and x make no grant and no mute.
     expect(promptKey({ count: "" }, "a", { noGrant: noGrant(write) })).toEqual({ kind: "ignore" });
     expect(promptKey({ count: "" }, "5", { noGrant: noGrant(write) })).toEqual({ kind: "ignore" });
@@ -1803,6 +1804,41 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
       kind: "answer",
       answer: { kind: "deny" },
     });
+  });
+
+  // Delivery 8 (behaviour 17): `:mcp request` shows the waiting write whole, since the question
+  // line cuts each value at 40 columns; the hint says how to get there.
+  test("its hint names :mcp request, which shows the whole body", () => {
+    const whole = { ...write, what: { ...write.what, whole: '{\n  "title": "Crash on start"\n}' } };
+    expect(questionLine(whole, { grantMinutes: 0 }).hint).toBe(
+      "y send it · n stop · :mcp request shows it whole",
+    );
+    expect(requestView(whole)).toEqual({
+      title:
+        "▲ claude-code wants to send a request: github → POST " +
+        "https://api.github.com/repos/o/r/issues",
+      body: '{\n  "title": "Crash on start"\n}',
+    });
+    const token = { ...whole, what: { ...whole.what, token: true } };
+    expect(requestView(token)?.title).toBe(
+      "▲ claude-code wants to send a request with your token: github → POST " +
+        "https://api.github.com/repos/o/r/issues",
+    );
+    // Only a write has a request to show: a read, a proposal and a page step have none.
+    expect(requestView({ ...whole, what: { ...whole.what, write: undefined } })).toBeNull();
+    expect(requestView({ tool: "vimma_api_propose", label: { client: "x" }, what: {} })).toBeNull();
+    expect(requestView(read)).toBeNull();
+    // Isolation and control characters go as they do in the question line.
+    const odd = {
+      ...whole,
+      what: { ...whole.what, service: "git\u202ehub", url: "https://a.example/\u0007" },
+    };
+    const title = requestView(odd)?.title ?? "";
+    expect(title.includes("\u202e") || title.includes("\u0007")).toBe(false);
+    // The body is shown as a save's text is (agent-export behaviour 7): a format character,
+    // such as a bidi override that would make a value read otherwise, as its code point.
+    const bidi = { ...whole, what: { ...whole.what, whole: '{\n  "to": "evil\u202eelpmaxe"\n}' } };
+    expect(requestView(bidi)?.body).toBe('{\n  "to": "evil⟨U+202E⟩elpmaxe"\n}');
   });
 
   test("with the token, without a body, and the notices", () => {
@@ -1854,24 +1890,170 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(isCheckpoint(proposal)).toBe(true);
     expect(noGrant(proposal)).toBe(true);
     const line = questionLine(proposal, { grantMinutes: 0 });
+    // Behaviour 30 (Delivery 10): what the service may do; how long it lasts is the answer's.
     expect(text(line)).toBe(
-      '▲ claude-code proposes an API for apis.toml: "petstore" → requests go to ' +
+      '▲ claude-code proposes an API: "petstore" → requests go to ' +
         "https://petstore3.swagger.io/api/v3 · description " +
-        "https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token, kept until " +
-        "you remove it",
+        "https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token",
     );
-    expect(line.hint).toBe("y add it · n stop");
     expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
     expect(promptKey({ count: "" }, "a", { noGrant: noGrant(proposal) })).toEqual({
       kind: "ignore",
     });
-    expect(checkpointNotice(proposal)).toBe('allowed adding "petstore" to apis.toml');
+    expect(checkpointNotice(proposal)).toBe('allowed keeping "petstore" in apis/');
+    expect(checkpointNotice(proposal, false, "try")).toBe(
+      'allowed trying "petstore", read-only, for claude-code (:api keep petstore keeps it)',
+    );
     expect(deniedNotice(proposal, "user")).toBe('stopped claude-code\'s proposal of "petstore"');
     expect(checkpointText(proposal)).toBe(
-      '▲ asked to add "petstore" (petstore3.swagger.io) to apis.toml',
+      '▲ asked to add the API "petstore" (petstore3.swagger.io)',
     );
-    expect(agentAlertText(proposal)).toBe("claude-code asks to add a service's API to apis.toml");
-    expect(stepText(proposal)).toBe('proposed "petstore" for apis.toml');
+    expect(agentAlertText(proposal)).toBe("claude-code asks to try or keep a service's API");
+    expect(stepText(proposal)).toBe('proposed the API "petstore"');
+  });
+
+  // Behaviour 55: the hint names the try's lifetime, the connection of an MCP client or the
+  // conversation in Vimma's chat, in place of "for this task".
+  test("the hint names how long a try lasts", () => {
+    expect(questionLine(proposal, { grantMinutes: 0 }).hint).toBe(
+      "t try until this agent quits · k keep · n no",
+    );
+    const chat = { ...proposal, what: { ...proposal.what, lifetime: "conversation" } };
+    expect(questionLine(chat, { grantMinutes: 0 }).hint).toBe(
+      "t try in this conversation · k keep · n no",
+    );
+  });
+
+  // Behaviours 30 and 36 (Delivery 11): the purpose as an escaped string in quotes, and the
+  // operations the description holds, counted once it was read before the question.
+  test("the question shows the purpose in quotes and the operations it holds", () => {
+    const scoped = {
+      ...proposal,
+      what: {
+        ...proposal.what,
+        purpose: 'list the "sold" pets \\ today',
+        operations: '87 of 1,281 operations ("pet", "/store")',
+      },
+    };
+    // Vimma's own facts come first and the agent's purpose last, in quotes and isolated, so that
+    // it cannot pass for the base or the description (review of Delivery 11).
+    const line = questionLine(scoped, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes an API: "petstore" → requests go to ' +
+        'https://petstore3.swagger.io/api/v3 · 87 of 1,281 operations ("pet", "/store") · ' +
+        "description https://petstore3.swagger.io/api/v3/openapi.json · reads only, no token · " +
+        'purpose "list the \\"sold\\" pets \\\\ today"',
+    );
+    expect(line.parts.at(-1)).toEqual({
+      text: '"list the \\"sold\\" pets \\\\ today"',
+      isolate: "auto",
+    });
+  });
+
+  // Decision 31 (Delivery 11): the description is read before the proposal's question, so an
+  // agent without a grant is first asked as for any command (M1); that question is no proposal's.
+  test("before its description is read, an agent without a grant is asked as for any command", () => {
+    const before = {
+      tool: "vimma_api_propose",
+      label: { client: "claude-code" },
+      what: {
+        name: "petstore",
+        spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+        specHost: "petstore3.swagger.io",
+        detail: "petstore · description https://petstore3.swagger.io/api/v3/openapi.json",
+      },
+    };
+    expect(isCheckpoint(before)).toBe(false);
+    expect(noGrant(before)).toBe(false);
+    const line = questionLine(before, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '◇ claude-code wants vimma_api_propose: read the description of "petstore" at ' +
+        "https://petstore3.swagger.io/api/v3/openapi.json",
+    );
+    expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
+    expect(line.hint).toBe("y once · a until it quits · n deny · x mute");
+    expect(deniedNotice(before, "user")).toBe("denied claude-code's vimma_api_propose");
+    // Review of Delivery 11: this question reads a description; it adds nothing.
+    expect(agentAlertText(before)).toBe(
+      "claude-code asks to use Vimma's agent workspace (read an API's description)",
+    );
+    expect(stepText(before)).toBe('read the description of the API "petstore"');
+  });
+
+  // Behaviours 37 and 55, decision 48 (Delivery 11): a widening is always a try, so its question
+  // offers t and n alone, and says what the service may do as its file has it.
+  test("a widening offers only a try, and says what it adds and what the service may do", () => {
+    const widen = {
+      ...proposal,
+      what: {
+        ...proposal.what,
+        widen: true,
+        purpose: "label the stale pulls",
+        operations: 'adds 24 operations ("pulls") to the 63 in force',
+        access: "writes asked each time, with your token",
+        only: ["issues", "labels", "pulls"],
+        added: ["pulls"],
+      },
+    };
+    expect(isCheckpoint(widen)).toBe(true);
+    const line = questionLine(widen, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
+        'https://petstore3.swagger.io/api/v3 · adds 24 operations ("pulls") to the 63 in force · ' +
+        "description https://petstore3.swagger.io/api/v3/openapi.json · writes asked each time, " +
+        'with your token · purpose "label the stale pulls"',
+    );
+    expect(line.hint).toBe("t try until this agent quits · n no");
+    const chat = { ...widen, what: { ...widen.what, lifetime: "conversation" } };
+    expect(questionLine(chat, { grantMinutes: 0 }).hint).toBe("t try in this conversation · n no");
+    // `k` answers nothing there: only `:api keep` writes a widening.
+    expect(promptKey({ count: "" }, "k", { propose: true, tryOnly: true })).toEqual({
+      kind: "ignore",
+    });
+    expect(promptKey({ count: "" }, "t", { propose: true, tryOnly: true })).toEqual({
+      kind: "answer",
+      answer: { kind: "once", choice: "try" },
+    });
+    expect(checkpointNotice(widen, false, "try")).toBe(
+      'allowed widening "petstore" for claude-code (:api keep petstore writes it to its file)',
+    );
+    expect(checkpointText(widen)).toBe(
+      '▲ asked to widen the API "petstore" (petstore3.swagger.io)',
+    );
+    expect(agentAlertText(widen)).toBe("claude-code asks to try more of a service's API");
+    expect(stepText(widen)).toBe('proposed to widen the API "petstore"');
+  });
+
+  // Review of Delivery 11's first pull request: the question cuts the entries of only at 80
+  // columns, and `:mcp request` shows the whole list.
+  test(":mcp request shows the whole only list, and a widening's added entries", () => {
+    const only = Array.from({ length: 6 }, (_, i) => `/repos/{owner}/{repo}/part${i}`);
+    const scoped = {
+      ...proposal,
+      what: { ...proposal.what, operations: "6 of 900 operations (…)", only, cut: true },
+    };
+    expect(requestView(scoped)).toEqual({
+      title:
+        '▲ claude-code proposes an API: "petstore" → requests go to ' +
+        "https://petstore3.swagger.io/api/v3",
+      body: `only:\n${only.map((e) => JSON.stringify(e)).join("\n")}`,
+      // The view's foot names the question's own answers.
+      answer: "t, k or n",
+    });
+    expect(questionLine(scoped, { grantMinutes: 0 }).hint).toBe(
+      "t try until this agent quits · k keep · n no · :mcp request shows the list",
+    );
+    const widen = {
+      ...proposal,
+      what: { ...proposal.what, widen: true, only: ["issues", "pu‮lls"], added: ["pu‮lls"] },
+    };
+    expect(requestView(widen)).toEqual({
+      title:
+        '▲ claude-code proposes to widen an API: "petstore" → requests go to ' +
+        "https://petstore3.swagger.io/api/v3",
+      body: 'only, widened:\n"issues"\n"pu⟨U+202E⟩lls" (added)',
+      answer: "t or n",
+    });
   });
 
   test("a long address is shown whole, never cut", () => {
@@ -1907,6 +2089,215 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
       "◇ claude-code wants to read petstore with your token, an entry an agent proposed " +
         "(requests go to https://petstore3.swagger.io/api/v3): GET " +
         "petstore3.swagger.io/api/v3/pet/findByStatus",
+    );
+  });
+});
+
+// Issue #1693: edges of the API questions the weekly mutation run found unpinned.
+describe("the API questions at their edges (mutation-tested)", () => {
+  const who = { client: "claude-code" };
+  const write = {
+    tool: "vimma_api_call",
+    label: who,
+    what: {
+      service: "github",
+      method: "POST",
+      url: "https://api.github.com/x",
+      host: "api.github.com",
+      write: { fields: [{ name: "title", value: '"a"' }], more: 0 },
+    },
+  };
+  /** Every part of a line is a text part, whatever the branch that made it. */
+  const allText = (line: { parts: unknown[] }) =>
+    line.parts.every(
+      (p) =>
+        typeof p === "object" && p !== null && typeof (p as { text?: unknown }).text === "string",
+    );
+
+  test("a write's parts: the service and each field isolated, the method in bold", () => {
+    const line = questionLine(write, { grantMinutes: 0 });
+    expect(line.parts.slice(0, 9)).toEqual([
+      { text: "▲", warn: true },
+      { text: " " },
+      { text: "claude-code", isolate: "auto" },
+      { text: " " },
+      { text: "wants to send a request", warn: true },
+      { text: ": " },
+      { text: "github", isolate: "auto" },
+      { text: " → " },
+      { text: "POST", strong: true },
+    ]);
+    expect(line.parts.slice(-3)).toEqual([
+      { text: "title", isolate: "auto" },
+      { text: " " },
+      { text: '"a"', isolate: "auto" },
+    ]);
+  });
+
+  test("a field's control characters become one space each run; its own spaces stay", () => {
+    const odd = {
+      ...write,
+      what: { ...write.what, write: { fields: [{ name: "a\u0007\u0007b", value: '"x  y‮z"' }] } },
+    };
+    expect(text(questionLine(odd, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request: github → POST https://api.github.com/x" +
+        '  a b "x  y z"',
+    );
+  });
+
+  test("a field that is no object shows empty, and the next one after a comma part", () => {
+    const holes = {
+      ...write,
+      what: { ...write.what, write: { fields: [null, { name: "b", value: "1" }] } },
+    };
+    const line = questionLine(holes, { grantMinutes: 0 });
+    expect(line.parts.slice(-7)).toEqual([
+      { text: "", isolate: "auto" },
+      { text: " " },
+      { text: "", isolate: "auto" },
+      { text: ", " },
+      { text: "b", isolate: "auto" },
+      { text: " " },
+      { text: "1", isolate: "auto" },
+    ]);
+    expect(allText(line)).toBe(true);
+  });
+
+  test("a body of more fields than it lists, with no list, says how many", () => {
+    const counted = { ...write, what: { ...write.what, write: { more: 2 } } };
+    expect(text(questionLine(counted, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request: github → POST https://api.github.com/x  + 2 more",
+    );
+  });
+
+  test("a batch's request without a body object shows no body", () => {
+    const batch = {
+      tool: "vimma_api_call",
+      label: who,
+      what: {
+        service: "github",
+        host: "api.github.com",
+        write: {},
+        batch: [
+          { method: "DELETE", url: "https://api.github.com/a", host: "api.github.com" },
+          {
+            method: "DELETE",
+            url: "https://api.github.com/b",
+            host: "api.github.com",
+            write: null,
+          },
+        ],
+      },
+    };
+    expect(text(questionLine(batch, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send 2 requests: github → 1. DELETE https://api.github.com/a  no body" +
+        " · 2. DELETE https://api.github.com/b  no body",
+    );
+  });
+
+  test("a proposal's parts: its name and description isolated left to right", () => {
+    const proposal = {
+      tool: "vimma_api_propose",
+      label: who,
+      what: {
+        proposal: true,
+        name: "pets",
+        spec: "https://pets.example/openapi.json",
+        base: "https://pets.example/v1",
+        host: "pets.example",
+      },
+    };
+    const line = questionLine(proposal, { grantMinutes: 0 });
+    expect(line.parts.slice(0, 3)).toEqual([
+      { text: "▲", warn: true },
+      { text: " " },
+      { text: "claude-code", isolate: "auto" },
+    ]);
+    expect(line.parts).toContainEqual({ text: "pets", isolate: "ltr" });
+    expect(line.parts).toContainEqual({
+      text: "https://pets.example/openapi.json",
+      isolate: "ltr",
+    });
+    // A proposal without its description shows it empty, never as text of Vimma's own.
+    const bare = { ...proposal, what: { ...proposal.what, spec: undefined } };
+    expect(questionLine(bare, { grantMinutes: 0 }).parts).toContainEqual({
+      text: "",
+      isolate: "ltr",
+    });
+  });
+
+  test("a read's and a find's parts: the agent and the detail isolated, the body a text part", () => {
+    const read = {
+      tool: "vimma_api_call",
+      label: who,
+      what: {
+        service: "github",
+        method: "GET",
+        url: "https://api.github.com/x",
+        host: "api.github.com",
+        token: true,
+        body: "q (3 characters)",
+      },
+    };
+    const line = questionLine(read, { grantMinutes: 0 });
+    expect(line.parts[1]).toEqual({ text: "claude-code", isolate: "auto" });
+    expect(line.parts.at(-1)).toEqual({ text: "  body q (3 characters)" });
+    const plain = { ...read, what: { ...read.what, token: undefined, body: undefined } };
+    expect(allText(questionLine(plain, { grantMinutes: 0 }))).toBe(true);
+    const find = { tool: "vimma_api_find", label: who, what: { detail: 'github "issues"' } };
+    expect(questionLine(find, { grantMinutes: 0 }).parts.at(-1)).toEqual({
+      text: 'github "issues"',
+      isolate: "auto",
+    });
+  });
+
+  test("only an API call with a write is a request: a read, or a page step with a write field", () => {
+    const read = {
+      tool: "vimma_api_call",
+      label: who,
+      what: { service: "github", host: "h.example" },
+    };
+    const step = {
+      tool: "vimma_fill",
+      label: who,
+      what: { host: "h.example", write: { fields: [] }, whole: "x" },
+    };
+    // A question without its `what` (none is required at run time) is no request either.
+    expect(isCheckpoint({ tool: "vimma_api_call", label: who, what: undefined as never })).toBe(
+      false,
+    );
+    expect(isCheckpoint(step)).toBe(false);
+    expect(requestView(step)).toBeNull();
+    expect(deniedNotice(read, "user")).toBe("denied claude-code's vimma_api_call");
+    expect(deniedNotice(step, "user")).toBe("denied claude-code's vimma_fill");
+    // A form's question stays the form's, whatever else its step carries.
+    const form = {
+      tool: "vimma_activate",
+      label: who,
+      what: {
+        title: "Sign up",
+        url: "https://example.com/signup",
+        label: "sg",
+        kind: "button",
+        text: "Sign up",
+        submit: { method: "post", action: "https://example.com/a", host: "example.com", fields: 1 },
+        write: { fields: [] },
+      },
+    };
+    expect(text(questionLine(form, { grantMinutes: 0 }))).toContain("wants to send a form");
+  });
+
+  test("a's notice names the token or the proposal only for an API call that has them", () => {
+    expect(
+      grantNotice({ tool: "vimma_api_call", label: who, what: { service: "github" } }, null),
+    ).toBe("claude-code may go on until its grant ends (ctrl+b shift+a ends it)");
+    const page = {
+      tool: "vimma_read_page",
+      label: who,
+      what: { service: "github", token: true, proposed: true },
+    };
+    expect(grantNotice(page, null)).toBe(
+      "claude-code may go on until its grant ends (ctrl+b shift+a ends it)",
     );
   });
 });

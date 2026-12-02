@@ -377,7 +377,8 @@ site` and loads nothing; same site by construction still holds.)
     asked or granted, with time, client label, tool, tab title, keys or URL, and outcome. The log
     is in memory only, like grants (vimma-mcp decision 22), and is cleared by `:mcp off`. The log
     exists because grants run calls unasked and their notices last seconds, so the user needs a
-    way to check afterwards. Rejected: no log, because notices alone leave no record; a log in
+    way to check afterwards. (Since changed: agent-apis behaviour 74 keeps the last 500 rows
+    of the API tools beside these 100.) Rejected: no log, because notices alone leave no record; a log in
     the profile, because it would store the agent workspace's browsing history on disk, which
     vimma-mcp keeps off disk for grants.
 15. **Limits.** Checked in `vimma-ctl mcp` (vimma-mcp decision 38) and again in the browser,

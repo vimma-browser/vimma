@@ -1,5 +1,5 @@
 {
-  "description": "The service added to apis.toml and its operations (agent-apis behaviour 24)",
+  "description": "The service added to apis/ and its operations (agent-apis behaviour 24)",
   "kind": "response",
   "command": "agent-api-propose",
   "message": {

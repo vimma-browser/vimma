@@ -44,6 +44,37 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
+### Test browsers stay off the desktop's D-Bus
+
+A test browser on a Linux desktop would otherwise send its system notifications to the
+developer's own desktop over the D-Bus session bus, and store the tests' secrets in the
+developer's own keyring (issue #1837). The runners keep it off that bus by default:
+
+- `npm run mochitest` (and `npm run lane:setup`, which runs one through it) gives the browser a
+  session bus of its own (`tools/mochitest-bus.ts`): a `dbus-daemon` with no service folders, so
+  nothing is activated on it, and on it a throwaway `gnome-keyring-daemon` whose home, keyring and
+  runtime folders live in the run's folder under `/tmp`, unlocked from the start. Both stop, and the
+  folder goes, when mach exits, also after ctrl+c, SIGTERM or SIGHUP. Firefox's OSKeyStore uses
+  libsecret wherever the library is installed, so the tests that store through it
+  (`browser_vimma_agent_store_keyring.js` among them) need a Secret Service; this one answers them.
+  Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
+  says why and those tests fail; without `dbus-daemon` the browser gets
+  `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
+- The e2e harness (`npm run e2e`, and `npm run sites`, the promo recorder and the agent bench, which
+  use its launcher) gives the browser `DBUS_SESSION_BUS_ADDRESS=disabled:`. A scenario with an
+  `external` step (the D-Bus remote of `issue-635-app-routes`) gets a private bus of its own
+  instead, as before.
+
+The address is always set, never just removed: without one, GLib uses `$XDG_RUNTIME_DIR/bus`, the
+desktop's bus. With no notification server on the bus, Firefox's system notification backend shows
+nothing (libnotify finds no server). `alerts.useSystemBackend` stays at its default on
+purpose: set to `false`, it makes Firefox open its own alert window instead, which stays open in
+the test browser and fails a test's window, vsync and focus checks
+(`browser_vimma_agent_apis_write.js` failed that way). The tests that check notifications replace
+`nsIAlertsService`. `npm run mochitest -- --desktop-dbus` keeps the caller's bus, for a run that
+needs the desktop's own services; its notifications then reach the desktop, and the keyring tests
+write entries under a random `test-` label into the desktop's keyring and remove them.
+
 ### The control socket (spec m0-control-server)
 
 `tests/browser/browser_vimma_control.js` drives the server with a raw socket client, and its last
@@ -161,6 +192,27 @@ hard: a scenario's deadline kills its launch and any running `vimma-ctl`. The wh
 5-minute budget (`--budget SECS`).
 Exit 0: nothing failed (pending is not failure, nor a pass); 1: a failure; 2: usage.
 
+**Agent API scenarios** (`m0-agent-apis`; docs/specs/agent-apis.md, "Tests", End to end). A
+scenario's `apis` serves each fixture service of `tests/e2e/fixtures/` (such as
+`apis/shop.json`) at its own https
+name, such as `https://api.shop.example`: one https server on 127.0.0.1 answers for every
+service, behind a CONNECT proxy that the scenario's profile uses for https alone
+(`tools/e2e/api-host.ts`). Its certificate comes from a CA made for the run, which only that
+profile trusts (`certutil` beside the build's binary, which every objdir and the artifact build
+have, else the one on `PATH`). So nothing in Vimma's own checks is relaxed for the test: a
+service's `base` is an https name that is not local, as for a user behind a proxy. The names end
+in `.example`, which no resolver answers, and the proxy tunnels to its own services on port 443
+alone, so any other https request the browser makes is refused there. A fixture file holds the
+service's `description` (its path and a `file` beside it) and its `routes`, each
+`"<METHOD> <path>"` with a status and a JSON reply or `echo`. `config` copies a folder of the
+checkout in as the profile's config folder (`tests/e2e/fixtures/apis-config` holds `apis/`), and
+`model` scripts Vimma's own agent: each task, as typed into the chat window, maps to its turns
+(a tool call or the closing reply), answered by an OpenAI-compatible server on 127.0.0.1 at the
+pages' port plus 1000 (`tools/e2e/model.ts`, with the promo's model server), which `config.toml`
+names as `[agent]`'s default. `wait-for-api` waits until the calls the services saw (the
+descriptions' downloads aside) match a list, in order, and `wait-for-model` until a tool result
+the model was sent holds every word of `contains`, then checks that it holds none of `lacks`.
+
 **Updater scenarios** (`m6a-update-n-to-n1`, `m6a-update-bad-signature`; spec m6a-updater,
 "Tests", e2e, M6a exit test 1). They need a full `VIMMA_UPDATES=1` build packaged with
 `./mach package`, which no pull-request job has, so they run locally and are reported pending
@@ -254,9 +306,11 @@ Baselines are plain git blobs, not LFS (the spec's "LFS: not now" says when to r
 
 - `Xvfb not found`: install `xvfb` (Ubuntu/Debian), `xorg-server-xvfb` (Arch) or
   `xorg-x11-server-Xvfb` (Fedora). GitHub's `ubuntu-24.04` image has it.
-- `Xvfb exited with code 1`: read the stderr in the message. The harness picks a free display
-  with `-displayfd`, so a stale `/tmp/.X*-lock` should not matter; a sandbox without
-  `/tmp/.X11-unix` write access does.
+- `Xvfb exited with code 1`: read the stderr in the message. The harness takes the first display
+  from `:100` with neither a `/tmp/.X11-unix/X<n>` socket nor a `/tmp/.X<n>-lock` file (never a
+  desktop's low numbers, and a stale lock is skipped, not reused) and tries the next one when
+  another server takes it first. A sandbox without `/tmp/.X11-unix` write access cannot start
+  it.
 - The browser opens on your desktop: you have `DISPLAY` set and did not pass `--xvfb`.
 - `no usable control socket within 30000 ms`: the build has no control server yet, the pref did
   not apply (check `user.js` with `--keep`), or the browser is stuck; the message ends with the

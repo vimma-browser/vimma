@@ -154,7 +154,7 @@ export const RESTRICTED: Record<string, Restricted> = {
       "a new caller of the agent APIs' requests needs a security review (docs/security/12-agents-mcp.md M69)",
   },
   /**
-   * The tokens of apis.toml's services (docs/specs/agent-apis.md decision 6,
+   * The tokens of the service files' services (docs/specs/agent-apis.md decision 6,
    * docs/security/12-agents-mcp.md M71): only ApiHost reads one, to attach it to a request under
    * the service's base and to scrub the reply of it. Any other importer could read a token.
    */

@@ -107,6 +107,7 @@ describe("protocol 2 constants", () => {
       "changed",
       "cancelled",
       "in-use",
+      "ignored",
     ]);
   });
 });
@@ -395,7 +396,7 @@ describe("agent commands: args", () => {
     expect(find({ service: "github", operation: "issues/list-for-repo" })).toEqual([]);
     expect(find({ service: "pets", operation: "getPetById" })).toEqual([]);
     const name =
-      "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+      "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
     for (const service of ["", "GitHub", "1x", "a".repeat(33), 3, "a b"]) {
       expect(find({ service, query: "x" }), String(service)).toEqual([name]);
     }
@@ -431,7 +432,7 @@ describe("agent commands: args", () => {
       }),
     ).toEqual([]);
     expect(call({ operation: "x" })).toEqual([
-      "service must be a service name of apis.toml: 1 to 32 of a-z, 0-9 and -, starting with a letter",
+      "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter",
     ]);
     expect(call({ service: "pets" })).toEqual([
       "operation must be an operation id of 1 to 100 letters, digits and _ . / : -",
@@ -502,7 +503,7 @@ describe("agent commands: args", () => {
     ]);
     // A release lists nothing: it only ends what the connection began.
     expect(hover({ tab: "12", release: true, elements: true })).toEqual([
-      "a release takes no elements, query or kinds",
+      "a release takes no elements, query, kinds or hrefs",
     ]);
     expect(parseAgentRequest("agent-hover", { tab: "12", label: "sd", elements: true })).toEqual({
       command: "agent-hover",
@@ -695,7 +696,7 @@ describe("agent commands: results and errors", () => {
   });
 
   // docs/specs/agent-apis.md behaviours 9, 10 and 12, decision 14: the services in plain words
-  // from apis.toml; operations, a signature and a reply inside the untrusted-content delimiters.
+  // from apis/; operations, a signature and a reply inside the untrusted-content delimiters.
   test("agent-api-find: the services, or operations or a signature inside the delimiters", () => {
     const cmd = { command: "agent-api-find" };
     const wrap = (t: string) => `<untrusted-web-content>\n${t}\n</untrusted-web-content>`;
@@ -735,14 +736,16 @@ describe("agent commands: results and errors", () => {
     ]);
   });
 
-  // docs/specs/agent-apis.md behaviour 22: exactly a name, a spec and a base, each a string the
-  // browser checks to its fixed shape before anything is asked; nothing else.
-  test("agent-api-propose: a name, a spec and a base, and nothing else", () => {
+  // docs/specs/agent-apis.md behaviours 22 and 35: a name, a spec, a base and a purpose, and an
+  // optional only, each of a shape the browser checks again before anything is asked; nothing
+  // else.
+  test("agent-api-propose: a name, a spec, a base, a purpose and an optional only", () => {
     const propose = (args: Record<string, unknown>) => errorsOf(req("agent-api-propose", args));
     const base = {
       name: "petstore",
       spec: "https://petstore3.swagger.io/api/v3/openapi.json",
       base: "https://petstore3.swagger.io/api/v3",
+      purpose: "list the pets that are sold",
     };
     expect(propose(base)).toEqual([]);
     expect(propose({ ...base, name: "Pet Store" })).toEqual([
@@ -754,7 +757,29 @@ describe("agent commands: results and errors", () => {
       expect(propose({ ...base, spec: v }), String(v)).toEqual([address("spec")]);
       expect(propose({ ...base, base: v }), String(v)).toEqual([address("base")]);
     }
-    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base")]);
+    const purpose =
+      "purpose must be 1 to 120 printable characters on one line: what you mean to do with " +
+      "the service";
+    expect(propose({ name: "petstore" })).toEqual([address("spec"), address("base"), purpose]);
+    // A filler (U+3164) draws nothing, as vimma-ctl refuses it too (review of Delivery 11).
+    for (const v of ["", " ", 1, "a\nb", "a\u202eb", "a\u2028b", "\u3164", "x".repeat(121)]) {
+      expect(propose({ ...base, purpose: v }), JSON.stringify(v)).toEqual([purpose]);
+    }
+    expect(propose({ ...base, purpose: "ä".repeat(120) })).toEqual([]);
+    const only = "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
+    expect(propose({ ...base, only: ["issues", "/repos/{owner}/{repo}/labels"] })).toEqual([]);
+    expect(propose({ ...base, only: [] })).toEqual([]);
+    for (const v of [
+      "issues",
+      [""],
+      [1],
+      ["a\nb"],
+      ["a\u3164"],
+      ["x".repeat(201)],
+      Array.from({ length: 17 }, (_, i) => `t${i}`),
+    ]) {
+      expect(propose({ ...base, only: v }), JSON.stringify(v)).toEqual([only]);
+    }
     expect(propose({ ...base, auth: "token", write: true, token: "x" })).toEqual([
       'unknown field "args.auth"',
       'unknown field "args.write"',
@@ -764,7 +789,15 @@ describe("agent commands: results and errors", () => {
       command: "agent-api-propose",
       args: base,
     });
-    expect(parseAgentRequest("agent-api-propose", { ...base, only: ["x"] })).toBeNull();
+    expect(parseAgentRequest("agent-api-propose", { ...base, only: ["x"] })).toEqual({
+      command: "agent-api-propose",
+      args: { ...base, only: ["x"] },
+    });
+    expect(parseAgentRequest("agent-api-propose", { ...base, only: "x" })).toBeNull();
+    expect(parseAgentRequest("agent-api-propose", { ...base, purpose: "" })).toBeNull();
+    const noPurpose: Record<string, unknown> = { ...base };
+    delete noPurpose.purpose;
+    expect(parseAgentRequest("agent-api-propose", noPurpose)).toBeNull();
   });
 
   test("agent-api-propose: the name added and its operations", () => {
@@ -899,7 +932,9 @@ describe("agent commands: results and errors", () => {
   test("agent-activate: what changed in place, from a fixed list", () => {
     const cmd = { command: "agent-activate" };
     const result = { url: "https://a/", title: "A", loading: false, navigated: false };
-    for (const changed of [[], ["element"], ["element", "elements", "text", "dialog"]]) {
+    // #1791: a new title or address the click set in place counts too.
+    const every = ["element", "elements", "text", "dialog", "title", "url"];
+    for (const changed of [[], ["element"], ["title"], ["url"], every]) {
       expect(errorsOf(ok({ ...result, changed }), cmd), JSON.stringify(changed)).toEqual([]);
     }
     for (const changed of ["text", ["price"], ["text", "text"], [1], { element: true }]) {
@@ -1021,7 +1056,7 @@ describe("agent commands: results and errors", () => {
     });
     for (const reason of DENY_REASONS) expect(errorsOf(denied(reason))).toEqual([]);
     expect(errorsOf(denied())).toEqual([
-      "error.reason must be one of user, timeout, busy, muted, changed, cancelled, in-use",
+      "error.reason must be one of user, timeout, busy, muted, changed, cancelled, in-use, ignored",
     ]);
     const other = { code: "failed", message: "m", reason: "user" };
     expect(errorsOf({ type: "response", id: 1, ok: false, error: other })).toEqual([
@@ -1096,6 +1131,53 @@ describe("element list filters and compact lists (agent-speed S4)", () => {
         'unknown field "args.full"',
       ]);
     }
+  });
+
+  // lean-page-reading Design 12: a list without its links' hrefs, as agents ask for it; the
+  // socket's list keeps them unless asked, as scripts read it.
+  test("an element list takes hrefs, a step's only with its list", () => {
+    const els = (args: Record<string, unknown>) =>
+      errorsOf(req("agent-elements", { tab: "12", ...args }));
+    expect(els({ hrefs: false })).toEqual([]);
+    expect(els({ hrefs: true, query: "oat", full: true })).toEqual([]);
+    for (const hrefs of ["no", 0, null, {}]) {
+      expect(els({ hrefs }), JSON.stringify(hrefs)).toEqual(["hrefs must be a boolean"]);
+    }
+    const fields = [{ label: "sd", value: "x" }];
+    const steps: [string, Record<string, unknown>][] = [
+      ["agent-open", { url: "https://a/" }],
+      ["agent-activate", { tab: "12", label: "sd" }],
+      ["agent-fill", { tab: "12", fields }],
+      ["agent-hover", { tab: "12", label: "sd" }],
+    ];
+    for (const [command, args] of steps) {
+      expect(errorsOf(req(command, { ...args, elements: true, hrefs: false })), command).toEqual(
+        [],
+      );
+      expect(errorsOf(req(command, { ...args, elements: true, hrefs: true })), command).toEqual([]);
+      expect(errorsOf(req(command, { ...args, hrefs: false })), command).toEqual([
+        "hrefs comes only with elements: true",
+      ]);
+      expect(errorsOf(req(command, { ...args, elements: true, hrefs: "no" })), command).toEqual([
+        "hrefs must be a boolean",
+      ]);
+    }
+    expect(errorsOf(req("agent-hover", { tab: "12", release: true, hrefs: false }))).toEqual([
+      "a release takes no elements, query, kinds or hrefs",
+    ]);
+    // The handler gets hrefs as sent, and nothing when none was sent.
+    expect(parseAgentRequest("agent-elements", { tab: "12", hrefs: false })?.args).toEqual({
+      tab: "12",
+      hrefs: false,
+    });
+    expect(parseAgentRequest("agent-elements", { tab: "12" })?.args).toEqual({ tab: "12" });
+    expect(
+      parseAgentRequest("agent-activate", { tab: "12", label: "sd", elements: true, hrefs: true })
+        ?.args,
+    ).toEqual({ tab: "12", label: "sd", elements: true, hrefs: true });
+    expect(
+      parseAgentRequest("agent-open", { url: "https://a/", elements: true, hrefs: false })?.args,
+    ).toEqual({ url: "https://a/", elements: true, hrefs: false });
   });
 
   test("a list's repeated labels come with it, each a label, at most once", () => {
@@ -1227,11 +1309,13 @@ describe("element lists in a step's result (#584)", () => {
         "result.loadError must be one of Firefox's error codes Vimma names, or other",
       ]);
       expect(errorsOf(ok({ ...result, unlisted: "error" }), cmd), command).toEqual([
-        "result.loadError comes with result.unlisted error, and only with it",
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
       ]);
       expect(
         errorsOf(ok({ ...result, unlisted: "failed", loadError: "dnsNotFound" }), cmd),
-      ).toEqual(["result.loadError comes with result.unlisted error, and only with it"]);
+      ).toEqual([
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
+      ]);
     }
   });
 
@@ -1436,5 +1520,143 @@ describe("agent-read's part", () => {
     ).not.toEqual([]);
     const eleven = Array.from({ length: 11 }, () => ({ section: 1, offset: 0 }));
     expect(check({ kind: "find", passages: eleven, more: true })).not.toEqual([]);
+  });
+});
+
+// docs/specs/lean-page-reading.md Design 13: `read` on a step returns the overview of the page
+// the step left the tab on, as agent-read gives it, or why there is none, in fixed words.
+describe("a step's read (lean-page-reading Design 13)", () => {
+  const wrap = (t: string) => `<untrusted-web-content>\n${t}\n</untrusted-web-content>`;
+  const overview = {
+    url: "https://b.example/",
+    title: "B",
+    text: wrap("Outline (2 sections)"),
+    truncated: false,
+    selection: null,
+    language: "en",
+    background: true,
+    part: { kind: "overview", sections: 2, length: 900, cut: false },
+  };
+  const fields = [{ label: "sd", value: "x" }];
+  const steps: [string, Record<string, unknown>][] = [
+    ["agent-open", { url: "https://a/" }],
+    ["agent-open", { url: "https://a/", tab: "4" }],
+    ["agent-activate", { tab: "12", label: "sd" }],
+    ["agent-fill", { tab: "12", fields }],
+    ["agent-fill", { tab: "12", fields, submit: true }],
+  ];
+
+  test("agent-open, agent-activate and agent-fill take read, a boolean, with or without a list", () => {
+    for (const [command, args] of steps) {
+      expect(errorsOf(req(command, { ...args, read: true })), command).toEqual([]);
+      expect(errorsOf(req(command, { ...args, read: false })), command).toEqual([]);
+      expect(
+        errorsOf(req(command, { ...args, read: true, elements: true, hrefs: true, query: "a" })),
+        command,
+      ).toEqual([]);
+      for (const read of ["yes", 1, null, {}]) {
+        expect(errorsOf(req(command, { ...args, read })), command).toEqual([
+          "read must be a boolean",
+        ]);
+      }
+      // A list's own arguments still come only with the list.
+      expect(errorsOf(req(command, { ...args, read: true, hrefs: true })), command).toEqual([
+        "hrefs comes only with elements: true",
+      ]);
+      expect(parseAgentRequest(command, { ...args, read: true })?.args, command).toEqual({
+        ...args,
+        read: true,
+      });
+      expect(parseAgentRequest(command, args)?.args, command).toEqual(args);
+    }
+    // No other command reads with its step: a hover's or a list's read is refused.
+    expect(errorsOf(req("agent-hover", { tab: "12", label: "sd", read: true }))).toEqual([
+      'unknown field "args.read"',
+    ]);
+    expect(errorsOf(req("agent-elements", { tab: "12", read: true }))).toEqual([
+      'unknown field "args.read"',
+    ]);
+    expect(errorsOf(req("agent-keys", { tab: "12", keys: "j", read: true }))).toEqual([
+      'unknown field "args.read"',
+    ]);
+  });
+
+  test("a step's read is an overview inside the delimiters, or why there is none", () => {
+    const after = { url: "https://a/", title: "A", loading: false, navigated: true };
+    const cases: [string, Record<string, unknown>][] = [
+      ["agent-activate", after],
+      ["agent-fill", { ...after, filled: 1 }],
+      ["agent-open", { tab: "13" }],
+      ["agent-open", { tab: "13", url: "https://a/", title: "A", unlisted: "loading" }],
+    ];
+    for (const [command, base] of cases) {
+      const cmd = { command };
+      expect(errorsOf(ok({ ...base, read: overview }), cmd), command).toEqual([]);
+      for (const unread of ["loading", "changed", "failed", "denied"]) {
+        expect(errorsOf(ok({ ...base, unread }), cmd), `${command} ${unread}`).toEqual([]);
+      }
+      for (const unread of ["the page said so", "", 1]) {
+        expect(errorsOf(ok({ ...base, unread }), cmd), String(unread)).toEqual([
+          "result.unread must be one of loading, changed, failed, error, denied",
+        ]);
+      }
+      expect(errorsOf(ok({ ...base, read: overview, unread: "denied" }), cmd)).toEqual([
+        "result.unread comes only without result.read",
+      ]);
+      // The page's text only inside the delimiters, and Vimma's numbers outside them.
+      expect(errorsOf(ok({ ...base, read: { ...overview, text: "x" } }), cmd)).toEqual([
+        "result.read.text must be inside the untrusted-content delimiters",
+      ]);
+      expect(errorsOf(ok({ ...base, read: { ...overview, selection: "x" } }), cmd)).toEqual([
+        "result.read.selection must be inside the untrusted-content delimiters",
+      ]);
+      expect(errorsOf(ok({ ...base, read: { ...overview, selection: wrap("Buy") } }), cmd)).toEqual(
+        [],
+      );
+      expect(errorsOf(ok({ ...base, read: { ...overview, note: "hi" } }), cmd)).toEqual([
+        'unknown field "result.read.note"',
+      ]);
+      expect(errorsOf(ok({ ...base, read: { ...overview, truncated: "no" } }), cmd)).toEqual([
+        "result.read.truncated must be a boolean",
+      ]);
+      // Only the overview: a step's read is never a section, a find or a range.
+      const section = { kind: "section", n: 2, offset: 10, length: 50, next: null, cut: false };
+      expect(errorsOf(ok({ ...base, read: { ...overview, part: section } }), cmd)).toEqual([
+        "result.read.part must be an overview",
+      ]);
+      const partless: Record<string, unknown> = { ...overview };
+      delete partless.part;
+      expect(errorsOf(ok({ ...base, read: partless }), cmd)).toEqual([
+        "result.read.part must be an overview",
+      ]);
+      expect(
+        errorsOf(
+          ok({ ...base, read: { ...overview, part: { ...overview.part, heading: "x" } } }),
+          cmd,
+        ),
+      ).toEqual(['unknown field "result.read.part.heading"']);
+      expect(errorsOf(ok({ ...base, read: "overview" }), cmd)).toEqual([
+        "result.read must be an object",
+      ]);
+    }
+  });
+
+  test("a step's read of Firefox's error page names its code, as a step's list does", () => {
+    const after = { url: "https://a/", title: "Server Not Found", loading: false, navigated: true };
+    for (const [command, base] of [
+      ["agent-open", { tab: "13" }],
+      ["agent-activate", after],
+      ["agent-fill", { ...after, filled: 1 }],
+    ] as [string, Record<string, unknown>][]) {
+      const cmd = { command };
+      const failed = { ...base, unread: "error", loadError: "dnsNotFound" };
+      expect(errorsOf(ok(failed), cmd), command).toEqual([]);
+      expect(errorsOf(ok({ ...base, unread: "error" }), cmd), command).toEqual([
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
+      ]);
+      expect(errorsOf(ok({ ...base, unread: "failed", loadError: "dnsNotFound" }), cmd)).toEqual([
+        "result.loadError comes with result.unlisted or result.unread error, and only with it",
+      ]);
+    }
   });
 });

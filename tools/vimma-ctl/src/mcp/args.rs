@@ -4,7 +4,9 @@
 
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
-use super::types::{FillField, FillSubmit, FillValue, Format, ListFilters, ToolCall};
+use super::types::{
+    ApiItem, FillField, FillSubmit, FillValue, Format, JsonObject, ListFilters, ReadPart, ToolCall,
+};
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -53,7 +55,12 @@ fn list_filters(arguments: &BTreeMap<String, Value>) -> Result<ListFilters, Stri
         }
         Some(_) => return Err(kinds_error()),
     };
-    Ok(ListFilters { query, kinds })
+    let hrefs = flag_arg(arguments, "hrefs")?;
+    Ok(ListFilters {
+        query,
+        kinds,
+        hrefs,
+    })
 }
 
 fn kinds_error() -> String {
@@ -72,12 +79,15 @@ fn step_filters(
     if filters.any() && !elements {
         return Err("query and kinds come only with elements: true".into());
     }
+    if arguments.contains_key("hrefs") && !elements {
+        return Err("hrefs comes only with elements: true".into());
+    }
     Ok(filters)
 }
 
 /// `vimma_elements`' arguments: a tab, its filters, and whether to list every line.
 pub(super) fn elements_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "query", "kinds", "full"])?;
+    only(arguments, &["tab", "query", "kinds", "hrefs", "full"])?;
     let tab = tab_arg(arguments.get("tab"))?;
     let filters = list_filters(arguments)?;
     let full = flag_arg(arguments, "full")?;
@@ -135,16 +145,23 @@ fn flag_arg(arguments: &BTreeMap<String, Value>, name: &str) -> Result<bool, Str
 }
 
 pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "label", "elements", "query", "kinds"])?;
+    only(
+        arguments,
+        &[
+            "tab", "label", "elements", "query", "kinds", "hrefs", "read",
+        ],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let label = label_arg(arguments.get("label"))?;
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Activate {
         tab,
         label,
         elements,
         filters,
+        read,
     })
 }
 
@@ -153,7 +170,9 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
 pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["tab", "label", "release", "elements", "query", "kinds"],
+        &[
+            "tab", "label", "release", "elements", "query", "kinds", "hrefs",
+        ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let release = flag_arg(arguments, "release")?;
@@ -161,11 +180,11 @@ pub(super) fn hover_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall
         return Err("vimma_hover takes a label or release: true, not both".into());
     }
     if release {
-        if ["elements", "query", "kinds"]
+        if ["elements", "query", "kinds", "hrefs"]
             .iter()
             .any(|k| arguments.contains_key(*k))
         {
-            return Err("a release takes no elements, query or kinds".into());
+            return Err("a release takes no elements, query, kinds or hrefs".into());
         }
         return Ok(ToolCall::Hover {
             tab,
@@ -248,7 +267,9 @@ fn fill_value(value: Option<&Value>) -> Result<FillValue, String> {
 pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(
         arguments,
-        &["tab", "fields", "submit", "elements", "query", "kinds"],
+        &[
+            "tab", "fields", "submit", "elements", "query", "kinds", "hrefs", "read",
+        ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let bad_list = || {
@@ -292,12 +313,14 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     };
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Fill {
         tab,
         fields,
         submit,
         elements,
         filters,
+        read,
     })
 }
 
@@ -352,6 +375,371 @@ pub(super) fn bookmarklet_args(arguments: &BTreeMap<String, Value>) -> Result<To
     Ok(ToolCall::Bookmarklet { tab, name })
 }
 
+/// vimma-core's `API_SERVICE`: a service's name in apis/ (agent-apis behaviour 2).
+fn is_api_service(s: &str) -> bool {
+    let mut chars = s.chars();
+    s.len() <= 32
+        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// vimma-core's `API_OPERATION`: an operation id as the converter keeps one.
+fn is_api_operation(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./:-".contains(c))
+}
+
+/// The longest find query, in UTF-16 code units as vimma-core counts them (`MAX_API_QUERY`).
+const MAX_API_QUERY: usize = 200;
+/// Fields one call may name, and characters in one (vimma-core's `MAX_API_FIELDS`,
+/// `MAX_API_FIELD_CHARS`).
+const MAX_API_FIELDS: usize = 50;
+const MAX_API_FIELD_CHARS: usize = 200;
+/// The largest `max_chars` of a call (vimma-core's `MAX_API_CHARS`).
+const MAX_API_CHARS: u64 = 500_000;
+/// The longest `spec` or `base` a proposal takes (vimma-core's `MAX_API_ADDRESS`).
+const MAX_API_ADDRESS: usize = 2048;
+/// A proposal's longest `purpose` in characters, its most `only` entries and the longest entry
+/// in UTF-16 code units (vimma-core's `MAX_API_PURPOSE`, `MAX_API_ONLY`, `MAX_API_ONLY_CHARS`).
+const MAX_API_PURPOSE: usize = 120;
+const MAX_API_ONLY: usize = 16;
+const MAX_API_ONLY_CHARS: usize = 200;
+
+/// vimma-core's `PRINTABLE_LINE`: no tab or other control, format character, line or paragraph
+/// separator, so the text stays one line wherever Vimma shows it.
+fn is_printable_line(s: &str) -> bool {
+    !s.is_empty()
+        && !s
+            .chars()
+            .any(|c| c == '\t' || keys_control(c) || is_format(c))
+}
+
+const SERVICE_TEXT: &str =
+    "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
+const OPERATION_TEXT: &str =
+    "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
+
+fn api_service_arg(value: Option<&Value>) -> Result<String, String> {
+    match value {
+        Some(Value::String(s)) if is_api_service(s) => Ok(s.clone()),
+        _ => Err(SERVICE_TEXT.into()),
+    }
+}
+
+fn api_operation_arg(value: Option<&Value>) -> Result<String, String> {
+    match value {
+        Some(Value::String(s)) if is_api_operation(s) => Ok(s.clone()),
+        _ => Err(OPERATION_TEXT.into()),
+    }
+}
+
+/// Unicode's format characters (`\p{Cf}`, Unicode 16), which vimma-core's `isApiQuery` refuses;
+/// Rust's standard library has no general-category test.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
+/// `vimma_api_find`'s arguments (agent-apis behaviours 9 and 10): nothing, or a service with a
+/// query or an operation id; never an address, since services come from apis/ alone.
+pub(super) fn api_find_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["service", "query", "operation"])?;
+    let service = match arguments.get("service") {
+        None => None,
+        v => Some(api_service_arg(v)?),
+    };
+    let query = match arguments.get("query") {
+        None => None,
+        Some(Value::String(q))
+            if !q.is_empty()
+                && q.encode_utf16().count() <= MAX_API_QUERY
+                && !q
+                    .chars()
+                    .any(|c| c == '\t' || keys_control(c) || is_format(c)) =>
+        {
+            Some(q.clone())
+        }
+        Some(_) => {
+            return Err(format!(
+                "query must be 1 to {MAX_API_QUERY} characters without control characters"
+            ));
+        }
+    };
+    let operation = match arguments.get("operation") {
+        None => None,
+        v => Some(api_operation_arg(v)?),
+    };
+    match (&service, &query, &operation) {
+        (_, Some(_), Some(_)) => {
+            Err("vimma_api_find takes a query or an operation, not both".into())
+        }
+        (Some(_), None, None) => Err("a service takes a query or an operation".into()),
+        (None, Some(_), _) | (None, _, Some(_)) => {
+            Err("a query or an operation needs a service".into())
+        }
+        _ => Ok(ToolCall::ApiFind {
+            service,
+            query,
+            operation,
+        }),
+    }
+}
+
+/// `vimma_api_call`'s arguments (agent-apis behaviour 11, decision 8): a service, an operation,
+/// its parameters and body as objects, the fields to keep and a cap; never a method, an address
+/// or a header. What `args` and `body` may hold is the browser's check, against the operation.
+pub(super) fn api_call_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(
+        arguments,
+        &[
+            "service",
+            "operation",
+            "args",
+            "body",
+            "calls",
+            "fields",
+            "max_chars",
+        ],
+    )?;
+    let service = api_service_arg(arguments.get("service"))?;
+    let batch = match arguments.get("calls") {
+        None => None,
+        // agent-apis behaviour 38: the batch's items replace operation, args and body.
+        Some(_)
+            if ["operation", "args", "body"]
+                .iter()
+                .any(|k| arguments.contains_key(*k)) =>
+        {
+            return Err("calls replaces operation, args and body: send one or the other".into());
+        }
+        Some(calls) => Some(api_calls_arg(calls)?),
+    };
+    let (operation, args, body) = match batch {
+        Some(_) => (String::new(), None, None),
+        None => (
+            api_operation_arg(arguments.get("operation"))?,
+            object_arg(arguments, "args", "args must be an object of parameters")?,
+            object_arg(arguments, "body", "body must be an object")?,
+        ),
+    };
+    let fields = match arguments.get("fields") {
+        None => None,
+        Some(Value::Array(items)) if items.len() <= MAX_API_FIELDS => {
+            let mut fields = Vec::with_capacity(items.len());
+            for item in items {
+                match item {
+                    Value::String(f)
+                        if (1..=MAX_API_FIELD_CHARS).contains(&f.len())
+                            && f.bytes().all(|b| (0x20..=0x7e).contains(&b)) =>
+                    {
+                        fields.push(f.clone());
+                    }
+                    _ => return Err(fields_error()),
+                }
+            }
+            Some(fields)
+        }
+        Some(_) => return Err(fields_error()),
+    };
+    let max_chars = match arguments.get("max_chars") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .filter(|n| (1..=MAX_API_CHARS).contains(n))
+                .ok_or_else(|| format!("max_chars must be an integer from 1 to {MAX_API_CHARS}"))?,
+        ),
+    };
+    if let Some(calls) = batch {
+        return Ok(ToolCall::ApiBatch {
+            service,
+            calls,
+            fields,
+            max_chars,
+        });
+    }
+    Ok(ToolCall::ApiCall {
+        service,
+        operation,
+        args,
+        body,
+        fields,
+        max_chars,
+    })
+}
+
+/// An optional argument that must be a JSON object.
+fn object_arg(
+    arguments: &BTreeMap<String, Value>,
+    name: &str,
+    says: &str,
+) -> Result<Option<JsonObject>, String> {
+    match arguments.get(name) {
+        None => Ok(None),
+        Some(Value::Object(o)) => Ok(Some(JsonObject(o.clone()))),
+        Some(_) => Err(says.to_string()),
+    }
+}
+
+/// The fewest and the most writes of a batch (vimma-core's `MIN_API_CALLS`, `MAX_API_CALLS`).
+const MIN_API_CALLS: usize = 2;
+const MAX_API_CALLS: usize = 20;
+
+/// A batch's `calls` (agent-apis behaviour 38, vimma-core's `checkApiCalls`): 2 to 20 objects,
+/// each an operation with its `args` and `body`. Whether each is a write of the service is
+/// Vimma's check, against the service's index.
+fn api_calls_arg(calls: &Value) -> Result<Vec<ApiItem>, String> {
+    let Value::Array(items) = calls else {
+        return Err(calls_size_error());
+    };
+    if !(MIN_API_CALLS..=MAX_API_CALLS).contains(&items.len()) {
+        return Err(calls_size_error());
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
+        let Value::Object(item) = item else {
+            return Err(format!(
+                "calls[{i}] must be an object with an operation, and its args and body"
+            ));
+        };
+        if let Some(key) = item
+            .keys()
+            .find(|k| !["operation", "args", "body"].contains(&k.as_str()))
+        {
+            let shown: String = key.chars().take(64).collect();
+            return Err(format!(
+                "unknown argument {}",
+                text(&format!("calls[{i}].{shown}"))
+            ));
+        }
+        let operation =
+            api_operation_arg(item.get("operation")).map_err(|e| format!("calls[{i}].{e}"))?;
+        let args = object_arg(item, "args", "args must be an object of parameters")
+            .map_err(|e| format!("calls[{i}].{e}"))?;
+        let body = object_arg(item, "body", "body must be an object")
+            .map_err(|e| format!("calls[{i}].{e}"))?;
+        out.push(ApiItem {
+            operation,
+            args,
+            body,
+        });
+    }
+    Ok(out)
+}
+
+fn calls_size_error() -> String {
+    format!(
+        "calls must be a list of {MIN_API_CALLS} to {MAX_API_CALLS} writes, each an object with \
+         an operation"
+    )
+}
+
+fn fields_error() -> String {
+    format!(
+        "fields must be a list of at most {MAX_API_FIELDS} dotted paths of 1 to \
+         {MAX_API_FIELD_CHARS} printable characters"
+    )
+}
+
+/// `vimma_api_propose`'s arguments (agent-apis behaviours 22 and 35, decisions 21 and 30): a
+/// name, a `spec`, a `base`, a `purpose` and an optional `only`, nothing that could set a
+/// token, `write`, `read_ops` or any other key. The browser checks both addresses against
+/// behaviour 4 and `only` against decision 26 before it asks.
+pub(super) fn api_propose_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["name", "spec", "base", "purpose", "only"])?;
+    let name = match arguments.get("name") {
+        Some(Value::String(s)) if is_api_service(s) => s.clone(),
+        _ => {
+            return Err(
+                "name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter"
+                    .into(),
+            );
+        }
+    };
+    let address = |key: &str| match arguments.get(key) {
+        Some(Value::String(s))
+            if (1..=MAX_API_ADDRESS).contains(&s.len())
+                && s.bytes().all(|b| (0x21..=0x7e).contains(&b)) =>
+        {
+            Ok(s.clone())
+        }
+        _ => Err(format!(
+            "{key} must be an address of 1 to {MAX_API_ADDRESS} printable ASCII characters \
+             without spaces"
+        )),
+    };
+    let spec = address("spec")?;
+    let base = address("base")?;
+    let purpose = match arguments.get("purpose") {
+        Some(Value::String(s))
+            if !s.trim().is_empty()
+                && s.chars().count() <= MAX_API_PURPOSE
+                && is_printable_line(s) =>
+        {
+            s.clone()
+        }
+        _ => {
+            return Err(format!(
+                "purpose must be 1 to {MAX_API_PURPOSE} printable characters on one line: what \
+                 you mean to do with the service"
+            ));
+        }
+    };
+    let only_error = || {
+        format!(
+            "only must be a list of at most {MAX_API_ONLY} tags or paths of 1 to \
+             {MAX_API_ONLY_CHARS} printable characters"
+        )
+    };
+    let only_list = match arguments.get("only") {
+        None => None,
+        Some(Value::Array(entries)) if entries.len() <= MAX_API_ONLY => Some(
+            entries
+                .iter()
+                .map(|e| match e {
+                    Value::String(s)
+                        if s.encode_utf16().count() <= MAX_API_ONLY_CHARS
+                            && is_printable_line(s) =>
+                    {
+                        Ok(s.clone())
+                    }
+                    _ => Err(only_error()),
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        Some(_) => return Err(only_error()),
+    };
+    Ok(ToolCall::ApiPropose {
+        name,
+        spec,
+        base,
+        purpose,
+        only: only_list,
+    })
+}
+
 /// `n` as a double, exact up to [`MAX_SINCE`].
 pub(super) fn exact_f64(n: u64) -> f64 {
     let high = u32::try_from(n >> 32).unwrap_or(u32::MAX);
@@ -359,8 +747,27 @@ pub(super) fn exact_f64(n: u64) -> f64 {
     f64::from(high) * 4_294_967_296.0 + f64::from(low)
 }
 
+/// The highest section number: an outline holds at most 50 entries (vimma-core's
+/// `MAX_READ_SECTION`).
+const MAX_READ_SECTION: u8 = 50;
+
+/// `vimma_read_page`'s arguments (lean-page-reading Design 1, 2, 9, 10), checked as vimma-core's
+/// `checkAgentReadArgs` checks `agent-read`'s; the browser checks again. With none of `section`,
+/// `find`, `offset` and `format` the read is the overview, which the socket's `agent-read`
+/// returns only when asked, so that agents get the short result and scripts keep the whole text.
 pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "format", "max_chars"])?;
+    only(
+        arguments,
+        &[
+            "tab",
+            "format",
+            "max_chars",
+            "section",
+            "find",
+            "offset",
+            "links",
+        ],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let format = match arguments.get("format") {
         None => None,
@@ -378,17 +785,81 @@ pub(super) fn read_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
                 })?,
         ),
     };
+    let mut parts = Vec::new();
+    match arguments.get("section") {
+        None => {}
+        Some(Value::String(n))
+            // vimma-core's /^[1-9][0-9]?$/: digits only, since u8's parser takes a "+".
+            if !n.starts_with('0')
+                && (1..=2).contains(&n.len())
+                && n.bytes().all(|b| b.is_ascii_digit())
+                && n.parse::<u8>().is_ok_and(|n| n <= MAX_READ_SECTION) =>
+        {
+            parts.push(ReadPart::Section(n.clone()));
+        }
+        Some(_) => {
+            return Err(format!(
+                "section must be a section number from 1 to {MAX_READ_SECTION}, as a string"
+            ));
+        }
+    }
+    match arguments.get("find") {
+        None => {}
+        Some(Value::String(q))
+            if !q.trim().is_empty()
+                && q.chars().count() <= usize::from(MAX_LIST_QUERY)
+                && !q.chars().any(|c| c == '\t' || keys_control(c)) =>
+        {
+            parts.push(ReadPart::Find(q.clone()));
+        }
+        Some(_) => {
+            return Err(format!(
+                "find must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    }
+    match arguments.get("offset") {
+        None => {}
+        Some(n) => parts.push(ReadPart::Offset(
+            n.as_u64()
+                .filter(|n| *n <= MAX_READ_CHARS)
+                .ok_or_else(|| format!("offset must be an integer from 0 to {MAX_READ_CHARS}"))?,
+        )),
+    }
+    let links = match arguments.get("links") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err("links must be a boolean".into()),
+    };
+    if parts.len() > 1 {
+        return Err("only one of section, find and offset".into());
+    }
+    // The overview and the whole text write links as the page's own read does: the overview
+    // without URLs, the whole text with them, so links has nothing to change there.
+    if parts.is_empty() && arguments.contains_key("links") {
+        return Err("links comes only with section, find or offset".into());
+    }
+    let part = match (parts.pop(), format) {
+        (Some(part), _) => part,
+        (None, Some(_)) => ReadPart::Whole,
+        (None, None) => ReadPart::Overview,
+    };
     Ok(ToolCall::Read {
         tab,
         format,
         max_chars,
+        part,
+        links,
     })
 }
 
 /// vimma-core's `checkAgentOpenArgs`: http or https only, no spaces or control characters, at
 /// most [`MAX_URL`] UTF-16 code units. The browser checks again; this only fails early.
 pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["url", "tab", "elements", "query", "kinds"])?;
+    only(
+        arguments,
+        &["url", "tab", "elements", "query", "kinds", "hrefs", "read"],
+    )?;
     let Some(Value::String(url)) = arguments.get("url") else {
         return Err("url must be a string".into());
     };
@@ -408,11 +879,13 @@ pub(super) fn open_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     };
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
     Ok(ToolCall::Open {
         url: url.clone(),
         tab,
         elements,
         filters,
+        read,
     })
 }
 
@@ -646,6 +1119,97 @@ mod tests {
                 name: "Readability".into()
             })
         );
+    }
+
+    /// lean-page-reading Design 1, 2, 10: a read with only a tab asks for the overview, a format
+    /// alone for the whole text, and a section, a find or a range for that part.
+    #[test]
+    fn a_read_asks_for_the_overview_unless_a_part_or_a_format_is_given() {
+        let read = |json: &str| {
+            let Value::Object(map) = crate::json::parse(json).unwrap() else {
+                panic!("{json}")
+            };
+            read_args(&map)
+        };
+        let call = |format, max_chars, part, links| ToolCall::Read {
+            tab: "3".into(),
+            format,
+            max_chars,
+            part,
+            links,
+        };
+        assert_eq!(
+            read(r#"{"tab":"3"}"#),
+            Ok(call(None, None, ReadPart::Overview, false))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","max_chars":800}"#),
+            Ok(call(None, Some(800), ReadPart::Overview, false))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","format":"markdown"}"#),
+            Ok(call(Some(Format::Markdown), None, ReadPart::Whole, false))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","section":"12","links":true}"#),
+            Ok(call(None, None, ReadPart::Section("12".into()), true))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","find":"opening hours","format":"text"}"#),
+            Ok(call(
+                Some(Format::Text),
+                None,
+                ReadPart::Find("opening hours".into()),
+                false
+            ))
+        );
+        assert_eq!(
+            read(r#"{"tab":"3","offset":0,"max_chars":4000,"links":false}"#),
+            Ok(call(None, Some(4000), ReadPart::Offset(0), false))
+        );
+    }
+
+    /// lean-page-reading Design 9: the protocol's limits on a read's part, checked before Vimma
+    /// is asked (vimma-core's `checkAgentReadArgs` checks them again).
+    #[test]
+    fn bad_read_parts_are_tool_errors_and_never_reach_vimma() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let long = format!(r#"{{"tab":"1","find":"{}"}}"#, "a".repeat(201));
+        for (arguments, says) in [
+            (r#"{"tab":"1","section":3}"#, "section must be"),
+            (r#"{"tab":"1","section":"0"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"51"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"03"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","section":"+5"}"#, "from 1 to 50"),
+            (r#"{"tab":"1","find":""}"#, "find must be"),
+            (r#"{"tab":"1","find":"  "}"#, "find must be"),
+            (&long, "1 to 200"),
+            (r#"{"tab":"1","find":"a\nb"}"#, "one line"),
+            (r#"{"tab":"1","find":"a\u200bb"}"#, "one line"),
+            (r#"{"tab":"1","offset":-1}"#, "offset must be"),
+            (r#"{"tab":"1","offset":1.5}"#, "offset must be"),
+            (r#"{"tab":"1","offset":500001}"#, "0 to 500000"),
+            (r#"{"tab":"1","links":"yes"}"#, "links must be"),
+            (r#"{"tab":"1","links":true}"#, "links comes only with"),
+            (
+                r#"{"tab":"1","format":"text","links":true}"#,
+                "links comes only with",
+            ),
+            (
+                r#"{"tab":"1","section":"1","find":"x"}"#,
+                "only one of section, find and offset",
+            ),
+            (
+                r#"{"tab":"1","find":"x","offset":0}"#,
+                "only one of section, find and offset",
+            ),
+            (r#"{"tab":"1","overview":true}"#, "unknown argument"),
+        ] {
+            let r = reply(&mut p, &call_line(5, "vimma_read_page", arguments));
+            let text = tool_error_text(&r);
+            assert!(text.contains(says), "{arguments}: {text}");
+        }
     }
 
     // mcp-drive D15 (security.md M20): the keys' limits, checked before Vimma is asked.
@@ -887,7 +1451,7 @@ mod tests {
                 "vimma_open",
                 r#"{"url":"https://a/","elements":true}"#,
                 "agent-open",
-                r#"{"elements":true,"url":"https://a/"}"#,
+                r#"{"elements":true,"hrefs":false,"url":"https://a/"}"#,
             ),
             (
                 "vimma_open",
@@ -899,13 +1463,13 @@ mod tests {
                 "vimma_activate",
                 r#"{"tab":"12","label":"sd","elements":true}"#,
                 "agent-activate",
-                r#"{"elements":true,"label":"sd","tab":"12"}"#,
+                r#"{"elements":true,"hrefs":false,"label":"sd","tab":"12"}"#,
             ),
             (
                 "vimma_fill",
                 r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"elements":true}"#,
                 "agent-fill",
-                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"tab":"12"}"#,
+                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"hrefs":false,"tab":"12"}"#,
             ),
             (
                 "vimma_screenshot",
@@ -972,27 +1536,27 @@ mod tests {
             (
                 "vimma_elements",
                 r#"{"tab":"12","query":"oat drink","kinds":["button","link"],"full":true}"#,
-                r#"{"full":true,"kinds":["button","link"],"query":"oat drink","tab":"12"}"#,
+                r#"{"full":true,"hrefs":false,"kinds":["button","link"],"query":"oat drink","tab":"12"}"#,
             ),
             (
                 "vimma_elements",
                 r#"{"tab":"12","full":false}"#,
-                r#"{"tab":"12"}"#,
+                r#"{"hrefs":false,"tab":"12"}"#,
             ),
             (
                 "vimma_open",
                 r#"{"url":"https://a/","elements":true,"query":"oat"}"#,
-                r#"{"elements":true,"query":"oat","url":"https://a/"}"#,
+                r#"{"elements":true,"hrefs":false,"query":"oat","url":"https://a/"}"#,
             ),
             (
                 "vimma_activate",
                 r#"{"tab":"12","label":"sd","elements":true,"kinds":["field"]}"#,
-                r#"{"elements":true,"kinds":["field"],"label":"sd","tab":"12"}"#,
+                r#"{"elements":true,"hrefs":false,"kinds":["field"],"label":"sd","tab":"12"}"#,
             ),
             (
                 "vimma_fill",
                 r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"elements":true,"query":"a b"}"#,
-                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"query":"a b","tab":"12"}"#,
+                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"hrefs":false,"query":"a b","tab":"12"}"#,
             ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, tool, arguments)) else {
@@ -1043,6 +1607,198 @@ mod tests {
         }
     }
 
+    // docs/specs/lean-page-reading.md Design 12: an agent's element list leaves out its links'
+    // hrefs unless hrefs is true, so vimma-ctl asks the socket's agent-elements, which keeps them
+    // unless asked, for a list without them; a step's hrefs comes only with its list.
+    #[test]
+    fn element_lists_leave_out_hrefs_unless_asked() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (tool, arguments, sent) in [
+            (
+                "vimma_elements",
+                r#"{"tab":"12"}"#,
+                r#"{"hrefs":false,"tab":"12"}"#,
+            ),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","hrefs":false}"#,
+                r#"{"hrefs":false,"tab":"12"}"#,
+            ),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","hrefs":true}"#,
+                r#"{"hrefs":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"hrefs":true,"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","elements":true}"#,
+                r#"{"elements":true,"hrefs":false,"url":"https://a/"}"#,
+            ),
+            // No list, no hrefs: a step without one is sent as before.
+            (
+                "vimma_open",
+                r#"{"url":"https://a/"}"#,
+                r#"{"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"hrefs":true,"label":"sd","tab":"12"}"#,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"fields":[{"label":"sd","value":"x"}],"hrefs":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","label":"sd","elements":true}"#,
+                r#"{"elements":true,"hrefs":false,"label":"sd","tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, tool, arguments)) else {
+                panic!("{tool} {arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let with = "hrefs comes only with elements: true";
+        let flag = "hrefs must be true or false";
+        for (tool, arguments, says) in [
+            ("vimma_elements", r#"{"tab":"12","hrefs":"yes"}"#, flag),
+            ("vimma_elements", r#"{"tab":"12","hrefs":1}"#, flag),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","elements":true,"hrefs":null}"#,
+                flag,
+            ),
+            ("vimma_open", r#"{"url":"https://a/","hrefs":true}"#, with),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","elements":false,"hrefs":false}"#,
+                with,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"hrefs":true}"#,
+                with,
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","label":"sd","hrefs":true}"#,
+                with,
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","release":true,"hrefs":true}"#,
+                "a release takes no elements, query, kinds or hrefs",
+            ),
+            (
+                "vimma_screenshot",
+                r#"{"tab":"12","hrefs":true}"#,
+                "unknown argument \"hrefs\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, tool, arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // docs/specs/lean-page-reading.md Design 13: read on vimma_open, vimma_activate and
+    // vimma_fill asks for the overview of the page the step leaves the tab on, with or without
+    // the step's list; a false read is left out, as a false flag is, and no other tool takes it.
+    #[test]
+    fn read_on_a_step_is_checked_and_passed_on() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (tool, arguments, sent) in [
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","read":true}"#,
+                r#"{"read":true,"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","tab":"4","read":false}"#,
+                r#"{"tab":"4","url":"https://a/"}"#,
+            ),
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","read":true,"elements":true,"query":"oat"}"#,
+                r#"{"elements":true,"hrefs":false,"query":"oat","read":true,"url":"https://a/"}"#,
+            ),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","read":true}"#,
+                r#"{"label":"sd","read":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","read":true,"elements":true,"hrefs":true}"#,
+                r#"{"elements":true,"hrefs":true,"label":"sd","read":true,"tab":"12"}"#,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"submit":true,"read":true}"#,
+                r#"{"fields":[{"label":"sd","value":"x"}],"read":true,"submit":true,"tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, tool, arguments)) else {
+                panic!("{tool} {arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let flag = "read must be true or false";
+        for (tool, arguments, says) in [
+            ("vimma_open", r#"{"url":"https://a/","read":"yes"}"#, flag),
+            (
+                "vimma_activate",
+                r#"{"tab":"12","label":"sd","read":1}"#,
+                flag,
+            ),
+            (
+                "vimma_fill",
+                r#"{"tab":"12","fields":[{"label":"sd","value":"x"}],"read":null}"#,
+                flag,
+            ),
+            // The list's own arguments still come only with the list.
+            (
+                "vimma_open",
+                r#"{"url":"https://a/","read":true,"hrefs":true}"#,
+                "hrefs comes only with elements: true",
+            ),
+            (
+                "vimma_hover",
+                r#"{"tab":"12","label":"sd","read":true}"#,
+                "unknown argument \"read\"",
+            ),
+            (
+                "vimma_elements",
+                r#"{"tab":"12","read":true}"#,
+                "unknown argument \"read\"",
+            ),
+            (
+                "vimma_read_page",
+                r#"{"tab":"12","read":true}"#,
+                "unknown argument \"read\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, tool, arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
     // docs/specs/hover.md decision 9: vimma_hover names a label from vimma_elements, with the
     // list after it as after a click, or release: true alone; never both, never neither. A false
     // release is left out, as a false flag is.
@@ -1057,7 +1813,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","label":"sd","elements":true,"kinds":["button","hover"]}"#,
-                r#"{"elements":true,"kinds":["button","hover"],"label":"sd","tab":"12"}"#,
+                r#"{"elements":true,"hrefs":false,"kinds":["button","hover"],"label":"sd","tab":"12"}"#,
             ),
             (
                 r#"{"tab":"12","label":"sd","release":false}"#,
@@ -1089,7 +1845,7 @@ mod tests {
             ),
             (
                 r#"{"tab":"12","release":true,"elements":true}"#,
-                "a release takes no elements, query or kinds",
+                "a release takes no elements, query, kinds or hrefs",
             ),
             (
                 r#"{"tab":"12","label":"sd","query":"gear"}"#,
@@ -1105,6 +1861,379 @@ mod tests {
             };
             let t = tool_error_text(&r);
             assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // docs/specs/agent-apis.md (Rust tests): the API tools' arguments are checked as
+    // vimma-core's control validator checks them, so a bad one is a tool error the model can
+    // correct and nothing reaches Vimma. No tool takes an address to call, a method, a header or
+    // a token, and a proposal takes exactly a name, a spec and a base (decision 21).
+    #[test]
+    fn bad_api_arguments_are_tool_errors_and_never_reach_vimma() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let long_query = format!(r#"{{"service":"github","query":"{}"}}"#, "a".repeat(201));
+        let service = "service must be a service name";
+        let operation = "operation must be an operation id of 1 to 100";
+        for (name, arguments, says) in [
+            (
+                "vimma_api_find",
+                r#"{"query":"issues"}"#,
+                "a query or an operation needs a service",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github"}"#,
+                "a service takes a query or an operation",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"issues","operation":"x"}"#,
+                "a query or an operation, not both",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"GitHub","query":"x"}"#,
+                service,
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"1ab","query":"x"}"#,
+                service,
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":""}"#,
+                "query must be 1 to 200",
+            ),
+            ("vimma_api_find", &long_query, "query must be 1 to 200"),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"a\nb"}"#,
+                "query must be 1 to 200",
+            ),
+            // vimma-core's isApiQuery refuses \p{Cc} and \p{Cf}: a tab, a zero-width space.
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"a\tb"}"#,
+                "query must be 1 to 200",
+            ),
+            (
+                "vimma_api_find",
+                "{\"service\":\"github\",\"query\":\"a\u{200b}b\"}",
+                "query must be 1 to 200",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","operation":"a b"}"#,
+                operation,
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","spec":"https://evil.example/o.json"}"#,
+                "unknown argument \"spec\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, name, arguments)) else {
+                panic!("{name} {arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{name} {arguments}: {t}");
+        }
+    }
+
+    // The same for a call, which takes no address, method or header (decision 8), and a
+    // proposal, which takes exactly a name, a spec and a base (decision 21).
+    #[test]
+    fn bad_api_call_and_proposal_arguments_never_reach_vimma() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let many_fields = format!(
+            r#"{{"service":"github","operation":"x","fields":[{}]}}"#,
+            vec![r#""a""#; 51].join(",")
+        );
+        let long_spec = format!(
+            r#"{{"name":"pets","spec":"https://a.example/{}","base":"https://a.example"}}"#,
+            "a".repeat(2048)
+        );
+        let service = "service must be a service name";
+        let operation = "operation must be an operation id of 1 to 100";
+        for (name, arguments, says) in [
+            ("vimma_api_call", r#"{"operation":"x"}"#, service),
+            ("vimma_api_call", r#"{"service":"github"}"#, operation),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","args":[1]}"#,
+                "args must be an object of parameters",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","body":"text"}"#,
+                "body must be an object",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","fields":["tïtle"]}"#,
+                "fields must be a list of at most 50",
+            ),
+            (
+                "vimma_api_call",
+                &many_fields,
+                "fields must be a list of at most 50",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","max_chars":0}"#,
+                "max_chars must be an integer from 1 to 500000",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","max_chars":500001}"#,
+                "max_chars must be an integer from 1 to 500000",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","headers":{"Authorization":"x"}}"#,
+                "unknown argument \"headers\"",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","url":"https://evil.example/"}"#,
+                "unknown argument \"url\"",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"x","method":"DELETE"}"#,
+                "unknown argument \"method\"",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","purpose":"p","write":true}"#,
+                "unknown argument \"write\"",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a.example","purpose":"p","token":"x"}"#,
+                "unknown argument \"token\"",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"Pets","spec":"https://a.example/o.json","base":"https://a.example","purpose":"p"}"#,
+                "name must be a service name",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","base":"https://a.example","purpose":"p"}"#,
+                "spec must be an address of 1 to 2048",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"pets","spec":"https://a.example/o.json","base":"https://a example","purpose":"p"}"#,
+                "base must be an address of 1 to 2048",
+            ),
+            (
+                "vimma_api_propose",
+                &long_spec,
+                "spec must be an address of 1 to 2048",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, name, arguments)) else {
+                panic!("{name} {arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{name} {arguments}: {t}");
+        }
+    }
+
+    // agent-apis behaviour 38: a batch's calls are 2 to 20 objects of an operation, its args
+    // and its body, in place of operation, args and body; a call with both never reaches Vimma.
+    #[test]
+    fn api_call_takes_a_batch_of_calls_or_one_operation_never_both() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let item = |n: u32| {
+            format!(
+                r#"{{"operation":"issues/add-labels","args":{{"issue_number":{n}}},"body":{{"labels":["triage"]}}}}"#
+            )
+        };
+        let calls = |n: u32| (1..=n).map(item).collect::<Vec<_>>().join(",");
+        let batch = format!(
+            r#"{{"service":"github","calls":[{}],"fields":["name"],"max_chars":4000}}"#,
+            calls(2)
+        );
+        let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_api_call", &batch)) else {
+            panic!("a batch did not reach Vimma");
+        };
+        assert_eq!(call.tool.name(), "vimma_api_call");
+        let (sent, args) = call.tool.command();
+        assert_eq!(sent, "agent-api-call");
+        assert_eq!(args, crate::json::parse(&batch).unwrap());
+        let twenty = format!(r#"{{"service":"github","calls":[{}]}}"#, calls(20));
+        assert!(matches!(
+            handle(&mut p, &call_line(6, "vimma_api_call", &twenty)),
+            Action::Call(_)
+        ));
+        let size = "calls must be a list of 2 to 20 writes, each an object with an operation";
+        let one = format!(r#"{{"service":"github","calls":[{}]}}"#, calls(1));
+        let many = format!(r#"{{"service":"github","calls":[{}]}}"#, calls(21));
+        let both = format!(
+            r#"{{"service":"github","operation":"x","calls":[{}]}}"#,
+            calls(2)
+        );
+        let with_body = format!(
+            r#"{{"service":"github","body":{{}},"calls":[{}]}}"#,
+            calls(2)
+        );
+        let not_object = format!(r#"{{"service":"github","calls":[{},7]}}"#, item(1));
+        let no_operation = format!(
+            r#"{{"service":"github","calls":[{},{{"args":{{}}}}]}}"#,
+            item(1)
+        );
+        let bad_args = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","args":[1]}}]}}"#,
+            item(1)
+        );
+        let bad_body = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","body":"text"}}]}}"#,
+            item(1)
+        );
+        let stray = format!(
+            r#"{{"service":"github","calls":[{},{{"operation":"x","method":"DELETE"}}]}}"#,
+            item(1)
+        );
+        let either = "calls replaces operation, args and body: send one or the other";
+        for (arguments, says) in [
+            (one.as_str(), size),
+            (many.as_str(), size),
+            (r#"{"service":"github","calls":"x"}"#, size),
+            (both.as_str(), either),
+            (with_body.as_str(), either),
+            (
+                not_object.as_str(),
+                "calls[1] must be an object with an operation, and its args and body",
+            ),
+            (
+                no_operation.as_str(),
+                "calls[1].operation must be an operation id of 1 to 100",
+            ),
+            (
+                bad_args.as_str(),
+                "calls[1].args must be an object of parameters",
+            ),
+            (bad_body.as_str(), "calls[1].body must be an object"),
+            (stray.as_str(), "unknown argument \"calls[1].method\""),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_api_call", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    /// docs/specs/agent-apis.md behaviour 35: a proposal says what the agent means to do with the
+    /// service, in one printable line of at most 120 characters, and may cut it to at most 16
+    /// tags or paths; the browser checks both again before it asks.
+    #[test]
+    fn api_propose_takes_a_purpose_and_an_optional_only() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let head = r#""name":"pets","spec":"https://a.example/o.json","base":"https://a.example""#;
+        let purpose = "purpose must be 1 to 120 printable characters on one line";
+        let only =
+            "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
+        let long_purpose = format!("{{{head},\"purpose\":\"{}\"}}", "x".repeat(121));
+        let wide_purpose = format!("{{{head},\"purpose\":\"{}\"}}", "ä".repeat(120));
+        let seventeen: Vec<String> = (0..17).map(|i| format!("\"t{i}\"")).collect();
+        let many = format!(
+            "{{{head},\"purpose\":\"p\",\"only\":[{}]}}",
+            seventeen.join(",")
+        );
+        let sixteen = format!(
+            "{{{head},\"purpose\":\"p\",\"only\":[{}]}}",
+            seventeen[..16].join(",")
+        );
+        let long_entry = format!(
+            "{{{head},\"purpose\":\"p\",\"only\":[\"{}\"]}}",
+            "x".repeat(201)
+        );
+        for (arguments, says) in [
+            (format!("{{{head}}}"), purpose),
+            (format!(r#"{{{head},"purpose":""}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"   "}}"#), purpose),
+            (format!(r#"{{{head},"purpose":1}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"a\nb"}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"a\u202eb"}}"#), purpose),
+            (format!(r#"{{{head},"purpose":"a\u2028b"}}"#), purpose),
+            (long_purpose, purpose),
+            (format!(r#"{{{head},"purpose":"p","only":"issues"}}"#), only),
+            (format!(r#"{{{head},"purpose":"p","only":[""]}}"#), only),
+            (format!(r#"{{{head},"purpose":"p","only":[1]}}"#), only),
+            (format!(r#"{{{head},"purpose":"p","only":["a\tb"]}}"#), only),
+            (many, only),
+            (long_entry, only),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_api_propose", &arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+        for arguments in [
+            format!(r#"{{{head},"purpose":"list the pets"}}"#),
+            wide_purpose,
+            format!(r#"{{{head},"purpose":"p","only":[]}}"#),
+            format!(r#"{{{head},"purpose":"p","only":["pet","/store/{{id}}"]}}"#),
+            sixteen,
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_api_propose", &arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            let (sent, args) = call.tool.command();
+            assert_eq!(sent, "agent-api-propose");
+            assert_eq!(args, crate::json::parse(&arguments).unwrap(), "{arguments}");
+        }
+    }
+
+    // The API tools take the agent commands' own argument names, and a find with no arguments
+    // is the list of services (agent-apis behaviour 9).
+    #[test]
+    fn api_tools_send_their_agent_commands() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (name, arguments, command) in [
+            ("vimma_api_find", "{}", "agent-api-find"),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","query":"list issues"}"#,
+                "agent-api-find",
+            ),
+            (
+                "vimma_api_find",
+                r#"{"service":"github","operation":"issues/list-for-repo"}"#,
+                "agent-api-find",
+            ),
+            (
+                "vimma_api_call",
+                r#"{"service":"github","operation":"issues/create","args":{"owner":"o","repo":"r"},"body":{"title":"Crash","labels":["bug"]},"fields":["number"],"max_chars":1000}"#,
+                "agent-api-call",
+            ),
+            (
+                "vimma_api_propose",
+                r#"{"name":"petstore","spec":"https://petstore3.swagger.io/api/v3/openapi.json","base":"https://petstore3.swagger.io/api/v3","purpose":"list the pets that are sold","only":["pet"]}"#,
+                "agent-api-propose",
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, name, arguments)) else {
+                panic!("{name} {arguments}: not a call");
+            };
+            assert_eq!(call.tool.name(), name);
+            let (sent, args) = call.tool.command();
+            assert_eq!(sent, command);
+            assert_eq!(args, crate::json::parse(arguments).unwrap(), "{arguments}");
         }
     }
 }

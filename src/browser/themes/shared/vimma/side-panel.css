@@ -349,8 +349,20 @@
    11): wider than the tab list, in the command line's font. The model's lines sit indented
    under their label, so none starts at the edge where Vimma's own lines do (B19); the prompt
    slot is bordered, in the question line's look, between the transcript and the input. */
+:root {
+  --vimma-agent-chat-width: min(420px, 45vw);
+}
+
+/* While the chat window's slot asks, the notice (notice.css) stays to the right of the window,
+   so that it never covers the question's key hint (issue #1790): the slot takes the keys. */
+:root[vimma-agent-chat-slot-open] #vimma-notice {
+  /* Its padding and border inside the limit, so that its left edge clears the window by 1rem. */
+  box-sizing: border-box;
+  max-width: min(32rem, calc(100vw - var(--vimma-agent-chat-width) - 2rem));
+}
+
 #vimma-agent-chat {
-  width: min(420px, 45vw);
+  width: var(--vimma-agent-chat-width);
   font-family: var(--vimma-font, monospace);
 
   & .vimma-panel-header {
@@ -626,14 +638,11 @@
       white-space: normal;
     }
 
-    /* The slot is narrow: a hint too long to share the row with the question goes under it,
-       instead of squeezing the question to a column of single letters. */
-    & .vimma-cmdline-row {
-      flex-wrap: wrap;
-    }
-
+    /* The slot is narrow: a hint too long to share the row with the question goes under it and
+       wraps (cmdline.css, issues #1788, #1813). Here the question fills the row, so a hint
+       beside it sits at the border's right. */
     & .vimma-agent-prompt-text {
-      flex: 1 1 12rem;
+      max-width: none;
     }
   }
 

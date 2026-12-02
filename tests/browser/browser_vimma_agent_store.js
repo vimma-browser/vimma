@@ -16,12 +16,14 @@
 /* global tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script -- from head_vimma_agent_model.js */
 /* global add_setup, focusContent -- the harness and head.js */
+/* global writeApis -- from head_vimma_apis.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "head_vimma_agent_model.js",
   this,
 );
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
 
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
@@ -36,6 +38,12 @@ const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
 const { McpHost } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/mcp-ops.mjs");
+const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
+);
+const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/services/api-net.mjs",
+);
 const { sinon } = ChromeUtils.importESModule("resource://testing-common/Sinon.sys.mjs");
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -50,6 +58,9 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/OSKeyStoreTestUtils.sys.mjs",
 );
 const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
+const { LoginTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/LoginTestUtils.sys.mjs",
+);
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -62,6 +73,8 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
+/** A shop whose basket buttons each send a product id and a quantity, a form a grant covers. */
+const BASKET = `${DIR}file_vimma_agent_basket_form.html`;
 /** Words of the page's text: the model reads them, the store must never hold them. */
 const PAGE_TEXT = "framework for serializing";
 const CONFIG_PATH_PREF = "vimma.config.path";
@@ -202,6 +215,12 @@ add_setup(async () => {
   });
   OSKeyStoreTestUtils.setup();
   registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
+  // An agent API call sets the permissions of ApiNet's own origin (api-net.mjs) for the session.
+  registerCleanupFunction(() => {
+    for (const p of Services.perms.all) {
+      if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
+    }
+  });
   const saved = McpHost.agentConfig;
   McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
   registerCleanupFunction(() => McpHost.configureAgent(saved));
@@ -272,8 +291,12 @@ addTidyTask(async function test_stored_file_is_encrypted_and_holds_no_tool_outpu
 });
 
 addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encrypted() {
-  const encrypt = OSKeyStore.encrypt;
-  OSKeyStore.encrypt = () => Promise.reject(new Error("no keyring"));
+  // Neither key store can encrypt it: the keyring does not answer (OSKeyStore's NS_ERROR_ABORT),
+  // and the saved passwords' key waits for a primary password that a save must not ask for.
+  const encrypt = sinon
+    .stub(OSKeyStore, "encrypt")
+    .rejects(Object.assign(new Error("no keyring"), { result: Cr.NS_ERROR_ABORT }));
+  await LoginTestUtils.primaryPassword.enable();
   try {
     const c = AgentChat.create({ provider: PROVIDER });
     await AgentChat.send(c.id, script([{ reply: "Hello." }]));
@@ -281,8 +304,31 @@ addTidyTask(async function test_nothing_written_in_clear_when_it_cannot_be_encry
     await AgentChat.flush();
     Assert.deepEqual(await storedFiles(), [], "no file at all");
     Assert.equal(AgentChat.get(c.id).title.length > 0, true, "the conversation stays in memory");
+    const said = AgentChat.transcript(c.id)
+      .entries.filter((e) => e.kind === "notice")
+      .map((e) => e.text);
+    Assert.equal(
+      said.filter((t) => t.startsWith("not stored: kept only until Vimma quits")).length,
+      1,
+      `and says so once: ${said.join(" | ")}`,
+    );
+    // The user enters the primary password (as Firefox asks for it to fill a saved password):
+    // the next save stores the conversation, encrypted.
+    Assert.ok(
+      Cc["@mozilla.org/security/sdr;1"]
+        .getService(Ci.nsISecretDecoderRing)
+        .login(LoginTestUtils.primaryPassword.primaryPassword),
+      "the primary password is entered",
+    );
+    await AgentChat.send(c.id, script([{ reply: "Stored now." }]));
+    await AgentChat.done(c.id);
+    await AgentChat.flush();
+    const files = await storedFiles();
+    Assert.equal(files.length, 1, "the next save after it is entered stores it");
+    Assert.ok(!(await IOUtils.readUTF8(found(files[0]))).includes("Stored now"), "encrypted");
   } finally {
-    OSKeyStore.encrypt = encrypt;
+    encrypt.restore();
+    await LoginTestUtils.primaryPassword.disable();
   }
 });
 
@@ -345,6 +391,446 @@ addTidyTask(async function test_a_task_cut_off_by_a_quit_is_recorded() {
     "and its file now holds the summary",
   );
   Assert.equal(AgentChat.lastTask(back.id), task, "r would bring the task back");
+});
+
+// docs/specs/agent-chat-v2.md Behaviours 21-23, V13 and V14: a task's record holds one line of
+// Vimma's for each checkpoint answered, stored next to its summary, shown under it when the
+// conversation is reopened and sent to the model with it; never the page's text or a field's
+// value.
+
+/**
+ * A form checkpoint as the agent commands ask it, with the page's words in it: its title, the
+ * button's text, the field's value in the address. The record must hold none of them.
+ */
+const FORM = {
+  label: "B7",
+  kind: "button",
+  text: "Search the catalogue",
+  title: "Click agent fixture",
+  submit: {
+    method: "get",
+    action: "https://example.com/search?q=cats&from=fixture",
+    host: "example.com",
+    fields: 2,
+  },
+};
+const FORM_TEXT = ["Search the catalogue", "Click agent fixture", "cats", "fixture", "B7"];
+
+/**
+ * A conversation sent with Enter whose task waits on the model while it sends a form, a
+ * checkpoint asked on the conversation's connection as the agent commands ask it (the page and
+ * the click are browser_vimma_agent_checkpoint_wait.js's); resolves with the conversation and
+ * its waiting question.
+ */
+async function formAsked() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  const task = script([{ hold: true, reply: "Sent the search." }]);
+  await AgentChat.send(c.id, task);
+  await until(() => held.size === 1, "the model is thinking");
+  AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
+  const q = found(
+    await TestUtils.waitForCondition(
+      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_activate"),
+      "the form asks",
+    ),
+  );
+  return { c, q, task };
+}
+
+addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when_reopened() {
+  const { c, q, task } = await formAsked();
+  AgentGate.answer(q.id, { kind: "once" });
+  for (const release of held.values()) release();
+  held.clear();
+  const result = await AgentChat.done(c.id);
+  Assert.equal(result.outcome, "done", "the task ran to its reply");
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  const { plain } = await decrypted(uid);
+  /** @type {StoredRecord} */
+  const record = JSON.parse(plain);
+  Assert.deepEqual(
+    record.entries.map((e) => `${e.kind}: ${e.kind === "user" ? "…" : e.text}`),
+    [
+      "user: …",
+      "agent: Sent the search.",
+      "summary: task done · 0 steps · 110 tokens · no pages loaded",
+      "record: send a form on example.com: yes",
+    ],
+    "the record line follows the task's summary",
+  );
+  for (const words of FORM_TEXT) {
+    Assert.ok(!plain.includes(words), `the file holds none of the page's text: ${words}`);
+  }
+  AgentChat.reset();
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [
+      task,
+      "Sent the search.",
+      "task done · 0 steps · 110 tokens · no pages loaded",
+      "send a form on example.com: yes",
+    ],
+    "the reopened conversation shows the line under the summary",
+  );
+  requests.length = 0;
+  await AgentChat.send(back.id, script([{ reply: "Already sent." }]));
+  await AgentChat.done(back.id);
+  const text = JSON.stringify(found(requests[0].body).messages);
+  Assert.ok(
+    /\(Vimma: an earlier task: task done [^)]*\\nsend a form on example\.com: yes\)/.test(text),
+    `and the model receives it with the summary: ${text}`,
+  );
+});
+
+addTidyTask(async function test_a_record_is_written_when_answered_and_kept_after_a_quit() {
+  const { c, q, task } = await formAsked();
+  AgentGate.answer(q.id, { kind: "deny" });
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(c.id);
+  Assert.ok(
+    (await decrypted(uid)).plain.includes("send a form on example.com: no"),
+    "the line is in the file while the task still runs",
+  );
+  // A restart in the middle of the task: the file ends on the record line.
+  AgentChat.reset();
+  for (const release of held.values()) release();
+  held.clear();
+  await AgentChat.restore();
+  const [back] = AgentChat.list();
+  Assert.deepEqual(
+    AgentChat.transcript(back.id).entries.map((e) => e.text),
+    [task, "task cut off when Vimma quit", "send a form on example.com: no"],
+    "the cut-off task keeps its record, under its summary",
+  );
+});
+
+/** The agent APIs' fixture service, which answers a write with 200 and echoes its body. */
+const API_SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
+const API_BASE = DIR.replace(/\/$/, "");
+/** The body the model writes: the record must hold none of it. */
+const PET = { name: "Rexterrier", note: "a very good dog" };
+
+/**
+ * A config folder of the test's own whose apis/ holds the fixture service, in force with agent
+ * APIs on for `task`.
+ * @param {() => Promise<void>} task
+ */
+async function withFixtureApi(task) {
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-store-apis");
+  const path = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(path, "schema = 2\n");
+  await writeApis(
+    dir,
+    `[api.fixture]\nspec = "${API_SERVICE}?description"\nbase = "${API_BASE}"\n`,
+  );
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [CONFIG_PATH_PREF, path],
+      // A timer's poll in the middle of the test's own reload would read apis/ twice (#1824).
+      ["vimma.config.pollMs", 600000],
+      [AGENT_APIS_PREF, true],
+    ],
+  });
+  await ApiHost.clearCacheForTests();
+  await fetch(`${API_SERVICE}?reset`, { cache: "no-store" });
+  try {
+    await ConfigHost.reload();
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+    await task();
+  } finally {
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+}
+
+// agent-chat-v2 Behaviours 21-22 (V13, V14): an API write the user allowed leaves Vimma's line
+// in the task's record, with the method, the host and path, and the reply's status; never the
+// body the model wrote. A reopened conversation shows it and its model receives it.
+addTidyTask(async function test_an_api_write_is_recorded_with_its_status_and_shown_when_reopened() {
+  await withFixtureApi(async () => {
+    const c = AgentChat.create({ provider: PROVIDER });
+    const task = script([
+      { call: "vimma_api_call", args: { service: "fixture", operation: "addPet", body: PET } },
+      { reply: "Added the pet." },
+    ]);
+    await AgentChat.send(c.id, task);
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the write asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    const result = await AgentChat.done(c.id);
+    Assert.equal(result.outcome, "done", "the task ran to its reply");
+    await AgentChat.flush();
+    const path = new URL(API_SERVICE).pathname;
+    const line = `POST example.com${path} → 200`;
+    const { uid } = AgentChat.get(c.id);
+    const { plain } = await decrypted(uid);
+    /** @type {StoredRecord} */
+    const record = JSON.parse(plain);
+    Assert.deepEqual(
+      record.entries.slice(2).map((e) => `${e.kind}: ${e.text}`),
+      ["summary: task done · 1 step · 220 tokens · hosts: example.com", `record: ${line}`],
+      "the write's line follows the task's summary",
+    );
+    // The user's message is the scripted task, which holds the body: every other entry is
+    // Vimma's or the model's reply.
+    const theirs = JSON.stringify(record.entries.filter((e) => e.kind !== "user"));
+    for (const words of [PET.name, PET.note]) {
+      Assert.ok(!theirs.includes(words), `the record holds none of the body: ${words}`);
+    }
+    AgentChat.reset();
+    await AgentChat.restore();
+    const [back] = AgentChat.list();
+    Assert.deepEqual(
+      AgentChat.transcript(back.id)
+        .entries.slice(2)
+        .map((e) => e.text),
+      ["task done · 1 step · 220 tokens · hosts: example.com", line],
+      "the reopened conversation shows the line under the summary",
+    );
+    requests.length = 0;
+    await AgentChat.send(back.id, script([{ reply: "Already added." }]));
+    await AgentChat.done(back.id);
+    // The fake model reads its request one character a byte (head_vimma_agent_model.js): the
+    // arrow's UTF-8 bytes are decoded here.
+    const bytes = JSON.stringify(found(requests[0].body).messages);
+    const text = new TextDecoder().decode(Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)));
+    Assert.ok(text.includes(`\\n${line})`), `and the model receives it with the summary: ${text}`);
+  });
+});
+
+// agent-apis behaviour 38 with agent-chat-v2 Behaviour 21: each write of a batch the user allowed
+// leaves its own line, as a single write does.
+addTidyTask(async function test_each_write_of_a_batch_is_recorded_with_its_status() {
+  await withFixtureApi(async () => {
+    const c = AgentChat.create({ provider: PROVIDER });
+    const calls = [
+      { operation: "addPet", body: PET },
+      { operation: "addPet", body: { name: "Tom" } },
+    ];
+    await AgentChat.send(
+      c.id,
+      script([
+        { call: "vimma_api_call", args: { service: "fixture", calls } },
+        { reply: "Added both." },
+      ]),
+    );
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the batch asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    Assert.equal((await AgentChat.done(c.id)).outcome, "done");
+    const line = `record: POST example.com${new URL(API_SERVICE).pathname} → 200`;
+    const lines = await storedLines(c.id);
+    Assert.deepEqual(
+      lines.filter((l) => l.startsWith("record:")),
+      [line, line],
+      `one line a write: ${JSON.stringify(lines)}`,
+    );
+  });
+});
+
+/** The stored entries of conversation `id`, as `kind: text`, once saved. @param {number} id */
+async function storedLines(id) {
+  await AgentChat.flush();
+  const { uid } = AgentChat.get(id);
+  if (!(await IOUtils.exists(PathUtils.join(AgentStore.dir, `${uid}.conv`)))) return [];
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(uid)).plain);
+  return record.entries.map((e) => `${e.kind}: ${e.text}`);
+}
+
+// agent-chat-v2 Behaviour 21 (M79): a write still out when its task is stopped and the next one
+// sent belongs to the task that asked it. The fixture answers a body with `slow` after 3 s.
+addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks_record() {
+  await withFixtureApi(async () => {
+    const c = AgentChat.create({ provider: PROVIDER });
+    const body = { name: "slow pet" };
+    await AgentChat.send(
+      c.id,
+      script([
+        { call: "vimma_api_call", args: { service: "fixture", operation: "addPet", body } },
+        { reply: "Added the slow pet." },
+      ]),
+    );
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the write asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    // A checkpoint the same task asked while its write was out: its line is on disk at once.
+    AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
+    const form = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_activate"),
+        "the form asks",
+      ),
+    );
+    AgentGate.answer(form.id, { kind: "once" });
+    const sentForm = "record: send a form on example.com: yes";
+    await until(async () => (await storedLines(c.id)).includes(sentForm), "the form's line");
+    AgentChat.stop(c.id);
+    await AgentChat.send(c.id, script([{ hold: true, reply: "Hello again." }]));
+    Assert.ok(
+      (await storedLines(c.id)).includes(sentForm),
+      "the stopped task's line stays on disk while it finishes and the next task runs",
+    );
+    for (const release of held.values()) release();
+    held.clear();
+    const line = `POST example.com${new URL(API_SERVICE).pathname} → 200`;
+    await until(() => !AgentChat.get(c.id).running, "the later task ended");
+    await until(
+      async () => (await storedLines(c.id)).some((l) => l.startsWith("summary: task stopped")),
+      "the stopped task's summary is stored once its write's reply came",
+    );
+    const lines = await storedLines(c.id);
+    const at = lines.findIndex((l) => l.startsWith("summary: task stopped"));
+    Assert.deepEqual(
+      lines.slice(at + 1),
+      [sentForm, `record: ${line}`],
+      `the stopped task's summary is followed by its own lines: ${JSON.stringify(lines)}`,
+    );
+    Assert.equal(
+      lines.filter((l) => l.startsWith("record:")).length,
+      2,
+      "and the later task has no line of them",
+    );
+  });
+});
+
+/** A name that resolves to 198.18.0.7, an address Vimma counts as local (agent-apis D25). */
+const LOCAL_NAME = "bench.vimma-test.example";
+
+// M79: a write Vimma refused before it opened a connection (its name resolves to a local
+// address) was not sent, so the record has no line for it.
+addTidyTask(async function test_a_write_refused_before_it_is_sent_leaves_no_line() {
+  const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
+    Ci.nsINativeDNSResolverOverride,
+  );
+  override.addIPOverride(LOCAL_NAME, "198.18.0.7");
+  Services.dns.clearCache(true);
+  const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-store-local");
+  const path = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(path, "schema = 2\n");
+  await IOUtils.makeDirectory(PathUtils.join(dir, "apis"));
+  await IOUtils.writeUTF8(
+    PathUtils.join(dir, "apis", "pets.json"),
+    JSON.stringify({
+      openapi: "3.0.3",
+      info: { title: "Bench", version: "1" },
+      paths: {
+        "/pets": {
+          post: {
+            operationId: "addPet",
+            requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+          },
+        },
+      },
+    }),
+  );
+  await IOUtils.writeUTF8(
+    PathUtils.join(dir, "apis", "bench.toml"),
+    `spec = "pets.json"\nbase = "https://${LOCAL_NAME}"\n`,
+  );
+  // The harness's proxy would take the write past the address check (agent-apis decision 25).
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      [CONFIG_PATH_PREF, path],
+      ["vimma.config.pollMs", 600000],
+      [AGENT_APIS_PREF, true],
+      ["network.proxy.type", 0],
+    ],
+  });
+  try {
+    await ConfigHost.reload();
+    McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
+    const c = AgentChat.create({ provider: PROVIDER });
+    await AgentChat.send(
+      c.id,
+      script([
+        { call: "vimma_api_call", args: { service: "bench", operation: "addPet", body: PET } },
+        { reply: "It did not go." },
+      ]),
+    );
+    const q = found(
+      await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_call"),
+        "the write asks",
+      ),
+    );
+    AgentGate.answer(q.id, { kind: "once" });
+    const result = await AgentChat.done(c.id);
+    Assert.equal(result.outcome, "done", "the task ran to its reply");
+    Assert.stringContains(
+      JSON.stringify(found(found(requests.at(-1)).body).messages),
+      "is at a local address",
+      "the write was refused at its address",
+    );
+    Assert.deepEqual(
+      (await storedLines(c.id)).filter((l) => l.startsWith("record:")),
+      [],
+      "and the record has no line for it",
+    );
+  } finally {
+    override.clearHostOverride(LOCAL_NAME);
+    Services.dns.clearCache(true);
+    await SpecialPowers.popPrefEnv();
+    await ConfigHost.reload();
+    await ApiHost.clearCacheForTests();
+    await IOUtils.remove(dir, { recursive: true });
+  }
+});
+
+// mcp-consequence K1: under the task's grant a form that sends only the page's own values runs
+// without a question. Its transcript line is the step's, run under the grant, and the task's
+// stored summary says it was done, not that it stopped at a checkpoint (issue #1783): the model
+// of a reopened conversation reads that summary.
+addTidyTask(async function test_a_form_run_under_the_grant_is_a_step_and_the_task_is_done() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(
+    c.id,
+    script([
+      { call: "vimma_open", args: { url: BASKET, elements: true } },
+      { call: "vimma_activate", args: { tab: "$tab", label: "$label:Lisää koriin" } },
+      { reply: "Added." },
+    ]),
+  );
+  const result = await AgentChat.done(c.id);
+  Assert.equal(result.outcome, "done", "the task ran to its reply");
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  const steps = AgentChat.transcript(c.id).entries.filter(
+    (e) => e.kind === "step" || e.kind === "checkpoint",
+  );
+  Assert.deepEqual(
+    steps.map((e) => `${e.kind}: ${e.text} · ${e.outcome}`),
+    [
+      "step: opened example.com and listed the buttons and fields after it · ran under grant",
+      'step: clicked button "Lisää koriin" in "Tuotteet · Kauppa" and sent the form to ' +
+        "GET example.com · ran under grant",
+    ],
+    "the click is a step run under the grant, with no checkpoint line",
+  );
+  await AgentChat.flush();
+  /** @type {StoredRecord} */
+  const record = JSON.parse((await decrypted(c.uid)).plain);
+  Assert.deepEqual(
+    record.entries.filter((e) => e.kind !== "user").map((e) => `${e.kind}: ${e.text}`),
+    ["agent: Added.", "summary: task done · 2 steps · 330 tokens · hosts: example.com"],
+    "the stored summary says the task was done, and no checkpoint was answered",
+  );
 });
 
 addTidyTask(async function test_clear_context() {

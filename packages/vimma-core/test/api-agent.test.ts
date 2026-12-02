@@ -3,6 +3,7 @@
 // result or the error of a call, by what the network answered.
 import { describe, expect, test } from "vitest";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { questionLine } from "../src/agent/agent-prompt.mjs";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
@@ -10,11 +11,14 @@ import {
   callWhat,
   findResult,
   findWhat,
+  requestText,
   serviceRow,
+  siteServices,
+  writeRecord,
 } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseApisFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { validateMessage } from "../src/control/control.mjs";
 
 const DESCRIPTION = {
@@ -43,13 +47,15 @@ const DESCRIPTION = {
   },
 };
 const index = buildIndex(DESCRIPTION);
-const toml =
-  '[api.pets]\nspec = "pets.json"\nbase = "https://petstore3.swagger.io/api/v3"\n\n' +
-  '[api.gh]\nspec = "https://example.com/gh.json"\nbase = "https://api.github.com"\nauth = "token"\n';
-const parsed = parseApisFile(toml);
-const pets = parsed.services?.[0];
-const gh = parsed.services?.[1];
-if (!pets || !gh) throw new Error("fixture apis.toml did not parse");
+const pets = parseServiceFile(
+  "pets.toml",
+  'spec = "pets.json"\nbase = "https://petstore3.swagger.io/api/v3"\n',
+).service;
+const gh = parseServiceFile(
+  "gh.toml",
+  'spec = "https://example.com/gh.json"\nbase = "https://api.github.com"\nauth = "token"\n',
+).service;
+if (!pets || !gh) throw new Error("fixture service files did not parse");
 
 const inside = (s: unknown) =>
   typeof s === "string" &&
@@ -74,6 +80,44 @@ const reply = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("vimma_api_find (behaviours 9 and 10)", () => {
+  // Behaviour 55 (Delivery 10): a tried service is marked tried, never proposed, since no file of
+  // it carries the marker yet.
+  test("a tried service is listed as tried", () => {
+    expect(serviceRow({ ...pets, proposed: true }, 2, false, { tried: true })).toEqual({
+      name: "pets",
+      host: "petstore3.swagger.io",
+      auth: "none",
+      token: false,
+      operations: 2,
+      proposed: false,
+      tried: true,
+    });
+    expect(serviceRow(pets, 2)).not.toHaveProperty("tried");
+  });
+
+  // Behaviour 54, decision 47: operations the description places on another server than base are
+  // left out, and the list says how many, so the agent knows to use the pages for them.
+  test("a service with operations left out for their servers says how many", () => {
+    const row = serviceRow(pets, 2, false, { leftOut: 3 });
+    expect(row).toEqual({
+      name: "pets",
+      host: "petstore3.swagger.io",
+      auth: "none",
+      token: false,
+      operations: 2,
+      proposed: false,
+      left_out: 3,
+    });
+    expect(valid("agent-api-find", { services: [row] })).toEqual([]);
+    expect(serviceRow(pets, 2, false, { leftOut: 0 })).not.toHaveProperty("left_out");
+    for (const bad of [0, -1, 1.5, "3", null]) {
+      expect(
+        valid("agent-api-find", { services: [{ ...row, left_out: bad }] }).length,
+        String(bad),
+      ).toBeGreaterThan(0);
+    }
+  });
+
   test("the list names each service, the host of its base and whether it has a token", () => {
     const rows = [serviceRow(pets, 3), serviceRow(gh, null)];
     expect(rows).toEqual([
@@ -255,7 +299,7 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     expect(busy.problem).toBe("the service asks to wait 30 s before the next call (429)");
     const unauth = callResult(request, reply({ status: 401 }), {});
     expect(unauth.problem).toBe(
-      'the service wants a token (401), and apis.toml gives pets none (auth = "none"): tell the ' +
+      'the service wants a token (401), and its file gives pets none (auth = "none"): tell the ' +
         "user, or use the service's pages",
     );
     expect(callResult(request, reply({ status: 503 }), {}).problem).toBe(
@@ -550,5 +594,165 @@ describe("a write (behaviours 17 and 19)", () => {
     });
     expect(() => callWhat(r)).toThrow(ApiAgentError);
     expect(() => callWhat(r)).toThrow(/33 top-level fields/);
+  });
+
+  // agent-chat-v2 Behaviour 21 (V13): a write the user allowed leaves a line in the task's
+  // stored record, made from its method, its address and its reply's status alone.
+  describe("what a write leaves for the stored record", () => {
+    const write = buildRequest(gh, wIndex, "createIssue", {
+      args: { owner: "o", repo: "r" },
+      body: { title: "Crash on start" },
+    });
+
+    test("a reply's status, also a redirect's and one whose body the result refused", () => {
+      expect(writeRecord(write, { net: "reply", status: 201, sent: true })).toEqual({
+        method: "POST",
+        url: "https://api.github.com/repos/o/r/issues",
+        status: 201,
+        sent: true,
+      });
+      expect(writeRecord(write, { net: "redirect", status: 302, sent: true })).toMatchObject({
+        status: 302,
+        sent: true,
+      });
+      expect(writeRecord(write, { net: "reply", status: 500, sent: true })).toMatchObject({
+        status: 500,
+      });
+    });
+
+    test("no status when the write went out but no reply came", () => {
+      for (const net of ["timeout", "error", "too-large", "local"]) {
+        expect(writeRecord(write, { net, sent: true })).toEqual({
+          method: "POST",
+          url: "https://api.github.com/repos/o/r/issues",
+          status: null,
+          sent: true,
+        });
+      }
+    });
+
+    // ApiHost.call says `sent` only once the request reached the network: the address check
+    // before it (a local address, a name that does not resolve) sends nothing (M79).
+    test("not sent unless ApiHost.call says so, whatever the network's kind", () => {
+      for (const net of ["changed", "off", "no-token", "unchecked", "paused", "local", "error"]) {
+        expect(writeRecord(write, { net })).toMatchObject({ status: null, sent: false });
+        expect(writeRecord(write, { net, status: 200 })).toMatchObject({ sent: false });
+      }
+      expect(writeRecord(write, undefined)).toMatchObject({ status: null, sent: false });
+    });
+
+    test("nothing for a read", () => {
+      expect(writeRecord(request, { net: "reply", status: 200, sent: true })).toBeNull();
+    });
+  });
+});
+
+// Delivery 8 (behaviour 17): the whole body a write sends, as `:mcp request` shows it. JSON is
+// indented and every character outside printable ASCII escaped, so nothing invisible or
+// look-alike hides in it; a form is one field a line.
+describe("a write's whole request (Delivery 8)", () => {
+  const writer = (contentType: string, body: string | null) =>
+    Object.freeze({
+      service: "pets",
+      operation: "addPet",
+      method: "POST",
+      url: "https://petstore3.swagger.io/api/v3/pet",
+      read: false,
+      contentType,
+      body,
+    });
+
+  test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
+    const body = JSON.stringify({
+      name: "Rex\u200b",
+      note: "x".repeat(300),
+      tags: [{ id: 1, name: "dog" }],
+    });
+    const text = requestText(writer("application/json", body));
+    expect(text).toBe(
+      [
+        "{",
+        '  "name": "Rex\\u200b",',
+        `  "note": "${"x".repeat(300)}",`,
+        '  "tags": [',
+        "    {",
+        '      "id": 1,',
+        '      "name": "dog"',
+        "    }",
+        "  ]",
+        "}",
+      ].join("\n"),
+    );
+    expect(text).not.toMatch(/[^\x20-\x7e\n]/);
+  });
+
+  test("a form is one field a line, a missing body says so", () => {
+    const form = requestText(
+      writer("application/x-www-form-urlencoded", "name=Rex+the+dog&status=sold%0Aout"),
+    );
+    expect(form).toBe('"name" = "Rex the dog"\n"status" = "sold\\nout"');
+    expect(requestText(writer("application/json", null))).toBe("no body");
+  });
+
+  // Behaviour 52: the values of the headers Vimma sends for the user are shown in `:mcp request`.
+  test("the headers a write sends are shown above its body", () => {
+    const withHeaders = (body: string | null) =>
+      Object.freeze({
+        ...writer("application/json", body),
+        headers: [
+          ["X-Api-Version", "2022-11-28"],
+          ["X-Team", "blue team"],
+        ] as const,
+      });
+    expect(requestText(withHeaders('{"name":"Rex"}'))).toBe(
+      'X-Api-Version: 2022-11-28\nX-Team: blue team\n\n{\n  "name": "Rex"\n}',
+    );
+    // The question says that headers go with it, and where they are shown.
+    const line = questionLine(
+      {
+        tool: "vimma_api_call",
+        label: { client: "claude-code" },
+        what: callWhat(withHeaders('{"name":"Rex"}')),
+      },
+      { grantMinutes: 0 },
+    );
+    expect(line.parts.map((p) => p.text).join("")).toMatch(
+      / name "Rex" · with 2 headers \(:mcp request shows them\)$/,
+    );
+    expect(requestText(withHeaders(null))).toBe(
+      "X-Api-Version: 2022-11-28\nX-Team: blue team\n\nno body",
+    );
+  });
+});
+
+// Behaviour 21, decision 23: a page tool's result on a host that a service's `sites` names gets
+// that service's name, once per service and connection.
+describe("the sites hint (behaviour 21)", () => {
+  const withSites = (name: string, sites: string[]) => ({ name, sites });
+  const services = [
+    withSites("github", ["github.com", "gist.github.com"]),
+    withSites("gh-api", ["github.com"]),
+    withSites("pets", []),
+  ];
+
+  test("names each service whose sites hold the page's host, once per connection", () => {
+    const told = new Set<string>();
+    expect(siteServices(services, "https://github.com/o/r/issues", told)).toEqual([
+      "github",
+      "gh-api",
+    ]);
+    expect(siteServices(services, "https://github.com/o/r/pulls", told)).toEqual([]);
+    expect(siteServices(services, "https://gist.github.com/x", new Set())).toEqual(["github"]);
+  });
+
+  test("only the exact host, in any case, never a subdomain or another scheme's look-alike", () => {
+    expect(siteServices(services, "https://GitHub.com./o", new Set())).toEqual([
+      "github",
+      "gh-api",
+    ]);
+    expect(siteServices(services, "https://evil.github.com/", new Set())).toEqual([]);
+    expect(siteServices(services, "https://github.com.evil.example/", new Set())).toEqual([]);
+    expect(siteServices(services, "about:blank", new Set())).toEqual([]);
+    expect(siteServices(services, "not a url", new Set())).toEqual([]);
   });
 });

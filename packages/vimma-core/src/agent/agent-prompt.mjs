@@ -54,8 +54,10 @@ const MAX_COUNT_DIGITS = 4;
  *   code?: unknown, name?: unknown, size?: unknown, type?: unknown, ext?: unknown,
  *   danger?: unknown, unscanned?: unknown, bookmarklet?: unknown, service?: unknown,
  *   method?: unknown, detail?: unknown, body?: unknown, token?: unknown, write?: unknown,
- *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown,
- *   whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown }} What
+ *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
+ *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
+ *   summary?: unknown, long?: unknown, headers?: unknown, widen?: unknown, access?: unknown,
+ *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -65,10 +67,12 @@ const MAX_COUNT_DIGITS = 4;
  *   `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  *   for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
  *   theme's warning colour (docs/specs/mcp-checkpoints.md C3)
- * @typedef {{ kind: "once" } | { kind: "deny" } | { kind: "mute" }
+ * @typedef {{ kind: "once", choice?: "try" | "keep" } | { kind: "deny" } | { kind: "mute" }
  *   | { kind: "grant", minutes: number | null }
- *   | { kind: "here" }} PromptAnswer  `here`: `a` on a form checkpoint that offers it
- *   (docs/specs/mcp-consequence.md K5)
+ *   | { kind: "here" } | { kind: "more" }} PromptAnswer  `here`: `a` on a form checkpoint that
+ *   offers it (docs/specs/mcp-consequence.md K5); `choice`: `t` or `k` on a proposal's question
+ *   (docs/specs/agent-apis.md behaviour 30); `more`: `m` on an API write's question that offers
+ *   a standing allowance (agent-apis behaviour 50)
  */
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
@@ -188,7 +192,7 @@ export const SHOW_TOOL = "vimma_show";
 
 /** The tool that calls a service's API (docs/specs/agent-apis.md). */
 const API_CALL = "vimma_api_call";
-/** The tool that proposes a service for apis.toml (docs/specs/agent-apis.md behaviour 22). */
+/** The tool that proposes a service for apis/ (docs/specs/agent-apis.md behaviour 22). */
 const API_PROPOSE = "vimma_api_propose";
 
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
@@ -210,7 +214,7 @@ export const noGrant = (q) =>
 /**
  * Whether the question is a checkpoint (docs/specs/mcp-checkpoints.md C1): a step that pays
  * (`pay`) or sends a form (`submit`), a write through a service's API (`write`,
- * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis.toml (behaviour
+ * docs/specs/agent-apis.md behaviour 17), a proposal of a service for apis/ (behaviour
  * 23), or a file the agent saves (docs/specs/agent-export.md behaviour 7), asked under any
  * grant with `y` and `n` only.
  * @param {Asked} q
@@ -219,26 +223,51 @@ export const isCheckpoint = (q) =>
   !!q.what?.pay ||
   !!q.what?.submit ||
   (q.tool === API_CALL && !!q.what?.write) ||
-  q.tool === API_PROPOSE ||
+  isProposal(q) ||
   q.tool === SAVE_TOOL;
 
 /**
- * A proposal as its question shows it (docs/specs/agent-apis.md behaviour 23): the name, `base`
- * whole with its host in bold, `spec` whole, and what the entry is and how long it lasts. Both
- * addresses are shown however long, the line wrapping: an address cut short could hide the part
- * that makes it another service's.
+ * Whether the question is a proposal's own, with `t`, `k` and `n` (docs/specs/agent-apis.md
+ * behaviour 30), and not the one an agent without a grant is asked before its proposal's
+ * description is read (decision 31), which asks as any command does (M1).
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const isProposal = (q) => q.tool === API_PROPOSE && q.what?.proposal === true;
+
+/**
+ * The verb of a proposal's question: a widening of a service in force says so (behaviour 37).
+ * @param {What} w
+ */
+const proposeVerb = (w) => (w.widen === true ? "proposes to widen an API" : "proposes an API");
+
+/**
+ * A proposal as its question shows it (docs/specs/agent-apis.md behaviours 23 and 30): the name,
+ * `base` whole with its host in bold, `spec` whole, and what the service may do. Both addresses
+ * are shown however long, the line wrapping: an address cut short could hide the part that makes
+ * it another service's. How long it lasts is the answer's, so the hint says it (behaviour 55).
  * @param {What} w
  * @returns {Part[]}
  */
 function proposalParts(w) {
+  // Behaviour 36: the purpose as an escaped string, so it cannot pass for Vimma's own words.
+  const purpose = typeof w.purpose === "string" ? JSON.stringify(w.purpose) : null;
+  const operations = clean(w.operations);
   return [
     { text: '"' },
     { text: clean(w.name), isolate: "ltr" },
     { text: '" → requests go to ' },
     ...urlParts(exact(w.base), clean(w.host)),
+    ...(operations ? [{ text: ` · ${operations}` }] : []),
     { text: " · description " },
     { text: exact(w.spec), isolate: "ltr" },
-    { text: " · reads only, no token, kept until you remove it" },
+    // A widening says what the service in force may do, its file's token and writes included
+    // (behaviour 55); a new service always reads only, without a token.
+    { text: ` · ${clean(w.access) || "reads only, no token"}` },
+    // Last, after Vimma's own facts, so that the agent's words cannot pass for them (review of
+    // Delivery 11).
+    ...(purpose === null
+      ? []
+      : [{ text: " · purpose " }, { text: purpose, isolate: /** @type {const} */ ("auto") }]),
   ];
 }
 
@@ -249,10 +278,31 @@ function proposalParts(w) {
  * @param {What} w
  * @returns {Part[]}
  */
-function writeParts(w) {
-  const write = /** @type {{ fields?: unknown, more?: unknown }} */ (
-    w.write && typeof w.write === "object" ? w.write : {}
-  );
+function writeParts(w, { long = true } = {}) {
+  const write =
+    /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown }} */ (
+      w.write &&
+      // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
+      typeof w.write === "object"
+        ? w.write
+        : {}
+    );
+  const chars = Number(write.long);
+  // Behaviour 56, decision 49: the values are cut at 40 columns, so a long body says that it is
+  // not shown whole, where the user looks before answering.
+  /** @type {Part[]} */
+  const longPart =
+    long && Number.isSafeInteger(chars) && chars > 0
+      ? [{ text: ` · the body (${count(chars)} characters) is not shown whole`, warn: true }]
+      : [];
+  // Behaviour 52: the headers Vimma sends for the user, whose values `:mcp request` shows; said
+  // once for a batch, after its requests, as a long body is.
+  const headers = Number(write.headers);
+  if (long && Number.isSafeInteger(headers) && headers > 0) {
+    longPart.push({
+      text: ` · with ${headers === 1 ? "1 header" : `${headers} headers`} (:mcp request shows them)`,
+    });
+  }
   const fields = Array.isArray(write.fields) ? write.fields : [];
   /** @type {Part[]} */
   const parts = [
@@ -265,7 +315,7 @@ function writeParts(w) {
     ...urlParts(clean(w.url), clean(w.host)),
     { text: "  " },
   ];
-  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }];
+  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }, ...longPart];
   // Every field, however long the line: it wraps, and a field left out of sight would be sent
   // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
   const left = Number(write.more) || 0;
@@ -280,6 +330,103 @@ function writeParts(w) {
     said = true;
   }
   if (left) parts.push({ text: `${said ? ", " : ""}+ ${left} more` });
+  return [...parts, ...longPart];
+}
+
+/** A count with a comma between each three digits, as the API results write it. */
+const count = (/** @type {number} */ n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * A batch's verb (agent-apis behaviour 38): how many requests, and whether the user's token goes
+ * with them.
+ * @param {What} w
+ */
+const batchVerb = (w) => {
+  const n = Array.isArray(w.batch) ? w.batch.length : 0;
+  return `wants to send ${n} requests${w.token === true ? " with your token" : ""}`;
+};
+
+/**
+ * A batch as its question shows it (agent-apis behaviour 38): the service, then every request
+ * numbered, each as a single write's question shows it (writeParts), however long the line: it
+ * wraps, and `:mcp request` opens with the question with every body whole.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function batchParts(w) {
+  const items = Array.isArray(w.batch) ? w.batch : [];
+  /** @type {Part[]} */
+  const parts = [{ text: clean(w.service), isolate: "auto" }, { text: " → " }];
+  const summary = summaryOf(w);
+  if (summary) parts.push(...summaryParts(summary));
+  else {
+    for (const [i, item] of items.entries()) {
+      const one = item && typeof item === "object" ? item : {};
+      // writeParts starts with the service and its arrow, said once for the batch; a long body
+      // is said once for the batch, after its requests.
+      const shown = writeParts({ ...one, service: w.service }, { long: false }).slice(2);
+      parts.push(...(i ? [{ text: " · " }] : []), { text: `${i + 1}. ` }, ...shown);
+    }
+  }
+  // Behaviour 56: how many bodies are longer than the line can show.
+  const long = Number(w.long);
+  if (Number.isSafeInteger(long) && long > 0) {
+    parts.push({
+      text: ` · ${long === 1 ? "1 body" : `${long} bodies`} over 500 characters ${long === 1 ? "is" : "are"} not shown whole`,
+      warn: true,
+    });
+  }
+  // Behaviour 52: headers go with its requests; `:mcp request` shows them with each.
+  if (w.headers === true) parts.push({ text: " · with headers (:mcp request shows them)" });
+  return parts;
+}
+
+/**
+ * A batch's summary when its `what` holds one (behaviour 51), as batchSummary made it: plain
+ * data, each value cleaned where it is shown.
+ * @param {What} w
+ */
+function summaryOf(w) {
+  const s = w.summary;
+  if (!s || typeof s !== "object") return null;
+  const v =
+    /** @type {{ count?: unknown, method?: unknown, url?: unknown, host?: unknown,
+     *   fields?: unknown }} */ (s);
+  return {
+    count: Number(v.count) || 0,
+    method: clean(v.method),
+    url: clean(v.url),
+    host: clean(v.host),
+    fields: Array.isArray(v.fields) ? v.fields : [],
+  };
+}
+
+/**
+ * A batch of one operation as its question sums it up (behaviour 51): the count, the method in
+ * bold and the address with its host in bold, each argument that differs as `{name}`, then each
+ * top-level field of the body and each argument that differs, with its one value, its range or
+ * its list, every one of them.
+ * @param {NonNullable<ReturnType<typeof summaryOf>>} s
+ * @returns {Part[]}
+ */
+function summaryParts(s) {
+  /** @type {Part[]} */
+  const parts = [
+    { text: `${s.count}× ` },
+    { text: s.method, strong: true },
+    { text: " " },
+    ...urlParts(s.url, s.host),
+    { text: "  " },
+  ];
+  if (!s.fields.length) return [...parts, { text: "no body" }];
+  for (const [i, f] of s.fields.entries()) {
+    parts.push(
+      ...(i ? [{ text: " · " }] : []),
+      { text: exact(f?.name), isolate: /** @type {const} */ ("auto") },
+      { text: " " },
+      { text: exact(f?.value), isolate: /** @type {const} */ ("auto") },
+    );
+  }
   return parts;
 }
 
@@ -393,7 +540,10 @@ function sentParts(sent, lead) {
 function saveParts(w) {
   const ext = clean(w.ext);
   return [
-    { text: ' wants to save a file: "' },
+    { text: " " },
+    // The verb in the warning colour, as every checkpoint's (mcp-checkpoints C3; issue #1789).
+    { text: "wants to save a file", warn: true },
+    { text: ': "' },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
     { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}, to ` },
@@ -416,20 +566,113 @@ const shownWhole = (text) =>
 
 /**
  * The waiting question's text as `:mcp request` shows it: a save's file whole
- * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes.
- * Null for any other question, which has no text to show.
+ * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes,
+ * or a write through an API (docs/specs/agent-apis.md behaviour 17, Delivery 8): the
+ * question's words up to the address, then the whole body that api-agent.mjs's requestText
+ * made from the frozen request, every value uncut. Null for any other question, which has no
+ * text to show.
+ * A proposal's list of `only` is shown whole too (agent-apis behaviour 36), with its answers
+ * (`answer`), which are not `y` and `n`.
  * @param {Asked} q
- * @returns {{ title: string, body: string } | null}
+ * @returns {{ title: string, body: string, answer?: string } | null}
  */
 export function requestView(q) {
   const w = q.what ?? {};
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    // agent-apis behaviour 38: every request of the batch, numbered, with its body whole.
+    return {
+      title: `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${batchVerb(w)}: ${clean(w.service)}`,
+      body: typeof w.whole === "string" ? shownWhole(w.whole) : "",
+    };
+  }
+  if (q.tool === API_CALL && w.write) {
+    const verb =
+      w.token === true ? "wants to send a request with your token" : "wants to send a request";
+    return {
+      title:
+        `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${verb}: ${clean(w.service)} → ` +
+        `${clean(w.method)} ${clean(w.url)}`,
+      body: typeof w.whole === "string" ? shownWhole(w.whole) : "no body",
+    };
+  }
+  if (isProposal(q) && Array.isArray(w.only) && w.only.length) {
+    // Review of Delivery 11: the question cuts the entries of `only` at 80 columns; here each is
+    // whole, in quotes, and a widening marks the ones it adds (behaviour 37).
+    const added = new Set(Array.isArray(w.added) ? w.added : []);
+    const lines = w.only.map(
+      (e) => `${JSON.stringify(String(e))}${w.widen === true && added.has(e) ? " (added)" : ""}`,
+    );
+    return {
+      title:
+        `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${proposeVerb(w)}: "${clean(w.name)}" → ` +
+        `requests go to ${clean(w.base)}`,
+      body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
+      answer: w.widen === true ? "t or n" : "t, k or n",
+    };
+  }
   if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;
   const parts = [{ text: `${CHECKPOINT_GLYPH} ${clientName(q.label)}` }, ...saveParts(w)];
   return { title: parts.map((p) => p.text).join(""), body: shownWhole(w.whole) };
 }
 
+/**
+ * Whether `:mcp request`'s list opens with the question (agent-apis behaviour 51, decision 44): a
+ * batch's, whose numbered lines a window may cut, so that no request waits behind a cut line; a
+ * summed-up batch's line says every value of every request, and opens none.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const opensRequestList = (q) =>
+  q.tool === API_CALL && !!q.what?.write && Array.isArray(q.what?.batch) && !q.what?.summary;
+
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;
+
+/** An allowance's fixed path values are each cut at this many columns in its hint. */
+const MORE_VALUE_COLUMNS = 40;
+
+/**
+ * The `m` of a write's question that offers a standing allowance (docs/specs/agent-apis.md
+ * behaviour 50, decision 42): `· m this and 10 more issues/add-labels in o/r, any issue_number`.
+ * The fixed values are the agent's, cleaned to one line and cut; empty when `m` is not offered.
+ * @param {unknown} more  the question's `what.more`
+ */
+function moreHint(more) {
+  if (!more || typeof more !== "object") return "";
+  const m = /** @type {Record<string, unknown>} */ (more);
+  const fixed = Array.isArray(m.fixed)
+    ? m.fixed.map((f) => truncate(clean(f?.value), MORE_VALUE_COLUMNS, "end"))
+    : [];
+  const place = fixed.length ? ` in ${fixed.join("/")}` : "";
+  const free = typeof m.free === "string" ? `, any ${clean(m.free)}` : "";
+  return ` · m this and ${Number(m.count) || 0} more ${clean(m.op)}${place}${free}`;
+}
+
+/**
+ * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
+ * it allows without a question, and how to end it.
+ * @param {Pick<Asked, "what">} q
+ */
+export function moreNotice(q) {
+  const w = q.what ?? {};
+  return (
+    `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
+    `${moreHint(w.more).replace(/^ · m this and/, " and")} without asking, until the grant ends ` +
+    "(ctrl+b shift+a ends it)"
+  );
+}
+
+/**
+ * Whether a question offers `m` (docs/specs/agent-apis.md behaviours 39 and 50): a single API
+ * write's, asked under a grant with an allowance it may make.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const offersMore = (q) =>
+  q.tool === API_CALL &&
+  !!q.what?.write &&
+  !Array.isArray(q.what?.batch) &&
+  !!q.what?.more &&
+  typeof q.what.more === "object" &&
+  typeof (/** @type {Record<string, unknown>} */ (q.what.more).key) === "string";
 
 /**
  * A checkpoint's question (docs/specs/mcp-checkpoints.md Behaviour 2-4, C2, C3, C7): `▲` and
@@ -437,9 +680,10 @@ const TOTAL_COLUMNS = 40;
  * in bold and the total the page states; a form its place, title and destination, then what it
  * sends. A payment that also sends a form says so after the payment.
  * @param {Asked} q @param {string} who
+ * @param {boolean} slot  in the chat window's prompt slot, where `:` opens `:mcp request`'s view
  * @returns {{ parts: Part[], hint: string }}
  */
-function checkpointLine(q, who) {
+function checkpointLine(q, who, slot) {
   const w = q.what ?? {};
   if (q.tool === SAVE_TOOL) {
     const parts = [
@@ -453,20 +697,47 @@ function checkpointLine(q, who) {
       parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
       return { parts, hint: "y keep it unscanned · n delete" };
     }
-    return { parts, hint: "y save it · n stop · :mcp request shows the text" };
+    // The slot takes every key while its window has focus, so `:` there opens the text itself
+    // (host/agent-ui.mjs) and `:mcp request` cannot be typed (issue #1788).
+    const show = slot ? ": shows the text" : ":mcp request shows the text";
+    return { parts, hint: `y save it · n stop · ${show}` };
   }
   if (q.tool === API_PROPOSE) {
+    const show = slot ? ": shows the list" : ":mcp request shows the list";
     return {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
         { text: " " },
         { text: who, isolate: "auto" },
         { text: " " },
-        { text: "proposes an API for apis.toml", warn: true },
+        { text: proposeVerb(w), warn: true },
         { text: ": " },
         ...proposalParts(w),
       ],
-      hint: "y add it · n stop",
+      // docs/specs/agent-apis.md behaviours 30 and 55: `t` or `k`, each naming how long the
+      // service lasts, since `y` would hide which of the two was picked. A conversation of Vimma's
+      // own agent keeps its try for the conversation; an MCP client's lasts its connection. A
+      // widening is always a try (decision 48): `:api keep` writes it, never an answer here.
+      hint:
+        `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}` +
+        `${w.widen === true ? "" : " · k keep"} · n no${w.cut === true ? ` · ${show}` : ""}`,
+    };
+  }
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    const n = w.batch.length;
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        { text: who, isolate: "auto" },
+        { text: " " },
+        { text: batchVerb(w), warn: true },
+        { text: ": " },
+        ...batchParts(w),
+      ],
+      // agent-apis behaviour 38: one yes sends them all, in order; `:mcp request` shows each
+      // body whole, and opens with the question (decision 44).
+      hint: `y send all ${n} · n stop · ${slot ? ": shows" : ":mcp request shows"} them whole`,
     };
   }
   if (q.tool === API_CALL && w.write) {
@@ -482,7 +753,10 @@ function checkpointLine(q, who) {
         { text: ": " },
         ...writeParts(w),
       ],
-      hint: "y send it · n stop",
+      // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
+      // agent-apis behaviour 50: under a grant, `m` allows 10 more writes of this operation,
+      // and the hint says which path arguments stay as they are and which one is free.
+      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
@@ -576,8 +850,10 @@ function fillLine(w, lead, count) {
     /** @type {Part[]} */
     const piece = [
       { text: `${i ? ", " : ""}${clean(f?.label)}${name ? " " : ""}` },
+      // Stryker disable next-line ArrayDeclaration: defence in depth, also enforced by the filter below, which drops any part without text
       ...(name ? [{ text: name, isolate: /** @type {const} */ ("auto") }] : []),
       { text: flag ? ` = ${f.value ? "checked" : "unchecked"}` : ' = "' },
+      // Stryker disable next-line ArrayDeclaration: defence in depth, also enforced by the filter below, which drops any part without text
       ...(flag ? [] : [{ text: value, isolate: /** @type {const} */ ("auto") }, { text: '"' }]),
     ].filter((p) => p.text);
     const more = textWidth(piece.map((p) => p.text).join(""));
@@ -605,11 +881,13 @@ export const fillFits = (what) => fillLine(what, "", false).fits;
  * The question line: its text in parts (the host of an open in bold), the hint shown once the
  * line is armed, and the accessible name (the whole question).
  * @param {Asked} q
- * @param {{ grantMinutes: number, agentWorkspace?: string }} config  `agentWorkspace`: the agent
- *   workspace's name, which full control's question says it reaches beyond (mcp-drive D23)
+ * @param {{ grantMinutes: number, agentWorkspace?: string, slot?: boolean }} config
+ *   `agentWorkspace`: the agent workspace's name, which full control's question says it reaches
+ *   beyond (mcp-drive D23); `slot`: the question shows in the chat window's prompt slot
+ *   (docs/specs/builtin-agent.md Behaviour 27), whose keys differ from the line's for `:`
  * @returns {{ parts: Part[], hint: string, label: string }}
  */
-export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE }) {
+export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE, slot = false }) {
   const who = clientName(q.label);
   /** @type {Part[]} */
   let parts;
@@ -642,7 +920,7 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       hint = "y allow · n deny";
     }
   } else if (isCheckpoint(q)) {
-    ({ parts, hint } = checkpointLine(q, who));
+    ({ parts, hint } = checkpointLine(q, who, slot));
   } else {
     /** @type {Part[]} */
     const head = [
@@ -717,6 +995,16 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       ];
     } else if (q.tool === "vimma_api_find") {
       parts = [...head, { text: clean(w.detail), isolate: "auto" }];
+    } else if (q.tool === API_PROPOSE) {
+      // docs/specs/agent-apis.md decision 31: without a grant, the download that comes before a
+      // proposal's question is asked as any command is (M1), with the address it reads.
+      parts = [
+        ...head,
+        { text: 'read the description of "' },
+        { text: clean(w.name), isolate: "ltr" },
+        { text: '" at ' },
+        ...urlParts(exact(w.spec), clean(w.specHost)),
+      ];
     } else if (q.tool === "vimma_tabs") {
       parts = [...head, { text: `the list of agent tabs (${Number(w.count) || 0})` }];
     } else if (q.tool === "vimma_keys") {
@@ -742,28 +1030,50 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
  * Backspace takes a digit back. Any other key neither allows nor denies. Full control's
  * question (`full`) and a page's download (`noGrant`) have no count or grant, and their `x` is a
  * plain no. A dangerous download (`dangerous`, decision 31 d) is allowed only by `!`, for that
- * one file: `y`, `a` and counts do nothing there.
+ * one file: `y`, `a` and counts do nothing there. A proposal of a service (`propose`,
+ * docs/specs/agent-apis.md behaviour 30) takes `t` to try it and `k` to keep it, and `x` is a
+ * plain no there: `y`, `a` and a count would hide which lifetime was picked.
  * @param {{ count: string }} state  the digits typed so far
  * @param {string} key  core formatKey of the keydown
  * `here`: a form checkpoint that offers `a` for the rest of the grant (mcp-consequence K5); a
  * count before it means nothing there.
- * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean }} [options]
+ * `tryOnly`: a widening's question, where `k` answers nothing (agent-apis decision 48).
+ * `more`: an API write's question that offers `m`, a standing allowance (agent-apis behaviour 50,
+ * decision 43); a count before it means nothing there, and `m` answers no other question.
+ * @param {{ full?: boolean, noGrant?: boolean, dangerous?: boolean, here?: boolean,
+ *   propose?: boolean, tryOnly?: boolean, more?: boolean }} [options]
  * @returns {{ kind: "answer", answer: PromptAnswer } | { kind: "count", count: string }
  *   | { kind: "ignore" }}
  */
 export function promptKey(
   { count },
   key,
-  { full = false, noGrant = false, dangerous = false, here = false } = {},
+  {
+    full = false,
+    noGrant = false,
+    dangerous = false,
+    here = false,
+    propose = false,
+    tryOnly = false,
+    more = false,
+  } = {},
 ) {
   /** @param {PromptAnswer} answer */
   const say = (answer) => ({ kind: /** @type {const} */ ("answer"), answer });
   const plain = full || noGrant;
   if (key === "n" || key === "N" || key === "esc" || key === "enter") return say({ kind: "deny" });
+  if (propose) {
+    if (key === "t") return say({ kind: "once", choice: "try" });
+    if (key === "k" && !tryOnly) return say({ kind: "once", choice: "keep" });
+    return key === "x" ? say({ kind: "deny" }) : { kind: "ignore" };
+  }
   if (key === "x") return say(plain ? { kind: "deny" } : { kind: "mute" });
   if (dangerous) return key === "!" ? say({ kind: "once" }) : { kind: "ignore" };
   if (key === "y" || key === "Y" || key === "shift+y") return say({ kind: "once" });
   if (here && !full && key === "a") return say({ kind: "here" });
+  // An API write is a checkpoint, which the window reads as `noGrant`: `m` is checked before
+  // that makes every other key plain (review of Delivery 13).
+  if (more && !full && key === "m") return say({ kind: "more" });
   if (plain) return { kind: "ignore" };
   if (key === "a") return say({ kind: "grant", minutes: count ? Number(count) : null });
   if (/^[0-9]$/.test(key)) {
@@ -772,6 +1082,16 @@ export function promptKey(
   }
   if (key === "backspace" && count) return { kind: "count", count: count.slice(0, -1) };
   return { kind: "ignore" };
+}
+
+/**
+ * What `:mcp revoke`'s notice adds for the tried APIs it ended (docs/specs/agent-apis.md
+ * decision 36): how many, and that `:api keep` still keeps each until Vimma quits.
+ * @param {number} n
+ */
+export function triesEnded(n) {
+  if (!n) return "";
+  return ` and ${n} tried API${n === 1 ? "" : "s"} (:api keep <name> still keeps ${n === 1 ? "it" : "one"} until Vimma quits)`;
 }
 
 /**
@@ -862,7 +1182,11 @@ export function stepText(q) {
                             : q.tool === "vimma_api_call"
                               ? `called the ${clean(w.service)} API at ${clean(w.host)}`
                               : q.tool === API_PROPOSE
-                                ? `proposed "${clean(w.name)}" for apis.toml`
+                                ? w.proposal === true
+                                  ? w.widen === true
+                                    ? `proposed to widen the API "${clean(w.name)}"`
+                                    : `proposed the API "${clean(w.name)}"`
+                                  : `read the description of the API "${clean(w.name)}"`
                                 : q.tool === SAVE_TOOL
                                   ? `saved "${cutTitle(w.name)}"`
                                   : q.tool === "vimma_api_find"
@@ -899,8 +1223,13 @@ export function checkpointAction(q) {
   if (q.tool === SAVE_TOOL)
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
+  if (w.write && Array.isArray(w.batch)) {
+    return `send ${w.batch.length} requests to ${clean(w.host)}`;
+  }
   if (w.write) return `send a request to ${clean(w.host)}`;
-  if (w.proposal) return `add "${clean(w.name)}" (${clean(w.host)}) to apis.toml`;
+  if (w.proposal) {
+    return `${w.widen === true ? "widen" : "add"} the API "${clean(w.name)}" (${clean(w.host)})`;
+  }
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `send a form to ${to}`;
 }
@@ -950,8 +1279,11 @@ export function deniedNotice(q, why) {
   // mcp-checkpoints Behaviour 5: a no stops that step only, and `x` is a plain no there.
   if (w.pay) return `stopped ${who}'s payment on ${paySite(w.pay)}`;
   if (w.submit) return `stopped ${who}'s form to ${clean(w.submit.host)}`;
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    return `stopped ${who}'s ${w.batch.length} requests to ${clean(w.host)}`;
+  }
   if (q.tool === API_CALL && w.write) return `stopped ${who}'s request to ${clean(w.host)}`;
-  if (q.tool === API_PROPOSE) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
+  if (isProposal(q)) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
   if (q.tool === SAVE_TOOL) return `stopped ${who}'s save of "${cutTitle(w.name)}"`;
   const muted = why === "mute" ? "; muted until it reconnects" : "";
   return `denied ${who}'s ${q.tool}${muted}`;
@@ -970,17 +1302,28 @@ const paySite = (pay) => `${clean(pay.site)}${clean(pay.top) ? ` (in ${clean(pay
  * allowed, where the form goes or where the payment is made. It shows at the answer, before the
  * step runs, so it says what was allowed, not what happened. `here`: the answer was `a`, which
  * allows that button on that site for the rest of the grant (mcp-consequence Behaviour 4).
- * @param {Asked} q @param {boolean} [here]
+ * `choice`: `t` or `k` on a proposal (docs/specs/agent-apis.md behaviour 30).
+ * @param {Asked} q @param {boolean} [here] @param {"try" | "keep"} [choice]
  */
-export function checkpointNotice(q, here = false) {
+export function checkpointNotice(q, here = false, choice = "keep") {
   const w = q.what ?? {};
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
     return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for this grant`;
+  if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
+    return `allowed sending the ${w.batch.length} requests to ${clean(w.host)}, one a second`;
+  }
   if (q.tool === API_CALL && w.write) {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }
-  if (q.tool === API_PROPOSE) return `allowed adding "${clean(w.name)}" to apis.toml`;
+  if (q.tool === API_PROPOSE && w.widen === true) {
+    return `allowed widening "${clean(w.name)}" for ${clientName(q.label)} (:api keep ${clean(w.name)} writes it to its file)`;
+  }
+  if (q.tool === API_PROPOSE) {
+    return choice === "try"
+      ? `allowed trying "${clean(w.name)}", read-only, for ${clientName(q.label)} (:api keep ${clean(w.name)} keeps it)`
+      : `allowed keeping "${clean(w.name)}" in apis/`;
+  }
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
   const to = clean(w.submit?.host) || displayUrl(clean(w.submit?.action));
   return `allowed sending the form to ${to}`;
@@ -1003,7 +1346,9 @@ const ASKS = Object.freeze({
   vimma_console: "read a page's errors and failed requests",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
-  [API_PROPOSE]: "add a service's API to apis.toml",
+  // A proposal's own question has its own words (askedText); this one reads its description first
+  // (docs/specs/agent-apis.md decision 31).
+  [API_PROPOSE]: "read an API's description",
   [DOWNLOAD_TOOL]: "download a file",
   [SAVE_TOOL]: "save a file",
 });
@@ -1018,7 +1363,11 @@ export function askedText(q) {
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
-  if (q.tool === API_PROPOSE) return "asks to add a service's API to apis.toml";
+  if (isProposal(q)) {
+    return q.what?.widen === true
+      ? "asks to try more of a service's API"
+      : "asks to try or keep a service's API";
+  }
   if (q.tool === SAVE_TOOL) return "asks to save a file";
   const asks = /** @type {Record<string, string>} */ (ASKS);
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";
@@ -1042,6 +1391,7 @@ const OUTCOMES = Object.freeze({
   timeout: "no answer (denied)",
   busy: "denied (busy)",
   muted: "denied (muted)",
+  ignored: "denied (muted until it reconnects)",
   cancelled: "cancelled",
   "in-use": "denied (the user was using the tab)",
   changed: "denied (the tab changed)",
@@ -1049,7 +1399,9 @@ const OUTCOMES = Object.freeze({
   "checkpoint-yes": "allowed (checkpoint)",
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
-  added: "added to apis.toml",
+  more: "allowed, and 10 more of its operation",
+  added: "added to apis/",
+  tried: "tried, not kept",
   failed: "failed",
 });
 
@@ -1085,11 +1437,59 @@ export function logCells(e) {
       ? `stopped (${clean(e.why) || "early"})`
       : e.outcome === "replied"
         ? `replied ${clean(e.why)}`
-        : e.outcome === "changed" && e.tool === "vimma_api_call"
-          ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
-            "denied (apis.toml or the token changed)"
-          : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+        : e.outcome === "allowance"
+          ? // agent-apis behaviour 42: a write a standing allowance covered, with its number.
+            `allowed (${clean(e.why)})`
+          : e.outcome === "changed" && e.tool === "vimma_api_call"
+            ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
+              "denied (its file or the token changed)"
+            : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
+}
+
+/**
+ * What `:mcp log` is filtered by (docs/specs/agent-apis.md behaviour 62, decision 54): `text`,
+ * typed after `:mcp log`, or `service`, the name `:api log` and `l` give.
+ * @typedef {{ text: string } | { service: string }} LogFilter
+ */
+
+/**
+ * Whether row `e` is listed under `filter`: with `text`, when its service, its agent as the log
+ * names it or its host contains the text, without regard to case; with `service`, when it is a
+ * row of that service, by its whole name, so that `git` does not list `github`'s rows.
+ * @param {import("./agent.mjs").LogEntry} e @param {LogFilter} filter
+ */
+export function logMatches(e, filter) {
+  if ("service" in filter) return e.service === filter.service;
+  const text = filter.text.toLowerCase();
+  return [e.service ?? "", clientName({ client: e.client }), e.host ?? ""].some((v) =>
+    v.toLowerCase().includes(text),
+  );
+}
+
+/**
+ * The service and host of a call, for its row of `:mcp log` (behaviour 62), from what its
+ * question showed: an API call's or find's `service` and `host`, a proposal's name and its
+ * base's host, a page step's tab address.
+ * @param {Readonly<Record<string, unknown>>} w  the question's `what`
+ * @returns {{ service?: string, host?: string }}
+ */
+export function logPlace(w) {
+  const service =
+    typeof w.service === "string"
+      ? w.service
+      : w.proposal === true && typeof w.name === "string"
+        ? w.name
+        : "";
+  let host = typeof w.host === "string" ? w.host : "";
+  if (!host && typeof w.url === "string") {
+    try {
+      host = new URL(w.url).host;
+    } catch {
+      // Not an address: no host to filter by.
+    }
+  }
+  return { ...(service ? { service } : {}), ...(host ? { host } : {}) };
 }
 
 /**
@@ -1129,7 +1529,10 @@ export function agentState({ connections, waiting, grants, ranAt, now }) {
  * @returns {ControlCommand}
  */
 export function parseControlCommand(text) {
-  const words = (text ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Stryker disable next-line MethodExpression: a shortcut only: filter(Boolean) below drops the empty words at either end
+  const trimmed = (text ?? "").trim();
+  // Stryker disable next-line Regex: filter(Boolean) drops the empty words that splitting at each space leaves
+  const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return { kind: "status" };
   if (words.length === 1 && words[0] === "off") return { kind: "off" };
   if (

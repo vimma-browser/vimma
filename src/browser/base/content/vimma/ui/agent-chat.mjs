@@ -99,6 +99,8 @@ const DROPPED = "its conversation was deleted, and the message with it";
  *   | { refused: string, pick?: true }>} send
  * @property {(id: number) => void} stop
  * @property {(id: number) => string | null} clear  why not, or null
+ * @property {(id: number, o?: { entry?: number }) => Promise<{ text: string, error?: true }>}
+ *   exportFile  `E`, or with `entry` `e` (agent-export behaviour 1): the notice
  * @property {(id: number) => string | null} lastTask  the text of its last task, for `r`
  * @property {(id: number) => Promise<void>} delete
  * @property {() => Promise<void>} forgetAll
@@ -183,6 +185,25 @@ const DROPPED = "its conversation was deleted, and the message with it";
 export const OFFER_SETTLE_MS = 1000;
 
 export class AgentChatWindow {
+  /** @type {number | null} */
+  #conversation = null;
+
+  /** The conversation shown, or null. */
+  get conversation() {
+    return this.#conversation;
+  }
+
+  /**
+   * Another conversation drops the selected entry: an index into one transcript selects an
+   * unrelated entry of another, which `y`, `Y` and `e` would then act on (agent-export
+   * behaviour 1).
+   * @param {number | null} id
+   */
+  set conversation(id) {
+    if (id !== this.#conversation) this.entry = -1;
+    this.#conversation = id;
+  }
+
   /**
    * @param {BrowserWindow} win @param {AgentChatHost} host
    * @param {AgentChatServices} services  the agent's, from the host
@@ -209,8 +230,6 @@ export class AgentChatWindow {
       color: "var(--vimma-text-cyan)",
       parent: () => this.slotBox,
     });
-    /** @type {number | null} the conversation shown */
-    this.conversation = null;
     /** @type {"chat" | "models" | "list" | "key"} */
     this.view = "chat";
     /** @type {HTMLInputElement | null} the masked key field (Behaviour 3) */
@@ -256,6 +275,8 @@ export class AgentChatWindow {
     this.row = 0;
     /** The entry selected in normal mode, for `y`; -1: none yet (the last). */
     this.entry = -1;
+    /** The reader is at the transcript's end, so a redraw keeps it there (#1885). */
+    this.follow = true;
     /**
      * @type {WeakSet<import("../core/agent-chat.mjs").Entry>} the entries whose detail Enter
      *   shows (#1696); a conversation's entries are its own objects, so no other's opens
@@ -745,6 +766,10 @@ export class AgentChatWindow {
         reveal(at);
         return undefined;
       }
+      case "export":
+        return this.exportFile();
+      case "export-reply":
+        return this.exportFile({ reply: true });
       case "yank": {
         const text = entries[at]?.getAttribute("data-text") ?? "";
         if (text) {
@@ -758,6 +783,29 @@ export class AgentChatWindow {
       default:
         navAction(this, what, at);
         return undefined;
+    }
+  }
+
+  /**
+   * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the open conversation,
+   * or with `reply` the final reply of the selected entry's task (the last entry's when none is
+   * selected), to a file; the notice says where.
+   * @param {{ reply?: boolean }} [opts]
+   */
+  async exportFile({ reply = false } = {}) {
+    const id = this.conversation;
+    if (id === null || !this.services.chat.list().some((c) => c.id === id)) {
+      this.host.say("nothing to export");
+      return;
+    }
+    const last = this.services.chat.transcript(id).entries.length - 1;
+    const entry = this.entry < 0 ? last : Math.min(this.entry, last);
+    try {
+      const r = await this.services.chat.exportFile(id, reply ? { entry } : {});
+      this.host.say(r.text, r.error);
+    } catch (e) {
+      console.error("vimma agent: the export failed", e);
+      this.host.say("the export failed", true);
     }
   }
 

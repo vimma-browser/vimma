@@ -9,6 +9,7 @@ import {
   MAX_BODY_CHARS,
   MAX_URL_CHARS,
   buildRequest,
+  sentUrl,
 } from "../src/api/api-request.mjs";
 
 const p = (name: string, where: "path" | "query", extra: Record<string, unknown> = {}) => ({
@@ -317,6 +318,117 @@ describe("buildRequest", () => {
     expect(Object.isFrozen(r)).toBe(true);
   });
 
+  // Behaviour 52: the headers a request carries are the description's fixed values and the
+  // user's [headers], never the agent's; a required header left open is a tool error that names
+  // it and the table, and the token's header is the token's alone.
+  test("a required header is sent from the description or the headers table, and none is open", () => {
+    const h = (name: string, schema: unknown) => ({ name, in: "header", required: true, schema });
+    const index = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "Headers" },
+      paths: {
+        "/fixed": {
+          get: {
+            operationId: "fixed",
+            parameters: [
+              h("X-Api-Version", { enum: ["2022-11-28"] }),
+              h("Accept", { enum: ["application/vnd.example+json"] }),
+              h("Content-Type", { default: "text/plain" }),
+              h("X-Original-URL", { default: "/admin" }),
+            ],
+          },
+          post: { operationId: "fixedWrite", parameters: [h("X-Api-Version", { default: "1" })] },
+        },
+        "/open": { get: { operationId: "open", parameters: [h("X-Account", { type: "string" })] } },
+        "/key": { get: { operationId: "key", parameters: [h("X-Api-Key", { type: "string" })] } },
+        "/key-default": {
+          get: { operationId: "keyDefault", parameters: [h("X-Api-Key", { default: "DEMO_KEY" })] },
+        },
+        "/auth": {
+          get: { operationId: "auth", parameters: [h("Authorization", { type: "string" })] },
+        },
+        "/auth-default": {
+          get: {
+            operationId: "authDefault",
+            parameters: [h("Authorization", { default: "Bearer YOUR_TOKEN" })],
+          },
+        },
+      },
+    });
+    const call = (id: string, service: Record<string, unknown> = {}) =>
+      buildRequest({ ...SERVICE, ...service } as typeof SERVICE, index, id, {});
+    // The description's one value; the names the browser sets are left to it.
+    const fixed = call("fixed");
+    expect(fixed.headers).toEqual([["X-Api-Version", "2022-11-28"]]);
+    expect(Object.isFrozen(fixed.headers)).toBe(true);
+    expect(Object.isFrozen(fixed.headers?.[0])).toBe(true);
+    // The user's table is sent with every request of the service, and wins over the description.
+    const table = [
+      ["x-api-version", "2024-01-01"],
+      ["X-Team", "blue"],
+    ];
+    expect(call("fixed", { headers: table }).headers).toEqual([
+      ["x-api-version", "2024-01-01"],
+      ["X-Team", "blue"],
+    ]);
+    expect(call("fixedWrite", { headers: table }).headers).toEqual(table);
+    // No header at all: the request has no headers key, as before.
+    expect(call("fixed", {})).toHaveProperty("headers");
+    expect(build("root")).not.toHaveProperty("headers");
+    // A required header without a value: a tool error naming it and the table, nothing built.
+    expect(refusal(() => call("open"))).toBe(
+      "open needs the header X-Account, which the description leaves open: tell the user to " +
+        "set it in the [headers] table of apis/test.toml",
+    );
+    expect(call("open", { headers: [["X-Account", "acme"]] }).headers).toEqual([
+      ["X-Account", "acme"],
+    ]);
+    // One that looks like a credential is the token's: it points to token_header and :api token.
+    expect(refusal(() => call("key"))).toBe(
+      "key needs the header X-Api-Key, which holds a credential: tell the user to set " +
+        'token_header = "X-Api-Key" in apis/test.toml and run :api token test',
+    );
+    expect(call("key", { auth: "token", tokenHeader: "x-api-key" })).not.toHaveProperty("headers");
+    // A description's value for such a name is never sent, since a description from a mirror
+    // could sign the user's requests in to another account with it: only the token covers it.
+    expect(refusal(() => call("keyDefault"))).toMatch(
+      /^keyDefault needs the header X-Api-Key, which holds a credential/,
+    );
+    expect(call("keyDefault", { auth: "token", tokenHeader: "X-Api-Key" })).not.toHaveProperty(
+      "headers",
+    );
+    // Authorization is where the token goes without token_header.
+    expect(call("auth", { auth: "token", tokenHeader: null })).not.toHaveProperty("headers");
+    expect(refusal(() => call("auth"))).toBe(
+      "auth needs the header Authorization, which holds a credential: tell the user to run " +
+        ":api token test",
+    );
+    expect(refusal(() => call("authDefault"))).toMatch(
+      /^authDefault needs the header Authorization/,
+    );
+    expect(refusal(() => call("authDefault", { auth: "token", tokenHeader: "X-Api-Key" }))).toBe(
+      "authDefault needs the header Authorization, but the token goes in X-Api-Key " +
+        "(token_header in apis/test.toml): tell the user",
+    );
+    expect(call("authDefault", { auth: "token", tokenHeader: null })).not.toHaveProperty("headers");
+    // An index entry whose headers were tampered with is refused.
+    const op = index.operations.find((o) => o.id === "fixed");
+    if (!op) throw new Error("no fixed");
+    for (const headers of [
+      [{ name: "X-A: b", value: "1" }],
+      [{ name: "X-A", value: "1\r\nX-B: 2" }],
+      [{ name: "X-A", value: 1 }],
+      [{ name: "X-A" }],
+      { name: "X-A", value: "1" },
+    ]) {
+      const tampered = { ...index, operations: [{ ...op, headers }] };
+      expect(
+        refusal(() => buildRequest(SERVICE, tampered as typeof index, "fixed", {})),
+        JSON.stringify(headers),
+      ).toMatch(/index/);
+    }
+  });
+
   test("a form-encoded operation sends a form, a JSON one JSON", () => {
     expect(build("search", undefined, { q: "x", n: [1, 2], o: { a: null } })).toMatchObject({
       method: "POST",
@@ -370,7 +482,7 @@ describe("buildRequest", () => {
   test("write = false refuses every write, before anything is asked", () => {
     const off = { write: false };
     expect(refusal(() => build("search", undefined, undefined, off))).toBe(
-      "test is set up for reads only (write = false in apis.toml): search changes something",
+      "test is set up for reads only (write = false in its file): search changes something",
     );
     expect(build("search", undefined, undefined, { ...off, readOps: ["search"] }).read).toBe(true);
     expect(list().read).toBe(true);
@@ -440,5 +552,181 @@ describe("buildRequest", () => {
         JSON.stringify(change),
       ).toMatch(/index/);
     }
+  });
+
+  // Delivery 14: OpenAI writes its beta operations as `/responses?beta=true`; the pair is the
+  // description's, sent as it is, first, and never in the token's place.
+  test("a path key's fixed query is sent first, and one named as token_query is refused", () => {
+    const index = buildIndex({
+      openapi: "3.0.3",
+      info: { title: "Fixed" },
+      paths: {
+        "/responses/{response_id}?beta=true": {
+          get: {
+            operationId: "beta_getResponse",
+            parameters: [p("response_id", "path"), p("include", "query")],
+          },
+        },
+        "/keys?api_key=theirs": { get: { operationId: "keyed" } },
+        "/dotted?api.key=theirs": { get: { operationId: "dotted" } },
+        "/signed?access_token=theirs": { get: { operationId: "signed" } },
+      },
+    });
+    const get = (service: Record<string, unknown>, operation: string, args?: unknown) =>
+      buildRequest({ ...SERVICE, ...service }, index, operation, { args });
+    expect(get({}, "beta_getResponse", { response_id: "r 1", include: "x" }).url).toBe(
+      "https://api.example.com/v3/responses/r%201?beta=true&include=x",
+    );
+    expect(get({}, "beta_getResponse", { response_id: "r" }).url).toBe(
+      "https://api.example.com/v3/responses/r?beta=true",
+    );
+    // The agent can neither set nor repeat the pair: it is no parameter of the operation.
+    expect(refusal(() => get({}, "beta_getResponse", { response_id: "r", beta: "false" }))).toBe(
+      '"beta" is not a parameter of beta_getResponse; its parameters: response_id, include',
+    );
+    const keyed = { auth: "token", tokenQuery: "API_KEY" };
+    expect(get(keyed, "beta_getResponse", { response_id: "r" }).url).toBe(
+      "https://api.example.com/v3/responses/r?beta=true&API_KEY=[token]",
+    );
+    // A description must not choose the credential sent in the token's place, in any case.
+    expect(refusal(() => get(keyed, "keyed"))).toBe(
+      "keyed puts api_key in its address, a name that carries a credential; nothing was sent",
+    );
+    expect(refusal(() => get({ auth: "none", tokenQuery: "api_key" }, "keyed"))).toMatch(
+      /credential/,
+    );
+    // Nor in a name that looks like a credential, on any service: a server that prefers a
+    // credential in the query to the user's header would sign the request in as the description
+    // chooses (the review of behaviour 78). PHP reads `api.key` as `api_key`.
+    for (const [service, operation, name] of [
+      [{}, "keyed", "api_key"],
+      [{ tokenHeader: "Authorization" }, "signed", "access_token"],
+      [{ auth: "token", tokenQuery: "api_key" }, "dotted", "api.key"],
+    ] as const) {
+      expect(
+        refusal(() => get(service, operation)),
+        operation,
+      ).toBe(
+        `${operation} puts ${name} in its address, a name that carries a credential; nothing was ` +
+          "sent",
+      );
+    }
+    // A pair in a cached index that the converter would not have made is refused.
+    const op = index.operations.find((o) => o.id === "beta_getResponse");
+    if (!op) throw new Error("no beta_getResponse");
+    for (const fixedQuery of [
+      [{ name: "Include", value: "1" }],
+      [
+        { name: "beta", value: "1" },
+        { name: "BETA", value: "2" },
+      ],
+      "beta=true",
+      [{ name: "beta", value: "a&b=c" }],
+      [{ name: "a b", value: "1" }],
+      [{ name: "include", value: "1" }],
+      [
+        { name: "beta", value: "1" },
+        { name: "beta", value: "2" },
+      ],
+      Array.from({ length: 5 }, (_, i) => ({ name: `n${i}`, value: "1" })),
+    ]) {
+      const tampered = { ...index, operations: [{ ...op, fixedQuery }] };
+      expect(
+        refusal(() =>
+          buildRequest(SERVICE, tampered as typeof index, "beta_getResponse", {
+            args: { response_id: "r" },
+          }),
+        ),
+        JSON.stringify(fixedQuery),
+      ).toMatch(/index/);
+    }
+  });
+
+  // Behaviour 53, decision 46: the token in a query parameter is Vimma's to add, and the address
+  // the request carries says `[token]` in its place everywhere it is shown or kept.
+  test("an agent's argument named as token_query is refused", () => {
+    const keyed = { auth: "token" as const, tokenQuery: "since" };
+    const tokened = (args: Record<string, unknown>) =>
+      buildRequest({ ...SERVICE, ...keyed }, INDEX, "issues/list", {
+        args: { owner: "o", repo: "r", ...args },
+      });
+    expect(refusal(() => tokened({ since: "2026-01-01" }))).toBe(
+      "since is the service's token parameter, which Vimma sets; leave it out",
+    );
+    // Also an operation that does not declare it, and a service that has no token yet.
+    expect(
+      refusal(() =>
+        buildRequest({ ...SERVICE, auth: "none", tokenQuery: "api_key" }, INDEX, "root", {
+          args: { api_key: "mine" },
+        }),
+      ),
+    ).toBe("api_key is the service's token parameter, which Vimma sets; leave it out");
+    // A declared parameter that the description requires is not missing: Vimma sends it.
+    const r = tokened({ state: "open" });
+    expect(r.url).toBe("https://api.example.com/v3/repos/o/r/issues?state=open&since=[token]");
+    expect(new URL(r.url).href).toBe(r.url);
+    expect(
+      buildRequest({ ...SERVICE, auth: "token", tokenQuery: "api_key" }, INDEX, "root").url,
+    ).toBe("https://api.example.com/v3/?api_key=[token]");
+    // Without auth = "token" nothing holds its place.
+    expect(
+      buildRequest({ ...SERVICE, auth: "none", tokenQuery: "api_key" }, INDEX, "root").url,
+    ).toBe("https://api.example.com/v3/");
+  });
+
+  test("the token takes the place of [token] only at the end of the address", () => {
+    const r = buildRequest(
+      { ...SERVICE, auth: "token", tokenQuery: "api_key" },
+      INDEX,
+      "issues/list",
+      {
+        args: { owner: "o", repo: "r", since: "[token]", state: "a&api_key=[token]" },
+      },
+    );
+    expect(sentUrl(r, "api_key", "k/+= ä")).toBe(
+      "https://api.example.com/v3/repos/o/r/issues?state=a%26api_key%3D%5Btoken%5D&since=%5Btoken%5D&api_key=k%2F%2B%3D%20%C3%A4",
+    );
+    expect(() => sentUrl(build("root"), "api_key", "k")).toThrow(ApiRequestError);
+    expect(() => sentUrl(r, "key", "k")).toThrow(ApiRequestError);
+  });
+
+  // The security review of behaviour 53: the name is compared without case, as some servers read
+  // query names, and a body field of that name is refused, since some frameworks merge the body
+  // with the query; only a query parameter is Vimma's to send, never a path segment, and only
+  // while Vimma sends the token.
+  test("the token parameter's name is refused in any case and as a body field", () => {
+    const keyed = { ...SERVICE, auth: "token" as const, tokenQuery: "since" };
+    expect(
+      refusal(() =>
+        buildRequest(keyed, INDEX, "issues/list", { args: { owner: "o", repo: "r", SINCE: "x" } }),
+      ),
+    ).toBe("SINCE is the service's token parameter, which Vimma sets; leave it out");
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, tokenQuery: "title" }, INDEX, "issues/create", {
+          args: { owner: "o", repo: "r" },
+          body: { Title: "x" },
+        }),
+      ),
+    ).toBe(
+      "body.Title has the name of the service's token parameter, which Vimma sets; leave it out",
+    );
+    // A path parameter of that name stays the agent's to give, and is refused when given: the
+    // operation cannot be called.
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, tokenQuery: "owner" }, INDEX, "issues/list", {
+          args: { repo: "r", since: "s" },
+        }),
+      ),
+    ).toBe("issues/list needs owner");
+    // Without auth = "token" no place is added, and a required parameter is still required.
+    expect(
+      refusal(() =>
+        buildRequest({ ...keyed, auth: "none" }, INDEX, "issues/list", {
+          args: { owner: "o", repo: "r" },
+        }),
+      ),
+    ).toBe("issues/list needs since");
   });
 });

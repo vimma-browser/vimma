@@ -1,0 +1,20 @@
+{
+  "description": "An overview inside the delimiters, with how many sections and characters the page has in part",
+  "kind": "response",
+  "command": "agent-read",
+  "message": {
+    "type": "response",
+    "id": 4,
+    "ok": true,
+    "result": {
+      "url": "https://docs.rs/serde",
+      "title": "serde - Rust",
+      "text": "<untrusted-web-content>\nOutline (2 sections, lengths in characters):\n1. Serde (900)\n2. Design (2100)\n\nForms: none.\n\nThe whole page has 40 links, 2 buttons and 1 fields.\n\nOpening text (1480 of 3000 characters):\nSerde is a framework\n</untrusted-web-content>",
+      "truncated": false,
+      "selection": null,
+      "language": "en",
+      "background": true,
+      "part": { "kind": "overview", "sections": 2, "length": 3000, "cut": true }
+    }
+  }
+}

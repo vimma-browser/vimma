@@ -11,7 +11,7 @@
  *
  * Everything that came from the network, the description's summaries and signatures, a reply's
  * body, its next page's address and a redirect's target, goes back inside the untrusted-content
- * delimiters (M7); what stays outside them is Vimma's own words, apis.toml's values and numbers.
+ * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
@@ -21,6 +21,11 @@ import { truncate } from "../ui/statusbar.mjs";
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
+
+/** How a write whose reply did not come is reported (decision 44). */
+export const OUTCOME_UNKNOWN = "outcome unknown";
+const MAY_BE_MADE =
+  "and the service may have made the change: read it before you send this write again";
 
 /** The longest a call waits for its reply (behaviour 14). */
 export const CALL_TIMEOUT_MS = 30_000;
@@ -47,16 +52,54 @@ const hostOf = (base) => new URL(base).host;
  * @param {Pick<ApiService, "name" | "base" | "auth" | "proposed">} service
  * @param {number | null} operations  after `only`; null before the description was indexed
  * @param {boolean} [token]  whether a token is stored for the origin of its base
+ * @param {{ tried?: boolean, leftOut?: number }} [options]  a service tried in memory
+ *   (behaviours 31 and 55): marked tried, and not proposed, since no file of it carries the marker
+ *   yet; `leftOut`: operations left out for their servers (behaviour 54), said only when some were
  */
-export function serviceRow(service, operations, token = false) {
+export function serviceRow(
+  service,
+  operations,
+  token = false,
+  { tried = false, leftOut = 0 } = {},
+) {
   return {
     name: service.name,
     host: hostOf(service.base),
-    auth: service.auth,
+    // The agent needs only whether the service signs in with the user's credential: basic
+    // authentication reads as a token, so that the protocol's two values hold (behaviour 53).
+    auth: service.auth === "none" ? "none" : "token",
     token,
     operations,
-    proposed: service.proposed,
+    proposed: tried ? false : service.proposed,
+    ...(tried ? { tried: true } : {}),
+    ...(leftOut > 0 ? { left_out: leftOut } : {}),
   };
+}
+
+/**
+ * The services whose `sites` hold the host of a page an agent's page tool returned, not yet
+ * named on this connection (behaviour 21, decision 23): the result says once per service and
+ * connection that its API is set up. The host must equal a `sites` entry (which apis-file.mjs
+ * keeps as lower-case host names); a subdomain is another site.
+ * @param {readonly Pick<ApiService, "name" | "sites">[]} services
+ * @param {string} url  the page's address
+ * @param {Set<string>} told  the services this connection was told of; updated
+ * @returns {string[]}
+ */
+export function siteServices(services, url, told) {
+  let host;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return [];
+    host = u.hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return [];
+  }
+  const names = services
+    .filter((s) => !told.has(s.name) && s.sites.includes(host))
+    .map((s) => s.name);
+  for (const n of names) told.add(n);
+  return names;
 }
 
 /**
@@ -138,9 +181,16 @@ export function callWhat(request, { token = false, proposed } = {}) {
     }
     const shown = write.fields.map((f) => `${f.name} ${f.value}`);
     if (write.more) shown.push(`+ ${write.more} more`);
+    // Behaviour 56, decision 49: a long body is said on the question, which cuts its values.
+    const long =
+      request.body !== null && request.body.length > LONG_BODY_CHARS
+        ? { long: request.body.length }
+        : {};
+    // Behaviour 52: the question says that headers go with it; `:mcp request` shows them.
+    const headers = request.headers?.length ? { headers: request.headers.length } : {};
     return {
       ...head,
-      write,
+      write: { ...write, ...long, ...headers },
       detail: `${named} ${request.method} ${request.url}  ${shown.join(", ") || "no body"}`,
     };
   }
@@ -162,7 +212,9 @@ export function callWhat(request, { token = false, proposed } = {}) {
  * of a token service, or of an entry an agent proposed on a connection other than the one whose
  * proposal wrote it, under a grant too until `a` covers that service at the origin of its base
  * for the rest of the grant (`covered`, `grants`); any other read as every agent command is.
- * One key covers both, so a proposed token service asks once.
+ * One key covers both, so a proposed token service asks once. The key holds whether the service
+ * signs in, so that a cover given before `:api token` set `auth = "token"` in place never covers
+ * the first read with the user's token (behaviours 16 and 45).
  * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed">} service
  * @param {Pick<ApiRequest, "read">} request
  * @param {{ proposedHere: boolean }} options  this connection's proposal wrote the entry
@@ -170,14 +222,20 @@ export function callWhat(request, { token = false, proposed } = {}) {
  */
 export function callAsk(service, request, { proposedHere }) {
   if (!request.read) return { always: true };
-  if (service.auth === "token" || (service.proposed && !proposedHere)) {
-    return { always: true, covered: `api:${service.name}:${service.origin}`, grants: true };
+  if (service.auth !== "none" || (service.proposed && !proposedHere)) {
+    return {
+      always: true,
+      covered: `api:${service.name}:${service.origin}:${service.auth}`,
+      grants: true,
+    };
   }
   return {};
 }
 
 /** A write's body field value is cut at this many columns in its question (behaviour 17). */
 export const WRITE_VALUE_COLUMNS = 40;
+/** A body longer than this many characters is said on its write's question (behaviour 56). */
+export const LONG_BODY_CHARS = 500;
 /** A field's name is cut at this many columns. */
 const WRITE_NAME_COLUMNS = 40;
 /** The most top-level fields a write's body may have: its question shows every one. */
@@ -191,7 +249,7 @@ const PLAIN_NAME = /^[A-Za-z0-9_.[\]-]+$/;
  * value cannot pass for the end of it and the start of another field (Delivery 6's review).
  * @param {string} s
  */
-const escaped = (s) => ascii(JSON.stringify(s));
+export const escaped = (s) => ascii(JSON.stringify(s));
 
 /** JSON text with every character outside printable ASCII as a \\u escape. @param {string} json */
 const ascii = (json) =>
@@ -203,7 +261,7 @@ const ascii = (json) =>
  * escaped JSON, cut alike.
  * @param {unknown} value
  */
-function shownValue(value) {
+export function shownValue(value) {
   if (typeof value === "string") {
     const inner = escaped(value).slice(1, -1);
     const cut = truncate(inner, WRITE_VALUE_COLUMNS, "end");
@@ -216,11 +274,20 @@ function shownValue(value) {
 }
 
 /**
+ * Whether a body value is shown whole by shownValue, uncut. @param {unknown} value
+ */
+export function valueFits(value) {
+  const whole =
+    typeof value === "string" ? escaped(value) : ascii(JSON.stringify(value) ?? String(value));
+  return shownValue(value) === whole;
+}
+
+/**
  * A field's name as a write's question shows it: as it is when it is plain, else as an escaped
  * JSON string, so that `amount ` or `to` with a zero-width space never reads as `amount` or `to`.
  * @param {string} name
  */
-function shownName(name) {
+export function shownName(name) {
   const shown = PLAIN_NAME.test(name) ? name : escaped(name);
   return truncate(shown, WRITE_NAME_COLUMNS, "end");
 }
@@ -276,6 +343,55 @@ export function writeFields(request) {
     }
   }
   return { fields, more: entries.length - fields.length };
+}
+
+/**
+ * A write's whole body as `:mcp request` shows it (behaviour 17, Delivery 8), since its question
+ * cuts each value at WRITE_VALUE_COLUMNS: JSON indented by two spaces with every character
+ * outside printable ASCII escaped, so the line breaks are the indentation's alone and nothing
+ * invisible or look-alike hides in a value; a form one escaped `"name" = "value"` a line; a body
+ * that does not parse as one escaped JSON string. The headers Vimma sends for the user come
+ * first, one `name: value` a line (behaviour 52); the index and the file hold both to printable
+ * ASCII.
+ * @param {Readonly<ApiRequest>} request
+ */
+export function requestText(request) {
+  const headers = (request.headers ?? []).map(([name, value]) => `${name}: ${value}`);
+  const body = bodyText(request);
+  return headers.length ? `${headers.join("\n")}\n\n${body}` : body;
+}
+
+/** requestText's body. @param {Readonly<ApiRequest>} request */
+function bodyText(request) {
+  if (request.body === null) return "no body";
+  if (request.contentType === "application/x-www-form-urlencoded") {
+    const decode = (/** @type {string} */ s) => {
+      try {
+        return decodeURIComponent(s.replace(/\+/g, " "));
+      } catch {
+        return s;
+      }
+    };
+    return request.body
+      .split("&")
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf("=");
+        const [name, value] = at === -1 ? [pair, ""] : [pair.slice(0, at), pair.slice(at + 1)];
+        return `${escaped(decode(name))} = ${escaped(decode(value))}`;
+      })
+      .join("\n");
+  }
+  try {
+    // JSON.stringify escapes the control characters inside strings, so every raw line break
+    // left is the indentation's.
+    return JSON.stringify(JSON.parse(request.body), null, 2).replace(
+      /[^\x20-\x7e\n]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+  } catch {
+    return escaped(request.body);
+  }
 }
 
 /** `n` with thousands separated by commas. @param {number} n */
@@ -336,7 +452,7 @@ function problemOf(status, retryAfter, service, token) {
   }
   if (status === 401) {
     return (
-      `the service wants a token (401), and apis.toml gives ${service} none (auth = "none"): ` +
+      `the service wants a token (401), and its file gives ${service} none (auth = "none"): ` +
       "tell the user, or use the service's pages"
     );
   }
@@ -358,18 +474,29 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  * @param {Readonly<ApiRequest>} request  as sent
  * @param {{ kind: string, status?: number, location?: string, contentType?: string,
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
- *   pref?: string }} net
- * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
- *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `token`: the token the
- *   request carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
+ *   pref?: string, unsent?: boolean }} net
+ * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
+ *   token?: import("./api-reply.mjs").Secrets }} shape
+ *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
+ *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
+ *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
  *   problem?: string }}
  * @throws {ApiAgentError}
  */
-export function callResult(request, net, { fields, maxChars, serviceMax, token }) {
+export function callResult(request, net, { fields, maxChars, serviceMax, cap, token }) {
   const host = new URL(request.url).host;
   if (net.kind === "timeout") {
-    throw new ApiAgentError(`${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`);
+    const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
+    if (request.read) throw new ApiAgentError(late);
+    // Decision 44: the write went out and its reply did not come, so the service may have made
+    // the change; sent again blindly, it could be made twice.
+    throw new ApiAgentError(`${OUTCOME_UNKNOWN}: ${late}, ${MAY_BE_MADE}`);
+  }
+  if (net.kind === "too-large" && !request.read) {
+    throw new ApiAgentError(
+      `${OUTCOME_UNKNOWN}: the reply is over ${mib(net.maxBytes ?? MAX_REPLY_BYTES)} and was not read, ${MAY_BE_MADE}`,
+    );
   }
   if (net.kind === "too-large") {
     throw new ApiAgentError(
@@ -403,7 +530,13 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
     };
   }
   if (net.kind !== "reply" || !net.bytes || net.status === undefined) {
-    throw new ApiAgentError(`the request to ${host} failed (network error)`);
+    const failed = `the request to ${host} failed (network error)`;
+    // Refused before the request was written: nothing was sent.
+    if (net.unsent) throw new ApiAgentError(`${failed}; nothing was sent`);
+    // A connection can fail after the request was written: a write may have been made.
+    throw new ApiAgentError(
+      request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
+    );
   }
   const text = new TextDecoder("utf-8").decode(net.bytes);
   /** @type {{ header: string, body: string }} */
@@ -416,12 +549,19 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
       contentType: net.contentType,
       text,
       fields,
-      maxChars: replyCap(serviceMax, maxChars),
+      maxChars: cap ?? replyCap(serviceMax, maxChars),
       token,
     });
   } catch (e) {
-    if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
-    throw e;
+    if (!(e instanceof ApiReplyError)) throw e;
+    // A write the service answered below 400 was carried out, whatever its reply holds.
+    if (!request.read && net.status < 400) {
+      throw new ApiAgentError(
+        `the service answered ${net.status}, so the change was made, but Vimma cannot show ` +
+          `its reply: ${e.message}`,
+      );
+    }
+    throw new ApiAgentError(e.message);
   }
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const next = nextOf(scrubToken(net.link ?? "", token));
@@ -432,5 +572,27 @@ export function callResult(request, net, { fields, maxChars, serviceMax, token }
     ...(next ? { next: wrapUntrusted(next) } : {}),
     ...(retryAfter ? { retryAfter } : {}),
     ...(problem ? { problem } : {}),
+  };
+}
+
+/**
+ * A write's entry for the stored record (docs/specs/agent-chat-v2.md Behaviour 21, V13), as
+ * agent-store's `recordLine` takes it: its method, its address and its reply's status, null when
+ * none came. `sent` only when ApiHost.call says the request reached the network, so that a write
+ * stopped before it (the entry changed, no token, a pause, an address check that refused the
+ * name) never reads as one that may have gone out; it then makes no line. Null for a read.
+ * @param {Pick<ApiRequest, "read" | "method" | "url">} request  as asked and sent
+ * @param {{ net: string, status?: number, sent?: boolean } | undefined} outcome  ApiHost.call's
+ *   answer, undefined when it threw
+ * @returns {{ method: string, url: string, status: number | null, sent: boolean } | null}
+ */
+export function writeRecord(request, outcome) {
+  if (request.read) return null;
+  const sent = outcome?.sent === true;
+  return {
+    method: request.method,
+    url: request.url,
+    status: sent ? (outcome?.status ?? null) : null,
+    sent,
   };
 }

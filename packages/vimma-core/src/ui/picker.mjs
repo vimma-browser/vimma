@@ -10,6 +10,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
+import { API_LIST_KEYS } from "../api/api-list.mjs";
 import { deleteWordBackward } from "../text/strings.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 import { graphemes } from "../text/textwidth.mjs";
@@ -69,9 +70,10 @@ import { graphemes } from "../text/textwidth.mjs";
 /** @import { DownloadItem } from "./downloads.mjs" */
 /** @import { SplitItem } from "../panes/splits.mjs" */
 /** @import { BookmarkItem } from "./bookmark-open.mjs" */
+/** @import { ApiItem } from "../api/api-list.mjs" */
 /**
  * @typedef {PickerItem | WorkspaceItem | AddonItem | LogItem | PermissionItem | PopupItem
- *   | DownloadItem | SplitItem | BookmarkItem} AnyItem
+ *   | DownloadItem | SplitItem | BookmarkItem | ApiItem} AnyItem
  */
 /** @typedef {"display" | "title" | "url" | "workspace" | "markers"} Field */
 /** @typedef {[start: number, end: number]} Range */
@@ -97,11 +99,13 @@ import { graphemes } from "../text/textwidth.mjs";
  * `reopen`: Enter on a recently closed tab or window in tab search (docs/specs/tab-search.md);
  * `permission`: a key on a site permission row (docs/specs/site-permissions.md); `download`: a key
  * on a download row, Enter included, which the host reads with core downloadKey
- * (docs/specs/downloads.md).
+ * (docs/specs/downloads.md); `api`: a key on a service file's row of `:api list`
+ * (docs/specs/agent-apis.md decision 60).
  * @typedef {null | { type: "select" | "move" | "reopen", id: string } | { type: "close" }
  *   | { type: "addon", op: AddonOp, id: string }
  *   | { type: "permission", op: PermissionOp, id: string }
- *   | { type: "download", key: string, id: string }} PickerEffect
+ *   | { type: "download", key: string, id: string }
+ *   | { type: "api", key: string, id: string }} PickerEffect
  */
 /** @typedef {"options" | "toggle" | "remove" | "update" | "private"} AddonOp */
 
@@ -410,6 +414,7 @@ export function itemId(item) {
   if (item.kind === "download") return item.downloadId;
   if (item.kind === "split") return item.splitId;
   if (item.kind === "bookmark") return item.bookmarkId;
+  if (item.kind === "api") return item.apiId;
   return item.kind === "addon" ? item.addonId : item.workspaceId;
 }
 
@@ -438,7 +443,12 @@ export function matchItem(item, query) {
               ["url", item.host],
               ["workspace", item.path],
             ]
-          : [["display", item.display]]
+          : item.kind === "api"
+            ? [
+                ["display", item.display],
+                ["markers", `${item.state} ${item.detail}`],
+              ]
+            : [["display", item.display]]
       : [
           ["display", item.display],
           ...(item.label ? [/** @type {[Field, string]} */ (["title", item.title])] : []),
@@ -501,11 +511,13 @@ export function markerWords({ playing, muted, pinned, agent, closed }) {
 
 /**
  * The section an item is listed under: a window's workspace, or recently closed; a download's
- * `active` or `recent`.
+ * `active` or `recent`; an API row's `tokens` or none.
  * @param {AnyItem} item
  */
 export function sectionOf(item) {
   if ("kind" in item && item.kind === "download") return item.section;
+  // `:api`'s tokens without a service, after the services (agent-apis behaviour 64).
+  if ("kind" in item && item.kind === "api") return item.section ?? "";
   if ("closed" in item && item.closed) return "closed";
   const window = "window" in item ? (item.window ?? 1) : 1;
   return "workspaceId" in item ? `${window}/${item.workspaceId}` : "";
@@ -733,11 +745,15 @@ export function pickerKey(state, key) {
   /** @param {PickerState} s @param {PickerEffect} [effect] */
   const done = (s, effect = null) => ({ state: s, effect });
   switch (key) {
+    // ctrl+j and ctrl+k too, as in a page's suggestion list (issue #1847): plain j and k type
+    // in a type-first picker, and neither chord edits the query.
     case "down":
     case "ctrl+n":
+    case "ctrl+j":
       return done(select(state, state.selected + 1));
     case "up":
     case "ctrl+p":
+    case "ctrl+k":
       return done(select(state, state.selected - 1));
     case "enter": {
       const m = pickerSelection(state);
@@ -749,6 +765,10 @@ export function pickerKey(state, key) {
       }
       if (m && "kind" in m.item && m.item.kind === "download") {
         return done(state, { type: "download", key, id: m.item.downloadId });
+      }
+      // A service's row opens its view (docs/specs/agent-apis.md behaviour 60).
+      if (m && "kind" in m.item && m.item.kind === "api") {
+        return done(state, { type: "api", key, id: m.item.apiId });
       }
       return done(state, m ? { type: "select", id: itemId(m.item) } : null);
     }
@@ -792,6 +812,9 @@ export function pickerKey(state, key) {
           if (DOWNLOAD_PICKER_KEYS.includes(key)) {
             return done(state, { type: "download", key, id: m.item.downloadId });
           }
+        }
+        if (m && "kind" in m.item && m.item.kind === "api" && API_LIST_KEYS.includes(key)) {
+          return done(state, { type: "api", key, id: m.item.apiId });
         }
         const pop = Object.hasOwn(PERMISSION_KEYS, key) ? PERMISSION_KEYS[key] : undefined;
         if (pop && m && "kind" in m.item && m.item.kind === "permission") {

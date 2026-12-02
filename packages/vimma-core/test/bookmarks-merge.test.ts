@@ -6,7 +6,7 @@ import { mergeOutside } from "../src/config/bookmarks-merge.mjs";
 import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.mjs";
 import { parseConfig } from "../src/config/config.mjs";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
-import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
+import { budget, flat, growth, LINEAR_GROWTH } from "./budget.ts";
 
 type Item = {
   guid: string;
@@ -706,7 +706,8 @@ describe("bookmarks.toml merge: bounded time", () => {
       const n = 16_000;
       let m: ReturnType<typeof merge> | undefined;
       const g = growth((size) => {
-        const input = fullReorder(size);
+        const built = fullReorder(size);
+        const input = { ...built, text: flat(built.text) };
         return () => (m = merge(input));
       }, n);
       expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);

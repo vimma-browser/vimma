@@ -30,8 +30,9 @@ import { formatConfigError } from "../config/config.mjs";
  *   with Enter in normal mode (#1696);
  *   `own`: a step an agent CLI took with a tool of its own, never in the browser, `id` its
  *   call's id in the CLI's stream; `hint`: how to go on, under an end line (agent-chat-v2 B12)
- * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered", tool: string,
- *   what: Record<string, unknown>, answer?: string }} ConvGateEvent
+ * @typedef {{ kind: "asked" | "ran" | "timeout" | "answered" | "allowed", tool: string,
+ *   what: Record<string, unknown>, answer?: string, text?: string }} ConvGateEvent  `allowed`:
+ *   an API write a standing allowance covered, with its notice's `text` (agent-apis behaviour 42)
  *   one of AgentGate's events about this conversation's connection
  * @typedef {{ outcome: string, after?: ToolCall | null, exceeded?: Exceeded, error?: string,
  *   cost?: { usd: number, cli: string }, by?: string, status?: number, waited?: boolean,
@@ -253,8 +254,23 @@ export class Transcript {
   gate(e) {
     const step = this.step;
     if (!step) return;
+    // A step run under the grant after a checkpoint of the same call (a link `vimma_keys`
+    // followed after its payment question, mcp-drive D14) leaves the answered checkpoint's line:
+    // it is the one that says what the user allowed.
+    if (e.kind === "ran" && step.kind === "checkpoint") return;
     const asked = { tool: e.tool, label: null, what: e.what ?? {} };
-    if (isCheckpoint(asked)) {
+    // docs/specs/agent-apis.md behaviour 42: a write a standing allowance covered ran without a
+    // question; its line says so in its notice's words.
+    if (e.kind === "allowed") {
+      step.text = stepText(asked);
+      step.outcome = chatText(e.text ?? "");
+      this.version++;
+      return;
+    }
+    // A form the grant covers (mcp-consequence K1, K5) has a checkpoint's shape but runs with
+    // no question: its line is a step's, run under the grant, so that neither the transcript
+    // nor the task's summary says the user refused it (#1783).
+    if (e.kind !== "ran" && isCheckpoint(asked)) {
       step.kind = "checkpoint";
       step.text = checkpointText(asked);
       step.outcome =
@@ -262,7 +278,11 @@ export class Transcript {
           ? "waiting for you"
           : e.kind === "timeout"
             ? "→ no answer, stopped"
-            : e.answer === "once" || e.answer === "grant"
+            : // `here`: `a` on a form checkpoint, which allows it (mcp-consequence K5).
+              e.answer === "once" ||
+                e.answer === "grant" ||
+                e.answer === "here" ||
+                e.answer === "more"
               ? "→ you said yes"
               : "→ you said no";
     } else {
@@ -287,7 +307,7 @@ export class Transcript {
    */
   cliGate(e) {
     // gate() gives the step its outcome, and does nothing without a step.
-    if (e.kind === "asked" || e.kind === "ran") {
+    if (e.kind === "asked" || e.kind === "ran" || e.kind === "allowed") {
       this.step = this.push({ kind: "step", text: toolName(e.tool), outcome: "…" });
     }
     this.gate(e);
@@ -648,14 +668,17 @@ const WORDS = Object.freeze([
   "tab",
   "release",
   "forget all",
+  "export",
+  "export reply",
 ]);
 
 /**
- * `:agent [stop | new | model | list | clear | give | tab | release | forget all]` (Behaviour
- * 14; agent-chat-v2 Behaviours 17-18); without a word it opens the window.
+ * `:agent [stop | new | model | list | clear | give | tab | release | forget all | export |
+ * export reply]` (Behaviour 14; agent-chat-v2 Behaviours 17-18; agent-export behaviour 1);
+ * without a word it opens the window.
  * @param {string | undefined} text
  * @returns {{ kind: "open" | "stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
- *   | "release" | "forget" }
+ *   | "release" | "forget" | "export" | "export-reply" }
  *   | { kind: "refuse", text: string }}
  */
 export function parseAgentCommand(text) {
@@ -663,9 +686,10 @@ export function parseAgentCommand(text) {
   const words = (text ?? "").trim().toLowerCase().split(/\s+/).join(" ");
   if (!words) return { kind: "open" };
   if (words === "forget all") return { kind: "forget" };
+  if (words === "export reply") return { kind: "export-reply" };
   if (WORDS.includes(words)) {
     const kind = /** @type {"stop" | "new" | "model" | "list" | "clear" | "give" | "tab"
-      | "release"} */ (words);
+      | "release" | "export"} */ (words);
     return { kind };
   }
   const refusal = `:agent takes ${WORDS.map((w) => `"${w}"`).join(", ")} or nothing`;
@@ -696,6 +720,11 @@ const NORMAL = Object.freeze({
   "/": "find",
   Y: "yank-reply",
   "shift+y": "yank-reply",
+  // agent-export behaviour 1: e the selected entry's task's reply, E the conversation, as y and
+  // Y copy (decision 3).
+  e: "export-reply",
+  E: "export",
+  "shift+e": "export",
   q: "close",
   // #1696: the selected entry's detail; Enter opens a list's row too, and the window's keys are
   // its own, so no key of the keymap changes.

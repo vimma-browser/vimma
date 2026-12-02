@@ -47,10 +47,12 @@ export const AGENT_ELEMENTS = Object.freeze({
 
 /**
  * One element as the parent collected it: where it is, the child's description, its href for a
- * link, the host of the frame of another site it is in, and its form (`key`: the frame and the
- * form's index there, which tells two forms apart across frames).
+ * link, and for a link that leaves the page's site its `site` (the host it goes to, or the scheme
+ * of a link that is no web page, as the parent decides it for F10); the host of the frame of
+ * another site it is in, and its form (`key`: the frame and the form's index there, which tells
+ * two forms apart across frames).
  * @typedef {{ rect: { x: number, y: number, width: number, height: number }, href?: string,
- *   info: AgentElementInfo, frame?: string,
+ *   site?: string, info: AgentElementInfo, frame?: string,
  *   form?: { key: string, method: string, action: string } }} AgentElementTarget
  */
 
@@ -93,15 +95,18 @@ const jsonLine = (o) =>
 
 /**
  * One element's JSON object, keys in a fixed order: the label, kind and text; for a link its
- * href; the frame of another site; a field's details; its state; its form's number.
+ * href, or without `hrefs` the site it leaves for (lean-page-reading Design 12); the frame of
+ * another site; a field's details; its state; its form's number.
  * @param {string} label @param {AgentElementTarget} t @param {number | undefined} form
+ * @param {boolean} hrefs
  */
-function elementObject(label, t, form) {
+function elementObject(label, t, form, hrefs) {
   const i = t.info;
   const max = AGENT_ELEMENTS;
   /** @type {Record<string, unknown>} */
   const o = { label, kind: i.kind, text: line(i.text, max.text) };
-  if (t.href) o.href = agentUrl(t.href, max.href);
+  if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
+  else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
   if (i.type !== undefined) o.type = line(i.type, 32);
   if (i.name !== undefined) o.name = line(i.name, max.text);
@@ -149,6 +154,7 @@ export function filterAgentElements(elements, { query, kinds }) {
   const of = kinds === undefined ? null : new Set(kinds);
   return elements.filter(({ label, target: { info } }) => {
     if (of && !of.has(info.kind)) return false;
+    // Stryker disable next-line ConditionalExpression: a shortcut only: every() of no words is true too
     if (!wanted.length) return true;
     // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
     // list does not show.
@@ -162,7 +168,10 @@ export function filterAgentElements(elements, { query, kinds }) {
 
 /**
  * The list's text (F5, security.md M31): the forms its elements name, numbered from 1 in the
- * order first named, then one element a line, each a JSON object. Elements past `maxBytes` of
+ * order first named, then one element a line, each a JSON object. Without `hrefs`, a link is
+ * written without its href, and with its site when it leaves the page's (lean-page-reading
+ * Design 12): an agent acts on a link by its label, and an href is the largest part of a line.
+ * A form keeps its action, which says where it sends what is typed into it. Elements past `maxBytes` of
  * the JSON-encoded reply are left out and counted, and so are forms only they named; at most
  * AGENT_ELEMENTS.forms forms, and an element of a form past them names none. The browser wraps
  * the text in the untrusted-content delimiters.
@@ -178,9 +187,10 @@ export function filterAgentElements(elements, { query, kinds }) {
  * @param {readonly E[]} elements
  * @param {number} maxBytes
  * @param {ReadonlySet<string>} [seen]
+ * @param {{ hrefs?: boolean }} [options]
  * @returns {{ text: string, omitted: number, repeated: string[], given: E[], lines: string[] }}
  */
-export function agentElementList(elements, maxBytes, seen) {
+export function agentElementList(elements, maxBytes, seen, { hrefs = true } = {}) {
   const encoder = new TextEncoder();
   /** The cost of one more line in the JSON string, with its \n. @param {string} s */
   const cost = (s) => encoder.encode(JSON.stringify(s)).length - 2 + 2;
@@ -212,7 +222,7 @@ export function agentElementList(elements, maxBytes, seen) {
       fresh = { key: f.key, n, line: formLine };
       form = fresh;
     }
-    const own = jsonLine(elementObject(label, target, form?.n));
+    const own = jsonLine(elementObject(label, target, form?.n, hrefs));
     const again = seen?.has(own) ?? false;
     const more = (again ? 0 : cost(own)) + (fresh ? cost(fresh.line) : 0);
     if (bytes + more > maxBytes) break;
@@ -314,7 +324,14 @@ const isOneOf = (words, v) => /** @type {readonly unknown[]} */ (words).includes
  */
 export function parseActTarget(value) {
   try {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (
+      typeof value !== "object" ||
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: reading a property of null throws
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return null;
+    }
     const v = /** @type {Record<string, unknown>} */ (value);
     if (typeof v.alive !== "boolean") return null;
     if (!v.alive) return { alive: false };
@@ -340,7 +357,14 @@ export function parseActTarget(value) {
     }
     if (v.submit !== undefined) {
       const f = v.submit;
-      if (typeof f !== "object" || f === null || Array.isArray(f)) return null;
+      if (
+        typeof f !== "object" ||
+        // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: destructuring null throws
+        f === null ||
+        Array.isArray(f)
+      ) {
+        return null;
+      }
       const { method, action, fields } = /** @type {Record<string, unknown>} */ (f);
       if (!isOneOf(SUBMIT_METHODS, method)) return null;
       if (!isText(action, ELEMENT_REPLY_CAPS.action)) return null;
@@ -496,7 +520,14 @@ const SECRETS = /** @type {Record<string, string>} */ ({
  */
 export function parseFillTarget(value) {
   try {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (
+      typeof value !== "object" ||
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the catch below: reading a property of null throws
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return null;
+    }
     const v = /** @type {Record<string, unknown>} */ (value);
     if (typeof v.alive !== "boolean") return null;
     if (!v.alive) return { alive: false };
@@ -821,10 +852,62 @@ export function requestFailure(status, error) {
  */
 
 /**
- * One failed request: method, URL, status or error, Firefox's content type of the request, time.
+ * One failed request: method, URL, status or error, Firefox's content type of the request, whether
+ * Firefox made it as a preload (#1798), time. A preload is `<link rel=preload>` or the HTML
+ * parser's speculative load of a resource the markup names; when it fails before its element
+ * asks for it, the element requests the URL again, which is another entry without the mark.
  * @typedef {{ method: string, url: string, status?: number, error?: string, type: string,
- *   time: number }} RequestEntry
+ *   preload?: boolean, time: number }} RequestEntry
  */
+
+/**
+ * A tab's failed requests, oldest first, one entry per request, and each entry by the id of the
+ * channel that made it.
+ * @typedef {{ entries: RequestEntry[], channels: Map<number, RequestEntry> }} RequestLog
+ */
+
+/** @returns {RequestLog} */
+export function newRequestLog() {
+  return { entries: [], channels: new Map() };
+}
+
+/**
+ * Logs one stop of a failed request in its tab's log, one entry per channel: a channel Firefox
+ * stops twice adds no second entry, and its entry takes the status or error it lacked; it keeps its
+ * first time, so a read with `since` does not list it again.
+ * A cancel that reaches a channel after it stopped runs the channel's abort path, which notifies
+ * http-on-stop-request again (nsHttpChannel::CancelInternal, HttpBaseChannel::DoNotifyListener);
+ * imagelib cancels an image that way when its 404 page does not decode. A request the page makes
+ * again is another channel, and another entry. At most `max` entries are kept, the newest.
+ * @param {RequestLog} log @param {RequestEntry} entry @param {number} channel  the channel's id
+ * @param {number} [max]
+ */
+export function logFailedRequest(log, entry, channel, max = AGENT_CONSOLE.log) {
+  const old = log.channels.get(channel);
+  if (old) {
+    const status = old.status ?? entry.status;
+    const error = old.error ?? entry.error;
+    // The key order of an entry logged by one stop, so the log reads alike whichever stop filled it.
+    const merged = {
+      method: old.method,
+      url: old.url,
+      ...(status === undefined ? {} : { status }),
+      ...(error === undefined ? {} : { error }),
+      type: old.type,
+      ...(old.preload === true ? { preload: true } : {}),
+      time: old.time,
+    };
+    log.entries[log.entries.indexOf(old)] = merged;
+    log.channels.set(channel, merged);
+    return;
+  }
+  log.entries.push(entry);
+  log.channels.set(channel, entry);
+  if (log.entries.length <= max) return;
+  for (const gone of log.entries.splice(0, log.entries.length - max)) {
+    for (const [id, e] of log.channels) if (e === gone) log.channels.delete(id);
+  }
+}
 
 /** @param {unknown} n */
 const isCountOf = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
@@ -890,6 +973,7 @@ const requestLine = (r) =>
     status: r.status,
     ...(r.error !== undefined ? { error: line(r.error, 64) } : {}),
     type: line(r.type, 32),
+    ...(r.preload === true ? { preload: true } : {}),
     time: r.time,
   });
 

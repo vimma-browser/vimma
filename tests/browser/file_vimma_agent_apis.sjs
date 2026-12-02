@@ -7,7 +7,9 @@
 // and 304 when asked with it), `redirect` (302 to another origin), `big` (a description larger
 // than the test's byte limit), `slow` (answers after 3 s), `yaml`, `missing` (404). `count`
 // answers with how many descriptions were asked for, the last If-None-Match and whether a
-// cookie came, as JSON; `reset` zeroes them.
+// cookie came, as JSON; `reset` zeroes them. `flip` serves the version `flip=1`, `flip=2` or
+// `flip=down` set last (1 at first): the description, a second version with one operation gone
+// and two added, each with its own ETag, or 503.
 const DESCRIPTION = {
   openapi: "3.0.3",
   info: { title: "Fixture pets", version: "1" },
@@ -33,6 +35,20 @@ const DESCRIPTION = {
   },
 };
 const ETAG = '"fixture-v1"';
+/** `flip`'s second version: deletePet gone, addPet and findPetsByStatus new. */
+const SECOND = {
+  ...DESCRIPTION,
+  paths: {
+    "/pet": {
+      post: { operationId: "addPet", summary: "Add a pet", tags: ["pet"] },
+    },
+    "/pet/findByStatus": {
+      get: { operationId: "findPetsByStatus", summary: "Pets by status", tags: ["pet"] },
+    },
+    "/pet/{petId}": { get: DESCRIPTION.paths["/pet/{petId}"].get },
+    "/store/inventory": DESCRIPTION.paths["/store/inventory"],
+  },
+};
 
 /** Timers kept alive until they fire: a collected nsITimer never fires. */
 const timers = new Set();
@@ -61,7 +77,13 @@ function handleRequest(request, response) {
     );
     return;
   }
+  if (query.startsWith("flip=")) {
+    setState("flip", query.slice("flip=".length));
+    json(response, "{}");
+    return;
+  }
   if (query === "reset") {
+    setState("flip", "");
     setState("count", "0");
     setState("ifNoneMatch", "");
     setState("cookie", "");
@@ -78,6 +100,21 @@ function handleRequest(request, response) {
       return;
     }
     json(response, JSON.stringify(DESCRIPTION));
+    return;
+  }
+  if (query === "flip") {
+    const version = getState("flip") || "1";
+    if (version === "down") {
+      response.setStatusLine(request.httpVersion, 503, "Service Unavailable");
+      return;
+    }
+    const etag = `"flip-${version}"`;
+    response.setHeader("ETag", etag, false);
+    if (header(request, "If-None-Match") === etag) {
+      response.setStatusLine(request.httpVersion, 304, "Not Modified");
+      return;
+    }
+    json(response, JSON.stringify(version === "2" ? SECOND : DESCRIPTION));
     return;
   }
   if (query === "redirect") {

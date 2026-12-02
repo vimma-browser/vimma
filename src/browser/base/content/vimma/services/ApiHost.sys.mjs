@@ -2,34 +2,92 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The services agents may call, from apis.toml beside config.toml (docs/specs/agent-apis.md,
-// behaviours 1 and 26, decisions 9 and 18), behind vimma.feature.agent_apis. ConfigHost reads
-// the file on its poll, as it reads routes.toml, and hands the text here: a file with an error
-// keeps the last good services in force, and its errors go to the status bar with their line.
+// The services agents may call, one file each in the folder apis/ beside config.toml
+// (docs/specs/agent-apis.md, behaviours 26 to 29, decisions 9, 18 and 27), behind
+// vimma.feature.agent_apis. ConfigHost reads the folder on its poll, as it reads routes.toml, and
+// hands the texts here: a file with an error puts only its own service out of force, and its
+// errors go to the status bar with their line.
 //
 // A service's description is downloaded (or read, for a file path) here and converted in a
 // worker (api-index-worker.mjs) only when it is first used or on `:api refresh <name>`, never when the
 // file is read, so that no host learns of a service the user only listed. The compiled index,
-// never the description, is cached in `<profile>/vimma/apis/`, named by a hash of the spec
+// never the description, is cached in `<profile>/vimma/api-index/`, named by a hash of the spec
 // address and the converter's version, revalidated with the description's ETag at most once a
 // day; in memory an index is dropped ten minutes after its last use.
+//
+// A service can also be tried (behaviours 30 to 34, decisions 28, 29, 35 and 36): held in memory
+// only, with its index, never written to apis/ or the cache, read-only, for the agent connection
+// whose proposal it was, or for every connection after `:api add`. A try ends with its
+// connection, `:mcp revoke`, `:api drop` and a restart; `:api keep` writes its file while it runs
+// and after it ended, until Vimma quits. A try of `:api add` may hold a token the user typed, in
+// memory only, until it ends (behaviour 45, decision 38); an agent's try never holds one.
+//
+// The user's `:api confirm`, `:api set <name> write` and the token step that sets `auth` rewrite
+// one line of a kept service's file through ConfigHost's writer (behaviours 43 to 45).
 
-import { APIS_FILE, parseApisFile } from "../core/apis-file.mjs";
-import { appendProposal, namesBase } from "../core/api-propose.mjs";
+import {
+  APIS_DIR,
+  MAX_SERVICES,
+  editServiceFile,
+  isServiceName,
+  onlyAfter,
+  overError,
+  parseServiceFile,
+  removedStems,
+  serviceFileName,
+  serviceStem,
+  signsIn,
+  needsWords,
+} from "../core/apis-file.mjs";
+import {
+  addBase,
+  checkAddSpec,
+  checkProposal,
+  derivedName,
+  NO_SIGN_IN,
+  namesBase,
+  proposalFile,
+  proposalFileText,
+  proposalScope,
+  scopeProblem,
+  signInOf,
+  takenAs,
+  widening,
+} from "../core/api-propose.mjs";
+import { TRIED_ID, checkRename, onlyNotice, shownName, unusedTokens } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
+import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
+import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
+import { formatConfigError } from "../core/config.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
-import { MAX_DESCRIPTION_CHARS, selectOperations } from "../core/openapi-index.mjs";
+import {
+  MAX_DESCRIPTION_CHARS,
+  atBase,
+  outsideWithin,
+  selectOperations,
+} from "../core/openapi-index.mjs";
 import {
   DOWNLOAD_TIMEOUT_MS,
   IDLE_MS,
+  basicSecrets,
+  checkBasic,
   checkToken,
+  checkExpiry,
+  dayBefore,
+  expiryNotice,
+  expiryStage,
+  expiryStored,
+  laterStage,
+  localDay,
   cacheEntryText,
   cacheKeySource,
   isStale,
+  operationChanges,
   operationsText,
   readCacheEntry,
+  refreshNotice,
   specLocation,
 } from "../core/api-services.mjs";
 
@@ -38,9 +96,15 @@ import {
 /** @import { ApiIndex } from "../core/openapi-index.mjs" */
 /** @import { CacheEntry, SpecLocation } from "../core/api-services.mjs" */
 /** @import { ApiRequest } from "../core/api-request.mjs" */
+/** @import { Secrets } from "../core/api-reply.mjs" */
 /** @import { NetResult } from "./api-net.mjs" */
-/** @import { Proposal } from "../core/api-propose.mjs" */
+/** @import { Proposal, ProposalValues, SignIn, SignInKeys, Widening } from "../core/api-propose.mjs" */
+/** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
 /** @typedef {ReturnType<typeof callResult>} CallResult */
+/** @import { ApiListRow, ApiViewData, UnusedToken, ViewToken } from "../core/api-list.mjs" */
+/** @import { ServicePartial } from "../core/apis-file.mjs" */
+/** @import { ConnId } from "../core/agent.mjs" */
+/** @import { ServicePause } from "../core/api-rate.mjs" */
 
 const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -56,36 +120,262 @@ const FILE_MODE = 0o600;
 const DIR_MODE = 0o700;
 
 /**
- * apis.toml as ConfigHost read it: null while the feature is off.
- * @typedef {null | { path: string } & ({ missing: true } | { text: string } | { problem: string })} ApisRead
+ * One service file as ConfigHost read it.
+ * @typedef {{ fileName: string, path: string } & ({ text: string } | { problem: string })}
+ *   ServiceFileRead
+ */
+/**
+ * The folder apis/ as ConfigHost read it: its path, every name in it, the service files read
+ * (the first MAX_SERVICES `.toml` files by name) and those past them. Null while the feature is off.
+ * @typedef {null | { dir: string, names: string[], files: ServiceFileRead[], over: string[] }}
+ *   ApisRead
+ */
+/**
+ * One file of the folder, as `:api list` shows it (decision 60): its service when it reads, or its
+ * errors, with what could still be read for the service's view (behaviour 60).
+ * @typedef {{ fileName: string, path: string, service: ApiService | null,
+ *   errors: ConfigError[], partial?: ServicePartial }} ServiceRow
  */
 
 /**
  * A service's index with `only` applied, or why there is none.
- * @typedef {{ index: ApiIndex, total: number } | { error: string }} IndexResult
+ * `total`: its operations before `only`, after those left out for their servers, which `outside`
+ * counts (behaviour 54). `failed`: the download or conversion that failed while the last good
+ * index stays in force (behaviour 65).
+ * @typedef {{ index: ApiIndex, total: number, outside: number, failed?: string }
+ *   | { error: string }} IndexResult
  */
 
-/** @type {ApiService[]} the services in force: the last good read */
+/** @type {ApiService[]} the services in force: each file that reads without an error */
 let services = [];
-/** @type {ConfigError[]} */
+/** @type {ConfigError[]} every service file's errors */
 let errors = [];
-/** apis.toml's path at the last read, "" before one. */
+/** @type {ServiceRow[]} every service file of the folder, by name */
+let rows = [];
+/** @type {string[]} every name in the folder at the last read */
+let folderNames = [];
+/** The folder apis/'s path at the last read, "" before one. */
 let filePath = "";
+/** @type {Set<string> | null} the service files seen before (decision 61), loaded at first use */
+let seen = null;
+/** @type {string[]} the notices of new files not yet said */
+let newFiles = [];
+/**
+ * The service files Vimma is writing, moving or removing now, with how many writes hold each
+ * (decision 61). A poll can list the folder before the write and hand its read in after the seen
+ * record changed, as late as just before the write's own read of the folder; that read must
+ * neither drop such a name from the record, which made the file new to the next read, nor say a
+ * file of that name, which may be the one Vimma just moved away.
+ * @type {Map<string, number>}
+ */
+const writing = new Map();
+/** @type {Set<(name: string) => void>} told when the user removes a service (decision 59) */
+const removedListeners = new Set();
+/**
+ * Told when a kept service's entry or token changes (agent-apis behaviour 41): its file read
+ * differently, went, or its token was entered, forgotten or moved.
+ * @type {Set<(name: string) => void>}
+ */
+const changedListeners = new Set();
+/**
+ * Each kept service's revision, by name: bumped whenever its entry reads differently or goes,
+ * and whenever its token changes, so that a standing write allowance holds only while both are
+ * as they were when the user pressed `m` (behaviour 41).
+ * @type {Map<string, number>}
+ */
+const revisions = new Map();
+
+/**
+ * A kept service's entry or token changed: its revision moves on and the listeners are told.
+ * @param {string} name
+ */
+function serviceChanged(name) {
+  revisions.set(name, (revisions.get(name) ?? 0) + 1);
+  for (const listener of changedListeners) {
+    try {
+      listener(name);
+    } catch (e) {
+      console.error("vimma: changed-service listener", e);
+    }
+  }
+}
 /** @type {Map<string, { entry: CacheEntry, used: number }>} indexes in memory, by cache key */
 const memory = new Map();
-/** @type {Map<string, { spec: string, message: string }>} the last failed fetch, by service */
+/** How long a failed download of a stale description is not tried again for an agent's call. */
+const RETRY_MS = 5 * 60 * 1000;
+/**
+ * The last failed download of a description, by cache key: when, and why (P12, RETRY_MS).
+ * @type {Map<string, { at: number, reason: string }>}
+ */
+const failedAt = new Map();
+/**
+ * The last failed fetch of each service's description, by name, until one succeeds: its `spec`,
+ * why, and since when (behaviour 65). Held in memory, as a pause is.
+ * @type {Map<string, { spec: string, message: string, since: number }>}
+ */
 const problems = new Map();
-/** @type {Map<string, Promise<IndexResult>>} the fetch running for a service, by cache key */
+/**
+ * The fetch running for a service, by cache key; `fetched`: it downloaded, read or renewed the
+ * index (fetchIndex).
+ * @type {Map<string, Promise<{ index: ApiIndex, failed?: string, fetched?: boolean }
+ *   | { error: string }>>}
+ */
 const running = new Map();
 /** @type {number | null} */
 let sweepTimer = null;
 /**
- * apis.toml's one writer, which ConfigHost hands in (ADR-026: services/ reaches config/ through
- * an interface object): `append` runs `compute` on the file's text in ConfigHost's one edit queue
- * and writes its result atomically, never over a file changed meanwhile; `reload` reads the
- * files again.
- * @typedef {{ append: (compute: (text: string | null) => { text: string } | { error: string })
- *   => Promise<{ text: string } | { error: string }>, reload: () => Promise<void> }} ApisWriter
+ * A service tried in memory (behaviours 31 to 34): the service as its kept file would read, its
+ * index, whose try it is (an agent connection, or null for `:api add`'s, which is every
+ * connection's), what `:api` calls who tried it, whether the try ended (it is then kept until
+ * Vimma quits only so that `:api keep` can still write it), and whether its file would carry
+ * `proposed = true`. `token` is the token the user typed for a try of `:api add`, held here alone
+ * until the try ends or `:api keep` stores it (behaviour 45), with its dates; never an agent's.
+ * @typedef {{ service: ApiService, entry: CacheEntry, owner: ConnId | null, by: string,
+ *   ended: boolean, proposed: boolean, token: string | null,
+ *   dates: { expires: string | null } | null }} Try
+ * @type {Map<string, Try>} every try, by name
+ */
+const tries = new Map();
+/**
+ * A kept service an agent widened (behaviours 37 and 55, decision 48): the service as its file
+ * read when the user answered `t`, the widened one (that file's values with the union of `only`
+ * and the new `purpose`), which is in force for `owner` alone while the file still reads as
+ * `base`, what `:api` calls that agent, and whether the widening ended (it is then kept until
+ * Vimma quits only so that `:api keep` can still write it). An agent's own try is widened in
+ * place instead (its Try's service), since it has no file.
+ * @typedef {{ base: ApiService, service: ApiService, owner: ConnId, by: string,
+ *   ended: boolean }} Widened
+ * @type {Map<string, Widened>} at most one widening a service, by name
+ */
+const widenings = new Map();
+/**
+ * The new names of the renames that run (behaviour 75): taken for a proposal, a try and `:api add`
+ * until the folder is read again, so that none starts under a name a rename is moving a file to.
+ * @type {Set<string>}
+ */
+const renaming = new Set();
+/**
+ * The tokens a reply with status 401 refused (behaviour 63), by tokenKey: the origin the refused
+ * request went to and when the last 401 came. Held in memory only, so after a restart the next
+ * 401 sets it again; it holds no part of the token.
+ * @type {Map<string, { origin: string, at: number }>}
+ */
+const refusals = new Map();
+/**
+ * Each token's generation, by tokenKey: bumped whenever the token is entered, forgotten, moved
+ * or ends, so that a reply to a request sent with the token before cannot mark or clear the one
+ * after it (review of behaviour 63).
+ * @type {Map<string, number>}
+ */
+const tokenGens = new Map();
+/**
+ * The generation whose refusal was said, by tokenKey: the notice is said once for a token
+ * entered, so that an agent cannot make Vimma repeat it by clearing the mark with a reply below
+ * 400 and setting it again (review of behaviour 63).
+ * @type {Map<string, number>}
+ */
+const refusalSaid = new Map();
+
+/**
+ * The key of a service's token: its name for a stored token, `tried:<name>` for a try's held in
+ * memory, so that a try's refusal never shows on a kept service of the same name.
+ * @param {string} name @param {boolean} tried
+ */
+const tokenKey = (name, tried) => (tried ? `${TRIED_ID}${name}` : name);
+
+/** @param {string} key */
+const tokenGen = (key) => tokenGens.get(key) ?? 0;
+
+/**
+ * A token entered, forgotten, moved or ended: its refusal goes, and a reply to a request sent
+ * with it before says nothing about the one after.
+ * @param {string} key
+ */
+function tokenChanged(key) {
+  tokenGens.set(key, tokenGen(key) + 1);
+  refusals.delete(key);
+  // A kept service's token is stored under its name; a try's, under TRIED_ID, has no allowance.
+  if (!key.startsWith(TRIED_ID)) serviceChanged(key);
+}
+
+/**
+ * When a 401 last refused the token under `key` (behaviour 63), or null: only for the origin
+ * its service's `base` names now.
+ * @param {string} key @param {string} origin
+ */
+function refusedAt(key, origin) {
+  const r = refusals.get(key);
+  return r && r.origin === origin ? r.at : null;
+}
+
+/**
+ * Notes the status of a reply to a request that carried the token under `key` (behaviour 63),
+ * sent while the token was of generation `gen`: a 401 marks it, and any status below 400 ends
+ * the mark; other failures leave it, and a reply to an older token says nothing.
+ * @param {string} key @param {string} origin @param {number} gen @param {number} status
+ * @param {number} now
+ * @returns {boolean} whether to say the refusal: the first time for this token
+ */
+function noteTokenStatus(key, origin, gen, status, now) {
+  if (gen !== tokenGen(key)) return false;
+  if (status === 401) {
+    refusals.set(key, { origin, at: now });
+    if (refusalSaid.get(key) === gen) return false;
+    refusalSaid.set(key, gen);
+    return true;
+  }
+  if (status < 400 && refusedAt(key, origin) !== null) refusals.delete(key);
+  return false;
+}
+/**
+ * Bumped by `:mcp revoke`: a try whose download began before a revoke is not started after it
+ * (decision 36, review of Delivery 10).
+ */
+let revokes = 0;
+/**
+ * An agent's proposal once its description is read, before its question (decision 31): the
+ * index, how many of its operations `only` keeps of how many, and the count of `:mcp revoke`s
+ * when the download began, so a revoke while the question waits ends it.
+ * @typedef {{ entry: CacheEntry, scope: { kept: number, total: number }, revokes: number }}
+ *   PreparedProposal
+ */
+/**
+ * A widening before its question (behaviours 37 and 55): what it adds, the service it widens (a
+ * kept file's as read, or the agent's own try), what that service may do in the question's
+ * words, and the count of `:mcp revoke`s when it was checked.
+ * `current`: the service as the agent saw it then, so that a second widening answered after a
+ * first one changed it is refused rather than replacing it.
+ * @typedef {{ widen: Widening, base: ApiService, current: ApiService, tried: Try | null,
+ *   access: string, revokes: number }} PreparedWidening
+ */
+/**
+ * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
+ * says to sign in (behaviour 46) and how many operations its servers place elsewhere than base
+ * (behaviour 54).
+ * @typedef {{ proposal: Proposal, entry: CacheEntry, operations: number, outside: number,
+ *   signIn: SignIn }} PreparedAdd
+ */
+/**
+ * The folder apis/'s one writer, which ConfigHost hands in (ADR-026: services/ reaches config/
+ * through an interface object), every step in ConfigHost's one edit queue: `create` writes a new
+ * file from `compute` (handed "" when the name is taken, null when it is free) and never over one;
+ * `trash` moves files aside to their removed names; `restore` brings the newest removed copies
+ * back; `rename` moves one file to a free name when `check` accepts its text as read now; `edit`
+ * rewrites one file in place with what `compute` makes of its text as read now (behaviours 43 to
+ * 45), never a file that is gone; `reload` reads the folder again.
+ * @typedef {{
+ *   dir: () => string,
+ *   create: (fileName: string, compute: (text: string | null) => { text: string } | { error: string })
+ *     => Promise<{ text: string } | { error: string }>,
+ *   trash: (fileNames: string[]) => Promise<{ moved: [string, string][] } | { error: string }>,
+ *   restore: (fileName: string, withIt: string[])
+ *     => Promise<{ restored: string[], kept: string[] } | { error: string }>,
+ *   rename: (fromFile: string, toFile: string, check: ((text: string) => boolean) | null)
+ *     => Promise<{ ok: true } | { error: string }>,
+ *   edit: (fileName: string, compute: (text: string) => { text: string } | { error: string })
+ *     => Promise<{ ok: true } | { error: string }>,
+ *   reload: () => Promise<void>,
+ * }} ApisWriter
  * @type {ApisWriter | null}
  */
 let writer = null;
@@ -103,14 +393,145 @@ function sha256(text) {
   );
 }
 
-const cacheDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "apis");
+// Not `apis`: with config.toml in the profile's own vimma/ folder (`npm start`, the e2e profiles),
+// that is the folder of the user's service files, which the cache must never prune or remove
+// (decision 27).
+const cacheDir = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-index");
+/** A cache file's name: a SHA-256 in hex (cachePath); prune touches no other file. */
+const CACHE_FILE = /^[0-9a-f]{64}\.json$/;
 /** @param {string} key */
 const cachePath = (key) => PathUtils.join(cacheDir(), `${sha256(key)}.json`);
 
 /** @param {ApiService} service */
 function locate(service) {
-  const folder = filePath ? (PathUtils.parent(filePath) ?? "/") : "/";
-  return specLocation(service, { folder, home: home() });
+  // A relative spec is relative to the folder apis/ (behaviour 28).
+  return specLocation(service, { folder: filePath || "/", home: home() });
+}
+
+/** Tests: the local date in place of the clock's (setTodayForTests). @type {string | null} */
+let todayForTests = null;
+/** The local calendar's date now, as a token's expiry date is typed (behaviour 76). */
+const today = () => todayForTests ?? localDay(new Date());
+
+/** The new files one notice names; the rest are counted. */
+const NOTICE_FILES = 5;
+/** Whether the Delivery 8 cache in `<profile>/vimma/apis/` was swept this session. */
+let oldCacheSwept = false;
+
+/**
+ * Deletes the index files the builds before Delivery 9 kept in `<profile>/vimma/apis/` (P12),
+ * only those named by a hash: with config.toml in the profile's vimma/ folder that is the folder
+ * of the user's service files.
+ */
+async function sweepOldCache() {
+  const old = PathUtils.join(PathUtils.profileDir, "vimma", "apis");
+  /** @type {string[]} */
+  let files;
+  try {
+    files = await IOUtils.getChildren(old);
+  } catch {
+    return;
+  }
+  for (const f of files) {
+    if (CACHE_FILE.test(PathUtils.filename(f))) await IOUtils.remove(f, { ignoreAbsent: true });
+  }
+  if (!(await IOUtils.getChildren(old)).length) await IOUtils.remove(old, { ignoreAbsent: true });
+}
+
+/**
+ * Runs `write`, which ends by reading the folder again (readAgain), with `fileNames` held as
+ * Vimma's own (`writing`). Once the write is done, the seen record must match the folder for
+ * each of them, which a held read does not check: a file a read meanwhile found and that is not
+ * seen took the name while Vimma wrote, and is not Vimma's; a name seen but gone from the folder
+ * would leave a later file of that name unsaid. Either way the folder is read again, so the first
+ * is said once and the second leaves the record.
+ * @template T
+ * @param {string[]} fileNames @param {() => Promise<T>} write
+ * @returns {Promise<T>}
+ */
+async function asVimmaWrite(fileNames, write) {
+  for (const f of fileNames) writing.set(f, (writing.get(f) ?? 0) + 1);
+  try {
+    return await write();
+  } finally {
+    for (const f of fileNames) {
+      const n = (writing.get(f) ?? 1) - 1;
+      if (n > 0) writing.set(f, n);
+      else writing.delete(f);
+    }
+    const known = await loadSeen();
+    const differs = fileNames.some(
+      (f) => !writing.has(f) && known.has(f) !== rows.some((r) => r.fileName === f),
+    );
+    // Caught here: a failed read must not replace the write's own result.
+    if (differs && writer) {
+      await writer.reload().catch((e) => console.error("vimma: apis/ not read again", e));
+    }
+  }
+}
+
+/**
+ * Reads the folder again at the end of one of Vimma's writes.
+ * @param {ApisWriter} w
+ */
+async function readAgain(w) {
+  // Tests: a poll that listed the folder before the write lands here, as one in flight would.
+  if (Cu.isInAutomation) await ApiHost._beforeReadAgainForTests?.();
+  await w.reload();
+}
+
+/** Where the seen service files are kept: the profile's, not the user's folder (decision 61). */
+const seenPath = () => PathUtils.join(PathUtils.profileDir, "vimma", "apis-seen.json");
+
+/** @returns {Promise<Set<string>>} */
+async function loadSeen() {
+  if (seen) return seen;
+  try {
+    const list = JSON.parse(await IOUtils.readUTF8(seenPath()));
+    const files = Array.isArray(list?.files) ? list.files : [];
+    seen = new Set(files.filter((/** @type {unknown} */ f) => typeof f === "string"));
+  } catch {
+    seen = new Set();
+  }
+  return seen;
+}
+
+async function saveSeen() {
+  if (!seen) return;
+  try {
+    await IOUtils.makeDirectory(PathUtils.parent(seenPath()) ?? "/", {
+      createAncestors: true,
+      permissions: DIR_MODE,
+    });
+    const path = seenPath();
+    await IOUtils.writeUTF8(path, JSON.stringify({ files: [...seen].sort() }), {
+      tmpPath: `${path}.tmp`,
+    });
+    await IOUtils.setPermissions(path, FILE_MODE);
+  } catch (e) {
+    console.error("vimma: cannot write the seen API files", e);
+  }
+}
+
+/**
+ * The path a user reads for a file of the folder: `~/…` under the home folder.
+ * @param {string} path
+ */
+function shownPath(path) {
+  const h = home();
+  return path.startsWith(`${h}/`) ? `~${path.slice(h.length)}` : path;
+}
+
+/**
+ * The description beside a service's file that is that service's (decision 59): `<name>.json`
+ * when its `spec` names exactly that file in the folder, else null.
+ * @param {ApiService} service
+ */
+function ownDescription(service) {
+  const own = `${service.name}.json`;
+  if (service.specIsUrl) return null;
+  const location = locate(service);
+  return location.kind === "file" && location.path === PathUtils.join(filePath, own) ? own : null;
 }
 
 /** Drops the indexes not used for IDLE_MS, and waits for the next to go idle. */
@@ -165,7 +586,7 @@ async function save(entry) {
 }
 
 /**
- * Deletes the cached indexes of services no longer in apis.toml (or of an older converter), so
+ * Deletes the cached indexes of services no longer in apis/ (or of an older converter), so
  * that neither their addresses nor stale indexes stay in the profile.
  */
 async function prune() {
@@ -183,7 +604,9 @@ async function prune() {
     return;
   }
   for (const file of files) {
-    if (!kept.has(file)) await IOUtils.remove(file, { ignoreAbsent: true });
+    if (!kept.has(file) && CACHE_FILE.test(PathUtils.filename(file))) {
+      await IOUtils.remove(file, { ignoreAbsent: true });
+    }
   }
 }
 
@@ -210,7 +633,7 @@ const NOT_CONVERTED = { error: "the description could not be converted" };
 /**
  * The description's only request, made by api-net.mjs as an operation's request is: without
  * cookies or the HTTP cache, following no redirect (a 3xx is an error, so a description is never
- * fetched from another origin than apis.toml names), refused at connect time when its peer is a
+ * fetched from another origin than apis/ names), refused at connect time when its peer is a
  * local address, and read no further than the byte limit, counted on the unpacked body as it
  * arrives. The address is one `specLocation` accepted: https, and a host that is not a local
  * address or name.
@@ -366,8 +789,13 @@ async function fileStamp(path) {
 
 /**
  * Fetches (or reads) and converts the description at `location` when the cache cannot serve it.
+ * A description at an address that cannot be had, or no longer indexes, leaves the last good
+ * index in force and in the cache, with why (`failed`), because a description's server being down
+ * says nothing about the API (decision 56). A description file beside the service file is the
+ * user's own, as the service file is (decision 27), so an error there has no index.
+ * `fetched`: the index was downloaded, read or renewed now, so a failure before it is over.
  * @param {SpecLocation} location @param {string} key @param {boolean} force  `:api refresh`
- * @returns {Promise<{ entry: CacheEntry } | { error: string }>}
+ * @returns {Promise<{ entry: CacheEntry, failed?: string, fetched?: true } | { error: string }>}
  */
 async function fetchIndex(location, key, force) {
   const entry = await cached(key);
@@ -380,32 +808,135 @@ async function fetchIndex(location, key, force) {
     if ("notModified" in r) return { error: "the description could not be converted" };
     const fresh = { key, etag: stamp, checked: now, index: r.index };
     await save(fresh);
-    return { entry: fresh };
+    return { entry: fresh, fetched: true };
   }
   if (!force && entry && !isStale(entry.checked, now)) return { entry };
+  // P12: while its server fails, a stale index is not downloaded again for each agent's call.
+  const last = failedAt.get(key);
+  if (!force && entry && last && now - last.at < RETRY_MS) return { entry, failed: last.reason };
   const r = await runJob({ location, etag: entry?.etag ?? null });
+  // A forced refresh that started later and succeeded first stays in force: an older job's
+  // outcome neither replaces its index nor marks the description unreachable after it.
+  const latest = await cached(key, { keep: false });
+  if (latest && latest.checked > now) return { entry: latest, fetched: true };
+  if ("error" in r) {
+    failedAt.set(key, { at: now, reason: r.error });
+    return entry ? { entry, failed: r.error } : r;
+  }
+  failedAt.delete(key);
   if ("notModified" in r) {
     if (!entry) return { error: "the description's server answered 304 to a first download" };
     const renewed = { ...entry, checked: now };
     await save(renewed);
-    return { entry: renewed };
-  }
-  if ("error" in r) {
-    // A day-old index still serves while its server cannot be reached; `:api refresh` says why.
-    if (entry && !force) return { entry };
-    return r;
+    return { entry: renewed, fetched: true };
   }
   const fresh = { key, etag: r.etag, checked: now, index: r.index };
   await save(fresh);
-  return { entry: fresh };
+  return { entry: fresh, fetched: true };
 }
 
 /** @param {string} name */
 const serviceNamed = (name) => services.find((s) => s.name === name) ?? null;
+
+/**
+ * The try named `name` that `owner` sees: one that has not ended and is its own or every
+ * connection's. A kept service of that name comes first wherever both are looked up.
+ * @param {string} name @param {ConnId | null} owner
+ */
+function liveTry(name, owner) {
+  const t = tries.get(name);
+  return t && !t.ended && (t.owner === null || t.owner === owner) ? t : null;
+}
+
+/**
+ * The widening of the kept service `name` in force for `owner` (behaviour 55): one that has not
+ * ended, is `owner`'s, and was made from the file as it still reads.
+ * @param {string} name @param {ConnId | null} owner
+ */
+function liveWidening(name, owner) {
+  const w = widenings.get(name);
+  return w && !w.ended && w.owner === owner && sameService(serviceNamed(name), w.base) ? w : null;
+}
+
+/**
+ * The widening of `name` that `:api` and `:api keep` see: running or ended, made from the file
+ * as it still reads; one made from an older version of the file is no longer anyone's.
+ * @param {string} name
+ */
+function widenedFile(name) {
+  const w = widenings.get(name);
+  return w && sameService(serviceNamed(name), w.base) ? w : null;
+}
+
+/**
+ * Ends the widenings `which` picks (behaviour 55), as a try ends: each stays until Vimma quits
+ * for `:api keep`.
+ * @param {(w: Widened) => boolean} which
+ * @returns {number} how many ended
+ */
+function endWidenings(which) {
+  let n = 0;
+  for (const w of widenings.values()) {
+    if (w.ended || !which(w)) continue;
+    w.ended = true;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * A host's registrable domain (eTLD+1) by the public suffix list, or null for an address, a
+ * public suffix itself or a name the list cannot split: what a server template's own labels must
+ * hold for a proposal's `base` to fit it (agent-apis behaviour 54, decision 47).
+ * @param {string} host
+ */
+function registrable(host) {
+  try {
+    return Services.eTLD.getBaseDomainFromHost(host);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a service may do, in the words of a widening's question (behaviour 55): a widened kept
+ * service keeps its file's writes and token.
+ * @param {ApiService} s
+ */
+const accessText = (s) =>
+  `${s.write ? "writes asked each time" : "reads only"}, ` +
+  `${signsIn(s) ? "with your token" : "no token"}`;
+
+/**
+ * Ends the tries `which` picks (behaviour 31): each stays until Vimma quits for `:api keep`, and
+ * every agent's allowance and record of it end as a removed service's do (decision 59).
+ * @param {(t: Try) => boolean} which
+ * @returns {number} how many ended
+ */
+function endTries(which) {
+  let n = 0;
+  for (const [name, t] of tries) {
+    if (t.ended || !which(t)) continue;
+    t.ended = true;
+    // Behaviour 45: a token typed for a try ends with it, and so does its refusal (behaviour
+    // 63).
+    t.token = null;
+    t.dates = null;
+    tokenChanged(tokenKey(name, true));
+    n++;
+    for (const listener of removedListeners) {
+      try {
+        listener(name);
+      } catch (e) {
+        console.error("vimma: removed-service listener", e);
+      }
+    }
+  }
+  return n;
+}
 /** @param {ApiService} service */
 const changed = (service) =>
-  `${service.name}'s entry in apis.toml or its token changed after the user was asked; ` +
-  "nothing was sent";
+  `${service.name}'s file or its token changed after the user was asked; nothing was sent`;
 
 /**
  * Whether the service in force is still `asked`, the entry a request was built from: every key
@@ -419,10 +950,20 @@ function sameService(now, asked) {
   return JSON.stringify(now, withoutLine) === JSON.stringify(asked, withoutLine);
 }
 
+/**
+ * What the masked field takes for a service (behaviour 53): a user name and password for
+ * `auth = "basic"`, a token otherwise (`auth = "none"` gets `auth = "token"` when one is stored).
+ * @param {Pick<ApiService, "auth"> | undefined | null} service
+ */
+const checkedAs = (service) => (service?.auth === "basic" ? "basic" : "token");
+/** @param {Pick<ApiService, "auth"> | undefined | null} service */
+const checkFor = (service) => (checkedAs(service) === "basic" ? checkBasic : checkToken);
+
 /** @param {ApiService} service */
 const noToken = (service) =>
-  `${service.name} needs a token (auth = "token") and has none: tell the user to run ` +
-  `:api token ${service.name}; nothing was sent`;
+  `${service.name} needs ${needsWords(service.auth)} and has none: tell the user to run ` +
+  `:api token ${service.name} on its own and type ` +
+  `${service.auth === "basic" ? "them" : "the token"} in the masked field it opens; nothing was sent`;
 
 /**
  * Whether `url` is under the service's `base`: its origin, and a path that is `base`'s or starts
@@ -440,14 +981,50 @@ function underBase(url, service) {
   const basePath = new URL(service.base).pathname.replace(/\/$/, "");
   return u.pathname === basePath || u.pathname.startsWith(`${basePath}/`) || basePath === "";
 }
-/** @param {string} name */
-const noService = (name) => `no service ${name} in ${APIS_FILE}`;
+/** @type {WeakMap<ApiIndex, Map<string, ApiIndex & { outside: number }>>} */
+const atBaseMemo = new WeakMap();
 
 /**
- * The index of a proposal's description, downloaded after the user's yes as a service's is
- * (decision 9, M69: api-net.mjs, no redirect, the byte cap, the local-address checks), with the
- * cache entry a service with that `spec` would have, which is saved only once the entry is
- * written, so that a refused proposal leaves nothing in the profile.
+ * A description's whole index as a service with this `base` reaches it (behaviour 54): without
+ * the operations its servers place elsewhere, counted in `outside`. Remembered for each index
+ * and base, since a find or a call asks again for the same one.
+ * @param {ApiIndex} index @param {Pick<ApiService, "base" | "spec">} service
+ */
+function serviceIndex(index, service) {
+  let byBase = atBaseMemo.get(index);
+  if (!byBase) atBaseMemo.set(index, (byBase = new Map()));
+  const key = `${service.base}\n${service.spec}`;
+  let at = byBase.get(key);
+  if (!at) byBase.set(key, (at = atBase(index, service.base, service.spec)));
+  return at;
+}
+
+/**
+ * A service's counts as `:api` shows them (operationsText): after `only`, before it, and those
+ * left out for their servers among the ones `only` keeps.
+ * @param {ApiIndex} index  the description's whole index
+ * @param {Pick<ApiService, "base" | "spec">} service @param {readonly string[]} only
+ */
+function countsOf(index, service, only) {
+  const at = serviceIndex(index, service);
+  return {
+    kept: selectOperations(at, only).operations.length,
+    total: at.operations.length,
+    truncated: at.truncated,
+    outside: outsideWithin(index, at, only),
+  };
+}
+
+/** @param {string} name */
+const noService = (name) => `no service ${name} in ${APIS_DIR}/ (:api lists them)`;
+/** @param {string} name */
+const offText = (name) => `${name} is off: its description is not downloaded (:api set ${name} on)`;
+
+/**
+ * The index of a proposal's or `:api add`'s description, downloaded before its question as a
+ * service's is (decisions 9 and 31, M69: api-net.mjs, no redirect, the byte cap, the
+ * local-address checks), with the cache entry a service with that `spec` would have, which is
+ * saved only once the entry is written, so that a refused proposal leaves nothing in the profile.
  * @param {string} spec  an address checkProposal accepted
  * @returns {Promise<{ entry: CacheEntry } | { error: string }>}
  */
@@ -463,8 +1040,281 @@ async function proposalIndex(spec) {
   return { entry: { key, etag: r.etag, checked: Date.now(), index: r.index } };
 }
 
+/**
+ * The service a try holds (behaviour 31): exactly what its kept file would read as, so that a
+ * keep changes nothing an agent relied on, and the same checks as a kept file's apply. Read-only,
+ * and without `auth` unless the user added it (behaviour 46): an agent's try signs in nowhere.
+ * @param {ProposalValues} p
+ * @param {{ proposed: boolean, signIn?: SignInKeys }} options
+ * @returns {ApiService | null}
+ */
+function triedService(p, { proposed, signIn = NO_SIGN_IN }) {
+  if (proposed && signIn.auth !== "none") return null;
+  const fileName = serviceFileName(p.name);
+  const r = parseServiceFile(fileName, proposalFileText(p, { proposed, signIn }));
+  return r.service && !r.service.write && r.service.auth === signIn.auth ? r.service : null;
+}
+
+/**
+ * How a service signs in, as its file reads.
+ * @param {ApiService} s @returns {SignInKeys}
+ */
+const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader, tokenQuery: s.tokenQuery });
+
+/**
+ * Rewrites lines of the kept service `asRead.name`'s file (behaviours 43 to 45, decision 38)
+ * through ConfigHost's writer, in its one queue, only while the file still reads as `asRead`, the
+ * service the user's command or question was about, and then reads the folder again.
+ * @param {ApiService} asRead @param {readonly ServiceLineEdit[]} edits
+ * @param {{ joinLists?: boolean }} [options]  as editServiceFile takes it
+ * @returns {Promise<{ ok: true } | { error: string }>}
+ */
+async function editKept(asRead, edits, { joinLists = false } = {}) {
+  if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  const fileName = serviceFileName(asRead.name);
+  const r = await writer.edit(fileName, (text) => {
+    if (!sameService(parseServiceFile(fileName, text).service, asRead)) {
+      return { error: `${APIS_DIR}/${fileName} changed since it was read; nothing was written` };
+    }
+    return editServiceFile(fileName, text, edits, { joinLists });
+  });
+  if ("error" in r) return r;
+  await writer.reload();
+  return { ok: true };
+}
+
+/**
+ * Why the user's command cannot edit `name`'s file (behaviours 43 and 44), or the service it
+ * edits: a try has no file, a file with an error is not edited, and a name with no file is said.
+ * @param {string} name @param {string} then  what to do after keeping a try
+ * @returns {{ service: ApiService } | { error: string }}
+ */
+function keptToEdit(name, then) {
+  const service = serviceNamed(name);
+  if (service) return { service };
+  if (rows.some((r) => r.fileName === serviceFileName(name))) {
+    return { error: `${name}: ${APIS_DIR}/${name}.toml has an error (:api lists it)` };
+  }
+  if (tries.has(name)) {
+    return {
+      error: `${name}: a tried service has no file; keep it with :api keep ${name}, ${then}`,
+    };
+  }
+  return { error: noService(name) };
+}
+
+/**
+ * Writes a kept service's new file (behaviours 24, 32 and 33): `apis/<name>.toml` created only
+ * when no file has the name and the folder holds fewer than MAX_SERVICES service files, and only
+ * when it reads back as the service (proposalFile), checked again inside ConfigHost's edit queue,
+ * which never writes over a file. Its index is then cached and the folder read again, so the
+ * service is in force for every connection.
+ * @param {ProposalValues} p
+ * @param {CacheEntry} entry  its index, as downloaded for the proposal or the try
+ * @param {{ proposed: boolean, keeping?: Try, signIn?: SignInKeys }}
+ *   options  `keeping`: the try `:api keep` writes, which alone may hold the name while it runs;
+ *   `signIn`: the `auth` and `token_header` of a service the user added (behaviour 46)
+ * @returns {Promise<{ ok: true } | { error: string }>}
+ */
+async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
+  if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+  if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
+  const fileName = serviceFileName(p.name);
+  if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
+    return { error: `${APIS_DIR}/${fileName} exists now; nothing was written` };
+  }
+  // Another agent's try of that name may have started while the question waited: a file would
+  // put a service with other values in its place unseen (review of Delivery 10).
+  const running = tries.get(p.name);
+  if (running && !running.ended && running !== keeping) {
+    return { error: `a tried service is named ${p.name} now; nothing was written` };
+  }
+  if (rows.length >= MAX_SERVICES) {
+    return {
+      error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was written`,
+    };
+  }
+  const w = writer;
+  const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
+  // Vimma writes it: no notice of a new file (decision 61), also for a poll during the write. It
+  // is seen only once written: a file that took the name meanwhile is not Vimma's.
+  const written = await asVimmaWrite([fileName], async () => {
+    const r = await w.create(fileName, (text) => {
+      hook?.();
+      return proposalFile(text, p, { proposed, signIn });
+    });
+    if ("error" in r) return r;
+    (await loadSeen()).add(fileName);
+    await saveSeen();
+    // The entry's first use reads the index from here rather than downloading it again.
+    await save(entry);
+    await readAgain(w);
+    return r;
+  });
+  if ("error" in written) return { error: written.error };
+  return { ok: true };
+}
+
+/**
+ * The steps of `:api rename` once its names are checked (ApiHost.rename): the file, then the
+ * token, the file back when the token cannot move, then the seen record and a failed refresh's
+ * reason under the new name, and the folder read again.
+ * @param {string} from @param {string} to
+ * @param {{ fromFile: string, toFile: string }} plan
+ * @param {ApiService} asRead  the service in force when the command ran
+ * @returns {Promise<{ text: string, error: boolean }>}
+ */
+async function renameNow(from, to, { fromFile, toFile }, asRead) {
+  const w = /** @type {ApisWriter} */ (writer);
+  // Never over a token: it would send the other service's token to this one's base. Listing
+  // decrypts nothing of OSKeyStore, but a locked login store asks for its primary password.
+  let taken;
+  try {
+    taken = await ApiKeys.stored(to);
+  } catch (e) {
+    console.error("vimma: the API tokens could not be listed", /** @type {Thrown} */ (e)?.name);
+    return {
+      text: `${from}: the stored tokens could not be read; nothing was renamed`,
+      error: true,
+    };
+  }
+  if (taken) {
+    return {
+      text: `${to}: a token is stored under that name (:api token ${to} --forget removes it); nothing was renamed`,
+      error: true,
+    };
+  }
+  /** The file at `name` still reads as the service the command named. @param {string} text */
+  const asNamed = (text) => sameService(parseServiceFile(fromFile, text).service, asRead);
+  const known = await loadSeen();
+  // Vimma writes the new name: no notice of a new file, also for a poll during the move.
+  const toWasSeen = known.has(toFile);
+  known.add(toFile);
+  if (Cu.isInAutomation) ApiHost._duringRenameForTests?.();
+  const moved = await w.rename(fromFile, toFile, asNamed);
+  if ("error" in moved) {
+    if (!toWasSeen) known.delete(toFile);
+    return { text: `${from}: ${moved.error}`, error: true };
+  }
+  try {
+    await ApiKeys.rename(from, to);
+  } catch (e) {
+    // A locked store whose primary password was refused, or a login of the new name made
+    // meanwhile: the file goes back, so the token and its service keep one name.
+    console.error("vimma: an API token could not be moved", /** @type {Thrown} */ (e)?.name);
+    const back = await w.rename(toFile, fromFile, asNamed);
+    if ("ok" in back) {
+      if (!toWasSeen) known.delete(toFile);
+      // Back in place, it is the file Vimma read, even if a poll dropped it meanwhile.
+      known.add(fromFile);
+    } else {
+      // The file stays at the new name, which Vimma wrote; a file that took the old name
+      // meanwhile is not Vimma's and is said once (decision 61).
+      known.delete(fromFile);
+    }
+    await saveSeen();
+    await readAgain(w);
+    if ("error" in back) {
+      return {
+        text: `${from}: its token could not be moved, and ${APIS_DIR}/${toFile} could not be moved back (rename it to ${fromFile} by hand)`,
+        error: true,
+      };
+    }
+    return { text: `${from}: its token could not be moved; nothing was renamed`, error: true };
+  }
+  known.delete(fromFile);
+  await saveSeen();
+  const problem = problems.get(from);
+  problems.delete(from);
+  if (problem) problems.set(to, problem);
+  // The token moved, and its refusal with it (behaviour 63), said already; a reply to a request
+  // sent under the old name says nothing.
+  const refusal = refusals.get(from);
+  tokenChanged(from);
+  tokenChanged(to);
+  if (refusal) {
+    refusals.set(to, refusal);
+    refusalSaid.set(to, tokenGen(to));
+  }
+  await readAgain(w);
+  return { text: `${from} → ${to}: renamed`, error: false };
+}
+
+/**
+ * A kept service's whole index, before `only` (decision 9): from memory, the cache, or a download
+ * or read and a conversion in a worker, one job a description at a time, with the error said
+ * when there is none. The job is the description's, shared by every service of that `spec`; what
+ * this service's `base` reaches is taken after it (behaviour 54). `force`: fetched again
+ * (`:api refresh`), with the ETag.
+ * @param {ApiService} service @param {boolean} force
+ * @returns {Promise<{ index: ApiIndex & { outside: number }, whole: ApiIndex, total: number,
+ *   outside: number, failed?: string, fetched?: boolean } | { error: string }>}
+ */
+async function keptIndex(service, force) {
+  const name = service.name;
+  const location = locate(service);
+  if (location.kind === "error") return { error: location.message };
+  const key = cacheKeySource(location);
+  let job = running.get(key);
+  if (!job || force) {
+    const fetching = fetchIndex(location, key, force).then(
+      (r) =>
+        "error" in r
+          ? r
+          : {
+              index: r.entry.index,
+              ...(r.failed ? { failed: r.failed } : {}),
+              ...(r.fetched ? { fetched: true } : {}),
+            },
+      (e) => {
+        console.error("vimma: API index failed", e);
+        return { error: "the description could not be converted" };
+      },
+    );
+    job = fetching;
+    running.set(key, fetching);
+    fetching.finally(() => {
+      if (running.get(key) === fetching) running.delete(key);
+    });
+  }
+  const r = await job;
+  // Behaviour 65: a failure is kept, with the time of the first in a row, until a fetch
+  // succeeds; an index served from the cache without a fetch leaves it as it is.
+  /** @param {string} message */
+  const fail = (message) => {
+    const was = problems.get(name);
+    const since = was && was.spec === service.spec ? was.since : Date.now();
+    problems.set(name, { spec: service.spec, message, since });
+  };
+  if ("error" in r) {
+    fail(r.error);
+    return r;
+  }
+  if (r.failed !== undefined) fail(r.failed);
+  else if (r.fetched) problems.delete(name);
+  const at = serviceIndex(r.index, service);
+  return { ...r, index: at, whole: r.index, total: at.operations.length, outside: at.outside };
+}
+
+/**
+ * Every connection's API rates, each service's pause and the loop breaker's records
+ * (behaviours 47 to 49): one for the process, since a service's counts and pause hold across
+ * connections. agent-commands counts and checks; `call` records a reply's back-off.
+ */
+const rates = new ApiRates();
+/** What the last call's line says when no status came back (behaviour 60). */
+const SENT_WORDS = /** @type {Record<string, string>} */ ({
+  timeout: "timeout",
+  "too-large": "reply too large",
+  local: "local address",
+  error: "network error",
+});
+
 export const ApiHost = {
-  /** Whether the feature is on (decision 18): off, apis.toml is not read and `:api` is hidden. */
+  rates,
+
+  /** Whether the feature is on (decision 18): off, apis/ is not read and `:api` is hidden. */
   get enabled() {
     return Services.prefs.getBoolPref(AGENT_APIS_PREF, false);
   },
@@ -503,108 +1353,813 @@ export const ApiHost = {
   },
 
   /**
-   * apis.toml as ConfigHost read it on a poll or `:source` (behaviour 1), or null while the
-   * feature is off, which forgets every service and index in memory.
+   * The folder apis/ as ConfigHost read it on a poll or `:source` (behaviours 27 to 29), or null
+   * while the feature is off, which forgets every service and index in memory. Each file that
+   * reads is a service in force; a file with an error puts only its own out of force.
    * @param {ApisRead} read
    */
-  fileRead(read) {
+  async folderRead(read) {
     if (read === null) {
+      const was = services;
       services = [];
+      for (const old of was) serviceChanged(old.name);
       errors = [];
+      rows = [];
+      folderNames = [];
       filePath = "";
+      newFiles = [];
       memory.clear();
       problems.clear();
+      failedAt.clear();
       running.clear();
+      tries.clear();
       // The cache lists the services the user set up: nothing of it stays once the feature is off.
       IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true }).catch((e) =>
         console.error("vimma: cannot remove the API index cache", e),
       );
+      sweepOldCache().catch((e) => console.error("vimma: cannot remove the old API cache", e));
       return;
     }
-    filePath = read.path;
-    if ("missing" in read) {
-      services = [];
-      errors = [];
-      return;
+    filePath = read.dir;
+    folderNames = read.names;
+    /** @type {ServiceRow[]} */
+    const next = [];
+    for (const f of read.files) {
+      if ("problem" in f) {
+        next.push({
+          fileName: f.fileName,
+          path: f.path,
+          service: null,
+          errors: [
+            {
+              file: f.fileName ? `${APIS_DIR}/${f.fileName}` : APIS_DIR,
+              path: "",
+              message: f.problem,
+            },
+          ],
+        });
+        continue;
+      }
+      const r = parseServiceFile(f.fileName, f.text);
+      next.push({
+        fileName: f.fileName,
+        path: f.path,
+        service: r.service,
+        errors: r.errors,
+        ...(r.partial ? { partial: r.partial } : {}),
+      });
     }
-    if ("problem" in read) {
-      errors = [{ file: APIS_FILE, path: "", message: read.problem }];
-      return;
+    // Past the 32nd, a row each for the next 32 and one that counts the rest, so a folder of
+    // thousands of files neither floods the list nor the notice.
+    if (read.over.length > MAX_SERVICES) {
+      next.push({
+        fileName: `${read.over.length - MAX_SERVICES} more .toml files`,
+        path: read.dir,
+        service: null,
+        errors: [
+          {
+            file: APIS_DIR,
+            path: "",
+            message: `${read.over.length - MAX_SERVICES} more service files past the 32nd; not read`,
+          },
+        ],
+      });
     }
-    const r = parseApisFile(read.text);
-    errors = r.errors;
-    if (r.services) {
-      services = r.services;
-      prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
-    } else {
-      console.error(
-        `vimma: ${read.path} has ${r.errors.length} error(s); keeping the previous services`,
-      );
+    for (const fileName of read.over.slice(0, MAX_SERVICES)) {
+      next.push({
+        fileName,
+        path: PathUtils.join(read.dir, fileName),
+        service: null,
+        errors: [overError(fileName)],
+      });
+    }
+    next.sort((x, y) => (x.fileName < y.fileName ? -1 : x.fileName > y.fileName ? 1 : 0));
+    const before = new Set(services.map((x) => x.name));
+    const was = services;
+    rows = next;
+    services = next.flatMap((r) => (r.service ? [r.service] : []));
+    // Behaviour 41: a service whose file reads differently, or that went, ends the standing
+    // write allowances made for it as it was.
+    for (const old of was) {
+      if (!sameService(serviceNamed(old.name), old)) serviceChanged(old.name);
+    }
+    // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
+    // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
+    // later does not bring it back unasked (review of Delivery 11).
+    for (const [name, w] of widenings) {
+      if (!sameService(serviceNamed(name), w.base)) widenings.delete(name);
+    }
+    // Decision 59: a service that left the folder, removed with `:api remove`, deleted by hand or
+    // by a sync, or out of force with an error, leaves no allowance or record behind, so a file
+    // of that name later is asked about as a new service.
+    for (const s of services) before.delete(s.name);
+    for (const name of before) {
+      for (const listener of removedListeners) {
+        try {
+          listener(name);
+        } catch (e) {
+          console.error("vimma: removed-service listener", e);
+        }
+      }
+    }
+    errors = next.flatMap((r) => r.errors);
+    prune().catch((e) => console.error("vimma: cannot prune the API index cache", e));
+    // Decision 61: a service file Vimma did not write is said once, when it first appears. The
+    // names seen are only those present, so a file that goes and comes back is said again; a
+    // file Vimma is writing is left to its write (`writing`).
+    const known = await loadSeen();
+    const present = new Set(next.map((r) => r.fileName));
+    const fresh = next.filter((r) => !known.has(r.fileName) && !writing.has(r.fileName));
+    const gone = [...known].filter((f) => !present.has(f) && !writing.has(f));
+    for (const f of gone) known.delete(f);
+    for (const r of fresh) known.add(r.fileName);
+    if (fresh.length) {
+      const said = fresh
+        .slice(0, NOTICE_FILES)
+        .map((r) =>
+          r.service
+            ? `new API file ${shownName(r.fileName)} → ${r.service.base}`
+            : `new API file ${shownName(r.fileName)} (it has an error: :api lists it)`,
+        );
+      if (fresh.length > NOTICE_FILES) said.push(`and ${fresh.length - NOTICE_FILES} more (:api)`);
+      newFiles.push(...said);
+    }
+    if (fresh.length || gone.length) await saveSeen();
+    if (!oldCacheSwept) {
+      oldCacheSwept = true;
+      sweepOldCache().catch((e) => console.error("vimma: cannot remove the old API cache", e));
     }
   },
 
   /**
-   * ConfigHost hands in apis.toml's writer once, when it loads; a second writer is refused, so
+   * The notice of the service files that appeared since the last one, once (decision 61), or "".
+   */
+  takeNewFilesNotice() {
+    const text = newFiles.join(" · ");
+    newFiles = [];
+    return text;
+  },
+
+  /**
+   * ConfigHost hands in the folder's writer once, when it loads; a second writer is refused, so
    * no other module can put its own in the proposal's path.
    * @param {ApisWriter} files
    */
   connectFile(files) {
-    if (writer) throw new Error("apis.toml already has its writer");
+    if (writer) throw new Error("apis/ already has its writer");
     writer = files;
   },
 
   /**
-   * Adds the service an agent proposed, after the user's yes (behaviour 24): the description is
-   * downloaded and indexed, then the five lines are appended to apis.toml only when the
-   * description names `base`'s origin and has an operation, the file reads with no error, the name
-   * is still free and the entry reads back as proposed (appendProposal), all checked again on the
-   * file's text inside ConfigHost's edit queue, which writes nothing over a file changed
-   * meanwhile. The files are then read again, so the service is in force for every connection.
+   * An agent's proposal before its question (behaviour 35, decision 31): the description is
+   * downloaded and indexed, and refused, with nothing asked, when it does not name `base`'s
+   * origin, or when, cut to `only`, it holds no operation or more than 100, the refusal then
+   * listing its tags so the agent can choose (scopeProblem). Nothing is written to apis/ or the
+   * index cache: a keep saves the index, a try holds it in memory.
    * @param {Proposal} p  as checkProposal accepted it
-   * @returns {Promise<{ operations: number } | { error: string }>}
+   * @returns {Promise<PreparedProposal | { error: string }>}
    */
-  async addProposed(p) {
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
-    if (!writer) return { error: `${APIS_FILE} cannot be written yet; nothing was written` };
-    if (serviceNamed(p.name)) {
-      return { error: `${APIS_FILE} has a service named ${p.name} now; nothing was written` };
+  async prepareProposal(p) {
+    const off = { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (!ApiHost.enabled) return off;
+    // A keep could not be written: refused before the download and the question, as writeKept
+    // would refuse it after the user's `k`.
+    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
+    if (rows.length >= MAX_SERVICES) {
+      return {
+        error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
+      };
     }
+    const revoked = revokes;
     const indexed = await proposalIndex(p.spec);
-    if ("error" in indexed) return { error: `${indexed.error}; nothing was written` };
-    const { index } = indexed.entry;
-    if (!namesBase(index, p)) {
+    if (Cu.isInAutomation) await ApiHost._afterProposalDownloadForTests?.();
+    // The download may have waited: the feature may be off now.
+    if (!ApiHost.enabled) return off;
+    if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
+    if (!namesBase(indexed.entry.index, p, { registrable })) {
       return {
         error:
           `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
-          "the service's own address; nothing was written",
+          "the service's own address; nothing was asked",
       };
     }
-    const operations = index.operations.length;
-    if (!operations) return { error: "the description has no operation; nothing was written" };
-    // The download may have waited: the feature may be off now.
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
-    const hook = Cu.isInAutomation ? ApiHost._duringProposalWriteForTests : null;
-    const written = await writer.append((text) => {
-      hook?.();
-      return appendProposal(text, p);
-    });
-    if ("error" in written) {
-      // The refusal reaches the agent: the file's path, which names the user's home folder,
-      // becomes the file's name.
-      const path = filePath || "\0";
-      return { error: written.error.split(path).join(APIS_FILE) };
-    }
-    // The entry's first use reads the index from here rather than downloading it again.
-    await save(indexed.entry);
-    await writer.reload();
-    return { operations };
+    // Behaviour 54: the operations its servers place elsewhere than base are not proposed.
+    const index = serviceIndex(indexed.entry.index, p);
+    const problem = scopeProblem(index, p);
+    if (problem) return { error: problem };
+    return { entry: indexed.entry, scope: proposalScope(index, p.only), revokes: revoked };
   },
 
   /**
-   * Tests only: runs inside the proposal's write, between reading apis.toml and renaming over it.
+   * Keeps the service an agent proposed, after the user's `k` (behaviours 24, 27 and 36): its
+   * description was read before the question (prepareProposal), so `apis/<name>.toml` is created
+   * from the values the question showed, `purpose` and `only` included, only when the feature
+   * is still on, no file has the name, the folder holds fewer than MAX_SERVICES service files and
+   * the file reads back as proposed (proposalFile), checked again inside ConfigHost's edit
+   * queue, which never writes over a file. The index is then cached and the folder read again,
+   * so the service is in force for every connection.
+   * @param {Proposal} p  as checkProposal accepted it
+   * @param {PreparedProposal} prepared
+   * @returns {Promise<{ operations: number } | { error: string }>}
+   */
+  async addProposed(p, prepared) {
+    const written = await writeKept(p, prepared.entry, { proposed: true });
+    return "error" in written ? written : { operations: prepared.scope.kept };
+  },
+
+  /**
+   * Tries the service an agent proposed, after the user's `t` (behaviours 30 and 31): held in
+   * memory for `owner` alone, read-only, without a token, cut to its `only` and marked proposed
+   * as its kept file would be, with the index read before the question. Nothing is written to
+   * apis/ or the index cache. Refused when the feature is off, the name was taken or every try
+   * was ended by `:mcp revoke` since the download began.
+   * @param {Proposal} p  as checkProposal accepted it
+   * @param {PreparedProposal} prepared
+   * @param {ConnId} owner  the proposing connection
+   * @param {string} by  what `:api` calls that agent
+   * @returns {{ operations: number } | { error: string }}
+   */
+  tryProposed(p, prepared, owner, by) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
+      return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
+    }
+    if (revokes !== prepared.revokes) {
+      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+    }
+    const service = triedService(p, { proposed: true });
+    if (!service)
+      return { error: "the service would not read back as proposed; nothing was tried" };
+    tries.set(p.name, {
+      service,
+      entry: prepared.entry,
+      owner,
+      by,
+      ended: false,
+      proposed: true,
+      token: null,
+      dates: null,
+    });
+    return { operations: prepared.scope.kept };
+  },
+
+  /**
+   * `:api add <address> [<name>] [<base>]` before its question (behaviours 33 and 54, decisions
+   * 29 and 47): the address checked as a proposal's `spec`, a name given checked and not taken,
+   * the description downloaded at once and indexed, `base` the one given or taken from its
+   * servers when they name one (addBase), and a name derived from `base` when none was given.
+   * Every refusal comes before the question. An address taken from the selected tab (behaviour
+   * 77) is checked and downloaded the same way; only the hint of where a name goes differs.
+   * @param {string} spec  as typed, or the tab's
+   * @param {string | null} name  as typed, or null
+   * @param {{ fromTab?: boolean, base?: string | null }} [options]  base: as typed
+   * @returns {Promise<PreparedAdd | { error: string }>}
+   */
+  async prepareAdd(spec, name, { fromTab = false, base = null } = {}) {
+    const where = fromTab ? ":api add <name>" : "after the address";
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    let address;
+    try {
+      address = checkAddSpec(spec);
+    } catch (e) {
+      // The user typed an address, not a key: the rule is said of it.
+      return { error: /** @type {Error} */ (e).message.replace(/^spec /, "the address ") };
+    }
+    const taken = (/** @type {string} */ n) =>
+      serviceNamed(n) || ApiHost.takenNames.includes(n)
+        ? `Vimma already has a service named ${n}: give another name (${where})`
+        : null;
+    if (name !== null && taken(name)) return { error: /** @type {string} */ (taken(name)) };
+    if (rows.length >= MAX_SERVICES) {
+      return { error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already` };
+    }
+    const indexed = await proposalIndex(address.spec);
+    if ("error" in indexed) return { error: indexed.error };
+    const whole = indexed.entry.index;
+    const based = addBase(whole, address.spec, base, { fromTab });
+    if ("error" in based) return based;
+    const chosen = name ?? derivedName(based.base);
+    if (chosen === null) {
+      return {
+        error: `no name can be taken from ${based.base}: give one (${where}; a-z, 0-9 and -)`,
+      };
+    }
+    const again = taken(chosen);
+    if (again) return { error: again };
+    const index = atBase(whole, based.base, address.spec);
+    const operations = index.operations.length;
+    if (!operations) {
+      return {
+        error: index.outside
+          ? `every operation of the description is on another server than ${based.base}`
+          : "the description has no operation",
+      };
+    }
+    let proposal;
+    try {
+      proposal = checkProposal(
+        { name: chosen, spec: address.spec, base: based.base },
+        { taken: ApiHost.takenNames },
+      );
+    } catch (e) {
+      return { error: /** @type {Error} */ (e).message };
+    }
+    return {
+      proposal,
+      entry: indexed.entry,
+      operations,
+      outside: index.outside,
+      signIn: signInOf(whole),
+    };
+  },
+
+  /**
+   * `t` on `:api add`'s question (behaviour 33, decision 48): the service is tried in memory for
+   * every connection until Vimma quits or `:api drop`, read-only and without a token, and without
+   * the proposed marker, since its address came from the user.
+   * @param {PreparedAdd} prepared
+   * @returns {{ text: string, error: boolean }}
+   */
+  tryAdded({ proposal: p, entry, signIn }) {
+    const name = p.name;
+    if (!ApiHost.enabled) return { text: `${name}: agent APIs are off`, error: true };
+    if (serviceNamed(name) || ApiHost.takenNames.includes(name)) {
+      return {
+        text: `${name}: Vimma has a service of that name now; nothing was tried`,
+        error: true,
+      };
+    }
+    const service = triedService(p, { proposed: false, signIn });
+    if (!service)
+      return { text: `${name}: the service would not read back; nothing was tried`, error: true };
+    tries.set(name, {
+      service,
+      entry,
+      owner: null,
+      by: ":api add",
+      ended: false,
+      proposed: false,
+      token: null,
+      dates: null,
+    });
+    // Behaviour 45: its token is typed now, held in memory until the try ends.
+    const token = signsIn(service) ? `; run :api token ${name} for its token` : "";
+    return {
+      text: `${name}: tried for every agent until Vimma quits${token} (:api keep ${name} keeps it)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `k` on `:api add`'s question (behaviour 33): its file, without `proposed`.
+   * @param {PreparedAdd} prepared
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async keepAdded({ proposal: p, entry, signIn }) {
+    const written = await writeKept(p, entry, { proposed: false, signIn });
+    if ("error" in written) return { text: `${p.name}: ${written.error}`, error: true };
+    const token = signsIn(signIn) ? `; run :api token ${p.name}` : "";
+    return {
+      text: `${p.name}: kept in ${APIS_DIR}/${p.name}.toml; requests go to ${p.base}${token}`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api keep <name>` (behaviour 32, decision 28): writes a tried service's file, with the values
+   * its question showed and `proposed = true` when an agent proposed it, without a new question,
+   * because the user typed it. It works while the try runs and after it ended, until Vimma quits,
+   * and never replaces a file.
+   * @param {string} name
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async keep(name) {
+    // Behaviour 55, decision 48: a widening of a kept file is written by rewriting that file's
+    // `only` and `purpose` lines, whoever wrote it, because the user typed this command.
+    const w = widenedFile(name);
+    if (w) {
+      const r = await editKept(
+        w.base,
+        [
+          { key: "only", value: w.service.only },
+          { key: "purpose", value: w.service.purpose },
+        ],
+        // The list the widening's question showed is written whole, as one line.
+        { joinLists: true },
+      );
+      if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+      if (widenings.get(name) === w) widenings.delete(name);
+      return {
+        text: `${name}: widening kept in ${APIS_DIR}/${name}.toml, its only and purpose lines rewritten`,
+        error: false,
+      };
+    }
+    const t = tries.get(name);
+    if (!t) {
+      return {
+        text: serviceNamed(name)
+          ? `${name}: kept already, in ${APIS_DIR}/${name}.toml`
+          : `${name}: no tried service ${name} (:api lists the tries)`,
+        error: true,
+      };
+    }
+    // Taken now: the try may end while the file is written, which drops its token.
+    const { token, dates } = t;
+    // Behaviour 63: keeping stores the same token, so a refusal of the try's stays with it.
+    const refusal = refusals.get(tokenKey(name, true));
+    const written = await writeKept(t.service, t.entry, {
+      proposed: t.proposed,
+      keeping: t,
+      signIn: signInAs(t.service),
+    });
+    if ("error" in written) return { text: `${name}: ${written.error}`, error: true };
+    // The file is in force now (writeKept read the folder again), so the try goes.
+    if (tries.get(name) === t) {
+      tries.delete(name);
+      tokenChanged(tokenKey(name, true));
+    }
+    // An ended try's name is free, so another try may have taken its place before this keep:
+    // the notice names where requests go, so the user sees what was written.
+    const kept = `${name}: kept in ${APIS_DIR}/${name}.toml; requests go to ${t.service.base}`;
+    if (!signsIn(t.service)) return { text: kept, error: false };
+    // Stored only while the try still holds it: a `:api drop` or `--forget` during the write
+    // ended it, and the user's forget is not undone.
+    if (!token || t.token !== token)
+      return { text: `${kept}; run :api token ${name}`, error: false };
+    // Behaviour 45: the token typed for the try is stored as any token is, bound to the origin
+    // of the base the file now holds.
+    // The date the user typed is their note (behaviour 76): one that passed while the try ran is
+    // not kept, and the token is stored all the same, as the try sent it.
+    const expires = dates?.expires ?? null;
+    const passed = expires !== null && expiryStage(expires, dayBefore(today())).stage === "expired";
+    const said = await ApiHost.storeToken(name, token, t.service.origin, passed ? null : expires);
+    if (!said.error && refusal?.origin === t.service.origin) {
+      refusals.set(name, refusal);
+      refusalSaid.set(name, tokenGen(name));
+    }
+    if (said.error)
+      return { text: `${kept}; ${said.text.replace(/^api [^:]+: /, "")}`, error: true };
+    const note = passed ? ` without its expiry date ${expires}, which has passed` : "";
+    return { text: `${kept}; its token is stored${note}`, error: false };
+  },
+
+  /**
+   * `:api drop <name>` (behaviour 34): ends a try at once; `:api keep` can still keep it until
+   * Vimma quits. Refused on a kept service, which `:api remove` removes.
+   * @param {string} name
+   * @returns {{ text: string, error: boolean }}
+   */
+  drop(name) {
+    // Behaviour 55: a widening of a kept file ends as a try does.
+    const w = widenedFile(name);
+    if (w && !w.ended) {
+      endWidenings((x) => x === w);
+      return {
+        text: `${name}: widening ended (:api keep ${name} writes it until Vimma quits)`,
+        error: false,
+      };
+    }
+    const t = tries.get(name);
+    if (t && !t.ended) {
+      endTries((x) => x === t);
+      return {
+        text: `${name}: try ended (:api keep ${name} keeps it until Vimma quits)`,
+        error: false,
+      };
+    }
+    if (serviceNamed(name) || rows.some((r) => r.fileName === serviceFileName(name))) {
+      return {
+        text: `${name}: kept, not tried; :api remove ${name} removes its file`,
+        error: true,
+      };
+    }
+    return {
+      text: t ? `${name}: its try has ended already` : `${name}: no tried service ${name}`,
+      error: true,
+    };
+  },
+
+  /**
+   * The connection `owner` closed (behaviour 31): its tries end.
+   * @param {ConnId} owner
+   */
+  endTriesOf(owner) {
+    endTries((t) => t.owner === owner);
+    endWidenings((w) => w.owner === owner);
+  },
+
+  /**
+   * `:mcp revoke` (decision 36): every agent's try ends; a try of `:api add`, the user's own, stays.
+   * @returns {number} how many ended
+   */
+  endAgentTries() {
+    revokes++;
+    return endTries((t) => t.owner !== null) + endWidenings(() => true);
+  },
+
+  /**
+   * The names a new proposal, try or `:api add` may not take: every service file's, those with
+   * an error included (behaviour 22), and every try's that has not ended.
+   * @returns {string[]}
+   */
+  get takenNames() {
+    return [
+      ...ApiHost.fileNames,
+      ...[...tries].flatMap(([name, t]) => (t.ended ? [] : [name])),
+      ...renaming,
+    ];
+  },
+
+  /**
+   * The service named `name` in force for `owner`: a kept one, else a try that is `owner`'s or
+   * every connection's (behaviour 31). `owner` null: as a connection that tried nothing sees it.
+   * @param {string} name @param {ConnId | null} owner
+   * @returns {ApiService | null}
+   */
+  serviceFor(name, owner) {
+    if (!ApiHost.enabled) return null;
+    const kept = serviceNamed(name);
+    // Behaviour 58: a service the user turned off is in force for no agent; a try never has a
+    // kept service's name, so nothing takes its place. A widening `owner` tries comes first
+    // (behaviour 55): the kept file with its wider `only`.
+    if (kept) return kept.enabled ? (liveWidening(name, owner)?.service ?? kept) : null;
+    return liveTry(name, owner)?.service ?? null;
+  },
+
+  /**
+   * Whether `name` is a kept service the user turned off (behaviour 58, decision 51): an agent's
+   * find or call that names it is told so, before anything is asked or sent.
+   * @param {string} name
+   */
+  isOff(name) {
+    return ApiHost.enabled && serviceNamed(name)?.enabled === false;
+  },
+
+  /**
+   * The services in force for `owner`: the kept ones, then the tries it sees, each marked.
+   * @param {ConnId | null} owner
+   * @returns {{ service: ApiService, tried: boolean }[]}
+   */
+  servicesFor(owner) {
+    if (!ApiHost.enabled) return [];
+    const kept = services.flatMap((service) =>
+      service.enabled
+        ? [{ service: liveWidening(service.name, owner)?.service ?? service, tried: false }]
+        : [],
+    );
+    const tried = [...tries.keys()].flatMap((name) => {
+      const t = liveTry(name, owner);
+      return t && !serviceNamed(name) ? [{ service: t.service, tried: true }] : [];
+    });
+    return [...kept, ...tried];
+  },
+
+  /**
+   * Whether a proposal of `name` by `owner` would widen a service in force for it (behaviour 37):
+   * a kept service, or `owner`'s own try; never a try of `:api add`, which is every connection's.
+   * @param {string} name @param {ConnId} owner
+   */
+  widenable(name, owner) {
+    if (!ApiHost.enabled) return false;
+    // A service the user turned off is in force for no agent (behaviour 58), so none widens it.
+    const kept = serviceNamed(name);
+    return kept ? kept.enabled : liveTry(name, owner)?.owner === owner;
+  },
+
+  /**
+   * Whether the service `owner` sees as `name` is a try (behaviour 31): it reads only and takes
+   * no token.
+   * @param {string} name @param {ConnId | null} owner
+   */
+  isTried(name, owner) {
+    return ApiHost.enabled && !serviceNamed(name) && !!liveTry(name, owner);
+  },
+
+  /**
+   * Whether a try of that name, running or ended, is held (`:api token`'s refusal, behaviour 31).
+   * @param {string} name
+   */
+  hasTry(name) {
+    return tries.has(name) && !serviceNamed(name);
+  },
+
+  /** The names of the tries, running or ended, for `:api keep`'s and `:api drop`'s completion. */
+  get triedNames() {
+    return [...tries.keys()];
+  },
+
+  /**
+   * The files `:api remove` moves aside for a service file of the folder (decision 59): the file,
+   * and `<name>.json` beside it when it is that service's description. Null when no service file
+   * has that name.
+   * @param {string} fileName
+   * @returns {{ row: ServiceRow, files: string[] } | null}
+   */
+  removal(fileName) {
+    // Only a `.toml` file the folder's listing holds: never the folder's own row, the row that
+    // counts the files past the 32nd, or a path.
+    if (!fileName.endsWith(".toml") || fileName.includes("/") || !folderNames.includes(fileName)) {
+      return null;
+    }
+    const row = rows.find((r) => r.fileName === fileName);
+    if (!row) return null;
+    const json = row.service ? ownDescription(row.service) : null;
+    return {
+      row,
+      files: [fileName, ...(json && folderNames.includes(json) ? [json] : [])],
+    };
+  },
+
+  /**
+   * `:api remove` and `d` in the list (decision 59), after the user's yes: the service file (and
+   * its own description) moved aside to `.removed`, the service's stored token forgotten, its
+   * index dropped from memory and the cache, and every agent's allowance for it ended. The one
+   * place a service is removed, so that a later choice of how (moved aside, or deleted) changes
+   * here alone.
+   * @param {string} fileName
+   * @param {string[] | null} [asked]  the files the question named
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async remove(fileName, asked = null) {
+    const shown = shownName(serviceStem(fileName) ?? fileName);
+    if (!writer) return { text: `${shown}: apis/ cannot be written yet`, error: true };
+    const plan = ApiHost.removal(fileName);
+    if (!plan) return { text: `${shown}: no such file in ${APIS_DIR}/`, error: true };
+    // Only the files the question named: a spec changed while it waited moves nothing more.
+    const files = asked ? plan.files.filter((f) => asked.includes(f)) : plan.files;
+    const w = writer;
+    const name = serviceStem(fileName);
+    let tokenKept = false;
+    const moved = await asVimmaWrite([fileName], async () => {
+      const r = await w.trash(files);
+      if ("error" in r) return r;
+      if (name && isServiceName(name)) {
+        try {
+          await ApiKeys.delete(name);
+          tokenChanged(name);
+        } catch (e) {
+          // A locked store whose primary password was refused, or a keyring that failed: the
+          // token stays, and a restore would bring it back, so the user is told (review of
+          // Delivery 9).
+          console.error("vimma: a removed service's token could not be forgotten", e);
+          tokenKept = true;
+        }
+        problems.delete(name);
+      }
+      // Moved aside, a file is no longer seen: one copied back by hand is said again.
+      (await loadSeen()).delete(fileName);
+      await saveSeen();
+      await readAgain(w);
+      return r;
+    });
+    if ("error" in moved) return { text: `${shown}: ${moved.error}`, error: true };
+    if (tokenKept) {
+      return {
+        text: `${shown}: removed, but its token could not be forgotten (:api token ${name} --forget)`,
+        error: true,
+      };
+    }
+    const restore = name && isServiceName(name) ? ` (:api restore ${name} brings it back)` : "";
+    return { text: `${shown}: removed${restore}`, error: false };
+  },
+
+  /**
+   * `:api restore <name>` (decision 59): the newest removed copy of `<name>.toml` back in place,
+   * with its `<name>.json` copy when there is one, never over a file that is there.
+   * @param {string} stem
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async restore(stem) {
+    if (!writer) return { text: `${stem}: apis/ cannot be written yet`, error: true };
+    const fileName = serviceFileName(stem);
+    if (rows.some((r) => r.fileName === fileName)) {
+      return {
+        text: `${stem}: ${APIS_DIR}/${fileName} is there; nothing was restored`,
+        error: true,
+      };
+    }
+    const w = writer;
+    const r = await asVimmaWrite([fileName], async () => {
+      const back = await w.restore(fileName, [`${stem}.json`]);
+      if ("error" in back) return back;
+      (await loadSeen()).add(fileName);
+      await saveSeen();
+      await readAgain(w);
+      return back;
+    });
+    if ("error" in r) return { text: `${stem}: ${r.error}`, error: true };
+    const kept = r.kept.length ? `; ${r.kept.join(", ")} stays aside (a file has its name)` : "";
+    const restored = ApiHost.service(stem);
+    const token = restored && signsIn(restored) ? `; run :api token ${stem}` : "";
+    return { text: `${stem}: restored${kept}${token}`, error: false };
+  },
+
+  /**
+   * `:api rename <from> <to>` (behaviour 75): a kept service's file moved to its new name, never
+   * over a file, then its stored token moved without being decrypted, and the file moved back
+   * when the token cannot be, so that a failure leaves the service as it was. The record of the
+   * files seen and a failed refresh's reason follow the name; the cached index, keyed by the
+   * description's address, needs nothing. Reading the folder again ends every allowance and
+   * record of the old name (folderRead's listeners, decision 59).
+   * @param {string} from @param {string} to  as parseApiCommand took them
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async rename(from, to) {
+    if (!ApiHost.enabled) {
+      return { text: "agent APIs are off (vimma.feature.agent_apis)", error: true };
+    }
+    if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
+    const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
+    if ("error" in plan) return { text: plan.error, error: true };
+    if (renaming.has(to)) {
+      return {
+        text: `${to}: another rename is moving a file to that name; nothing was renamed`,
+        error: true,
+      };
+    }
+    // Held until the folder is read again: no try or proposal may start under the new name
+    // while the file and the token move (review of behaviour 75).
+    renaming.add(to);
+    try {
+      return await asVimmaWrite([plan.fromFile, plan.toFile], () =>
+        renameNow(from, to, plan, /** @type {ApiService} */ (serviceNamed(from))),
+      );
+    } finally {
+      renaming.delete(to);
+    }
+  },
+
+  /**
+   * Tells `listener` the name of each service the user removes, so that the gate's allowances
+   * and each connection's records of it end (decision 59).
+   * @param {(name: string) => void} listener
+   */
+  onRemoved(listener) {
+    removedListeners.add(listener);
+  },
+
+  /**
+   * @param {(name: string) => void} listener  told when a kept service's entry reads differently
+   *   or goes, or its token is entered, forgotten or moved (agent-apis behaviour 41)
+   */
+  onChanged(listener) {
+    changedListeners.add(listener);
+  },
+
+  /**
+   * A kept service's revision (behaviour 41): it changes whenever the service's entry or its
+   * token does, so that a standing write allowance made at one revision covers nothing at
+   * another.
+   * @param {string} name
+   */
+  revision(name) {
+    return revisions.get(name) ?? 0;
+  },
+
+  /** The stems of the service files with a removed copy, for `:api restore`'s completion. */
+  get removedNames() {
+    return removedStems(folderNames);
+  },
+
+  /**
+   * The names of every service file, those with an error included: a proposal never takes one
+   * (behaviour 22), since its file would replace the user's.
+   * @returns {string[]}
+   */
+  get fileNames() {
+    return rows.map((r) => serviceStem(r.fileName) ?? r.fileName);
+  },
+
+  /** Every service file of the folder at the last read, by name. @returns {readonly ServiceRow[]} */
+  get rows() {
+    return rows;
+  },
+
+  /**
+   * Tests only: runs inside the proposal's write, between reading apis/ and renaming over it.
    * @type {(() => void) | null}
    */
   _duringProposalWriteForTests: null,
+
+  /**
+   * Tests only: runs as `:api rename` starts to move the file, before it has moved.
+   * @type {(() => void) | null}
+   */
+  _duringRenameForTests: null,
+
+  /**
+   * Tests only: awaited at the end of a write, move or removal of a service file, after the
+   * seen record changed and before the folder is read again (readAgain).
+   * @type {(() => Promise<void>) | null}
+   */
+  _beforeReadAgainForTests: null,
+
+  /**
+   * Tests only: run once a proposal's description is downloaded, before its checks, so a test can
+   * change a setting while the download runs.
+   * @type {(() => Promise<void>) | null}
+   */
+  _afterProposalDownloadForTests: null,
 
   /**
    * The service in force named `name`, or null.
@@ -619,24 +2174,41 @@ export const ApiHost = {
    * Sends one operation's request, as buildRequest made it, byte for byte (decision 16), in the
    * container `userContextId` (decision 5), through api-net.mjs, and shapes what came back
    * (behaviours 12 and 14). A service with `auth = "token"` gets its token attached here, as
-   * `Authorization: Bearer` or in `token_header` (decision 7), only when the request's address is
-   * under the service's `base` and the token was stored for the origin of that `base`
-   * (behaviours 6 and 8); the result is scrubbed of it before it leaves this module. Nothing is
-   * sent for a token service without a token (behaviour 7).
+   * `Authorization: Bearer`, in `token_header` (decision 7) or in the query parameter
+   * `token_query` names (behaviour 53), and one with `auth = "basic"` its user name and password
+   * as `Authorization: Basic`, only when the request's address is under the service's `base` and
+   * the token was stored for the origin of that `base` (behaviours 6 and 8); the result is
+   * scrubbed of it, in each of its forms, before it leaves this module. Nothing is sent for such
+   * a service without a token (behaviour 7). The address sent with a query token is made here
+   * and goes only to the network: everything else keeps the request's, which reads `[token]`.
    * @param {Readonly<ApiRequest>} request
-   * @param {{ asked: ApiService, userContextId: number, fields?: unknown, maxChars?: number,
-   *   serviceMax?: number }} options  `asked`: the entry the request and its question were
-   *   built from; the rest as callResult takes them
-   * @returns {Promise<{ net: string, result: CallResult } | { net: string, error: string }>}
-   *   `net`: what the network answered (NetResult's kind), or `no-token` and `off` when nothing
-   *   was sent
+   * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
+   *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string }} options
+   *   `asked`: the entry the request and its question were built from; `owner`: the connection
+   *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
+   *   value for a request whose operation declares it (behaviour 51); the rest as callResult
+   *   takes them (`cap`: a batch item's share of the batch's cap, behaviour 38)
+   * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
+   *   & { pause?: ServicePause, status?: number, sent?: true, tokenRefused?: boolean,
+   *   retryIn?: number }>}
+   *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
+   *   the request once more (behaviour 51);
+   *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
+   *   nothing was sent; `pause`: the pause the reply started (behaviours 48 and 66), to be said;
+   *   `status`: the reply's, also when its body was refused (behaviour 49's run of failures);
+   *   `sent`: the request reached the network and may have gone out (agent-chat-v2 Behaviour 21's
+   *   record), never for a refusal before it, the address check's included; `tokenRefused`: this
+   *   reply's 401 marked the service's token refused (behaviour 63), to be said once
    */
-  async call(request, { asked, userContextId, fields, maxChars, serviceMax }) {
+  async call(
+    request,
+    { asked, owner = null, userContextId, fields, maxChars, serviceMax, cap, idempotencyKey },
+  ) {
     if (!ApiHost.enabled)
       return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
     // What is asked is what is sent (decision 16): the entry the question was built from, and
     // only while it is still the one in force, checked again after every wait below.
-    const still = () => sameService(serviceNamed(asked.name), asked);
+    const still = () => sameService(ApiHost.serviceFor(asked.name, owner), asked);
     // What is sent is what was asked because agent-commands passes the very object it made the
     // question from; buildRequest freezes it, and this shallow check only keeps a later caller
     // in Vimma from handing in a request it changed.
@@ -646,10 +2218,21 @@ export const ApiHost = {
     if (asked.name !== request.service || !still())
       return { net: "changed", error: changed(asked) };
     const service = asked;
+    // A map without a prototype, so that no header name can reach one (behaviour 52's review).
     /** @type {Record<string, string>} */
-    const headers = { Accept: "application/json, text/*;q=0.5" };
+    const headers = Object.assign(Object.create(null), {
+      Accept: "application/json, text/*;q=0.5",
+    });
+    // Behaviour 52: a required header's fixed value and the user's `[headers]`, as buildRequest
+    // made them from the entry asked; it left out the names the browser or the token sets.
+    for (const [name, value] of request.headers ?? []) headers[name] = value;
     let token = null;
-    if (service.auth === "token") {
+    /** @type {Secrets | undefined} what the result is scrubbed of */
+    let secrets;
+    let url = request.url;
+    let key = "";
+    let gen = 0;
+    if (signsIn(service)) {
       // The address is checked again here, beside the token, rather than trusted from
       // buildRequest: the token goes to `base` and nowhere else (behaviour 8).
       if (!underBase(request.url, service)) {
@@ -658,13 +2241,36 @@ export const ApiHost = {
           error: `${service.name}: the address is not under its base; nothing was sent`,
         };
       }
-      token = await ApiKeys.get(service.name, service.origin);
+      // A try of `:api add` holds its token in memory (behaviour 45); a kept service's is stored.
+      const t = serviceNamed(service.name) ? null : liveTry(service.name, owner);
+      // Taken before the token is read: a token entered meanwhile is a newer generation, and a
+      // reply to this request says nothing about it (behaviour 63).
+      key = tokenKey(service.name, !!t);
+      gen = tokenGen(key);
+      token = t ? t.token : await ApiKeys.get(service.name, service.origin, checkedAs(service));
       if (token === null) return { net: "no-token", error: noToken(service) };
-      // The store may have waited (a keyring): apis.toml may have changed meanwhile.
+      // The store may have waited (a keyring): apis/ may have changed meanwhile.
       if (!still()) return { net: "changed", error: changed(service) };
-      headers[service.tokenHeader ?? "Authorization"] = service.tokenHeader
-        ? token
-        : `Bearer ${token}`;
+      if (service.auth === "basic") {
+        // ApiKeys hands out only a value stored as a pair (checkBasic); checked again here, as a
+        // try's held value is.
+        if ("error" in checkBasic(token)) return { net: "no-token", error: noToken(service) };
+        headers.Authorization = `Basic ${btoa(token)}`;
+        secrets = basicSecrets(token);
+      } else if (service.tokenQuery !== null) {
+        try {
+          url = sentUrl(request, service.tokenQuery, token);
+        } catch (e) {
+          if (!(e instanceof ApiRequestError)) throw e;
+          return { net: "off", error: `${service.name}: ${e.message}` };
+        }
+        secrets = token;
+      } else {
+        headers[service.tokenHeader ?? "Authorization"] = service.tokenHeader
+          ? token
+          : `Bearer ${token}`;
+        secrets = token;
+      }
     }
     if (!request.read) {
       // A write is refused before its channel opens when the name resolves to a local address
@@ -676,10 +2282,26 @@ export const ApiHost = {
         ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       );
       if (!still()) return { net: "changed", error: changed(service) };
+      // A lookup that ran out of time or found nothing sent nothing, so it is no outcome
+      // unknown (decision 44).
+      if (refused?.kind === "timeout" || refused?.kind === "error") {
+        const host = new URL(request.url).host;
+        return {
+          net: "unresolved",
+          error: `${host} did not resolve${refused.kind === "timeout" ? " in time" : ""}; nothing was sent`,
+        };
+      }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
     }
+    // Behaviour 51: Vimma's own key, only where the operation declares the header; the agent
+    // never sets a header (decision 8).
+    if (request.idempotent && idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+    // Behaviour 48: a pause that began during the waits above holds for this request too.
+    if (rates.servicePause(service, Date.now())) {
+      return { net: "paused", error: `${service.name} asked Vimma to wait; nothing was sent` };
+    }
     const net = await ApiNet.send({
-      url: request.url,
+      url,
       method: request.method,
       headers,
       body: request.body,
@@ -688,18 +2310,60 @@ export const ApiHost = {
       timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
       userContextId,
     });
-    return ApiHost.shaped(request, net, {
-      fields,
-      maxChars,
-      serviceMax,
-      token: token ?? undefined,
-    });
+    // Behaviour 60: the service's view shows its last call, recorded here where the request went
+    // out, so that a call refused before it was sent (a write to a local name above, Firefox's
+    // check changed, its refusal before connecting, a port it never opens) is none. The same
+    // test says `sent` for a conversation's record (agent-chat-v2 Behaviour 21).
+    const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
+    if (sent) {
+      rates.called(owner ?? "", service, {
+        at: Date.now(),
+        method: request.method,
+        status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
+      });
+    }
+    // Behaviour 63: only a reply to a request that carried the token says anything about it.
+    const refused =
+      token !== null &&
+      (net.kind === "reply" || net.kind === "redirect") &&
+      noteTokenStatus(key, service.origin, gen, net.status, Date.now());
+    const shaped = {
+      ...ApiHost.shaped(request, net, {
+        fields,
+        maxChars,
+        serviceMax,
+        cap,
+        token: secrets,
+      }),
+      ...(sent ? { sent: /** @type {const} */ (true) } : {}),
+      ...(refused ? { tokenRefused: true } : {}),
+    };
+    if (net.kind === "redirect") return { ...shaped, status: net.status };
+    // Behaviour 48: the back-off the service asks for holds for every connection. Its headers
+    // can only pause calls to the service that sent them, at most 5 minutes.
+    if (net.kind !== "reply") return shaped;
+    const now = Date.now();
+    const said = {
+      status: net.status,
+      headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
+    };
+    const backOff = backOffOf(said, now);
+    const retryIn = batchWaitOf(said, now);
+    const replied = {
+      ...shaped,
+      status: net.status,
+      ...(retryIn === null ? {} : { retryIn }),
+    };
+    if (!backOff || !rates.pause(service, backOff, now)) return replied;
+    const pause = rates.servicePause(service, now);
+    return pause ? { ...replied, pause } : replied;
   },
 
   /**
    * What `call` returns for what the network answered: the result, or the tool error.
    * @param {Readonly<ApiRequest>} request @param {NetResult} net
-   * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, token?: string }} shape
+   * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
+   *   token?: Secrets }} shape
    * @returns {{ net: string, result: CallResult } | { net: string, error: string }}
    */
   shaped(request, net, shape) {
@@ -720,7 +2384,7 @@ export const ApiHost = {
   async hasToken(name) {
     const service = ApiHost.service(name);
     if (!service) return false;
-    return ApiKeys.has(service.name, service.origin);
+    return ApiKeys.has(service.name, service.origin, checkedAs(service));
   },
 
   /**
@@ -728,59 +2392,405 @@ export const ApiHost = {
    * decrypting one (behaviours 7 and 9): false when none is stored for it, or it was stored for
    * another origin as far as this session knows. Called before an agent's question, so it never
    * asks for the primary password or a keyring (ApiKeys.peek); the token itself is read only
-   * after the yes, by `call`.
-   * @param {string} name
+   * after the yes, by `call`. A try the connection `owner` sees has one when the user typed it
+   * (behaviour 45).
+   * @param {string} name @param {ConnId | null} [owner]
    */
-  async mayHaveToken(name) {
+  async mayHaveToken(name, owner = null) {
     const service = ApiHost.service(name);
-    if (!service) return false;
+    if (!service) return !!liveTry(name, owner)?.token;
     return (await ApiKeys.peek(service.name, service.origin)) !== false;
   },
 
   /**
-   * The origin a token for `name` is bound to (behaviour 6), and whether that service may take
-   * one: what `:api token` checks before it opens the masked field.
+   * The origin a token for `name` is bound to (behaviour 6): what `:api token` checks before it
+   * opens the masked field. A kept service with `auth = "none"` takes one too, and storing it
+   * sets `auth = "token"` in its file (behaviour 45, decision 38): `setsAuth`.
    * @param {string} name
-   * @returns {{ service: ApiService } | { error: string }}
+   * @returns {{ service: ApiService, setsAuth: boolean } | { error: string }}
    */
   tokenTarget(name) {
     const service = ApiHost.service(name);
     if (!service) return { error: noService(name) };
-    if (service.auth !== "token") {
+    return { service, setsAuth: service.auth === "none" };
+  },
+
+  /**
+   * What `:api token` opens on a tried service (behaviour 45, decision 38): the field, for a try
+   * of `:api add` that has not ended, whose token is then held in memory; a try of an agent's
+   * proposal is refused, since an agent chose its origin (decision 35), and an ended try too.
+   * @param {string} name
+   * @returns {{ service: ApiService } | { error: string }}
+   */
+  tryTokenTarget(name) {
+    const t = tries.get(name);
+    if (!t || serviceNamed(name)) return { error: noService(name) };
+    const then = `keep it with :api keep ${name}, then run :api token ${name}`;
+    if (t.owner !== null) {
       return {
-        error: `${name} takes no token: set auth = "token" in its entry in ${APIS_FILE} first`,
+        error: `${name}: an agent proposed it, and its try takes no token: ${then}`,
       };
     }
-    return { service };
+    if (t.ended) return { error: `${name}: its try has ended: ${then}` };
+    return { service: t.service };
+  },
+
+  /**
+   * Holds the token the masked field took for a try of `:api add` (behaviour 45) in memory, never
+   * stored, until the try ends or `:api keep` stores it; a try without `auth` gets
+   * `auth = "token"`, as its kept file then would. Nothing is held when the try ended or its
+   * origin changed while the field was open. What it says never holds the token.
+   * @param {string} name @param {string} text @param {string} origin  the origin the field showed
+   * @param {string | null} [expiresText]
+   * @returns {{ text: string, error: boolean }}
+   */
+  holdTriedToken(name, text, origin, expiresText = null) {
+    const checked = checkFor(tries.get(name)?.service)(text);
+    if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
+    const day = today();
+    // As storeToken: a date that passed at midnight since the field checked it is still taken.
+    let dated = checkExpiry(expiresText ?? "", day);
+    if ("error" in dated) {
+      const late = checkExpiry(expiresText ?? "", dayBefore(day));
+      if (!("error" in late)) dated = late;
+    }
+    if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
+    const target = ApiHost.tryTokenTarget(name);
+    if ("error" in target) return { text: `api ${target.error}`, error: true };
+    const t = /** @type {Try} */ (tries.get(name));
+    if (t.service.origin !== origin) {
+      return {
+        text: `api ${name}: its try changed while the field was open; nothing was held`,
+        error: true,
+      };
+    }
+    if (t.service.auth === "none") {
+      // Bearer, as a file with `auth = "token"` and no `token_header` sends it.
+      const service = triedService(t.service, {
+        proposed: false,
+        signIn: { auth: "token", tokenHeader: null },
+      });
+      if (!service) return { text: `api ${name}: nothing was held`, error: true };
+      t.service = service;
+    }
+    t.token = checked.token;
+    t.dates = { expires: dated.expires };
+    // Behaviour 63: a token entered again ends its refusal.
+    tokenChanged(tokenKey(name, true));
+    return {
+      text: `api ${name}: token held until the try ends; it is sent only to ${origin} (:api keep ${name} stores it)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api confirm <name>` before its question (behaviour 43, decision 38): the kept service that
+   * carries `proposed = true`, with its operation count when its index is cached (no download), or
+   * why there is nothing to confirm.
+   * @param {string} name
+   * @returns {Promise<{ service: ApiService, operations: string | null } | { error: string }>}
+   */
+  async confirmPlan(name) {
+    const kept = keptToEdit(name, `then :api confirm ${name}`);
+    if ("error" in kept) return kept;
+    const { service } = kept;
+    if (!service.proposed) {
+      return { error: `${name}: not proposed by an agent; there is nothing to confirm` };
+    }
+    const location = locate(service);
+    const entry =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
+    const operations = entry ? operationsText(countsOf(entry.index, service, service.only)) : null;
+    return { service, operations };
+  },
+
+  /**
+   * `y` on `:api confirm`'s question (behaviour 43): the `proposed` line removed from the file,
+   * every other line as it is, only while the file reads as the service the question showed.
+   * @param {ApiService} asked
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async confirm(asked) {
+    const r = await editKept(asked, [{ key: "proposed", value: null }]);
+    if ("error" in r) return { text: `${asked.name}: ${r.error}`, error: true };
+    return {
+      text: `${asked.name}: confirmed; requests go to ${asked.base} (:api set ${asked.name} write on allows writes)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> write on|off` (behaviour 44, decision 38): the `write` line rewritten, or
+   * added, and nothing else. `on` waits for `:api confirm` on a service an agent proposed, so that
+   * a service whose origin an agent chose reads only until the user has looked at it; a try reads
+   * only (behaviour 31).
+   * @param {string} name @param {boolean} on
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setWrite(name, on) {
+    const kept = keptToEdit(name, `then :api set ${name} write ${on ? "on" : "off"}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    if (on && service.proposed) {
+      return {
+        text: `${name} came from an agent's proposal: look at it with :api confirm ${name} before you turn writes on`,
+        error: true,
+      };
+    }
+    if (service.write === on)
+      return { text: `${name}: write is ${on ? "on" : "off"} already`, error: false };
+    const r = await editKept(service, [{ key: "write", value: on }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return {
+      text: on
+        ? `${name}: write on; each write still asks`
+        : `${name}: write off; every write is refused`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> write_allowance on|off` (behaviour 57 with Delivery 13): the
+   * `write_allowance` line rewritten, or added, and nothing else; the notice says what `on` lets
+   * an agent do. The file's change ends every allowance made for it (behaviour 41).
+   * @param {string} name @param {boolean} on
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setWriteAllowance(name, on) {
+    const kept = keptToEdit(name, `then :api set ${name} write_allowance ${on ? "on" : "off"}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    if (service.writeAllowance === on) {
+      return { text: `${name}: write_allowance is ${on ? "on" : "off"} already`, error: false };
+    }
+    const r = await editKept(service, [{ key: "write_allowance", value: on }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return {
+      text: on
+        ? `${name}: write_allowance on; under a grant, m on a write's question sends it and 10 ` +
+          `more of its operation without asking${service.write ? "" : " (write is off)"}`
+        : `${name}: write_allowance off; every write asks`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> off|on` (behaviour 58, decision 51): `enabled = false` or `enabled = true`
+   * written, and nothing else. The token, the cached index and the record of operations seen
+   * stay; agents' allowances stay too, since a stop the user means to undo should not make every
+   * agent ask again for what the user had allowed. A question that waits is denied as `changed`
+   * when it is answered (ApiHost.call), since the service is then no longer in force for it.
+   * @param {string} name @param {boolean} on
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setEnabled(name, on) {
+    const kept = keptToEdit(name, `then :api set ${name} ${on ? "on" : "off"}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    if (service.enabled === on)
+      return { text: `${name}: ${on ? "on" : "off"} already`, error: false };
+    const r = await editKept(service, [{ key: "enabled", value: on }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return {
+      text: on
+        ? `${name}: on; agents can find and call it`
+        : `${name}: off; agents cannot find or call it (:api set ${name} on)`,
+      error: false,
+    };
+  },
+
+  /**
+   * `:api set <name> purpose|sites|max_chars <value>` (behaviour 57, decision 50): one line
+   * rewritten, added or, for `sites` without a host, removed, and a notice with the new value.
+   * The value was held to the file's rules by parseApiCommand, and is again by editServiceFile.
+   * @param {string} name
+   * @param {{ key: "purpose", value: string } | { key: "sites", value: string[] }
+   *   | { key: "max_chars", value: number }} set
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setValue(name, set) {
+    const kept = keptToEdit(name, `then :api set ${name} ${set.key}`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    /** @type {ServiceLineEdit} */
+    let edit;
+    let shown;
+    if (set.key === "purpose") {
+      edit = { key: "purpose", value: set.value };
+      shown = `purpose ${shownName(JSON.stringify(set.value))}`;
+    } else if (set.key === "sites") {
+      edit = { key: "sites", value: set.value.length ? set.value : null };
+      shown = set.value.length
+        ? `sites ${set.value.join(", ")}`
+        : "sites removed; no page names it";
+    } else {
+      edit = { key: "max_chars", value: BigInt(set.value) };
+      shown = `max_chars ${set.value}`;
+    }
+    const r = await editKept(kept.service, [edit]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    return { text: `${name}: ${shown}`, error: false };
+  },
+
+  /**
+   * `:api set <name> only +<entry>` or `-<entry>` (behaviour 57): one entry of `only` added or
+   * removed, and the operations in force before and after, counted from the cached index alone,
+   * since a command that edits a line makes no request. The last entry is never removed
+   * (onlyAfter).
+   * @param {string} name @param {boolean} add @param {string} entry
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setOnly(name, add, entry) {
+    const sign = add ? "+" : "-";
+    const kept = keptToEdit(name, `then :api set ${name} only ${sign}<entry>`);
+    if ("error" in kept) return { text: kept.error, error: true };
+    const { service } = kept;
+    const next = onlyAfter(service.only, add, entry, serviceFileName(name));
+    if ("same" in next) return { text: `${name}: ${shownName(next.same)}`, error: false };
+    if ("error" in next) return { text: `${name}: ${shownName(next.error)}`, error: true };
+    const location = locate(service);
+    const cachedEntry =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
+    const r = await editKept(service, [{ key: "only", value: next.only }]);
+    if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
+    const count = (/** @type {string[]} */ only, /** @type {CacheEntry} */ e) =>
+      countsOf(e.index, service, only).kept;
+    return {
+      text: onlyNotice(
+        name,
+        add,
+        entry,
+        cachedEntry
+          ? { before: count(service.only, cachedEntry), after: count(next.only, cachedEntry) }
+          : null,
+      ),
+      error: false,
+    };
+  },
+
+  /**
+   * What `:api set <name> base <address>` asks (behaviour 57, decision 50): the service as it is
+   * read now, and whether the new address moves the origin, which leaves the stored token bound
+   * to the old one (decision 6).
+   * @param {string} name @param {string} base  as checkBase wrote it
+   * @returns {{ service: ApiService, base: string, origin: string, newOrigin: boolean }
+   *   | { error: string }}
+   */
+  basePlan(name, base) {
+    const kept = keptToEdit(name, `then :api set ${name} base`);
+    if ("error" in kept) return kept;
+    const { service } = kept;
+    if (service.base === base) return { error: `${name}: base is ${base} already` };
+    const origin = new URL(base).origin;
+    return { service, base, origin, newOrigin: origin !== service.origin };
+  },
+
+  /**
+   * `y` on `:api set <name> base`'s question: the `base` line rewritten, only while the file
+   * still reads as the service the question showed. The token is not moved: it stays bound to
+   * the origin it was entered for, so a new origin gets nothing of the user's until a token is
+   * entered for it (behaviour 6).
+   * @param {ApiService} asked @param {string} base
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async setBase(asked, base) {
+    const r = await editKept(asked, [{ key: "base", value: base }]);
+    if ("error" in r) return { text: `${asked.name}: ${r.error}`, error: true };
+    const token =
+      signsIn(asked) && new URL(base).origin !== asked.origin
+        ? `; run :api token ${asked.name}`
+        : "";
+    return { text: `${asked.name}: base ${base}${token}`, error: false };
   },
 
   /**
    * Stores the token the masked field took for `name` (behaviour 5), bound to the origin of the
    * service's `base` as it was when the field opened: a `base` that changed meanwhile stores
    * nothing. What it says never holds the token.
+   * An expiry date typed after it (behaviour 76) is kept beside it, with the day it was entered;
+   * when the date is seven days away or less, this notice says its stage, which is then not said
+   * again.
+   * With `setsAuth` (behaviour 45), a kept service's `auth = "none"` is rewritten to
+   * `auth = "token"` first, and the token is stored only once that line is written.
    * @param {string} name @param {string} text  the field's value
    * @param {string} origin  the origin the field showed
+   * @param {string | null} [expiresText]  the date line's value
+   * @param {{ setsAuth?: ApiService, basic?: boolean }} [options]  `setsAuth`: the service as the
+   *   field showed it, when storing sets its `auth`; `basic`: the field took a user name and
+   *   password (behaviour 53), as the service signed in when it opened
    * @returns {Promise<{ text: string, error: boolean }>}
    */
-  async storeToken(name, text, origin) {
-    const checked = checkToken(text);
+  async storeToken(name, text, origin, expiresText = null, { setsAuth, basic } = {}) {
+    // The field checked the value as the service signed in when it opened.
+    /** @type {Pick<ApiService, "auth"> | null} */
+    const opened =
+      basic === undefined
+        ? (setsAuth ?? ApiHost.service(name))
+        : { auth: basic ? "basic" : "token" };
+    const checked = checkFor(opened)(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
+    const day = today();
+    // The field checked the date against its own day: one that passed at midnight since is
+    // still taken, so the token typed is not lost to the clock.
+    let dated = checkExpiry(expiresText ?? "", day);
+    if ("error" in dated) {
+      const late = checkExpiry(expiresText ?? "", dayBefore(day));
+      if (!("error" in late)) dated = late;
+    }
+    if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
+    const { expires } = dated;
+    const stage = expires ? expiryStage(expires, day).stage : "none";
+    let authSet = "";
+    if (setsAuth && ApiHost.service(name)?.auth === "none") {
+      if (setsAuth.origin !== origin) {
+        return { text: `api ${name}: nothing was stored`, error: true };
+      }
+      const r = await editKept(setsAuth, [{ key: "auth", value: "token" }]);
+      if ("error" in r)
+        return { text: `api ${name}: ${r.error}; no token was stored`, error: true };
+      authSet = `; auth = "token" is set in ${APIS_DIR}/${name}.toml`;
+    }
     const target = ApiHost.tokenTarget(name);
     if ("error" in target) return { text: `api ${name}: ${target.error}`, error: true };
-    if (target.service.origin !== origin) {
+    if (!signsIn(target.service)) {
+      return { text: `api ${name}: it has no auth = "token" now; nothing was stored`, error: true };
+    }
+    // A pair typed for basic authentication is no token, nor the other way round.
+    if (opened && checkedAs(opened) !== checkedAs(target.service)) {
       return {
-        text: `api ${name}: its base changed in ${APIS_FILE} while the field was open; nothing was stored`,
+        text: `api ${name}: its auth changed in ${APIS_DIR}/${name}.toml while the field was open; nothing was stored`,
         error: true,
       };
     }
+    if (target.service.origin !== origin) {
+      return {
+        text: `api ${name}: its base changed in ${APIS_DIR}/${name}.toml while the field was open; nothing was stored`,
+        error: true,
+      };
+    }
+    let dates;
     try {
-      await ApiKeys.set(name, checked.token, origin);
+      dates = await ApiKeys.set(
+        name,
+        checked.token,
+        origin,
+        { entered: day, expires, said: stage === "none" ? null : stage },
+        checkedAs(target.service),
+      );
     } catch (e) {
       // The error's text is not shown: it could carry what was typed.
       console.error("vimma: an API token could not be stored", /** @type {Thrown} */ (e)?.name);
-      return { text: `api ${name}: the token could not be stored`, error: true };
+      return { text: `api ${name}: the token could not be stored${authSet}`, error: true };
     }
-    return { text: `api ${name}: token stored; it is sent only to ${origin}`, error: false };
+    // Behaviour 63: a token entered again ends its refusal.
+    tokenChanged(name);
+    const stored = `api ${name}: token stored${authSet}; it is sent only to ${origin}`;
+    if (!dates && expires) {
+      return {
+        text: `${stored}; its expiry date could not be saved in the profile and lasts until Vimma quits`,
+        error: true,
+      };
+    }
+    return { text: `${stored}${expiryStored(expires, day)}`, error: false };
   },
 
   /**
@@ -789,28 +2799,52 @@ export const ApiHost = {
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async forgetToken(name) {
-    const had = await ApiKeys.delete(name);
+    // A try's token in memory goes too (behaviour 45).
+    const t = tries.get(name);
+    const held = !!t?.token && !serviceNamed(name);
+    if (t && held) {
+      t.token = null;
+      t.dates = null;
+    }
+    const had = (await ApiKeys.delete(name)) || held;
+    tokenChanged(name);
+    if (held) tokenChanged(tokenKey(name, true));
     // A service in force is named; any other name may be a token typed in its place.
     const who = serviceNamed(name) ? `api ${name}` : "api";
     return { text: had ? `${who}: token removed` : `${who}: no token was stored`, error: false };
   },
 
-  /** The services in force: the last good read of apis.toml. @returns {readonly ApiService[]} */
+  /** The services in force: each file of apis/ that reads. @returns {readonly ApiService[]} */
   get services() {
     return services;
   },
 
-  /** The last read's errors, each with `file: "apis.toml"` and its line. */
+  /** Every service file's errors, each with `file: "apis/<file name>"` and its line. */
   get errors() {
     return errors;
   },
 
-  /** apis.toml's path at the last read, "" while the feature is off. */
+  /**
+   * What the status bar shows of them (behaviour 29): one file's first error with its line, or,
+   * for several files, one line that counts them and names `:api`.
+   * @returns {ConfigError[]}
+   */
+  get statusErrors() {
+    const broken = rows.filter((r) => r.errors.length);
+    if (broken.length === 0) return [];
+    if (broken.length === 1) {
+      const e = /** @type {ConfigError} */ (broken[0]?.errors[0]);
+      return [{ ...e, ...(e.file ? { file: shownName(e.file) } : {}) }];
+    }
+    return [{ file: APIS_DIR, path: "", message: `${broken.length} files with errors · :api` }];
+  },
+
+  /** The folder apis/'s path at the last read, "" while the feature is off. */
   get file() {
     return filePath;
   },
 
-  /** `<profile>/vimma/apis/`, where the compiled indexes are kept. */
+  /** `<profile>/vimma/api-index/`, where the compiled indexes are kept. */
   get cacheDir() {
     return cacheDir();
   },
@@ -818,111 +2852,568 @@ export const ApiHost = {
   /**
    * A service's index with `only` applied: from memory, the cache, or a download or read and a
    * conversion in a worker (decision 9), with the error said when there is none.
+   * A try's index is the one held in memory with it (behaviour 31), never fetched again.
    * @param {string} name
-   * @param {{ force?: boolean }} [options]  force: fetch again (`:api refresh`), with the ETag
+   * @param {{ force?: boolean, owner?: ConnId | null }} [options]  force: fetch again
+   *   (`:api refresh`), with the ETag; owner: the connection asking, which sees its own tries
    * @returns {Promise<IndexResult>}
    */
-  async index(name, { force = false } = {}) {
+  async index(name, { force = false, owner = null } = {}) {
     // The pref may have turned off since the last poll, which is when the services are dropped.
     if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const service = serviceNamed(name);
+    const t = service ? null : liveTry(name, owner);
+    if (t) {
+      const at = serviceIndex(t.entry.index, t.service);
+      return {
+        index: selectOperations(at, t.service.only),
+        total: at.operations.length,
+        outside: outsideWithin(t.entry.index, at, t.service.only),
+      };
+    }
     if (!service) return { error: noService(name) };
-    const location = locate(service);
-    if (location.kind === "error") return { error: location.message };
-    const key = cacheKeySource(location);
-    let job = running.get(key);
-    if (!job || force) {
-      const fetching = fetchIndex(location, key, force).then(
-        (r) =>
-          "error" in r ? r : { index: r.entry.index, total: r.entry.index.operations.length },
-        (e) => {
-          console.error("vimma: API index failed", e);
-          return { error: "the description could not be converted" };
-        },
-      );
-      job = fetching;
-      running.set(key, fetching);
-      fetching.finally(() => {
-        if (running.get(key) === fetching) running.delete(key);
-      });
-    }
-    const r = await job;
-    if ("error" in r) {
-      problems.set(name, { spec: service.spec, message: r.error });
-      return r;
-    }
-    problems.delete(name);
-    return { index: selectOperations(r.index, service.only), total: r.total };
+    // Behaviour 58: nothing is downloaded or revalidated for a service that is off.
+    if (!service.enabled) return { error: offText(name) };
+    const r = await keptIndex(service, force);
+    if ("error" in r) return r;
+    // A widening this connection tries applies its own `only` (behaviour 55).
+    const only = (liveWidening(name, owner)?.service ?? service).only;
+    return {
+      index: selectOperations(r.index, only),
+      total: r.total,
+      outside: outsideWithin(r.whole, r.index, only),
+      ...(r.failed !== undefined ? { failed: r.failed } : {}),
+    };
   },
 
   /**
-   * `:api refresh <name>` (behaviour 26): the description fetched again, and what to say.
+   * An agent's proposal that names a service in force for it, before its question (behaviours
+   * 37 and 55, decision 48): a kept service, or the agent's own try. Refused as taken with
+   * another `spec` or `base`, or when it adds no operation; refused while another agent tries a
+   * widening of the same file, since `:api keep` writes one; and held to 100 operations with its
+   * new entries each keeping one (widening). The index is the service's own, never downloaded
+   * from the proposal: its `spec` is the service's.
+   * @param {Proposal} p  as checkProposal accepted it
+   * @param {ConnId} owner  the proposing connection
+   * @returns {Promise<PreparedWidening | { taken: string } | { error: string }>}
+   */
+  async prepareWidening(p, owner) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    const revoked = revokes;
+    const kept = serviceNamed(p.name);
+    const t = kept ? null : liveTry(p.name, owner);
+    // A try of `:api add` is every connection's, not this agent's to widen.
+    const current = kept
+      ? (liveWidening(p.name, owner)?.service ?? kept)
+      : t?.owner === owner
+        ? t?.service
+        : null;
+    if (!current) {
+      return {
+        taken: `Vimma already has a service named ${p.name}: propose another name, or use that one (vimma_api_find)`,
+      };
+    }
+    const taken = takenAs(current, p);
+    if (taken) return { taken };
+    const indexed = kept
+      ? await keptIndex(kept, false)
+      : { index: t ? serviceIndex(t.entry.index, t.service) : undefined };
+    if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    const widen = widening(/** @type {ApiIndex} */ (indexed.index), current, p);
+    if ("taken" in widen || "error" in widen) return widen;
+    const other = kept ? widenings.get(p.name) : undefined;
+    if (kept && other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+      return {
+        error: `another agent is trying a wider ${p.name} now; propose it again once that ends`,
+      };
+    }
+    return {
+      widen,
+      base: kept ?? current,
+      current,
+      tried: t ?? null,
+      access: accessText(current),
+      revokes: revoked,
+    };
+  },
+
+  /**
+   * `t` on a widening's question (behaviour 55, decision 48): the widened service is in force for
+   * `owner` alone, as a try is, until its connection ends, `:mcp revoke` or a restart, and
+   * `:api keep` writes it. A kept file's widening holds the file's other values, its token and
+   * writes included; an agent's own try is widened in place. Nothing is written. Refused when
+   * the feature is off, the file or the try changed meanwhile, another agent widened it
+   * meanwhile, or every try was ended since the question was asked.
+   * @param {Proposal} p @param {PreparedWidening} prepared @param {ConnId} owner
+   * @param {string} by  what `:api` calls that agent
+   * @returns {{ operations: number } | { error: string }}
+   */
+  tryWidening(p, prepared, owner, by) {
+    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
+    if (revokes !== prepared.revokes) {
+      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+    }
+    const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
+    const operations = prepared.widen.scope.inForce + prepared.widen.scope.added;
+    const values = {
+      name: p.name,
+      spec: prepared.base.spec,
+      base: prepared.base.base,
+      purpose: p.purpose,
+      only: prepared.widen.only,
+    };
+    const t = prepared.tried;
+    if (t) {
+      if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
+        return changedNow;
+      const service = triedService(values, { proposed: t.proposed, signIn: signInAs(t.service) });
+      if (!service) return { error: "the service would not read back widened; nothing was tried" };
+      t.service = service;
+      return { operations };
+    }
+    const kept = serviceNamed(p.name);
+    if (!kept || !sameService(kept, prepared.base)) return changedNow;
+    // Another widening of this agent's answered meanwhile: what this question counted is stale.
+    if (!sameService(liveWidening(p.name, owner)?.service ?? kept, prepared.current)) {
+      return changedNow;
+    }
+    const other = widenings.get(p.name);
+    if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+      return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
+    }
+    widenings.set(p.name, {
+      base: kept,
+      service: { ...kept, only: [...prepared.widen.only], purpose: p.purpose },
+      owner,
+      by,
+      ended: false,
+    });
+    return { operations };
+  },
+
+  /**
+   * `:api refresh <name>` (behaviours 26 and 65, decision 56): the description fetched again, and
+   * what it found among the operations in force: unchanged, new and gone, or why it failed, the
+   * last good index then staying in force.
    * @param {string} name
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async refresh(name) {
-    if (!serviceNamed(name)) return { text: noService(name), error: true };
+    const service = serviceNamed(name);
+    if (!service) return { text: noService(name), error: true };
+    if (ApiHost.isOff(name)) return { text: offText(name), error: true };
+    const location = locate(service);
+    const before =
+      location.kind === "error" ? null : await cached(cacheKeySource(location), { keep: false });
     const r = await ApiHost.index(name, { force: true });
-    if ("error" in r) return { text: `api ${name}: ${r.error}`, error: true };
-    const count = operationsText({
-      kept: r.index.operations.length,
-      total: r.total,
-      truncated: r.index.truncated,
-    });
-    return { text: `api ${name}: ${count}`, error: false };
+    if ("error" in r || r.failed !== undefined) {
+      const reason = "error" in r ? r.error : /** @type {string} */ (r.failed);
+      return { text: refreshNotice(name, { kind: "failed", reason }), error: true };
+    }
+    if (!before) {
+      const operations = operationsText({
+        kept: r.index.operations.length,
+        total: r.total,
+        truncated: r.index.truncated,
+        outside: r.outside,
+      });
+      return { text: refreshNotice(name, { kind: "first", operations }), error: false };
+    }
+    const { added, gone } = operationChanges(
+      selectOperations(serviceIndex(before.index, service), service.only).operations,
+      r.index.operations,
+    );
+    return {
+      text: refreshNotice(name, { kind: "changes", added: added.length, gone: gone.length }),
+      error: false,
+    };
   },
 
   /**
-   * `:api`'s list (behaviour 26), for about:vimma: each service with its operation count when
-   * its index is cached, never downloading one.
-   * @returns {Promise<{ name: string, base: string, auth: string, token: boolean, line: number,
-   *   proposed: boolean, operations: string | null, error: string | null }[]>}
+   * `:api list` (behaviour 26, decision 60) and about:vimma: each service file of the folder, by
+   * name, with its state, and for a file that reads its base, auth, token state, write and
+   * operation count when its index is cached, never downloading one; a file with an error is
+   * listed with its first error and line, so no file is missing from the list.
+   * @returns {Promise<ApiListRow[]>}
    */
   async list() {
-    return Promise.all(
-      services.map(async (s) => {
+    /** @type {ApiListRow[]} behaviour 34: the tries, running or ended, after the files */
+    const tried = [...tries].flatMap(([name, t]) =>
+      serviceNamed(name)
+        ? []
+        : [
+            {
+              fileName: "",
+              name,
+              file: "",
+              description: null,
+              state: t.ended
+                ? /** @type {const} */ ("tried, ended")
+                : /** @type {const} */ ("tried"),
+              // Who tried it comes from Vimma, not from the agent's self-reported name alone, so
+              // an agent that calls itself ":api add" cannot pass for the user.
+              by: t.owner === null ? "you (:api add)" : `agent ${t.by}`,
+              error: null,
+              base: t.service.base,
+              purpose: t.service.purpose,
+              auth: t.service.auth,
+              token: !!t.token,
+              refused: t.token ? refusedAt(tokenKey(name, true), t.service.origin) : null,
+              write: false,
+              operations: operationsText(countsOf(t.entry.index, t.service, t.service.only)),
+              paused: rates.servicePause(t.service, Date.now()),
+            },
+          ],
+    );
+    // Read once, without decrypting (behaviour 76): the list never asks for a keyring.
+    const records = services.some(signsIn) ? await ApiKeys.records() : new Map();
+    const files = await Promise.all(
+      rows.map(async (row) => {
+        const s = row.service;
+        const shown = shownPath(row.path);
+        if (!s) {
+          const e = /** @type {ConfigError} */ (row.errors[0]);
+          return {
+            fileName: row.fileName,
+            name: serviceStem(row.fileName) ?? (row.fileName || APIS_DIR),
+            file: shown,
+            description: null,
+            state: /** @type {const} */ ("error"),
+            error: formatConfigError(e, row.fileName),
+            base: null,
+            auth: null,
+            token: false,
+            write: false,
+            operations: null,
+          };
+        }
         const location = locate(s);
-        const problem = problems.get(s.name);
+        const p = problems.get(s.name);
+        const problem = p?.spec === s.spec ? p : null;
+        const w = widenedFile(s.name);
         let operations = null;
-        let error = problem?.spec === s.spec ? problem.message : null;
+        let wider = "";
+        /** @type {string | null} */
+        let error = null;
+        /** @type {number | null} */
+        let unreachable = null;
         if (location.kind === "error") error = location.message;
-        else {
+        else if (location.kind === "file" && problem) {
+          // Decision 27: a description file that no longer converts leaves no index in force,
+          // so neither its old count nor a last good index is claimed.
+          error = problem.message;
+        } else {
           const entry = await cached(cacheKeySource(location), { keep: false });
           if (entry) {
-            operations = operationsText({
-              kept: selectOperations(entry.index, s.only).operations.length,
-              total: entry.index.operations.length,
-              truncated: entry.index.truncated,
-            });
+            /** @param {readonly string[]} only */
+            const count = (only) => operationsText(countsOf(entry.index, s, only));
+            operations = count(s.only);
+            if (w) wider = count(w.service.only);
           }
+          // Behaviour 65: since when; why, too, when no index says what the service has.
+          unreachable = problem?.since ?? null;
+          if (problem && !entry) error = problem.message;
         }
+        const json = ownDescription(s);
         return {
+          fileName: row.fileName,
           name: s.name,
-          base: s.base,
-          auth: s.auth,
-          token: s.auth === "token" && (await ApiKeys.peek(s.name, s.origin)) !== false,
-          line: s.line,
-          proposed: s.proposed,
-          operations,
+          file: shown,
+          description: json ? shownPath(PathUtils.join(filePath, json)) : null,
+          state: s.proposed ? /** @type {const} */ ("proposed") : /** @type {const} */ ("kept"),
           error,
+          base: s.base,
+          purpose: s.purpose,
+          auth: s.auth,
+          token: signsIn(s) && (await ApiKeys.peek(s.name, s.origin)) !== false,
+          expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
+          refused: signsIn(s) ? refusedAt(s.name, s.origin) : null,
+          write: s.write,
+          off: !s.enabled,
+          operations,
+          unreachable,
+          // Behaviours 48 and 66: a paused service, with the time it resumes.
+          paused: rates.servicePause(s, Date.now()),
+          // Behaviour 55: a widening an agent tries, or tried, until `:api keep` writes it.
+          widened: w ? { by: `agent ${w.by}`, ended: w.ended, operations: wider } : null,
         };
       }),
     );
+    return [...files, ...tried];
+  },
+
+  /**
+   * The stored tokens that no service uses (behaviour 64, decision 55), for the section after
+   * `:api`'s services: read from the record beside each token and the logins' names, never
+   * decrypting one, so that the list never asks for a keyring; while login storage is locked,
+   * from the record alone. A record whose login is found gone is dropped.
+   * @returns {Promise<(UnusedToken & { stamp: string | null })[]>}  `stamp`: its logins' stamp,
+   *   which `d` checks again after the yes; null when login storage is locked
+   */
+  async unusedTokens() {
+    if (!ApiHost.enabled) return [];
+    const [records, logins] = await Promise.all([ApiKeys.records(), ApiKeys.names()]);
+    const found = unusedTokens({
+      records,
+      logins,
+      services: new Map(services.filter(signsIn).map((s) => [s.name, s.origin])),
+      files: new Set(ApiHost.fileNames),
+      tries: new Set(tries.keys()),
+    });
+    for (const name of found.gone) await ApiKeys.dropRecord(name, records.get(name));
+    return found.unused.map((t) => ({ ...t, stamp: logins?.get(t.name) ?? null }));
+  },
+
+  /**
+   * `y` on the question of `d` on a token without a service (behaviour 64): the token forgotten,
+   * only while it is still unused and its record is the one the question showed, so that a token
+   * entered meanwhile is never the one forgotten.
+   * @param {UnusedToken & { stamp: string | null }} asked  as unusedTokens listed it
+   * @returns {Promise<{ text: string, error: boolean }>}
+   */
+  async forgetUnused(asked) {
+    const name = shownName(asked.name);
+    const changed = {
+      text: `api ${name}: the token changed after the question; nothing was forgotten`,
+      error: true,
+    };
+    const now = (await ApiHost.unusedTokens()).find((t) => t.name === asked.name);
+    if (
+      !now ||
+      now.origin !== asked.origin ||
+      now.entered !== asked.entered ||
+      now.now !== asked.now ||
+      now.stamp !== asked.stamp
+    ) {
+      return changed;
+    }
+    // A record that says the token is bound elsewhere may be out of date (its write failed when
+    // the token was entered again), and the token then works: checked after the yes, the one
+    // step here that decrypts, before a working token is forgotten, and kept when it cannot be
+    // read (review of behaviour 64).
+    const base = asked.now;
+    const bound = base === null ? false : await ApiKeys.boundTo(asked.name, base);
+    if (bound === null) {
+      return {
+        text: `api ${name}: its token could not be read to check where it is bound; nothing was forgotten`,
+        error: true,
+      };
+    }
+    if (bound && base !== null) {
+      const record = (await ApiKeys.records()).get(asked.name);
+      if (record) await ApiKeys.dropRecord(asked.name, record);
+      return {
+        text: `api ${name}: its token is bound to ${shownName(base)}, the origin its base names; nothing was forgotten`,
+        error: true,
+      };
+    }
+    // No stamp: login storage was locked, and the record alone listed it.
+    const forgotten =
+      asked.stamp === null
+        ? await ApiKeys.delete(asked.name)
+        : await ApiKeys.deleteIf(asked.name, asked.stamp);
+    if (!forgotten) return changed;
+    tokenChanged(asked.name);
+    return { text: `api ${name}: token forgotten`, error: false };
+  },
+
+  /**
+   * What the view of the list's row `id` shows (behaviour 60, decision 53): a service file's, by
+   * its file's name, or a try's, by `tried:<name>`; null when it is no longer there. Like the
+   * list it never downloads a description and never decrypts a token, so that opening it never
+   * makes a request or asks for the primary password or a keyring.
+   * @param {string} id  the row's ApiItem.apiId
+   * @returns {Promise<ApiViewData | null>}
+   */
+  async view(id) {
+    const now = Date.now();
+    /** @param {{ name: string, origin: string }} s */
+    const activity = (s) => ({
+      pause: rates.servicePause(s, now),
+      loops: rates.connectionPauses(s, now),
+      lastCall: rates.lastCall(s),
+    });
+    if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
+      const name = id.slice(TRIED_ID.length);
+      const t = tries.get(name);
+      if (!t || serviceNamed(name)) return null;
+      const s = t.service;
+      return {
+        name,
+        state: t.ended ? "tried, ended" : "tried",
+        proposed: t.proposed,
+        by: t.owner === null ? "you (:api add)" : `agent ${t.by}`,
+        base: s.base,
+        spec: s.spec,
+        auth: s.auth,
+        tokenHeader: s.tokenHeader,
+        tokenQuery: s.tokenQuery,
+        token: signsIn(s) ? (t.token ? "held" : "missing") : "none",
+        refused: t.token ? refusedAt(tokenKey(name, true), s.origin) : null,
+        purpose: s.purpose,
+        only: s.only,
+        operations: countsOf(t.entry.index, s, s.only),
+        write: false,
+        ...activity(s),
+        file: "",
+        description: null,
+        error: null,
+      };
+    }
+    const row = rows.find((r) => r.fileName === id);
+    if (!row) return null;
+    const stem = serviceStem(row.fileName);
+    const name = stem ?? (row.fileName || APIS_DIR);
+    const s = row.service;
+    /** @type {ServicePartial} */
+    const p = s ?? row.partial ?? {};
+    const origin = s?.origin ?? row.partial?.origin;
+    /**
+     * Read without decrypting (ApiKeys.peek and the readable records of behaviour 76).
+     * @type {ViewToken}
+     */
+    let token = null;
+    if (p.auth === "none") token = "none";
+    else if (p.auth !== undefined && origin && stem && isServiceName(stem)) {
+      if ((await ApiKeys.peek(stem, origin)) === false) token = "missing";
+      else {
+        const record = (await ApiKeys.records()).get(stem);
+        token =
+          record && record.origin === origin
+            ? { entered: record.entered, expires: record.expires }
+            : "unknown";
+      }
+    }
+    /** @type {ApiViewData["operations"]} */
+    let operations = null;
+    let error = null;
+    /** @type {ApiViewData["unreachable"]} */
+    let unreachable = null;
+    if (!s) {
+      error = formatConfigError(/** @type {ConfigError} */ (row.errors[0]), row.fileName);
+    } else {
+      const location = locate(s);
+      const problem = problems.get(s.name);
+      const failed = problem?.spec === s.spec ? problem : null;
+      // Behaviour 65: since when, and why, after `spec`; a description file's error has no last
+      // good index (decision 27), so it is the error, without a count.
+      if (failed && location.kind === "url") {
+        unreachable = { since: failed.since, reason: failed.message };
+      }
+      if (location.kind === "error") error = location.message;
+      else if (location.kind === "file" && failed) error = failed.message;
+      else {
+        const entry = await cached(cacheKeySource(location), { keep: false });
+        if (entry) {
+          operations = countsOf(entry.index, s, s.only);
+        }
+      }
+    }
+    const json = s ? ownDescription(s) : null;
+    return {
+      name,
+      state: s ? "kept" : "error",
+      proposed: p.proposed ?? false,
+      off: s ? !s.enabled : false,
+      base: p.base,
+      spec: p.spec,
+      auth: p.auth,
+      tokenHeader: p.tokenHeader,
+      tokenQuery: p.tokenQuery,
+      token,
+      refused: s && token !== "missing" ? refusedAt(s.name, s.origin) : null,
+      purpose: p.purpose,
+      only: p.only,
+      operations,
+      write: p.write,
+      writeAllowance: p.writeAllowance,
+      ...(s && origin
+        ? activity({ name: s.name, origin })
+        : { pause: null, loops: [], lastCall: null }),
+      file: shownPath(row.path),
+      description: json ? shownPath(PathUtils.join(filePath, json)) : null,
+      error,
+      unreachable,
+    };
   },
 
   /**
    * A service's operation count after `only` when its index is cached, never downloading one:
    * `vimma_api_find`'s list (behaviour 9). Null when there is none yet.
-   * @param {string} name
+   * A try's count is its index's in memory.
+   * @param {string} name @param {ConnId | null} [owner]  the connection asking
    * @returns {Promise<number | null>}
    */
-  async cachedCount(name) {
+  async cachedCount(name, owner = null) {
+    return (await ApiHost.cachedCounts(name, owner))?.kept ?? null;
+  },
+
+  /**
+   * cachedCount's count with the operations left out for their servers (behaviour 54), which
+   * `vimma_api_find`'s list says beside it; null when no index is cached yet.
+   * @param {string} name @param {ConnId | null} [owner]  the connection asking
+   * @returns {Promise<{ kept: number, outside: number } | null>}
+   */
+  async cachedCounts(name, owner = null) {
     const s = serviceNamed(name);
+    const t = s ? null : liveTry(name, owner);
+    if (t) return countsOf(t.entry.index, t.service, t.service.only);
     if (!s || !ApiHost.enabled) return null;
     const location = locate(s);
     if (location.kind === "error") return null;
     const entry = await cached(cacheKeySource(location), { keep: false });
-    return entry ? selectOperations(entry.index, s.only).operations.length : null;
+    const only = (liveWidening(name, owner)?.service ?? s).only;
+    return entry ? countsOf(entry.index, s, only) : null;
+  },
+
+  /** Tests: every try forgotten, as at a restart. */
+  forgetTriesForTests() {
+    tries.clear();
+    widenings.clear();
+  },
+
+  /** The local date a token's expiry date is compared with (behaviour 76). */
+  today() {
+    return today();
+  },
+
+  /**
+   * The notices of the tokens whose expiry date reached a stage not yet said (behaviour 76),
+   * joined, or "": each stage once a token, also across a restart, and only the stage in force,
+   * not one passed while Vimma did not look. Only a service in force with `auth = "token"` whose
+   * token is bound to the origin of its `base` now; nothing is decrypted. Called on each read of
+   * apis/, so a new local day is seen within one poll.
+   */
+  async takeExpiryNotices() {
+    const named = services.filter(signsIn);
+    if (!named.length) return "";
+    const records = await ApiKeys.records();
+    const day = today();
+    const said = [];
+    for (const s of named) {
+      const r = records.get(s.name);
+      if (!r?.expires || r.origin !== s.origin) continue;
+      const { stage } = expiryStage(r.expires, day);
+      if (stage === "none" || !laterStage(stage, r.said)) continue;
+      // A record left behind by a login removed elsewhere names no token: it goes, so that it
+      // is neither said nor looked up again.
+      if ((await ApiKeys.exists(s.name)) === false) {
+        await ApiKeys.dropRecord(s.name, r);
+        continue;
+      }
+      // Marked only while the record is the one read: a token entered meanwhile has its own.
+      if (await ApiKeys.markSaid(s.name, stage, r)) said.push(expiryNotice(s.name, r.expires, day));
+    }
+    return said.join(" · ");
+  },
+
+  /**
+   * Tests: the local date as `YYYY-MM-DD` in place of the clock's, or null for the clock.
+   * @param {string | null} day
+   */
+  setTodayForTests(day) {
+    todayForTests = day;
   },
 
   /** Tests: forget the indexes in memory, as a new session starts without them. */
@@ -930,10 +3421,16 @@ export const ApiHost = {
     memory.clear();
   },
 
-  /** Tests: the cache, the memory and the failures emptied. */
+  /** Tests: the cache, the memory, the failures and the rates and pauses emptied. */
   async clearCacheForTests() {
     memory.clear();
     problems.clear();
+    failedAt.clear();
+    // A pause or a loop record would otherwise carry from one test's service into the next's.
+    rates.clear();
+    refusals.clear();
+    tokenGens.clear();
+    refusalSaid.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
   },
 };

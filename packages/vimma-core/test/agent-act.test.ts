@@ -12,6 +12,8 @@ import {
   newestEntries,
   parseConsoleEntry,
   requestFailure,
+  logFailedRequest,
+  newRequestLog,
   scriptErrorLevel,
   scriptErrorSource,
   AGENT_ELEMENTS,
@@ -495,6 +497,89 @@ describe("compact element lists (agent-speed S4)", () => {
     expect(sites.get(1, `https://s${ListedSites.max}.example`)?.size).toBe(1);
     sites.set(1, "https://s1.example", ["y"]);
     expect([...(sites.get(1, "https://s1.example") ?? [])]).toEqual(["y"]);
+  });
+});
+
+// docs/specs/lean-page-reading.md Design 12: an agent's list writes a link by its label, kind and
+// text, and names the site of a link that leaves the page's site; `hrefs` writes every href as
+// before, and the socket's list keeps them unless asked without.
+describe("element lists without href (lean-page-reading Design 12)", () => {
+  const form = { key: "1:0", method: "get", action: "https://shop.example/search" };
+  const el = (label: string, info: AgentElementInfo, more: Partial<AgentElementTarget> = {}) => ({
+    label,
+    target: { rect, kind: "click", info, ...more },
+  });
+  const page = [
+    el("a", { kind: "link", text: "Dairy" }, { href: "https://shop.example/c/dairy" }),
+    el(
+      "s",
+      { kind: "link", text: "Recipes" },
+      { href: "https://recipes.example/oat?ref=shop", site: "recipes.example" },
+    ),
+    el("d", { kind: "field", text: "", type: "search", value: "oat" }, { form }),
+  ];
+
+  test("agent-act: an element list leaves out href unless hrefs is true", () => {
+    const lean = agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: false });
+    expect(lean.text.split("\n")).toEqual([
+      // The form's action stays: it says where the form sends what is typed into it.
+      '{"form":1,"method":"get","action":"https://shop.example/search"}',
+      '{"label":"a","kind":"link","text":"Dairy"}',
+      '{"label":"s","kind":"link","text":"Recipes","site":"recipes.example"}',
+      '{"label":"d","kind":"field","text":"","type":"search","value":"oat","form":1}',
+    ]);
+    const whole = [
+      '{"form":1,"method":"get","action":"https://shop.example/search"}',
+      '{"label":"a","kind":"link","text":"Dairy","href":"https://shop.example/c/dairy"}',
+      '{"label":"s","kind":"link","text":"Recipes","href":"https://recipes.example/oat?ref=shop"}',
+      '{"label":"d","kind":"field","text":"","type":"search","value":"oat","form":1}',
+    ];
+    // With hrefs, and by default, the lines are as before: the href, and no site beside it.
+    for (const list of [
+      agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: true }),
+      agentElementList(page, AGENT_ELEMENTS.bytes),
+    ]) {
+      expect(list.text.split("\n")).toEqual(whole);
+    }
+  });
+
+  test("agent-act: a link that leaves the page's site names its site", () => {
+    const list = agentElementList(
+      [
+        el(
+          "a",
+          { kind: "link", text: "Mail us" },
+          { href: "mailto:a@shop.example", site: "mailto:" },
+        ),
+        // The parent's host, cleaned as page text is: one line, cut at a host's 253 characters.
+        el(
+          "s",
+          { kind: "link", text: "Far" },
+          { href: "https://far.example/", site: `f‮ar.${"x".repeat(300)}` },
+        ),
+        // A site with no href to go with it is no link's, and is not written.
+        el("d", { kind: "button", text: "Go" }, { site: "other.example" }),
+      ],
+      AGENT_ELEMENTS.bytes,
+      undefined,
+      { hrefs: false },
+    );
+    const [mail, far, go] = list.text.split("\n").map((l) => JSON.parse(l));
+    expect(mail).toEqual({ label: "a", kind: "link", text: "Mail us", site: "mailto:" });
+    expect(far.site.startsWith("far.xxx")).toBe(true);
+    expect([...far.site]).toHaveLength(253);
+    expect(go).toEqual({ label: "d", kind: "button", text: "Go" });
+  });
+
+  test("a list with hrefs after one without gives its links' lines again", () => {
+    const seen = new Set(
+      agentElementList(page, AGENT_ELEMENTS.bytes, undefined, { hrefs: false }).lines,
+    );
+    const again = agentElementList(page, AGENT_ELEMENTS.bytes, seen, { hrefs: true });
+    // The field's line is the same either way; each link's now says more than the last list did.
+    expect(again.repeated).toEqual(["d"]);
+    expect(again.text).toContain('"href":"https://shop.example/c/dairy"');
+    expect(again.text).toContain('"href":"https://recipes.example/oat?ref=shop"');
   });
 });
 
@@ -1054,6 +1139,93 @@ describe("console reads (F22-F24)", () => {
     expect(requestFailure(200, "NS_BINDING_RETARGETED")).toBe(null);
   });
 
+  describe("the request log: one entry per request (F22)", () => {
+    const at = (url: string, more: object = {}) => ({
+      method: "GET",
+      url,
+      status: 404,
+      type: "image",
+      time: 1,
+      ...more,
+    });
+
+    test("a request Firefox stops twice is one entry, with the second stop's error", () => {
+      // An image channel imagelib cancels after its 404 notifies http-on-stop-request again.
+      const log = newRequestLog();
+      logFailedRequest(log, at("/a.png"), 7);
+      logFailedRequest(log, at("/a.png", { error: "NS_IMAGELIB_ERROR_FAILURE", time: 2 }), 7);
+      expect(log.entries).toEqual([
+        {
+          method: "GET",
+          url: "/a.png",
+          status: 404,
+          error: "NS_IMAGELIB_ERROR_FAILURE",
+          type: "image",
+          time: 1,
+        },
+      ]);
+      expect(JSON.stringify(log.entries[0])).toBe(
+        '{"method":"GET","url":"/a.png","status":404,"error":"NS_IMAGELIB_ERROR_FAILURE",' +
+          '"type":"image","time":1}',
+      );
+      expect(log.channels.get(7)).toBe(log.entries[0]);
+      // A third stop keeps what the entry has.
+      logFailedRequest(log, at("/a.png", { status: 500, error: "NS_ERROR_X", time: 3 }), 7);
+      expect(log.entries).toEqual([at("/a.png", { error: "NS_IMAGELIB_ERROR_FAILURE" })]);
+    });
+
+    test("an entry without a status takes the one a later stop has", () => {
+      const log = newRequestLog();
+      const first = { method: "GET", url: "/b", error: "NS_ERROR_X", type: "fetch", time: 1 };
+      logFailedRequest(log, first, 3);
+      logFailedRequest(log, at("/b", { type: "fetch", time: 2 }), 3);
+      expect(JSON.stringify(log.entries)).toBe(
+        '[{"method":"GET","url":"/b","status":404,"error":"NS_ERROR_X","type":"fetch","time":1}]',
+      );
+    });
+
+    test("a request the page makes again is another entry", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/a.js", { type: "script" }), 1);
+      logFailedRequest(log, at("/a.js", { type: "script" }), 2);
+      logFailedRequest(log, at("/b.json", { type: "fetch" }), 3);
+      logFailedRequest(log, at("/b.json", { type: "fetch" }), 4);
+      expect(log.entries.map((e) => e.url)).toEqual(["/a.js", "/a.js", "/b.json", "/b.json"]);
+    });
+
+    test("the log keeps the newest `max` entries and forgets the channels of the rest", () => {
+      const log = newRequestLog();
+      for (let i = 0; i < 5; i++) logFailedRequest(log, at(`/${i}`, { time: i }), i, 2);
+      expect(log.entries.map((e) => e.url)).toEqual(["/3", "/4"]);
+      expect([...log.channels.keys()]).toEqual([3, 4]);
+      // A late stop of a forgotten request starts a new entry rather than reviving the old one.
+      logFailedRequest(log, at("/0", { time: 9 }), 0, 2);
+      expect(log.entries.map((e) => e.url)).toEqual(["/4", "/0"]);
+      expect([...log.channels.keys()]).toEqual([4, 0]);
+    });
+
+    test("a preload's entry keeps its mark through a second stop (#1798)", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/p.png", { preload: true }), 5);
+      logFailedRequest(log, at("/p.png", { error: "NS_IMAGELIB_ERROR_FAILURE", time: 2 }), 5);
+      expect(JSON.stringify(log.entries)).toBe(
+        '[{"method":"GET","url":"/p.png","status":404,"error":"NS_IMAGELIB_ERROR_FAILURE",' +
+          '"type":"image","preload":true,"time":1}]',
+      );
+      // The element's own request of the same URL is another channel, without the mark.
+      logFailedRequest(log, at("/p.png", { time: 3 }), 6);
+      expect(log.entries.map((e) => e.preload)).toEqual([true, undefined]);
+    });
+
+    test("the default size is AGENT_CONSOLE.log", () => {
+      const log = newRequestLog();
+      for (let i = 0; i < AGENT_CONSOLE.log + 5; i++) logFailedRequest(log, at(`/${i}`), i);
+      expect(log.entries).toHaveLength(AGENT_CONSOLE.log);
+      expect(log.entries[0]?.url).toBe("/5");
+      expect(log.channels.size).toBe(AGENT_CONSOLE.log);
+    });
+  });
+
   test("an entry from a content process is checked, and its strings cut", () => {
     const entry = {
       level: "error",
@@ -1237,6 +1409,30 @@ describe("console reads: bounded work and URLs without credentials (F24, M30)", 
     expect(JSON.parse(r.errors).file).toBe("https://example.com/app.js");
     expect(JSON.parse(r.requests).url).toBe("https://example.com/api");
     expect(r.errors + r.requests).not.toContain("secret");
+  });
+
+  test("a preload's request line says preload: true, and only a preload's (#1798)", () => {
+    const req = (time: number, more: object = {}) => ({
+      method: "GET",
+      url: `https://example.com/${time}.js`,
+      status: 404,
+      type: "script",
+      time,
+      ...more,
+    });
+    const r = consoleLists(
+      [],
+      [req(1, { preload: true }), req(2), req(3, { preload: false }), req(4, { preload: "yes" })],
+      0,
+      AGENT_CONSOLE.bytes,
+    );
+    expect(r.requests.split("\n")).toEqual([
+      '{"method":"GET","url":"https://example.com/4.js","status":404,"type":"script","time":4}',
+      '{"method":"GET","url":"https://example.com/3.js","status":404,"type":"script","time":3}',
+      '{"method":"GET","url":"https://example.com/2.js","status":404,"type":"script","time":2}',
+      '{"method":"GET","url":"https://example.com/1.js","status":404,"type":"script",' +
+        '"preload":true,"time":1}',
+    ]);
   });
 
   // Issue #1198: the cut to AGENT_CONSOLE.url came before the user name and password were

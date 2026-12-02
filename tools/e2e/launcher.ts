@@ -338,6 +338,12 @@ export function browserEnv(
   env.TZ = "UTC";
   env.GTK_THEME = "Adwaita";
   env.MOZ_CRASHREPORTER_DISABLE = "1";
+  // No session bus, so nothing reaches the developer's desktop over D-Bus (issue #1837): the
+  // system notification backend then shows nothing, where alerts.useSystemBackend=false would
+  // open Firefox's own alert window over the screenshots. Unset is not enough: GLib then uses
+  // $XDG_RUNTIME_DIR/bus, the desktop's bus. A scenario with `sessionBus` replaces this with its
+  // own private bus.
+  env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
   if (fontconfig) env.FONTCONFIG_FILE = fontconfig;
   if (headless) env.MOZ_HEADLESS = "1";
   if (display) {
@@ -383,20 +389,50 @@ const XVFB_PACKAGES =
 
 export type Display = { display: string; fbFile: string; stop: () => Promise<void> };
 
+const FIRST_DISPLAY = 100;
+const LAST_DISPLAY = 999;
+/** Starts tried when other servers keep taking the display picked (see startXvfb). */
+const XVFB_ATTEMPTS = 5;
+
 /**
- * Xvfb's arguments: a free display reported on fd 3, the screen at 24-bit depth and 96 dpi,
- * black root, no cursor, the framebuffer kept as an XWD file in `fbdir` (the capture path).
+ * The display for the harness's Xvfb: the first from :100 with neither a socket
+ * (/tmp/.X11-unix/X<n>) nor a lock file (/tmp/.X<n>-lock). With -displayfd, Xvfb neither writes
+ * nor reads lock files and counts a display as free when nobody holds its abstract socket
+ * (@/tmp/.X11-unix/X<n>); it then replaces the socket file at that path and removes it on exit.
+ * A desktop's Xwayland can listen on the path alone, so Xvfb left to choose took :0, and its
+ * exit removed /tmp/.X11-unix/X0 and cut every X11 app on the desktop off. Hence an explicit
+ * display, chosen by the files and far above the low numbers desktops use.
+ * @param exists whether a path exists (existsSync; a set of paths in the tests)
+ * @param from the first display to try (one past the last pick, on a retry)
+ */
+export function pickDisplay(
+  exists: (path: string) => boolean = existsSync,
+  from: number = FIRST_DISPLAY,
+): number {
+  for (let n = from; n <= LAST_DISPLAY; n++) {
+    if (!exists(`/tmp/.X11-unix/X${n}`) && !exists(`/tmp/.X${n}-lock`)) return n;
+  }
+  throw new Error(`no free X display from :${from} to :${LAST_DISPLAY}`);
+}
+
+/**
+ * Xvfb's arguments: `display`, reported on fd 3 once it is ready, the screen at 24-bit depth and
+ * 96 dpi, black root, no cursor, the framebuffer kept as an XWD file in `fbdir` (the capture
+ * path).
  */
 export function xvfbArgs({
+  display,
   width,
   height,
   fbdir,
 }: {
+  display: number;
   width: number;
   height: number;
   fbdir: string;
 }) {
   return [
+    `:${display}`,
     "-displayfd",
     "3",
     "-screen",
@@ -414,9 +450,15 @@ export function xvfbArgs({
   ];
 }
 
+/** Xvfb's words when another server holds the display's abstract socket. */
+const DISPLAY_TAKEN = /Cannot establish any listening sockets/;
+
 /**
- * Start Xvfb (see xvfbArgs). An abort `signal` while it starts kills it and removes the fbdir;
- * every failure path does too, so nothing outlives a cancelled launch.
+ * Start Xvfb (see xvfbArgs) on the display pickDisplay gives. Another server can take that
+ * display between the pick and Xvfb's start (another lane's harness): Xvfb then exits saying so,
+ * and the next free display is tried, up to XVFB_ATTEMPTS starts. An abort `signal` while it
+ * starts kills it and removes the fbdir; every failure path does too, so nothing outlives a
+ * cancelled launch.
  */
 export async function startXvfb({
   width,
@@ -425,6 +467,7 @@ export async function startXvfb({
   timeoutMs = 10_000,
   signal,
   env = process.env,
+  exists = existsSync,
 }: {
   width: number;
   height: number;
@@ -432,14 +475,47 @@ export async function startXvfb({
   timeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
+  exists?: (path: string) => boolean;
 }): Promise<Display> {
   if (!bin || !existsSync(bin))
     throw new Error(`Xvfb not found (${bin ?? "not on PATH"}); ${XVFB_PACKAGES}`);
+  let from = FIRST_DISPLAY;
+  for (let attempt = 1; ; attempt++) {
+    const display = pickDisplay(exists, from);
+    try {
+      return await startXvfbOn({ display, width, height, bin, timeoutMs, signal, env });
+    } catch (e) {
+      if (!(e instanceof DisplayTaken) || attempt >= XVFB_ATTEMPTS) throw e;
+      from = display + 1;
+    }
+  }
+}
+
+class DisplayTaken extends Error {}
+
+/** One start of Xvfb on `display`; rejects with DisplayTaken when another server holds it. */
+async function startXvfbOn({
+  display,
+  width,
+  height,
+  bin,
+  timeoutMs,
+  signal,
+  env,
+}: {
+  display: number;
+  width: number;
+  height: number;
+  bin: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+  env: Record<string, string | undefined>;
+}): Promise<Display> {
   signal?.throwIfAborted();
   const fbdir = mkdtempSync(join(tmpdir(), "vimma-e2e-xvfb-"));
   let child: ChildProcess;
   try {
-    child = spawn(bin, xvfbArgs({ width, height, fbdir }), {
+    child = spawn(bin, xvfbArgs({ display, width, height, fbdir }), {
       stdio: ["ignore", "ignore", "pipe", "pipe"],
       detached: true,
       env,
@@ -458,7 +534,7 @@ export async function startXvfb({
       rmSync(fbdir, { recursive: true, force: true });
     })());
   try {
-    const display = await new Promise<string>((resolve, reject) => {
+    const ready = await new Promise<string>((resolve, reject) => {
       let out = "";
       const done = () => {
         clearTimeout(timer);
@@ -487,10 +563,22 @@ export async function startXvfb({
       });
       child.on("exit", (code) => {
         done();
-        reject(new Error(`Xvfb exited with code ${code}: ${stderr.trim()}`));
+        const fail = () => {
+          const message = `Xvfb exited with code ${code}: ${stderr.trim()}`;
+          reject(DISPLAY_TAKEN.test(stderr) ? new DisplayTaken(message) : new Error(message));
+        };
+        // 'exit' can come before the last of stderr (Node's child_process docs), and the words
+        // that say the display was taken are its last: wait for its end, briefly.
+        const err = child.stderr;
+        if (!err || err.readableEnded) return fail();
+        const late = setTimeout(fail, 500);
+        err.once("end", () => {
+          clearTimeout(late);
+          fail();
+        });
       });
     });
-    return { display, fbFile: join(fbdir, "Xvfb_screen0"), stop };
+    return { display: ready, fbFile: join(fbdir, "Xvfb_screen0"), stop };
   } catch (e) {
     await stop();
     throw e;
@@ -803,7 +891,7 @@ export async function quitBrowser({
  * `external` step's vimma-open) forwards its command line over reaches the browser under test,
  * never the developer's own Vimma.
  */
-export type Bus = { address: string; stop: () => Promise<void> };
+export type Bus = { address: string; pid: number | undefined; stop: () => Promise<void> };
 
 /**
  * A session bus configuration with no service directories, so nothing is activated on it (a
@@ -871,6 +959,7 @@ export async function startSessionBus(
     });
     return {
       address: address as string,
+      pid: child.pid,
       stop: () => killTree(child, { graceMs: 1000 }),
     };
   } catch (e) {
