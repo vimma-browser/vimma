@@ -91,8 +91,8 @@ What works today, each with the section that explains it:
   `vimma.feature.agent_apis`): add a service as a file in `~/.config/vimma/apis/` by its OpenAPI
   description, or with `:api add` and its address, or try one an agent proposes for that agent
   alone before keeping it, and an agent calls its API instead of working through its pages,
-  with only the fields it needs; Vimma holds the token, every change asks, and `:mcp request`
-  shows the whole request.
+  with only the fields it needs; Vimma holds the token, every change asks you unless you allowed
+  more writes like it on an earlier question, and `:mcp request` shows the whole request.
 - **[Vimma's own agent](#vimmas-own-agent)**: `ctrl+b i` opens a chat window where you write a
   task and watch every step, with a local model (Ollama, LM Studio, llama.cpp), a hosted one
   by API key, or the [Claude Code, Codex or Gemini CLI](#using-an-agent-cli-in-the-chat-window)
@@ -4072,7 +4072,11 @@ base = "https://petstore3.swagger.io/api/v3"
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
   `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
-  with a message that says so.
+  with a message that says so. Vimma reads the operations as the description states them: a
+  body that takes one of several shapes (DigitalOcean's droplet actions, Cloudflare's DNS
+  records) is shown to the agent shape by shape, each with the value that picks it or its
+  title, and an operation the description writes with a fixed query, as OpenAI writes
+  `/responses?beta=true`, sends that query with every request.
 - **`base`** is where every request goes: `https`, with a host that is not a local address or
   name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
   under `base`, never follows a redirect, and is never sent to a name that turns out to be a
@@ -4187,7 +4191,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
 | `:api drop <name>`            | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
 | `:api confirm <name>`         | Shows a proposed service's base and description whole and asks; `y` removes its `proposed` line.       |
-| `:api set <name> write on`    | Allows the service's writes (each still asks); `write off` refuses them again.                         |
+| `:api set <name> write on`    | Allows the service's writes (each asks, unless you allowed more like it); `write off` refuses them.    |
 | `:api set <name> off`         | Turns the service off: agents no longer find or call it, its token stays; `on` turns it back on.       |
 | `:api set <name> <key> …`     | Sets `purpose`, `sites`, `max_chars`, one entry of `only`, `write_allowance` or `base` (below).        |
 | `:api remove <name>`          | Asks, then moves the service's file aside and forgets its token; on a try, ends it at once.            |
@@ -4220,8 +4224,10 @@ is yours to fix: when it no longer converts, the service has no operations until
 - The first read with your token on a connection asks even under a grant:
   `◇ claude-code wants to read github with your token: GET api.github.com/user/repos`. `a`
   there covers that service until the grant ends.
-- Every call that changes something asks, under any grant, with `y` and `n` only, showing the
-  method, the whole address and each top-level field of the body, cut at 40 columns:
+- Every call that changes something asks, under any grant, unless you allowed more writes like it
+  on an earlier question (`m`, in "Several writes of one operation without a question" below).
+  The question shows the method, the whole address and each top-level field of the body, cut at
+  40 columns:
   `▲ claude-code wants to send a request: github → POST https://api.github.com/repos/o/r/issues
 title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. Press `:` and
   run `:mcp request` (in the chat window of Vimma's own agent, `:` alone) to see the whole body,
@@ -4417,7 +4423,7 @@ proposes a service it found instead, and that proposal keeps its `proposed` line
   `:api token` on it warns you to check that its origin is the service's own. Check `base`, and
   confirm the entry with `:api confirm petstore`: it shows `base`, the description's address,
   the purpose and the operations, and `y` removes the `proposed` line (deleting the line by hand
-  confirms it too). `:api set petstore write on` then allows its writes, each still asked; it
+  confirms it too). `:api set petstore write on` then allows its writes, each asked as above; it
   is refused while the entry is proposed, so a service whose address an agent chose reads only
   until you have looked at it.
 
