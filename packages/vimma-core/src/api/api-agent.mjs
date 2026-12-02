@@ -14,7 +14,16 @@
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { ApiReplyError, MAX_REPLY_BYTES, replyCap, scrubToken, shapeReply } from "./api-reply.mjs";
+import {
+  ApiReplyError,
+  MAX_REPLY_BYTES,
+  replyCap,
+  scrubToken,
+  shapeReply,
+  shapeSave,
+  shownKeys,
+} from "./api-reply.mjs";
+import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 
@@ -481,7 +490,7 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
  *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
- *   problem?: string }}
+ *   problem?: string, save?: undefined }}
  * @throws {ApiAgentError}
  */
 export function callResult(request, net, { fields, maxChars, serviceMax, cap, token }) {
@@ -573,6 +582,60 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     ...(retryAfter ? { retryAfter } : {}),
     ...(problem ? { problem } : {}),
   };
+}
+
+/**
+ * A call with `save_as` (docs/specs/agent-export.md behaviours 13 to 18): a read's reply of 2xx
+ * comes back as the file to save and the call's header, with no body, `next` or wait, made from
+ * the reply after the token scrub (shapeSave); any other is callResult's, as without `save_as`,
+ * since a failed read's reply says what was wrong (decision 22). A Link header is not followed
+ * (behaviour 18).
+ * @param {Readonly<ApiRequest>} request  as sent
+ * @param {Parameters<typeof callResult>[1]} net
+ * @param {Parameters<typeof callResult>[2] & { saveAs: string }} shape
+ * @returns {ReturnType<typeof callResult> | { header: string, status: number,
+ *   save: { file: import("../agent/agent-save.mjs").PreparedSave, columns: string[] | null },
+ *   body?: undefined, next?: undefined, retryAfter?: undefined, problem?: undefined }}
+ * @throws {ApiAgentError}
+ */
+export function callSave(request, net, shape) {
+  const { status, bytes } = net;
+  if (net.kind !== "reply" || !bytes || status === undefined || !request.read) {
+    return callResult(request, net, shape);
+  }
+  if (status < 200 || status >= 300) return callResult(request, net, shape);
+  try {
+    const { header, file, columns } = shapeSave({
+      method: request.method,
+      url: request.url,
+      status,
+      contentType: net.contentType,
+      text: new TextDecoder("utf-8").decode(bytes),
+      fields: shape.fields,
+      token: shape.token,
+      name: shape.saveAs,
+    });
+    return { header, status, save: { file, columns } };
+  } catch (e) {
+    if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
+    throw e;
+  }
+}
+
+/**
+ * What the agent gets in place of a saved reply (docs/specs/agent-export.md behaviour 17,
+ * decision 11): one line with the name Vimma used, the rows or lines, the size and the folder,
+ * and without `fields` the keys written, as the header shows keys; nothing of the reply's values.
+ * @param {{ name: string, rows: number | null, lines: number, bytes: number, dir: string,
+ *   columns: readonly string[] | null }} saved
+ */
+export function savedLine({ name, rows, lines, bytes, dir, columns }) {
+  const [n, unit] = rows === null ? [lines, "line"] : [rows, "row"];
+  const count = `${fmt(n)} ${unit}${n === 1 ? "" : "s"}`;
+  const keys = columns
+    ? `; ${name.endsWith(".csv") ? "columns" : "keys"}: ${shownKeys(columns)}`
+    : "";
+  return `saved ${count} to ${name} (${formatBytes(bytes)}) in ${dir}${keys}`;
 }
 
 /**

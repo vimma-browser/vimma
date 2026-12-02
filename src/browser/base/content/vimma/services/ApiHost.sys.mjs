@@ -62,7 +62,7 @@ import {
   shownName,
   unusedTokens,
 } from "../core/api-list.mjs";
-import { ApiAgentError, CALL_TIMEOUT_MS, callResult } from "../core/api-agent.mjs";
+import { ApiAgentError, CALL_TIMEOUT_MS, callResult, callSave } from "../core/api-agent.mjs";
 import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
@@ -111,7 +111,7 @@ import {
 /** @import { NetResult } from "./api-net.mjs" */
 /** @import { Proposal, ProposalValues, SignIn, SignInKeys, Widening } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
-/** @typedef {ReturnType<typeof callResult>} CallResult */
+/** @typedef {ReturnType<typeof callSave>} CallResult  a reply, or with `save_as` a file to save */
 /** @import { ApiListRow, ApiViewData, UnusedToken, ViewToken } from "../core/api-list.mjs" */
 /** @import { ServicePartial } from "../core/apis-file.mjs" */
 /** @import { ConnId } from "../core/agent.mjs" */
@@ -2387,11 +2387,14 @@ export const ApiHost = {
    * and goes only to the network: everything else keeps the request's, which reads `[token]`.
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
-   *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string }} options
+   *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
+   *   saveAs?: string }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
    *   value for a request whose operation declares it (behaviour 51); the rest as callResult
-   *   takes them (`cap`: a batch item's share of the batch's cap, behaviour 38)
+   *   takes them (`cap`: a batch item's share of the batch's cap, behaviour 38; `saveAs`: a
+   *   read's reply comes back whole as the file to save, scrubbed here as a result is,
+   *   docs/specs/agent-export.md behaviour 16)
    * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
    *   & { pause?: ServicePause, status?: number, sent?: true, tokenRefused?: boolean,
    *   retryIn?: number }>}
@@ -2406,7 +2409,17 @@ export const ApiHost = {
    */
   async call(
     request,
-    { asked, owner = null, userContextId, fields, maxChars, serviceMax, cap, idempotencyKey },
+    {
+      asked,
+      owner = null,
+      userContextId,
+      fields,
+      maxChars,
+      serviceMax,
+      cap,
+      idempotencyKey,
+      saveAs,
+    },
   ) {
     if (!ApiHost.enabled)
       return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
@@ -2538,6 +2551,7 @@ export const ApiHost = {
         serviceMax,
         cap,
         token: secrets,
+        ...(saveAs === undefined ? {} : { saveAs }),
       }),
       ...(sent ? { sent: /** @type {const} */ (true) } : {}),
       ...(refused ? { tokenRefused: true } : {}),
@@ -2567,12 +2581,19 @@ export const ApiHost = {
    * What `call` returns for what the network answered: the result, or the tool error.
    * @param {Readonly<ApiRequest>} request @param {NetResult} net
    * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
-   *   token?: Secrets }} shape
+   *   token?: Secrets, saveAs?: string }} shape
    * @returns {{ net: string, result: CallResult } | { net: string, error: string }}
    */
   shaped(request, net, shape) {
     try {
-      return { net: net.kind, result: callResult(request, net, shape) };
+      const { saveAs } = shape;
+      return {
+        net: net.kind,
+        result:
+          saveAs === undefined
+            ? callResult(request, net, shape)
+            : callSave(request, net, { ...shape, saveAs }),
+      };
     } catch (e) {
       if (e instanceof ApiAgentError) return { net: net.kind, error: e.message };
       throw e;

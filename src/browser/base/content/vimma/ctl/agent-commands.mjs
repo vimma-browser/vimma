@@ -43,6 +43,7 @@ import {
   findResult,
   findWhat,
   requestText,
+  savedLine,
   serviceRow,
   siteServices,
   writeRecord,
@@ -97,7 +98,7 @@ import {
   prepareSave,
   saveWhat,
 } from "../core/agent-save.mjs";
-import { downloadSavedNotice } from "../core/agent-downloads.mjs";
+import { downloadSavedNotice, formatBytes } from "../core/agent-downloads.mjs";
 import {
   AGENT_COMMANDS,
   API_HINT_COMMANDS,
@@ -803,6 +804,126 @@ const triedReadsOnly = (name, /** @type {string} */ what) =>
   `:api keep ${name} and turn on its writes, if they want this`;
 
 /**
+ * Counts one save of `conn` against SAVE_RATE and SAVES_PER_CONNECTION (agent-export behaviour
+ * 12), before anything is checked, asked or sent, whether then answered yes or no; a `save_as`
+ * counts as a vimma_save does, so that a granted agent cannot raise save questions, each holding
+ * a file's text, at the read rate (the review of Delivery 3). Throws `busy` over either.
+ * @param {ConnId} conn @param {unknown} name  the name asked for
+ */
+function takeSave(conn, name) {
+  const named = { name, detail: `"${name}"` };
+  if (!saves.take(conn, Date.now())) {
+    AgentGate.note(conn, SAVE_TOOL, named, "busy");
+    throw rateDenied(saves, conn, "saves (vimma_save, save_as)");
+  }
+  const made = saveCounts.get(conn) ?? 0;
+  if (made >= SAVES_PER_CONNECTION) {
+    AgentGate.note(conn, SAVE_TOOL, named, "busy");
+    throw new AgentError(
+      "denied",
+      `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
+      "busy",
+    );
+  }
+  saveCounts.set(conn, made + 1);
+}
+
+/**
+ * The agent download folder a save writes to, checked now (M12), or the refusal M12 gives,
+ * said and logged as a vimma_save's is (docs/specs/agent-export.md behaviour 8).
+ * @param {ConnId} conn @param {string} name  the name asked for
+ */
+async function saveFolderOrRefuse(conn, name) {
+  const folder = await AgentDownloads.saveFolder();
+  if (!folder.problem) return folder;
+  const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+  AgentGate.note(conn, SAVE_TOOL, { name, detail: `"${name}"` }, "failed");
+  AgentGate.notify(`refused saving "${name}": ${why}`);
+  throw new AgentError("failed", why);
+}
+
+/**
+ * A read's reply saved whole with `save_as` (docs/specs/agent-export.md behaviours 14 to 17,
+ * decisions 10 and 11; security.md M75), once the reply has arrived: asked every time, under any
+ * grant, with y and n only, as a vimma_save is, showing the service, the name Vimma will use, the
+ * type, the size and the rows; `:mcp request` shows the file's text whole. The yes writes the
+ * file as a vimma_save's (AgentDownloads.writeSave); a no writes nothing and discards the reply.
+ * Either way the agent gets nothing of the reply's values: after a yes the header and one line,
+ * after a no a refusal. The call's `:mcp log` row gains the file's name and size.
+ * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
+ * @param {{ service: string, what: ReturnType<typeof callWhat>,
+ *   result: { header: string, status: number,
+ *     save: { file: import("../core/agent-save.mjs").PreparedSave, columns: string[] | null } } }} saving
+ */
+async function saveReply(conn, state, rid, { service, what, result }) {
+  const tool = "vimma_api_call";
+  const { file, columns } = result.save;
+  const status = String(result.status);
+  /** @param {string} why */
+  const unsaved = (why) => AgentGate.note(conn, tool, what, "replied", `${status}, ${why}`);
+  let folder;
+  try {
+    folder = await saveFolderOrRefuse(conn, file.name);
+  } catch (e) {
+    unsaved("not saved");
+    throw e;
+  }
+  const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
+  const plain = saveWhat(file, { name: shownName, dir: folder.shown });
+  const asked = { ...plain, service, detail: `${service} → ${plain.detail}` };
+  try {
+    await ask(conn, "agent-save", asked, state, rid, undefined, true);
+  } catch (e) {
+    unsaved("not saved");
+    // Behaviour 14: a no refuses the file, not the call, which was allowed and sent; any other
+    // end of the question (a timeout, a mute) says so too (the review of Delivery 3).
+    if (e instanceof AgentError && e.reason === "user") {
+      throw new AgentError("failed", "the user declined to save the reply");
+    }
+    if (e instanceof AgentError && e.code === "denied") {
+      throw new AgentError("failed", `the read was sent and nothing was saved: ${e.message}`);
+    }
+    throw e;
+  }
+  let written;
+  try {
+    written = await AgentDownloads.writeSave(file, {
+      dir: folder.dir,
+      // M13: keeping a file ClamAV could not scan is asked again, under no grant.
+      ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...asked, ...more }, { always: true }),
+    });
+  } catch (e) {
+    if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
+    AgentGate.note(conn, SAVE_TOOL, asked, "stopped", "not saved");
+    unsaved("not saved");
+    AgentGate.notify(`deleted "${shownName}": ${e.message}`);
+    throw new AgentError("failed", `the file was not saved: ${e.message}`);
+  }
+  AgentGate.notify(
+    downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+  );
+  AgentGate.note(
+    conn,
+    tool,
+    { ...what, detail: `${what.detail} → "${written.saved}" ${formatBytes(file.bytes)}` },
+    "replied",
+    status,
+  );
+  return {
+    header: result.header,
+    status: result.status,
+    saved: savedLine({
+      name: written.saved,
+      rows: file.rows,
+      lines: file.lines,
+      bytes: file.bytes,
+      dir: folder.shown,
+      columns,
+    }),
+  };
+}
+
+/**
  * A batch of writes of one service under one question (docs/specs/agent-apis.md behaviour 38,
  * decisions 34 and 44; Delivery 12). Every item is built and checked before anything is asked,
  * and one that fails refuses the batch; the items count towards the write rate together, and a
@@ -1037,11 +1158,14 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
     }
     const after = waited ? { waited } : {};
     if ("result" in sent) {
-      AgentGate.note(conn, tool, row, "replied", String(sent.result.status));
+      const result = sent.result;
+      // A batch takes no save_as (docs/specs/agent-export.md decision 12): no reply is a file.
+      if (result.save) throw new AgentError("failed", "a batch saves no reply");
+      AgentGate.note(conn, tool, row, "replied", String(result.status));
       items.push(
-        sent.result.status >= 400
-          ? { kind: "failed", result: sent.result, ...after }
-          : { kind: "sent", result: sent.result, ...after },
+        result.status >= 400
+          ? { kind: "failed", result, ...after }
+          : { kind: "sent", result, ...after },
       );
       continue;
     }
@@ -1244,8 +1368,18 @@ const COMMANDS = {
       if (e instanceof ApiRequestError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
+    // docs/specs/agent-export.md behaviour 13, decision 12: `save_as` keeps a read's reply; on a
+    // write it is refused before anything is asked, as is a folder M12 refuses.
+    if (args.save_as !== undefined && !request.read) {
+      throw new AgentError(
+        "invalid-args",
+        `save_as saves a read's reply, and ${args.operation} changes something: call it without save_as`,
+      );
+    }
+    if (args.save_as !== undefined) takeSave(conn, args.save_as);
     // The question is made from the request that will be sent, and the gate keeps its own
     // frozen copy of it (M62): what is asked is what is sent (decision 16).
+    /** @type {ReturnType<typeof callWhat> & { whole?: string, more?: unknown }} */
     let what;
     try {
       what = callWhat(request, {
@@ -1358,6 +1492,10 @@ const COMMANDS = {
       // too; ApiHost checks the service's once more right before it sends.
       const late = apiRates.paused(conn, service, Date.now());
       if (late) throw busy(late);
+      // agent-export behaviour 8: a folder M12 refuses costs no request. Checked after the
+      // call's question, so that an agent the user has not allowed learns nothing of the folder
+      // and makes no notice (M1; the review of Delivery 3).
+      if (args.save_as !== undefined) await saveFolderOrRefuse(conn, args.save_as);
       // What is asked is what is sent (decision 16): ApiHost sends only while the entry is still
       // the one the request was built from, checked again after the token is read (M8).
       // Behaviour 51: a write of an operation that declares `Idempotency-Key` carries Vimma's
@@ -1371,6 +1509,7 @@ const COMMANDS = {
         fields: args.fields,
         maxChars,
         serviceMax: service.maxChars,
+        ...(args.save_as === undefined ? {} : { saveAs: args.save_as }),
       });
     } catch (e) {
       same?.release();
@@ -1411,6 +1550,9 @@ const COMMANDS = {
     if ("error" in sent && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       throw new AgentError("denied", sent.error, "changed");
+    }
+    if ("result" in sent && sent.result.save) {
+      return saveReply(conn, state, rid, { service: service.name, what, result: sent.result });
     }
     if ("result" in sent) {
       AgentGate.note(conn, tool, what, "replied", String(sent.result.status));
@@ -1562,21 +1704,7 @@ const COMMANDS = {
    * @param {number | undefined} rid
    */
   async "agent-save"(conn, state, { name, content }, rid) {
-    const named = { name, detail: `"${name}"` };
-    if (!saves.take(conn, Date.now())) {
-      AgentGate.note(conn, SAVE_TOOL, named, "busy");
-      throw rateDenied(saves, conn, "vimma_save calls");
-    }
-    const made = saveCounts.get(conn) ?? 0;
-    if (made >= SAVES_PER_CONNECTION) {
-      AgentGate.note(conn, SAVE_TOOL, named, "busy");
-      throw new AgentError(
-        "denied",
-        `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
-        "busy",
-      );
-    }
-    saveCounts.set(conn, made + 1);
+    takeSave(conn, name);
     let file;
     try {
       file = prepareSave(name, content, {
@@ -1586,13 +1714,7 @@ const COMMANDS = {
       if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const folder = await AgentDownloads.saveFolder();
-    if (folder.problem) {
-      const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
-      AgentGate.note(conn, SAVE_TOOL, named, "failed");
-      AgentGate.notify(`refused saving "${name}": ${why}`);
-      throw new AgentError("failed", why);
-    }
+    const folder = await saveFolderOrRefuse(conn, name);
     const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
     const what = saveWhat(file, { name: shownName, dir: folder.shown });
     await ask(conn, "agent-save", what, state, rid, undefined, true);

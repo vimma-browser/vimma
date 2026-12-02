@@ -4204,7 +4204,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api token <name>`           | Opens the masked field for the service's token, then asks for its expiry date (optional).              |
 | `:api token <name> --forget`  | Removes the service's token.                                                                           |
 | `:api log <name>`             | Opens `:mcp log` with that service's calls only, also of a service removed since.                      |
-| `:mcp request`                | Shows the waiting write through an API whole (every request of a batch): address and every body field. |
+| `:mcp request`                | Shows a waiting API write whole (every request of a batch, every body field), or a save's file, whole. |
 
 **Keeping descriptions current.** Vimma checks a description it has cached at most once a day,
 while the service is used, and `:api refresh github` checks it at once. Each refresh ends in a
@@ -4319,6 +4319,35 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   replies in a row, has its calls to that service refused for a minute, with a message that
   tells it to change the request or use the service's pages. Other agents carry on. The
   service's view in `:api` shows which agent is paused, until when and why.
+
+**Saving a whole reply.** To keep a large reply, such as every open issue in a spreadsheet, an
+agent calls the operation with `save_as`, a `.csv` or `.json` file name. The read runs as any
+read does; once the reply has arrived, Vimma asks every time, also under your grant, with `y` and
+`n` only:
+
+```text
+▲ claude-code wants to save an API reply: petstore → "pets.csv" text/csv (.csv) 86 kB, 1,240 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+```
+
+- `y` writes the whole reply, after the agent's `fields`, as a
+  [file Vimma's own agent saves](#vimmas-own-agent) is written: to the agent download folder,
+  readable by you alone, never over another file, scanned when ClamAV is set up and listed with
+  `◇ agent`. The agent is told only one line, such as
+  `saved 1,240 rows to pets.csv (86 kB) in ~/Downloads/vimma-agent`, with a `.csv` file's
+  columns when it named no `fields`. The rows never pass
+  through the model, so it spends no tokens on them and cannot change a value on the way, and a
+  reply longer than `max_chars` is saved whole, up to a reply's 5 MiB.
+- A `.json` file holds the reply indented. A `.csv` file needs a list of objects: one row each,
+  a column for each of the agent's `fields` in order, or for each key of the first object, and
+  a nested value as JSON text in its cell; text cells are quoted, and a cell that starts like a
+  formula gets a `'`. `:mcp request` (in the chat window, `:`) shows the file's whole text
+  before you answer.
+- Your token is never in the file: Vimma writes it from the reply after replacing the token with
+  `[token]`, and refuses a file that would still hold it.
+- `n` writes nothing, and the agent gets none of the reply. A save counts against the 5 saves a
+  minute and 50 a connection that a file Vimma's own agent saves does. A call that changes something, and a
+  batch, cannot use `save_as`; a read whose reply is an error comes back to the agent as without
+  it. One call saves one reply: a `Link` header to the next page is not followed.
 
 **Proposals.** An agent that finds a service's description can propose it, saying what it means
 to do with it:

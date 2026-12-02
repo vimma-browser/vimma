@@ -118,6 +118,24 @@ export function saveNameProblem(name) {
   return null;
 }
 
+/** The types `save_as` writes an API reply as (docs/specs/agent-export.md behaviour 13). */
+const SAVE_AS_EXTENSIONS = Object.freeze([".csv", ".json"]);
+
+/**
+ * Why `name` is not a name `save_as` on `vimma_api_call` takes, or null (behaviour 13): a name
+ * under behaviour 6's rules that ends in `.csv` or `.json`.
+ * @param {unknown} name
+ * @returns {string | null}
+ */
+export function saveAsProblem(name) {
+  const problem = saveNameProblem(name);
+  if (problem && problem !== ALLOWED) return `save_as: ${problem}`;
+  if (typeof name !== "string" || !SAVE_AS_EXTENSIONS.some((e) => name.endsWith(e))) {
+    return "save_as must end in .csv or .json";
+  }
+  return null;
+}
+
 /** @param {string} name  a name saveNameProblem accepted @returns {SaveExt} */
 const extOf = (name) => /** @type {SaveExt} */ (name.slice(name.lastIndexOf(".") + 1));
 
@@ -284,7 +302,7 @@ export function xmlProblem(text) {
 }
 
 /** How deep a `.json` value may nest: far more than a table or a note needs. */
-const MAX_DEPTH = 64;
+export const MAX_DEPTH = 64;
 
 /**
  * Checks a JSON value without recursion, before it is serialised: every string (keys included)
@@ -293,16 +311,17 @@ const MAX_DEPTH = 64;
  * of indent a level for each element), so that a value whose text would pass `maxChars` is
  * refused before it is built. A deep value grows that text with the square of its depth.
  * A table's text has no indent, so for one only the strings count.
- * @param {unknown} value @param {number} maxChars @param {{ indent: boolean }} how
+ * @param {unknown} value @param {number} maxChars
+ * @param {{ indent: boolean, limit: string | undefined }} how  `limit`: the cap's words
  */
-function checkValue(value, maxChars, { indent }) {
+function checkValue(value, maxChars, { indent, limit }) {
   /** @type {[unknown, number][]} */
   const stack = [[value, 0]];
   let chars = 0;
   /** @param {number} n */
   const add = (n) => {
     chars += n;
-    if (chars > maxChars) throw new SaveError(tooLong(chars, maxChars, "at least "));
+    if (chars > maxChars) throw new SaveError(tooLong(chars, maxChars, "at least ", limit));
   };
   while (stack.length) {
     const [v, depth] = /** @type {[unknown, number]} */ (stack.pop());
@@ -328,10 +347,14 @@ function checkValue(value, maxChars, { indent }) {
 
 /**
  * @param {number} chars @param {number} maxChars @param {string} [atLeast]
+ * @param {string} [limit]  what sets the cap, as the refusal names it
  */
-const tooLong = (chars, maxChars, atLeast = "") =>
-  `the file would hold ${atLeast}${grouped(chars)} characters, more than [mcp] save_max_chars ` +
-  `allows (${grouped(maxChars)})`;
+const tooLong = (chars, maxChars, atLeast = "", limit = SAVE_LIMIT) =>
+  `the file would hold ${atLeast}${grouped(chars)} characters, more than ${limit} ` +
+  `(${grouped(maxChars)})`;
+
+/** The words of `vimma_save`'s size cap, as its refusal names it. */
+const SAVE_LIMIT = "[mcp] save_max_chars allows";
 
 /** @param {string} s */
 function checkString(s) {
@@ -360,10 +383,11 @@ function lineCount(text) {
  * The text Vimma will write for `vimma_save(name, content)`, checked (behaviours 6, 9 and 10):
  * a SaveError, whose message is the tool error, for any refusal before the question.
  * @param {unknown} name @param {unknown} content
- * @param {{ maxChars: number }} limits  `[mcp] save_max_chars`
+ * @param {{ maxChars: number, limit?: string }} limits  `maxChars`: `[mcp] save_max_chars`, or
+ *   `save_as`'s own cap with `limit`, the words its refusal names it by
  * @returns {PreparedSave}
  */
-export function prepareSave(name, content, { maxChars }) {
+export function prepareSave(name, content, { maxChars, limit }) {
   const problem = saveNameProblem(name);
   if (problem) throw new SaveError(problem);
   const file = /** @type {string} */ (name);
@@ -376,13 +400,13 @@ export function prepareSave(name, content, { maxChars }) {
     if (!Array.isArray(content)) {
       throw new SaveError(`content for .${ext} must be an array of rows ${KINDS}`);
     }
-    checkValue(content, maxChars, { indent: false });
+    checkValue(content, maxChars, { indent: false, limit });
     text = ext === "csv" ? csvText(content) : tsvText(content);
     rows = content.length;
   } else if (ext === "json") {
     if (content === undefined)
       throw new SaveError(`content for .json must be a JSON value ${KINDS}`);
-    checkValue(content, maxChars, { indent: true });
+    checkValue(content, maxChars, { indent: true, limit });
     text = `${JSON.stringify(content, null, 2)}\n`;
   } else {
     if (typeof content !== "string") {
@@ -393,7 +417,7 @@ export function prepareSave(name, content, { maxChars }) {
   checkString(text);
   const chars = charCount(text);
   if (chars > maxChars) {
-    throw new SaveError(tooLong(chars, maxChars));
+    throw new SaveError(tooLong(chars, maxChars, "", limit));
   }
   if (ext === "xml") {
     const why = xmlProblem(text);
