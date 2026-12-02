@@ -878,6 +878,13 @@ describe("refreshBookmarks in detail", () => {
     expect(sel(next)?.guid).toBe(PLACES_ROOTS.toolbar);
   });
 
+  test("every row gone: the panel refreshes empty with the highlight at the top", () => {
+    const s = openBookmarks(menuTree(), { selectedGuid: "js" });
+    const next = refreshBookmarks(s, fromPlaces({ guid: "r" }));
+    expect(next.rows).toEqual([]);
+    expect(next.selected).toBe(0);
+  });
+
   test("the last row gone: the highlight moves to the new last row", () => {
     const s = openBookmarks(menuTree(), { selectedGuid: "js" });
     const less = structuredClone(places);

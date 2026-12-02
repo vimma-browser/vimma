@@ -94,6 +94,15 @@ describe("rememberNotice", () => {
     expect(list.map((e) => e.text)).toEqual(["no next tab", "tab 2", "no next tab"]);
   });
 
+  test("the same words as an error and as a plain notice are two entries", () => {
+    let list = rememberNotice([], { text: "tab 2", error: false, at: 1 });
+    list = rememberNotice(list, { text: "tab 2", error: true, at: 2 });
+    expect(list).toEqual([
+      { text: "tab 2", error: false, at: 1 },
+      { text: "tab 2", error: true, at: 2 },
+    ]);
+  });
+
   test("does not change the list it is given", () => {
     const list = Object.freeze([{ text: "a", error: false, at: 1 }]);
     expect(rememberNotice(list, { text: "b", error: false, at: 2 })).toHaveLength(2);
