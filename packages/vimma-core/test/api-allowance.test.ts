@@ -722,3 +722,54 @@ describe("the review's second reading", () => {
     expect(allowanceOffer(gh, op, r, { granted: true, tried: false, batch: false })).toBeNull();
   });
 });
+
+describe("an allowance names the operation's method and path", () => {
+  // The same operation id at another method or path template, as a description downloaded
+  // again or a local spec file edited can give it, with the same path parameters.
+  const moved = (method: "post" | "put", path: string) =>
+    buildIndex({
+      ...DESCRIPTION,
+      paths: {
+        [path]: {
+          [method]: {
+            operationId: "issues/add-labels",
+            summary: "Add labels to an issue",
+            parameters: pathParams("owner", "repo", "issue_number"),
+            requestBody: jsonBody,
+          },
+        },
+      },
+    });
+  const write = (ix: ReturnType<typeof buildIndex>, n: number | string) =>
+    buildRequest(gh, ix, "issues/add-labels", {
+      args: { owner: "o", repo: "r", issue_number: n },
+      body: { labels: ["triage"] },
+    });
+
+  test("the offer records the method and the path template of the write asked", () => {
+    const offer = offerFor(labels(1));
+    expect(offer?.method).toBe("POST");
+    expect(offer?.path).toBe("/repos/{owner}/{repo}/issues/{issue_number}/labels");
+  });
+
+  test("an operation whose method or path template changed is not covered", () => {
+    const offer = offerFor(labels(1));
+    if (!offer) throw new Error("no offer");
+    const held = { ...offer, rev: 0 };
+    const same = moved("post", "/repos/{owner}/{repo}/issues/{issue_number}/labels");
+    const sameOp = same.operations[0];
+    if (!sameOp) throw new Error("no operation");
+    expect(coveredBy(held, gh, sameOp, write(same, 2), 0)).toBe(true);
+    for (const ix of [
+      moved("put", "/repos/{owner}/{repo}/issues/{issue_number}/labels"),
+      moved("post", "/repos/{owner}/{repo}/collaborators/{issue_number}"),
+      moved("put", "/repos/{owner}/{repo}/collaborators/{issue_number}"),
+    ]) {
+      const op = ix.operations[0];
+      if (!op) throw new Error("no operation");
+      const later = write(ix, 2);
+      expect(coveredBy(held, gh, op, later, 0)).toBe(false);
+      expect(fitsAllowance(offer, writeShape(op, later, gh))).toBe(false);
+    }
+  });
+});

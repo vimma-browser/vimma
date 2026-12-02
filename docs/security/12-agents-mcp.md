@@ -2021,7 +2021,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   row with the reply's status or why it stopped. What comes from the network, a reply, its next
   page's address, a redirect's target, and the summaries and signatures of a description,
   **must** come back inside the untrusted-content delimiters (M7), which `wrapUntrusted` keeps
-  well-formed whatever the text holds; the header line outside them is Vimma's own words and
+  well-formed whatever the text holds; so **must** the names a description chose (its parameters,
+  its header names and its fixed query names) when a tool error lists or names them, after
+  Vimma's own words, because twenty short names in a row can read as a sentence; the header line outside them is Vimma's own words and
   numbers, with only short printable keys of a JSON reply and a media type shown in full only
   when it is one of a fixed list (else as `application/*+json` and the like). A reply is cut at the service's or
   the agent's cap (20,000 characters by default), and one that is not JSON or text is refused
@@ -2121,6 +2123,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`each limit holds for one connection and for one service across connections`](../../packages/vimma-core/test/api-rate.test.ts),
   [`two_connections_share_the_rate_of_a_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
   [`the description's text cannot close the delimiters early`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`parameter names are listed only inside the untrusted-content delimiters`](../../packages/vimma-core/test/api-request.test.ts),
+  [`header and query names are named only inside the untrusted-content delimiters`](../../packages/vimma-core/test/api-request.test.ts),
   [`a reply is a header line and the body inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the question and the log show the body's size and its top-level fields`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a type of the service's own words is shown only as its kind`](../../packages/vimma-core/test/api-reply.test.ts),
@@ -2256,7 +2260,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   error or stored conversation record shows or keeps; `ApiHost` puts the token, percent-encoded,
   in that place only as it hands the address to the network (`sentUrl`, which refuses an
   address that does not end with it), after the checks above. An agent's argument of that name, in
-  any case, is a tool error, also for an operation that does not declare it, and so is a
+  any case and with `.` and a space read as `_` (as PHP reads `api.key`), is a tool error, also for an operation that does not declare it, and so is a
   top-level body field of that name, since some frameworks read body fields as query
   parameters: an agent cannot set the parameter itself, so it can neither choose the credential
   the service takes nor learn the token from a reply that echoes a value of its own. A query
@@ -2327,6 +2331,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a password, or a user name without one, shorter than 8 characters is refused`](../../packages/vimma-core/test/api-services.test.ts),
   [`a cased secret marks only its own case, and a twice-encoded token is scrubbed`](../../packages/vimma-core/test/api-reply.test.ts),
   [`the token parameter's name is refused in any case and as a body field`](../../packages/vimma-core/test/api-request.test.ts),
+  [`an argument or a body field named as token_query after folding is refused`](../../packages/vimma-core/test/api-request.test.ts),
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
@@ -2873,7 +2878,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   before it is ignored. `m` sends the write that was asked, as `y` does, and allows, for that
   connection under that grant, at most 10 later single writes of the same service at the same
   origin and the same operation id (`api:<name>:<origin>:<operation>`). A later write is
-  covered only when it has the same top-level body keys and the same query parameter names as
+  covered only when its operation has the method and path template the allowance recorded
+  when it was made, since a description downloaded again or a local description edited can
+  give the id another of either without moving the service's revision, and it has the same top-level body keys and the same query parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
   most twice the length of the one asked or 2,000 characters when that is more; any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -2937,6 +2944,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`an address the operation's path does not match offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a kept service an agent proposed offers no m until the user confirms it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a held allowance covers a write only while the service is as it was and still offers it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an operation whose method or path template changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),

@@ -48,6 +48,7 @@ import {
   selectOperations,
 } from "./openapi-index.mjs";
 import { TOKEN_MARK } from "./api-reply.mjs";
+import { wrapUntrusted } from "../agent/agent.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
@@ -163,10 +164,25 @@ function stepsOut(text) {
 const isScalar = (v) =>
   typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
 
-/** @param {readonly string[]} names */
-const listed = (names) =>
-  names.slice(0, LISTED).join(", ") +
-  (names.length > LISTED ? `, +${names.length - LISTED} more` : "");
+/**
+ * Names the description chose (its parameters, headers and fixed query), after `lead`: inside
+ * the untrusted-content delimiters, as the rest of a description's text reaches the agent
+ * (security M70), since together they can read as a sentence.
+ * @param {string} lead @param {readonly string[]} names
+ */
+const described = (lead, names) =>
+  `${lead}:\n` +
+  wrapUntrusted(
+    names.slice(0, LISTED).join(", ") +
+      (names.length > LISTED ? `, +${names.length - LISTED} more` : ""),
+  );
+
+/**
+ * A parameter name as servers may read it: in any case, with `.` and a space as `_`, as PHP
+ * reads them, so that `api.key` and `API KEY` reach such a server as `api_key`.
+ * @param {string} name
+ */
+const flat = (name) => name.toLowerCase().replace(/[. ]/g, "_");
 
 /**
  * Throws when an index entry is not one the converter makes: a method, a path template, path
@@ -289,24 +305,37 @@ function headersOf(op, service) {
     const lower = name.toLowerCase();
     if (inTable.has(lower) || browserSetsHeader(name)) continue;
     if (lower === tokenHeader && signed) continue;
+    // The words below name a header only where it is a fixed one (Authorization) or the user's
+    // own (token_header); a name the description chose comes last, as untrusted text.
     if (lower === "authorization" && signed) {
       fail(
         `${op.id} needs the header Authorization, but the token goes in ${service.tokenHeader} ` +
           `(token_header in ${file}): tell the user`,
       );
     }
+    if (lower === "authorization") {
+      fail(
+        `${op.id} needs the header Authorization, which holds a credential: tell the user to ` +
+          `run :api token ${service.name}`,
+      );
+    }
     if (lower === tokenHeader || isCredentialHeader(name)) {
       fail(
-        `${op.id} needs the header ${name}, which holds a credential: tell the user to ` +
-          (lower === "authorization"
-            ? `run :api token ${service.name}`
-            : `set token_header = "${name}" in ${file} and run :api token ${service.name}`),
+        described(
+          `${op.id} needs a header that holds a credential: tell the user to set token_header ` +
+            `in ${file} to its name and run :api token ${service.name}. The header, as the ` +
+            "description names it",
+          [name],
+        ),
       );
     }
     if (value === null) {
       return fail(
-        `${op.id} needs the header ${name}, which the description leaves open: tell the user ` +
-          `to set it in the [headers] table of ${file}`,
+        described(
+          `${op.id} needs a header the description leaves open: tell the user to set it in the ` +
+            `[headers] table of ${file}. The header, as the description names it`,
+          [name],
+        ),
       );
     }
     out.push(Object.freeze([name, value]));
@@ -352,9 +381,9 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   }
   // Behaviour 53: the token's place is added only while Vimma sends the token.
   const placed = tokenQuery !== null && service.auth === "token";
-  /** Whether `key` names the token's parameter, in any case, as some servers read names. */
+  /** Whether `key` names the token's parameter as some server may read it (`flat`). */
   const isTokenName = (/** @type {string} */ key) =>
-    tokenQuery !== null && key.toLowerCase() === tokenQuery.toLowerCase();
+    tokenQuery !== null && flat(key) === flat(tokenQuery);
   /** @type {Map<string, string[]>} */
   const values = new Map();
   for (const key of Object.keys(given)) {
@@ -368,10 +397,12 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     if (!param) {
       const who = SHOWN.test(key) ? `"${key}"` : "an argument with an unusable name";
       return fail(
-        `${who} is not a parameter of ${op.id}; ` +
-          (op.params.length
-            ? `its parameters: ${listed(op.params.map((p) => p.name))}`
-            : "it has none"),
+        op.params.length
+          ? described(
+              `${who} is not a parameter of ${op.id}; its parameters, as the description names them`,
+              op.params.map((p) => p.name),
+            )
+          : `${who} is not a parameter of ${op.id}; it has none`,
       );
     }
     const v = given[key];
@@ -392,7 +423,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
         p.required && !values.has(p.name) && !(placed && p.in === "query" && p.name === tokenQuery),
     )
     .map((p) => p.name);
-  if (missing.length) fail(`${op.id} needs ${listed(missing)}`);
+  if (missing.length) fail(described(`${op.id} needs parameters the description names`, missing));
 
   /** @type {Record<string, string>} */
   const segments = {};
@@ -412,15 +443,17 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   const fixed = op.fixedQuery ?? [];
   // A description served from a mirror must not choose a credential the request carries: not
   // in the token's place, nor in a name a server might prefer to the user's header. PHP reads
-  // `api.key` as `api_key`.
-  const flat = (/** @type {string} */ n) => n.toLowerCase().replace(/[. ]/g, "_");
+  // `api.key` as `api_key` (flat).
   const credential = fixed.find(
     (q) => isCredentialHeader(q.name) || (tokenQuery !== null && flat(q.name) === flat(tokenQuery)),
   );
   if (credential) {
     return fail(
-      `${op.id} puts ${credential.name} in its address, a name that carries a credential; ` +
-        "nothing was sent",
+      described(
+        `${op.id} puts a name that carries a credential in its address; nothing was sent. The ` +
+          "name, as the description gives it",
+        [credential.name],
+      ),
     );
   }
   const query = [
