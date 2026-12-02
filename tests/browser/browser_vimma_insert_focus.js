@@ -613,7 +613,7 @@ add_task(async function tab_right_before_esc_on_a_busy_page_is_blurred() {
   await withPage(async (browser) => {
     await pageFocuses(browser, "first");
     await waitForMode(browser, "insert");
-    // Where the Tab found focus: the content process usually runs input first, but not always.
+    // Where the Tab found focus: Esc's blur waits for it (behaviour 10).
     await SpecialPowers.spawn(browser, [], () => {
       const win = content.wrappedJSObject;
       content.addEventListener("keydown", (e) => {
@@ -623,15 +623,10 @@ add_task(async function tab_right_before_esc_on_a_busy_page_is_blurred() {
     await busyPage(browser);
     EventUtils.synthesizeKey("KEY_Tab");
     EventUtils.synthesizeKey("KEY_Escape");
-    await SpecialPowers.spawn(browser, [], () => {});
+    await waitForActive(browser, "");
     const from = await SpecialPowers.spawn(browser, [], () => content.wrappedJSObject.vimmaTabFrom);
+    Assert.equal(from, "first", "the Tab ran before the blur");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
-    if (from !== "first") {
-      // The blur ran first, so Tab started from nothing: this run tells nothing.
-      info(`the blur ran before the Tab (Tab from "${from}")`);
-      return;
-    }
-    Assert.equal(await activeId(browser), "", "nothing is focused in the page");
   });
 });
 
@@ -700,6 +695,27 @@ add_task(async function keys_right_before_esc_on_a_busy_page_reach_the_field() {
     await frames.stop();
     Assert.equal(await fieldValue(browser, "second"), "ab", "the field got both keys");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
+  });
+});
+
+// A Vimma key right after Esc (`j`, a message to the page as the blur is) waits behind the held
+// blur too: the keys typed before Esc are in first, then the blur, then the scroll.
+add_task(async function a_vimma_key_right_after_esc_on_a_busy_page_comes_after_the_keys() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "second");
+    await waitForMode(browser, "insert");
+    const frames = await busyFrames(browser);
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    EventUtils.sendString("ab");
+    EventUtils.synthesizeKey("KEY_Escape");
+    EventUtils.synthesizeKey("j");
+    await TestUtils.waitForCondition(
+      async () => (await pageScrollY(browser)) === STEP,
+      "j scrolls",
+    );
+    await waitForActive(browser, "");
+    await frames.stop();
+    Assert.equal(await fieldValue(browser, "second"), "ab", "the field got both keys");
   });
 });
 
