@@ -48,13 +48,15 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
 headers a write sends in `:mcp request`; Delivery 14's first pull request builds the e2e
-harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`, and
+harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`,
 another `token_query` and `auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping
 them, and another the lift of a Swagger 2.0 description to 3.0 (decision 45's since-changed
 note); Delivery 14 builds `:api add` with several `servers`, which lists them and takes a
 `base`, and the operations left out for their own servers (behaviour 54's `:api add` half,
-decision 47), and another the alternatives of a `oneOf` or `anyOf` body and the path keys with
-a fragment or a fixed query (behaviour 78, decision 63); Deliveries 10 to 15
+decision 47), another the alternatives of a `oneOf` or `anyOf` body and the path keys with a
+fragment or a fixed query (behaviour 78, decision 63), and another the back-off signals the
+measurement found unread: a reset with a fraction or in ISO 8601, OpenAI's and Sentry's rate
+headers, and a 529 read as a 429 (behaviour 48, decision 40); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -602,17 +604,29 @@ left`, and `:mcp` lists each allowance in force with its count.
 
     `api_per_minute` stays an integer from 1 to 600. A write no longer counts towards it.
 
-48. Vimma keeps the back-off a service asks for (decision 40). After a reply with status 429,
-    a reply with status 403 or 503 that carries `Retry-After`, or a reply whose rate headers
-    say that no request is left, every call to that service is refused as `busy`, from any
-    connection, before anything is asked and without a request, until the time the service
-    named has passed. The wait is `Retry-After` or the reset time of the rate headers, 60
-    seconds when a 429 names neither, and never more than 5 minutes; a value that is not a
-    count of seconds or an HTTP date is read as absent. The refusal gives the agent the wait.
-    `:api` shows a paused service with the time it resumes. Which rate headers services send
-    (`RateLimit` fields, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, others) is measured
-    in Delivery 14, and Vimma reads those; the agent's result still carries only the headers
-    of decision 8.
+48. Vimma keeps the back-off a service asks for (decision 40). After a reply with status 429
+    or 529, a reply with status 403 or 503 that carries `Retry-After`, or a reply whose rate
+    headers say that a count has no request left, every call to that service is refused as
+    `busy`, from any connection, before anything is asked and without a request, until the
+    time the service named has passed. The wait is `Retry-After` or the reset time of the rate
+    headers, 60 seconds when a 429 or 529 names neither, and never more than 5 minutes; a
+    `Retry-After` that is not a count of seconds or an HTTP date is read as absent. The
+    refusal gives the agent the wait. `:api` shows a paused service with the time it resumes.
+    Which rate headers services send was measured in Delivery 14 (Research, "Published
+    descriptions, limits and back-off"), and Vimma reads those: `RateLimit` in the IETF
+    draft's two forms, `RateLimit-Remaining` and `RateLimit-Reset`, `X-RateLimit-Remaining`
+    and `X-RateLimit-Reset`, Sentry's `X-Sentry-Rate-Limit-Remaining` and
+    `X-Sentry-Rate-Limit-Reset`, and OpenAI's `x-ratelimit-remaining-` and
+    `x-ratelimit-reset-` for `requests`, `tokens` and `project-tokens`. A reset is a count of
+    seconds or a time in seconds since 1970, either with up to nine decimals rounded up to the
+    second, or an ISO 8601 time with a zone; OpenAI's is a duration (`1s`, `6m0s`, `17ms`),
+    read only under its own names. Each count's reset is read from its own family. A reply
+    that names several resets waits the longest: on a 429 or 529 of any count, otherwise of a
+    spent one. A 429 or 529 whose spent count names no reset of its own, or one already past,
+    waits at least the minute. `Retry-After` comes first on the statuses it pauses (429, 529,
+    403 and 503). A 403 or 503 without `Retry-After`, and any other status of 500 or above
+    but 529, stays a plain failure unless a count is spent. The agent's result still carries
+    only the headers of decision 8.
 49. A loop is stopped (decision 41). On one connection and one service, a fourth read that is
     byte for byte the one sent three times in the last minute, and a call after five replies
     in a row with a status of 400 or above, are refused as `busy`, and that connection's calls
@@ -1418,7 +1432,10 @@ changes a decision with its reason.
   Twilio, Square and Mailchimp name no wait, so a 429 there pauses for the default minute; a
   Stripe 429 for a lock timeout, which is not a rate limit, pauses too, which is safe. The
   recommendation is to read a reset with a fraction, rounded up, and to read a 529 as a 503;
-  the other names are left until a service in use needs them.
+  the other names are left until a service in use needs them. (Since changed: a pull request
+  of Delivery 14 reads the fraction, the ISO 8601 reset, OpenAI's and Sentry's names, and a
+  529 as a 429, since Notion's "Request limits" page asks for that; the reasons are in
+  decision 40.)
 - **Size.** Cloudflare's description is 29.90 MB, 89 % of `MAX_DESCRIPTION_CHARS` (32 MiB), with
   3,952 operations (79 % of `MAX_OPERATIONS`) and a 4.06 MB index (half of `MAX_INDEX_CHARS`),
   built in about 0.6 seconds in Node. It grows with each product Cloudflare adds, so the
@@ -1931,6 +1948,56 @@ changes a decision with its reason.
     the reason above; waiting inside the call until the time has passed, because a tool call
     that hangs for minutes looks like a fault to the agent's host, while a refusal with the
     wait lets the agent do other work.
+
+    With Delivery 14's measurement, the forms read are those measured services send:
+
+    - _A reset with a fraction_ (Discord's `X-RateLimit-Reset: 1470173023.123`) is read,
+      rounded up to the second, because reading it as absent dropped a wait the service named,
+      and rounding up can only wait longer than it asked. `Retry-After` stays a whole count or
+      an HTTP date, as RFC 9110 defines it, because no measured service sends a fraction
+      there, and a 429 that names no wait still pauses for the minute.
+    - _An ISO 8601 reset_ (Jira Cloud's `X-RateLimit-Reset: 2026-01-01T01:01:01Z`) is read
+      when it carries a zone (`Z` or an offset up to 23:59), because it is the one measured
+      form of a time other than seconds
+      since 1970; a time without a zone is read as absent, because Vimma cannot know whose
+      local time it is, and a date that does not exist is not rolled over to one that does.
+      An HTTP date as a reset is not read, because no measured service sends one, and
+      `Retry-After`, which takes one, comes first.
+    - _OpenAI's counts_ (`x-ratelimit-remaining-requests` with
+      `x-ratelimit-reset-requests: 1s`, and the same for `tokens` and `project-tokens`, whose
+      reset is a duration such as `6m0s`) are read, because a spent count otherwise costs one
+      more request that is refused before the pause. The duration is read only under these
+      names, so that a malformed value of another service's reset is not taken for one.
+    - _Sentry's names_ (`X-Sentry-Rate-Limit-Remaining`, `X-Sentry-Rate-Limit-Reset` in
+      seconds since 1970) are read, because they are the same two fields under another
+      prefix, and Sentry documents no `Retry-After`, so its headers are the only wait it names.
+    - _The longest reset_ holds when a reply names several (OpenAI's requests and tokens, or
+      two families in one reply), because a 429 does not say which count refused it, and the
+      longest wait is the one that cannot be too short. A spent count in one family is not
+      hidden by a count left in another. A count's reset is read only from its own family
+      (`X-RateLimit-Remaining` with `X-RateLimit-Reset`, not with `RateLimit-Reset`), because
+      a reset of another family counts something else; no measured service mixes them. On a
+      429 or 529 whose spent count names no reset of its own, or one already past, the wait is
+      at least the minute, and a batch stops, because another count's shorter reset, or a
+      clock behind the service's, is not the service's word on when the spent count refills.
+    - _A 529 is read as a 429_ (Notion's `service_overload`, which its "Request limits" page
+      asks to be retried "the same way as a 429", respecting `Retry-After`), so it pauses for
+      its `Retry-After`, its rate headers' reset or the minute. A batch still stops on it, as on any status of 500 or
+      above, because whether a write answered so was done is behaviour 51's question, which
+      this does not change.
+    - _A 403 without `Retry-After` or a spent count_ stays a plain failure (Mailchimp's
+      bodiless 403 at high volume included), because most 403s are permissions, and a pause
+      would hide that cause behind `busy` for every agent; Mailchimp's own error table
+      describes a 403 as access. The loop breaker (behaviour 49) still stops an agent that
+      keeps getting one.
+
+    The rules that protect the user hold for every form: a pause is never longer than 5
+    minutes, a malformed wait is read as absent, `Retry-After` comes first on the statuses it
+    pauses, and a
+    header can only pause calls to the service that sent it, never let more through than
+    behaviour 47's rates. A reset that a 429 names takes the place of the default minute, as
+    it did before, because it is the service's own word on when it takes requests again.
+
 41. **A loop is stopped where it shows.** A read sent four times in a minute without a byte
     changed, and five failures in a row on one service, pause that connection's calls to the
     service for a minute (behaviour 49), because both are what a model that has lost its way
@@ -2935,6 +3002,11 @@ With Delivery 14:
 - `browser_vimma_agent_apis.js`: `a_swagger_2_description_is_lifted_and_indexed_in_the_worker`
 - `browser_vimma_agent_apis_folder.js`: `api_shows_operations_added_since_the_user_last_confirmed`
 - `browser_vimma_agent_apis_try.js`: `api_add_lists_several_servers_and_takes_a_base`
+- `api-rate.test.ts`:
+  - `a reset with a fraction is read rounded up, and an ISO 8601 reset as its time`
+  - `OpenAI's and Sentry's rate headers are read, and the longest reset named holds`
+  - `a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure`
+- `browser_vimma_agent_apis_rate.js`: `each_measured_form_of_back_off_pauses_the_service`
 
 ### Managing services from Vimma (decisions 50 to 58, Delivery 10)
 

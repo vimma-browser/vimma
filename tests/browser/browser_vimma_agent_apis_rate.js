@@ -210,6 +210,37 @@ add_task(async function a_paused_service_sends_nothing_and_says_how_long() {
   });
 });
 
+// Behaviour 48 (Delivery 14's measurement): the other forms services send reach the reader, so
+// each pauses the service: OpenAI's duration, Sentry's names, Discord's reset with a fraction,
+// Jira's ISO 8601 reset on a 429, and Notion's 529.
+add_task(async function each_measured_form_of_back_off_pauses_the_service() {
+  for (const [args, status, cause] of /** @type {const} */ ([
+    [{ case: "spent", as: "openai" }, 200, "rate headers"],
+    [{ case: "spent", as: "sentry" }, 200, "rate headers"],
+    [{ case: "spent", as: "discord" }, 200, "rate headers"],
+    [{ case: "spent", as: "jira" }, 429, "429"],
+    [{ case: "status", code: 529 }, 529, "529"],
+  ])) {
+    const form = JSON.stringify(args);
+    await withApis("", async () => {
+      const a = await grantedClient("agent-a");
+      Assert.equal((await read(a, args)).status, status, `${form}: the reply comes back`);
+      const r = await read(a, { as: "later" });
+      Assert.equal(r.error?.reason, "busy", `${form} pauses the service`);
+      Assert.stringContains(r.error?.message ?? "", `fixture asked Vimma to wait (${cause})`);
+      // The fixture names 45 s from now in each form but the 529's Retry-After of 30: the wait
+      // read, not the default minute or a misread capped at 5 minutes.
+      Assert.stringMatches(
+        r.error?.message ?? "",
+        "code" in args ? /refused for (?:29|30) s more/ : /refused for (?:4[4-6]) s more/,
+        `${form}: the wait is the one the reply named`,
+      );
+      Assert.equal(await calls(), 1, `${form}: nothing was sent after it`);
+      a.close();
+    });
+  }
+});
+
 // Behaviours 48 and 66: `:api` marks a paused service with the time it resumes and the cause.
 add_task(async function api_lists_a_paused_service() {
   await withApis("", async () => {
