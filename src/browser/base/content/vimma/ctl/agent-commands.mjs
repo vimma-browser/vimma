@@ -700,10 +700,13 @@ const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
   "name, its description's address and its base, for them to add in Vimma";
 
-/** The refusal before config.toml's first read, when `[mcp] api_propose` is not known yet. */
+/**
+ * The refusal before a good read of config.toml (at startup, or while the file has errors), when
+ * `[mcp] api_propose` is not known.
+ */
 const PROPOSE_UNREAD =
-  "Vimma has not read config.toml yet, so it cannot tell whether proposals are on: " +
-  "try again in a moment";
+  "Vimma has not read a valid config.toml yet, so it cannot tell whether proposals are on: " +
+  "try again in a moment, and if this stays, tell the user that config.toml has errors";
 
 /**
  * Why a proposal is refused now, or null: `[mcp] api_propose` is "off" (agent-apis behaviour
@@ -723,7 +726,7 @@ function refuseProposal(conn, what) {
   const refusal = proposeRefusal();
   if (refusal === null) return;
   if (what) {
-    const why = refusal === PROPOSE_OFF ? "proposals off" : "config.toml unread";
+    const why = refusal === PROPOSE_OFF ? "proposals off" : "config.toml not read";
     AgentGate.note(conn, "vimma_api_propose", what, "stopped", why);
   }
   throw new AgentError("failed", refusal);
@@ -1664,12 +1667,13 @@ const COMMANDS = {
    */
   async "agent-api-propose"(conn, state, args, rid) {
     const tool = "vimma_api_propose";
-    refuseProposal(conn);
     const named = { name: args.name, detail: args.name };
     if (!proposals.take(conn, Date.now())) {
       AgentGate.note(conn, tool, named, "busy");
       throw rateDenied(proposals, conn, "vimma_api_propose calls");
     }
+    // Counted first (M73), so that retries of a refused proposal are held to the rate.
+    refuseProposal(conn, named);
     const made = proposalCounts.get(conn) ?? 0;
     if (made >= PROPOSALS_PER_CONNECTION) {
       AgentGate.note(conn, tool, named, "busy");
