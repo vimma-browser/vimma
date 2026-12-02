@@ -204,7 +204,8 @@ add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_
       save_as: "pets.csv",
     });
     const q = await question();
-    Assert.equal(await served(), 1, "the read went out under the grant before the question");
+    // Delivery 4: the fixture's Link names an empty second page, read before the question too.
+    Assert.equal(await served(), 2, "the read went out under the grant before the question");
     Assert.equal(q.tool, "vimma_save");
     Assert.ok(isCheckpoint(q), "the save asks under the grant, as a checkpoint");
     const bytes = new TextEncoder().encode(PETS_CSV).length;
@@ -212,7 +213,7 @@ add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_
     Assert.equal(
       lineText(q),
       `▲ api-agent wants to save an API reply: petstore → "pets.csv" text/csv (.csv) ` +
-        `${bytes} B, 3 rows, to ${shown}`,
+        `${bytes} B, 3 rows from 2 pages, to ${shown}`,
     );
     Assert.equal(requestView(q)?.body, PETS_CSV, ":mcp request shows the file's text whole");
     Assert.deepEqual(await filesIn(), [], "nothing is written before the yes");
@@ -223,12 +224,15 @@ add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_
     const r = await c.response(id);
     Assert.deepEqual(Object.keys(r.result ?? {}).sort(), ["header", "saved", "status"]);
     Assert.ok(
-      /^GET \S+ → 200 application\/json, [\d,]+ characters$/.test(String(r.result?.header)),
+      /^GET \S+ → 200 application\/json, [\d,]+ characters in 2 pages$/.test(
+        String(r.result?.header),
+      ),
       `the call's header, uncut: ${r.result?.header}`,
     );
     Assert.equal(
       r.result?.saved,
-      `saved 3 rows to pets.csv (${bytes} B) in ${shown}; columns: id, name, status, owner`,
+      `saved 3 rows from 2 pages to pets.csv (${bytes} B) in ${shown}; ` +
+        "columns: id, name, status, owner",
     );
     for (const value of ["Rex", "ann", "available"]) {
       Assert.ok(!JSON.stringify(r).includes(value), `the agent gets no value: ${value}`);
@@ -255,7 +259,7 @@ add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_
     Assert.stringContains(lineText(q2), '"pets (1).csv"');
     AgentGate.answer(q2.id, { kind: "once" });
     const r2 = await c.response(again);
-    Assert.stringContains(String(r2.result?.saved), "saved 3 rows to pets (1).csv");
+    Assert.stringContains(String(r2.result?.saved), "saved 3 rows from 2 pages to pets (1).csv");
     Assert.ok(!String(r2.result?.saved).includes("columns"), "fields named the columns");
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(quarantine, "pets (1).csv")),
@@ -395,7 +399,8 @@ add_task(async function save_as_counts_against_the_save_rate_before_the_read_is_
     Assert.equal(r.error?.code, "denied");
     Assert.equal(r.error?.reason, "busy");
     Assert.equal(AgentGate.waiting.length, 0, "nothing is asked");
-    Assert.equal(await served(), 5, "the sixth read is not sent");
+    // Each save read the fixture's two pages (Delivery 4).
+    Assert.equal(await served(), 10, "the sixth read is not sent");
     c.close();
   });
 });

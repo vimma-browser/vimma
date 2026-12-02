@@ -316,12 +316,13 @@ describe("the result (behaviour 17)", () => {
       link: '<https://petstore.example/api/pets?page=2>; rel="next"',
     });
     const ok = callSave(request, net(200), { saveAs: "pets.csv" });
-    expect(Object.keys(ok).sort()).toEqual(["header", "save", "status"]);
-    expect(ok.save?.file.rows).toBe(3);
-    // Behaviour 18: a Link header is ignored in Delivery 3.
-    expect(JSON.stringify(ok)).not.toContain("page=2");
+    expect(Object.keys(ok).sort()).toEqual(["page", "status"]);
+    expect(ok.page?.page.value).toHaveLength(3);
+    // Behaviour 19 (Delivery 4): the Link header comes with the page, for the host to
+    // follow (ApiHost.savePages); nothing of it reaches the agent (api-pages.test.ts).
+    expect(ok.page?.link).toBe('<https://petstore.example/api/pets?page=2>; rel="next"');
     const failed = callSave(request, net(404), { saveAs: "pets.csv" });
-    expect(failed.save).toBeUndefined();
+    expect(failed.page).toBeUndefined();
     expect(failed.problem).toMatch(/404/);
     expect(failed.body).toContain("Rex");
   });

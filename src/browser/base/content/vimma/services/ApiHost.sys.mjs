@@ -56,7 +56,8 @@ import {
 } from "../core/api-propose.mjs";
 import { TRIED_ID, checkRename, onlyNotice, shownName, unusedTokens } from "../core/api-list.mjs";
 import { ApiAgentError, CALL_TIMEOUT_MS, callResult, callSave } from "../core/api-agent.mjs";
-import { MAX_REPLY_BYTES } from "../core/api-reply.mjs";
+import { ApiReplyError, MAX_REPLY_BYTES, joinSave } from "../core/api-reply.mjs";
+import { followPages, pageRequest, remainText } from "../core/api-pages.mjs";
 import { ApiRequestError, sentUrl } from "../core/api-request.mjs";
 import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
@@ -100,7 +101,29 @@ import {
 /** @import { NetResult } from "./api-net.mjs" */
 /** @import { Proposal, ProposalValues, SignIn, SignInKeys, Widening } from "../core/api-propose.mjs" */
 /** @import { ServiceLineEdit } from "../core/apis-file.mjs" */
-/** @typedef {ReturnType<typeof callSave>} CallResult  a reply, or with `save_as` a file to save */
+/**
+ * @typedef {ReturnType<typeof callSave> & { save?: undefined } | { header: string, status: number,
+ *   save: { file: import("../core/agent-save.mjs").PreparedSave, columns: string[] | null,
+ *   pages: number, remain: string }, page?: undefined, body?: undefined, next?: undefined,
+ *   retryAfter?: undefined, problem?: undefined }} CallResult
+ *   a reply; with `save_as` first a page to save (callSave), then the file of every page
+ *   (savePages): `pages` read, and `remain`, why following stopped before the last, or ""
+ */
+/**
+ * What ApiHost.call returns.
+ * @typedef {({ net: string, result: CallResult } | { net: string, error: string })
+ *   & { pause?: ServicePause, status?: number, sent?: true, tokenRefused?: boolean,
+ *   retryIn?: number, refusal?: import("../core/api-rate.mjs").ApiRefusal }} CallOutcome
+ *   `refusal`: a save's next page the rates refused (SaveFollow.before), said as `busy`
+ */
+/**
+ * @typedef {object} SaveFollow  what agent-commands does for each page after the first
+ *   (docs/specs/agent-export.md behaviour 20)
+ * @property {() => import("../core/api-rate.mjs").ApiRefusal | null} before  counts the page
+ *   as a read against the rates, or says why it may not be sent
+ * @property {(got: { status?: number, pause?: ServicePause, tokenRefused?: boolean }) => void}
+ *   after  counts its reply towards the run of failures and says a pause or a refused token
+ */
 /** @import { ApiListRow, ApiViewData, UnusedToken, ViewToken } from "../core/api-list.mjs" */
 /** @import { ServicePartial } from "../core/apis-file.mjs" */
 /** @import { ConnId } from "../core/agent.mjs" */
@@ -2184,16 +2207,15 @@ export const ApiHost = {
    * @param {Readonly<ApiRequest>} request
    * @param {{ asked: ApiService, owner?: ConnId | null, userContextId: number, fields?: unknown,
    *   maxChars?: number, serviceMax?: number, cap?: number, idempotencyKey?: string,
-   *   saveAs?: string }} options
+   *   saveAs?: string, follow?: SaveFollow }} options
    *   `asked`: the entry the request and its question were built from; `owner`: the connection
    *   that calls, which sees its own tries; `idempotencyKey`: the `Idempotency-Key` header's
    *   value for a request whose operation declares it (behaviour 51); the rest as callResult
    *   takes them (`cap`: a batch item's share of the batch's cap, behaviour 38; `saveAs`: a
    *   read's reply comes back whole as the file to save, scrubbed here as a result is,
-   *   docs/specs/agent-export.md behaviour 16)
-   * @returns {Promise<({ net: string, result: CallResult } | { net: string, error: string })
-   *   & { pause?: ServicePause, status?: number, sent?: true, tokenRefused?: boolean,
-   *   retryIn?: number }>}
+   *   docs/specs/agent-export.md behaviour 16, with the service's next pages in it (savePages),
+   *   each counted and told through `follow`)
+   * @returns {Promise<CallOutcome>}
    *   `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch sends
    *   the request once more (behaviour 51);
    *   `net`: what the network answered (NetResult's kind), or `no-token`, `off` and `paused` when
@@ -2215,6 +2237,7 @@ export const ApiHost = {
       cap,
       idempotencyKey,
       saveAs,
+      follow,
     },
   ) {
     if (!ApiHost.enabled)
@@ -2309,68 +2332,223 @@ export const ApiHost = {
     // Behaviour 51: Vimma's own key, only where the operation declares the header; the agent
     // never sets a header (decision 8).
     if (request.idempotent && idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-    // Behaviour 48: a pause that began during the waits above holds for this request too.
-    if (rates.servicePause(service, Date.now())) {
-      return { net: "paused", error: `${service.name} asked Vimma to wait; nothing was sent` };
-    }
-    const net = await ApiNet.send({
-      url,
-      method: request.method,
-      headers,
-      body: request.body,
-      contentType: request.contentType,
-      maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
-      timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
-      userContextId,
-    });
-    // Behaviour 60: the service's view shows its last call, recorded here where the request went
-    // out, so that a call refused before it was sent (a write to a local name above, Firefox's
-    // check changed, its refusal before connecting, a port it never opens) is none. The same
-    // test says `sent` for a conversation's record (agent-chat-v2 Behaviour 21).
-    const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
-    if (sent) {
-      rates.called(owner ?? "", service, {
-        at: Date.now(),
-        method: request.method,
-        status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
+    const shape = { fields, maxChars, serviceMax, cap, token: secrets, saveAs };
+    /**
+     * Sends `req` to `to` (its address, with a query token filled in) with the headers above
+     * and shapes the reply; for a page of a save too (docs/specs/agent-export.md behaviour 20).
+     * @param {Readonly<ApiRequest>} req @param {string} to
+     */
+    const once = async (req, to) => {
+      // Behaviour 48: a pause that began during the waits above holds for this request too.
+      if (rates.servicePause(service, Date.now())) {
+        return {
+          net: "paused",
+          error: `${service.name} asked Vimma to wait; nothing was sent`,
+        };
+      }
+      const net = await ApiNet.send({
+        url: to,
+        method: req.method,
+        headers,
+        body: req.body,
+        contentType: req.contentType,
+        maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
+        timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
+        userContextId,
       });
+      // Behaviour 60: the service's view shows its last call, recorded here where the request
+      // went out, so that a call refused before it was sent (a write to a local name above,
+      // Firefox's check changed, its refusal before connecting, a port it never opens) is none.
+      // The same test says `sent` for a conversation's record (agent-chat-v2 Behaviour 21).
+      const sent = net.kind !== "unchecked" && !("unsent" in net && net.unsent);
+      if (sent) {
+        rates.called(owner ?? "", service, {
+          at: Date.now(),
+          method: req.method,
+          status: "status" in net ? String(net.status) : (SENT_WORDS[net.kind] ?? "failed"),
+        });
+      }
+      // Behaviour 63: only a reply to a request that carried the token says anything about it.
+      const refused =
+        token !== null &&
+        (net.kind === "reply" || net.kind === "redirect") &&
+        noteTokenStatus(key, service.origin, gen, net.status, Date.now());
+      const shaped = {
+        ...ApiHost.shaped(req, net, shape),
+        ...(sent ? { sent: /** @type {const} */ (true) } : {}),
+        ...(refused ? { tokenRefused: true } : {}),
+      };
+      if (net.kind === "redirect") return { ...shaped, status: net.status };
+      // Behaviour 48: the back-off the service asks for holds for every connection. Its headers
+      // can only pause calls to the service that sent them, at most 5 minutes.
+      if (net.kind !== "reply") return shaped;
+      const now = Date.now();
+      const said = {
+        status: net.status,
+        headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
+      };
+      const backOff = backOffOf(said, now);
+      const retryIn = batchWaitOf(said, now);
+      const replied = {
+        ...shaped,
+        status: net.status,
+        ...(retryIn === null ? {} : { retryIn }),
+      };
+      if (!backOff || !rates.pause(service, backOff, now)) return replied;
+      const pause = rates.servicePause(service, now);
+      return pause ? { ...replied, pause } : replied;
+    };
+    const startedAt = Date.now();
+    const first = await once(request, url);
+    if (saveAs === undefined || !("result" in first) || !first.result.page) return first;
+    return ApiHost.savePages(first, {
+      request,
+      service,
+      startedAt,
+      still,
+      follow,
+      token: secrets,
+      saveAs,
+      // Where the host puts a query token (sentUrl, above), or null.
+      tokenQuery: signsIn(service) && service.auth !== "basic" ? service.tokenQuery : null,
+      send: (/** @type {Readonly<ApiRequest>} */ req) =>
+        once(
+          req,
+          signsIn(service) && service.auth !== "basic" && service.tokenQuery !== null
+            ? sentUrl(req, service.tokenQuery, /** @type {string} */ (token))
+            : req.url,
+        ),
+    });
+  },
+
+  /**
+   * A save's pages (docs/specs/agent-export.md behaviours 19 to 24, decision 18): from the first
+   * page's reply, the `rel="next"` targets under the service's `base` are requested one after
+   * another as the first was, with the token `call` read for it, each counted by `follow.before`
+   * against the service's rates (behaviour 20) and its outcome told to `follow.after`, within
+   * MAX_PAGES, MAX_PAGES_BYTES and MAX_FOLLOW_MS (api-pages.mjs); then the pages are joined into
+   * one file (joinSave), checked against the token in each of its forms. A page that fails (not
+   * a 2xx JSON reply of the save's shape, a network error, a pause the service asked for, the
+   * rates, an entry that changed) ends the call with its error: nothing is saved or asked.
+   * @param {CallOutcome & { result: CallResult }} first  the first page's, as `call` shaped it
+   * @param {{ request: Readonly<ApiRequest>, service: ApiService, startedAt: number,
+   *   still: () => boolean, follow?: SaveFollow, token?: Secrets, saveAs: string,
+   *   tokenQuery: string | null, send: (req: Readonly<ApiRequest>) => Promise<CallOutcome> }} how
+   * @returns {Promise<CallOutcome>}
+   */
+  async savePages(
+    first,
+    { request, service, startedAt, still, follow, token, saveAs, tokenQuery, send },
+  ) {
+    const page = /** @type {NonNullable<CallResult["page"]>} */ (first.result.page);
+    const status = first.result.status;
+    /** @type {{ net: string, error: string,
+     *   refusal?: import("../core/api-rate.mjs").ApiRefusal } | null} */
+    let failed = null;
+    let followed;
+    try {
+      followed = await followPages(
+        { url: request.url, ...page },
+        {
+          base: service.base,
+          tokenQuery,
+          startedAt,
+          now: Date.now,
+          fetch: async (target, n) => {
+            const fail = (/** @type {string} */ net, /** @type {string} */ why) => {
+              failed ??= {
+                net,
+                error: `page ${n} of ${service.name}'s reply failed: ${why}; nothing was saved`,
+              };
+              return new Error(failed.error);
+            };
+            // Behaviour 20: each page counts as a read against the service's rates.
+            const refusal = follow?.before() ?? null;
+            if (refusal) {
+              failed = { net: "refused", error: refusal.message, refusal };
+              throw new Error(refusal.message);
+            }
+            if (!still()) {
+              failed = { net: "changed", error: changed(service) };
+              throw new Error(failed.error);
+            }
+            const next = pageRequest(request, target, tokenQuery);
+            // The token goes to `base` and nowhere else (behaviour 8): checked again here, beside
+            // the token, as for the first page.
+            if (signsIn(service) && !underBase(next.url, service)) {
+              throw fail("off", "the next page is not under the service's base");
+            }
+            /** @type {CallOutcome} */
+            let got;
+            try {
+              got = await send(next);
+            } catch (e) {
+              if (!(e instanceof ApiRequestError)) throw e;
+              throw fail("off", e.message);
+            }
+            follow?.after(got);
+            if ("error" in got) {
+              if (got.net === "changed" || got.net === "paused") {
+                failed = { net: got.net, error: got.error };
+                throw new Error(got.error);
+              }
+              throw fail(got.net, got.error);
+            }
+            const saved = got.result.page;
+            if (!saved) {
+              const problem = got.result.problem;
+              throw fail("reply", problem || `the service replied ${got.result.status}`);
+            }
+            return saved;
+          },
+        },
+      );
+    } catch (e) {
+      // Set by `fetch` above, which TypeScript does not follow into the closure.
+      const why =
+        /** @type {{ net: string, error: string,
+         *   refusal?: import("../core/api-rate.mjs").ApiRefusal } | null} */ (failed);
+      if (!why) throw e;
+      const said = {
+        ...(first.status !== undefined ? { status: first.status } : {}),
+        ...(first.pause ? { pause: first.pause } : {}),
+        ...(first.tokenRefused ? { tokenRefused: true } : {}),
+      };
+      return { ...why, sent: /** @type {const} */ (true), ...said };
     }
-    // Behaviour 63: only a reply to a request that carried the token says anything about it.
-    const refused =
-      token !== null &&
-      (net.kind === "reply" || net.kind === "redirect") &&
-      noteTokenStatus(key, service.origin, gen, net.status, Date.now());
-    const shaped = {
-      ...ApiHost.shaped(request, net, {
-        fields,
-        maxChars,
-        serviceMax,
-        cap,
-        token: secrets,
-        ...(saveAs === undefined ? {} : { saveAs }),
-      }),
-      ...(sent ? { sent: /** @type {const} */ (true) } : {}),
-      ...(refused ? { tokenRefused: true } : {}),
-    };
-    if (net.kind === "redirect") return { ...shaped, status: net.status };
-    // Behaviour 48: the back-off the service asks for holds for every connection. Its headers
-    // can only pause calls to the service that sent them, at most 5 minutes.
-    if (net.kind !== "reply") return shaped;
-    const now = Date.now();
-    const said = {
-      status: net.status,
-      headers: { ...net.rate, ...(net.retryAfter ? { "retry-after": net.retryAfter } : {}) },
-    };
-    const backOff = backOffOf(said, now);
-    const retryIn = batchWaitOf(said, now);
-    const replied = {
-      ...shaped,
-      status: net.status,
-      ...(retryIn === null ? {} : { retryIn }),
-    };
-    if (!backOff || !rates.pause(service, backOff, now)) return replied;
-    const pause = rates.servicePause(service, now);
-    return pause ? { ...replied, pause } : replied;
+    try {
+      const joined = joinSave(followed.pages, {
+        method: request.method,
+        url: request.url,
+        status,
+        token,
+        name: saveAs,
+      });
+      return {
+        ...first,
+        result: {
+          header: joined.header,
+          status,
+          save: {
+            file: joined.file,
+            columns: joined.columns,
+            pages: followed.pages.length,
+            remain: followed.stop ? remainText(followed.stop) : "",
+          },
+        },
+      };
+    } catch (e) {
+      if (!(e instanceof ApiReplyError)) throw e;
+      const { net, status: replied, pause, tokenRefused, sent } = first;
+      return {
+        net,
+        error: e.message,
+        ...(replied !== undefined ? { status: replied } : {}),
+        ...(pause ? { pause } : {}),
+        ...(tokenRefused ? { tokenRefused } : {}),
+        ...(sent ? { sent } : {}),
+      };
+    }
   },
 
   /**

@@ -22,7 +22,14 @@
 //   plain and percent-encoded, in a JSON body, a Link to the next page and as text, with a basic
 //   authentication's pair and password decoded (browser_vimma_agent_apis_token.js);
 // - `away`: 302 to `?case=elsewhere` of this file on example.org, which counts its requests
-//   (`elsewhere`), so a followed redirect would show.
+//   (`elsewhere`), so a followed redirect would show;
+// - `pages…` (browser_vimma_agent_apis_save_pages.js, agent-export Delivery 4): page `page` (1
+//   when absent) of three, two pets each, with a Link to the next page: `pages30` has thirty,
+//   `pagesaway` names a next page on example.org (its `elsewhere`), `pageshttp` one over http,
+//   `pagesout` one on this origin outside the base, `pagesfail` answers page 2 with 500,
+//   `pagestoken` puts the request's Authorization header in page 2's rows, and `pagesspent` says
+//   on page 1 that no request is left for 45 s.
+// The default answer's next page, `?page=2`, is an empty last page without a Link.
 // A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
 // A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.js).
@@ -305,7 +312,45 @@ function handleRequest(request, response) {
     response.write("\x89PNG");
     return;
   }
+  if (kind.startsWith("pages")) {
+    const page = Number(params.get("page") || 1);
+    const last = kind === "pages30" ? 30 : 3;
+    if (kind === "pagesfail" && page === 2) {
+      response.setStatusLine(request.httpVersion, 500, "Fixture");
+      json(response, { message: "fixture page 2 failed" });
+      return;
+    }
+    if (kind === "pagesspent" && page === 1) {
+      response.setHeader("X-RateLimit-Remaining", "0", false);
+      response.setHeader("X-RateLimit-Reset", "45", false);
+    }
+    const nextAt = {
+      pagesaway: `https://example.org${request.path}?case=elsewhere`,
+      pageshttp: `http://example.com${request.path}?case=${kind}&page=2`,
+      pagesout: `https://example.com/elsewhere/${request.path.split("/").pop()}?case=${kind}&page=2`,
+    }[kind];
+    if (page < last) {
+      // Relative where the page lies under base, as many services write it.
+      const target = page === 1 && nextAt ? nextAt : `?case=${kind}&page=${page + 1}`;
+      response.setHeader(
+        "Link",
+        `<${target}>; rel="next", <?case=${kind}&page=1>; rel="first"`,
+        false,
+      );
+    }
+    const rows = [2 * page - 1, 2 * page].map((id) => ({
+      id,
+      name: `pet ${id}`,
+      ...(kind === "pagestoken" && page === 2 ? { note: header(request, "Authorization") } : {}),
+    }));
+    json(response, rows);
+    return;
+  }
   const status = params.get("status");
+  if (params.get("page")) {
+    json(response, []);
+    return;
+  }
   response.setHeader("Link", `<https://example.com${request.path}?page=2>; rel="next"`, false);
   json(response, status ? PETS.filter((p) => p.status === status) : PETS);
 }

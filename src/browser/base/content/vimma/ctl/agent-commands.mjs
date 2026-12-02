@@ -853,11 +853,12 @@ async function saveFolderOrRefuse(conn, name) {
  * @param {ConnId} conn @param {AgentConn} state @param {number | undefined} rid
  * @param {{ service: string, what: ReturnType<typeof callWhat>,
  *   result: { header: string, status: number,
- *     save: { file: import("../core/agent-save.mjs").PreparedSave, columns: string[] | null } } }} saving
+ *     save: { file: import("../core/agent-save.mjs").PreparedSave, columns: string[] | null,
+ *       pages: number, remain: string } } }} saving
  */
 async function saveReply(conn, state, rid, { service, what, result }) {
   const tool = "vimma_api_call";
-  const { file, columns } = result.save;
+  const { file, columns, pages, remain } = result.save;
   const status = String(result.status);
   /** @param {string} why */
   const unsaved = (why) => AgentGate.note(conn, tool, what, "replied", `${status}, ${why}`);
@@ -870,7 +871,15 @@ async function saveReply(conn, state, rid, { service, what, result }) {
   }
   const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
   const plain = saveWhat(file, { name: shownName, dir: folder.shown });
-  const asked = { ...plain, service, detail: `${service} → ${plain.detail}` };
+  // Behaviour 23: the pages read and why following stopped, in the question and the log row.
+  const paged = `${pages > 1 ? ` from ${pages} pages` : ""}${remain ? `, ${remain}` : ""}`;
+  const asked = {
+    ...plain,
+    service,
+    detail: `${service} → ${plain.detail}${paged}`,
+    ...(pages > 1 ? { pages } : {}),
+    ...(remain ? { remain } : {}),
+  };
   try {
     await ask(conn, "agent-save", asked, state, rid, undefined, true);
   } catch (e) {
@@ -919,6 +928,8 @@ async function saveReply(conn, state, rid, { service, what, result }) {
       bytes: file.bytes,
       dir: folder.shown,
       columns,
+      pages,
+      remain,
     }),
   };
 }
@@ -1160,7 +1171,7 @@ async function sendBatch(conn, state, rid, batch, fields, withdrawn, wait) {
     if ("result" in sent) {
       const result = sent.result;
       // A batch takes no save_as (docs/specs/agent-export.md decision 12): no reply is a file.
-      if (result.save) throw new AgentError("failed", "a batch saves no reply");
+      if (result.save || result.page) throw new AgentError("failed", "a batch saves no reply");
       AgentGate.note(conn, tool, row, "replied", String(result.status));
       items.push(
         result.status >= 400
@@ -1509,7 +1520,28 @@ const COMMANDS = {
         fields: args.fields,
         maxChars,
         serviceMax: service.maxChars,
-        ...(args.save_as === undefined ? {} : { saveAs: args.save_as }),
+        ...(args.save_as === undefined
+          ? {}
+          : {
+              saveAs: args.save_as,
+              // docs/specs/agent-export.md behaviour 20: each next page of a save counts as a
+              // read against the service's rates and its back-off, and its reply is told as the
+              // first page's is below; the read's question or grant covers it.
+              follow: {
+                before: () => {
+                  const now = Date.now();
+                  const held = apiRates.paused(conn, service, now);
+                  if (held) return held;
+                  const page = apiRates.take(readKind, conn, service, now, apiPerMinute());
+                  return "slot" in page ? null : page;
+                },
+                after: (got) => {
+                  if (got.status !== undefined) apiRates.replied(conn, service, got.status);
+                  if (got.pause) AgentGate.notify(pauseNotice(service.name, got.pause));
+                  if (got.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
+                },
+              },
+            }),
       });
     } catch (e) {
       same?.release();
@@ -1532,7 +1564,7 @@ const COMMANDS = {
       if (!fine) AgentGate.endWrite(conn, key);
     }
     // A read that went out counts towards behaviour 49's same-bytes limit; one never sent does not.
-    if (NOT_SENT.has(sent.net)) same?.release();
+    if (NOT_SENT.has(sent.net) && !("sent" in sent && sent.sent)) same?.release();
     if (sent.net === "paused" && "error" in sent) {
       throw busy(
         apiRates.paused(conn, service, Date.now()) ?? { message: sent.error, retryAfter: 1 },
@@ -1547,6 +1579,9 @@ const COMMANDS = {
     // Behaviour 63: a 401 that marked the token refused is said once, with the command that
     // enters it again; the agent's error stays as behaviour 14 has it.
     if (sent.tokenRefused) AgentGate.notify(tokenRefusedNotice(service.name));
+    // docs/specs/agent-export.md behaviour 22: a save's next page over the rates fails the call
+    // as busy, after its first page was sent.
+    if ("refusal" in sent && sent.refusal) throw busy(sent.refusal);
     if ("error" in sent && sent.net === "changed") {
       AgentGate.note(conn, tool, what, "changed");
       throw new AgentError("denied", sent.error, "changed");

@@ -4338,7 +4338,17 @@ read does; once the reply has arrived, Vimma asks every time, also under your gr
 - `n` writes nothing, and the agent gets none of the reply. A save counts against the 5 saves a
   minute and 50 a connection that a file Vimma's own agent saves does. A call that changes something, and a
   batch, cannot use `save_as`; a read whose reply is an error comes back to the agent as without
-  it. One call saves one reply: a `Link` header to the next page is not followed.
+  it.
+- A service that splits a list into pages and names the next one in a `Link` header, as GitHub
+  and many others do, is saved whole in one file: Vimma reads the next pages itself, under the
+  same approval as the read, before the save asks, and then asks once. The
+  question and the agent's line count the pages, and say when more remain and why:
+  `saved 4,800 rows from 20 pages to orders.csv (2.1 MB) in ~/Downloads/vimma-agent; more remain (20 pages)`.
+  Vimma follows only an `https` address under the service's `base`, never one the agent
+  names, sends each page with your token and counts it against the service's rates, and stops
+  after 20 pages, 50 MiB or 5 minutes, or at a next page elsewhere. A `.csv` file takes the
+  first page's columns; a `.json` file holds one list of every page's items. If any page fails,
+  nothing is saved and nothing is asked.
 
 **Proposals.** An agent that finds a service's description can propose it, saying what it means
 to do with it:
