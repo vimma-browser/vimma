@@ -13,6 +13,8 @@ import {
   INSERT_EDIT_COMMANDS,
   INSERT_ENTER,
   insertEditCommand,
+  insertEditChords,
+  nativeFieldKeys,
   DESCRIPTOR_MAX_CLASSES,
 } from "../src/keys/editable.mjs";
 import { resolveEscape } from "../src/keys/escape.mjs";
@@ -346,6 +348,9 @@ describe("matchSiteRule", () => {
     ["[fe80::1]", "80::1"],
     ["example.com:8080", "example.com"],
     ["localhostx", "localhost"],
+    // Brackets come off only around a whole IPv6 address, never around part of a host.
+    ["[::1]:8080", "::1:8080"],
+    ["ab", "a[b]"],
   ])(
     "Given host %s and rule %s, then no match (IP literals and ports match exactly)",
     (host, match) => {
@@ -359,6 +364,8 @@ describe("matchSiteRule", () => {
     ["[::1]", "[::1]"],
     ["[::1]", "::1"],
     ["[FE80::1]", "fe80::1"],
+    // Four numbers at the end of a longer name are a domain's labels, not an IPv4 address.
+    ["x1.2.3.4", "2.3.4"],
   ])("Given host %s and rule %s, then the rule matches", (host, match) => {
     const rule: InsertSiteRule = { match, insert: "always" };
     expect(matchSiteRule(host, [rule])).toBe(rule);
@@ -599,5 +606,43 @@ describe("matchSiteRule: edge rules", () => {
   test("an empty rule matches nothing, not even an empty host", () => {
     expect(matchSiteRule("", [{ match: "", insert: "always" }])).toBeUndefined();
     expect(matchSiteRule("", [{ match: ".", insert: "always" }])).toBeUndefined();
+  });
+});
+
+describe("the text-field keys of each platform", () => {
+  test("Vim's field keys: Linux by default, without ctrl+h on macOS", () => {
+    expect(insertEditChords()).toEqual([
+      ["ctrl+w", "cmd_deleteWordBackward"],
+      ["ctrl+u", "cmd_deleteToBeginningOfLine"],
+      ["ctrl+h", "cmd_deleteCharBackward"],
+      ["ctrl+j", "vimma_enter"],
+      ["ctrl+m", "vimma_enter"],
+    ]);
+    expect(insertEditChords({ mac: true })).toEqual([
+      ["ctrl+w", "cmd_deleteWordBackward"],
+      ["ctrl+u", "cmd_deleteToBeginningOfLine"],
+      ["ctrl+j", "vimma_enter"],
+      ["ctrl+m", "vimma_enter"],
+    ]);
+  });
+
+  test("the system's own field keys say what each does: Linux by default, Cocoa's on macOS", () => {
+    expect(nativeFieldKeys()).toEqual({
+      "ctrl+backspace": "deletes a word",
+      "ctrl+delete": "deletes the next word",
+      "ctrl+insert": "is copy",
+    });
+    expect(nativeFieldKeys({ mac: true })).toEqual({
+      "ctrl+a": "moves to the start of the line",
+      "ctrl+e": "moves to the end of the line",
+      "ctrl+b": "moves back a character",
+      "ctrl+f": "moves forward a character",
+      "ctrl+n": "moves down a line",
+      "ctrl+p": "moves up a line",
+      "ctrl+h": "deletes a character",
+      "ctrl+d": "deletes the next character",
+      "ctrl+k": "deletes to the end of the line",
+      "ctrl+t": "swaps two characters",
+    });
   });
 });

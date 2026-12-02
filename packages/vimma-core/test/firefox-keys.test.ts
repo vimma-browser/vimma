@@ -796,6 +796,13 @@ describe("planMenuKeys (macOS menu items of the keys that are off)", () => {
   test("an empty key is not a key", () => {
     expect(planMenuKeys([item("")], new Set([""]))).toEqual([]);
   });
+
+  test("an item that remembers the key it still has loses it when the key is off", () => {
+    const find = item("key_find", "key_find");
+    expect(planMenuKeys([find], new Set(["key_find"]))).toEqual([
+      { item: find, key: null, stripped: "key_find" },
+    ]);
+  });
 });
 
 describe("xulKeyChord: each modifier is its own", () => {

@@ -578,6 +578,20 @@ describe("history", () => {
     ]);
   });
 
+  test("an :api token line alone or quoted is not kept; token elsewhere in a line is", () => {
+    expect(push(createHistory(), "api token", 'api " token ghp_x"').entries).toEqual([]);
+    expect(push(createHistory(), "api github token", "open token").entries).toEqual([
+      "api github token",
+      "open token",
+    ]);
+  });
+
+  test("an :api token line left out still ends browsing", () => {
+    const up = historyPrevious(push(createHistory(), "ls"), "l").history;
+    expect(up).toMatchObject({ index: 0, draft: "l" });
+    expect(pushHistory(up, "api token x")).toEqual({ ...up, index: null, draft: "" });
+  });
+
   test("a bad limit throws", () => {
     expect(() => createHistory({ limit: 0 })).toThrow(RangeError);
     expect(() => createHistory({ limit: 1.5 })).toThrow(RangeError);
@@ -1118,6 +1132,7 @@ describe(":sleep, :sleep all and :sleep N", () => {
     expect(parseCommandLine(":sleep all")).toEqual(sleepRun({ id: "tab.sleep" }, "all"));
     expect(parseCommandLine(":sleep ALL")).toEqual(sleepRun({ id: "tab.sleep" }, "all"));
     expect(parseCommandLine(":sleep 4")).toEqual(sleepRun({ id: "tab.sleep", count: 4 }, "4"));
+    expect(parseCommandLine(":sleep 12")).toEqual(sleepRun({ id: "tab.sleep", count: 12 }, "12"));
     expect(parseCommandLine(":sl")).toEqual(sleepRun({ id: "tab.sleep" }));
   });
 
