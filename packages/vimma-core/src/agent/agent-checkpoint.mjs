@@ -154,13 +154,10 @@ const INVISIBLE = new RegExp(
  * @param {unknown} s
  */
 export function pageText(s) {
-  return String(s ?? "")
-    .normalize("NFKC")
-    .replace(/\s+/g, " ")
-    .replace(CONTROL, "")
-    .replace(INVISIBLE, "")
-    .replace(/ {2,}/g, " ")
-    .trim();
+  const nfkc = String(s ?? "").normalize("NFKC");
+  // Stryker disable next-line Regex: runs of spaces are made one again below, after the characters dropped between them
+  const spaced = nfkc.replace(/\s+/g, " ");
+  return spaced.replace(CONTROL, "").replace(INVISIBLE, "").replace(/ {2,}/g, " ").trim();
 }
 
 /**
