@@ -178,6 +178,24 @@ One JSON file per scenario in `tests/e2e/scenarios/`, file name = `name`:
   name is one file name; the path is relative, without `..`.
 - **Fixtures**: `open "fixture:<name>#<fragment>"` keeps the fragment for the page to read
   (`cookie.html#work` sets the cookie `ws=work`); the server never sees it.
+- **Agent APIs** (since changed, docs/specs/agent-apis.md Delivery 14): an optional
+  `"apis": { "api.shop.example": "apis/shop.json" }` serves each fixture service of
+  `tests/e2e/fixtures/` at that https name for the scenario's profile alone, through a CONNECT
+  proxy and a CA that only that profile uses and trusts (`tools/e2e/api-host.ts`), because
+  Vimma refuses a local `base` and the test must not relax that rule. A name ends in `.example`,
+  which no resolver answers, and the proxy tunnels to its own names on 443 only, so any other
+  https request the browser makes is refused there; a scenario with `apis` may not set
+  `network.proxy.*` in its `prefs`. `"config"` copies a folder of the checkout in as the
+  profile's config folder, and `"model"` maps each task typed into Vimma's own chat window to its
+  turns (`{ "call": <tool>, "args": {…} }` or `{ "reply": <text> }`), served as the scripted
+  provider that `config.toml`'s `[agent]` names (`tools/e2e/model.ts`). The script sits in the
+  scenario rather than in the typed text, so a task types as a person would type it. Two steps
+  wait on them, with `timeoutSeconds`: `wait-for-api` until the calls the services saw match a
+  list in order (a subset match of each call's `host`, `method`, `path`, `query` and `body`;
+  the descriptions' downloads are not calls), and `wait-for-model` until a tool result the model
+  was sent holds every word of `contains`, failing when it also holds one of `lacks`.
+  `wait-for-profile-file` takes a path in the profile too (`vimma/apis/notes.toml`), without
+  `.` or `..` parts, for a file the browser writes into its config folder.
 - **Matching** is a subset match: every key in the expected object must match (recursively);
   extra keys in `state` are ignored (protocol v1 lets the server add fields). Arrays must have
   the same length and match element by element. `null` matches only `null`.
