@@ -275,6 +275,8 @@ export class AgentChatWindow {
     this.row = 0;
     /** The entry selected in normal mode, for `y`; -1: none yet (the last). */
     this.entry = -1;
+    /** The reader is at the transcript's end, so a redraw keeps it there (#1885). */
+    this.follow = true;
     /**
      * @type {WeakSet<import("../core/agent-chat.mjs").Entry>} the entries whose detail Enter
      *   shows (#1696); a conversation's entries are its own objects, so no other's opens

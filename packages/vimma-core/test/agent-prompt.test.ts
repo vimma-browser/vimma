@@ -2092,3 +2092,212 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     );
   });
 });
+
+// Issue #1693: edges of the API questions the weekly mutation run found unpinned.
+describe("the API questions at their edges (mutation-tested)", () => {
+  const who = { client: "claude-code" };
+  const write = {
+    tool: "vimma_api_call",
+    label: who,
+    what: {
+      service: "github",
+      method: "POST",
+      url: "https://api.github.com/x",
+      host: "api.github.com",
+      write: { fields: [{ name: "title", value: '"a"' }], more: 0 },
+    },
+  };
+  /** Every part of a line is a text part, whatever the branch that made it. */
+  const allText = (line: { parts: unknown[] }) =>
+    line.parts.every(
+      (p) =>
+        typeof p === "object" && p !== null && typeof (p as { text?: unknown }).text === "string",
+    );
+
+  test("a write's parts: the service and each field isolated, the method in bold", () => {
+    const line = questionLine(write, { grantMinutes: 0 });
+    expect(line.parts.slice(0, 9)).toEqual([
+      { text: "▲", warn: true },
+      { text: " " },
+      { text: "claude-code", isolate: "auto" },
+      { text: " " },
+      { text: "wants to send a request", warn: true },
+      { text: ": " },
+      { text: "github", isolate: "auto" },
+      { text: " → " },
+      { text: "POST", strong: true },
+    ]);
+    expect(line.parts.slice(-3)).toEqual([
+      { text: "title", isolate: "auto" },
+      { text: " " },
+      { text: '"a"', isolate: "auto" },
+    ]);
+  });
+
+  test("a field's control characters become one space each run; its own spaces stay", () => {
+    const odd = {
+      ...write,
+      what: { ...write.what, write: { fields: [{ name: "a\u0007\u0007b", value: '"x  y‮z"' }] } },
+    };
+    expect(text(questionLine(odd, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request: github → POST https://api.github.com/x" +
+        '  a b "x  y z"',
+    );
+  });
+
+  test("a field that is no object shows empty, and the next one after a comma part", () => {
+    const holes = {
+      ...write,
+      what: { ...write.what, write: { fields: [null, { name: "b", value: "1" }] } },
+    };
+    const line = questionLine(holes, { grantMinutes: 0 });
+    expect(line.parts.slice(-7)).toEqual([
+      { text: "", isolate: "auto" },
+      { text: " " },
+      { text: "", isolate: "auto" },
+      { text: ", " },
+      { text: "b", isolate: "auto" },
+      { text: " " },
+      { text: "1", isolate: "auto" },
+    ]);
+    expect(allText(line)).toBe(true);
+  });
+
+  test("a body of more fields than it lists, with no list, says how many", () => {
+    const counted = { ...write, what: { ...write.what, write: { more: 2 } } };
+    expect(text(questionLine(counted, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request: github → POST https://api.github.com/x  + 2 more",
+    );
+  });
+
+  test("a batch's request without a body object shows no body", () => {
+    const batch = {
+      tool: "vimma_api_call",
+      label: who,
+      what: {
+        service: "github",
+        host: "api.github.com",
+        write: {},
+        batch: [
+          { method: "DELETE", url: "https://api.github.com/a", host: "api.github.com" },
+          {
+            method: "DELETE",
+            url: "https://api.github.com/b",
+            host: "api.github.com",
+            write: null,
+          },
+        ],
+      },
+    };
+    expect(text(questionLine(batch, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send 2 requests: github → 1. DELETE https://api.github.com/a  no body" +
+        " · 2. DELETE https://api.github.com/b  no body",
+    );
+  });
+
+  test("a proposal's parts: its name and description isolated left to right", () => {
+    const proposal = {
+      tool: "vimma_api_propose",
+      label: who,
+      what: {
+        proposal: true,
+        name: "pets",
+        spec: "https://pets.example/openapi.json",
+        base: "https://pets.example/v1",
+        host: "pets.example",
+      },
+    };
+    const line = questionLine(proposal, { grantMinutes: 0 });
+    expect(line.parts.slice(0, 3)).toEqual([
+      { text: "▲", warn: true },
+      { text: " " },
+      { text: "claude-code", isolate: "auto" },
+    ]);
+    expect(line.parts).toContainEqual({ text: "pets", isolate: "ltr" });
+    expect(line.parts).toContainEqual({
+      text: "https://pets.example/openapi.json",
+      isolate: "ltr",
+    });
+    // A proposal without its description shows it empty, never as text of Vimma's own.
+    const bare = { ...proposal, what: { ...proposal.what, spec: undefined } };
+    expect(questionLine(bare, { grantMinutes: 0 }).parts).toContainEqual({
+      text: "",
+      isolate: "ltr",
+    });
+  });
+
+  test("a read's and a find's parts: the agent and the detail isolated, the body a text part", () => {
+    const read = {
+      tool: "vimma_api_call",
+      label: who,
+      what: {
+        service: "github",
+        method: "GET",
+        url: "https://api.github.com/x",
+        host: "api.github.com",
+        token: true,
+        body: "q (3 characters)",
+      },
+    };
+    const line = questionLine(read, { grantMinutes: 0 });
+    expect(line.parts[1]).toEqual({ text: "claude-code", isolate: "auto" });
+    expect(line.parts.at(-1)).toEqual({ text: "  body q (3 characters)" });
+    const plain = { ...read, what: { ...read.what, token: undefined, body: undefined } };
+    expect(allText(questionLine(plain, { grantMinutes: 0 }))).toBe(true);
+    const find = { tool: "vimma_api_find", label: who, what: { detail: 'github "issues"' } };
+    expect(questionLine(find, { grantMinutes: 0 }).parts.at(-1)).toEqual({
+      text: 'github "issues"',
+      isolate: "auto",
+    });
+  });
+
+  test("only an API call with a write is a request: a read, or a page step with a write field", () => {
+    const read = {
+      tool: "vimma_api_call",
+      label: who,
+      what: { service: "github", host: "h.example" },
+    };
+    const step = {
+      tool: "vimma_fill",
+      label: who,
+      what: { host: "h.example", write: { fields: [] }, whole: "x" },
+    };
+    // A question without its `what` (none is required at run time) is no request either.
+    expect(isCheckpoint({ tool: "vimma_api_call", label: who, what: undefined as never })).toBe(
+      false,
+    );
+    expect(isCheckpoint(step)).toBe(false);
+    expect(requestView(step)).toBeNull();
+    expect(deniedNotice(read, "user")).toBe("denied claude-code's vimma_api_call");
+    expect(deniedNotice(step, "user")).toBe("denied claude-code's vimma_fill");
+    // A form's question stays the form's, whatever else its step carries.
+    const form = {
+      tool: "vimma_activate",
+      label: who,
+      what: {
+        title: "Sign up",
+        url: "https://example.com/signup",
+        label: "sg",
+        kind: "button",
+        text: "Sign up",
+        submit: { method: "post", action: "https://example.com/a", host: "example.com", fields: 1 },
+        write: { fields: [] },
+      },
+    };
+    expect(text(questionLine(form, { grantMinutes: 0 }))).toContain("wants to send a form");
+  });
+
+  test("a's notice names the token or the proposal only for an API call that has them", () => {
+    expect(
+      grantNotice({ tool: "vimma_api_call", label: who, what: { service: "github" } }, null),
+    ).toBe("claude-code may go on until its grant ends (ctrl+b shift+a ends it)");
+    const page = {
+      tool: "vimma_read_page",
+      label: who,
+      what: { service: "github", token: true, proposed: true },
+    };
+    expect(grantNotice(page, null)).toBe(
+      "claude-code may go on until its grant ends (ctrl+b shift+a ends it)",
+    );
+  });
+});

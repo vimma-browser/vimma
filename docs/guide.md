@@ -4077,8 +4077,11 @@ base = "https://petstore3.swagger.io/api/v3"
   name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
   under `base`, never follows a redirect, and is never sent to a name that turns out to be a
   local address.
-- **`auth`** is `"none"` (the default) or `"token"`; **`token_header`** names the header a
-  token goes in when the service does not take `Authorization: Bearer`.
+- **`auth`** is `"none"` (the default), `"token"` or `"basic"`. With `"token"`,
+  **`token_header`** names the header a token goes in when the service does not take
+  `Authorization: Bearer`, or **`token_query`** names the query parameter it goes in for a
+  service that takes its key only in the address, such as `token_query = "api_key"`; a file
+  holds one of the two. `"basic"` sends a user name and password as basic authentication.
 - **`only`** keeps the operations with one of these tags, or under one of these paths (`/repos`
   keeps `/repos` and `/repos/…`, never `/repositories`). **`read_ops`** names operations that
   only read although their method is not `GET`, such as a search by `POST`.
@@ -4148,6 +4151,23 @@ another origin and the service has no token until you enter one again. No agent,
 `vimma-ctl` command opens the field or supplies a token, and a token is never shown in a
 result, a question, a notice or `:mcp log`; a reply that echoes it shows `[token]`.
 `:api token github --forget` removes it.
+
+**A key in the address, and a user name and password.** Some services take their key only as a
+query parameter. With `token_query = "api_key"` in the service's file, Vimma adds the token to
+each request's address as that parameter, and every address it shows or keeps (the question,
+notices, `:mcp log`, results and errors) reads `api_key=[token]` instead; an agent cannot set
+that parameter itself. The service, and any proxy on the way, still sees the key in the address
+and may keep it in its own logs, so prefer a header when the service takes one. For a service
+that signs in with a user name and password, set `auth = "basic"`: the field of
+`:api token <name>` then takes them as `user name:password` (a password of at least 8
+characters, without spaces), and Vimma sends them as basic authentication. A pair entered this
+way is kept for basic authentication only: change the file's `auth` and enter the credential
+again. The pair, the password and the encoded form are each shown as `[token]` in a
+reply; the user name alone is not, since replies often name the signed-in user (without a
+password, the user name is the key, and it is hidden too). A service that signs in only with
+OAuth works with an access token you paste in the field until that token expires; the `401`
+after that asks you to enter a new one, so prefer a long-lived token when the service lets you
+make one.
 
 When the service refuses the token (a reply with status `401`), a notice says so once,
 `github: token refused (401), run :api token github`, and `:api` marks the service
@@ -4338,10 +4358,9 @@ the address came from you. A name that is taken, a description whose servers are
 addresses and one that does not convert are refused, and nothing is asked.
 
 The question also says how the description signs in: `token in Authorization: Bearer`,
-`token in header X-Api-Key`, or `no token`. `k` then keeps `auth = "token"` (and the header's
-name) in the file, so you only run `:api token petstore`. A service that takes its key in a
-query parameter, or a user name and password, is said too, as one Vimma does not send yet. A
-service you try this way takes a token as well: `:api token petstore` opens the same field, and
+`token in header X-Api-Key`, `token in query parameter api_key`, `user name and password`, or
+`no token`. `k` then keeps `auth` (and the header's or parameter's name) in the file, so you only
+run `:api token petstore`. A service you try this way takes a token as well: `:api token petstore` opens the same field, and
 the token is held in memory only, sent to the service while the try lasts and gone when it
 ends; `:api keep petstore` while the try runs stores it as any token is stored. It still reads
 only until you keep it and turn its writes on.

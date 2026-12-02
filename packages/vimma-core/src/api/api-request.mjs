@@ -20,9 +20,13 @@
  * The agent chooses only path and query arguments and the body (decision 8): the method comes
  * from the operation, the content type of a JSON or form body from the index, the other headers
  * built here from the index's fixed values and the user's `[headers]` (behaviour 52), and the
- * token is the host's to attach. The index is the converter's
- * output, read back from a cache on disk, so each operation used is checked again before use.
- * Pure: the host sends what this returns, byte for byte (decision 16).
+ * token is the host's to attach. A token that goes in a query parameter (`token_query`,
+ * behaviour 53) has its place at the end of the address as `<name>=[token]`, so that every place
+ * the address is shown or kept (a question, a notice, a log row, a result's header line, a
+ * stored record) reads `[token]`; the host puts the token there as it sends (sentUrl), and an
+ * argument of that name is refused. The index is the converter's output, read back from a cache
+ * on disk, so each operation used is checked again before use. Pure: the host sends what this
+ * returns, byte for byte (decision 16), the token only added.
  */
 import {
   APIS_DIR,
@@ -32,8 +36,10 @@ import {
   isHeaderName,
   isHeaderValue,
   serviceFileName,
+  tokenQueryProblem,
 } from "../config/apis-file.mjs";
 import { isRead, pathTemplate, selectOperations } from "./openapi-index.mjs";
+import { TOKEN_MARK } from "./api-reply.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
@@ -291,8 +297,8 @@ function headersOf(op, service) {
 /**
  * The request for `operationId` of a service with these arguments (behaviours 11 and 13).
  * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">
- *   & Partial<Pick<ApiService, "auth" | "tokenHeader" | "headers">>} service  `headers`: the
- *   user's `[headers]`; `auth` and `tokenHeader` say which header the token covers
+ *   & Partial<Pick<ApiService, "auth" | "tokenHeader" | "tokenQuery" | "headers">>} service
+ *   `headers`: the user's `[headers]`; `auth` and `tokenHeader` say which header the token covers
  * @param {ApiIndex} index  the service's whole index; `only` is applied here
  * @param {unknown} operationId
  * @param {{ args?: unknown, body?: unknown }} [input]
@@ -319,9 +325,24 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
 
   if (args !== undefined && args !== null && !isObj(args)) fail("args is an object of parameters");
   const given = /** @type {Record<string, unknown>} */ (args ?? {});
+  const tokenQuery = service.tokenQuery ?? null;
+  if (tokenQuery !== null && tokenQueryProblem(tokenQuery)) {
+    return fail("the service's token_query is not usable; nothing was sent");
+  }
+  // Behaviour 53: the token's place is added only while Vimma sends the token.
+  const placed = tokenQuery !== null && service.auth === "token";
+  /** Whether `key` names the token's parameter, in any case, as some servers read names. */
+  const isTokenName = (/** @type {string} */ key) =>
+    tokenQuery !== null && key.toLowerCase() === tokenQuery.toLowerCase();
   /** @type {Map<string, string[]>} */
   const values = new Map();
   for (const key of Object.keys(given)) {
+    // Behaviour 53: the token's parameter is Vimma's to set, so the agent can neither choose the
+    // value sent nor learn it from a reply to a value of its own.
+    if (isTokenName(key)) {
+      const who = SHOWN.test(key) ? key : "an argument";
+      return fail(`${who} is the service's token parameter, which Vimma sets; leave it out`);
+    }
     const param = op.params.find((p) => p.name === key);
     if (!param) {
       const who = SHOWN.test(key) ? `"${key}"` : "an argument with an unusable name";
@@ -344,7 +365,12 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
       if (list.length) values.set(key, list.map(String));
     }
   }
-  const missing = op.params.filter((p) => p.required && !values.has(p.name)).map((p) => p.name);
+  const missing = op.params
+    .filter(
+      (p) =>
+        p.required && !values.has(p.name) && !(placed && p.in === "query" && p.name === tokenQuery),
+    )
+    .map((p) => p.name);
   if (missing.length) fail(`${op.id} needs ${listed(missing)}`);
 
   /** @type {Record<string, string>} */
@@ -362,12 +388,15 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
       i % 2 ? /** @type {string} */ (segments[part.slice(1, -1)]) : encodeLiteral(part),
     )
     .join("");
-  const query = op.params
-    .filter((p) => p.in === "query" && values.has(p.name))
-    .flatMap((p) =>
-      (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
-    )
-    .join("&");
+  const query = [
+    ...op.params
+      .filter((p) => p.in === "query" && values.has(p.name))
+      .flatMap((p) =>
+        (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
+      ),
+    // Last, so that sentUrl finds it at the end; `[` and `]` stay as they are in a query.
+    ...(placed ? [`${tokenQuery}=${TOKEN_MARK}`] : []),
+  ].join("&");
   const url = `${checked.base}${path}${query ? `?${query}` : ""}`;
   if (url.length > MAX_URL_CHARS)
     fail(`the address would be longer than ${MAX_URL_CHARS} characters`);
@@ -405,6 +434,15 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     if (op.body.required) fail(`${op.id} needs a body`);
   } else {
     if (!isObj(body)) return fail("body is an object");
+    // Some frameworks (PHP's $_REQUEST, Rails' params) read a body field as a query parameter
+    // of the same name, which would let the agent choose the credential the service takes.
+    const named = Object.keys(body).find(isTokenName);
+    if (named !== undefined) {
+      const who = SHOWN.test(named) ? `body.${named}` : "a body field";
+      return fail(
+        `${who} has the name of the service's token parameter, which Vimma sets; leave it out`,
+      );
+    }
     if (op.body.media === "json") {
       try {
         text = JSON.stringify(body);
@@ -434,4 +472,22 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     ...(op.idempotencyKey ? { idempotent: /** @type {const} */ (true) } : {}),
     ...(headers.length ? { headers } : {}),
   });
+}
+
+/**
+ * The address to send for a request built with `token_query` (behaviour 53): the request's own,
+ * with `token`, encoded, in the place of the `[token]` that ends it. Only the host calls it, as it
+ * sends; the address it returns is never shown or kept.
+ * @param {Pick<ApiRequest, "url">} request  as buildRequest made it
+ * @param {string} tokenQuery @param {string} token
+ * @throws {ApiRequestError} when the address does not end with the token's place
+ */
+export function sentUrl(request, tokenQuery, token) {
+  const place = `${tokenQuery}=${TOKEN_MARK}`;
+  const url = request.url;
+  const at = url.length - place.length;
+  if (tokenQueryProblem(tokenQuery) || !url.endsWith(place) || !/[?&]/.test(url[at - 1] ?? "")) {
+    return fail("the address has no place for the token; nothing was sent");
+  }
+  return url.slice(0, at + tokenQuery.length + 1) + encode(token, tokenQuery);
 }

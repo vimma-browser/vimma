@@ -18,15 +18,17 @@
 //   ISO 8601 reset, on a 429 without Retry-After);
 // - `forged`: a reply that tries to close the untrusted-content delimiters;
 // - `png`: an image;
-// - `echo`: the request's Authorization and X-Api-Key headers back, plain and percent-encoded, in
-//   a JSON body, a Link to the next page and as text (browser_vimma_agent_apis_token.js);
+// - `echo`: the request's Authorization and X-Api-Key headers and its `key` query parameter back,
+//   plain and percent-encoded, in a JSON body, a Link to the next page and as text, with a basic
+//   authentication's pair and password decoded (browser_vimma_agent_apis_token.js);
 // - `away`: 302 to `?case=elsewhere` of this file on example.org, which counts its requests
 //   (`elsewhere`), so a followed redirect would show.
 // A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
 // A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.js).
 // `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with
-// the Authorization and X-Api-Key headers the description's requests and `elsewhere` got.
+// the Authorization and X-Api-Key headers the description's requests and `elsewhere` got, and the
+// `key` query parameter and Authorization header of the last operation request.
 
 const PATH = "/file_vimma_agent_apis_service.sjs";
 const DESCRIPTION = {
@@ -120,6 +122,8 @@ function handleRequest(request, response) {
     json(response, {
       description: getState("descAuth"),
       elsewhere: Number(getState("elsewhere") || 0),
+      key: getState("key"),
+      authorization: getState("authorization"),
     });
     return;
   }
@@ -127,6 +131,8 @@ function handleRequest(request, response) {
     setState("count", "0");
     setState("descAuth", "");
     setState("elsewhere", "0");
+    setState("key", "");
+    setState("authorization", "");
     json(response, {});
     return;
   }
@@ -136,6 +142,8 @@ function handleRequest(request, response) {
     return;
   }
   setState("count", String(Number(getState("count") || 0) + 1));
+  setState("key", params.get("key") ?? "");
+  setState("authorization", header(request, "Authorization"));
   if (request.method !== "GET") {
     const stream = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
     stream.setInputStream(request.bodyInputStream);
@@ -180,24 +188,39 @@ function handleRequest(request, response) {
   if (kind === "echo") {
     const auth = header(request, "Authorization");
     const key = header(request, "X-Api-Key");
+    const query = params.get("key") ?? "";
+    const pair = auth.startsWith("Basic ") ? atob(auth.slice("Basic ".length)) : "";
+    const password = pair.slice(pair.indexOf(":") + 1);
+    const all = auth + key + query;
     response.setHeader(
       "Link",
-      `<https://example.com${request.path}?page=2&t=${encodeURIComponent(auth + key)}>; rel="next"`,
+      `<https://example.com${request.path}?page=2&t=${encodeURIComponent(all)}>; rel="next"`,
       false,
     );
     if (params.get("as") === "text") {
       response.setHeader("Content-Type", "text/plain", false);
-      response.write(`you sent ${auth}${key} (${encodeURIComponent(auth + key)})`);
+      response.write(
+        `you sent ${all} (${encodeURIComponent(all)}) as ${pair} with ${password} ` +
+          `(${encodeURIComponent(pair)})`,
+      );
       return;
     }
-    json(response, { authorization: auth, apiKey: key, encoded: encodeURIComponent(auth + key) });
+    json(response, {
+      authorization: auth,
+      apiKey: key,
+      query,
+      encoded: encodeURIComponent(all),
+      pair,
+      password,
+      user: pair.slice(0, pair.indexOf(":")),
+    });
     return;
   }
   if (kind === "away") {
     response.setStatusLine(request.httpVersion, 302, "Found");
     response.setHeader(
       "Location",
-      `https://example.org${request.path}?case=elsewhere&t=${encodeURIComponent(header(request, "Authorization"))}`,
+      `https://example.org${request.path}?case=elsewhere&t=${encodeURIComponent(header(request, "Authorization") + (params.get("key") ?? ""))}`,
       false,
     );
     return;

@@ -480,8 +480,8 @@ add_task(async function a_service_tried_from_a_proposal_still_refuses_the_token_
 });
 
 // Behaviour 46: `:api add` says how the description signs in, and `k` keeps it in the file; a
-// scheme Vimma cannot send yet is said, and kept as no token. An agent's proposal never carries
-// one, whatever its description says.
+// scheme Vimma cannot send is said, and kept as no token. An agent's proposal never carries one,
+// whatever its description says.
 add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it() {
   await withApis({}, async ({ folder }) => {
     await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
@@ -496,14 +496,27 @@ add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it(
 
     for (const [kind, said] of [
       ["bearer", "reads only, token in Authorization: Bearer?"],
-      ["query", "token in query parameter api_key, which Vimma does not send yet: no token?"],
-      ["basic", "user name and password, which Vimma does not send yet: no token?"],
+      ["query", "reads only, token in query parameter api_key?"],
+      ["basic", "reads only, user name and password?"],
       ["cookie", "reads only, no token?"],
     ]) {
       await fetch(`${SPEC}?security=${kind}`, { cache: "no-store" });
       const text = await apiAdd("n", `s-${kind}`);
       Assert.stringContains(text, said, kind);
     }
+    // Behaviour 53: a query parameter and basic authentication are kept as the question said.
+    for (const [kind, line] of [
+      ["query", 'auth = "token"\ntoken_query = "api_key"\n'],
+      ["basic", 'auth = "basic"\n'],
+    ]) {
+      await fetch(`${SPEC}?security=${kind}`, { cache: "no-store" });
+      await apiAdd("k", `k-${kind}`);
+      await until(() => noticeText().includes(`k-${kind}: kept`), `${kind} kept`);
+      const file = await IOUtils.readUTF8(PathUtils.join(folder, `k-${kind}.toml`));
+      Assert.stringContains(file, line, kind);
+    }
+    Assert.equal(ApiHost.service("k-query")?.tokenQuery, "api_key");
+    Assert.equal(ApiHost.service("k-basic")?.auth, "basic");
     await fetch(`${SPEC}?security=bearer`, { cache: "no-store" });
     await apiAdd("t", "bearer");
     Assert.equal(ApiHost.serviceFor("bearer", null)?.auth, "token", "a try signs in the same");

@@ -51,6 +51,15 @@ describe("fields Vimma must send", () => {
     );
   });
 
+  test("a hover's result that is no object is a protocol failure, not a thrown error", () => {
+    expect(toolResult("vimma_hover", { tab: "9", label: "sd" }, null)).toEqual(
+      broke("Vimma's result has no boolean hovered"),
+    );
+    expect(toolResult("vimma_hover", { tab: "9", label: "sd", release: true }, undefined)).toEqual(
+      broke("Vimma's result has no boolean hovered"),
+    );
+  });
+
   test("only a protocol failure becomes a result: any other error is thrown", () => {
     const result = {
       get tabs(): never {
