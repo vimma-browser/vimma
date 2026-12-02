@@ -90,11 +90,13 @@ describe("parseApiCommand", () => {
       kind: "add",
       spec: "https://a.example/openapi.json",
       name: null,
+      base: null,
     });
     expect(parseApiCommand("add https://a.example/openapi.json my-api")).toEqual({
       kind: "add",
       spec: "https://a.example/openapi.json",
       name: "my-api",
+      base: null,
     });
     for (const text of [
       "keep",
@@ -109,6 +111,40 @@ describe("parseApiCommand", () => {
       expect(r.kind, text).toBe("refuse");
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api /);
     }
+    // Behaviour 54: a base after the name, or in its place, since a name holds no `:` or `/`.
+    expect(
+      parseApiCommand("add https://a.example/openapi.json my-api https://eu.a.example/v1"),
+    ).toEqual({
+      kind: "add",
+      spec: "https://a.example/openapi.json",
+      name: "my-api",
+      base: "https://eu.a.example/v1",
+    });
+    expect(parseApiCommand("add https://a.example/openapi.json https://eu.a.example/v1")).toEqual({
+      kind: "add",
+      spec: "https://a.example/openapi.json",
+      name: null,
+      base: "https://eu.a.example/v1",
+    });
+    for (const text of [
+      "add https://a.example/x.json my-api https://b.example https://c.example",
+      "add https://a.example/x.json https://b.example my-api",
+      "add https://a.example/x.json my-api other",
+      "add pets https://b.example https://c.example",
+      "add pets other",
+    ]) {
+      const r = parseApiCommand(text);
+      expect(r.kind, text).toBe("refuse");
+      expect(r.kind === "refuse" && r.text, text).toMatch(/^:api add .*base/);
+    }
+    // The tab's address (behaviour 77) takes a base after the name, since a first word that is
+    // an address is the description's.
+    expect(parseApiCommand("add pets https://b.example/v1")).toEqual({
+      kind: "add",
+      spec: null,
+      name: "pets",
+      base: "https://b.example/v1",
+    });
     const near = parseApiCommand("kepe pets");
     expect(near.kind === "refuse" && near.text).toContain('did you mean "keep"');
   });
@@ -116,14 +152,20 @@ describe("parseApiCommand", () => {
   // Behaviour 77: without an address, add takes the selected tab's, with a name if one is given;
   // a word of a service name's form is a name, since an address starts with https://.
   test("add without an address, or with a name alone, takes the tab's address", () => {
-    expect(parseApiCommand("add")).toEqual({ kind: "add", spec: null, name: null });
-    expect(parseApiCommand(" add  pets ")).toEqual({ kind: "add", spec: null, name: "pets" });
+    expect(parseApiCommand("add")).toEqual({ kind: "add", spec: null, name: null, base: null });
+    expect(parseApiCommand(" add  pets ")).toEqual({
+      kind: "add",
+      spec: null,
+      name: "pets",
+      base: null,
+    });
     expect(parseApiCommand("add openapi.json")).toEqual({
       kind: "add",
       spec: "openapi.json",
       name: null,
+      base: null,
     });
-    for (const text of ["add pets cats", "add pets https://a.example/x.json"]) {
+    for (const text of ["add pets cats"]) {
       const r = parseApiCommand(text);
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api add /);
     }
@@ -732,6 +774,22 @@ describe("the cached index", () => {
       bad.index.schemes = schemes;
       expect(readCacheEntry(JSON.stringify(bad), key), JSON.stringify(schemes[0])).toBe(null);
     }
+    // An operation's servers and the templates are held to the converter's bounds (behaviour 54),
+    // so that no cached index lists more than the converter would keep.
+    const values = (n: number) => Array.from({ length: n }, (_, i) => `v${i}`);
+    const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`x${i}`, null]));
+    for (const server of [
+      { url: `https://${"x".repeat(300)}.example`, variables: {} },
+      { url: "https://{a}.example", variables: { a: values(21) } },
+      { url: "https://{a}.example", variables: many },
+    ]) {
+      const bad = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+      bad.index.templates = [server];
+      expect(readCacheEntry(JSON.stringify(bad), key), server.url.slice(0, 20)).toBe(null);
+      const op = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+      op.index.operations[0].servers = [server];
+      expect(readCacheEntry(JSON.stringify(op), key), server.url.slice(0, 20)).toBe(null);
+    }
     for (const text of [
       "",
       "not json",
@@ -813,6 +871,16 @@ describe("operationsText", () => {
     );
     expect(operationsText({ kept: 5000, total: 5000, truncated: true })).toBe(
       "5000 operations (the description had more)",
+    );
+    // Behaviour 54: the operations left out for their servers are counted after the rest.
+    expect(operationsText({ kept: 4, total: 19, truncated: false, outside: 3 })).toBe(
+      "4 operations (of 19; only), 3 left out: on another server than base",
+    );
+    expect(operationsText({ kept: 2, total: 2, truncated: false, outside: 1 })).toBe(
+      "2 operations, 1 left out: on another server than base",
+    );
+    expect(operationsText({ kept: 2, total: 2, truncated: false, outside: 0 })).toBe(
+      "2 operations",
     );
   });
 });

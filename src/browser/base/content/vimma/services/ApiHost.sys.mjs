@@ -69,7 +69,12 @@ import { ApiRates, backOffOf, batchWaitOf } from "../core/api-rate.mjs";
 import { formatConfigError } from "../core/config.mjs";
 import { ApiKeys } from "./ApiKeys.sys.mjs";
 import { ApiNet } from "./api-net.mjs";
-import { MAX_DESCRIPTION_CHARS, selectOperations } from "../core/openapi-index.mjs";
+import {
+  MAX_DESCRIPTION_CHARS,
+  atBase,
+  outsideWithin,
+  selectOperations,
+} from "../core/openapi-index.mjs";
 import {
   DOWNLOAD_TIMEOUT_MS,
   IDLE_MS,
@@ -145,11 +150,11 @@ const DIR_MODE = 0o700;
 
 /**
  * A service's index with `only` applied, or why there is none.
- * `failed`: the download or conversion that failed while the last good index stays in force
- * (behaviour 65).
- * `unseen`: on a forced fetch (`:api refresh`), the operations under `only` not seen since the
- * approval, when this fetch brought one (behaviour 56).
- * @typedef {{ index: ApiIndex, total: number, failed?: string, unseen?: number }
+ * `total`: its operations before `only`, after those left out for their servers, which `outside`
+ * counts (behaviour 54). `failed`: the download or conversion that failed while the last good
+ * index stays in force (behaviour 65). `unseen`: on a forced fetch (`:api refresh`), the
+ * operations under `only` not seen since the approval, when this fetch brought one (behaviour 56).
+ * @typedef {{ index: ApiIndex, total: number, outside: number, failed?: string, unseen?: number }
  *   | { error: string }} IndexResult
  */
 
@@ -224,7 +229,8 @@ const problems = new Map();
 /**
  * The fetch running for a service, by cache key; `fetched`: it downloaded, read or renewed the
  * index (fetchIndex).
- * @type {Map<string, Promise<IndexResult & { fetched?: boolean }>>}
+ * @type {Map<string, Promise<{ index: ApiIndex, failed?: string, fetched?: boolean }
+ *   | { error: string }>>}
  */
 const running = new Map();
 /** @type {number | null} */
@@ -356,9 +362,10 @@ let revokes = 0;
  */
 /**
  * A description `:api add` downloaded and checked, waiting for the user's answer, with how it
- * says to sign in (behaviour 46).
- * @typedef {{ proposal: Proposal, entry: CacheEntry, operations: number, signIn: SignIn }}
- *   PreparedAdd
+ * says to sign in (behaviour 46) and how many operations its servers place elsewhere than base
+ * (behaviour 54).
+ * @typedef {{ proposal: Proposal, entry: CacheEntry, operations: number, outside: number,
+ *   signIn: SignIn }} PreparedAdd
  */
 /**
  * The folder apis/'s one writer, which ConfigHost hands in (ADR-026: services/ reaches config/
@@ -570,11 +577,20 @@ function saveOpsSeen() {
 }
 
 /**
- * What a record of operations seen is approved under: the `spec` and `only` the file says, so
- * that a scope the user changed, by hand or with `:api set` or `:api keep`, starts a new record.
+ * What a record of operations seen is approved under: the `spec`, `only` and `base` the file
+ * says, since `base` decides which operations its servers leave out (behaviour 54), so that a
+ * scope the user changed, by hand or with `:api set` or `:api keep`, starts a new record.
  * @param {ApiService} service
  */
-const opsScope = (service) => sha256(JSON.stringify([service.spec, service.only]));
+const opsScope = (service) => sha256(JSON.stringify([service.spec, service.only, service.base]));
+
+/**
+ * The ids of the operations a service puts in force: at its `base` (behaviour 54), then under
+ * its `only`.
+ * @param {ApiIndex} index  the description's whole index @param {ApiService} service
+ */
+const inForceIds = (index, service) =>
+  selectOperations(serviceIndex(index, service), service.only).operations.map((o) => o.id);
 
 /**
  * The operations a kept service with `only` puts in force, checked against its record and the
@@ -588,7 +604,7 @@ async function noteOperations(service, index) {
   // A call that started before the file was removed, renamed or edited writes no record for
   // what is no longer in force.
   if (!sameService(serviceNamed(service.name), service)) return null;
-  const ids = selectOperations(index, service.only).operations.map((o) => o.id);
+  const ids = inForceIds(index, service);
   const r = operationsSeen(all.get(service.name) ?? null, opsScope(service), ids);
   if (r.changed) {
     all.set(service.name, r.record);
@@ -607,7 +623,7 @@ async function cachedIds(service) {
   const location = locate(service);
   if (location.kind === "error") return null;
   const entry = await cached(cacheKeySource(location), { keep: false });
-  return entry ? selectOperations(entry.index, service.only).operations.map((o) => o.id) : null;
+  return entry ? inForceIds(entry.index, service) : null;
 }
 
 /**
@@ -636,7 +652,7 @@ async function opsSinceApproved(service, index) {
   if (!service.only.length) return null;
   const record = (await loadOpsSeen()).get(service.name);
   if (!record || record.scope !== opsScope(service)) return null;
-  const ids = selectOperations(index, service.only).operations.map((o) => o.id);
+  const ids = inForceIds(index, service);
   const { added, gone } = operationsSeen(record, record.scope, ids);
   return { added, gone };
 }
@@ -1109,6 +1125,40 @@ function underBase(url, service) {
   const basePath = new URL(service.base).pathname.replace(/\/$/, "");
   return u.pathname === basePath || u.pathname.startsWith(`${basePath}/`) || basePath === "";
 }
+/** @type {WeakMap<ApiIndex, Map<string, ApiIndex & { outside: number }>>} */
+const atBaseMemo = new WeakMap();
+
+/**
+ * A description's whole index as a service with this `base` reaches it (behaviour 54): without
+ * the operations its servers place elsewhere, counted in `outside`. Remembered for each index
+ * and base, since a find or a call asks again for the same one.
+ * @param {ApiIndex} index @param {Pick<ApiService, "base" | "spec">} service
+ */
+function serviceIndex(index, service) {
+  let byBase = atBaseMemo.get(index);
+  if (!byBase) atBaseMemo.set(index, (byBase = new Map()));
+  const key = `${service.base}\n${service.spec}`;
+  let at = byBase.get(key);
+  if (!at) byBase.set(key, (at = atBase(index, service.base, service.spec)));
+  return at;
+}
+
+/**
+ * A service's counts as `:api` shows them (operationsText): after `only`, before it, and those
+ * left out for their servers among the ones `only` keeps.
+ * @param {ApiIndex} index  the description's whole index
+ * @param {Pick<ApiService, "base" | "spec">} service @param {readonly string[]} only
+ */
+function countsOf(index, service, only) {
+  const at = serviceIndex(index, service);
+  return {
+    kept: selectOperations(at, only).operations.length,
+    total: at.operations.length,
+    truncated: at.truncated,
+    outside: outsideWithin(index, at, only),
+  };
+}
+
 /** @param {string} name */
 const noService = (name) => `no service ${name} in ${APIS_DIR}/ (:api lists them)`;
 /** @param {string} name */
@@ -1351,10 +1401,12 @@ async function renameNow(from, to, { fromFile, toFile }, asRead) {
 /**
  * A kept service's whole index, before `only` (decision 9): from memory, the cache, or a download
  * or read and a conversion in a worker, one job a description at a time, with the error said
- * when there is none. `force`: fetched again (`:api refresh`), with the ETag.
+ * when there is none. The job is the description's, shared by every service of that `spec`; what
+ * this service's `base` reaches is taken after it (behaviour 54). `force`: fetched again
+ * (`:api refresh`), with the ETag.
  * @param {ApiService} service @param {boolean} force
- * @returns {Promise<{ index: ApiIndex, total: number, failed?: string, fetched?: boolean,
- *   unseen?: number } | { error: string }>}
+ * @returns {Promise<{ index: ApiIndex & { outside: number }, whole: ApiIndex, total: number,
+ *   outside: number, failed?: string, fetched?: boolean, unseen?: number } | { error: string }>}
  */
 async function keptIndex(service, force) {
   const name = service.name;
@@ -1369,7 +1421,6 @@ async function keptIndex(service, force) {
           ? r
           : {
               index: r.entry.index,
-              total: r.entry.index.operations.length,
               ...(r.failed ? { failed: r.failed } : {}),
               ...(r.fetched ? { fetched: true } : {}),
             },
@@ -1399,14 +1450,22 @@ async function keptIndex(service, force) {
   }
   if (r.failed !== undefined) fail(r.failed);
   else if (r.fetched) problems.delete(name);
+  const at = serviceIndex(r.index, service);
+  const result = {
+    ...r,
+    index: at,
+    whole: r.index,
+    total: at.operations.length,
+    outside: at.outside,
+  };
   // Behaviour 56: the user's refresh says the count in its own notice; any other fetch, the
   // daily revalidation of an agent's call, leaves it for the next poll to say.
   const seen = await noteOperations(service, r.index);
   if (seen?.announce) {
-    if (force) return { ...r, unseen: seen.announce };
+    if (force) return { ...result, unseen: seen.announce };
     newOperations.push(newOperationsNotice(name, seen.announce));
   }
-  return r;
+  return result;
 }
 
 /**
@@ -1681,14 +1740,15 @@ export const ApiHost = {
     // The download may have waited: the feature may be off now.
     if (!ApiHost.enabled) return off;
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
-    const { index } = indexed.entry;
-    if (!namesBase(index, p, { registrable })) {
+    if (!namesBase(indexed.entry.index, p, { registrable })) {
       return {
         error:
           `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
           "the service's own address; nothing was asked",
       };
     }
+    // Behaviour 54: the operations its servers place elsewhere than base are not proposed.
+    const index = serviceIndex(indexed.entry.index, p);
     const problem = scopeProblem(index, p);
     if (problem) return { error: problem };
     return { entry: indexed.entry, scope: proposalScope(index, p.only), revokes: revoked };
@@ -1748,18 +1808,18 @@ export const ApiHost = {
   },
 
   /**
-   * `:api add <address> [<name>]` before its question (behaviour 33, decision 29): the address
-   * checked as a proposal's `spec`, a name given checked and not taken, the description
-   * downloaded at once and indexed, `base` taken from its servers (addBase), and a name derived
-   * from `base` when none was given. Every refusal comes before the question. An address taken
-   * from the selected tab (behaviour 77) is checked and downloaded the same way; only the hint
-   * of where a name goes differs.
+   * `:api add <address> [<name>] [<base>]` before its question (behaviours 33 and 54, decisions
+   * 29 and 47): the address checked as a proposal's `spec`, a name given checked and not taken,
+   * the description downloaded at once and indexed, `base` the one given or taken from its
+   * servers when they name one (addBase), and a name derived from `base` when none was given.
+   * Every refusal comes before the question. An address taken from the selected tab (behaviour
+   * 77) is checked and downloaded the same way; only the hint of where a name goes differs.
    * @param {string} spec  as typed, or the tab's
    * @param {string | null} name  as typed, or null
-   * @param {{ fromTab?: boolean }} [options]
+   * @param {{ fromTab?: boolean, base?: string | null }} [options]  base: as typed
    * @returns {Promise<PreparedAdd | { error: string }>}
    */
-  async prepareAdd(spec, name, { fromTab = false } = {}) {
+  async prepareAdd(spec, name, { fromTab = false, base = null } = {}) {
     const where = fromTab ? ":api add <name>" : "after the address";
     if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     let address;
@@ -1779,8 +1839,8 @@ export const ApiHost = {
     }
     const indexed = await proposalIndex(address.spec);
     if ("error" in indexed) return { error: indexed.error };
-    const { index } = indexed.entry;
-    const based = addBase(index, address.spec);
+    const whole = indexed.entry.index;
+    const based = addBase(whole, address.spec, base, { fromTab });
     if ("error" in based) return based;
     const chosen = name ?? derivedName(based.base);
     if (chosen === null) {
@@ -1790,8 +1850,15 @@ export const ApiHost = {
     }
     const again = taken(chosen);
     if (again) return { error: again };
+    const index = atBase(whole, based.base, address.spec);
     const operations = index.operations.length;
-    if (!operations) return { error: "the description has no operation" };
+    if (!operations) {
+      return {
+        error: index.outside
+          ? `every operation of the description is on another server than ${based.base}`
+          : "the description has no operation",
+      };
+    }
     let proposal;
     try {
       proposal = checkProposal(
@@ -1801,7 +1868,13 @@ export const ApiHost = {
     } catch (e) {
       return { error: /** @type {Error} */ (e).message };
     }
-    return { proposal, entry: indexed.entry, operations, signIn: signInOf(index) };
+    return {
+      proposal,
+      entry: indexed.entry,
+      operations,
+      outside: index.outside,
+      signIn: signInOf(whole),
+    };
   },
 
   /**
@@ -2641,13 +2714,7 @@ export const ApiHost = {
       }
       return { error: `${name}: not proposed by an agent; there is nothing to confirm` };
     }
-    const operations = entry
-      ? operationsText({
-          kept: selectOperations(entry.index, service.only).operations.length,
-          total: entry.index.operations.length,
-          truncated: entry.index.truncated,
-        })
-      : null;
+    const operations = entry ? operationsText(countsOf(entry.index, service, service.only)) : null;
     return { service, operations, ids };
   },
 
@@ -2827,7 +2894,7 @@ export const ApiHost = {
     const r = await editKept(service, [{ key: "only", value: next.only }]);
     if ("error" in r) return { text: `${name}: ${r.error}`, error: true };
     const count = (/** @type {string[]} */ only, /** @type {CacheEntry} */ e) =>
-      selectOperations(e.index, only).operations.length;
+      countsOf(e.index, service, only).kept;
     return {
       text: onlyNotice(
         name,
@@ -3038,9 +3105,11 @@ export const ApiHost = {
     const service = serviceNamed(name);
     const t = service ? null : liveTry(name, owner);
     if (t) {
+      const at = serviceIndex(t.entry.index, t.service);
       return {
-        index: selectOperations(t.entry.index, t.service.only),
-        total: t.entry.index.operations.length,
+        index: selectOperations(at, t.service.only),
+        total: at.operations.length,
+        outside: outsideWithin(t.entry.index, at, t.service.only),
       };
     }
     if (!service) return { error: noService(name) };
@@ -3053,6 +3122,7 @@ export const ApiHost = {
     return {
       index: selectOperations(r.index, only),
       total: r.total,
+      outside: outsideWithin(r.whole, r.index, only),
       ...(r.failed !== undefined ? { failed: r.failed } : {}),
       ...(r.unseen ? { unseen: r.unseen } : {}),
     };
@@ -3087,7 +3157,9 @@ export const ApiHost = {
     }
     const taken = takenAs(current, p);
     if (taken) return { taken };
-    const indexed = kept ? await keptIndex(kept, false) : { index: t?.entry.index };
+    const indexed = kept
+      ? await keptIndex(kept, false)
+      : { index: t ? serviceIndex(t.entry.index, t.service) : undefined };
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
     if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const widen = widening(/** @type {ApiIndex} */ (indexed.index), current, p);
@@ -3186,6 +3258,7 @@ export const ApiHost = {
         kept: r.index.operations.length,
         total: r.total,
         truncated: r.index.truncated,
+        outside: r.outside,
       });
       return {
         text: refreshNotice(name, { kind: "first", operations, unseen: r.unseen ?? 0 }),
@@ -3193,7 +3266,7 @@ export const ApiHost = {
       };
     }
     const { added, gone } = operationChanges(
-      selectOperations(before.index, service.only).operations,
+      selectOperations(serviceIndex(before.index, service), service.only).operations,
       r.index.operations,
     );
     return {
@@ -3238,11 +3311,7 @@ export const ApiHost = {
               token: !!t.token,
               refused: t.token ? refusedAt(tokenKey(name, true), t.service.origin) : null,
               write: false,
-              operations: operationsText({
-                kept: selectOperations(t.entry.index, t.service.only).operations.length,
-                total: t.entry.index.operations.length,
-                truncated: t.entry.index.truncated,
-              }),
+              operations: operationsText(countsOf(t.entry.index, t.service, t.service.only)),
               paused: rates.servicePause(t.service, Date.now()),
             },
           ],
@@ -3289,12 +3358,7 @@ export const ApiHost = {
           const entry = await cached(cacheKeySource(location), { keep: false });
           if (entry) {
             /** @param {readonly string[]} only */
-            const count = (only) =>
-              operationsText({
-                kept: selectOperations(entry.index, only).operations.length,
-                total: entry.index.operations.length,
-                truncated: entry.index.truncated,
-              });
+            const count = (only) => operationsText(countsOf(entry.index, s, only));
             operations = count(s.only);
             if (w) wider = count(w.service.only);
             unseen = (await opsSinceApproved(s, entry.index))?.added.length ?? 0;
@@ -3442,11 +3506,7 @@ export const ApiHost = {
         refused: t.token ? refusedAt(tokenKey(name, true), s.origin) : null,
         purpose: s.purpose,
         only: s.only,
-        operations: {
-          kept: selectOperations(t.entry.index, s.only).operations.length,
-          total: t.entry.index.operations.length,
-          truncated: t.entry.index.truncated,
-        },
+        operations: countsOf(t.entry.index, s, s.only),
         write: false,
         ...activity(s),
         file: "",
@@ -3501,11 +3561,7 @@ export const ApiHost = {
       else {
         const entry = await cached(cacheKeySource(location), { keep: false });
         if (entry) {
-          operations = {
-            kept: selectOperations(entry.index, s.only).operations.length,
-            total: entry.index.operations.length,
-            truncated: entry.index.truncated,
-          };
+          operations = countsOf(entry.index, s, s.only);
           seen = await opsSinceApproved(s, entry.index);
         }
       }
@@ -3547,15 +3603,25 @@ export const ApiHost = {
    * @returns {Promise<number | null>}
    */
   async cachedCount(name, owner = null) {
+    return (await ApiHost.cachedCounts(name, owner))?.kept ?? null;
+  },
+
+  /**
+   * cachedCount's count with the operations left out for their servers (behaviour 54), which
+   * `vimma_api_find`'s list says beside it; null when no index is cached yet.
+   * @param {string} name @param {ConnId | null} [owner]  the connection asking
+   * @returns {Promise<{ kept: number, outside: number } | null>}
+   */
+  async cachedCounts(name, owner = null) {
     const s = serviceNamed(name);
     const t = s ? null : liveTry(name, owner);
-    if (t) return selectOperations(t.entry.index, t.service.only).operations.length;
+    if (t) return countsOf(t.entry.index, t.service, t.service.only);
     if (!s || !ApiHost.enabled) return null;
     const location = locate(s);
     if (location.kind === "error") return null;
     const entry = await cached(cacheKeySource(location), { keep: false });
     const only = (liveWidening(name, owner)?.service ?? s).only;
-    return entry ? selectOperations(entry.index, only).operations.length : null;
+    return entry ? countsOf(entry.index, s, only) : null;
   },
 
   /** Tests: every try forgotten, as at a restart. */

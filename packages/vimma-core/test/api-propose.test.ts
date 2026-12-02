@@ -212,6 +212,123 @@ describe(":api add's base and name (behaviour 33)", () => {
     expect("error" in odd).toBe(true);
   });
 
+  // Behaviour 54, decision 47: picking the first of several servers (production and sandbox,
+  // regions) would send a token where the user did not choose, so the user picks one.
+  test("several servers or a template are listed for the user, and a base given is held to behaviour 4", () => {
+    const server = (url: string, variables?: unknown) => ({
+      url,
+      ...(variables ? { variables } : {}),
+    });
+    const two = addBase(
+      index([server("https://api.example.com/v1"), server("https://sandbox.example.com/v1/")]),
+      SPEC,
+    );
+    expect("error" in two && two.error).toBe(
+      "the description names several servers: https://api.example.com/v1, " +
+        "https://sandbox.example.com/v1; give the one you mean after the address (or after " +
+        "the name)",
+    );
+    // The same address twice, or beside one that fails behaviour 4, is one choice.
+    expect(
+      addBase(
+        index([
+          server("https://api.example.com/v1/"),
+          server("https://api.example.com/v1"),
+          server("http://plain.example"),
+        ]),
+        SPEC,
+      ),
+    ).toEqual({ base: "https://api.example.com/v1" });
+    // A template's enum values are listed as addresses; a variable without one stays named.
+    const regions = addBase(
+      index([
+        server("https://{region}.api.example.com", { region: { enum: ["eu", "us"] } }),
+        server("https://{tenant}.example-saas.com", { tenant: { default: "demo" } }),
+        server("http://{x}.plain.example", { x: { enum: ["a"] } }),
+      ]),
+      SPEC,
+    );
+    expect("error" in regions && regions.error).toContain(
+      "https://eu.api.example.com, https://us.api.example.com, https://{tenant}.example-saas.com;",
+    );
+    // One template is refused too: its variables are the user's choice.
+    const one = addBase(
+      index([server("https://{region}.api.example.com", { region: { enum: ["eu"] } })]),
+      SPEC,
+    );
+    expect("error" in one && one.error).toContain("https://eu.api.example.com;");
+    // Relative servers are addresses on the description's origin.
+    const paths = addBase(index([server("/v1"), server("/v2")]), SPEC);
+    expect("error" in paths && paths.error).toContain(
+      "https://petstore3.swagger.io/v1, https://petstore3.swagger.io/v2;",
+    );
+    // Long lists are cut with a count.
+    const many = addBase(
+      index(Array.from({ length: 10 }, (_, i) => server(`https://s${i}.example.com`))),
+      SPEC,
+    );
+    expect("error" in many && many.error).toContain("https://s5.example.com, +4 more;");
+    // A template the index keeps no variables of (a path, or more variables than it reads) still
+    // makes the choice the user's.
+    const relative = addBase(index([server("/v1"), server("/{version}")]), SPEC);
+    expect("error" in relative && relative.error).toContain(
+      "https://petstore3.swagger.io/v1, https://petstore3.swagger.io/{version};",
+    );
+    const wide = `https://${Array.from({ length: 9 }, (_, i) => `{v${i}}`).join(".")}.example`;
+    const tooWide = addBase(index([server("https://api.example.com"), server(wide)]), SPEC);
+    expect("error" in tooWide && tooWide.error).toContain(`https://api.example.com, ${wide};`);
+    // A template no address of which passes behaviour 4 is no choice: one usable address is.
+    expect(
+      addBase(
+        index([
+          server("https://api.example.com"),
+          server("http://{e}.example.com", { e: { enum: ["a"] } }),
+        ]),
+        SPEC,
+      ),
+    ).toEqual({ base: "https://api.example.com" });
+    // The count of the rest is every address the template names, not those expanded.
+    const product = addBase(
+      index([
+        server("https://{region}.example.com/{version}", {
+          region: { enum: ["a", "b", "c", "d", "e", "f", "g", "h"] },
+          version: { enum: ["v1", "v2"] },
+        }),
+      ]),
+      SPEC,
+    );
+    expect("error" in product && product.error).toContain(", +10 more;");
+    // From a tab (behaviour 77) the base goes after a name, since there is no address typed.
+    const tab = addBase(
+      index([server("https://a.example.com"), server("https://b.example.com")]),
+      SPEC,
+      null,
+      {
+        fromTab: true,
+      },
+    );
+    expect("error" in tab && tab.error).toContain(
+      "give the one you mean after a name (:api add <name> <base>)",
+    );
+    // A base given is the user's choice among them, or any other address that passes behaviour 4.
+    for (const servers of [
+      [server("https://api.example.com/v1"), server("https://b.example")],
+      [],
+    ]) {
+      expect(addBase(index(servers), SPEC, "https://sandbox.example.com/v1/")).toEqual({
+        base: "https://sandbox.example.com/v1",
+      });
+    }
+    for (const bad of [
+      "http://sandbox.example.com",
+      "https://127.0.0.1/api",
+      "https://a.example/?q",
+    ]) {
+      const r = addBase(index([server("https://api.example.com")]), SPEC, bad);
+      expect("error" in r && r.error, bad).toMatch(/^base must /);
+    }
+  });
+
   test("a name is derived from base's host, skipping api and www", () => {
     expect(derivedName("https://api.github.com")).toBe("github");
     expect(derivedName("https://www.example.org/api")).toBe("example");

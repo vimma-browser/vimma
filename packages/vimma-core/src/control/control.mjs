@@ -1643,7 +1643,7 @@ function checkApiFindResult(result, errors) {
       }
       noExtraFields(
         s,
-        ["name", "host", "auth", "token", "operations", "proposed", "tried"],
+        ["name", "host", "auth", "token", "operations", "proposed", "tried", "left_out"],
         errors,
         `${at}.`,
       );
@@ -1657,6 +1657,10 @@ function checkApiFindResult(result, errors) {
         errors.push(`${at}.auth must be "none" or "token"`);
       if (s.operations !== null && !isCount(s.operations)) {
         errors.push(`${at}.operations must be a non-negative integer or null`);
+      }
+      // agent-apis behaviour 54: there only when operations were left out for their servers.
+      if ("left_out" in s && (!isCount(s.left_out) || s.left_out === 0)) {
+        errors.push(`${at}.left_out must be a positive integer when present`);
       }
     });
     return;

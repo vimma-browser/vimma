@@ -126,7 +126,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   place (12-agents-mcp.md M71), and the guide advises a header where the service takes one.
   `<profile>/vimma/api-operations-seen.json` (mode 0600) keeps, for each service with `only`,
   the ids of the operations approved and of those in force at the last index, and a SHA-256
-  digest of its `spec` and `only`, never an address ([agent-apis](../specs/agent-apis.md)
+  digest of its `spec`, `only` and `base`, never an address ([agent-apis](../specs/agent-apis.md)
   behaviour 56); a service's entry goes when its file leaves `apis/`, and the file when the
   feature turns off.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks

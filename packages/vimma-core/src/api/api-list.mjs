@@ -17,7 +17,7 @@ import {
   serviceFiles,
   serviceStem,
 } from "../config/apis-file.mjs";
-import { expiryStage, localDay, tokenSetText } from "./api-services.mjs";
+import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
@@ -397,13 +397,17 @@ export function checkRename(from, to, { rows, folderNames, tries }) {
  * `:api add`'s question (behaviour 33, decisions 29 and 48): the name, `base` and the
  * description's address whole, so the user checks where requests will go before any is sent,
  * every operation counted, and the three answers, `t` naming how long the try lasts.
- * How the description signs in is said in place of "no token" (behaviour 46).
+ * How the description signs in is said in place of "no token" (behaviour 46), and the operations
+ * its servers place elsewhere than base are counted after the rest (behaviour 54).
  * @param {{ name: string, spec: string, base: string }} p  as checkProposal accepted them
  * @param {number} operations
  * @param {string} [signIn]  signInOf's text
+ * @param {number} [outside]
  */
-export function addQuestion(p, operations, signIn = "no token") {
-  const count = `${operations} operation${operations === 1 ? "" : "s"}`;
+export function addQuestion(p, operations, signIn = "no token", outside = 0) {
+  const count =
+    `${operations} operation${operations === 1 ? "" : "s"}` +
+    (outside ? `, ${outsideText(outside)}` : "");
   return (
     `add API "${p.name}": requests go to ${p.base} · description ${p.spec} · ${count} · ` +
     `reads only, ${signIn}? t try until Vimma quits · k keep · n no`
@@ -516,7 +520,8 @@ export function baseQuestion(b) {
  *   (behaviour 63)
  * @property {string | null | undefined} purpose
  * @property {readonly string[] | undefined} only
- * @property {{ kept: number, total: number, truncated: boolean } | null} operations  when its
+ * @property {{ kept: number, total: number, truncated: boolean, outside?: number } | null}
+ *   operations  when its
  *   index is cached or held
  * @property {boolean | undefined} write
  * @property {boolean | undefined} [writeAllowance]  whether a write's question may offer the
@@ -657,6 +662,8 @@ export function serviceView(v, today) {
   } else if (v.only) {
     only = `none: every operation (${ops ? `${grouped(ops.total)}${cut}` : "not indexed yet"})`;
   }
+  // Behaviour 54: the operations its servers place elsewhere than base.
+  if (ops?.outside) only += `, ${outsideText(ops.outside)}`;
   line("only", only);
   // Behaviour 56: by id, which an agent's find shows too, the first SEEN_IDS only, so that a
   // description that adds hundreds does not make one line of thousands of characters.

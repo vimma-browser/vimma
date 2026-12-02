@@ -4183,6 +4183,7 @@ you would enter it again. Opening the list never asks for your primary password 
 | `:api`, `:api list`           | Lists the APIs added, one line each file, and the APIs tried; `Enter` opens one service's view.        |
 | `:api add <address> [<name>]` | Downloads the OpenAPI description at that address and asks to try or keep the service.                 |
 | `:api add [<name>]`           | The same with the address of the tab, when it shows a JSON description.                                |
+| `:api add … <base>`           | Picks the server when the description names several: after the address, or after a name.               |
 | `:api keep <name>`            | Keeps a tried or widened service in its file, also after its try ended, until Vimma quits.             |
 | `:api drop <name>`            | Ends a try, or an agent's widening of a kept service; `:api remove <name>` also ends a try.            |
 | `:api confirm <name>`         | Asks about a proposed service (base and description whole); marks new operations under `only` seen.    |
@@ -4361,6 +4362,18 @@ yourself. It then asks the proposal's question with every operation counted. `t`
 every agent until Vimma quits or `:api drop`, `k` keeps it in its file without `proposed`, since
 the address came from you. A name that is taken, a description whose servers are all local
 addresses and one that does not convert are refused, and nothing is asked.
+
+Some descriptions name several servers, such as production and a sandbox, or a template with a
+region in it. Vimma does not pick one for you, since your token goes where `base` points: it
+lists them (`the description names several servers: https://api.example.com/v1,
+https://sandbox.example.com/v1; give the one you mean after the address (or after the name)`),
+and you run the command again with the one you mean, after the address or after a name:
+`:api add https://example.com/openapi.json https://sandbox.example.com/v1`. With the
+description open in a tab, the server goes after a name: `:api add shop https://sandbox.example.com/v1`. Any address you give
+is held to the same rules as `base` in a file (`https`, not a local address). A few operations
+name servers of their own, such as an upload host; Vimma sends every request to `base`, where
+those do not exist, so it leaves them out, and the question, `:api` and an agent's list of APIs
+say how many (`12 operations, 2 left out: on another server than base`).
 
 The question also says how the description signs in: `token in Authorization: Bearer`,
 `token in header X-Api-Key`, `token in query parameter api_key`, `user name and password`, or
