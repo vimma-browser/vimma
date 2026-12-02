@@ -1,8 +1,8 @@
 # OpenAPI description fixtures
 
-Cut-down copies of three published OpenAPI descriptions, for the agent APIs' converter tests
-(`openapi-index.test.ts`; spec [agent-apis](../../../../../docs/specs/agent-apis.md), "Research"
-and "Tests"). They keep the real shapes the converter must read (references to shared
+Cut-down copies of three published OpenAPI descriptions, and one written for the YAML tests, for
+the agent APIs' converter tests (`openapi-index.test.ts`; spec
+[agent-apis](../../../../../docs/specs/agent-apis.md), "Research" and "Tests"). They keep the real shapes the converter must read (references to shared
 parameters and schemas, JSON and form bodies, descriptions with markup, a relative `servers`
 entry) at a size that fits the repository.
 
@@ -11,6 +11,12 @@ entry) at a size that fits the repository.
 | `github.json`   | `descriptions/api.github.com/api.github.com.json` of [github/rest-api-description](https://github.com/github/rest-api-description) at `d560905b`, 3.0.3 | MIT ([LICENSE](https://github.com/github/rest-api-description/blob/main/LICENSE.md))                 |
 | `stripe.json`   | `openapi/spec3.json` of [stripe/openapi](https://github.com/stripe/openapi) at `a8f2a259`, 3.0.0                                                        | MIT ([LICENSE](https://github.com/stripe/openapi/blob/master/LICENSE))                               |
 | `petstore.json` | `https://petstore3.swagger.io/api/v3/openapi.json` (Swagger Petstore 1.0.27, 3.0.4), whole                                                              | Apache-2.0 (its `info.license`; [swagger-petstore](https://github.com/swagger-api/swagger-petstore)) |
+
+`notes.yaml` is not a published description: it was written for these tests in the shapes the
+YAML-only publishers use (comments, block scalars, quoted status codes, flow collections, an
+anchor that two operations share), and `notes.json` is its twin, converted by PyYAML 6.0.3
+(`yaml.CSafeLoader`, then `json.dump`) and formatted by prettier, so that the test that compares
+their indexes does not read both through the parser it tests (decision 45).
 
 How the two large files were cut, on 2026-11-28:
 
