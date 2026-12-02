@@ -51,6 +51,9 @@ describe("bookmarkKind (B4, B5)", () => {
     [" \t\njavascript:void(0)", "bookmarklet"],
     ["\u0001javascript:void(0)", "bookmarklet"],
     ["java\tscript:void(0)", "bookmarklet"],
+    // Only leading spaces and control characters are dropped: one inside the scheme stays.
+    ["java script:void(0)", "refused"],
+    ["java\u0001script:void(0)", "refused"],
     ["data:text/html,<b>hi</b>", "refused"],
     ["DATA:text/html,hi", "refused"],
     ["view-source:javascript:void(0)", "refused"],
