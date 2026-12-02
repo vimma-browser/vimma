@@ -1,7 +1,7 @@
 # `vimma/licence/`
 
 Vimma's parts of `about:license`: the product name, the list entry and the licence text of the
-code Vimma adds (vimma-core's vendored TOML parser among it). The build merges these HTML
+code Vimma adds (vimma-core's vendored TOML and YAML parsers among it). The build merges these HTML
 fragments into Firefox's licence page (`browser/base/moz-build.patch`).
 
 **Entry points:** none; these are page fragments, not modules.

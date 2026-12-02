@@ -52,6 +52,7 @@ Where to read about what. Users start with the guide; contributors with
 | [024](adr/024-keymap-contexts.md)                   | Keymap contexts: a key's binding can depend on the document                     |
 | [025](adr/025-typescript-for-tools.md)              | Node-side tooling under `tools/` is TypeScript that Node runs unbuilt           |
 | [026](adr/026-module-layering.md)                   | The folders under `vimma/` form layers, checked by `npm run layering`           |
+| [027](adr/027-yaml-parser-js-yaml.md)               | The vendored YAML parser is js-yaml (MIT)                                       |
 
 ## Specs by area
 

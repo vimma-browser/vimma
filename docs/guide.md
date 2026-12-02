@@ -4071,8 +4071,9 @@ base = "https://petstore3.swagger.io/api/v3"
 ```
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
-  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
-  with a message that says so.
+  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON
+  or YAML, so a service that publishes only YAML works too. Swagger 2.0 is refused with a
+  message that says so.
 - **`base`** is where every request goes: `https`, with a host that is not a local address or
   name (`localhost`, `192.168.…`, `*.local`, `*.internal` and the like). A request goes only
   under `base`, never follows a redirect, and is never sent to a name that turns out to be a
@@ -4347,7 +4348,8 @@ When the description is open in a tab, `:api add` with no address takes that tab
 Firefox's JSON viewer does for `application/json`; Vimma then downloads the description itself
 rather than read what the tab shows, and the question shows the address whole. A tab that shows
 something else, such as a description served as plain text or a documentation page, is refused
-with `:api add needs an address: this tab shows no JSON description`: type the address there. A
+with `:api add needs an address: this tab shows no JSON description`: type the address there,
+which is also how a YAML description is added. A
 tab of the agent workspace is refused too, because an agent may have opened it; an agent
 proposes a service it found instead, and that proposal keeps its `proposed` line.
 

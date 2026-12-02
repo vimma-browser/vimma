@@ -1,10 +1,11 @@
 // Fuzzing the agent APIs' converter and reply shaper (docs/specs/agent-apis.md, decisions 10,
-// 13 and 14): a description and a reply are files from the network that anyone can publish, so
+// 13, 14 and 45): a description and a reply are files from the network that anyone can publish, so
 // neither may make the code throw anything but its own refusal, run past its budget, pollute a
 // prototype, put a long or unprintable name into an index, or let the token or a second
 // delimiter reach the agent.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
+import { dump } from "js-yaml";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../../src/agent/agent.mjs";
 import {
   FIND_LIMIT,
@@ -252,6 +253,57 @@ function expectSoundIndex(index: ReturnType<typeof buildIndex>, query: string) {
   );
 }
 
+/** A description written as YAML, as a publisher of YAML only would serve it. */
+const asYaml = (doc: unknown) => dump(JSON.parse(JSON.stringify(doc)) ?? null);
+
+/**
+ * Text made of YAML's own syntax in any order: anchors and aliases, tags, merge keys, flow and
+ * block collections, scalars, comments and document markers (decision 45's parser).
+ */
+const yamlish = fc
+  .array(
+    fc.oneof(
+      fc.constantFrom(
+        "&a ",
+        "&b ",
+        "*a",
+        "*b",
+        "!!python/object:os.system ",
+        "!!binary ",
+        "!x ",
+        "!<tag:x,2026:y> ",
+        "!!str ",
+        "<<: ",
+        "- ",
+        "? ",
+        ": ",
+        ", ",
+        "[",
+        "]",
+        "{",
+        "}",
+        "\n",
+        "\n  ",
+        "'",
+        '"',
+        "|\n",
+        ">-\n",
+        "# c\n",
+        "---\n",
+        "...\n",
+        "%YAML 1.2\n",
+        "openapi: 3.0.3\n",
+        "paths:\n",
+        "/a:\n",
+        "get: ",
+        "__proto__: ",
+      ),
+      nastyString,
+    ),
+    { maxLength: 60 },
+  )
+  .map((parts) => parts.join(""));
+
 describe("OpenAPI converter fuzzing", () => {
   test(
     "no description makes the converter throw or run past its budget",
@@ -279,6 +331,8 @@ describe("OpenAPI converter fuzzing", () => {
             { weight: 3, arbitrary: description.map((d) => JSON.stringify(d)) },
             { weight: 1, arbitrary: fc.json() },
             { weight: 1, arbitrary: nastyString },
+            { weight: 2, arbitrary: description.map(asYaml) },
+            { weight: 2, arbitrary: yamlish },
             {
               weight: 1,
               arbitrary: fc
@@ -297,6 +351,26 @@ describe("OpenAPI converter fuzzing", () => {
             if (index) expectSoundIndex(index, text.slice(0, 40));
           },
         ),
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  test(
+    "a description written as YAML indexes as its JSON, or is refused as it is",
+    () =>
+      fuzz(
+        "openapi-index-yaml",
+        fc.property(description, (doc) => {
+          const outcome = (text: string) => {
+            try {
+              return within(500, () => indexDescription(text), "indexDescription");
+            } catch (e) {
+              expect(e).toBeInstanceOf(OpenApiError);
+              return (e as Error).message;
+            }
+          };
+          expect(outcome(asYaml(doc))).toEqual(outcome(JSON.stringify(doc)));
+        }),
       ),
     FUZZ_TIMEOUT,
   );

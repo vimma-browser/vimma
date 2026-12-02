@@ -336,14 +336,26 @@ add_task(async function a_download_that_takes_too_long_is_stopped() {
   });
 });
 
-add_task(async function a_yaml_or_missing_description_says_why() {
-  await withApis(
-    { apis: `${entry("yml", `${SJS}?yaml`)}\n${entry("gone", `${SJS}?missing`)}` },
-    async () => {
-      Assert.stringContains((await ApiHost.refresh("yml")).text, "YAML is not supported");
-      Assert.stringContains((await ApiHost.refresh("gone")).text, "404");
-    },
-  );
+// Decision 45: a description published only as YAML is read in the index worker, through the
+// vendored parser, and indexes as its JSON does; a custom tag is refused there.
+add_task(async function a_yaml_description_indexes_and_a_tagged_or_missing_one_says_why() {
+  const apis = [
+    entry("pets", `${SJS}?ok`),
+    entry("yml", `${SJS}?yaml`),
+    entry("tagged", `${SJS}?yaml-tag`),
+    entry("gone", `${SJS}?missing`),
+  ].join("\n");
+  await withApis({ apis }, async () => {
+    const ids = async (/** @type {string} */ name) => {
+      const got = await ApiHost.index(name);
+      Assert.ok("index" in got, `${name} indexes: ${"error" in got ? got.error : ""}`);
+      return "index" in got ? got.index.operations.map((o) => o.id) : [];
+    };
+    Assert.deepEqual(await ids("yml"), await ids("pets"), "the YAML indexes as its JSON");
+    Assert.deepEqual(await ids("yml"), ["getPetById", "deletePet", "getInventory"]);
+    Assert.stringContains((await ApiHost.refresh("tagged")).text, "a YAML tag Vimma does not read");
+    Assert.stringContains((await ApiHost.refresh("gone")).text, "404");
+  });
 });
 
 add_task(async function a_local_spec_address_is_refused_before_any_request() {

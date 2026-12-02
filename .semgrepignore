@@ -9,7 +9,7 @@ engine/
 .surfer/
 dist/
 tools/vimma-ctl/target/
-# Vendored third-party code: smol-toml, CycloneDX schema, SPDX list. Fixed upstream, not here.
+# Vendored third-party code: smol-toml, js-yaml, CycloneDX schema, SPDX list. Fixed upstream, not here.
 vendor/
 # The generated copy of packages/vimma-core (npm run sync-core); scanned at its source.
 src/browser/base/content/vimma/core/

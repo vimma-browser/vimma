@@ -5,9 +5,9 @@
 // Fixture for browser_vimma_agent_apis.js: a cut-down OpenAPI description (three operations of
 // Petstore) and the ways a server can misbehave. The query names the case: `ok` (with an ETag,
 // and 304 when asked with it), `redirect` (302 to another origin), `big` (a description larger
-// than the test's byte limit), `slow` (answers after 3 s), `yaml`, `missing` (404). `count`
-// answers with how many descriptions were asked for, the last If-None-Match and whether a
-// cookie came, as JSON; `reset` zeroes them. `flip` serves the version `flip=1`, `flip=2` or
+// than the test's byte limit), `slow` (answers after 3 s), `yaml` (the description written as
+// YAML), `yaml-tag` (with a custom tag), `missing` (404). `count` answers with how many
+// descriptions were asked for, the last If-None-Match and whether a cookie came, as JSON; `reset` zeroes them. `flip` serves the version `flip=1`, `flip=2` or
 // `flip=down` set last (1 at first): the description, a second version with one operation gone
 // and two added, each with its own ETag, or 503.
 const DESCRIPTION = {
@@ -34,6 +34,30 @@ const DESCRIPTION = {
     },
   },
 };
+/** DESCRIPTION written as YAML, as a service that publishes only YAML serves it. */
+const YAML = `# Fixture pets, in YAML
+openapi: 3.0.3
+info:
+  title: Fixture pets
+  version: "1"
+servers:
+  - url: /api/v3
+paths:
+  /pet/{petId}:
+    get:
+      operationId: getPetById
+      summary: Find a pet by id
+      tags: [pet]
+      parameters:
+        - &petId { name: petId, in: path, required: true, schema: { type: integer } }
+    delete:
+      operationId: deletePet
+      summary: Delete a pet
+      tags: [pet]
+      parameters: [*petId]
+  /store/inventory:
+    get: { operationId: getInventory, summary: Pet inventories by status, tags: [store] }
+`;
 const ETAG = '"fixture-v1"';
 /** `flip`'s second version: deletePet gone, addPet and findPetsByStatus new. */
 const SECOND = {
@@ -132,7 +156,12 @@ function handleRequest(request, response) {
   }
   if (query === "yaml") {
     response.setHeader("Content-Type", "application/yaml", false);
-    response.write("openapi: 3.0.3\ninfo:\n  title: pets\n");
+    response.write(YAML);
+    return;
+  }
+  if (query === "yaml-tag") {
+    response.setHeader("Content-Type", "text/plain", false);
+    response.write(YAML.replace('version: "1"', "version: !!python/object:os.system x"));
     return;
   }
   if (query === "slow") {

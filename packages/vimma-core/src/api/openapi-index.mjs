@@ -3,9 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12 and 14): a service's
- * OpenAPI 3.0 or 3.1 description in, a compact operation index out, and the search
- * vimma_api_find runs over it.
+ * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12, 14 and 45): a
+ * service's OpenAPI 3.0 or 3.1 description in, as JSON or YAML, a compact operation index out,
+ * and the search vimma_api_find runs over it.
  *
  * A description is a file from the network that anyone can publish or mirror with one line
  * changed, so nothing in it is trusted:
@@ -23,6 +23,8 @@
  * change without a new download, so they apply to a built index (`selectOperations`, `isRead`)
  * rather than being built in.
  */
+
+import { readYaml } from "./openapi-yaml.mjs";
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
 export const INDEX_VERSION = 5;
@@ -887,11 +889,16 @@ function schemesOf(doc) {
 }
 
 /**
- * The index of a description's text: JSON only (decision 10).
+ * The index of a description's text, JSON or YAML (decisions 10 and 45). Text whose first
+ * character after white space is `{` or `[` is read as JSON, any other as YAML, by what the text
+ * is rather than by its content type or its address's extension: the worker gets only the bytes,
+ * a description file has no type, publishers serve YAML as `text/plain` and an address need not
+ * end in `.yaml`. YAML is a superset of JSON, so no JSON description is misread; broken JSON is
+ * not tried again as YAML, so that its refusal says what is wrong with it.
  * @param {string} text
  * @returns {ApiIndex}
- * @throws {OpenApiError} for YAML, text that is not JSON, a description over the size limit, or
- *   one buildIndex refuses
+ * @throws {OpenApiError} for text that is not valid JSON or YAML, YAML that readYaml refuses, a
+ *   description over the size limit, or one buildIndex refuses
  */
 export function indexDescription(text) {
   if (typeof text !== "string") throw new OpenApiError("The description is not text.");
@@ -901,11 +908,10 @@ export function indexDescription(text) {
     );
   }
   const first = text.search(/\S/);
-  if (first >= 0 && text[first] !== "{" && text[first] !== "[") {
-    throw new OpenApiError(
-      "The description is not JSON. Vimma reads OpenAPI descriptions as JSON only; YAML is " +
-        "not supported: use the service's JSON description.",
-    );
+  if (first < 0 || (text[first] !== "{" && text[first] !== "[")) {
+    const read = readYaml(text, MAX_DESCRIPTION_CHARS);
+    if ("error" in read) throw new OpenApiError(read.error);
+    return buildIndex(read.value);
   }
   /** @type {unknown} */
   let doc;

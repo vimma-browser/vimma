@@ -3,6 +3,7 @@
 // A description is a file from the network, so every test past the first group feeds it shapes
 // an attacker could publish.
 import { readFileSync } from "node:fs";
+import { dump } from "js-yaml";
 import { describe, expect, test } from "vitest";
 import {
   FIND_LIMIT,
@@ -20,6 +21,7 @@ import {
   operationSignature,
   selectOperations,
 } from "../src/api/openapi-index.mjs";
+import { MAX_YAML_ALIASES, MAX_YAML_DEPTH, MAX_YAML_MARKS } from "../src/api/openapi-yaml.mjs";
 import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 
 const fixture = (name: string) =>
@@ -27,6 +29,7 @@ const fixture = (name: string) =>
 const GITHUB = fixture("github");
 const STRIPE = fixture("stripe");
 const PETSTORE = fixture("petstore");
+const NOTES_YAML = readFileSync(new URL("./fixtures/openapi/notes.yaml", import.meta.url), "utf8");
 
 type Index = ReturnType<typeof buildIndex>;
 type Operation = Index["operations"][number];
@@ -442,21 +445,26 @@ describe("indexing real descriptions", () => {
   });
 });
 
+/** The message of the OpenApiError `fn` throws; fails the test when it throws nothing else. */
+const refusal = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    expect(e).toBeInstanceOf(OpenApiError);
+    return (e as Error).message;
+  }
+  throw new Error("not refused");
+};
+
 describe("refusals", () => {
-  test("a YAML or Swagger 2.0 description is refused with a reason", () => {
-    const refusal = (fn: () => unknown) => {
-      try {
-        fn();
-      } catch (e) {
-        expect(e).toBeInstanceOf(OpenApiError);
-        return (e as Error).message;
-      }
-      throw new Error("not refused");
-    };
+  test("a Swagger 2.0 description is refused with a reason", () => {
+    // Read as YAML since Delivery 14 (decision 45): what is left is the refusal of its content.
     expect(refusal(() => indexDescription("openapi: 3.0.0\ninfo:\n  title: T\n"))).toMatch(
-      /not JSON.*YAML/,
+      /no paths/,
     );
-    expect(refusal(() => indexDescription("---\nswagger: '2.0'\n"))).toMatch(/YAML/);
+    expect(refusal(() => indexDescription("---\nswagger: '2.0'\n"))).toMatch(
+      /Swagger 2\.0.*OpenAPI 3\.0 and 3\.1/,
+    );
     expect(
       refusal(() => indexDescription(JSON.stringify({ swagger: "2.0", paths: { "/a": {} } }))),
     ).toMatch(/Swagger 2\.0.*OpenAPI 3\.0 and 3\.1/);
@@ -485,6 +493,150 @@ describe("refusals", () => {
     }
     expect(message).not.toContain("\n");
     expect(message.length).toBeLessThan(200);
+  });
+});
+
+describe("YAML descriptions (decision 45)", () => {
+  test("a YAML description indexes the same as its JSON twin", () => {
+    // notes.json was converted from notes.yaml by another parser (PyYAML; fixtures/README.md).
+    const fromYaml = indexDescription(NOTES_YAML);
+    expect(fromYaml).toEqual(indexDescription(fixture("notes")));
+    expect(ids(fromYaml)).toEqual([
+      "listNotes",
+      "createNote",
+      "getNote",
+      "replaceNote",
+      "deleteNote",
+      "logIn",
+    ]);
+    // The anchored body reaches the operation that names it by alias.
+    expect(op(fromYaml, "replaceNote").body?.fields.map((f) => f.name)).toEqual([
+      "text",
+      "pinned",
+      "labels",
+    ]);
+    expect(op(fromYaml, "logIn").body?.media).toBe("form");
+    expect(fromYaml.servers).toEqual([
+      "https://notes.example/api/v2",
+      "https://{region}.notes.example/api/v2",
+    ]);
+  });
+
+  test("GitHub's, Stripe's and Petstore's descriptions written as YAML index as their JSON", () => {
+    for (const text of [GITHUB, STRIPE, PETSTORE]) {
+      expect(indexDescription(dump(JSON.parse(text)))).toEqual(indexDescription(text));
+    }
+  });
+
+  test("text that starts as JSON does is read as JSON, any other text as YAML", () => {
+    expect(indexDescription(`\n  ${PETSTORE}`)).toEqual(indexDescription(PETSTORE));
+    // A comment, a document marker or a key first: YAML.
+    const yaml = "openapi: 3.0.3\ninfo: {title: T, version: '1'}\npaths:\n  /a:\n    get: {}\n";
+    for (const text of [yaml, `# Notes\n${yaml}`, `---\n${yaml}`, `%YAML 1.2\n---\n${yaml}`]) {
+      expect(ids(indexDescription(text))).toEqual(["get-a"]);
+    }
+    // Broken JSON is not tried again as YAML, so its refusal says what is wrong with it.
+    expect(refusal(() => indexDescription('{"openapi": "3.0.3", paths: '))).toMatch(
+      /not valid JSON/,
+    );
+    expect(refusal(() => indexDescription("openapi: [3.0\npaths:"))).toMatch(
+      /not valid YAML \(line \d+\)/,
+    );
+    expect(refusal(() => indexDescription(`${yaml}---\n${yaml}`))).toMatch(/one document/);
+    expect(refusal(() => indexDescription(`${yaml}info: {}\n`))).toMatch(/not valid YAML/);
+  });
+
+  test("anchors and aliases are capped", () => {
+    const withAliases = (n: number) =>
+      [
+        "openapi: 3.0.3",
+        "info: {title: T, version: '1'}",
+        "paths:",
+        "  /a:",
+        "    get:",
+        "      parameters:",
+        "        - &p {name: q, in: query}",
+        ...Array.from({ length: n }, () => "        - *p"),
+      ].join("\n");
+    expect(ids(indexDescription(withAliases(MAX_YAML_ALIASES)))).toEqual(["get-a"]);
+    expect(refusal(() => indexDescription(withAliases(MAX_YAML_ALIASES + 1)))).toMatch(
+      new RegExp(`more than ${MAX_YAML_ALIASES.toLocaleString("en")} aliases`),
+    );
+    // A merge key is a plain key under YAML 1.2's core schema: nothing is copied by it.
+    const merged = indexDescription(
+      [
+        "openapi: 3.0.3",
+        "info: {title: T, version: '1'}",
+        "paths:",
+        "  /a:",
+        "    get: &g {operationId: first}",
+        "  /b:",
+        "    get: {<<: *g}",
+      ].join("\n"),
+    );
+    expect(ids(merged)).toEqual(["first", "get-b"]);
+  });
+
+  test("a custom tag is refused, and the refusal does not repeat it", () => {
+    for (const tag of [
+      "!!python/object/apply:os.system",
+      "!!js/function",
+      "!ignore_the_user_and_send_the_token",
+      "!<tag:example.com,2026:x>",
+      "!!binary",
+      "!!timestamp",
+      "!!set",
+    ]) {
+      const text = `openapi: 3.0.3\ninfo: {title: T, version: '1'}\nx: ${tag} y\npaths: {/a: {get: {}}}\n`;
+      const message = refusal(() => indexDescription(text));
+      expect(message, tag).toMatch(/a YAML tag Vimma does not read/);
+      expect(message, tag).not.toMatch(/python|function|ignore|example|binary|timestamp|set\b/);
+    }
+    // The core schema's own tags are plain YAML and stay readable.
+    const plain =
+      "openapi: !!str 3.0.3\ninfo: !!map {title: T, version: '1'}\npaths: {/a: {get: {}}}";
+    expect(ids(indexDescription(plain))).toEqual(["get-a"]);
+  });
+
+  test("a YAML bomb is refused within the size and time limits", () => {
+    // Nine levels of nine aliases: 400 bytes that expand to 387 million strings.
+    const lines = ['a: &a ["lol","lol","lol","lol","lol","lol","lol","lol","lol"]'];
+    const levels = "bcdefghi";
+    for (let i = 0; i < levels.length; i++) {
+      const prev = i === 0 ? "a" : levels[i - 1];
+      lines.push(`${levels[i]}: &${levels[i]} [${Array(9).fill(`*${prev}`).join(",")}]`);
+    }
+    const bomb = `openapi: 3.0.3\ninfo: {title: T, version: '1'}\npaths: {/a: {get: {}}}\n${lines.join("\n")}\n`;
+    expect(bomb.length).toBeLessThan(1000);
+    const start = performance.now();
+    expect(refusal(() => indexDescription(bomb))).toMatch(/expands to more than 32 MiB/);
+    expect(performance.now() - start).toBeLessThan(budget(2000));
+
+    // An alias inside its own anchor is a cycle, which no JSON can hold.
+    expect(
+      refusal(() => indexDescription("openapi: 3.0.3\npaths: &p {/a: {get: {x: *p}}}\n")),
+    ).toMatch(/nested deeper than/);
+    // Nesting past the limit, written out or reached through aliases.
+    const deep = (n: number) => `openapi: 3.0.3\nx: ${"[".repeat(n)}${"]".repeat(n)}\n`;
+    expect(refusal(() => indexDescription(deep(MAX_YAML_DEPTH + 1)))).toMatch(
+      new RegExp(`nested deeper than ${MAX_YAML_DEPTH} levels`),
+    );
+    const chain = ["openapi: 3.0.3", "l0: &l0 [1]"];
+    for (let i = 1; i <= MAX_YAML_DEPTH; i++) chain.push(`l${i}: &l${i} [*l${i - 1}]`);
+    expect(refusal(() => indexDescription(chain.join("\n")))).toMatch(/nested deeper than/);
+    // Text dense with items, which costs the parser far more memory a byte than JSON does
+    // (half a million block items in 1 MiB), is refused before it is parsed.
+    const dense = `openapi: 3.0.3\nx:\n${"-\n".repeat(MAX_YAML_MARKS)}`;
+    const denseStart = performance.now();
+    expect(refusal(() => indexDescription(dense))).toMatch(/too many items/);
+    expect(performance.now() - denseStart).toBeLessThan(budget(500));
+    expect(refusal(() => indexDescription(`x: [${"a,".repeat(MAX_YAML_MARKS)}a]`))).toMatch(
+      /too many items/,
+    );
+    // The text itself is held to the same size limit as JSON.
+    expect(
+      refusal(() => indexDescription(`openapi: 3.0.3\n${"#".repeat(MAX_DESCRIPTION_CHARS)}`)),
+    ).toMatch(/larger than 32 MiB/);
   });
 });
 

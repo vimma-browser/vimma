@@ -47,7 +47,8 @@ to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service stil
 `proposed`, because until `:api confirm` its description, whose operation ids, paths and
 summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
 value or default sent from the index, the `[headers]` table with its refused names, and the
-headers a write sends in `:mcp request`; Deliveries 10 to 15
+headers a write sends in `:mcp request`, and another reads a description published only as
+YAML, through the vendored js-yaml in the index worker (decision 45); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -184,7 +185,7 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 
    | Key               | Value                                                                                                                                 | Default         |
    | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-   | `spec`            | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON              | required        |
+   | `spec`            | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON or YAML      | required        |
    | `base`            | An `https://` address with an optional path and nothing else: the only place requests go                                              | required        |
    | `auth`            | `"none"` or `"token"` (decision 19)                                                                                                   | `"none"`        |
    | `token_header`    | A header name; unset, the token goes as `Authorization: Bearer <token>`                                                               | unset           |
@@ -1969,6 +1970,28 @@ changes a decision with its reason.
     which the converter resolves only references inside the description. Rejected: adding
     YAML and the 2.0 lift unmeasured, because each is code and a dependency that reads
     untrusted input; letting the agent set headers the description names, against decision 8.
+    The measurement called for YAML (six of 25 publish only YAML), and it is read so: text whose
+    first character after white space is `{` or `[` is JSON, any other YAML, because the worker
+    gets only bytes, a file has no content type, publishers serve YAML as `text/plain` and an
+    address need not end in `.yaml`, while YAML is a superset of JSON, so no JSON description
+    is misread; broken JSON is not tried again as YAML, so that its refusal says what is wrong.
+    The parser is js-yaml, vendored into vimma-core as one file (ADR-027), because it is MIT,
+    has no dependencies, is one ES module that runs unchanged in the worker, passes the YAML
+    test suite, offers limits on aliases and depth, and is already the repository's
+    devDependency, whose version a test keeps the vendored copy at. It reads YAML 1.2's core
+    schema only, so any other tag is refused rather than turned into anything but plain data,
+    and a merge key is a plain key; at most 1,000 aliases (none of the six uses one), 100
+    levels of nesting (the deepest of the 25 nests 36) and 500,000 of the characters `-`, `,`,
+    `:`, `[`, `{` and `?` that can start an item (GitLab's has 175,198), because the parser
+    takes 100 to 400 bytes a node and every node but the root needs one of them, which bounds
+    its memory to about what JSON.parse takes for 32 MiB; and a value whose JSON would pass
+    32 MiB, or 100 levels, aliases followed, is refused before the converter reads it, because
+    an alias costs nothing in the text and a few lines of nested aliases stand for gigabytes.
+    A refusal names a line but never the text's own words. The tab of behaviour 77 still gives
+    its address only for a JSON content type, because the publishers serve YAML as
+    `text/plain`, which a documentation page shares. Rejected: the `yaml` package (ISC),
+    because it is many modules to bundle and the repository already pins js-yaml; reading by
+    content type or extension, for the reasons above.
 46. **A token may go in a query parameter or as basic authentication.** `token_query` names
     the parameter, and `auth = "basic"` takes a user name and a password (behaviour 53),
     because services that take a key only in the address, or only basic authentication,
@@ -2513,7 +2536,8 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `only keeps operations by tag or path`
   - `a path in only matches on a / boundary, never part of a segment`
   - `an operation without an id gets one from its method and path`
-  - `a YAML or Swagger 2.0 description is refused with a reason`
+  - `a Swagger 2.0 description is refused with a reason` (Since changed: was `a YAML or Swagger
+2.0 description is refused with a reason`; YAML is read since Delivery 14, decision 45.)
   - `ids, tags and parameter names that are long or unprintable are dropped`
   - `a reference cycle ends at three levels`
   - `find returns at most 8 lines, best first, the same for the same input`
@@ -2774,6 +2798,18 @@ With Delivery 14:
   - `a required header with one value or a default is recorded to be sent`
   - `an operation whose servers are not under base is left out and counted`
   - `a nested form body, a +json type, an allOf or anyOf body and an outside reference index as measured`
+  - `a YAML description indexes the same as its JSON twin`
+  - `GitHub's, Stripe's and Petstore's descriptions written as YAML index as their JSON`
+  - `text that starts as JSON does is read as JSON, any other text as YAML`
+  - `anchors and aliases are capped`
+  - `a custom tag is refused, and the refusal does not repeat it`
+  - `a YAML bomb is refused within the size and time limits`
+- `openapi.fuzz.test.ts`: `a description written as YAML indexes as its JSON, or is refused as it is`
+- `vendor-js-yaml.test.ts` (`tools/test/`):
+  - `is the devDependency's dist/js-yaml.mjs, changed only as the generator says`
+  - `passes Surfer's licence check beside smol-toml, whichever is read first`
+- `browser_vimma_agent_apis.js`: `a_yaml_description_indexes_and_a_tagged_or_missing_one_says_why`
+- `browser_vimma_licence.js`: `about_license_lists_js_yaml_with_its_full_licence`
 - `apis-file.test.ts`:
   - `token_query and token_header exclude each other`
   - `a headers table refuses names that look like credentials`

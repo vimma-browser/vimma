@@ -202,9 +202,12 @@ the [user guide](guide.md); planned work is on the
   without a form, and whose words do not say it pays, is an ordinary click. The total a payment's
   question quotes is what the page states.
 - [APIs for agents](guide.md#apis-for-agents) take OpenAPI 3.0 or 3.1 descriptions in JSON
-  only, never YAML or Swagger 2.0; a service authenticates with no token or with one token in a
-  header, never OAuth, cookies or a token in the address; GraphQL, file uploads, binary replies
-  and streams are not supported. A `GET` that changes something on a service that misuses the
+  or YAML, never Swagger 2.0; a YAML description is read as plain YAML only (no custom tags),
+  with at most 1,000 aliases and 500,000 of the characters that start its items (`-`, `,`, `:`,
+  `[`, `{`, `?`; a published description holds about 40,000 a MiB), and `:api add` takes a YAML
+  one only by its address, not from the tab that shows it; a service authenticates with no token
+  or with one token in a header, never OAuth, cookies or a token in the address; GraphQL, file
+  uploads, binary replies and streams are not supported. A `GET` that changes something on a service that misuses the
   method runs as a read, under the agent's grant. What an agent reads with your token can leave
   in the address of a page it opens later, as page text can. A write's question cuts each value
   at 40 columns; `:mcp request` shows the whole body. `base` cannot be a local address or name,

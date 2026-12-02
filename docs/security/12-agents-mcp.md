@@ -2053,7 +2053,34 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   make Vimma send a header of its choosing whose name is not a credential's, such as an account
   or tenant name, to `base`; a write's question says that headers go with it and its
   `:mcp request` shows each with its value (M72), while a read under a grant is not asked.
+  A description is untrusted input wherever it comes from, the user's `spec` included, since a
+  mirror or a changed file can serve anything (decisions 10 and 45): it **must** be converted in
+  a worker of its own that makes no request and reads no file (09-privacy-defaults.md P12),
+  within the job's 60-second limit, and read as JSON when its first character after white space
+  is `{` or `[`, as YAML otherwise, both within 32 MiB of text. YAML **must** be read through
+  the vendored js-yaml ([ADR-027](../adr/027-yaml-parser-js-yaml.md)) with YAML 1.2's core
+  schema only, so a tag outside it (`!!python/object`, `!!binary`, a publisher's own) refuses the
+  description instead of making anything but plain data, and a merge key is a plain key; with at
+  most 1,000 aliases, 100 levels of nesting and 500,000 of the characters that can start an item
+  (`-`, `,`, `:`, `[`, `{`, `?`), counted before parsing, which bounds the parser's memory to
+  about what 32 MiB of JSON costs; and a value whose JSON would be longer than 32 MiB or deeper
+  than 100 levels, aliases followed where they stand, **must** be refused before the converter
+  reads it, so a few lines of nested aliases (a billion laughs) or an alias inside its own anchor
+  cost no more than the largest JSON description. A refusal names a line, never the text's own
+  words, since it reaches the user's notice and the agent's result. The converter then reads
+  only own properties and bounds every walk, for JSON and YAML alike, and both are fuzzed. Not
+  covered: js-yaml is third-party code, kept at the repository's devDependency version by a
+  test; a flaw in it can at most give the converter wrong data, which it bounds as any
+  description, or hold the worker until the job's limit.
   [`a required header with one value or a default is recorded to be sent`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a YAML description indexes the same as its JSON twin`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`anchors and aliases are capped`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a custom tag is refused, and the refusal does not repeat it`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a YAML bomb is refused within the size and time limits`](../../packages/vimma-core/test/openapi-index.test.ts),
+  [`a description written as YAML indexes as its JSON, or is refused as it is`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts),
+  [`no text makes indexDescription throw anything but its refusal`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts),
+  [`is the devDependency's dist/js-yaml.mjs, changed only as the generator says`](../../tools/test/vendor-js-yaml.test.ts),
+  [`a_yaml_description_indexes_and_a_tagged_or_missing_one_says_why`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a required header is sent from the description or the headers table, and none is open`](../../packages/vimma-core/test/api-request.test.ts),
   [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.js),
   [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.js),

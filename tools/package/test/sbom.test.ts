@@ -274,6 +274,15 @@ describe("buildSbom", () => {
     });
   });
 
+  it("lists the js-yaml we vendor into vimma-core", () => {
+    expect(component("js-yaml")).toMatchObject({
+      type: "library",
+      version: "5.5.0",
+      purl: "pkg:npm/js-yaml@5.5.0",
+      licenses: [{ license: { id: "MIT" } }],
+    });
+  });
+
   it("validates against the official CycloneDX 1.6 schema", () => {
     const validate = validator();
     const ok = validate(bom);

@@ -154,25 +154,37 @@ function mozVersion(origin: MozYaml) {
 }
 
 /**
- * The smol-toml vimma-core vendors (tools/vendor-smol-toml.ts writes its version in a header).
+ * What vimma-core vendors, each with its licence (its LICENSE file beside it): the version is in
+ * the header tools/vendor-smol-toml.ts and tools/vendor-js-yaml.ts write.
+ */
+const VENDORED_NPM = [
+  { name: "smol-toml", file: "smol-toml.mjs", verb: "generated", license: "BSD-3-Clause" },
+  { name: "js-yaml", file: "js-yaml.mjs", verb: "copied", license: "MIT" },
+];
+
+/**
+ * The npm packages vimma-core vendors.
  */
 function vendoredNpm(vimmaRoot: string): Component[] {
-  const file = join(vimmaRoot, "packages/vimma-core/src/vendor/smol-toml/smol-toml.mjs");
-  if (!existsSync(file)) return [];
-  const header = /Vendored for vimma: smol-toml (\S+), generated/.exec(readFileSync(file, "utf8"));
-  if (!header?.[1]) throw new Error(`${file}: no "Vendored for vimma: smol-toml <version>" header`);
-  const purl = `pkg:npm/smol-toml@${header[1]}`;
-  return [
-    {
+  const out: Component[] = [];
+  for (const { name, file: base, verb, license } of VENDORED_NPM) {
+    const file = join(vimmaRoot, "packages/vimma-core/src/vendor", name, base);
+    if (!existsSync(file)) continue;
+    const header = new RegExp(`Vendored for vimma: ${name} (\\S+), ${verb}`).exec(
+      readFileSync(file, "utf8"),
+    );
+    if (!header?.[1]) throw new Error(`${file}: no "Vendored for vimma: ${name} <version>" header`);
+    const purl = `pkg:npm/${name}@${header[1]}`;
+    out.push({
       type: "library",
       "bom-ref": purl,
-      name: "smol-toml",
+      name,
       version: header[1],
       purl,
-      // packages/vimma-core/src/vendor/smol-toml/LICENSE
-      licenses: [canonicalLicense("BSD-3-Clause")],
-    },
-  ];
+      licenses: [canonicalLicense(license)],
+    });
+  }
+  return out;
 }
 
 /**
@@ -205,7 +217,7 @@ function findMozYaml(dir: string): string[] {
 }
 
 /**
- * vimmaRoot: this repository, for what Vimma itself vendors (smol-toml)
+ * vimmaRoot: this repository, for what Vimma itself vendors (smol-toml, js-yaml)
  */
 export function buildSbom({
   engineDir,
