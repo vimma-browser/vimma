@@ -296,7 +296,11 @@ function apply(next, text) {
     appliedTabline = config.ui.tabline;
     TabLine.setting = config.ui.tabline;
   }
-  TabLineConfig.set({ width: config.ui.tablineWidth, statusTab: config.statusbar.tab });
+  TabLineConfig.set({
+    width: config.ui.tablineWidth,
+    statusTab: config.statusbar.tab,
+    mouse: config.ui.tablineMouse,
+  });
   // Issue #1686: the next notice of any window takes it.
   NoticeConfig.base = config.ui.noticeMs;
   // docs/specs/pdf-mode.md decision 19: Vimma's outline beside a PDF, applied as `[ui] toolbar`

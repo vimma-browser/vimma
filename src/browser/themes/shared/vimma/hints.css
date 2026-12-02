@@ -20,7 +20,7 @@
     background: var(--vimma-hint-bg, #ff4fb8);
     color: var(--vimma-hint-fg, #071011);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
-    font: bold 11px/1.4 monospace;
+    font: bold calc(11px * var(--vimma-font-scale, 1))/1.4 monospace;
     text-transform: uppercase;
     white-space: nowrap;
 

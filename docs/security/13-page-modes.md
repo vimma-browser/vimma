@@ -136,7 +136,9 @@ reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md
   remote page's own key events stay in its content process (process separation), and a page in
   the parent process cannot reach the listener either, because on a chrome window
   `addEventListener` defaults `wantsUntrusted` to false. A page's own `ctrl+w`, dispatched at its
-  focused field, closes nothing.
+  focused field, closes nothing. A double press on the tab line, under `[ui] tabline_mouse`, is
+  the one close that is not a key: it acts only for the user's own press on the chrome element
+  (C5 of [chrome UI rendering](06-chrome-ui-rendering.md)).
   [`a_ctrl_w_the_page_dispatches_closes_nothing`](../../tests/browser/browser_vimma_close_active_tab.js)
 - K13. `:siteunbind` and `:sitebind` ([site-unbind-command](../specs/site-unbind-command.md))
   change which keys a site keeps, and with `--save` or `--delete` write `config.toml`, so they

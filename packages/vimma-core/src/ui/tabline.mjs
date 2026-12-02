@@ -12,6 +12,7 @@ import { truncate } from "./statusbar.mjs";
 import { temporaryMarker } from "../workspaces/tempcontainers.mjs";
 
 /** @import { Chord } from "../keys/keys.mjs" */
+/** @import { Mode } from "../keys/modes.mjs" */
 
 /** @import { TabLineSetting } from "../config/defaults.mjs" */
 
@@ -43,6 +44,22 @@ import { temporaryMarker } from "../workspaces/tempcontainers.mjs";
 /**
  * @typedef {{ kind: "narrow" } | { kind: "select", tabId: string } | { kind: "cancel" }}
  *   TabLabelResult
+ */
+/**
+ * The first and last tab of a run the line keeps while the pointer is over it
+ * (docs/specs/tab-line-mouse.md decision 10).
+ * @typedef {{ readonly first: string, readonly last: string }} TabLineHold
+ */
+/**
+ * A press on the line (docs/specs/tab-line-mouse.md): the tab whose entry is under it, or null;
+ * the DOM button; the platform's click count (`MouseEvent.detail`); the current tab; the mode;
+ * and the tab the last first press landed on.
+ * @typedef {{ tabId: string | null, button: number, detail: number, current: string | null,
+ *   mode: Mode, armed: string | null }} TabLinePressInput
+ */
+/**
+ * @typedef {{ kind: "none" } | { kind: "select", tabId: string } | { kind: "close", tabId: string }}
+ *   TabLinePressEffect
  */
 
 /**
@@ -161,11 +178,15 @@ export function lineWidth(fit) {
  * run starts at the first tab listed, since labels go shortest first in tab order: the tabs one
  * key away come first. Each name is measured once and only the drawn ones are
  * cut, so a fit is linear in the tabs.
+ * With `hold` and no labels, the run from its first to its last tab is kept while both are listed
+ * in that order, the current tab is between them and the run fits (tab-line-mouse decision 10);
+ * else the hold is ignored.
  * @param {readonly TabLineEntry[]} entries
- * @param {{ width: number, nameWidth: number, labels?: TabLineLabels | null }} options
+ * @param {{ width: number, nameWidth: number, labels?: TabLineLabels | null,
+ *   hold?: TabLineHold | null }} options
  * @returns {TabLineFit}
  */
-export function fitTabLine(entries, { width, nameWidth, labels = null }) {
+export function fitTabLine(entries, { width, nameWidth, labels = null, hold = null }) {
   /** @type {Map<string, string>} */
   const labelOf = new Map();
   let list = entries;
@@ -238,6 +259,17 @@ export function fitTabLine(entries, { width, nameWidth, labels = null }) {
         0,
         list.findIndex((e) => e.current),
       );
+  if (hold && !labels) {
+    const a = list.findIndex((e) => e.tabId === hold.first);
+    const b = list.findIndex((e) => e.tabId === hold.last);
+    if (a >= 0 && a <= current && current <= b) {
+      let sum = 0;
+      for (let i = a; i <= b; i++) sum += /** @type {number} */ (widths[i]);
+      if (sum + markWidth(a) + markWidth(n - 1 - b) <= width) {
+        return { items: make(a, b, w), before: a, after: n - 1 - b };
+      }
+    }
+  }
   let a = current;
   let b = current;
   let sum = /** @type {number} */ (widths[current]);
@@ -263,6 +295,32 @@ export function fitTabLine(entries, { width, nameWidth, labels = null }) {
     if (!right && !left) break;
   }
   return { items: make(a, b, w), before: a, after: n - 1 - b };
+}
+
+/** The modes in which a press on the line acts: no surface of Vimma's holds the keyboard. */
+const PRESS_MODES = new Set(["normal", "insert", "visual", "element"]);
+const NONE = Object.freeze({ kind: /** @type {const} */ ("none") });
+
+/**
+ * What a press on the tab line does (docs/specs/tab-line-mouse.md): the primary button's first
+ * press on an entry selects its tab and arms it; the second press of a double press (the
+ * platform's click count of 2) closes the armed tab when it lands on that tab's entry and that
+ * tab is current. Anything else does nothing and disarms: another button, a third press, a press
+ * off the entries, and any press while a surface holds the keyboard (decisions 8, 11, 15, 16).
+ * @param {TabLinePressInput} press
+ * @returns {{ effect: TabLinePressEffect, armed: string | null }}
+ */
+export function tabLinePress({ tabId, button, detail, current, mode, armed }) {
+  if (button !== 0 || tabId === null || !PRESS_MODES.has(mode))
+    return { effect: NONE, armed: null };
+  if (detail <= 1) {
+    const effect = tabId === current ? NONE : Object.freeze({ kind: "select", tabId });
+    return { effect: /** @type {TabLinePressEffect} */ (effect), armed: tabId };
+  }
+  if (detail === 2 && armed === tabId && current === tabId) {
+    return { effect: Object.freeze({ kind: /** @type {const} */ ("close"), tabId }), armed: null };
+  }
+  return { effect: NONE, armed: null };
 }
 
 /** @param {readonly TabLineEntry[]} list @param {number} i */

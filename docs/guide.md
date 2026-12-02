@@ -49,7 +49,8 @@ What works today, each with the section that explains it:
   address bar comes back when you need it, and `ctrl+b u` shows the whole toolbar.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this
   workspace's tabs with their numbers once there are two or more; `gb` labels them and one more
-  key goes there, `12gb` goes to tab 12.
+  key goes there, `12gb` goes to tab 12. With `tabline_mouse = true`, a click on a tab switches
+  to it and a double click closes it.
 - **[Sleeping tabs](#sleeping-tabs):** a tab you have not looked at for two hours unloads its
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
@@ -62,7 +63,8 @@ What works today, each with the section that explains it:
   toolbar over the page.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
-  take your own colours.
+  take your own colours; [one setting](#text-size) makes Vimma's own text larger or smaller
+  without touching web pages.
 - **[Accessible](#accessibility):** Vimma's own UI works with a screen reader and meets WCAG AA
   contrast in dark and light themes.
 - **[Update checks](#updates)** (from 0.1.2): the status bar says when a newer Vimma exists (red
@@ -913,7 +915,10 @@ download. A page's source (`gf`, or View Page Source) takes the same keys: scrol
 with `/`, and follow its links with `f`. Pages Vimma does not reach (extension pages, `data:` pages)
 stay in insert, so their keys are untouched. With focus in the address bar or the find bar, keys
 belong to that field; only `ctrl+b` sequences are Vimma's there (and, in a `/` search,
-`Enter` and `Esc`).
+`Enter` and `Esc`). In the address bar, one `Esc` takes you back to the page in normal mode, as
+Vim's `Esc` leaves its `:` line: it closes the suggestions, undoes an address you typed but did
+not open, and puts focus in the page (in a split, the focused pane). Clicking the page instead
+keeps what you typed.
 
 **`I` goes to the address bar** from normal mode, copy mode and the side and bookmarks panels, on
 any page Vimma's keys reach (web pages, `about:` pages, Settings, the PDF viewer, the start page,
@@ -1476,9 +1481,9 @@ before any version of it applied, the toolbar is hidden.
   field, as a box of its own with the page still visible on both sides, and Firefox's suggestions
   below it. No site identity or buttons around it (the status bar names the site), no bookmarks
   toolbar, no window controls. The page does not move or resize.
-- **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` works as in
-  Firefox (it closes the suggestions, then undoes what you typed), and one more `Esc` puts focus
-  back in the page and hides the bar.
+- **Leaving it:** `Enter` loads the page, puts focus in it and hides the bar. `Esc` closes the
+  suggestions, undoes what you typed, puts focus back in the page in normal mode and hides the
+  bar, all in one press.
 - **The whole toolbar:** `ctrl+b u` brings it back, with its buttons; moving the pointer to the
   window's top edge does not. It also shows by itself while an add-on's popup or a panel from one
   of its buttons (downloads, the menu, the extensions menu) is open, so the popup hangs from its
@@ -1612,6 +1617,7 @@ workspace has two or more tabs, and a window with one tab has no line. Set it in
 [ui]
 tabline = "always"   # "auto" (the default): only with 2 or more tabs; "always"; or "off"
 tabline_width = 14   # columns of each tab's name, 4 to 60
+tabline_mouse = true # a click on a tab switches to it, a double click closes it (off by default)
 
 [statusbar]
 tab = false          # leave the tab number and title out of the status bar while the line shows
@@ -1641,8 +1647,20 @@ labels and does nothing else. `gb` works with the line off too: the line shows w
 are up. With a number first, `12gb` goes to tab 12 at
 once; a number past the last tab says how many tabs the workspace has.
 
-The line never takes focus or a key from the page, and a click on it does nothing. It takes its
-colours and font from your theme. Like every key, `gb` can be remapped in `config.toml`
+The line never takes focus or a key from the page, and a click on it does nothing unless you
+turn the mouse on. It takes its colours and font from your theme.
+
+For the moments when your hand is already on the mouse, `tabline_mouse = true` under `[ui]` lets
+the line take a click: a click on a tab's entry switches to that tab, and a double click closes
+it, any tab, the current one included. The close is the same as `x`: `[tabs] close_last` decides
+what happens to a window's last tab, a page can still ask before it is left, and
+`ctrl+shift+t` reopens the tab. While you keep the pointer over the line, the entries stay where
+they are, so the second click lands on the tab the first one chose. Nothing else on the line
+reacts: not the `‹3` and `5›` marks, the empty part, the right or middle button, the wheel or a
+drag, and the line looks the same, with no close buttons. A click does nothing while the help
+overlay, a picker, the command line, the side panel, the agent chat, resize mode, labels from
+`f`, `gh` or `gb`, or a page's question are up; close them first. The keys are unchanged, and the setting applies to every window
+within two seconds of saving the file. Like every key, `gb` can be remapped in `config.toml`
 (`tabline_hint`), and `toggle_tabline` can be bound to a key.
 
 ### Colours and themes
@@ -1761,6 +1779,42 @@ restarted the terminals and retinted the other apps, so Vimma changes together w
   `PATH` and the [control socket](#scripting-with-vimma-ctl) is on.
 
 The 2-second check keeps working in every case.
+
+#### Text size
+
+`[theme] font_size` in [config.toml](#configtoml) makes Vimma's own text larger or smaller, for
+a high-resolution screen or a denser layout, without enlarging web pages. The number is the size
+of the command line's text in CSS pixels, a whole number from 9 to 32; left out, it is 13 and
+nothing changes. The other surfaces keep their proportion to it. At the default they are:
+
+- the command line and its prompts, the pickers, the `ctrl+b ?` overlay, live grep and the side
+  panel: 13 px;
+- the status bar, the tab line and notices: 12 px;
+- link-hint labels: 11 px;
+- `about:vimma`: 14 px, and the setup page: 15 px;
+- the start page: its font's default size.
+
+```toml
+[theme]
+font_size = 16         # the command line at 16px; the status bar and hint labels in proportion
+```
+
+- **The bars grow with their text.** The status bar and the tab line are 20 px high at the
+  default and taller at larger sizes, and the pickers, the overlay, notices, the find prompt, the
+  side panel and the agent chat widen with the text, never past the window (the side panel not
+  past half of it).
+- **It applies without a restart** in every window and on open start pages, within 2 seconds
+  of saving the file, or at once with `:source`. It is the same on every theme, the built-in
+  palette and an Omarchy theme alike. A value outside 9 to 32 is a config error: the status bar
+  names the line, and the size in force stays.
+- **What does not follow it:** web pages (page zoom and Firefox's Settings → Fonts set their
+  size), and Firefox's own toolbar, menus, dialogs and Settings pages, which keep Firefox's
+  sizes.
+- **How it combines with other scaling.** The size is in CSS pixels, so your screen's scale, your
+  desktop's text scaling and `layout.css.devPixelsPerPx` in `about:config` multiply it as they
+  multiply everything else; on Vimma's own pages (the start page, `about:vimma`, the setup page)
+  page zoom does too. `layout.css.devPixelsPerPx` remains the way to enlarge Firefox's surfaces
+  and web pages together with Vimma's.
 
 ## Keys
 
@@ -6333,7 +6387,8 @@ new_tab = "alone"     # a tab opened in a split: "alone" beside it, or "pane" in
 source = "omarchy"       # "omarchy" follows Omarchy where installed; "file" always uses name
 name = "vimma"           # the built-in palette: "vimma", vimma.dev's colours, dark and light
 # appearance = "system"  # "system", "dark" or "light" variant; unset, :theme sets it
-font = "monospace"       # the font of Vimma's bars, pickers and overlays (a CSS font list)
+font = "monospace"       # the font of Vimma's interface: font names, separated by commas
+font_size = 13           # px, 9 to 32: the command line and pickers; the other text in proportion
 
 [theme.colors]
 # accent = "#7aa2f7"  # one colour over the theme: a colors.toml key, or split_1 to split_9
@@ -6347,6 +6402,7 @@ toolbar = "hidden"             # Firefox's toolbar, address bar included: "hidde
 pdf_outline = "shown"          # a PDF's outline as it opens: "shown", or "hidden" until Tab
 tabline = "auto"               # the tab line: "auto" (with 2 or more tabs), "always" or "off"
 tabline_width = 14             # the width of each tab's name in the tab line, in columns (4–60)
+tabline_mouse = false          # true: a click on a tab line entry selects, a double click closes
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
