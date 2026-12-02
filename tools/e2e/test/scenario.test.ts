@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodePng } from "../png.ts";
@@ -8,6 +8,7 @@ import {
   matchState,
   runSteps,
   scenarioLaunch,
+  scenarioServices,
   STEP_KINDS,
   validateScenario,
 } from "../scenario.ts";
@@ -64,7 +65,8 @@ describe("validateScenario", () => {
     [{ steps: [{ restart: true }] }, /step 1: restart/],
     [{ steps: [{ "wait-for-profile-file": "" }] }, /step 1: wait-for-profile-file/],
     [{ steps: [{ "wait-for-profile-file": "../x" }] }, /step 1: wait-for-profile-file/],
-    [{ steps: [{ "wait-for-profile-file": "a/b" }] }, /step 1: wait-for-profile-file/],
+    [{ steps: [{ "wait-for-profile-file": "/a/b" }] }, /step 1: wait-for-profile-file/],
+    [{ steps: [{ "wait-for-profile-file": "a/../b" }] }, /step 1: wait-for-profile-file/],
     [{ steps: [{ "wait-for-profile-file": ".." }] }, /step 1: wait-for-profile-file/],
     [{ steps: [{ "wait-for-profile-file": 3 }] }, /step 1: wait-for-profile-file/],
     [{ prefs: [] }, /prefs must be an object/],
@@ -1047,5 +1049,158 @@ describe("update scenarios (m6a-updater, e2e)", () => {
         screenshot: async () => {},
       }),
     ).rejects.toThrow(/step 1 \(serve-update\): this session has no update host/);
+  });
+});
+
+describe("agent API scenarios (docs/specs/agent-apis.md, Delivery 14)", () => {
+  const apis = (over: object) =>
+    scenario({
+      apis: { "api.shop.example": "apis/shop.json" },
+      config: "tests/e2e/fixtures/apis-config",
+      model: { "read the shop": [{ call: "vimma_api_find", args: {} }, { reply: "ok" }] },
+      ...over,
+    });
+
+  it("accepts services, a config folder, a scripted model and their steps", () => {
+    expect(
+      validateScenario(
+        apis({
+          steps: [
+            { "wait-for-api": [{ method: "GET", path: "/v1/items" }], timeoutSeconds: 20 },
+            { "wait-for-model": { contains: ["oat drink"], lacks: ["email"] }, timeoutSeconds: 20 },
+            { "wait-for-model": { contains: ["oat drink"] } },
+            { "wait-for-profile-file": "vimma/apis/notes.toml" },
+          ],
+        }),
+        undefined,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [{ apis: { "api.shop.com": "apis/shop.json" } }, /apis: "api.shop.com" must be a host name/],
+    [{ apis: { "API.example": "apis/shop.json" } }, /apis: "API.example" must be a host name/],
+    [{ apis: { "api.shop.example": "../shop.json" } }, /a \.json file in tests\/e2e\/fixtures/],
+    [{ apis: { "api.shop.example": "apis/shop.txt" } }, /a \.json file in tests\/e2e\/fixtures/],
+    [{ apis: [] }, /apis must be an object/],
+    [{ config: "/etc/vimma" }, /config: a folder in the checkout/],
+    [{ prefs: { "network.proxy.type": 0 } }, /prefs: "network.proxy.type" would route around/],
+    [{ model: { "": [{ reply: "x" }] } }, /model: a task is a non-empty text/],
+    [{ model: { t: [] } }, /model: "t" needs at least one step/],
+    [{ model: { t: [{ call: "x", reply: "y" }] } }, /model: "t" step 1: one of call and reply/],
+    [{ model: { t: [{ call: "", args: {} }] } }, /model: "t" step 1: call names a tool/],
+    [{ model: { t: [{ call: "x", args: [] }] } }, /model: "t" step 1: args is an object/],
+    [{ model: { t: [{ reply: "x", say: "y" }] } }, /model: "t" step 1: unknown field "say"/],
+    [{ steps: [{ "wait-for-api": {} }] }, /wait-for-api needs the list of calls/],
+    [
+      { apis: undefined, steps: [{ "wait-for-api": [] }] },
+      /wait-for-api needs the scenario's "apis"/,
+    ],
+    [
+      { steps: [{ "wait-for-model": { contains: [] } }] },
+      /wait-for-model: contains is a non-empty/,
+    ],
+    [{ steps: [{ "wait-for-model": { contains: ["a"], lacks: "b" } }] }, /lacks is a list/],
+    [
+      { model: undefined, steps: [{ "wait-for-model": { contains: ["a"] } }] },
+      /needs the scenario's "model"/,
+    ],
+    [{ steps: [{ "wait-for-profile-file": "vimma/../x" }] }, /a file in the profile/],
+    [{ steps: [{ "wait-for-profile-file": "/etc/passwd" }] }, /a file in the profile/],
+    [{ steps: [{ "wait-for-profile-file": "vimma//x" }] }, /a file in the profile/],
+  ])("refuses %j", (over, error) => {
+    expect(validateScenario(apis(over), undefined).join("; ")).toMatch(error);
+  });
+
+  it("resolves the services' fixtures and the config folder against the checkout", () => {
+    expect(scenarioServices(apis({}), { root: "/repo" })).toEqual({
+      apis: { "api.shop.example": "/repo/tests/e2e/fixtures/apis/shop.json" },
+      config: "/repo/tests/e2e/fixtures/apis-config",
+    });
+    expect(scenarioServices(scenario({}), { root: "/repo" })).toEqual({ apis: {}, config: null });
+  });
+
+  const ctl = { state: async () => ({}), sendKeys: async () => {}, open: async () => "1" };
+
+  it("wait-for-api waits until the services' calls match, in order", async () => {
+    const log: object[] = [];
+    setTimeout(() => log.push({ host: "api.shop.example", method: "GET", path: "/v1/items" }), 30);
+    await runSteps(apis({ steps: [{ "wait-for-api": [{ method: "GET", path: "/v1/items" }] }] }), {
+      ctl,
+      screenshot: async () => {},
+      apis: { requests: () => [...log] },
+      pollMs: 5,
+    });
+  });
+
+  it("wait-for-api times out naming the calls that differ", async () => {
+    const log = [{ method: "POST", path: "/v1/items", body: { name: "b" } }];
+    await expect(
+      runSteps(
+        apis({
+          steps: [
+            { "wait-for-api": [{ method: "POST", body: { name: "a" } }], timeoutSeconds: 0.05 },
+          ],
+        }),
+        { ctl, screenshot: async () => {}, apis: { requests: () => log }, pollMs: 5 },
+      ),
+    ).rejects.toThrow(
+      /step 1 \(wait-for-api\): not reached in 0\.05 s: api\[0\]\.body\.name: expected "a", got "b"/,
+    );
+  });
+
+  it("wait-for-model waits for a tool result with every word, then checks it lacks the others", async () => {
+    const seen: string[] = ["listItems GET /items"];
+    setTimeout(() => seen.push('[{"name":"oat drink","price":2.5}]'), 30);
+    await runSteps(
+      apis({ steps: [{ "wait-for-model": { contains: ["oat drink", "2.5"], lacks: ["email"] } }] }),
+      { ctl, screenshot: async () => {}, model: { results: () => [...seen] }, pollMs: 5 },
+    );
+    seen.push('[{"name":"rye","email":"a@b.example"}]');
+    await expect(
+      runSteps(apis({ steps: [{ "wait-for-model": { contains: ["rye"], lacks: ["email"] } }] }), {
+        ctl,
+        screenshot: async () => {},
+        model: { results: () => seen },
+        pollMs: 5,
+      }),
+    ).rejects.toThrow(/step 1 \(wait-for-model\): the tool result with "rye" has "email"/);
+  });
+
+  it("wait-for-model times out naming the words no result had", async () => {
+    await expect(
+      runSteps(
+        apis({ steps: [{ "wait-for-model": { contains: ["pears"] }, timeoutSeconds: 0.05 }] }),
+        { ctl, screenshot: async () => {}, model: { results: () => ["apples"] }, pollMs: 5 },
+      ),
+    ).rejects.toThrow(
+      /step 1 \(wait-for-model\): no tool result in 0\.05 s has every one of \["pears"\]; the last: apples/,
+    );
+  });
+
+  it("the service and model steps fail on a session without them", async () => {
+    await expect(
+      runSteps(apis({ steps: [{ "wait-for-api": [] }] }), { ctl, screenshot: async () => {} }),
+    ).rejects.toThrow(/step 1 \(wait-for-api\): this session serves no APIs/);
+    await expect(
+      runSteps(apis({ steps: [{ "wait-for-model": { contains: ["a"] } }] }), {
+        ctl,
+        screenshot: async () => {},
+      }),
+    ).rejects.toThrow(/step 1 \(wait-for-model\): this session has no scripted model/);
+  });
+
+  it("wait-for-profile-file waits for a file in a folder of the profile", async () => {
+    const profile = tempDir("vimma-e2e-step-");
+    setTimeout(() => {
+      mkdirSync(join(profile, "vimma", "apis"), { recursive: true });
+      writeFileSync(join(profile, "vimma", "apis", "notes.toml"), "");
+    }, 30);
+    await runSteps(apis({ steps: [{ "wait-for-profile-file": "vimma/apis/notes.toml" }] }), {
+      ctl,
+      screenshot: async () => {},
+      profile,
+      pollMs: 5,
+    });
   });
 });
