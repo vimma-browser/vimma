@@ -2826,6 +2826,7 @@ With Delivery 14:
 - `browser_vimma_agent_apis_token.js`:
   - `a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`
   - `basic_authentication_is_sent_and_scrubbed_in_each_form`
+- `browser_vimma_agent_apis.js`: `a_swagger_2_description_is_lifted_and_indexed_in_the_worker`
 - `browser_vimma_agent_apis_folder.js`: `api_shows_operations_added_since_the_user_last_confirmed`
 - `browser_vimma_agent_apis_try.js`: `api_add_lists_several_servers_and_takes_a_base`
 
