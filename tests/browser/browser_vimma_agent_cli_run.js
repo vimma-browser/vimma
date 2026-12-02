@@ -269,6 +269,7 @@ add_setup(async () => {
   McpHost.configureAgent(agentConfig({ default: "claude", providers: [CLI] }));
   registerCleanupFunction(async () => {
     McpHost.configureAgent(savedConfig);
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
     Services.prefs.clearUserPref(pathPref("claude-code"));
     Services.prefs.clearUserPref(VIMMA_CTL_PREF);
     Services.env.set("FAKE_CLI_REPORT", "");
