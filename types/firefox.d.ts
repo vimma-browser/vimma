@@ -36,7 +36,11 @@ interface FirefoxServices {
     ): { type: string; capturing: boolean; allowsUntrusted: boolean }[];
   };
   // engine/xpcom/threads/nsIThreadManager.idl
-  tm: { readonly mainThread: unknown; dispatchToMainThread(task: () => void): void };
+  tm: {
+    readonly mainThread: unknown;
+    // `priority`: one of nsIRunnablePriority's (engine/xpcom/threads/nsIRunnable.idl)
+    dispatchToMainThread(task: () => void, priority?: number): void;
+  };
   // engine/docshell/base/nsIURIFixup.idl
   uriFixup: {
     getFixupURIInfo(
@@ -2571,6 +2575,8 @@ interface XPCOMInterfaces {
     readonly LOAD_BYPASS_CACHE: number;
   };
   nsIRequestObserver: nsIJSIID<nsISupports>;
+  // engine/xpcom/threads/nsIRunnable.idl: the priority of Services.tm.dispatchToMainThread
+  nsIRunnablePriority: nsIJSIID<nsISupports> & { readonly PRIORITY_INPUT_HIGH: number };
   nsIScriptError: nsIJSIID<nsIScriptError> & { readonly warningFlag: number };
   nsIScriptSecurityManager: nsIJSIID<nsISupports> & {
     readonly DISALLOW_INHERIT_PRINCIPAL: number;

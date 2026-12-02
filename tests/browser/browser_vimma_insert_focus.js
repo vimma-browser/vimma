@@ -651,6 +651,58 @@ add_task(async function a_key_right_after_esc_on_a_busy_page_still_blurs() {
   });
 });
 
+/**
+ * Keeps the page painting a frame that takes most of each refresh interval, until `stop()`: keys
+ * and Esc's blur then arrive while it paints, and wait there together. Within a refresh interval
+ * of its last paint the process runs messages, such as the blur, before input
+ * (InputTaskManager, GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment).
+ * @param {XULBrowserElement} browser
+ */
+async function busyFrames(browser) {
+  await SpecialPowers.spawn(browser, [], () => {
+    const win = content;
+    /** @type {{ vimmaBusyFrames?: boolean }} */ (win.wrappedJSObject).vimmaBusyFrames = true;
+    const frame = () => {
+      if (!(/** @type {{ vimmaBusyFrames?: boolean }} */ (win.wrappedJSObject).vimmaBusyFrames)) {
+        return;
+      }
+      const end = win.performance.now() + 12;
+      while (win.performance.now() < end) {
+        // busy
+      }
+      win.requestAnimationFrame(frame);
+    };
+    win.requestAnimationFrame(frame);
+  });
+  return {
+    stop: () =>
+      SpecialPowers.spawn(browser, [], () => {
+        /** @type {{ vimmaBusyFrames?: boolean }} */ (content.wrappedJSObject).vimmaBusyFrames =
+          false;
+      }),
+  };
+}
+
+// Keys typed right before Esc: on a busy page they and Esc's blur wait in the page's process
+// together, and the blur must not run before them, or the last letters typed are lost
+// (behaviour 10).
+add_task(async function keys_right_before_esc_on_a_busy_page_reach_the_field() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "second");
+    await waitForMode(browser, "insert");
+    const frames = await busyFrames(browser);
+    // At a refresh of this window, when the page starts painting the same one.
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    EventUtils.sendString("ab");
+    EventUtils.synthesizeKey("KEY_Escape");
+    // Esc's blur, which comes after the keys.
+    await waitForActive(browser, "");
+    await frames.stop();
+    Assert.equal(await fieldValue(browser, "second"), "ab", "the field got both keys");
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
+  });
+});
+
 // A page that takes Esc itself (preventDefault, as a menu that closes on Esc) keeps its focus.
 add_task(async function esc_the_page_takes_keeps_its_focus() {
   await withPage(async (browser) => {

@@ -7,7 +7,8 @@ patches: none · ADR: none
 Issues: [#165](https://github.com/vimma-browser/vimma/issues/165),
 [#298](https://github.com/vimma-browser/vimma/issues/298) (the follow-up below),
 [#850](https://github.com/vimma-browser/vimma/issues/850) (the second follow-up),
-[#1522](https://github.com/vimma-browser/vimma/issues/1522) (the third follow-up)
+[#1522](https://github.com/vimma-browser/vimma/issues/1522) (the third follow-up),
+[#1873](https://github.com/vimma-browser/vimma/issues/1873) (the fourth follow-up)
 
 ## Summary
 
@@ -566,6 +567,102 @@ non-editable chip and an editor taller than the window, each with text from mark
 ### Docs and changelog
 
 - `docs/guide.md`, "Normal and insert mode": where the caret goes on `i`, `gi` and a hint.
+- `CHANGELOG.md`: from the commit.
+
+## Follow-up: keys right before Esc
+
+Letters typed just before `Esc` were sometimes lost
+([#1873](https://github.com/vimma-browser/vimma/issues/1873)): `browser_vimma_popups.js` typed `y`
+and `n` into a field, then `Esc`, and the field held only `y`, once on the macOS runner.
+
+### Problem
+
+On a busy page the keys typed into a field and `Esc`'s blur reach the page's process together.
+The process usually runs the keys first, but not always: within a refresh interval of its last
+paint it runs messages ahead of input, and a letter typed into a field makes the page paint. The
+blur then took the field's focus before the last keys, which went to the page's body and were
+lost. Under CPU load (two CPUs, four busy loops) the popups test lost the `n` in 1 of 20 runs.
+
+### Behaviour
+
+10. **Keys typed before `Esc` reach the field first.** In a page of a content process, every key
+    the user typed before `Esc` in insert, and that the page gets, is handled before `Esc`'s blur:
+    a letter lands in the field it was typed into, also on a busy page. Keys typed after `Esc`
+    keep behaviour 8.
+
+### Research
+
+- **Firefox.** The content process gives input tasks a priority below normal tasks while
+  `nsRefreshDriver::GetNextTickHint` has a time, that is within a refresh interval of its last
+  refresh, and no vsync task waits
+  (`InputTaskManager::GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment`,
+  `xpcom/threads/InputTaskManager.cpp`, Firefox 161.0). Keys are input (`[Priority=input] async
+RealKeyEvent`, `dom/ipc/PBrowser.ipdl`) and `Vimma:Blur` is a `JSWindowActor` message of normal
+  priority, so a blur received after the keys can run before them. A message channel keeps the
+  order of its messages within one priority only (`MessageChannel::RunMessage`).
+- **Firefox.** A task dispatched with `nsIRunnablePriority.PRIORITY_INPUT_HIGH`
+  (`Services.tm.dispatchToMainThread`) is queued with the key events (`InputTaskManager`), and
+  tasks of one priority run in the order they were queued (`Task::PriorityCompare`,
+  `xpcom/threads/TaskController.h`): it runs after every key event the process has received.
+- **Firefox.** A key's keypress, which types its letter, is an event of its own, sent right after
+  its keydown: a page can have had the keydown and not yet the keypress.
+- **Measured.** Logged in the popups test under load: when the letter was lost, the blur arrived
+  with one of the two keydowns counted, or with both counted and the second key's keypress still
+  to come.
+
+### Design
+
+- **The child holds the blur while a key may be on its way.** `Vimma:Blur` carries the keys the
+  parent let through before it (`keys`, behaviour 8). When the child has counted fewer keydowns,
+  or as many with no `keyup` since the last one (its keypress comes before any later key event),
+  it holds the blur and dispatches it as a task of input priority, which runs after the key events
+  the process has already received. Otherwise it blurs at once, as before.
+- **The child hears keyups.** It listens to trusted `keyup` in the capture phase, outside the
+  page, without creating the actor, as it does to `keydown`.
+- **Vimma's messages keep their order.** The child's next message from the parent runs a held
+  blur first, so that `i` right after `Esc` focuses its field after the blur, not before it.
+- **A held blur is a blur that arrived late.** It sets the blur generation and compares the key
+  counts (behaviour 8) when it runs: focus reports from keys typed before `Esc` carry the older
+  generation, and the parent sets them aside, as it does for a blur still on its way.
+- **A page of the parent process is unchanged.** It gets no `keys` and blurs at once: the parent
+  has handled its keys before it sends the blur.
+
+### Decisions
+
+20. **The blur waits in the page's process,** because only that process knows which key events it
+    has run. Rejected: the parent waiting for the page's reply to each key, because asking for a
+    reply holds Firefox's own shortcuts for that key until the page answers.
+21. **Only while a key may be on its way,** because another actor's message sent after a held
+    blur (a test reading the page, an agent's fill) can run before it, as keys can; a blur with no
+    key pending keeps its place among the messages, as before.
+22. **One task of input priority, not a wait for a count,** because a key the parent counted may
+    never reach the page (decision 13); the task waits only for input the process already has,
+    so a blur is never held longer than that.
+
+### Security and privacy
+
+The child keeps one more flag: whether a trusted key event has come since its last keydown. A
+page can neither make nor hide a trusted event, so it cannot hold the blur, and a held blur waits
+only for input already received or for Vimma's next message. While it waits the parent is already
+in normal mode, and the page's focus reports carry the older blur generation, which the parent
+sets aside under rule K4 in [docs/security/13-page-modes.md](../security/13-page-modes.md). A
+compromised content process could skip any blur already.
+
+### Tests
+
+- `tests/browser/browser_vimma_insert_focus.js`,
+  `keys_right_before_esc_on_a_busy_page_reach_the_field`: the page paints frames that take most of
+  each refresh interval, and the test types `ab` and `Esc` at a refresh of its window, so that the
+  keys and the blur wait in the page's process together within a refresh interval of its last
+  paint. It failed 7 of 7 runs before the change (the blur ran before both keys, the field stayed
+  empty) and passed 7 of 7 after.
+- `tests/browser/browser_vimma_popups.js`, `keys_typed_in_a_field_or_the_command_line_are_theirs`:
+  waits for `Esc`'s blur before it reads the field, since its read is a message too and could
+  run before the keys.
+
+### Docs and changelog
+
+- `docs/security/13-page-modes.md`: rule K4 names the test.
 - `CHANGELOG.md`: from the commit.
 
 ## Open questions
