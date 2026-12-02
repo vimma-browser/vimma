@@ -45,17 +45,20 @@ rows, notices, transcript lines, the status bar's count and `:mcp`'s list, `writ
 the service file with its form of `:api set` and its line in the service's view (behaviours 39
 to 42 and 50, decisions 37, 42 and 43), and offers no `m` on a kept service still marked
 `proposed`, because until `:api confirm` its description, whose operation ids, paths and
-summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds
-the headers of behaviour 52: a required header's one value or default sent from the index, the
-`[headers]` table with its refused names, and the headers a write sends in `:mcp request`, and
-another the count of behaviour 56: the record of the operations seen, `:api`'s count, the
-view's lines of the operations added and gone, `:api confirm` on a kept service and the notices
-of new operations; Delivery 14's first pull request builds the e2e harness's scripted model and
-fixture services and the end-to-end scenario `m0-agent-apis`, and another `token_query` and
-`auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping them; Delivery 14 builds
-`:api add` with several `servers`, which lists them and takes a `base`, and the operations left
-out for their own servers (behaviour 54's `:api add` half, decision 47), and another the alternatives of a `oneOf` or `anyOf` body and the path keys
-with a fragment or a fixed query (behaviour 78, decision 63); Deliveries 10 to 15
+summaries the word list reads, is the agent's choice; a pull request of Delivery 14 builds the headers of behaviour 52: a required header's one
+value or default sent from the index, the `[headers]` table with its refused names, and the
+headers a write sends in `:mcp request`, and another the count of behaviour 56: the record of
+the operations seen, `:api`'s count, the view's lines of the operations added and gone, `:api
+confirm` on a kept service and the notices of new operations; Delivery 14's first pull request builds the e2e
+harness's scripted model and fixture services and the end-to-end scenario `m0-agent-apis`,
+another `token_query` and `auth = "basic"` (behaviour 53, decision 46), with `:api add` keeping
+them, and another the lift of a Swagger 2.0 description to 3.0 (decision 45's since-changed
+note); Delivery 14 builds `:api add` with several `servers`, which lists them and takes a
+`base`, and the operations left out for their own servers (behaviour 54's `:api add` half,
+decision 47), another the alternatives of a `oneOf` or `anyOf` body and the path keys with a
+fragment or a fixed query (behaviour 78, decision 63), and another the back-off signals the
+measurement found unread: a reset with a fraction or in ISO 8601, OpenAI's and Sentry's rate
+headers, and a 529 read as a 429 (behaviour 48, decision 40); Deliveries 10 to 15
 add the rest of trying a service before keeping it,
 scoping a large one to a purpose, several writes under one question and a standing allowance
 for writes of one operation, and remove the pref last; decisions 38 to 49 add commands in
@@ -63,7 +66,8 @@ place of file edits, rates by kind of call with the service's back-off, a narrow
 allowance, paced batches and what published descriptions need, built in Deliveries 10 to 14) ·
 Area:
 `packages/vimma-core/src/` (new `api/openapi-index.mjs`: an OpenAPI description in, an
-operation index out, and the search over it; new `api/api-request.mjs`: the
+operation index out, and the search over it; new `api/swagger-lift.mjs`: a Swagger 2.0
+description lifted to 3.0 before it; new `api/api-request.mjs`: the
 request an operation and its arguments make, confined to the service's base; new
 `api/api-reply.mjs`: field selection and the cap of a reply; new `config/apis-file.mjs`: parse
 and validate `apis.toml`; `agent/agent.mjs` for the three tools and their rate;
@@ -192,7 +196,7 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
 
    | Key               | Value                                                                                                                                 | Default         |
    | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-   | `spec`            | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON              | required        |
+   | `spec`            | An `https://` address, or a file path (absolute, `~/…`, or relative to the file's folder), of an OpenAPI 3.0 or 3.1 JSON (or 2.0)     | required        |
    | `base`            | An `https://` address with an optional path and nothing else: the only place requests go                                              | required        |
    | `auth`            | `"none"` or `"token"` (decision 19)                                                                                                   | `"none"`        |
    | `token_header`    | A header name; unset, the token goes as `Authorization: Bearer <token>`                                                               | unset           |
@@ -602,17 +606,29 @@ left`, and `:mcp` lists each allowance in force with its count.
 
     `api_per_minute` stays an integer from 1 to 600. A write no longer counts towards it.
 
-48. Vimma keeps the back-off a service asks for (decision 40). After a reply with status 429,
-    a reply with status 403 or 503 that carries `Retry-After`, or a reply whose rate headers
-    say that no request is left, every call to that service is refused as `busy`, from any
-    connection, before anything is asked and without a request, until the time the service
-    named has passed. The wait is `Retry-After` or the reset time of the rate headers, 60
-    seconds when a 429 names neither, and never more than 5 minutes; a value that is not a
-    count of seconds or an HTTP date is read as absent. The refusal gives the agent the wait.
-    `:api` shows a paused service with the time it resumes. Which rate headers services send
-    (`RateLimit` fields, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, others) is measured
-    in Delivery 14, and Vimma reads those; the agent's result still carries only the headers
-    of decision 8.
+48. Vimma keeps the back-off a service asks for (decision 40). After a reply with status 429
+    or 529, a reply with status 403 or 503 that carries `Retry-After`, or a reply whose rate
+    headers say that a count has no request left, every call to that service is refused as
+    `busy`, from any connection, before anything is asked and without a request, until the
+    time the service named has passed. The wait is `Retry-After` or the reset time of the rate
+    headers, 60 seconds when a 429 or 529 names neither, and never more than 5 minutes; a
+    `Retry-After` that is not a count of seconds or an HTTP date is read as absent. The
+    refusal gives the agent the wait. `:api` shows a paused service with the time it resumes.
+    Which rate headers services send was measured in Delivery 14 (Research, "Published
+    descriptions, limits and back-off"), and Vimma reads those: `RateLimit` in the IETF
+    draft's two forms, `RateLimit-Remaining` and `RateLimit-Reset`, `X-RateLimit-Remaining`
+    and `X-RateLimit-Reset`, Sentry's `X-Sentry-Rate-Limit-Remaining` and
+    `X-Sentry-Rate-Limit-Reset`, and OpenAI's `x-ratelimit-remaining-` and
+    `x-ratelimit-reset-` for `requests`, `tokens` and `project-tokens`. A reset is a count of
+    seconds or a time in seconds since 1970, either with up to nine decimals rounded up to the
+    second, or an ISO 8601 time with a zone; OpenAI's is a duration (`1s`, `6m0s`, `17ms`),
+    read only under its own names. Each count's reset is read from its own family. A reply
+    that names several resets waits the longest: on a 429 or 529 of any count, otherwise of a
+    spent one. A 429 or 529 whose spent count names no reset of its own, or one already past,
+    waits at least the minute. `Retry-After` comes first on the statuses it pauses (429, 529,
+    403 and 503). A 403 or 503 without `Retry-After`, and any other status of 500 or above
+    but 529, stays a plain failure unless a count is spent. The agent's result still carries
+    only the headers of decision 8.
 49. A loop is stopped (decision 41). On one connection and one service, a fourth read that is
     byte for byte the one sent three times in the last minute, and a call after five replies
     in a row with a status of 400 or above, are refused as `busy`, and that connection's calls
@@ -1418,7 +1434,10 @@ changes a decision with its reason.
   Twilio, Square and Mailchimp name no wait, so a 429 there pauses for the default minute; a
   Stripe 429 for a lock timeout, which is not a rate limit, pauses too, which is safe. The
   recommendation is to read a reset with a fraction, rounded up, and to read a 529 as a 503;
-  the other names are left until a service in use needs them.
+  the other names are left until a service in use needs them. (Since changed: a pull request
+  of Delivery 14 reads the fraction, the ISO 8601 reset, OpenAI's and Sentry's names, and a
+  529 as a 429, since Notion's "Request limits" page asks for that; the reasons are in
+  decision 40.)
 - **Size.** Cloudflare's description is 29.90 MB, 89 % of `MAX_DESCRIPTION_CHARS` (32 MiB), with
   3,952 operations (79 % of `MAX_OPERATIONS`) and a 4.06 MB index (half of `MAX_INDEX_CHARS`),
   built in about 0.6 seconds in Node. It grows with each product Cloudflare adds, so the
@@ -1931,6 +1950,56 @@ changes a decision with its reason.
     the reason above; waiting inside the call until the time has passed, because a tool call
     that hangs for minutes looks like a fault to the agent's host, while a refusal with the
     wait lets the agent do other work.
+
+    With Delivery 14's measurement, the forms read are those measured services send:
+
+    - _A reset with a fraction_ (Discord's `X-RateLimit-Reset: 1470173023.123`) is read,
+      rounded up to the second, because reading it as absent dropped a wait the service named,
+      and rounding up can only wait longer than it asked. `Retry-After` stays a whole count or
+      an HTTP date, as RFC 9110 defines it, because no measured service sends a fraction
+      there, and a 429 that names no wait still pauses for the minute.
+    - _An ISO 8601 reset_ (Jira Cloud's `X-RateLimit-Reset: 2026-01-01T01:01:01Z`) is read
+      when it carries a zone (`Z` or an offset up to 23:59), because it is the one measured
+      form of a time other than seconds
+      since 1970; a time without a zone is read as absent, because Vimma cannot know whose
+      local time it is, and a date that does not exist is not rolled over to one that does.
+      An HTTP date as a reset is not read, because no measured service sends one, and
+      `Retry-After`, which takes one, comes first.
+    - _OpenAI's counts_ (`x-ratelimit-remaining-requests` with
+      `x-ratelimit-reset-requests: 1s`, and the same for `tokens` and `project-tokens`, whose
+      reset is a duration such as `6m0s`) are read, because a spent count otherwise costs one
+      more request that is refused before the pause. The duration is read only under these
+      names, so that a malformed value of another service's reset is not taken for one.
+    - _Sentry's names_ (`X-Sentry-Rate-Limit-Remaining`, `X-Sentry-Rate-Limit-Reset` in
+      seconds since 1970) are read, because they are the same two fields under another
+      prefix, and Sentry documents no `Retry-After`, so its headers are the only wait it names.
+    - _The longest reset_ holds when a reply names several (OpenAI's requests and tokens, or
+      two families in one reply), because a 429 does not say which count refused it, and the
+      longest wait is the one that cannot be too short. A spent count in one family is not
+      hidden by a count left in another. A count's reset is read only from its own family
+      (`X-RateLimit-Remaining` with `X-RateLimit-Reset`, not with `RateLimit-Reset`), because
+      a reset of another family counts something else; no measured service mixes them. On a
+      429 or 529 whose spent count names no reset of its own, or one already past, the wait is
+      at least the minute, and a batch stops, because another count's shorter reset, or a
+      clock behind the service's, is not the service's word on when the spent count refills.
+    - _A 529 is read as a 429_ (Notion's `service_overload`, which its "Request limits" page
+      asks to be retried "the same way as a 429", respecting `Retry-After`), so it pauses for
+      its `Retry-After`, its rate headers' reset or the minute. A batch still stops on it, as on any status of 500 or
+      above, because whether a write answered so was done is behaviour 51's question, which
+      this does not change.
+    - _A 403 without `Retry-After` or a spent count_ stays a plain failure (Mailchimp's
+      bodiless 403 at high volume included), because most 403s are permissions, and a pause
+      would hide that cause behind `busy` for every agent; Mailchimp's own error table
+      describes a 403 as access. The loop breaker (behaviour 49) still stops an agent that
+      keeps getting one.
+
+    The rules that protect the user hold for every form: a pause is never longer than 5
+    minutes, a malformed wait is read as absent, `Retry-After` comes first on the statuses it
+    pauses, and a
+    header can only pause calls to the service that sent it, never let more through than
+    behaviour 47's rates. A reset that a 429 names takes the place of the default minute, as
+    it did before, because it is the service's own word on when it takes requests again.
+
 41. **A loop is stopped where it shows.** A read sent four times in a minute without a byte
     changed, and five failures in a row on one service, pause that connection's calls to the
     service for a minute (behaviour 49), because both are what a model that has lost its way
@@ -2020,6 +2089,35 @@ changes a decision with its reason.
     which the converter resolves only references inside the description. Rejected: adding
     YAML and the 2.0 lift unmeasured, because each is code and a dependency that reads
     untrusted input; letting the agent set headers the description names, against decision 8.
+    (Since changed: the measurement called for the lift, and a Swagger 2.0 description is no
+    longer refused. Netlify, which is maintained, and Slack publish only 2.0, and lifted, all
+    188 and 174 of their operations index with none left out, Slack's form bodies as form
+    bodies. The lift, `api/swagger-lift.mjs`, runs in the index worker on the parsed
+    description, before the converter, and adds no dependency. Its mapping: `host`, `basePath`
+    and `schemes` to one server, `https` only, because behaviour 4 takes nothing else; a
+    missing or empty `schemes` reads as `https`, because 2.0 then means the description's own
+    scheme and a description is downloaded only over `https` or read from a file; a
+    description that lists `http` and not `https` keeps its `http` address, which `:api add`
+    refuses as it refuses a 3.x one; no `host` gives `basePath` as a path on the description's
+    origin, as a relative 3.x server does, and a `basePath` without its leading `/` gets one. A
+    `host`, `basePath` or `schemes` that names no address Vimma can read (a host with user
+    information, a path or a space, a `basePath` with a query, `ws` only, `http` without a
+    host) refuses the description, because with no server `:api add` would take the
+    description's own origin and a proposal's check would pass for it, which is the origin of
+    the mirror or the CDN that served the file, not the API's. Body and form parameters become
+    a request body in the one type of `consumes` the converter sends (JSON, then a form, then
+    the first), a form with a `file` field as multipart; `definitions` and the top-level
+    `parameters` go to `components`, with each local reference to them pointed at its 3.0
+    place; `securityDefinitions` become `securitySchemes`: a key in a header or a query
+    parameter as it is, `basic` as `http` `basic`, OAuth 2 as `oauth2`, which behaviour 46
+    reads as an access token the user pastes, and a reference, which 2.0 does not allow, as
+    `other`. Responses, `produces`, extensions and all of `info` but its title are not read,
+    since the converter reads none of them and a content entry for each type of each response
+    made the lift many times larger than the description; operations past the converter's
+    limit are not lifted, for the same reason. A path item's reference is followed only into
+    `paths`. A reference to another file, or one that resolves nowhere, stays as it is and is
+    unresolved as in 3.x, and a cycle ends as it does there, because the converter, not the
+    lift, follows references.)
 46. **A token may go in a query parameter or as basic authentication.** `token_query` names
     the parameter, and `auth = "basic"` takes a user name and a password (behaviour 53),
     because services that take a key only in the address, or only basic authentication,
@@ -2599,7 +2697,8 @@ Written first and seen to fail. Names are the acceptance criteria.
   - `only keeps operations by tag or path`
   - `a path in only matches on a / boundary, never part of a segment`
   - `an operation without an id gets one from its method and path`
-  - `a YAML or Swagger 2.0 description is refused with a reason`
+  - `a YAML or Swagger 2.0 description is refused with a reason` (Since changed: `a YAML
+description, or a Swagger one other than 2.0, is refused with a reason`; decision 45.)
   - `ids, tags and parameter names that are long or unprintable are dropped`
   - `a reference cycle ends at three levels`
   - `find returns at most 8 lines, best first, the same for the same input`
@@ -2856,6 +2955,22 @@ With Delivery 13:
 
 With Delivery 14:
 
+- `swagger-lift.test.ts` (decision 45's lift):
+  - `a 2.0 description indexes the same as its hand-written 3.0 twin`
+  - `host, basePath and https in schemes make one https server`
+  - `a host, basePath or schemes that names no usable address refuses the description`
+  - `no 2.0 description that names a host gives :api add or a proposal the mirror's origin`
+  - `the lifted description is never much larger than the description`
+  - `a reference as a security scheme or a path item outside paths resolves to nothing`
+  - `a description with only http names an http server, which base refuses as in 3.x`
+  - `a body parameter becomes the request body, required as it says`
+  - `form parameters become a form body, and a file makes it multipart`
+  - `definitions become components.schemas and every local reference is rewritten`
+  - `securityDefinitions become the matching securitySchemes, in their order`
+  - `a reference to another file or that resolves nowhere is unresolved, as in 3.x`
+  - `a reference cycle ends at three levels, as in the 3.0 twin`
+- `openapi.fuzz.test.ts`:
+  `no Swagger 2.0 description makes the lift throw, run past its budget or name another server`
 - `openapi-index.test.ts`:
   - `a required header with one value or a default is recorded to be sent`
   - `an operation whose servers are not under base is left out and counted`
@@ -2886,6 +3001,7 @@ With Delivery 14:
 - `browser_vimma_agent_apis_token.js`:
   - `a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`
   - `basic_authentication_is_sent_and_scrubbed_in_each_form`
+- `browser_vimma_agent_apis.js`: `a_swagger_2_description_is_lifted_and_indexed_in_the_worker`
 - `browser_vimma_agent_apis_folder.js`: `api_shows_operations_added_since_the_user_last_confirmed`
 - `api-services.test.ts` (behaviour 56): `the operations seen under only`'s
   `a first index, or one under another scope, is the record: nothing new, nothing said`,
@@ -2896,6 +3012,11 @@ With Delivery 14:
 - `api-list.test.ts` (behaviour 56): `the row counts them after the operations in force` and
   `the operations added and gone since they were approved, by id, after only`
 - `browser_vimma_agent_apis_try.js`: `api_add_lists_several_servers_and_takes_a_base`
+- `api-rate.test.ts`:
+  - `a reset with a fraction is read rounded up, and an ISO 8601 reset as its time`
+  - `OpenAI's and Sentry's rate headers are read, and the longest reset named holds`
+  - `a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure`
+- `browser_vimma_agent_apis_rate.js`: `each_measured_form_of_back_off_pauses_the_service`
 
 ### Managing services from Vimma (decisions 50 to 58, Delivery 10)
 

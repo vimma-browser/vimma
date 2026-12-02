@@ -4071,8 +4071,11 @@ base = "https://petstore3.swagger.io/api/v3"
 ```
 
 - **`spec`** is an `https://` address or a file in the folder, such as `github.json` beside
-  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON. YAML and Swagger 2.0 are refused
-  with a message that says so. Vimma reads the operations as the description states them: a
+  `github.toml` (or an absolute or `~/` path), holding an OpenAPI 3.0 or 3.1 description in JSON,
+  or an older Swagger 2.0 one, which Vimma reads as its 3.0 form (Netlify and Slack publish only
+  2.0). Its `host` and `basePath` give `:api add` an `https` address; a 2.0 description that
+  lists only `http`, or whose `host` is not a plain name, is refused. YAML is refused with a
+  message that says so. Vimma reads the operations as the description states them: a
   body that takes one of several shapes (DigitalOcean's droplet actions, Cloudflare's DNS
   records) is shown to the agent shape by shape, each with the value that picks it or its
   title, and an operation the description writes with a fixed query, as OpenAI writes
@@ -4305,9 +4308,13 @@ title "Crash on start", body "Steps: 1. …" (212 characters), labels ["bug"]`. 
   (120) and 30 in any 10 seconds; 60 reads a minute of a service an agent proposed until you
   confirm it; and 30 writes a minute. A call over a limit is refused with the wait, and nothing
   is sent.
-- When a service asks Vimma to slow down (a `429`, a `Retry-After`, or rate headers that say
-  nothing is left), every agent's calls to it wait for the time it names, at most 5 minutes. A
-  notice says so, `github paused until 14:05 (429)`, and `:api` marks the service `paused`.
+- When a service asks Vimma to slow down (a `429`, Notion's `529`, a `Retry-After`, or rate
+  headers that say nothing is left), every agent's calls to it wait for the time it names, at
+  most 5 minutes. Vimma reads the rate headers of GitHub, GitLab, DigitalOcean, Cloudflare,
+  Discord, Jira, OpenAI, Sentry and the others that use the common `RateLimit` and
+  `X-RateLimit` names. A notice says so, `github paused until 14:05 (429)`, and `:api` marks
+  the service `paused`. A `403` that names no wait is shown as the failure it is, since it
+  usually means the token lacks a permission.
 - An agent that sends the same read a fourth time in a minute, or calls after five failed
   replies in a row, has its calls to that service refused for a minute, with a message that
   tells it to change the request or use the service's pages. Other agents carry on. The

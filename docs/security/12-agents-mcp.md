@@ -2033,7 +2033,34 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   Vimma. A page tool's result for a page whose host a service's `sites` holds gains one line
   naming that service, once per service and connection (behaviour 21); the line holds only a
   service name of `apis/`, never the page's text, and the validator and both renderers
-  refuse any other value, so a page cannot write it. The headers a request carries besides
+  refuse any other value, so a page cannot write it. A Swagger 2.0 description **must** be read
+  only through its lift to 3.0 ([agent-apis](../specs/agent-apis.md) decision 45,
+  `api/swagger-lift.mjs`), in the index worker, before the converter, which then holds the
+  result to every rule of a 3.x description: the lift reads own properties only, defines each
+  key it copies as an own property, copies each object once without recursion, never changes
+  the description, makes nothing a 3.x description could not say, and stays smaller than the
+  description (one body type an operation, no responses, nothing past the converter's limit of
+  operations). Its `servers` come only from `host`, `basePath` and `schemes`: `https`, or
+  `http` when that alone is listed, which `:api add` and M73 refuse as they refuse a 3.x
+  `http` server; a host that is a name or an IPv4 address with an optional port, and a
+  printable path without a query, a fragment, braces or a leading `//`. A `host`, `basePath`
+  or `schemes` that names no such address **must** refuse the description, never leave it
+  without a server, because `:api add` then takes the description's own origin and M73's
+  check passes for it: the origin of whatever mirror served the file. No extension or other
+  field of the description names a server. Its `securityDefinitions` become the 3.x schemes
+  of the same kind (a key in a header or a query parameter, basic authentication, OAuth; a
+  reference reads as `other`), which decide only where the user's token goes (behaviour 46),
+  never where a request goes. A path item's reference is followed only into `paths`, and a
+  reference to another file stays unresolved, as in 3.x.
+  [`a 2.0 description indexes the same as its hand-written 3.0 twin`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a host, basePath or schemes that names no usable address refuses the description`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`no 2.0 description that names a host gives :api add or a proposal the mirror's origin`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a description with only http names an http server, which base refuses as in 3.x`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`a reference as a security scheme or a path item outside paths resolves to nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`the lifted description is never much larger than the description`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`prototype names are ordinary keys and pollute nothing`](../../packages/vimma-core/test/swagger-lift.test.ts),
+  [`no Swagger 2.0 description makes the lift throw, run past its budget or name another server`](../../packages/vimma-core/test/fuzz/openapi.fuzz.test.ts)
+  The headers a request carries besides
   Vimma's own (`Accept`, the content type, the token of M71 and the `Idempotency-Key` of M85)
   **must** be fixed when the request is built, before the question, never by the agent
   (behaviour 52, decision 45): each header parameter the operation requires, with its one
@@ -2588,16 +2615,29 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_base_may_fit_a_servers_template_within_its_registrable_domain`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a base fits a servers template only within its registrable domain`](../../packages/vimma-core/test/api-propose.test.ts)
 - M81. A service's back-off ([agent-apis](../specs/agent-apis.md) behaviours 48 and 66,
-  decisions 40 and 57): after a reply with status 429, a reply with status 403 or 503 that
-  carries `Retry-After`, or a reply whose rate headers (`RateLimit`, `RateLimit-Remaining` and
-  `RateLimit-Reset`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`) say no request is left,
-  every `agent-api-call` to that service (its name and its base's origin), from every
+  decisions 40 and 57): after a reply with status 429 or 529, a reply with status 403 or 503
+  that carries `Retry-After`, or a reply whose rate headers (`RateLimit`, `RateLimit-Remaining`
+  and `RateLimit-Reset`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, Sentry's
+  `X-Sentry-Rate-Limit-Remaining` and `-Reset`, OpenAI's `x-ratelimit-remaining-*` and
+  `x-ratelimit-reset-*` for requests, tokens and project tokens) say a count has no request
+  left, every `agent-api-call` to that service (its name and its base's origin), from every
   connection, **must** be refused as `busy` before anything is asked and without a request,
-  until the time the service named: `Retry-After` as a count of seconds or an IMF-fixdate, the
-  headers' reset (a count of seconds, or a time in seconds since 1970 at or above 10^9, as
-  GitHub sends it), or 60 seconds for a 429 that names neither; a wait of 0 or a time already past
-  pauses nothing. A pause **must** never be longer than 5 minutes, and a value of another form is
-  read as absent. A call asked before a pause began is checked again after the yes and once more
+  until the time the service named. On a 429, 529, 403 or 503, `Retry-After` comes first, as a
+  count of seconds or an IMF-fixdate. Then the headers' reset, each read from its own count's
+  family (a count of seconds, or a time in seconds since 1970 at or above 10^9, either with up
+  to nine decimals rounded up to the second; an ISO 8601 time with a zone; OpenAI's duration
+  such as `6m0s`, only under its own names), the longest one the reply names: of any count on a
+  429 or 529, of a spent count otherwise. A 429 or 529 that names neither, or whose spent count
+  names no reset of its own or one already past, pauses for at least 60 seconds; otherwise a
+  wait of 0 or a time already past pauses nothing. A 403 or 503 without `Retry-After`, and any
+  other status of 500 or above but 529, **must** stay a plain failure unless a count is spent,
+  because most 403s are permissions, which a pause would hide. A pause **must** never be longer
+  than 5 minutes, and a value of another form (an ISO time without a zone or with an offset
+  past 23:59, a date that does not exist, an HTTP date as a reset, a duration under another
+  name) is read as absent. A reset a 429 names can make its pause shorter than the default
+  minute, as the service asks, but whatever a reply says, the rates of M70 (behaviour 47) hold:
+  a header can pause calls, never let more
+  through. A call asked before a pause began is checked again after the yes and once more
   right before it is sent, so a pause that began while its question waited holds for it too. The headers come from the
   service and are untrusted: they can only pause calls to the service that sent them, for at
   most 5 minutes; they never shorten a pause in force, start a request, change what is sent or
@@ -2611,7 +2651,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   pages are unaffected. Pauses are held in memory, so a restart ends them.
   [`a 429, a 403 or 503 with Retry-After, and a spent rate header pause the service`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a pause is never longer than 5 minutes, and a malformed wait is read as absent`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a reset with a fraction is read rounded up, and an ISO 8601 reset as its time`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`OpenAI's and Sentry's rate headers are read, and the longest reset named holds`](../../packages/vimma-core/test/api-rate.test.ts),
+  [`a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a_paused_service_sends_nothing_and_says_how_long`](../../tests/browser/browser_vimma_agent_apis_rate.js),
+  [`each_measured_form_of_back_off_pauses_the_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
   [`api_lists_a_paused_service`](../../tests/browser/browser_vimma_agent_apis_rate.js)
 - M82. The loop breaker ([agent-apis](../specs/agent-apis.md) behaviour 49, decision 41): on one
   connection and one service, a read whose method, address and body are byte for byte those of
@@ -2738,8 +2782,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   batch stops at the first request that fails (a status of 400 or above, a timeout, a refusal,
   a pause of M81 or M82 that began meanwhile), but for one case: a request refused with 429, or
   with 403 and `Retry-After`, whose reply names a wait of 60 seconds or less (`Retry-After`, or
-  a 429's rate headers' reset) is sent once more, the same frozen request, after the longer of
-  that wait and the service's pause, and after the same checks as any request of the batch;
+  the longest reset a 429's rate headers name) is sent once more, the same frozen request,
+  after the longer of that wait and the service's pause, and after the same checks as any
+  request of the batch;
   the status says the service did not carry it out, so the re-send repeats no change. A second
   refusal of it, a longer wait or a wait not named stops the batch, and M81's pause holds. The
   re-send does not count again towards the write rate, since the item counted when the batch
