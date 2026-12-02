@@ -1,16 +1,18 @@
 # Spec: agent-export
 
-Status: accepted (Delivery 1, the user's export, implemented in
+Status: implemented (Delivery 1, the user's export, implemented in
 [#1720](https://github.com/vimma-browser/vimma/issues/1720); Delivery 2, `vimma_save`,
 implemented in [#1721](https://github.com/vimma-browser/vimma/issues/1721), and the task's
 record line of a save with agent-chat-v2 Behaviour 21 in
 [#1703](https://github.com/vimma-browser/vimma/issues/1703); Delivery 3, `save_as`, implemented
-in [#1722](https://github.com/vimma-browser/vimma/issues/1722); Delivery 4 to come) ·
+in [#1722](https://github.com/vimma-browser/vimma/issues/1722); Delivery 4, a service's pages,
+implemented in [#1735](https://github.com/vimma-browser/vimma/issues/1735)) ·
 Area:
 `packages/vimma-core/src/agent/` (`agent-chat.mjs` for the keys and `:agent export`; new
 `agent-export.mjs`: the Markdown of a conversation and its file names; `agent-save.mjs`:
 `vimma_save`'s name rules, CSV, TSV and JSON writers and text checks; `agent.mjs`,
-`agent-prompt.mjs` and `agent-tools.mjs` for `vimma_save`); `packages/vimma-core/src/api/` (`api-reply.mjs`, `api-agent.mjs` for `save_as`);
+`agent-prompt.mjs` and `agent-tools.mjs` for `vimma_save`); `packages/vimma-core/src/api/` (`api-reply.mjs`, `api-agent.mjs` for `save_as`; new
+`api-pages.mjs`: the `Link` header, the next page's rule, its request and the caps);
 `packages/vimma-core/src/control/control.mjs` (the agent command `agent-save` and `save_as`'s
 validation); `src/browser/base/content/vimma/` (`agent/AgentChat.sys.mjs`,
 `ctl/AgentDownloads.sys.mjs`, `ctl/agent-commands.mjs`, `host/AgentGate.sys.mjs`,
@@ -528,6 +530,53 @@ asked about first, scanned where ClamAV is set up, and never opened by Vimma.
     file's columns are listed to the model, because a `.json` file has none and an object's keys
     may be its data. Accepted: a JSON number beyond 2^53 is written rounded, as JavaScript reads
     it, because keeping its digits needs a JSON reader of Vimma's own.
+
+23. **What Delivery 4 settles.** The `Link` header is read by a parser of Vimma's own, not
+    split on commas, because a comma may sit in a target (`?ids=1,2`) and a quoted value may hold
+    text that reads as another link; only a link's first `rel` counts and a link with an
+    `anchor` is not the page's next, as RFC 8288 section 3 says. The rule of behaviour 19 also
+    refuses a target with a user name or password and one over 2,048 characters, because the
+    first would send credentials the user did not enter and the second is no page address a
+    service needs. A page whose address, without its fragment, was read already in the call ends
+    the following and the result says that more may remain, because a service whose links loop
+    would otherwise fill the 20 pages with copies. A query token the service echoes in its
+    target is dropped and the host puts its place back, so that the token is sent only where the
+    entry says, and the host checks the address against `base` again beside the token, as it
+    does for the first request. Each page is sent with the token read for the first, so that
+    one call asks the key store once. A page over the rates is a failed page, said as `busy`
+    with its wait, rather than a wait inside the call, because the 20 pages fit within the read
+    burst of 30 and an agent near its rate is told when to call again. A failed page is said in
+    Vimma's words with its page number (the status and agent-apis behaviour 14's advice, or the
+    network's or the check's refusal) and none of its body, because its address came from the
+    service and would otherwise reach the model outside the untrusted-content delimiters. The
+    header line counts the characters of every page and names the pages. A `.json` file of one
+    page is the reply as in Delivery 3, and an empty page is kept, since a last page is often
+    empty; a `.csv` file of no row at all is refused. A joined file is capped at 104,857,600 characters, twice the 50 MiB of pages,
+    because a `.json` file's indents grow a reply and the text is held whole while its question
+    waits; a joined `.csv` file at 10,000,000 cells, five times one reply's, measured before the
+    grid is built, because each page is measured against 2,000,000 before `fields` already and
+    the grid of many pages is held whole. A page keeps the method, headers and body of the
+    first request, as behaviour 20 says, because a read whose operation is not `GET` names its
+    next page in the same way.
+
+    A separate review of Delivery 4 found ways round the first cut, each closed as follows. A
+    target whose path, as written or resolved, holds an encoded slash, backslash, dot or percent
+    sign, a backslash, or a dot segment, also one cut by `;`, is not followed, because the URL
+    parser's `..` resolution is not a server's: one that decodes again or reads `..;` as `..`
+    routes such a path outside `base`, and the request builder refuses the same in a path
+    argument. The pages hold at most 10,000,000 values together, the page that would pass it
+    not kept, because a `.json` page has no cell count and 50 MiB of `{}` would be millions of
+    objects held while the question waits. A token entered, forgotten or moved during the
+    following, and a connection that closed, end it, because the following lasts up to 5 minutes
+    and the old token must not be sent on. The first page's status, pause and refused token are
+    told before the next pages', so that its 2xx does not end the run of failures that a later
+    page lengthened, and none of them is said twice. A failed page's text is Vimma's advice only
+    where it holds without the reply (a token refused, a wait, the service failing); a redirect
+    and a refusal of the arguments are said plainly, because the agent gets no body of a page. A
+    `Link` header that could not be read whole says that more may remain, rather than that the
+    list ended. An empty query is dropped, so that a query token gets a place of its own.
+    Rejected: one `:mcp log` row for each page, because the call's row
+    says the pages and the file, and the rows would push other requests out of the log.
 
 ## Security and privacy
 

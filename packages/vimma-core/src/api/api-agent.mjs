@@ -19,10 +19,11 @@ import {
   MAX_REPLY_BYTES,
   replyCap,
   scrubToken,
+  savePage,
   shapeReply,
-  shapeSave,
   shownKeys,
 } from "./api-reply.mjs";
+import { nextTarget } from "./api-pages.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
@@ -441,13 +442,7 @@ function bodyFields(request) {
  * @param {string} link
  */
 function nextOf(link) {
-  for (const part of link.slice(0, 8192).split(",")) {
-    const m = /^\s*<([^<>]*)>\s*;(.*)$/.exec(part);
-    if (m && /(?:^|;)\s*rel\s*=\s*"?(?:[^";]*\s)?next(?:\s[^";]*)?"?\s*(?:;|$)/i.test(m[2] ?? "")) {
-      return (m[1] ?? "").slice(0, MAX_NEXT_CHARS);
-    }
-  }
-  return "";
+  return nextTarget(link).slice(0, MAX_NEXT_CHARS);
 }
 
 /**
@@ -490,7 +485,7 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
  *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
- *   problem?: string, save?: undefined }}
+ *   problem?: string, save?: undefined, page?: undefined }}
  * @throws {ApiAgentError}
  */
 export function callResult(request, net, { fields, maxChars, serviceMax, cap, token }) {
@@ -585,17 +580,19 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
 }
 
 /**
- * A call with `save_as` (docs/specs/agent-export.md behaviours 13 to 18): a read's reply of 2xx
- * comes back as the file to save and the call's header, with no body, `next` or wait, made from
- * the reply after the token scrub (shapeSave); any other is callResult's, as without `save_as`,
- * since a failed read's reply says what was wrong (decision 22). A Link header is not followed
- * (behaviour 18).
+ * A call with `save_as` (docs/specs/agent-export.md behaviours 13 to 22): a read's reply of 2xx
+ * comes back as the page to save (savePage: checked, after `fields`, scrubbed of the token), its
+ * size and its Link header scrubbed of the token, from which agent-commands follows the next
+ * pages (api-pages.mjs) and joins them (joinSave); it has no body, `next` or wait. Any other
+ * reply is callResult's, as without `save_as`, since a failed read's reply says what was wrong
+ * (decision 22).
  * @param {Readonly<ApiRequest>} request  as sent
  * @param {Parameters<typeof callResult>[1]} net
  * @param {Parameters<typeof callResult>[2] & { saveAs: string }} shape
- * @returns {ReturnType<typeof callResult> | { header: string, status: number,
- *   save: { file: import("../agent/agent-save.mjs").PreparedSave, columns: string[] | null },
- *   body?: undefined, next?: undefined, retryAfter?: undefined, problem?: undefined }}
+ * @returns {ReturnType<typeof callResult> | { status: number,
+ *   page: import("./api-pages.mjs").FetchedPage<import("./api-reply.mjs").SavedPage>,
+ *   header?: undefined, body?: undefined, next?: undefined, retryAfter?: undefined,
+ *   problem?: undefined }}
  * @throws {ApiAgentError}
  */
 export function callSave(request, net, shape) {
@@ -605,9 +602,7 @@ export function callSave(request, net, shape) {
   }
   if (status < 200 || status >= 300) return callResult(request, net, shape);
   try {
-    const { header, file, columns } = shapeSave({
-      method: request.method,
-      url: request.url,
+    const page = savePage({
       status,
       contentType: net.contentType,
       text: new TextDecoder("utf-8").decode(bytes),
@@ -615,7 +610,15 @@ export function callSave(request, net, shape) {
       token: shape.token,
       name: shape.saveAs,
     });
-    return { header, status, save: { file, columns } };
+    return {
+      status,
+      page: {
+        page,
+        bytes: bytes.length,
+        values: page.values,
+        link: scrubToken(net.link ?? "", shape.token),
+      },
+    };
   } catch (e) {
     if (e instanceof ApiReplyError) throw new ApiAgentError(e.message);
     throw e;
@@ -623,19 +626,23 @@ export function callSave(request, net, shape) {
 }
 
 /**
- * What the agent gets in place of a saved reply (docs/specs/agent-export.md behaviour 17,
- * decision 11): one line with the name Vimma used, the rows or lines, the size and the folder,
- * and without `fields` the keys written, as the header shows keys; nothing of the reply's values.
+ * What the agent gets in place of a saved reply (docs/specs/agent-export.md behaviours 17 and 23,
+ * decision 11): one line with the name Vimma used, the rows or lines, the pages when there were
+ * several, the size and the folder, why following stopped when more remain, and without `fields`
+ * the keys written, as the header shows keys; nothing of the reply's values.
  * @param {{ name: string, rows: number | null, lines: number, bytes: number, dir: string,
- *   columns: readonly string[] | null }} saved
+ *   columns: readonly string[] | null, pages?: number, remain?: string }} saved
+ *   `remain`: remainText's, or "" when the last page named no next
  */
-export function savedLine({ name, rows, lines, bytes, dir, columns }) {
+export function savedLine({ name, rows, lines, bytes, dir, columns, pages = 1, remain = "" }) {
   const [n, unit] = rows === null ? [lines, "line"] : [rows, "row"];
   const count = `${fmt(n)} ${unit}${n === 1 ? "" : "s"}`;
+  const from = pages > 1 ? ` from ${fmt(pages)} pages` : "";
+  const more = remain ? `; ${remain}` : "";
   const keys = columns
     ? `; ${name.endsWith(".csv") ? "columns" : "keys"}: ${shownKeys(columns)}`
     : "";
-  return `saved ${count} to ${name} (${formatBytes(bytes)}) in ${dir}${keys}`;
+  return `saved ${count}${from} to ${name} (${formatBytes(bytes)}) in ${dir}${more}${keys}`;
 }
 
 /**

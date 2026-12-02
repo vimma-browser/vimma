@@ -19,6 +19,7 @@
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
 import { nfkc } from "../text/strings.mjs";
+import { MAX_PAGES_BYTES } from "./api-pages.mjs";
 
 /** The cap of a reply when neither the service nor the agent sets one (decision 13). */
 export const DEFAULT_MAX_CHARS = 20_000;
@@ -40,6 +41,15 @@ export const SAVE_AS_MAX_CHARS = 4 * MAX_REPLY_BYTES;
  * pad a grid of far more empty cells than that before its text could be measured.
  */
 export const SAVE_AS_MAX_CELLS = 2_000_000;
+/**
+ * The most characters and cells of a file `save_as` writes from a service's pages
+ * (docs/specs/agent-export.md behaviours 21 and 24, decision 23): the pages' replies hold at most
+ * MAX_PAGES_BYTES together, and twice that leaves room for a `.json` file's indents while keeping
+ * the file within reach of memory, which holds it whole while its question waits; five times a
+ * reply's cells, since each page is measured against SAVE_AS_MAX_CELLS before `fields` already.
+ */
+export const SAVE_PAGES_MAX_CHARS = 2 * MAX_PAGES_BYTES;
+export const SAVE_PAGES_MAX_CELLS = 5 * SAVE_AS_MAX_CELLS;
 /** What every occurrence of the token becomes (behaviour 8). */
 export const TOKEN_MARK = "[token]";
 /** Fields one call may name, segments in one field and characters in one field. */
@@ -522,28 +532,33 @@ const cellOf = (/** @type {unknown} */ v) =>
   v === undefined ? null : v === null || typeof v !== "object" ? v : JSON.stringify(v);
 
 /**
- * The file `save_as` writes from one reply (docs/specs/agent-export.md behaviours 13, 15 and
- * 16; decision 8), and the call's header line (behaviour 17). The reply must be JSON; after
- * `fields`, `.json` holds it with two-space indents and `.csv` needs a list of objects, one row
- * each, with a column for each path of `fields` in the order given, or without `fields` for each
- * key of the first object, a nested value as JSON text in its cell. Every string is scrubbed of
- * the token before the file is written, and a file that would still spell it, as a `.csv` row
- * joining two cells could, is refused. The text then passes `vimma_save`'s checks (behaviours 9
- * and 10), capped at SAVE_AS_MAX_CHARS in place of `[mcp] save_max_chars` (decision 17).
- * `max_chars` does not apply, and nothing is cut.
- * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
- *   fields?: unknown, token?: Secrets, name: unknown }} reply  as shapeReply takes it, with
- *   `name`, the agent's `save_as`
- * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
- *   columns: string[] | null }}  `columns`: a `.csv` file's columns, when `fields` did not name
- *   them; a `.json` file lists none, since an object's keys may be its data
+ * One reply of a save, checked and scrubbed (savePage), for joinSave.
+ * @typedef {object} SavedPage
+ * @property {unknown} value  the reply after `fields`, every string scrubbed of the token
+ * @property {number} chars  the reply's characters
+ * @property {number} after  its characters after `fields`, as compact JSON
+ * @property {string} media  its media type as the header shows it
+ * @property {boolean} csv  the save is a `.csv` file
+ * @property {string[][] | null} paths  `fields` as parsed, or null without them
+ * @property {number} values  the arrays, objects and scalars `value` holds, for the cap of a
+ *   service's pages (api-pages.mjs MAX_PAGES_VALUES)
+ */
+
+/**
+ * One reply of a `save_as` read, checked and scrubbed (docs/specs/agent-export.md behaviours 15,
+ * 16 and 22): it must be JSON within the reply limit and MAX_DEPTH, and for `.csv` a list of
+ * objects after `fields`, of at most SAVE_AS_MAX_CELLS cells measured before `fields` are
+ * applied; every string, keys included, is scrubbed of the token. A followed page is checked as
+ * the first is, so that a page that fails one of these fails the call and nothing is saved.
+ * @param {{ status: number, contentType?: string, text: string, fields?: unknown,
+ *   token?: Secrets, name: unknown }} reply
+ * @returns {SavedPage}
  * @throws {ApiReplyError}
  */
-export function shapeSave({ method, url, status, contentType, text, fields, token, name }) {
+export function savePage({ contentType, text, fields, token, name }) {
   const problem = saveAsProblem(name);
   if (problem) throw new ApiReplyError(problem);
-  const file = /** @type {string} */ (name);
-  const csv = file.endsWith(".csv");
+  const csv = /** @type {string} */ (name).endsWith(".csv");
   const paths = parseFields(fields);
   const media = mediaType(contentType);
   if (text.length > MAX_REPLY_BYTES) {
@@ -591,24 +606,94 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
     );
   }
   const value = token ? scrubValue(selected, token) : selected;
+  if (csv && (!Array.isArray(value) || !value.every(isObj))) {
+    throw new ApiReplyError(
+      "save_as .csv needs a reply that is a list of objects after fields: use .json",
+    );
+  }
+  return {
+    value,
+    chars: text.length,
+    after: compact.length,
+    media: shownMedia(media),
+    csv,
+    paths,
+    values: countValues(value),
+  };
+}
+
+/**
+ * The arrays, objects and scalars in `value`, walked without recursion; `value` is at most
+ * MAX_DEPTH deep, checked before.
+ * @param {unknown} value
+ */
+function countValues(value) {
+  let n = 0;
+  /** @type {unknown[]} */
+  const stack = [value];
+  while (stack.length) {
+    const v = stack.pop();
+    n++;
+    if (Array.isArray(v)) for (const x of v) stack.push(x);
+    else if (isObj(v)) for (const x of Object.values(v)) stack.push(x);
+  }
+  return n;
+}
+
+/**
+ * The file `save_as` writes from one reply or a service's pages (docs/specs/agent-export.md
+ * behaviours 13, 15, 16 and 24; decision 8), and the call's header line (behaviour 17), from
+ * pages savePage made. `.json` holds one page's value with two-space indents, and several pages
+ * as one array: every page's elements when each page is an array, otherwise each page's value
+ * as one element. `.csv` holds one row for each object of every page, with a column for each
+ * path of `fields` in the order given, or without `fields` for each key of the first object, a
+ * nested value as JSON text in its cell; a list of no objects at all is refused. A file that
+ * would still spell the token, as a `.csv` row joining two cells could, is refused. The text
+ * then passes `vimma_save`'s checks (behaviours 9 and 10), capped at SAVE_AS_MAX_CHARS for one
+ * reply and SAVE_PAGES_MAX_CHARS for several, in place of `[mcp] save_max_chars` (decision 17).
+ * `max_chars` does not apply, and nothing is cut.
+ * @param {readonly SavedPage[]} pages  at least one
+ * @param {{ method: string, url: string, status: number, token?: Secrets, name: unknown }} call
+ *   the first request's method and address, its reply's status, the token, the `save_as` name
+ * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
+ *   columns: string[] | null }}  `columns`: a `.csv` file's columns, when `fields` did not name
+ *   them; a `.json` file lists none, since an object's keys may be its data
+ * @throws {ApiReplyError}
+ */
+export function joinSave(pages, { method, url, status, token, name }) {
+  const problem = saveAsProblem(name);
+  if (problem) throw new ApiReplyError(problem);
+  const [first] = pages;
+  if (!first) throw new ApiReplyError("the reply is an empty list: there is nothing to save");
+  const file = /** @type {string} */ (name);
+  const csv = file.endsWith(".csv");
+  const many = pages.length > 1;
+  const values = pages.map((p) => p.value);
+  /** @type {unknown} */
+  let value = first.value;
+  if (many) value = values.every(Array.isArray) ? values.flat(1) : values;
   /** @type {string[] | null} */
   let columns = null;
   /** @type {unknown} */
   let content = value;
-  const rows = Array.isArray(value) ? value.length : null;
+  const rows = Array.isArray(value) && (!many || values.every(Array.isArray)) ? value.length : null;
   if (csv) {
-    if (Array.isArray(value) && value.length === 0) {
+    const records = /** @type {Record<string, unknown>[]} */ (value);
+    if (!Array.isArray(value) || records.length === 0) {
       throw new ApiReplyError("the reply is an empty list: there is nothing to save");
     }
-    if (!Array.isArray(value) || !value.every(isObj)) {
-      throw new ApiReplyError(
-        "save_as .csv needs a reply that is a list of objects after fields: use .json",
-      );
-    }
-    const records = /** @type {Record<string, unknown>[]} */ (value);
+    const paths = first.paths;
     const header = paths
       ? paths.map((p) => p.join("."))
       : Object.keys(/** @type {Record<string, unknown>} */ (records[0]));
+    // Several pages, each within SAVE_AS_MAX_CELLS, are measured together before the grid.
+    const cells = (records.length + 1) * header.length;
+    if (many && cells > SAVE_PAGES_MAX_CELLS) {
+      throw new ApiReplyError(
+        `the file would have ${fmt(cells)} cells, more than saved pages may hold ` +
+          `(${fmt(SAVE_PAGES_MAX_CELLS)}): name the columns to keep with fields, or save .json`,
+      );
+    }
     if (!paths) columns = header;
     // Arrays, not objects: an object would list a key such as `2024` before the others.
     content = [
@@ -624,8 +709,8 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
   let prepared;
   try {
     prepared = prepareSave(file, content, {
-      maxChars: SAVE_AS_MAX_CHARS,
-      limit: "a saved reply may hold",
+      maxChars: many ? SAVE_PAGES_MAX_CHARS : SAVE_AS_MAX_CHARS,
+      limit: many ? "saved pages may hold" : "a saved reply may hold",
     });
   } catch (e) {
     if (!(e instanceof SaveError)) throw e;
@@ -639,9 +724,11 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
       );
     }
   }
-  const shown = shownMedia(media);
-  let header = `${method} ${url} → ${status}${shown ? ` ${shown}` : ""}, ${fmt(text.length)} characters`;
-  if (paths) header += `, ${fmt(compact.length)} after fields`;
+  const chars = pages.reduce((n, p) => n + p.chars, 0);
+  const after = pages.reduce((n, p) => n + p.after, 0);
+  let header = `${method} ${url} → ${status}${first.media ? ` ${first.media}` : ""}, ${fmt(chars)} characters`;
+  if (many) header += ` in ${fmt(pages.length)} pages`;
+  if (first.paths) header += `, ${fmt(after)} after fields`;
   header = scrub(nfkc(header).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " "), token);
   return {
     header,
@@ -649,4 +736,16 @@ export function shapeSave({ method, url, status, contentType, text, fields, toke
     file: { ...prepared, rows },
     columns,
   };
+}
+
+/**
+ * The file `save_as` writes from one reply, and the call's header line: savePage, then joinSave.
+ * @param {{ method: string, url: string, status: number, contentType?: string, text: string,
+ *   fields?: unknown, token?: Secrets, name: unknown }} reply  as shapeReply takes it, with
+ *   `name`, the agent's `save_as`
+ * @returns {ReturnType<typeof joinSave>}
+ * @throws {ApiReplyError}
+ */
+export function shapeSave(reply) {
+  return joinSave([savePage(reply)], reply);
 }

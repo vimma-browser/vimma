@@ -57,7 +57,8 @@ const MAX_COUNT_DIGITS = 4;
  *   proposal?: unknown, proposed?: unknown, spec?: unknown, base?: unknown, lifetime?: unknown,
  *   purpose?: unknown, operations?: unknown, specHost?: unknown, whole?: unknown, rows?: unknown, lines?: unknown, dir?: unknown, batch?: unknown,
  *   summary?: unknown, long?: unknown, headers?: unknown, widen?: unknown, access?: unknown,
- *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown }} What
+ *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
+ *   remain?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -531,6 +532,19 @@ function sentParts(sent, lead) {
 }
 
 /**
+ * What a save of a service's pages adds to its question (docs/specs/agent-export.md behaviour
+ * 23): the pages read, when more than one, and why following stopped, when more remain. Both
+ * are Vimma's own words and numbers, never the service's.
+ * @param {What} w
+ */
+function pagesOf(w) {
+  // At most 20 (behaviour 21), so no digit grouping.
+  const pages = Number.isInteger(w.pages) && Number(w.pages) > 1 ? ` from ${w.pages} pages` : "";
+  const remain = typeof w.remain === "string" && w.remain ? `, ${clean(w.remain)}` : "";
+  return `${pages}${remain}`;
+}
+
+/**
  * A save's question after `▲` and the agent's name (docs/specs/agent-export.md behaviours 7 and
  * 14): the service whose reply `save_as` saves, the name Vimma will use, the type, the size, the
  * rows or lines and the folder. Never the text, which `:mcp request` shows whole.
@@ -548,7 +562,7 @@ function saveParts(w) {
     { text: reply ? `: ${clean(w.service)} → "` : ': "' },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
-    { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}, to ` },
+    { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}, to ` },
     { text: clean(w.dir), isolate: "ltr" },
   ];
 }
