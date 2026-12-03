@@ -4,28 +4,23 @@
 // 200). A 429, a 529 and a reply with Retry-After are the site's back-off, never drift. Whether a
 // signal marks the operation stale at once is the caller's policy, not this module's.
 import { describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
 import { driftOf, staleError, staleText } from "../src/api/recorded-drift.mjs";
+import { readDescription } from "../src/api/recorded-description.mjs";
 
-/** The fixture's REST read `get-api-products-p1`, as driftOf needs it. */
-const PRODUCT = {
-  status: 200,
-  replyTop: "object" as const,
-  replyAlways: ["id", "name", "price"],
+const read = readDescription(
+  readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+);
+if (!("description" in read)) throw new Error(read.error);
+const byId = (id: string) => {
+  const op = read.description.operations.find((o) => o.id === id);
+  if (!op) throw new Error(id);
+  return op;
 };
-/** The fixture's GraphQL read `api:query-SearchProducts`. */
-const SEARCH = {
-  status: 200,
-  replyTop: "object" as const,
-  replyAlways: ["data"],
-  graphql: {
-    name: "SearchProducts",
-    type: "query" as const,
-    variables: { term: "string", first: "number" },
-    hash: "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556",
-    document: null,
-    transport: "post" as const,
-  },
-};
+/** The fixture's REST read. */
+const PRODUCT = byId("get-api-products-p1");
+/** The fixture's GraphQL read. */
+const SEARCH = byId("api:query-SearchProducts");
 const JSON_TYPE = "application/json; charset=utf-8";
 const GOOD = JSON.stringify({ id: 1, name: "Oat drink", price: { amount: 2, currency: "EUR" } });
 

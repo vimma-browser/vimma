@@ -10,6 +10,7 @@
  */
 
 import { clockTime } from "./api-rate.mjs";
+import { AGE_WARNING_DAYS, describedAge } from "./recorded-description.mjs";
 
 /** The window of a daily cap. */
 export const DAY_MS = 86_400_000;
@@ -174,25 +175,6 @@ export class RecordedCounts {
   }
 }
 
-/** Behaviour 31: a description older than this many days shows the warning. */
-const AGE_DAYS = 30;
-const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/**
- * A local day `YYYY-MM-DD` as days since 1970, or null when it is not a day of the calendar.
- * @param {string} day
- */
-function dayNumber(day) {
-  const m = DAY.exec(day);
-  if (!m) return null;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const at = new Date(Date.UTC(y, mo - 1, d));
-  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== mo - 1 || at.getUTCDate() !== d) {
-    return null;
-  }
-  return at.getTime() / DAY_MS;
-}
-
 /**
  * `recorded 34 days ago; record it again with :api record shop`, or null at 30 days or under, for
  * a day in the future, and for a day that is not one (behaviour 31).
@@ -202,8 +184,9 @@ function dayNumber(day) {
  * @returns {string | null}
  */
 export function ageWarning(name, recordedDay, today) {
-  const from = dayNumber(recordedDay);
-  const to = dayNumber(today);
-  if (from === null || to === null || to - from <= AGE_DAYS) return null;
-  return `recorded ${to - from} days ago; record it again with :api record ${name}`;
+  // describedAge is 0 for a day in the future and for one it cannot read.
+  const days = describedAge({ recorded: recordedDay }, today);
+  return days > AGE_WARNING_DAYS
+    ? `recorded ${days} days ago; record it again with :api record ${name}`
+    : null;
 }

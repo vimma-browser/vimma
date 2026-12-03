@@ -17,15 +17,16 @@ import { retryAfterMs } from "./api-rate.mjs";
 
 /** @typedef {"status" | "not-json" | "field" | "persisted-query"} DriftSignal */
 
+/** @import { GraphqlShape } from "./recorded-description.mjs" */
+
 /**
  * What driftOf needs of a recorded operation: `Pick<RecordedCall, "status" | "replyTop" |
- * "replyAlways" | "graphql">` of recorded-index.mjs, whose GraphqlShape (recorded-description.mjs)
- * it reads only the name of.
+ * "replyAlways" | "graphql">` of recorded-index.mjs, declared here until that module is in.
  * @typedef {object} DriftShape
  * @property {number} status  the status last seen in the recording
  * @property {"object" | "array" | "other"} replyTop
  * @property {readonly string[]} replyAlways  the top-level names every seen reply held
- * @property {{ name: string }} [graphql]  present for a GraphQL operation
+ * @property {GraphqlShape} [graphql]  present for a GraphQL operation
  */
 
 /** The error code and message an unknown persisted query answers with (Apollo's). */
