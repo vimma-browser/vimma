@@ -128,8 +128,10 @@ function placesTitle(node) {
  * @param {string} here  the folder's guid
  * @param {ReadonlyMap<string, { name: string, parent: string | null }>} inBase  guid → its name
  *   and its parent's guid in the base
+ * @param {ReadonlyMap<string, string>} deduped  Places guid → the base guid it stands for, for an
+ *   item whose guid Sync's dedupe changed
  */
-function placesNamed(children, here, inBase) {
+function placesNamed(children, here, inBase, deduped) {
   // Linear even for thousands of one title (Sync, an import): slice 4's shared namer.
   const unique = uniqueNamer();
   /** @type {{ node: PlacesNode, kind: "bookmark" | "folder", title: string, tier: number }[]} */
@@ -143,7 +145,7 @@ function placesNamed(children, here, inBase) {
           : null;
     if (!kind || !node.guid) continue;
     const title = placesTitle(node);
-    const b = inBase.get(node.guid);
+    const b = inBase.get(deduped.get(node.guid) ?? node.guid);
     const tier = b?.name !== title ? 2 : b.parent === here ? 0 : 1;
     items.push({ node, kind, title, tier });
   }
@@ -633,10 +635,24 @@ export function mergeOutside(input) {
     const realKids = new Map();
     /** @type {string[]} Places folders holding an item that stays: never removed with it */
     const stayIn = [];
+    // A base item whose guid Sync's dedupe changed, found before Places' items are named so that it
+    // keeps its name as any unchanged item does (#1925): an item no base knows, of the kind, name
+    // and URL of a base item gone from Places, in the folder that held it. Otherwise a same-titled
+    // addition above it takes its name, and it reads as removed.
+    /** @type {Map<string, BaseEntry>} parent's base guid, kind, name and URL → a gone entry */
+    const gone = new Map();
+    for (const e of t.entries) {
+      const b = inBase.get(e.guid);
+      if (all.has(e.guid) || !b?.parent) continue;
+      gone.set(`${b.parent}\0${keyOf(e.kind, [b.name])}\0${e.url ?? ""}`, e);
+    }
+    /** @type {Map<string, string>} Places guid → base guid */
+    const deduped = new Map();
     /** @type {[PlacesNode, string, number][]} */
     const stack = [[folderNode, "", 0]];
     while (stack.length) {
       const [n, id, depth] = /** @type {[PlacesNode, string, number]} */ (stack.pop());
+      const here = id ? (deduped.get(id) ?? id) : t.folder;
       /** @type {PlacesNode[]} */
       const kids = [];
       for (const c of n.children ?? []) {
@@ -663,9 +679,20 @@ export function mergeOutside(input) {
           under.push(...(x.children ?? []));
         }
       }
+      for (const c of kids) {
+        const g = /** @type {string} */ (c.guid);
+        if (everyBaseGuid.has(g)) continue;
+        const kind = c.typeCode === TYPE_BOOKMARK ? "bookmark" : "folder";
+        const url = kind === "bookmark" ? normUrl(c.uri) : "";
+        const key = `${here}\0${keyOf(kind, [placesTitle(c)])}\0${url}`;
+        const e = gone.get(key);
+        if (!e) continue;
+        deduped.set(g, e.guid);
+        gone.delete(key);
+      }
       /** @type {string[]} */
       const list = [];
-      for (const k of placesNamed(kids, id || t.folder, inBase)) {
+      for (const k of placesNamed(kids, here, inBase, deduped)) {
         const g = /** @type {string} */ (k.node.guid);
         byReal.set(g, {
           kind: k.kind,
@@ -691,13 +718,14 @@ export function mergeOutside(input) {
       return out;
     };
 
-    // A base item whose guid Sync's dedupe changed is the Places item of the same kind, path and
-    // URL that no table of the base knows. Dedupe gives a guid the base has never seen, so an item
+    // A base item whose guid Sync's dedupe changed and the walk did not find in its folder is the
+    // Places item of the same kind, path and URL that no table of the base knows. Dedupe gives a guid the base has never seen, so an item
     // moved in from another table is a move, and a base guid still anywhere in Places (moved to
     // another table, or out of every table) is that item, and a new one in its old place is an
     // addition.
     /** @type {Map<string, string>} new guid → base guid */
-    const aliasOf = new Map();
+    const aliasOf = new Map(deduped);
+    const aliased = new Set(deduped.values());
     /** @type {Map<string, string>} */
     const unknown = new Map();
     for (const [g, p] of byReal) {
@@ -705,7 +733,7 @@ export function mergeOutside(input) {
         unknown.set(`${keyOf(p.kind, placesPath(g))}\u0001${p.url ?? ""}`, g);
     }
     for (const e of t.entries) {
-      if (all.has(e.guid)) continue;
+      if (all.has(e.guid) || aliased.has(e.guid)) continue;
       const g = unknown.get(`${keyOf(e.kind, e.path)}\u0001${e.kind === "bookmark" ? e.url : ""}`);
       if (g && !aliasOf.has(g)) aliasOf.set(g, e.guid);
     }
