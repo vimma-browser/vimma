@@ -104,7 +104,7 @@ container's origin attributes carries that container's cookies and no other's (M
   decisions 4, 7 and 20).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
-  to read, so nobody can see what it does): each stays a write and asks at every call.
+  to read, so nobody can see what it does): each stays a write and asks as a write does (M89).
   Tests so far (the checks and the question in core; the host's proposal waits on the recorder):
   [`an id the recording does not hold is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation off the site's own hosts is refused, by its host or by its page's`](../../packages/vimma-core/test/recorded-propose.test.ts),
@@ -143,13 +143,16 @@ container's origin attributes carries that container's cookies and no other's (M
   No setting turns a cap off; `0` writes a day lets no recorded service write. Writes and
   batches run at one request a second, reads at the published reads' rates, the site's back-off
   is kept, and Vimma **never** makes a scheduled or background call to a recorded service
-  (behaviours 28, 33 and 34, decisions 15, 17 and 18).
+  (behaviours 28, 33 and 34, decisions 15, 17 and 18). A write that a standing allowance
+  covers (M89) is counted, capped and paced as any write, and a covered write over a cap is
+  denied as `busy` with nothing sent (behaviour 40).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge), lacks a top-level field the shape holds, or reports an unknown persisted query;
   it stays refused until the service is recorded again, and the error sends the agent back to
-  the pages (behaviour 29, decision 14).
+  the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
+  mark, and with the first covered write whose reply is one of these signals (M89).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA12. A value the site derives (an anti-forgery token, a cookie echoed as a header) **must**
   be fetched fresh for one call and **never** stored: the recorded description holds only where
@@ -184,7 +187,9 @@ container's origin attributes carries that container's cookies and no other's (M
   description only on your `y` to the diff shown at the stop (operations added, gone and
   changed, by id); `n` keeps the old one. Operations in `only` that are gone are listed and
   removed from `only`, and a new recording **never** adds an operation to `only` (behaviour
-  30, decision 14). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  30, decision 14). Your `y` ends every standing allowance for the service, on every
+  connection, because each was given for the description it replaces (M89; behaviour 39,
+  decision 23). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 **Limits.** These rules do not cover:
 
@@ -197,12 +202,18 @@ container's origin attributes carries that container's cookies and no other's (M
 - The word filter of RA7 misses an order or payment operation worded otherwise, or with its words
   run together (`/api/createorder`); matching inside words would leave out `discard` and
   `border`. Such an
-  operation still asks at each call as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one.
+  operation still asks as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one; when you answer its question with `m`, up to 50 more of it run without a question.
 - A derived value the page changes before sending (encoded, signed, or a part of a longer
   value), one shorter than 8 characters, one in a cookie whose name reads as data by RA5's rule
   (a dot, as in `next-auth.csrf-token`, or more than two digits), or one in a field inside an
   array, is not recognised as derived (RA12): its header stays a name without a source, a call
   sends no value for it, and the site's refusal comes back as any refusal does.
+- The words that withhold `m` (M89) are English and never complete: a write that reads as
+  harmless may still not be undone. `write_allowance = false` in the service's file is your
+  answer for a site where no write should repeat unseen.
+- A standing allowance follows the sign-in of its container, whichever account that is when
+  each covered write is sent: Vimma keeps no value by which it could tell one account from
+  another (RA5).
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).

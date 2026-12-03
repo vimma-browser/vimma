@@ -617,7 +617,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   through F1's writer, **only** after the user's `k` to a proposal of the service, `k` in the picker of its seen list, or `y` to the diff of a new recording of it (RA13, which may also remove ids from `only`); `:api set` changes its `.toml` as F10 allows. No agent text reaches them but `purpose` and the ids of approved
   operations; the shapes are Vimma's own, from the traffic. A file with `source = "recorded"`
   **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
-  table, and `site` takes the place of `base`. The description's name does not end in `.toml`,
+  table, and `site` takes the place of `base`. Its `write_allowance` is F10's key, with the same default and the
+  same command (M89); the parser refuses `write_allowance = true` in such a file until the allowance of a recorded write is built. The description's name does not end in `.toml`,
   so the folder's reader (F10) never takes it for a service, and it is read only for the file `<name>.toml` with `source = "recorded"`, in place of a `spec` (an exception to F10's rule on other files).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - F12. The caps of recordings and recorded services (spec:
