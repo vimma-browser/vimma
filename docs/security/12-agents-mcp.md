@@ -3115,10 +3115,10 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     payment phrases (not their irregular forms) are also read from the query values and from
     each body or variable value that, trimmed, is up to 128 characters without a space (such
     as `add`, `cart:remove`, a GraphQL enum `REMOVE_ALL_LINES` or `köp`), since such a value
-    may name the action, and the account words from such a value of up to three words
-    (`EMAIL`, `user.email`), which may choose the field a settings write changes; free text
-    with spaces, such as a note, is not read. A request with more than 2,000 query values or
-    such body values offers no `m`. So a one-word value such as `CANCEL_LINE` withholds `m`
+    may name the action, and the account words from such a value too (`EMAIL`, `user.email`),
+    which may choose the field a settings write changes; free text
+    with spaces, such as a note, is not read. A request with more than 2,000 query values, or more
+    than 2,000 such values in all, offers no `m`. So a one-word value such as `CANCEL_LINE` withholds `m`
     too, a question accepted for the action it may name. `totp` is an account word; `2fa`
     counts at the start of a word or before its end or a capital, so that a hex id is not
     read as one.

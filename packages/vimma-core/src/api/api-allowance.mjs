@@ -98,9 +98,9 @@ const ACCOUNT_RAW = /(?<![\p{L}\p{N}])2[fF][aA]|2[fF][aA](?![\p{Ll}\p{N}])/u;
 /**
  * A value that may name the action (`"add"`, a GraphQL enum `REMOVE_ALL_LINES`, `cart:remove`,
  * `köp`): once trimmed, up to 128 characters without a space. Its words are read for the lists
- * and the payment phrases, not for the account words, which name fields, not actions.
- * Its words are read as an operation's are, so that `m` on an add never covers a remove; free
- * text, such as a note, holds spaces and is not read.
+ * and the payment phrases, so that `m` on an add never covers a remove, and for the account
+ * words, since such a value may choose the field a settings write changes; free text, such as a
+ * note, holds spaces and is not read.
  */
 const ACTION_VALUE = /^\S{1,128}$/u;
 /**
@@ -195,7 +195,8 @@ export function holds(words, phrase) {
  * and, with `request`, from the value of each of its path arguments; and password, email or phone
  * there, or in the names of the request's query parameters, top-level fields or variables, or
  * at any depth in a field or variable, reads as lasting too; and so does a method-override name,
- * or a word of the lists in a query value or a short word value of the body (ACTION_VALUE).
+ * or a word of the lists or of the account in a query value or a body value without spaces
+ * (ACTION_VALUE).
  * @param {Pick<Operation, "id" | "path" | "summary" | "recorded">} op
  * @param {Readonly<ApiRequest>} [request]
  */
@@ -228,9 +229,9 @@ export function readsAsLasting(op, request) {
     // Values are read by phrase only: an irregular form (`bought`) is too common a value
     // (`FREQUENTLY_BOUGHT`) to cost a question.
     if (parts.values.some(valuePhrase)) return true;
-    // A value of a few words that names an account field (`{ key: "email", value: … }`) may
-    // choose what a settings write changes, as a field name does.
-    if (parts.values.some((v) => wordsOf(v).length <= 3 && account(v))) return true;
+    // A value that names an account field (`{ key: "email", value: … }`) may choose what a
+    // settings write changes, as a field name does.
+    if (parts.values.some(account)) return true;
     return [...names, ...parts.names].some(account);
   }
   return names.some(lasting) || names.some(account);

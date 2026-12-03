@@ -1407,6 +1407,13 @@ describe("a recorded service", () => {
     // an id that holds 2fa inside it does not.
     expect(offerLine({ productId: "123", notify: "EMAIL" })).toBeNull();
     expect(offerLine({ productId: "123", source: "user.email" })).toBeNull();
+    for (const source of [
+      "enable2faForUser",
+      "account_primary_email_address",
+      "user.primary.email.address",
+    ]) {
+      expect(offerLine({ productId: "123", source }), source).toBeNull();
+    }
     expect(
       offerLine({ productId: "8c2fa1d0-1111-4a2b-9c3d-123456789abc", source: "search" }),
     ).not.toBeNull();
