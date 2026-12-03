@@ -71,6 +71,14 @@ describe("diffDescriptions", () => {
     expect(diffDescriptions(shop(), shop(), ["get-api-old"]).onlyGone).toEqual(["get-api-old"]);
   });
 
+  test("an id of only that only the new recording holds is gone too: a recording never widens", () => {
+    const fresh = shop();
+    fresh.operations.push({ ...(fresh.operations[1] as RecordedOperation), id: "get-dormant" });
+    const diff = diffDescriptions(shop(), fresh, [READ, "get-dormant"]);
+    expect(diff.added).toEqual(["get-dormant"]);
+    expect(diff.onlyGone).toEqual(["get-dormant"]);
+  });
+
   test("a change of anything a call is made of or checked against changes the operation", () => {
     const changes: [string, string, (op: RecordedOperation) => void][] = [
       ["read", WRITE, (op) => (op.read = true)],
@@ -127,7 +135,13 @@ describe("diffDescriptions", () => {
     const fresh = changed(READ, (op) => (op.method = "HEAD"));
     const op = fresh.operations.find((o) => o.id === GQL) as RecordedOperation;
     op.status = 500;
-    expect(diffDescriptions(shop(), fresh, []).changed).toEqual([GQL, READ].sort());
+    fresh.operations.reverse();
+    expect(diffDescriptions(shop(), fresh, []).changed).toEqual([READ, GQL]);
+  });
+
+  test("the order of the names every reply held is no change: the seen list keeps first-seen", () => {
+    const fresh = changed(READ, (op) => (op.replyAlways = ["price", "id", "name"]));
+    expect(diffDescriptions(shop(), fresh, [READ])).toEqual(none);
   });
 
   test("never throws on a description of the wrong shape, and ids are kept as text", () => {
@@ -157,6 +171,18 @@ describe("diffText", () => {
     const ids = Array.from({ length: MAX_SHOWN_IDS + 3 }, (_, i) => `get-api-${i}`);
     expect(diffText({ ...none, added: ids })).toBe(
       `${ids.length} added: ${ids.slice(0, MAX_SHOWN_IDS).join(", ")} and 3 more`,
+    );
+  });
+
+  test(`names exactly ${MAX_SHOWN_IDS} ids with nothing more to count`, () => {
+    const ids = Array.from({ length: MAX_SHOWN_IDS }, (_, i) => `get-api-${i}`);
+    expect(diffText({ ...none, gone: ids })).toBe(`${ids.length} gone: ${ids.join(", ")}`);
+  });
+
+  test("an empty id is shown as an empty string, and a diff of the wrong shape never throws", () => {
+    expect(diffText({ ...none, changed: [""] })).toBe('1 changed: ""');
+    expect(diffText({} as unknown as Parameters<typeof diffText>[0])).toBe(
+      "no operation added, gone or changed",
     );
   });
 

@@ -54,17 +54,24 @@ function canonical(value) {
 /**
  * What an operation is for a call: everything Vimma sends it from or checks its reply against.
  * Left out: `id` (the key), `seen` (a count), and the exact `status`, of which drift compares only
- * the class (recorded-drift.mjs), so a 200 seen as a 204 is no change. Derived values compare as
- * a set, because their order says nothing about the call.
+ * the class (recorded-drift.mjs), so a 200 seen as a 204 is no change. Derived values and
+ * `replyAlways` compare as sets: their order says nothing about the call, and the seen list keeps
+ * `replyAlways` in first-seen order while a kept description holds it sorted (descriptionText).
  * @param {RecordedOperation} op
  */
 function callShape(op) {
-  const { status, derived, ...rest } = op;
+  const { status, derived, replyAlways, ...rest } = op;
   const shape = /** @type {Partial<RecordedOperation>} */ (rest);
   delete shape.id;
   delete shape.seen;
   const sources = Array.isArray(derived) ? derived.map(canonical).sort() : canonical(derived);
-  return canonical({ ...shape, statusClass: Math.floor(Number(status) / 100), derived: sources });
+  const always = Array.isArray(replyAlways) ? replyAlways.map(String).sort() : replyAlways;
+  return canonical({
+    ...shape,
+    statusClass: Math.floor(Number(status) / 100),
+    replyAlways: always,
+    derived: sources,
+  });
 }
 
 /**
@@ -90,8 +97,9 @@ function byId(description) {
  * are gone. An operation has changed when anything a call is made of or checked against differs
  * (callShape): its label as a read, method, hosts, path, query and header names, body and reply
  * shapes, the names every reply held, the status class, its GraphQL shape and where its derived
- * values come from. `onlyGone` holds every id of `only` the new recording lacks, also one the kept
- * description never held, because `only` may name only ids of the description in force.
+ * values come from. `onlyGone` holds every id of `only` that is not in both descriptions: one the
+ * new recording lacks, and one the kept description never held, which selects nothing today and
+ * would come into force on a `y` if it stayed (RA13: a new recording never widens `only`).
  * @param {RecordedDescription} kept  the description in force
  * @param {RecordedDescription} fresh  the new recording's
  * @param {readonly string[]} only  the service's approved ids
@@ -111,7 +119,7 @@ export function diffDescriptions(kept, fresh, only) {
     added: [...after.keys()].filter((id) => !before.has(id)),
     gone: [...before.keys()].filter((id) => !after.has(id)),
     changed,
-    onlyGone: [...new Set(ids)].filter((id) => !after.has(id)),
+    onlyGone: [...new Set(ids)].filter((id) => !(before.has(id) && after.has(id))),
   };
 }
 
@@ -142,11 +150,20 @@ function group(ids, word) {
  * empty group left out.
  * @param {RecordedDiff} diff
  */
-export function diffText({ added, gone, changed, onlyGone }) {
+export function diffText(diff) {
+  /** @param {unknown} v @returns {string[]} */
+  const ids = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
+  /** @type {[string[], string][]} */
+  const groups = [
+    [ids(diff?.added), "added"],
+    [ids(diff?.gone), "gone"],
+    [ids(diff?.changed), "changed"],
+  ];
+  const onlyGone = ids(diff?.onlyGone);
   const parts = [
-    ...(added.length ? [group(added, `${added.length} added`)] : []),
-    ...(gone.length ? [group(gone, `${gone.length} gone`)] : []),
-    ...(changed.length ? [group(changed, `${changed.length} changed`)] : []),
+    ...groups
+      .filter(([list]) => list.length)
+      .map(([list, w]) => group(list, `${list.length} ${w}`)),
     ...(onlyGone.length ? [group(onlyGone, "removed from only")] : []),
   ];
   return parts.length ? parts.join(" · ") : "no operation added, gone or changed";
