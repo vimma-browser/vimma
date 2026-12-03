@@ -9,12 +9,19 @@ describe("growth()", () => {
   // Each large run below leaves its objects dead behind it. Without a collection between runs,
   // a later run starts on that garbage (102 MiB of it by the last run) and pays for collecting
   // it: the export's ratio reached 12.6 on the macOS runner, though its code is linear.
+  // The heap is read as each side of a pair starts building its inputs, after its collection:
+  // the first input after a run (the eight small runs share one collection).
   test("starts each run from a collected heap, so no run pays for the runs before it", () => {
     const starts: number[] = [];
+    let sideStarts = true;
     growth((size) => {
-      starts.push(getHeapStatistics().used_heap_size);
+      if (sideStarts) starts.push(getHeapStatistics().used_heap_size);
+      sideStarts = false;
       const held = Array.from({ length: size }, (_, i) => ({ i, name: `item ${i}` }));
-      return () => held.length;
+      return () => {
+        sideStarts = true;
+        return held.length;
+      };
     }, 400_000);
     const spread = (Math.max(...starts) - Math.min(...starts)) / MIB;
     expect(
@@ -60,6 +67,33 @@ describe("growth()", () => {
       };
     }, 800_000);
     expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+  });
+
+  // The same work does not take the same time from one moment to the next on the macOS runner
+  // (#1873): a register-only loop of 3.0 ms took up to 12.4 ms there. A small run of a few
+  // milliseconds may fall in a fast moment and the large run of a pair span a slow one, so each
+  // pair stands eight small runs, on inputs of their own and back to back, against the large
+  // run: both sides last as long, and a slow spell weighs on both alike.
+  test("times eight small runs back to back against each large run, on inputs of their own", () => {
+    const steps: string[] = [];
+    growth((size) => {
+      const side = size < 800_000 ? "s" : "L";
+      steps.push(`build ${side}`);
+      const items = Array.from({ length: size }, (_, i) => i);
+      return () => {
+        steps.push(`run ${side}`);
+        let sum = 0;
+        for (const i of items) sum += i % 7;
+        return sum;
+      };
+    }, 800_000);
+    const pair = [
+      ...Array<string>(8).fill("build s"),
+      ...Array<string>(8).fill("run s"),
+      "build L",
+      "run L",
+    ];
+    expect(steps).toEqual([...pair, ...pair, ...pair, ...pair]);
   });
 });
 
