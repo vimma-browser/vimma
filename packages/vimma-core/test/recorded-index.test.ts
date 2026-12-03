@@ -1,0 +1,332 @@
+// A recorded description compiles to the operation index of agent APIs
+// (docs/specs/recorded-apis.md, behaviours 12, 20 and 22), so that vimma_api_find and
+// vimma_api_call work on a recorded service as on a published one: each operation's tag is its
+// id, so the file's `only` selects through selectOperations, and whether it is a read comes from
+// its method or GraphQL type, never from a label in the file.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+  INDEX_VERSION,
+  SIGNATURE_CHARS,
+  findOperations,
+  isRead,
+  operationLine,
+  operationSignature,
+  selectOperations,
+} from "../src/api/openapi-index.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+import { recordedIndex } from "../src/api/recorded-index.mjs";
+
+const SHOP: RecordedDescription = JSON.parse(
+  readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+);
+
+const PRODUCT = SHOP.operations[0] as RecordedOperation;
+const SEARCH = SHOP.operations[2] as RecordedOperation;
+
+/** The fixture with its operations replaced by `ops`. */
+const shop = (...ops: RecordedOperation[]): RecordedDescription => ({ ...SHOP, operations: ops });
+
+/** A REST operation of the fixture's site, a read GET unless changed. */
+const rest = (over: Partial<RecordedOperation>): RecordedOperation => ({ ...PRODUCT, ...over });
+
+/** A GraphQL operation like the fixture's search, with its shape changed. */
+const gql = (
+  over: Partial<RecordedOperation>,
+  shape: Partial<NonNullable<RecordedOperation["graphql"]>> = {},
+): RecordedOperation => ({
+  ...SEARCH,
+  ...over,
+  graphql: { ...(SEARCH.graphql as NonNullable<RecordedOperation["graphql"]>), ...shape },
+});
+
+const readOf = (op: RecordedOperation, readOps: string[] = []) => {
+  const [entry] = recordedIndex(shop(op), { readOps }).operations;
+  return isRead(entry!, readOps);
+};
+
+describe("recordedIndex", () => {
+  test("the fixture compiles to an index of its three operations", () => {
+    const index = recordedIndex(SHOP);
+    expect(index).toMatchObject({
+      version: INDEX_VERSION,
+      openapi: "recorded",
+      title: "shop.example",
+      servers: ["https://shop.example"],
+      templates: [],
+      schemes: [],
+      dropped: 0,
+      truncated: false,
+    });
+    expect(index.operations.map((o) => o.id)).toEqual([
+      "get-api-products-p1",
+      "post-api-basket-items",
+      "api:query-SearchProducts",
+    ]);
+    const [product, basket, search] = index.operations;
+    expect(product).toMatchObject({
+      id: "get-api-products-p1",
+      declared: true,
+      method: "GET",
+      path: "/api/products/{p1}",
+      summary: "",
+      tags: ["get-api-products-p1"],
+      params: [
+        { name: "p1", in: "path", required: true, type: "string" },
+        { name: "lang", in: "query", required: false, type: "string" },
+      ],
+      body: null,
+      servers: [{ url: "https://shop.example", variables: {} }],
+      recorded: {
+        host: "shop.example",
+        from: "shop.example",
+        read: true,
+        callable: true,
+        status: 200,
+        replyTop: "object",
+        replyAlways: ["id", "name", "price"],
+        bodyFields: [],
+        derived: [],
+      },
+    });
+    expect(basket).toMatchObject({
+      method: "POST",
+      body: {
+        media: "json",
+        contentType: "application/json",
+        required: false,
+        fields: [
+          { name: "productId", required: false },
+          { name: "quantity", required: false },
+        ],
+        moreFields: 0,
+      },
+      recorded: {
+        read: false,
+        bodyFields: ["productId", "quantity"],
+        derived: [{ header: "X-CSRF-Token", from: { cookie: "csrf" } }],
+      },
+    });
+    // A GraphQL operation's body is its variables; its own host is the operation's server.
+    expect(search).toMatchObject({
+      method: "POST",
+      path: "/graphql",
+      params: [],
+      body: {
+        media: "json",
+        fields: [
+          { name: "term", required: false },
+          { name: "first", required: false },
+        ],
+      },
+      servers: [{ url: "https://api.shop.example", variables: {} }],
+      recorded: {
+        host: "api.shop.example",
+        read: true,
+        bodyFields: ["term", "first"],
+        graphql: { name: "SearchProducts", type: "query", transport: "post" },
+      },
+    });
+  });
+
+  test("the index is plain data and holds no reference into the description", () => {
+    const description = structuredClone(SHOP);
+    const index = recordedIndex(description);
+    expect(structuredClone(index)).toEqual(index);
+    expect(JSON.parse(JSON.stringify(index))).toEqual(index);
+    (description.operations[1] as RecordedOperation).derived.push({
+      header: "X-Other",
+      from: { cookie: "other" },
+    });
+    expect(index.operations[1]?.recorded?.derived).toHaveLength(1);
+  });
+
+  test("the file's only selects by id through selectOperations", () => {
+    const index = recordedIndex(SHOP);
+    const one = selectOperations(index, ["get-api-products-p1"]);
+    expect(one.operations.map((o) => o.id)).toEqual(["get-api-products-p1"]);
+    expect(
+      selectOperations(index, ["api:query-SearchProducts", "nothing"]).operations,
+    ).toHaveLength(1);
+  });
+
+  describe("reads and writes (behaviour 12)", () => {
+    test.each([
+      ["GET", true],
+      ["HEAD", true],
+      ["POST", false],
+      ["PUT", false],
+      ["PATCH", false],
+      ["DELETE", false],
+      ["OPTIONS", false],
+    ])("a REST %s is a read: %s", (method, read) => {
+      expect(readOf(rest({ method, read }))).toBe(read);
+    });
+
+    test("a GraphQL query is a read, by POST or by GET", () => {
+      expect(readOf(gql({}))).toBe(true);
+      expect(readOf(gql({ method: "GET" }, { transport: "get" }))).toBe(true);
+    });
+
+    test("a mutation or a subscription is a write, also when sent by GET", () => {
+      expect(
+        readOf(gql({ method: "GET", read: true }, { type: "mutation", transport: "get" })),
+      ).toBe(false);
+      expect(readOf(gql({ read: true }, { type: "mutation" }))).toBe(false);
+      expect(readOf(gql({ read: true }, { type: "subscription" }))).toBe(false);
+    });
+
+    test("a GraphQL operation of unknown type is a write", () => {
+      expect(readOf(gql({ read: true }, { type: "unknown" }))).toBe(false);
+    });
+
+    test("a description's read flag never makes a write a read", () => {
+      expect(readOf(rest({ method: "POST", read: true }))).toBe(false);
+    });
+
+    test("a description that calls a GET a write keeps it a write", () => {
+      expect(readOf(rest({ method: "GET", read: false }))).toBe(false);
+    });
+
+    test("read_ops relabels a POST, and an unknown GraphQL type, as a read", () => {
+      const post = rest({ id: "post-api-search", method: "POST", read: false });
+      expect(readOf(post, ["post-api-search"])).toBe(true);
+      expect(readOf(post, ["other"])).toBe(false);
+      const unknown = gql({ id: "graphql-Search", read: false }, { type: "unknown" });
+      expect(readOf(unknown, ["graphql-Search"])).toBe(true);
+    });
+
+    test("read_ops never relabels a DELETE, PUT, PATCH, mutation or subscription", () => {
+      for (const method of ["DELETE", "PUT", "PATCH"]) {
+        expect(readOf(rest({ id: "x", method, read: false }), ["x"])).toBe(false);
+      }
+      for (const type of ["mutation", "subscription"] as const) {
+        expect(readOf(gql({ id: "x", read: false }, { type }), ["x"])).toBe(false);
+      }
+    });
+
+    test("isRead takes the recorded answer over the method and read_ops", () => {
+      const [op] = recordedIndex(shop(rest({ id: "x", method: "POST", read: false }))).operations;
+      // The relabel is applied when the index is made, not by a later read_ops.
+      expect(isRead(op!, ["x"])).toBe(false);
+      expect(operationLine(op!)).toContain("  write");
+    });
+  });
+
+  test("an operation that is not callable stays in the index, marked so", () => {
+    const op = rest({ id: "post-api-upload", method: "POST", read: false, callable: false });
+    const [entry] = recordedIndex(shop(op)).operations;
+    expect(entry?.recorded?.callable).toBe(false);
+  });
+
+  test("a body of another type is listed as one Vimma does not send", () => {
+    const op = rest({
+      id: "post-api-upload",
+      method: "POST",
+      read: false,
+      callable: false,
+      body: { type: "other", contentType: "multipart/form-data" },
+    });
+    const [entry] = recordedIndex(shop(op)).operations;
+    expect(entry?.body).toEqual({
+      media: "other",
+      contentType: "multipart/form-data",
+      required: true,
+      fields: [],
+      moreFields: 0,
+    });
+    expect(operationLine(entry!)).toContain("body: multipart/form-data, not supported");
+  });
+
+  test("find lists recorded operations as a published service's", () => {
+    const index = recordedIndex(SHOP);
+    expect(findOperations(index, "basket")).toEqual([
+      "post-api-basket-items  POST /api/basket/items  write  body: productId, quantity",
+    ]);
+    expect(findOperations(index, "search products")[0]).toBe(
+      "api:query-SearchProducts  POST /graphql  read  body: term, first",
+    );
+  });
+
+  test("the signature shows parameters, the body and the reply's fields with their types", () => {
+    const index = recordedIndex(SHOP);
+    expect(operationSignature(index, "get-api-products-p1")).toBe(
+      [
+        "get-api-products-p1  GET /api/products/{p1}  read",
+        "Path parameters:",
+        "  p1* string",
+        "Query parameters:",
+        "  lang string",
+        "Reply (200, object):",
+        "  id number",
+        "  name string",
+        "  price object",
+        "    amount number",
+        "    currency string",
+      ].join("\n"),
+    );
+    expect(operationSignature(index, "post-api-basket-items")).toBe(
+      [
+        "post-api-basket-items  POST /api/basket/items  write",
+        "Body (application/json):",
+        "  productId number",
+        "  quantity number",
+        "Reply (200, object):",
+        "  items array",
+        "    productId number",
+        "    quantity number",
+        "  total number",
+      ].join("\n"),
+    );
+    expect(operationSignature(index, "api:query-SearchProducts")).toBe(
+      [
+        "api:query-SearchProducts  POST /graphql  read",
+        "GraphQL query SearchProducts",
+        "Variables (the body):",
+        "  term string",
+        "  first number",
+        "Reply (200, object):",
+        "  data object",
+        "    search object",
+        "      items array",
+        "      total number",
+      ].join("\n"),
+    );
+  });
+
+  test("a list of plain values reads as its type, and a reply that is a list says so", () => {
+    const op = rest({
+      replyTop: "array",
+      reply: {},
+      body: { type: "json", fields: { tags: ["string"], ids: [["number"]] } },
+      method: "POST",
+      read: false,
+    });
+    const index = recordedIndex(shop(op));
+    const signature = operationSignature(index, op.id) ?? "";
+    expect(signature).toContain("\n  tags array of string\n  ids array of array\n");
+    expect(signature).toMatch(/\nReply \(200, array\)$/);
+  });
+
+  test("a signature stays within SIGNATURE_CHARS", () => {
+    const reply: Record<string, string> = {};
+    for (let i = 0; i < 64; i++) reply[`field_${"x".repeat(50)}_${i}`] = "string|null";
+    const ops = Array.from({ length: 3 }, (_, i) =>
+      rest({
+        id: `get-${i}`,
+        reply,
+        body: null,
+        query: Object.keys(reply).map((k) => k.slice(0, 60)),
+      }),
+    );
+    const index = recordedIndex(shop(...ops));
+    for (const op of index.operations) {
+      expect(op.signature.length).toBeLessThanOrEqual(SIGNATURE_CHARS);
+      expect((operationSignature(index, op.id) ?? "").length).toBeLessThanOrEqual(SIGNATURE_CHARS);
+    }
+  });
+
+  test("dropped carries over from the description", () => {
+    expect(recordedIndex({ ...SHOP, dropped: 7 }).dropped).toBe(7);
+  });
+});

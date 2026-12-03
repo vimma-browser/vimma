@@ -1,0 +1,254 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * A recorded description compiled to the operation index of agent APIs
+ * (docs/specs/recorded-apis.md, behaviours 12, 20 and 22), so that vimma_api_find, the
+ * signatures and vimma_api_call treat a recorded service as a published one.
+ *
+ * The mapping is fixed, so that the rest of agent APIs needs no branch for it:
+ * - each operation's only tag is its id, so the file's `only` (a list of ids) selects through the
+ *   unchanged `selectOperations`;
+ * - each operation names its own host as its server, since one site's operations live on
+ *   several of its hosts (`api.<site>`), and the host must never run a recorded index through
+ *   `atBase`, which would drop them;
+ * - whether an operation is a read is decided here, once, from its method or GraphQL type and
+ *   the user's `read_ops`, and kept in `recorded.read`, which `isRead` returns as it is. The
+ *   description's own `read` can make a read a write, never the reverse: the file sits in the
+ *   user's folder, where something else may have written it.
+ *
+ * The index is built in memory from a description `readDescription` accepted and is never cached
+ * on disk, so it keeps `INDEX_VERSION`.
+ */
+
+import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
+
+/** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
+/**
+ * @import { DerivedValue, FieldShape, GraphqlShape, RecordedDescription, RecordedOperation }
+ *   from "./recorded-description.mjs"
+ */
+
+/**
+ * @typedef {object} RecordedCall  what the tools need of a recorded operation besides the index
+ * @property {string} host
+ * @property {string} from
+ * @property {boolean} read  behaviour 12 with the user's relabel applied
+ * @property {boolean} callable
+ * @property {number} status
+ * @property {"object" | "array" | "other"} replyTop
+ * @property {string[]} replyAlways
+ * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
+ * @property {GraphqlShape} [graphql]
+ * @property {readonly DerivedValue[]} derived
+ */
+
+/** Methods and GraphQL types that `read_ops` never makes a read (gap G10). */
+const NEVER_READ = ["DELETE", "PUT", "PATCH"];
+const NEVER_READ_GRAPHQL = ["mutation", "subscription"];
+/** The longest content type shown for a body Vimma does not send. */
+const MAX_CONTENT_TYPE = 100;
+
+/**
+ * Behaviour 12, then behaviour 20's relabel: a REST GET or HEAD, or a GraphQL query whatever its
+ * method, is a read; anything else (a mutation sent by GET, a GraphQL operation of unknown type)
+ * is a write unless `read_ops` names it, which it never does for a DELETE, PUT or PATCH, a
+ * mutation or a subscription.
+ * @param {RecordedOperation} op @param {readonly string[]} readOps
+ */
+function readOf(op, readOps) {
+  const type = op.kind === "graphql" ? op.graphql?.type : undefined;
+  const read =
+    op.kind === "graphql" ? type === "query" : op.method === "GET" || op.method === "HEAD";
+  if (read) return op.read === true;
+  if (!readOps.includes(op.id) || NEVER_READ.includes(op.method)) return false;
+  return op.kind !== "graphql" || (type !== undefined && !NEVER_READ_GRAPHQL.includes(type));
+}
+
+/** The path's template names, `{p1}` and the like, in order. @param {string} path */
+const pathNames = (path) => [...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
+
+/** A value of the site shown as one line of printable ASCII. @param {string} s @param {number} max */
+const shown = (s, max) =>
+  String(s)
+    .replace(/[^\x20-\x7e]/g, "?")
+    .slice(0, max);
+
+/**
+ * A field's shape as a type in a few words: its TypeText, `object`, `array`, or `array of <t>`
+ * for a list of plain values.
+ * @param {FieldShape} shape @returns {string}
+ */
+function typeText(shape) {
+  if (typeof shape === "string") return shape;
+  if (Array.isArray(shape)) {
+    const [item] = shape;
+    if (item === undefined) return "array";
+    if (typeof item === "string") return `array of ${item}`;
+    return Array.isArray(item) ? "array of array" : "array";
+  }
+  return "object";
+}
+
+/**
+ * Appends a shape's fields as indented lines, SCHEMA_LEVELS deep, as the converter's signature
+ * shows a schema's properties: an object's under it, a list of objects' under the list.
+ * @param {Record<string, FieldShape>} fields @param {number} level @param {string[]} lines
+ */
+function renderFields(fields, level, lines) {
+  if (level > SCHEMA_LEVELS) return;
+  for (const [name, shape] of Object.entries(fields)) {
+    lines.push(`${"  ".repeat(level)}${name} ${typeText(shape)}`);
+    const inner = Array.isArray(shape) ? shape[0] : shape;
+    if (inner !== undefined && typeof inner === "object" && !Array.isArray(inner)) {
+      renderFields(inner, level + 1, lines);
+    }
+  }
+}
+
+/**
+ * The signature's detail (behaviour 10 of agent-apis): parameters, the body or a GraphQL
+ * operation's variables, and the reply with its status and fields, at most SIGNATURE_CHARS.
+ * @param {RecordedOperation} op @param {Param[]} params
+ */
+function signatureOf(op, params) {
+  /** @type {string[]} */
+  const lines = [];
+  for (const [place, title] of /** @type {const} */ ([
+    ["path", "Path parameters:"],
+    ["query", "Query parameters:"],
+  ])) {
+    const list = params.filter((p) => p.in === place);
+    if (list.length === 0) continue;
+    lines.push(title);
+    for (const p of list) lines.push(`  ${p.name}${p.required ? "*" : ""} ${p.type}`);
+  }
+  if (op.kind === "graphql" && op.graphql) {
+    lines.push(`GraphQL ${op.graphql.type} ${op.graphql.name}`);
+    const variables = Object.entries(op.graphql.variables);
+    if (variables.length > 0) {
+      lines.push("Variables (the body):");
+      for (const [name, type] of variables) lines.push(`  ${name} ${type}`);
+    }
+  } else if (op.body?.type === "json") {
+    lines.push("Body (application/json):");
+    renderFields(op.body.fields, 1, lines);
+  } else if (op.body) {
+    lines.push(`Body: ${shown(op.body.contentType, MAX_CONTENT_TYPE)}, not supported`);
+  }
+  lines.push(`Reply (${op.status}, ${op.replyTop}):`);
+  renderFields(op.reply, 1, lines);
+  let text = lines.join("\n");
+  // A reply with no field shown ends at its head line.
+  if (text.endsWith(":") && lines.at(-1)?.startsWith("Reply")) text = text.slice(0, -1);
+  return text.length <= SIGNATURE_CHARS ? text : `${text.slice(0, SIGNATURE_CHARS - 1)}…`;
+}
+
+/**
+ * The index's body: a JSON body's top-level names, or a GraphQL operation's variables, as
+ * optional fields; a body of another type as one Vimma does not send.
+ * @param {RecordedOperation} op @returns {{ body: Body | null, bodyFields: string[] }}
+ */
+function bodyOf(op) {
+  /** @param {string[]} names @returns {{ body: Body, bodyFields: string[] }} */
+  const json = (names) => ({
+    body: {
+      media: "json",
+      contentType: "application/json",
+      required: false,
+      fields: names.map((name) => ({ name, required: false })),
+      moreFields: 0,
+    },
+    bodyFields: names,
+  });
+  if (op.kind === "graphql" && op.graphql) return json(Object.keys(op.graphql.variables));
+  if (op.body?.type === "json") return json(Object.keys(op.body.fields));
+  if (op.body) {
+    return {
+      body: {
+        media: "other",
+        contentType: shown(op.body.contentType, MAX_CONTENT_TYPE),
+        required: true,
+        fields: [],
+        moreFields: 0,
+      },
+      bodyFields: [],
+    };
+  }
+  return { body: null, bodyFields: [] };
+}
+
+/**
+ * One recorded operation as an index entry, with nothing shared with the description.
+ * @param {RecordedOperation} op @param {readonly string[]} readOps @returns {Operation}
+ */
+function entryOf(op, readOps) {
+  /** @type {Param[]} */
+  const params = [
+    ...pathNames(op.path).map((name) => ({
+      name,
+      in: /** @type {const} */ ("path"),
+      required: true,
+      type: "string",
+    })),
+    // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.mjs).
+    ...(op.kind === "graphql" ? [] : op.query).map((name) => ({
+      name,
+      in: /** @type {const} */ ("query"),
+      required: false,
+      type: "string",
+    })),
+  ];
+  const { body, bodyFields } = bodyOf(op);
+  /** @type {RecordedCall} */
+  const recorded = {
+    host: op.host,
+    from: op.from,
+    read: readOf(op, readOps),
+    callable: op.callable,
+    status: op.status,
+    replyTop: op.replyTop,
+    replyAlways: [...op.replyAlways],
+    bodyFields,
+    ...(op.kind === "graphql" && op.graphql
+      ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
+      : {}),
+    derived: structuredClone(op.derived),
+  };
+  return {
+    id: op.id,
+    declared: true,
+    method: op.method,
+    path: op.path,
+    summary: "",
+    tags: [op.id],
+    params,
+    body,
+    signature: signatureOf(op, params),
+    servers: [{ url: `https://${op.host}`, variables: {} }],
+    recorded,
+  };
+}
+
+/**
+ * The operation index of agent-apis for a recorded description (behaviour 22).
+ * @param {RecordedDescription} description
+ * @param {{ readOps?: readonly string[] }} [options]  the file's `read_ops`: the writes the user
+ *   relabelled as reads (behaviour 20). It never relabels DELETE, PUT, PATCH, or a GraphQL
+ *   mutation or subscription (gap G10).
+ * @returns {ApiIndex}
+ */
+export function recordedIndex(description, { readOps = [] } = {}) {
+  return {
+    version: INDEX_VERSION,
+    openapi: "recorded",
+    title: description.site,
+    servers: [`https://${description.site}`],
+    templates: [],
+    schemes: [],
+    operations: description.operations.map((op) => entryOf(op, readOps)),
+    dropped: description.dropped,
+    truncated: false,
+  };
+}
