@@ -199,9 +199,6 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
 
 /// Where a recorded service's operations came from (docs/specs/recorded-apis.md, I13).
 const RECORDED_FROM: &str = "recorded from the site's own requests";
-// Whose sign-in a call uses is not said: an agent CLI that the built-in agent runs connects
-// through vimma-ctl mcp too, and its calls use its conversation's container (recorded-apis
-// behaviours 24 and 41), which no result carries yet (behaviour 44).
 /// What a seen list's operations are, in place of a description.
 const AS_RECORDED: &str = "the site's requests as Vimma recorded them";
 /// How an agent gets a seen list's operations approved (recorded-apis behaviour 16).
@@ -210,7 +207,10 @@ const NOT_APPROVED: &str =
 
 /// `vimma_api_propose`'s result for a recording (recorded-apis behaviours 18 and 19): the name
 /// tried, kept or widened, and its operations, nothing of the recording's. A try reads only, and
-/// so do the operations a widening adds until the user keeps them.
+/// so do the operations a widening adds until the user keeps them. Whose sign-in a call uses is
+/// not said, here or in `recorded_marks`: an agent CLI that the built-in agent runs connects
+/// through vimma-ctl mcp too, and its calls use its conversation's container (recorded-apis
+/// behaviours 24 and 41), which no result carries yet (behaviour 44).
 fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
     let name = field(result, key)?;
     if !is_service_name(name) {
