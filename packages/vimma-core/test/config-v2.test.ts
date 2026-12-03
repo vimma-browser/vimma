@@ -804,6 +804,10 @@ describe("[mcp]", () => {
       apiPerMinute: 120,
       apiPropose: "ask",
       saveMaxChars: 500000,
+      recordMaxMinutes: 30,
+      recordMaxRequests: 1000,
+      recordedReadsPerDay: 1000,
+      recordedWritesPerDay: 200,
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -858,6 +862,10 @@ describe("[mcp]", () => {
         "api_per_minute = 5",
         'api_propose = "off"',
         "save_max_chars = 5000000",
+        "record_max_minutes = 120",
+        "record_max_requests = 10",
+        "recorded_reads_per_day = 5000",
+        "recorded_writes_per_day = 0",
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -876,6 +884,10 @@ describe("[mcp]", () => {
       apiPerMinute: 5,
       apiPropose: "off",
       saveMaxChars: 5000000,
+      recordMaxMinutes: 120,
+      recordMaxRequests: 10,
+      recordedReadsPerDay: 5000,
+      recordedWritesPerDay: 0,
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);
