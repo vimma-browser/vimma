@@ -247,8 +247,10 @@ the [user guide](guide.md); planned work is on the
 - Token counts are the provider's; a server that reports none is estimated from the characters
   sent. Cost is shown, and `max_cost` applies, only for a provider with `price_in` and
   `price_out` in `config.toml`, in whatever currency those are.
-- Conversations share the agent workspace's cookies and logins with each other and with MCP
-  agents; only their tabs are apart.
+- Each conversation has a container of its own inside the agent workspace, and no cookie is
+  copied into it: a conversation starts signed out, and a site that needs an account is signed in
+  to again in each conversation that uses it ([the agent's tabs](guide.md#the-agents-tabs)). MCP
+  agents, by contrast, all share the agent workspace's own container, with its cookies and logins.
 - A stored reply may quote page text, since the agent writes its replies from what it read.
 - On a Linux system without libsecret, the key that encrypts stored conversations and API keys
   is kept in the profile, so they are protected as Firefox's saved passwords are: by a primary
