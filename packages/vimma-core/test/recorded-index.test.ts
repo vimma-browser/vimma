@@ -356,6 +356,8 @@ describe("documentOperation", () => {
     "query A { x } }",
     "fragment F on Query { x }",
     "subscriptionX A { x }",
+    "query SearchProducts mutation Del { x }",
+    "query A { x } fragment F mutation B { y }",
     "",
   ])("%j is refused", (document) => {
     expect(documentOperation(document)).toBeNull();

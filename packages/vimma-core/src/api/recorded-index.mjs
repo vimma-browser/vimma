@@ -84,12 +84,13 @@ export function documentOperation(document) {
   /** @type {{ type: "query" | "mutation" | "subscription", name: string | null }[]} */
   const operations = [];
   for (const h of heads) {
-    if (/^fragment\s/.test(h)) continue;
+    if (/^fragment\s+[A-Za-z_]\w*\s+on\s+[A-Za-z_]\w*\s*(?:@[\s\S]*)?$/.test(h)) continue;
     if (h === "") {
       operations.push({ type: "query", name: null });
       continue;
     }
-    const m = /^(query|mutation|subscription)(?![\w])\s*([A-Za-z_]\w*)?/.exec(h);
+    // After the name, only variable definitions and directives: the head names one operation.
+    const m = /^(query|mutation|subscription)(?!\w)\s*([A-Za-z_]\w*)?\s*(?:[(@][\s\S]*)?$/.exec(h);
     if (!m) return null;
     const type = /** @type {"query" | "mutation" | "subscription"} */ (m[1]);
     operations.push({ type, name: m[2] ?? null });
