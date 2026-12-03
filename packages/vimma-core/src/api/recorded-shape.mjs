@@ -177,15 +177,22 @@ const isFieldName = (name) =>
 
 /**
  * Whether a name that FIELD_NAME allows still reads as data rather than as a name the site's
- * program chose (gap G6): a dotted name (`john.smith`, a token's parts), a run of three digits
- * (`order12345`), or eight hex characters or `-` with a digit among them (a UUID or a hash that
- * starts with a letter). `line1` and `v2Items` stay names.
+ * program chose (gap G6): a dotted name (`john.smith`, a token's parts); digits at two places or
+ * more than two in all (`order12345`, `t3_abc12x`, `dQw4w9WgXcQ`); eight hex characters or `-`
+ * with a digit among them (a UUID or a hash that starts with a letter); or a change of case
+ * between letters more often than a camelCase name has (`XyZaBcDeFgHi`). `line1`, `v2Items`
+ * and `productIdForCartLine` stay names.
  * @param {string} name
  */
-const looksLikeData = (name) =>
-  name.includes(".") ||
-  /\d{3}/.test(name) ||
-  [...name.matchAll(/[0-9a-fA-F-]{8,}/g)].some((m) => /\d/.test(m[0]));
+function looksLikeData(name) {
+  if (name.includes(".")) return true;
+  const digitRuns = name.match(/\d+/g) ?? [];
+  if (digitRuns.length > 1 || digitRuns.join("").length > 2) return true;
+  if ([...name.matchAll(/[0-9a-fA-F-]{8,}/g)].some((m) => /\d/.test(m[0]))) return true;
+  const letters = name.replace(/[^A-Za-z]/g, "");
+  const changes = (letters.match(/[a-z](?=[A-Z])/g) ?? []).length;
+  return changes >= 4 && changes * 3 > letters.length;
+}
 
 /**
  * A JSON value's shape to `levels` levels, with no value in it.
@@ -522,9 +529,9 @@ function readObservation(observation, site) {
   const o = /** @type {Record<string, unknown>} */ (observation);
   if (typeof o.url !== "string" || typeof o.method !== "string") return null;
   const url = new URL(o.url);
-  if (url.pathname.length > MAX_PATH_CHARS || url.pathname.split("/").length > MAX_SEGMENTS + 1) {
-    return null;
-  }
+  // Too long to record, though still read for behaviour 8's words, so excludedBy stays true to it.
+  const tooLong =
+    url.pathname.length > MAX_PATH_CHARS || url.pathname.split("/").length > MAX_SEGMENTS + 1;
   const method = o.method.toUpperCase();
   const pageHost = typeof o.pageHost === "string" ? o.pageHost.toLowerCase() : "";
   const contentType = typeof o.requestContentType === "string" ? o.requestContentType : "";
@@ -559,6 +566,7 @@ function readObservation(observation, site) {
   return {
     o,
     url,
+    tooLong,
     method,
     pageHost,
     contentType,
@@ -581,7 +589,12 @@ function exclusion(r) {
   if (readsAsPaying(`${r.sub(r.url.hostname)} ${r.sub(r.pageHost)} ${path}`)) return "path";
   const graphqls = [...(r.graphql ? [r.graphql] : []), ...r.sentGraphql];
   // GraphQL whose operation has no name and no readable document says nothing of what it does.
-  if (graphqls.some((g) => g.name === null && g.document === null && g.words.length === 0)) {
+  // A query with a literal is recorded as before, a REST write that cannot be called (gap G3).
+  if (
+    graphqls.some(
+      (g) => g.name === null && g.document === null && g.words.length === 0 && g.type !== "query",
+    )
+  ) {
     return "operation";
   }
   if (readsAsPaying(graphqls.flatMap((g) => g.words).join(" / "))) return "operation";
@@ -1008,6 +1021,7 @@ export class RecordingShapes {
   #takes(r) {
     const { url, o } = r;
     return (
+      !r.tooLong &&
       url.protocol === "https:" &&
       HOST_NAME.test(url.hostname) &&
       url.port === "" &&

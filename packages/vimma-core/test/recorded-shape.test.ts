@@ -794,6 +794,19 @@ describe("review findings", () => {
     expect(shapeOf({ order12345: 1 })).toBe("object");
     expect(shapeOf({ deadbeef9: 1 })).toBe("object");
     expect(shapeOf({ constructor: 1 })).toBe("object");
+    for (const id of [
+      "dQw4w9WgXcQ",
+      "sJk2Hq9Lm4Pz7Xw1",
+      "t3_abc12x",
+      "XyZaBcDeFgHiJkLmNoPq",
+      "x509Cert",
+    ]) {
+      expect(shapeOf({ [id]: 1 }), id).toBe("object");
+    }
+    expect(shapeOf({ productIdForCartLine: 1, md5Hash: "x" })).toEqual({
+      productIdForCartLine: "number",
+      md5Hash: "string",
+    });
     expect(shapeOf({ line1: 1, address2: "x", v2Items: [] })).toEqual({
       line1: "number",
       address2: "string",

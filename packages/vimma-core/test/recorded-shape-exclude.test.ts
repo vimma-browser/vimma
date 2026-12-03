@@ -291,6 +291,28 @@ describe("review findings", () => {
     ).toBe("operation");
   });
 
+  test("an anonymous query whose document holds a literal is recorded, not excluded", () => {
+    const o = post(
+      "https://shop.example/graphql",
+      "application/json",
+      '{"query":"{ search(q: \\"oat\\") { a } }"}',
+    );
+    expect(excludedBy(o)).toBeNull();
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(o)).toBe("seen");
+    expect(shapes.description(DAY).operations[0]).toMatchObject({
+      kind: "rest",
+      read: false,
+      callable: false,
+    });
+  });
+
+  test("a checkout path too long to record still reads as excluded", () => {
+    expect(excludedBy(obs({ url: "https://shop.example/checkout/" + "a/".repeat(40) }))).toBe(
+      "path",
+    );
+  });
+
   test("a path encoded twice", () => {
     expect(excludedBy(obs({ url: "https://shop.example/api/%2563heckout" }))).toBe("path");
   });
