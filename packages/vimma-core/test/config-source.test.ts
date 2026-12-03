@@ -49,9 +49,11 @@ describe("resolveSourcePath", () => {
 });
 
 describe("formatConfigTemplate", () => {
-  const text = formatConfigTemplate();
+  // Made in each test, not once for the describe: Stryker counts a test as reaching only the code
+  // that runs inside it.
 
   test("means exactly the defaults: every setting is commented out", () => {
+    const text = formatConfigTemplate();
     const r = parseConfig(text);
     const none = parseConfig("");
     expect(r.errors).toEqual([]);
@@ -72,6 +74,7 @@ describe("formatConfigTemplate", () => {
   });
 
   test("says what it is and how to use it, and lists every default binding", () => {
+    const text = formatConfigTemplate();
     expect(text.startsWith("# Vimma config")).toBe(true);
     expect(text).toContain(":source");
     expect(text).not.toMatch(/^schema\b/m);
@@ -81,6 +84,7 @@ describe("formatConfigTemplate", () => {
   });
 
   test("its header, all comments, says how to edit it, that saves reload, :config and ctrl+b ?", () => {
+    const text = formatConfigTemplate();
     const header = text.slice(0, text.indexOf("\n\n[keys]")).split("\n");
     expect(header.every((line) => line.startsWith("#"))).toBe(true);
     const said = header.join("\n");

@@ -39,7 +39,15 @@ import {
   normalizeHex,
 } from "./theme.mjs";
 import { resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
-import { formatPath, locateKeys, parsePath, parseToml, setTomlKeys, tomlLiteral } from "./toml.mjs";
+import {
+  formatPath,
+  locateKeys,
+  parsePath,
+  parseToml,
+  setTomlKeys,
+  tomlLiteral,
+  tomlTypeName,
+} from "./toml.mjs";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
 import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
@@ -419,17 +427,6 @@ const MAX_FONT = 200;
 const FONT_FORBIDDEN = /["';{}\\<>]/;
 const HOME = /^(?:https?:\/\/|about:)\S+$/;
 
-/** @param {unknown} v */
-function typeName(v) {
-  if (Array.isArray(v)) return "an array";
-  if (v instanceof Date) return "a date";
-  if (typeof v === "object") return "a table";
-  // parsed with integersAsBigInt: TOML integers are BigInt, TOML floats are numbers
-  if (typeof v === "bigint") return "an integer";
-  if (typeof v === "number") return "a float";
-  return typeof v === "string" ? "a string" : "a boolean";
-}
-
 /**
  * @param {unknown} v
  * @returns {v is Record<string, unknown>}
@@ -501,7 +498,8 @@ function validate(raw, warnings = []) {
   const fail = (path, message, suggestion) =>
     problems.push(suggestion ? { path, message, suggestion } : { path, message });
   /** @param {Path} path @param {unknown} v @param {string} expected */
-  const typeError = (path, v, expected) => fail(path, `expected ${expected}, got ${typeName(v)}`);
+  const typeError = (path, v, expected) =>
+    fail(path, `expected ${expected}, got ${tomlTypeName(v)}`);
   /**
    * @param {Path} path
    * @param {unknown} v

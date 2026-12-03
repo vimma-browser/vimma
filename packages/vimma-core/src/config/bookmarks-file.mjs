@@ -17,7 +17,7 @@
  */
 import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.mjs";
 import { hasControl } from "../text/strings.mjs";
-import { locateKeys, parseToml } from "./toml.mjs";
+import { locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
 
 /** @import { BookmarkletsSetting } from "../ui/bookmarks.mjs" */
 /** @import { Path } from "./toml.mjs" */
@@ -104,16 +104,6 @@ const TYPE_SEPARATOR = 3;
  *   | { op: "remove", guid: string }
  *   | { op: "reorder", parentGuid: string, guids: string[] }} MirrorOp
  */
-
-/** @param {unknown} v */
-function typeName(v) {
-  if (Array.isArray(v)) return "an array";
-  if (v instanceof Date) return "a date";
-  if (typeof v === "object" && v !== null) return "a table";
-  if (typeof v === "bigint") return "an integer";
-  if (typeof v === "number") return "a float";
-  return typeof v === "string" ? "a string" : "a boolean";
-}
 
 /**
  * @param {unknown} v
@@ -259,7 +249,7 @@ function readTable(name, raw, lineOf, errors, budget) {
   const subfolders = new Map();
   for (const { key, value, line } of lines) {
     if (typeof value !== "string") {
-      errors.push({ line, message: `expected a URL string, got ${typeName(value)}` });
+      errors.push({ line, message: `expected a URL string, got ${tomlTypeName(value)}` });
       continue;
     }
     const path = splitPath(key, MAX_BOOKMARK_DEPTH);
@@ -392,7 +382,7 @@ export function parseBookmarksFile(text) {
     if (!isTable(value)) {
       errors.push({
         line: lineOf([key]) ?? 0,
-        message: `expected [bookmarks.<workspace>] tables, got ${typeName(value)}`,
+        message: `expected [bookmarks.<workspace>] tables, got ${tomlTypeName(value)}`,
       });
       continue;
     }
@@ -896,14 +886,17 @@ export function planMirror(input) {
   const mirroredIn = new Map();
   for (const r of resolved) {
     if (!r.node) continue;
-    for (const n of subtree(r.node)) {
-      // A table's folder inside another's belongs to its own table.
-      if (n.guid && !(usedFolders.has(n.guid) && n !== r.node) && !mirroredIn.has(n.guid)) {
-        mirroredIn.set(n.guid, r.table.name);
-      }
+    const stack = [r.node];
+    while (stack.length) {
+      const n = /** @type {PlacesNode} */ (stack.pop());
+      // A table's folder inside another's belongs to its own table with all it holds, so that
+      // table's sweep reaches them in this run: its own walk, or the held tables' loop below,
+      // maps them.
+      if (n !== r.node && n.guid && usedFolders.has(n.guid)) continue;
+      if (n.guid) mirroredIn.set(n.guid, r.table.name);
+      for (const c of n.children ?? []) stack.push(c);
     }
   }
-  for (const r of resolved) if (r.node) mirroredIn.set(r.folder, r.table.name);
   // A held table's items belong to it, so no other table claims or removes them.
   for (const h of held) {
     if (h.node) for (const n of subtree(h.node)) if (n.guid) mirroredIn.set(n.guid, h.table.name);
