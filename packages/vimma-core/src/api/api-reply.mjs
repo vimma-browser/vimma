@@ -228,7 +228,7 @@ function shownMedia(media) {
   return `${top}/*${suffix}`;
 }
 
-const isJson = (/** @type {string} */ media) =>
+export const isJson = (/** @type {string} */ media) =>
   /^application\/(?:[\w.!#$&^-]*\+)?json$/.test(media);
 const isText = (/** @type {string} */ media) =>
   media.startsWith("text/") || /^application\/(?:[\w.!#$&^-]*\+)?xml$/.test(media);

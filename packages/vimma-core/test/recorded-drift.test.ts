@@ -1,0 +1,233 @@
+// The drift signals of a recorded operation (docs/specs/recorded-apis.md behaviour 29): a reply
+// of another status class, a reply that is not JSON, a top-level field of the shape missing, and
+// a GraphQL reply that reports an unknown persisted query, at any status (phase 0 found status
+// 200). A 429, a 529 and a reply with Retry-After are the site's back-off, never drift. Whether a
+// signal marks the operation stale at once is the caller's policy, not this module's.
+import { describe, expect, test } from "vitest";
+import { driftOf, staleError, staleText } from "../src/api/recorded-drift.mjs";
+
+/** The fixture's REST read `get-api-products-p1`, as driftOf needs it. */
+const PRODUCT = {
+  status: 200,
+  replyTop: "object" as const,
+  replyAlways: ["id", "name", "price"],
+};
+/** The fixture's GraphQL read `api:query-SearchProducts`. */
+const SEARCH = {
+  status: 200,
+  replyTop: "object" as const,
+  replyAlways: ["data"],
+  graphql: {
+    name: "SearchProducts",
+    type: "query" as const,
+    variables: { term: "string", first: "number" },
+    hash: "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556",
+    document: null,
+    transport: "post" as const,
+  },
+};
+const JSON_TYPE = "application/json; charset=utf-8";
+const GOOD = JSON.stringify({ id: 1, name: "Oat drink", price: { amount: 2, currency: "EUR" } });
+
+/** A reply as the host hands it over. */
+const reply = (status: number, text: string, contentType = JSON_TYPE, retryAfter?: string) =>
+  retryAfter === undefined
+    ? { status, contentType, text }
+    : { status, contentType, text, retryAfter };
+
+describe("no drift", () => {
+  test("a reply of the recorded class with every field, extra fields and other types", () => {
+    expect(driftOf(PRODUCT, reply(200, GOOD))).toBeNull();
+    expect(driftOf(PRODUCT, reply(203, GOOD, "application/json"))).toBeNull();
+    // Types are not compared, and a field the shape does not hold is no drift.
+    expect(
+      driftOf(PRODUCT, reply(200, JSON.stringify({ id: "1", name: null, price: 2, more: [] }))),
+    ).toBeNull();
+    // A +json type is JSON.
+    expect(driftOf(PRODUCT, reply(200, GOOD, "application/problem+json"))).toBeNull();
+  });
+
+  test("a recorded array or other reply is checked by its kind only", () => {
+    const list = { status: 200, replyTop: "array" as const, replyAlways: [] };
+    expect(driftOf(list, reply(200, "[]"))).toBeNull();
+    const other = { status: 201, replyTop: "other" as const, replyAlways: [] };
+    expect(driftOf(other, reply(201, '"ok"'))).toBeNull();
+    expect(driftOf(other, reply(201, "true"))).toBeNull();
+    expect(driftOf(other, reply(201, "null"))).toBeNull();
+  });
+
+  test("a 429, a 529 and a reply with Retry-After are back-off, whatever else they hold", () => {
+    expect(driftOf(PRODUCT, reply(429, "<html>slow down</html>", "text/html"))).toBeNull();
+    expect(driftOf(PRODUCT, reply(529, "{}"))).toBeNull();
+    expect(driftOf(PRODUCT, reply(503, "<html>busy</html>", "text/html", "120"))).toBeNull();
+    // Retry-After on a reply of the recorded class still says wait, not drift.
+    expect(
+      driftOf(PRODUCT, reply(200, "{}", JSON_TYPE, "Wed, 03 Dec 2026 12:00:00 GMT")),
+    ).toBeNull();
+    // Even an unknown persisted query, sent with a back-off, is not drift: the site said wait.
+    const pq = JSON.stringify({ errors: [{ extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }] });
+    expect(driftOf(SEARCH, reply(429, pq))).toBeNull();
+  });
+
+  test("a GraphQL reply with other errors, or data, is no persisted-query drift", () => {
+    const other = JSON.stringify({ data: null, errors: [{ message: "term is too short" }] });
+    expect(driftOf(SEARCH, reply(200, other))).toBeNull();
+    const ok = JSON.stringify({ data: { search: { items: [], total: 0 } } });
+    expect(driftOf(SEARCH, reply(200, ok))).toBeNull();
+  });
+});
+
+describe("status (behaviour 29: another status class)", () => {
+  test("a reply of another class", () => {
+    for (const status of [101, 301, 404, 422, 401, 500]) {
+      expect(driftOf(PRODUCT, reply(status, "{}"))).toEqual({
+        signal: "status",
+        detail: `status ${status}, recorded ${PRODUCT.status}`,
+      });
+    }
+  });
+
+  test("the class of the recorded status, not 2xx, is the one expected", () => {
+    const created = { status: 404, replyTop: "object" as const, replyAlways: ["error"] };
+    expect(driftOf(created, reply(410, JSON.stringify({ error: "gone" })))).toBeNull();
+    expect(driftOf(created, reply(200, JSON.stringify({ error: "x" })))?.signal).toBe("status");
+  });
+
+  test("a missing field on a reply of another class is the class's drift", () => {
+    expect(driftOf(PRODUCT, reply(404, JSON.stringify({ message: "no such product" })))).toEqual({
+      signal: "status",
+      detail: "status 404, recorded 200",
+    });
+  });
+});
+
+describe("not-json (behaviour 29: an HTML page or a challenge)", () => {
+  test("a reply whose type is not JSON", () => {
+    for (const contentType of ["text/html; charset=utf-8", "text/plain", "", "application/xml"]) {
+      expect(driftOf(PRODUCT, reply(200, GOOD, contentType))).toEqual({
+        signal: "not-json",
+        detail: "the reply is not JSON",
+      });
+    }
+  });
+
+  test("a reply typed JSON whose text does not parse", () => {
+    expect(driftOf(PRODUCT, reply(200, "<!doctype html><p>Checking your browser"))).toEqual({
+      signal: "not-json",
+      detail: "the reply is not JSON",
+    });
+    expect(driftOf(PRODUCT, reply(200, ""))?.signal).toBe("not-json");
+  });
+
+  test("not-json wins over the status class, so that the caller sees what came back", () => {
+    // A sign-in page or a challenge at 403: the caller has the status too.
+    expect(driftOf(PRODUCT, reply(403, "<html>", "text/html"))?.signal).toBe("not-json");
+  });
+});
+
+describe("field (behaviour 29: a top-level field of the shape is missing)", () => {
+  test("a name of replyAlways missing from a reply of the recorded class", () => {
+    expect(driftOf(PRODUCT, reply(200, JSON.stringify({ id: 1, name: "x" })))).toEqual({
+      signal: "field",
+      detail: "the reply has no price",
+    });
+    // The first missing name in the shape's order.
+    expect(driftOf(PRODUCT, reply(200, JSON.stringify({ price: 1 })))).toEqual({
+      signal: "field",
+      detail: "the reply has no id",
+    });
+  });
+
+  test("a name inherited from Object.prototype is not a field of the reply", () => {
+    const op = { status: 200, replyTop: "object" as const, replyAlways: ["constructor"] };
+    expect(driftOf(op, reply(200, "{}"))).toEqual({
+      signal: "field",
+      detail: "the reply has no constructor",
+    });
+    expect(driftOf(op, reply(200, JSON.stringify({ constructor: 1 })))).toBeNull();
+  });
+
+  test("a reply of another kind than recorded", () => {
+    expect(driftOf(PRODUCT, reply(200, "[1, 2]"))).toEqual({
+      signal: "field",
+      detail: "the reply is an array, recorded an object",
+    });
+    expect(driftOf(PRODUCT, reply(200, "null"))).toEqual({
+      signal: "field",
+      detail: "the reply is a single value, recorded an object",
+    });
+    const list = { status: 200, replyTop: "array" as const, replyAlways: [] };
+    expect(driftOf(list, reply(200, "{}"))).toEqual({
+      signal: "field",
+      detail: "the reply is an object, recorded an array",
+    });
+    const other = { status: 200, replyTop: "other" as const, replyAlways: [] };
+    expect(driftOf(other, reply(200, "[]"))).toEqual({
+      signal: "field",
+      detail: "the reply is an array, recorded a single value",
+    });
+  });
+});
+
+describe("persisted-query (behaviour 29, phase 0 finding 4)", () => {
+  const notFound = JSON.stringify({
+    errors: [
+      {
+        message: "PersistedQueryNotFound",
+        extensions: { code: "PERSISTED_QUERY_NOT_FOUND" },
+      },
+    ],
+  });
+  const expected = {
+    signal: "persisted-query",
+    detail: "the site no longer knows the persisted query of SearchProducts",
+  };
+
+  test("at status 200, as phase 0 found it", () => {
+    expect(driftOf(SEARCH, reply(200, notFound))).toEqual(expected);
+  });
+
+  test("at any other status, too", () => {
+    expect(driftOf(SEARCH, reply(400, notFound))).toEqual(expected);
+    expect(driftOf(SEARCH, reply(500, notFound))).toEqual(expected);
+  });
+
+  test("by the code alone, or by the message alone, in any error of the list", () => {
+    const byCode = JSON.stringify({
+      errors: [{ message: "other" }, { extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }],
+    });
+    expect(driftOf(SEARCH, reply(200, byCode))).toEqual(expected);
+    const byMessage = JSON.stringify({ errors: [{ message: "PersistedQueryNotFound" }] });
+    expect(driftOf(SEARCH, reply(200, byMessage))).toEqual(expected);
+  });
+
+  test("errors that are not a list of objects are not read as one", () => {
+    for (const errors of [
+      "PERSISTED_QUERY_NOT_FOUND",
+      { code: "PERSISTED_QUERY_NOT_FOUND" },
+      [null, "PersistedQueryNotFound", { extensions: null }, { extensions: "x" }],
+    ]) {
+      const text = JSON.stringify({ data: {}, errors });
+      expect(driftOf(SEARCH, reply(200, text))).toBeNull();
+    }
+  });
+
+  test("a REST operation's reply naming the code is no persisted-query drift", () => {
+    const op = { status: 200, replyTop: "object" as const, replyAlways: ["errors"] };
+    expect(driftOf(op, reply(200, notFound))).toBeNull();
+  });
+});
+
+describe("the texts", () => {
+  test("staleError names the operation and the service, and sends the agent to the pages", () => {
+    expect(staleError("shop", "get-api-products-p1")).toBe(
+      "get-api-products-p1 of shop no longer matches the site: Vimma refuses it until the user " +
+        "records shop again (:api record shop). Use the site's pages",
+    );
+  });
+
+  test("staleText counts the stale operations for :api", () => {
+    expect(staleText(1)).toBe("stale (1 operation)");
+    expect(staleText(2)).toBe("stale (2 operations)");
+  });
+});
