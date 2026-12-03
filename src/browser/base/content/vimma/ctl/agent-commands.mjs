@@ -56,6 +56,7 @@ import {
   proposeWhat,
   takenAs,
 } from "../core/api-propose.mjs";
+import { checkRecordedProposal } from "../core/recorded-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import {
   BATCH_PACE_MS,
@@ -1681,6 +1682,19 @@ const COMMANDS = {
       );
     }
     proposalCounts.set(conn, made + 1);
+    // docs/specs/recorded-apis.md behaviour 5, I13: without spec and base (the validator lets
+    // through both or neither) the proposal names a recording. Vimma has no seen list to offer
+    // yet (vimma.feature.api_record is unfinished), so it is refused with who starts one, before
+    // anything is asked.
+    if (args.spec === undefined || args.base === undefined) {
+      const checked = checkRecordedProposal(args, {
+        description: null,
+        running: false,
+        inForce: null,
+      });
+      if ("error" in checked) throw new AgentError("invalid-args", checked.error);
+      throw new AgentError("failed", "recorded services are not available");
+    }
     // agent-apis behaviours 37 and 55: a name in force for this agent (a kept service, or its
     // own try) is not taken here; the proposal may widen it, checked once its values are.
     const widens = typeof args.name === "string" && ApiHost.widenable(args.name, conn);

@@ -21,6 +21,7 @@ import { isCtlVersion } from "./ctl-version.mjs";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
+import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
 import { parseKey } from "../keys/keys.mjs";
 import { MODES } from "../keys/modes.mjs";
 import { STEPS } from "../system/setup-steps.mjs";
@@ -825,10 +826,32 @@ const isApiOnly = (v) =>
   );
 
 /**
+ * A recording's `only` (docs/specs/recorded-apis.md behaviour 16): 1 to 20 seen operation ids,
+ * each of the characters an id is made of (behaviour 11), so that no id holds a space and the
+ * question's and the list's marks stay Vimma's. Whether each is in the seen list is the
+ * browser's check (recorded-propose.mjs), which alone has the list.
+ * @param {unknown} v @returns {v is string[]}
+ */
+const isRecordedOnly = (v) =>
+  Array.isArray(v) &&
+  v.length >= MIN_PROPOSED_IDS &&
+  v.length <= MAX_PROPOSED_IDS &&
+  v.every((id) => typeof id === "string" && RECORDED_ID.test(id));
+
+/**
+ * Whether a proposal names a recording rather than a published API: neither `spec` nor `base`
+ * (recorded-apis behaviour 16). One of the two alone is neither, and refused.
+ * @param {Obj} args
+ */
+const proposesRecording = (args) => !("spec" in args) && !("base" in args);
+
+/**
  * `agent-api-propose` (agent-apis behaviours 22 and 35, decisions 21 and 30): a name, a `spec`,
  * a `base`, a `purpose` and an optional `only`, and nothing that could set a token, `write`,
  * `read_ops` or any other key of the entry. The browser checks the two addresses against
- * behaviour 4 and `only` against decision 26 (api-propose.mjs) before it asks.
+ * behaviour 4 and `only` against decision 26 (api-propose.mjs) before it asks. A proposal of a
+ * recording (recorded-apis behaviour 16) gives neither address, and `only` is then 1 to 20 seen
+ * operation ids; `spec` and `base` come together or not at all.
  * @param {Obj} args @param {string[]} errors
  */
 function checkAgentApiProposeArgs(args, errors) {
@@ -836,12 +859,17 @@ function checkAgentApiProposeArgs(args, errors) {
   if (!isApiService(args.name)) {
     errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
   }
-  for (const key of ["spec", "base"]) {
-    if (!isApiAddress(args[key])) {
-      errors.push(
-        `${key} must be an address of 1 to ${MAX_API_ADDRESS} printable ASCII characters ` +
-          "without spaces",
-      );
+  const recording = proposesRecording(args);
+  if (!recording && !("spec" in args && "base" in args)) {
+    errors.push(PROPOSE_TOGETHER);
+  } else if (!recording) {
+    for (const key of ["spec", "base"]) {
+      if (!isApiAddress(args[key])) {
+        errors.push(
+          `${key} must be an address of 1 to ${MAX_API_ADDRESS} printable ASCII characters ` +
+            "without spaces",
+        );
+      }
     }
   }
   if (!isApiPurpose(args.purpose)) {
@@ -850,13 +878,22 @@ function checkAgentApiProposeArgs(args, errors) {
         "to do with the service",
     );
   }
-  if ("only" in args && !isApiOnly(args.only)) {
+  if (recording) {
+    if (!isRecordedOnly(args.only)) errors.push(RECORDED_ONLY);
+  } else if ("only" in args && !isApiOnly(args.only)) {
     errors.push(
       `only must be a list of at most ${MAX_API_ONLY} tags or paths of 1 to ` +
         `${MAX_API_ONLY_CHARS} printable characters`,
     );
   }
 }
+
+const PROPOSE_TOGETHER =
+  "spec and base are given together, for a published API; leave both out to propose " +
+  "operations of a recording";
+const RECORDED_ONLY =
+  `only must be a list of ${MIN_PROPOSED_IDS} to ${MAX_PROPOSED_IDS} operation ids of the ` +
+  "recording, from vimma_api_find: 1 to 100 of letters, digits, _ . / : and -";
 
 /** @param {Obj} m @param {string[]} errors */
 function checkRequest(m, errors) {
@@ -966,8 +1003,9 @@ function checkRequest(m, errors) {
  *       calls?: undefined, save_as?: string }
  *     | { calls: { operation: string, args?: Record<string, unknown>,
  *       body?: Record<string, unknown> }[], operation?: undefined, save_as?: undefined }),
- *   "agent-api-propose": { name: string, spec: string, base: string, purpose: string,
- *     only?: string[] },
+ *   "agent-api-propose": { name: string, purpose: string }
+ *     & ({ spec: string, base: string, only?: string[] }
+ *     | { spec?: undefined, base?: undefined, only: string[] }),
  *   "agent-save": { name: string, content: unknown },
  * }} AgentArgs
  * @typedef {keyof AgentArgs} AgentCommand
@@ -1090,8 +1128,13 @@ export function parseAgentRequest(command, given) {
   }
   if (command === "agent-api-propose") {
     const { name, spec, base, purpose, only } = args;
-    if (!isApiService(name) || !isApiAddress(spec) || !isApiAddress(base)) return null;
-    if (!isApiPurpose(purpose) || ("only" in args && !isApiOnly(only))) return null;
+    if (!isApiService(name) || !isApiPurpose(purpose)) return null;
+    // recorded-apis behaviour 16: a recording's proposal carries no address, only seen ids.
+    if (proposesRecording(args)) {
+      return isRecordedOnly(only) ? { command, args: { name, purpose, only: [...only] } } : null;
+    }
+    if (!isApiAddress(spec) || !isApiAddress(base)) return null;
+    if ("only" in args && !isApiOnly(only)) return null;
     return {
       command,
       args: { name, spec, base, purpose, ...(isApiOnly(only) ? { only: [...only] } : {}) },
@@ -1657,7 +1700,19 @@ function checkApiFindResult(result, errors) {
       }
       noExtraFields(
         s,
-        ["name", "host", "auth", "token", "operations", "proposed", "tried", "left_out"],
+        [
+          "name",
+          "host",
+          "auth",
+          "token",
+          "operations",
+          "proposed",
+          "tried",
+          "left_out",
+          "recorded",
+          "approved",
+          "stale",
+        ],
         errors,
         `${at}.`,
       );
@@ -1676,21 +1731,51 @@ function checkApiFindResult(result, errors) {
       if ("left_out" in s && (!isCount(s.left_out) || s.left_out === 0)) {
         errors.push(`${at}.left_out must be a positive integer when present`);
       }
+      checkRecordedRow(s, at, errors);
     });
     return;
   }
   checkFields(result, "result", { strings: ["service"] }, errors);
+  // recorded-apis behaviour 15: a seen list nobody approved yet says so, and only as false.
+  if ("approved" in result && result.approved !== false) {
+    errors.push("result.approved must be false when present");
+  }
   if (kinds[0] === "operations") {
-    noExtraFields(result, ["service", "operations", "count"], errors, "result.");
+    noExtraFields(result, ["service", "operations", "count", "approved"], errors, "result.");
     if (!insideDelimiters(result.operations)) {
       errors.push("result.operations must be inside the untrusted-content delimiters");
     }
     if (!isCount(result.count)) errors.push("result.count must be a non-negative integer");
   } else {
-    noExtraFields(result, ["service", "signature"], errors, "result.");
+    noExtraFields(result, ["service", "signature", "approved"], errors, "result.");
     if (!insideDelimiters(result.signature)) {
       errors.push("result.signature must be inside the untrusted-content delimiters");
     }
+  }
+}
+
+/**
+ * A recorded service's markers in `agent-api-find`'s list (recorded-apis behaviours 15 and 29):
+ * `recorded` only as true; with it, `approved` only as false (a seen list nobody approved yet)
+ * and `stale`, a positive count. A recorded service has no token: its calls carry the
+ * container's cookies (behaviour 24), so its row says `auth: "none"` and `token: false`.
+ * @param {Obj} s @param {string} at @param {string[]} errors
+ */
+function checkRecordedRow(s, at, errors) {
+  if ("recorded" in s && s.recorded !== true) {
+    errors.push(`${at}.recorded must be true when present`);
+  }
+  if ("approved" in s && s.approved !== false) {
+    errors.push(`${at}.approved must be false when present`);
+  }
+  if ("stale" in s && (!isCount(s.stale) || s.stale === 0)) {
+    errors.push(`${at}.stale must be a positive integer when present`);
+  }
+  if (s.recorded !== true && ("approved" in s || "stale" in s)) {
+    errors.push(`${at}.approved and stale are for a recorded service`);
+  }
+  if (s.recorded === true && (s.auth !== "none" || s.token !== false)) {
+    errors.push(`${at} is recorded: its auth is "none" and its token false`);
   }
 }
 
@@ -1780,9 +1865,13 @@ function checkApiBatchResult(result, errors) {
  */
 function checkApiProposeResult(result, errors) {
   const key = "tried" in result ? "tried" : "widened" in result ? "widened" : "added";
-  noExtraFields(result, [key, "operations"], errors, "result.");
+  noExtraFields(result, [key, "operations", "recorded"], errors, "result.");
   checkFields(result, "result", { strings: [key] }, errors);
   if (!isCount(result.operations)) errors.push("result.operations must be a non-negative integer");
+  // recorded-apis behaviour 18: a proposal of a recording says so, and only as true.
+  if ("recorded" in result && result.recorded !== true) {
+    errors.push("result.recorded must be true when present");
+  }
 }
 
 /**

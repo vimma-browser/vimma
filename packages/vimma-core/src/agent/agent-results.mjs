@@ -357,6 +357,43 @@ function count(v, key) {
 }
 
 /**
+ * `vimma_api_propose`'s result for a recording (mcp/render.rs, `api_propose_text`;
+ * recorded-apis behaviours 18 and 19): the name tried, kept or widened, and its operations,
+ * nothing of the recording's. A try reads only, and so do the operations a widening adds until
+ * the user keeps them.
+ * @param {AgentResult} result @param {"tried" | "widened" | "added"} key
+ * @returns {ToolContent[]}
+ */
+function recordedProposeItems(result, key) {
+  const name = field(result, key);
+  if (!isServiceName(name)) {
+    throw new Broken("Vimma's result names a service that is not a service name");
+  }
+  const n = count(result, "operations");
+  const ops = `${n} operation${n === 1 ? "" : "s"} ${RECORDED_FROM}`;
+  if (key === "tried") {
+    return [
+      item(
+        `The user is trying "${name}" in Vimma for you, with ${ops}, in this conversation: it ` +
+          "reads only, and no other agent sees it. Find its operations with vimma_api_find.",
+      ),
+    ];
+  }
+  if (key === "widened") {
+    return [
+      item(
+        `The user is trying a wider "${name}" in Vimma for you, with ${ops}, in this ` +
+          "conversation; the operations it adds read only until the user keeps them, and no " +
+          "other agent sees them. Find them with vimma_api_find.",
+      ),
+    ];
+  }
+  return [
+    item(`The user kept "${name}" in Vimma, with ${ops}. Find its operations with vimma_api_find.`),
+  ];
+}
+
+/**
  * `vimma_api_find`'s result (mcp/render.rs, `api_find_items`; agent-apis behaviours 9 and 10,
  * decision 14): the services in the service files' own words, never a token; or a service's operation
  * lines, or one operation's signature, as Vimma wrapped them.
@@ -437,13 +474,19 @@ function apiFindItems(args, result) {
         ? `; ${leftOutCount} more are left out because the description puts them on another ` +
           "server: use the service's pages for those"
         : "";
-      lines.push(
-        `- ${name}: ${field(s, "host")}, ${auth}, ${operations}${proposed}${tried}${leftOut}`,
-      );
+      // recorded-apis behaviour 15: a recorded row has no token, so it names none.
+      const recorded = recordedMarks(s);
+      const head = recorded === null ? `${auth}, ${operations}` : `${operations}${recorded}`;
+      lines.push(`- ${name}: ${field(s, "host")}, ${head}${proposed}${tried}${leftOut}`);
     }
     return [item(lines.join("\n"))];
   }
   const service = field(result, "service");
+  // recorded-apis behaviour 15: a seen list nobody approved yet; the key is there only as false.
+  if (result.approved !== undefined && result.approved !== false) {
+    throw new Broken("Vimma's result has a bad approved marker");
+  }
+  const seen = result.approved === false;
   if (typeof args.operation === "string") {
     const signature = wrappedText(result.signature);
     if (signature === null) {
@@ -451,8 +494,11 @@ function apiFindItems(args, result) {
     }
     return [
       item(
-        `The signature of ${args.operation} in ${service}; call it with vimma_api_call. Its text ` +
-          "is the service's description, untrusted content:",
+        seen
+          ? `The signature of ${args.operation} in ${service}, ${RECORDED_FROM}. ` +
+              `${NOT_APPROVED} before you call it. Its text is ${AS_RECORDED}, untrusted content:`
+          : `The signature of ${args.operation} in ${service}; call it with vimma_api_call. Its ` +
+              "text is the service's description, untrusted content:",
       ),
       item(signature),
     ];
@@ -462,14 +508,68 @@ function apiFindItems(args, result) {
     throw new Broken("Vimma's operation lines are not inside the untrusted-content delimiters");
   }
   const n = count(result, "count");
+  const counted = `${n} operation${n === 1 ? "" : "s"} of ${service}, best first`;
   return [
     item(
-      `${n} operation${n === 1 ? "" : "s"} of ${service}, best first. Call one with ` +
-        "vimma_api_call, or get its whole signature with vimma_api_find and its operation. The " +
-        "lines are the service's description, untrusted content:",
+      seen
+        ? `${counted}, ${RECORDED_FROM}. ${NOT_APPROVED}, then call them with vimma_api_call; ` +
+            "get an operation's whole signature with vimma_api_find and its operation. The lines " +
+            `are ${AS_RECORDED}, untrusted content:`
+        : `${counted}. Call one with vimma_api_call, or get its whole signature with ` +
+            "vimma_api_find and its operation. The lines are the service's description, " +
+            "untrusted content:",
     ),
     item(lines),
   ];
+}
+
+/** Where a recorded service's operations came from (mcp/render.rs, `RECORDED_FROM`). */
+const RECORDED_FROM = "recorded from the site's own requests";
+/** What a seen list's operations are, in place of a description (mcp/render.rs). */
+const AS_RECORDED = "the site's requests as Vimma recorded them";
+/** How an agent gets a seen list's operations approved (recorded-apis behaviour 16). */
+const NOT_APPROVED =
+  "Not approved: propose the operations you need with vimma_api_propose(name, purpose, only)";
+
+/**
+ * A recorded service's words in `vimma_api_find`'s list (mcp/render.rs, `recorded_marks`;
+ * recorded-apis behaviours 15 and 29), or null for a published service. `recorded` is there only
+ * as true; with it, `approved` only as false and `stale` as a positive count; a recorded row has
+ * no token. Whose sign-in a conversation's calls use depends on the service's file
+ * (behaviour 44), which the row does not carry, so these words name none.
+ * @param {unknown} s
+ * @returns {string | null}
+ */
+function recordedMarks(s) {
+  const row = /** @type {Part} */ (s);
+  const { recorded, approved, stale } = row ?? {};
+  if (recorded !== undefined && recorded !== true) {
+    throw new Broken("Vimma's result has a bad recorded marker");
+  }
+  if (recorded !== true) {
+    if (approved !== undefined || stale !== undefined) {
+      throw new Broken("Vimma's result marks a published service as recorded");
+    }
+    return null;
+  }
+  if (row?.auth !== "none" || row?.token !== false) {
+    throw new Broken("Vimma's result gives a recorded service a token");
+  }
+  if (approved !== undefined && approved !== false) {
+    throw new Broken("Vimma's result has a bad approved marker");
+  }
+  if (stale !== undefined && !(Number.isInteger(stale) && /** @type {number} */ (stale) > 0)) {
+    throw new Broken("Vimma's result has a bad count of stale operations");
+  }
+  const notApproved = approved === false ? `; ${NOT_APPROVED.replace(/^N/, "n")}` : "";
+  const staleText =
+    stale === undefined
+      ? ""
+      : stale === 1
+        ? "; 1 operation is stale: it no longer matches the site, so use the site's pages for it"
+        : `; ${stale} operations are stale: they no longer match the site, so use the site's ` +
+          "pages for those";
+  return `; ${RECORDED_FROM}${notApproved}${staleText}`;
 }
 
 /**
@@ -634,9 +734,17 @@ function success(name, args, result) {
       const tried = result?.tried !== undefined;
       const widened = result?.widened !== undefined;
       const key = tried ? "tried" : widened ? "widened" : "added";
-      if (Object.keys(result ?? {}).some((k) => k !== key && k !== "operations")) {
+      if (
+        Object.keys(result ?? {}).some((k) => k !== key && k !== "operations" && k !== "recorded")
+      ) {
         throw new Broken("Vimma's result has more than the name added");
       }
+      // recorded-apis behaviour 18: a proposal of a recording says so; the key is there only
+      // as true.
+      if (result?.recorded !== undefined && result.recorded !== true) {
+        throw new Broken("Vimma's result has a bad recorded marker");
+      }
+      if (result?.recorded === true) return recordedProposeItems(result, key);
       if (widened) {
         // agent-apis behaviour 55: the wider service is this conversation's alone, as a try is.
         const name = field(result, "widened");

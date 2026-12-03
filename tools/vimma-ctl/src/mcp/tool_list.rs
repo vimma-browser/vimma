@@ -936,6 +936,9 @@ fn api_call_tool() -> Value {
     )
 }
 
+/// docs/specs/recorded-apis.md behaviour 16, I13: one tool proposes a published API (with
+/// `spec` and `base`) or operations of a recording the user made (without them), so the tool
+/// list keeps decision 11's budget; only `name` and `purpose` are required.
 fn api_propose_tool() -> Value {
     let only = object([
         ("type", text("array")),
@@ -945,24 +948,29 @@ fn api_propose_tool() -> Value {
             text(
                 "At most 16 tags, or paths starting with /, to keep; needed above 100 \
                  operations, and a refusal lists the tags. To widen a service you have, propose \
-                 it again with the same spec and base and the tags or paths to add.",
+                 it again with the same spec and base and the tags or paths to add. For a \
+                 recording: 1 to 20 operation ids from vimma_api_find, required.",
             ),
         ),
     ]);
     tool(
         "vimma_api_propose",
         "Vimma: propose an API",
-        "Ask the user to add an API you found to Vimma: a name, the https address of its \
-         OpenAPI 3 description in JSON, the https base its requests go to, and your purpose. \
-         Vimma asks the user every time, who may try it for you alone or keep it; it is \
-         read-only, without a token.",
+        "Ask the user to add an API to Vimma: a name and your purpose, with the https address of \
+         an OpenAPI 3 description in JSON and the https base its requests go to, or, for a \
+         recording vimma_api_find lists, only the operations you need. Vimma asks the user \
+         every time, who may try it for you alone or keep it; a published API is read-only, \
+         without a token.",
         schema(
             object([
                 (
                     "name",
                     string_property("1 to 32 of a-z, 0-9 and -, starting with a letter."),
                 ),
-                ("spec", string_property("The description's address.")),
+                (
+                    "spec",
+                    string_property("The description's address; with base, or neither."),
+                ),
                 (
                     "base",
                     string_property("The address every request starts with."),
@@ -975,7 +983,7 @@ fn api_propose_tool() -> Value {
                 ),
                 ("only", only),
             ]),
-            &["name", "spec", "base", "purpose"],
+            &["name", "purpose"],
         ),
         hints([
             ("readOnlyHint", false),
@@ -1027,6 +1035,39 @@ mod tests {
                     "{name}: {text}"
                 );
             }
+        }
+    }
+
+    /// docs/specs/recorded-apis.md behaviours 5 and 16, I13: a proposal requires only a name and
+    /// a purpose, since a recording's takes no address; no tool and no argument starts a
+    /// recording, which only the user does.
+    #[test]
+    fn a_proposal_needs_no_address_and_no_tool_starts_a_recording() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let propose = list
+            .iter()
+            .find(|t| t.get("name") == Some(&s("vimma_api_propose")))
+            .unwrap();
+        assert_eq!(
+            at(propose, &["inputSchema", "required"]),
+            &Value::Array(vec![s("name"), s("purpose")])
+        );
+        let text = description_of("vimma_api_propose");
+        for says in ["recording", "vimma_api_find", "OpenAPI"] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
+        for tool in &list {
+            let name = match tool.get("name") {
+                Some(Value::String(n)) => n.clone(),
+                _ => panic!("{tool}"),
+            };
+            assert!(!name.contains("record"), "{name}");
+            let Value::Object(props) = at(tool, &["inputSchema", "properties"]) else {
+                panic!("{name}: no properties")
+            };
+            assert!(props.keys().all(|k| !k.contains("record")), "{name}");
         }
     }
 

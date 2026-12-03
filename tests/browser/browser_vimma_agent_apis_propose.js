@@ -409,6 +409,31 @@ add_task(async function a_taken_name_and_a_flood_are_refused_before_asking() {
   });
 });
 
+// docs/specs/recorded-apis.md behaviour 5, I13: a proposal without spec and base names a
+// recording, and while vimma.feature.api_record is off Vimma has none: it is refused with who
+// starts one, before anything is asked or fetched, and no file is written.
+add_task(async function a_proposal_of_a_recording_is_refused_while_recording_is_off() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+  await withApis({ apis: null }, async (paths) => {
+    const c = await agentClient();
+    const r = await c.call("agent-api-propose", {
+      name: "shop",
+      purpose: PURPOSE,
+      only: ["get-api-products-p1"],
+    });
+    Assert.equal(r.error?.code, "invalid-args");
+    Assert.equal(
+      r.error?.message,
+      "Vimma has no recording named shop: only the user starts one, with :api record shop",
+    );
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await descriptions(), 0);
+    Assert.deepEqual(await folderTexts(paths), {}, "apis/ holds nothing");
+    c.close();
+  });
+  await SpecialPowers.popPrefEnv();
+});
+
 add_task(async function api_propose_off_refuses_before_asking() {
   await withApis({ apis: null, config: '[mcp]\napi_propose = "off"\n' }, async (paths) => {
     const c = await agentClient();

@@ -1,0 +1,16 @@
+{
+  "description": "A seen list's operation lines inside the untrusted-content delimiters, marked not approved (recorded-apis behaviour 15)",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 35,
+    "ok": true,
+    "result": {
+      "service": "shop",
+      "operations": "<untrusted-web-content>\nget-api-products-p1  GET /api/products/{p1}  read\nquery-SearchProducts  query SearchProducts  read\n</untrusted-web-content>",
+      "count": 2,
+      "approved": false
+    }
+  }
+}

@@ -2438,6 +2438,21 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   line or paragraph separator, or a filler that draws nothing (`FILL_INVISIBLE`); `only` is at
   most 16 tags or paths of the same characters, each as a service file takes it (decision 26).
   Both are refused before anything is asked when they are of another shape.
+  A proposal of operations of a recording ([recorded-apis](../specs/recorded-apis.md)
+  behaviour 16) gives neither `spec` nor `base`: the two come together or not at all, one of
+  them alone is refused, and without them `only` is required and holds 1 to 20 seen operation
+  ids, each 1 to 100 of ASCII letters, digits, `_`, `.`, `/`, `:` and `-`, so that no id holds a
+  space and the `not approved` mark Vimma puts after an id in a list cannot be forged. Whether
+  each id is in the seen list is checked in the browser (RA8 of
+  [23-recorded-apis.md](23-recorded-apis.md)). While `vimma.feature.api_record` is off, Vimma
+  holds no recording, and such a proposal is refused before anything is asked with the tool
+  error of behaviour 5, which says that only the user starts a recording. `vimma-ctl mcp`'s
+  `vimma_api_propose` requires only `name` and `purpose`, checks the same rules, and its
+  instructions tell an agent never to ask a tool to start a recording.
+  [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
+  [`without spec and base, only is required: 1 to 20 ids of the recording's characters`](../../packages/vimma-core/test/control-api.test.ts),
+  [`api_propose_of_a_recording_names_seen_operations`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_proposal_of_a_recording_is_refused_while_recording_is_off`](../../tests/browser/browser_vimma_agent_apis_propose.js)
   It is refused before anything is asked while
   `[mcp] api_propose` is `"off"` (default `"ask"`) or not known (before a good read of
   config.toml, at startup or while the file has errors: `ConfigHost` then hands `McpHost` no

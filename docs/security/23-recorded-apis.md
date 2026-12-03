@@ -35,8 +35,16 @@ container's origin attributes carries that container's cookies and no other's (M
   kept and that the site may not allow automated use. No agent tool, page or control-socket
   command **never** starts, stops or approves one: `vimma_api_propose` for a name that is not
   recorded, and any tool argument that asks for a recording, is a tool error that says you
-  start one with `:api record <name>` (spec behaviours 1, 2 and 5, decision 1).
-  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  start one with `:api record <name>` (spec behaviours 1, 2 and 5, decision 1). The control
+  protocol has no command that names a recording, no API command or MCP tool takes an argument
+  that asks for one, and the MCP instructions tell an agent never to ask a tool to start one:
+  [`no command of any role or version names a recording`](../../packages/vimma-core/test/control-api.test.ts),
+  [`no API command takes an argument that asks for a recording`](../../packages/vimma-core/test/control-api.test.ts),
+  [`a_proposal_needs_no_address_and_no_tool_starts_a_recording`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`the_instructions_say_only_the_user_starts_a_recording`](../../tools/vimma-ctl/src/mcp/instructions.rs),
+  [`a_proposal_of_a_recording_is_refused_while_recording_is_off`](../../tests/browser/browser_vimma_agent_apis_propose.js).
+  The commands, the notice and the stop: **⚠ gap**
+  ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA2. While a recording runs, the status bar of every window **must** show its mark with the
   name and the number of seen operations (`● rec shop 9`), for as long as any request is
   observed (behaviour 3). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))

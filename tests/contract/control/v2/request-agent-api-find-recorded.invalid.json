@@ -1,0 +1,13 @@
+{
+  "description": "No argument of agent-api-find asks for a recording: only the user starts one (recorded-apis behaviour 5)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 34,
+    "command": "agent-api-find",
+    "args": {
+      "service": "shop",
+      "record": true
+    }
+  }
+}
