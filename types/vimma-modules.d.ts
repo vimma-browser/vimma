@@ -127,6 +127,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/prompt-keys.mjs": typeof import("../src/browser/base/content/vimma/core/prompt-keys.mjs");
   "chrome://browser/content/vimma/core/recorded-caps.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-caps.mjs");
   "chrome://browser/content/vimma/core/recorded-description.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-description.mjs");
+  "chrome://browser/content/vimma/core/recorded-diff.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-diff.mjs");
   "chrome://browser/content/vimma/core/recorded-drift.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-drift.mjs");
   "chrome://browser/content/vimma/core/recorded-propose.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-propose.mjs");
   "chrome://browser/content/vimma/core/recorded-shape.mjs": typeof import("../src/browser/base/content/vimma/core/recorded-shape.mjs");
