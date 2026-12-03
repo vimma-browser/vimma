@@ -2422,4 +2422,19 @@ describe("a conversation's notices name the program, the title apart", () => {
       "stopped a request to example.com by claude-code · Foo (mcp)",
     );
   });
+
+  // agent-chat-v2 V5: the desktop notification shows outside Vimma (a lock screen, a shared
+  // screen), so it names the program and never the conversation's title.
+  test("the desktop notification names the program alone", () => {
+    const show = { ...conv, tool: "vimma_show", what: {} };
+    expect(agentAlertText(show)).toBe(
+      "claude-code asks to use Vimma's agent workspace (show you a page)",
+    );
+    const opens = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
+    expect(agentAlertText(opens)).not.toContain(title);
+    const mcp = { ...show, conn: 5, label: { client: "claude-code · Foo (mcp)" } };
+    expect(agentAlertText(mcp)).toBe(
+      "claude-code · Foo (mcp) asks to use Vimma's agent workspace (show you a page)",
+    );
+  });
 });

@@ -1437,11 +1437,15 @@ export function askedText(q) {
 
 /**
  * The desktop notification's text (decision 15): who and what kind of request, never a URL or
- * title, since notifications show on lock screens and in screen shares.
+ * title, since notifications show on lock screens and in screen shares. A conversation is named
+ * by its program alone, without its title (agent-chat-v2 V5); an MCP client's name stays whole.
  * @param {Asked} q
  */
 export function agentAlertText(q) {
-  return `${clientName(q.label)} ${askedText(q)}`;
+  const who = askerParts(q, true)
+    .map((p) => p.text)
+    .join("");
+  return `${who} ${askedText(q)}`;
 }
 
 /** What `:mcp log` says of each outcome (mcp-drive D14). */
