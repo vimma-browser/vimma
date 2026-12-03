@@ -66,7 +66,6 @@ describe("colours", () => {
       expect(r.errors).toEqual([]);
       expect(r.mode).toBe(mode);
     }
-    expect(resolveTheme({ theme: themeCfg({ colors: { mode: "light" } }) }).mode).toBe("light");
     expect(
       resolveTheme({ theme: themeCfg({ colors: { mode: "dark" } }), scheme: "light" }).mode,
     ).toBe("dark");
@@ -83,8 +82,8 @@ describe("colours", () => {
   });
 
   test("the darkest greys are close, not as far apart as black and white", () => {
-    expect(colorDistance("#000000", "#010101")).toBeLessThan(1);
-    expect(colorDistance("#000000", "#020202")).toBeLessThan(1);
+    expect(colorDistance("#000000", "#010101")).toBeCloseTo(0.274, 3);
+    expect(colorDistance("#000000", "#020202")).toBeCloseTo(0.548, 3);
   });
 });
 

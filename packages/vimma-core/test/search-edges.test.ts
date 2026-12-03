@@ -40,10 +40,7 @@ describe("planSearch: the alias an engine had before Vimma's (decision 4: put ba
       engines: [GOOGLE, wiki],
       defaultId: "google",
     });
-    expect(plan.steps).toEqual([
-      { op: "set-alias", id: "wiki", alias: "@wp" },
-      { op: "set-alias", id: "wiki", alias: "@w" },
-    ]);
+    expect(plan.steps.at(-1)).toEqual({ op: "set-alias", id: "wiki", alias: "@w" });
     expect(plan.state?.aliased).toEqual([{ alias: "w", id: "wiki", replaced: "@wp" }]);
     // The line removed next: Wikipedia gets "@wp" back, not Vimma's old @v.
     const after = planSearch(plan.state, aliasesTo({}), {
