@@ -102,13 +102,18 @@ container's origin attributes carries that container's cookies and no other's (M
   `base` is given. It asks one question every time, under any grant, with `t`, `k` and `n`
   only, naming every proposed operation; a tried recorded service only reads, a wider proposal asks again, and an agent's proposal **never** relabels a write as a read: only you do, in the picker (behaviours 16 to 20,
   decisions 4, 7 and 20).
+  Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
+  a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
+  to read, so nobody can see what it does): each stays a write and asks at every call.
   Tests so far (the checks and the question in core; the host's proposal waits on the recorder):
   [`an id the recording does not hold is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation off the site's own hosts is refused, by its host or by its page's`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation Vimma cannot send is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a recording that still runs is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the proposal names the site, the purpose and every operation, reads first`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)`](../../packages/vimma-core/test/recorded-propose.test.ts)
+  [`a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`read_ops never relabels a hash-only GraphQL operation of unknown type`](../../packages/vimma-core/test/recorded-index.test.ts),
+  [`an index that calls a GraphQL operation of unknown type a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the

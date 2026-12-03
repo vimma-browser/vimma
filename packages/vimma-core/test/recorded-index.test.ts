@@ -194,12 +194,17 @@ describe("recordedIndex", () => {
       expect(readOf(rest({ method: "GET", read: false }))).toBe(false);
     });
 
-    test("read_ops relabels a POST, and an unknown GraphQL type, as a read", () => {
+    test("read_ops relabels a POST as a read", () => {
       const post = rest({ id: "post-api-search", method: "POST", read: false });
       expect(readOf(post, ["post-api-search"])).toBe(true);
       expect(readOf(post, ["other"])).toBe(false);
+    });
+
+    test("read_ops never relabels a hash-only GraphQL operation of unknown type", () => {
       const unknown = gql({ id: "graphql-Search", read: false }, { type: "unknown" });
-      expect(readOf(unknown, ["graphql-Search"])).toBe(true);
+      expect(readOf(unknown, ["graphql-Search"])).toBe(false);
+      const [op] = recordedIndex(shop(unknown), { readOps: ["graphql-Search"] }).operations;
+      expect(operationLine(op!)).toContain("  write");
     });
 
     test("read_ops never relabels a DELETE, PUT, PATCH, mutation or subscription", () => {

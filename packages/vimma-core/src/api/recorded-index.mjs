@@ -42,9 +42,13 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
  * @property {readonly DerivedValue[]} derived
  */
 
-/** Methods and GraphQL types that `read_ops` never makes a read (gap G10). */
+/**
+ * Methods and GraphQL types that `read_ops` never makes a read (gap G10). An operation of
+ * `unknown` type is only ever sent as a persisted-query hash, with no document to read, so nobody
+ * can see whether it reads or writes.
+ */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
-const NEVER_READ_GRAPHQL = ["mutation", "subscription"];
+const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
 /** The longest content type shown for a body Vimma does not send. */
 const MAX_CONTENT_TYPE = 100;
 
@@ -114,7 +118,8 @@ export function graphqlSendable(g) {
  * Behaviour 12, then behaviour 20's relabel: a REST GET or HEAD, or a GraphQL query whatever its
  * method, is a read; anything else (a mutation sent by GET, a GraphQL operation of unknown type,
  * a GraphQL shape that cannot be sent as what it says) is a write unless `read_ops` names it,
- * which it never does for a DELETE, PUT or PATCH, a mutation or a subscription.
+ * which it never does for a DELETE, PUT or PATCH, a mutation, a subscription or an operation of
+ * unknown type.
  * @param {RecordedOperation} op @param {readonly string[]} readOps
  */
 function readOf(op, readOps) {
@@ -301,7 +306,7 @@ function entryOf(op, readOps) {
  * @param {RecordedDescription} description
  * @param {{ readOps?: readonly string[] }} [options]  the file's `read_ops`: the writes the user
  *   relabelled as reads (behaviour 20). It never relabels DELETE, PUT, PATCH, or a GraphQL
- *   mutation or subscription (gap G10).
+ *   mutation, subscription or operation of unknown type (gap G10).
  * @returns {ApiIndex}
  */
 export function recordedIndex(description, { readOps = [] } = {}) {

@@ -630,14 +630,18 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     no age rule, because a meaning that changed would go unnoticed; and refusing the service
     after 90 days, because it would break a weekly task that still works.
 20. **The user can label a write as a read before keeping; ids are never renamed.** `r` in the
-    picker (behaviour 20) marks a seen write as a read, because the user who opens the picker
-    is looking at the operation's method, path template and fields at that moment, and
-    without the label a search sent as `POST` would ask at every call of the first task. An
-    agent's proposal carries no label, because the label decides whether a call runs without
-    a question (decision 9). Ids cannot be renamed, because ids derived from the traffic are
-    what a new recording's diff compares (behaviour 30). Rejected: labelling only after the
-    keep, in the service's view, because the first task would then ask at every search
-    before the user could act.
+    picker (behaviour 20) marks a seen write as a read, because the user who opens the picker is
+    looking at the operation's method, path template and fields at that moment, and without the
+    label a search sent as `POST` would ask at every call of the first task. The label never applies
+    to a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or a GraphQL operation of
+    unknown type (only ever sent as a persisted-query hash, with no document to read): these stay
+    writes and ask at every call, because the method or type says the operation changes something,
+    and for an operation of unknown type nobody, the user included, can see whether it reads or
+    writes. An agent's proposal carries no label, because the label decides whether a call runs
+    without a question (decision 9). Ids cannot be renamed, because ids derived from the traffic are
+    what a new recording's diff compares (behaviour 30). Rejected: labelling only after the keep, in
+    the service's view, because the first task would then ask at every search before the user could
+    act.
 21. **A container without a cookie for the site sends nothing.** A call is refused before
     anything is asked or sent when the caller's container holds no cookie for any of the
     site's own hosts (behaviour 24), because a site answers a signed-out request with its
@@ -760,7 +764,8 @@ Written first and seen to fail, in the phase that builds each part.
 - `recorded-shape-exclude.test.ts`: order, checkout and payment words in a path, an operation
   name and field names; `PAY_PHRASES`; the payment-signal flag.
 - `recorded-index.test.ts`: a recorded description compiles to the operation index; reads and
-  writes by method and GraphQL type; unknown kinds are writes; a relabelled read.
+  writes by method and GraphQL type; unknown kinds are writes; a relabelled read; never a
+  relabelled GraphQL operation of unknown type.
 - `apis-file.test.ts`: `source = "recorded"` with `site`; refused beside `spec`, `base`,
   `auth` and `[headers]`.
 - `config` tests: the four keys of behaviour 34 default to 30, 1,000, 1,000 and 200; a value

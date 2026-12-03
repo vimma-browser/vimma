@@ -498,6 +498,18 @@ describe("buildRecordedRequest: the review's findings", () => {
     expect(refusal(() => build("post-api-basket-items", {}, {}, del))).toContain("not usable");
   });
 
+  test("an index that calls a GraphQL operation of unknown type a read is refused", () => {
+    const unknown = indexOf(gql({ id: "u", read: false }, { type: "unknown" }));
+    const forged = {
+      ...unknown,
+      operations: unknown.operations.map((o) => ({
+        ...o,
+        recorded: { ...o.recorded!, read: true },
+      })),
+    };
+    expect(refusal(() => build("u", {}, {}, forged))).toContain("not usable");
+  });
+
   test("a GraphQL operation without its shape is not callable", () => {
     const bare: RecordedOperation = { ...SEARCH };
     delete bare.graphql;
