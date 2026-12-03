@@ -43,8 +43,9 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
  */
 
 /**
- * Methods and GraphQL types that `read_ops` never makes a read (gap G10). An `unknown` type is a
- * persisted-query hash with no document: nobody can see whether it reads or writes.
+ * Methods and GraphQL types that `read_ops` never makes a read (gap G10). An operation of
+ * `unknown` type is only ever sent as a persisted-query hash, with no document to read, so nobody
+ * can see whether it reads or writes.
  */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
 const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
@@ -305,7 +306,7 @@ function entryOf(op, readOps) {
  * @param {RecordedDescription} description
  * @param {{ readOps?: readonly string[] }} [options]  the file's `read_ops`: the writes the user
  *   relabelled as reads (behaviour 20). It never relabels DELETE, PUT, PATCH, or a GraphQL
- *   mutation or subscription (gap G10).
+ *   mutation, subscription or operation of unknown type (gap G10).
  * @returns {ApiIndex}
  */
 export function recordedIndex(description, { readOps = [] } = {}) {

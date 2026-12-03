@@ -101,8 +101,11 @@ function graphqlOf(rec, op, unusable) {
   // Its query, by GET, is Vimma's to build.
   if (op.params.some((p) => p.in !== "path")) unusable();
   if (!graphqlSendable(/** @type {GraphqlShape} */ (g))) unusable();
-  // Only `read_ops` makes a write a read, and never a mutation or a subscription.
-  if (rec.read && (type === "mutation" || type === "subscription")) unusable();
+  // Only `read_ops` makes a write a read, and never a mutation, a subscription or an operation
+  // of unknown type.
+  if (rec.read && (type === "mutation" || type === "subscription" || type === "unknown")) {
+    unusable();
+  }
   return g;
 }
 
