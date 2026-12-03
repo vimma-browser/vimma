@@ -196,7 +196,7 @@ const listed = (reads, writes) =>
  * `only`, `reads` and `writes` are the whole proposal's, which `:mcp request` shows.
  * @param {RecordedProposal} proposal
  * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[],
- *   keepWrites?: boolean, signIn?: "conversation" | "workspace" }} [options]
+ *   keepWrites?: boolean, signIn: "conversation" | "workspace" }} options
  *   `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
  *   write and `write` is true after `:api keep` (keptWrite), so that its hint says the keep gives
  *   writes; `signIn`: whose sign-in the calls of the operations it adds use, said on the question
@@ -204,7 +204,7 @@ const listed = (reads, writes) =>
  */
 export function recordedProposeWhat(
   proposal,
-  { lifetime = "connection", adds, keepWrites = false, signIn = "conversation" } = {},
+  { lifetime = "connection", adds, keepWrites = false, signIn },
 ) {
   const asked = adds === undefined ? null : new Set(adds);
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp

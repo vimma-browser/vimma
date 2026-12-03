@@ -295,11 +295,11 @@ export function callAsk(service, request, { proposedHere }) {
  * @param {Pick<ApiService, "sharedSignIn">} service
  * @param {{ conversation: boolean }} caller  a conversation of the built-in agent, an agent CLI
  *   it runs included
- * @returns {"own" | "workspace"}
+ * @returns {"conversation" | "workspace"}  in the words callWhat and recordedProposeWhat take
  */
 export function signInContainer(service, { conversation }) {
   if (!conversation) return "workspace";
-  return service.sharedSignIn === true ? "workspace" : "own";
+  return service.sharedSignIn === true ? "workspace" : "conversation";
 }
 
 /**
@@ -318,7 +318,9 @@ export function signInAskDue(service, { conversation, tried, ownCookie, workspac
     recorded &&
     conversation &&
     !tried &&
-    (service.sharedSignIn ?? null) === null &&
+    // null only: a parsed file gives null or a boolean, and a service built in memory without
+    // the key (a try) has no file whose line could be absent.
+    service.sharedSignIn === null &&
     !ownCookie &&
     workspaceCookie
   );
@@ -689,8 +691,12 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
         token,
       ),
       body: wrapUntrusted(
-        // Scrubbed whole, then cut, so that no cut leaves part of the token behind.
-        `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,
+        // Scrubbed whole, then cut, so that no cut leaves part of the token behind. The reply of
+        // a read a derived value comes from may carry that value in its target, which Vimma
+        // cannot tell from a page's address, so its target is not shown (recorded-apis 27).
+        omit?.length
+          ? "Location: (withheld: the reply holds a value Vimma sends for you)"
+          : `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,
       ),
       status: net.status ?? 0,
       problem:
@@ -706,7 +712,22 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
       request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
     );
   }
-  const { text, secrets } = leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
+  const trimmed = leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
+  const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
+  const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
+  if (!("text" in trimmed)) {
+    // A 2xx reply is what the agent asked for, and it cannot be shown. A failed one (a sign-in
+    // page at 401 or 403) keeps its status and what to do about it, without its body.
+    if (net.status >= 200 && net.status < 300) throw new ApiAgentError(trimmed.withheld);
+    return {
+      header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
+      body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),
+      status: net.status,
+      ...(retryAfter ? { retryAfter } : {}),
+      ...(problem ? { problem } : {}),
+    };
+  }
+  const { text, secrets } = trimmed;
   /** @type {{ header: string, body: string }} */
   let shaped;
   try {
@@ -731,9 +752,8 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     }
     throw new ApiAgentError(e.message);
   }
-  const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
-  const next = nextOf(scrubToken(net.link ?? "", token));
-  const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
+  // The derived values too: a next page's address may carry one as well.
+  const next = nextOf(scrubToken(net.link ?? "", secrets));
   return {
     ...shaped,
     status: net.status,
@@ -746,21 +766,22 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
 /**
  * A reply's text without the fields a derived value comes from (recorded-apis behaviour 27), and
  * the secrets to withhold from it: the token's, and each value taken out, wherever else the reply
- * holds it. A reply that holds such fields and is not a JSON object is not shown, since the
+ * holds it. A reply that holds such fields and is not a JSON object is `withheld`, since the
  * fields cannot be found in it to be left out.
  * @param {string} text  @param {readonly string[] | undefined} omit
  * @param {import("./api-reply.mjs").Secrets | undefined} token
- * @returns {{ text: string, secrets: import("./api-reply.mjs").Secrets | undefined }}
- * @throws {ApiAgentError}
+ * @returns {{ text: string, secrets: import("./api-reply.mjs").Secrets | undefined }
+ *   | { withheld: string }}
  */
 function leftOut(text, omit, token) {
   if (!omit?.length) return { text, secrets: token };
   const out = withoutDerivedFields(text, omit);
   if (!out) {
-    throw new ApiAgentError(
-      "the reply of this operation holds a value Vimma sends for you, and Vimma could not read " +
-        "it to leave that value out, so it is not shown: use the service's pages",
-    );
+    return {
+      withheld:
+        "the reply of this operation holds a value Vimma sends for you, and Vimma could not " +
+        "read it to leave that value out, so it is not shown: use the service's pages",
+    };
   }
   if (!out.values.length) return { text: out.text, secrets: token };
   const held = typeof token === "string" ? [token] : (token ?? []);
@@ -789,11 +810,9 @@ export function callSave(request, net, shape) {
     return callResult(request, net, shape);
   }
   if (status < 200 || status >= 300) return callResult(request, net, shape);
-  const { text, secrets } = leftOut(
-    new TextDecoder("utf-8").decode(bytes),
-    shape.omit,
-    shape.token,
-  );
+  const trimmed = leftOut(new TextDecoder("utf-8").decode(bytes), shape.omit, shape.token);
+  if (!("text" in trimmed)) throw new ApiAgentError(trimmed.withheld);
+  const { text, secrets } = trimmed;
   try {
     const page = savePage({
       status,
@@ -809,7 +828,7 @@ export function callSave(request, net, shape) {
         page,
         bytes: bytes.length,
         values: page.values,
-        link: scrubToken(net.link ?? "", shape.token),
+        link: scrubToken(net.link ?? "", secrets),
       },
     };
   } catch (e) {

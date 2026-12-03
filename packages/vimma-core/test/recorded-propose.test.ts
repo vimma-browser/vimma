@@ -177,7 +177,9 @@ describe("checkRecordedProposal (behaviour 16)", () => {
     const more = accepted({ only: [WRITE] }, { inForce: [READ] });
     expect(more.adds).toEqual([WRITE]);
     expect(more.proposal.only).toEqual([READ, WRITE]);
-    expect(recordedProposeWhat(more.proposal, { adds: more.adds }).only).toEqual([READ, WRITE]);
+    expect(
+      recordedProposeWhat(more.proposal, { adds: more.adds, signIn: "conversation" as const }).only,
+    ).toEqual([READ, WRITE]);
     expect(refused({ only: [READ] }, { inForce: [READ, WRITE] })).toBe(
       "shop holds every operation you named already: use it (vimma_api_find)",
     );
@@ -212,7 +214,7 @@ describe("a widening's limits (behaviour 19)", () => {
 describe("recordedProposeWhat (behaviour 17)", () => {
   test("the question's what names every operation, reads first, and the site", () => {
     const { proposal } = accepted();
-    expect(recordedProposeWhat(proposal)).toEqual({
+    expect(recordedProposeWhat(proposal, { signIn: "conversation" as const })).toEqual({
       proposal: true,
       recorded: true,
       name: "shop",
@@ -233,14 +235,15 @@ describe("recordedProposeWhat (behaviour 17)", () => {
 
   test("a conversation's proposal says how long its try lasts", () => {
     const { proposal } = accepted();
-    expect(recordedProposeWhat(proposal, { lifetime: "conversation" }).lifetime).toBe(
-      "conversation",
-    );
+    expect(
+      recordedProposeWhat(proposal, { lifetime: "conversation", signIn: "conversation" as const })
+        .lifetime,
+    ).toBe("conversation");
   });
 
   test("a widening shows only what it adds", () => {
     const { proposal, adds } = accepted({ only: [GQL, READ, WRITE] }, { inForce: [READ] });
-    const what = recordedProposeWhat(proposal, { adds });
+    const what = recordedProposeWhat(proposal, { adds, signIn: "conversation" as const });
     expect(what).toMatchObject({
       widen: true,
       added: [GQL, WRITE],
@@ -255,10 +258,16 @@ describe("recordedProposeWhat (behaviour 17)", () => {
   });
 
   test("a proposal of reads only, or of writes only, names one list", () => {
-    expect(recordedProposeWhat(accepted({ only: [READ] }).proposal).detail).toBe(
+    expect(
+      recordedProposeWhat(accepted({ only: [READ] }).proposal, { signIn: "conversation" as const })
+        .detail,
+    ).toBe(
       'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · for "weekly groceries"',
     );
-    expect(recordedProposeWhat(accepted({ only: [WRITE] }).proposal).detail).toBe(
+    expect(
+      recordedProposeWhat(accepted({ only: [WRITE] }).proposal, { signIn: "conversation" as const })
+        .detail,
+    ).toBe(
       "shop (recorded) on shop.example · 1 of 3 operations: post-api-basket-items (writes, " +
         'asked) · for "weekly groceries"',
     );
@@ -329,9 +338,15 @@ describe("keptWrite: what a kept widening does to write (behaviour 19, decision 
 
   test("a widening's question says that :api keep gives writes only when it will", () => {
     const r = accepted({ only: [WRITE] }, { inForce: [READ] });
-    const keep = recordedProposeWhat(r.proposal, { adds: r.adds, keepWrites: true });
+    const keep = recordedProposeWhat(r.proposal, {
+      adds: r.adds,
+      keepWrites: true,
+      signIn: "conversation" as const,
+    });
     expect(keep).toMatchObject({ widen: true, keepWrites: true });
-    expect(recordedProposeWhat(r.proposal, { adds: r.adds })).not.toHaveProperty("keepWrites");
+    expect(
+      recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
+    ).not.toHaveProperty("keepWrites");
     // The added operations are called with the agent workspace's sign-in (behaviour 19).
     expect(recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "workspace" })).toMatchObject({
       signIn: "workspace",

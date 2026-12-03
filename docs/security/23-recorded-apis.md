@@ -217,10 +217,12 @@ container's origin attributes carries that container's cookies and no other's (M
   never reaches the agent, including when a read's reply echoes the header, and when the
   agent itself calls the read the value comes from, whose reply then lacks that field, and
   holds its value nowhere else; a reply that cannot be read as a JSON object to take the
-  field out is not shown at all. Tests so far (the reply's trimming in core; the host passes
+  field out is not shown (a failed one keeps its status), nor is a redirect's target. Tests so far (the reply's trimming in core; the host passes
   the fields with the call):
   [`the field is left out, and its value is withheld wherever else the reply holds it`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a reply that cannot be read as a JSON object is not shown`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a failed reply that cannot be read keeps its status and problem, without its body`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a next page's address and a redirect's target do not carry the value`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the fields a description's derived values come from, by the operation that supplies them`](../../packages/vimma-core/test/api-agent.test.ts).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA13. Recording a kept service again is your act, and a new recording replaces its

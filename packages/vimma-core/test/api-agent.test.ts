@@ -987,9 +987,9 @@ describe("the call's container and the sign-in question (recorded-apis behaviour
   });
 
   test("a conversation's call uses its own container unless the file says shared_sign_in = true", () => {
-    expect(signInContainer(kept(), { conversation: true })).toBe("own");
-    expect(signInContainer(kept(null), { conversation: true })).toBe("own");
-    expect(signInContainer(kept(false), { conversation: true })).toBe("own");
+    expect(signInContainer(kept(), { conversation: true })).toBe("conversation");
+    expect(signInContainer(kept(null), { conversation: true })).toBe("conversation");
+    expect(signInContainer(kept(false), { conversation: true })).toBe("conversation");
     expect(signInContainer(kept(true), { conversation: true })).toBe("workspace");
     // An MCP agent's calls are made in the agent workspace's own container, whatever the line.
     for (const line of [undefined, null, false, true]) {
@@ -1004,21 +1004,24 @@ describe("the call's container and the sign-in question (recorded-apis behaviour
       ownCookie: false,
       workspaceCookie: true,
     };
-    expect(signInAskDue(kept(), due)).toBe(true);
     expect(signInAskDue(kept(null), due)).toBe(true);
+    // A service built in memory without the key has no file whose line could be absent.
+    expect(signInAskDue(kept(), due)).toBe(false);
     // An MCP agent: its calls use the agent workspace's container already.
-    expect(signInAskDue(kept(), { ...due, conversation: false })).toBe(false);
+    expect(signInAskDue(kept(null), { ...due, conversation: false })).toBe(false);
     // A tried service has no file to keep the answer in.
-    expect(signInAskDue(kept(), { ...due, tried: true })).toBe(false);
+    expect(signInAskDue(kept(null), { ...due, tried: true })).toBe(false);
     // The file answered already, either way.
     expect(signInAskDue(kept(true), due)).toBe(false);
     expect(signInAskDue(kept(false), due)).toBe(false);
     // The conversation is signed in itself: its call goes on in its own container.
-    expect(signInAskDue(kept(), { ...due, ownCookie: true })).toBe(false);
+    expect(signInAskDue(kept(null), { ...due, ownCookie: true })).toBe(false);
     // A yes would have no sign-in to use.
-    expect(signInAskDue(kept(), { ...due, workspaceCookie: false })).toBe(false);
+    expect(signInAskDue(kept(null), { ...due, workspaceCookie: false })).toBe(false);
     // A published service never asks it.
-    expect(signInAskDue({ ...kept(), source: "published" as const, site: null }, due)).toBe(false);
+    expect(signInAskDue({ ...kept(null), source: "published" as const, site: null }, due)).toBe(
+      false,
+    );
   });
 
   const get = {
@@ -1113,6 +1116,27 @@ describe("a derived value's source field is left out of the reply the agent gets
           "read it to leave that value out, so it is not shown: use the service's pages",
       );
     }
+  });
+
+  test("a failed reply that cannot be read keeps its status and problem, without its body", () => {
+    const page = { ...net(`<p>${TOKEN}</p>`, "text/html"), status: 401 };
+    const r = callResult(request, page, { omit: ["csrfToken"] });
+    expect(r.status).toBe(401);
+    expect(r.problem).toBeTruthy();
+    expect(r.body).not.toContain(TOKEN);
+    expect(r.header).toBe("GET https://shop.example/api/session → 401, its body not shown");
+  });
+
+  test("a next page's address and a redirect's target do not carry the value", () => {
+    const reply = {
+      ...net(JSON.stringify({ csrfToken: TOKEN })),
+      link: `<https://shop.example/api/session?t=${TOKEN}>; rel="next"`,
+    };
+    const r = callResult(request, reply, { omit: ["csrfToken"] });
+    expect(r.next ?? "").not.toContain(TOKEN);
+    const moved = { kind: "redirect", status: 302, location: `https://shop.example/x?t=${TOKEN}` };
+    expect(callResult(request, moved, { omit: ["csrfToken"] }).body).not.toContain(TOKEN);
+    expect(callResult(request, moved, {}).body).toContain(TOKEN);
   });
 
   test("the fields a description's derived values come from, by the operation that supplies them", () => {
