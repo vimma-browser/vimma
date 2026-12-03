@@ -977,7 +977,10 @@ function yieldKept(out, segments, kept, excess) {
 function cutUrl(s, width) {
   if (s.cut === "url") return truncateUrl(s.text, width, s.origin) ?? ELLIPSIS;
   // `● rec …` reads as a word left out: the ellipsis goes right after the last word kept.
-  return truncate(s.text, width, "end").replace(/\s+…$/u, ELLIPSIS);
+  const cut = truncate(s.text, width, "end");
+  // trimEnd, not a regular expression: `\s+…$` backtracks on a long run of spaces (CodeQL
+  // js/polynomial-redos).
+  return cut.endsWith(ELLIPSIS) ? `${cut.slice(0, -ELLIPSIS.length).trimEnd()}${ELLIPSIS}` : cut;
 }
 
 /**
