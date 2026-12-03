@@ -614,11 +614,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
 - F11. A kept recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 21,
   decision 10; 23-recorded-apis.md) is two files in `apis/`, `<name>.toml` and
   `<name>.recorded.json` (its shapes and the date of the recording), each mode 0600 and written
-  through F1's writer, **only** after the user's `k` to a proposal of the service, `k` in the picker of its seen list, or `y` to the diff of a new recording of it (RA13, which may also remove ids from `only`); `:api set` changes its `.toml` as F10 allows. No agent text reaches them but `purpose` and the ids of approved
+  through F1's writer, **only** after the user's `k` to a proposal of the service, `k` in the picker of its seen list, or `y` to the diff of a new recording of it (RA13, which may also remove ids from `only`); `:api set` changes its `.toml` as F10 allows, and the user's `y` or `n` to the sign-in question of M87 writes its `shared_sign_in` line, a boolean Vimma chooses the text of. No agent text reaches them but `purpose` and the ids of approved
   operations; the shapes are Vimma's own, from the traffic. A file with `source = "recorded"`
   **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
   table, and `site` takes the place of `base`. Its `write_allowance` is F10's key, with the same default and the
-  same command (M89), and `write on` is refused while it carries `proposed = true`, as F10 says; the parser refuses `write_allowance = true` in such a file until the allowance of a recorded write is built. The description's name does not end in `.toml`,
+  same command (M89). A keep writes `write = true` when a kept operation is a write, which the question listed by id, and no `proposed` line (RA8, M89); a file that carries `proposed = true` by a hand edit is held as F10 says, so `write on` is refused. `shared_sign_in` (M87) is a key of such a file **only**, `true` or `false`, set by that question's answer or by `:api set <name> shared_sign_in on|off`, which no agent command reaches. The parser refuses `write_allowance = true` in such a file until the allowance of a recorded write is built, and refuses `shared_sign_in` as an unknown key until the call that reads it is, which is stricter than this rule. The description's name does not end in `.toml`,
   so the folder's reader (F10) never takes it for a service, and it is read only for the file `<name>.toml` with `source = "recorded"`, in place of a `spec` (an exception to F10's rule on other files).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - F12. The caps of recordings and recorded services (spec:
