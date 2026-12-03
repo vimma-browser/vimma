@@ -625,11 +625,9 @@ RealKeyEvent`, `dom/ipc/PBrowser.ipdl`) and `Vimma:Blur` is a `JSWindowActor` me
   are in. A query's answer comes when it has run. A blur that waited so runs at once when its turn
   comes: the keys sent before it have run, and holding it again would put it behind the messages
   that came after it.
-- **Three messages do not wait.** A find's anchor and step must reach the page before the Finder's
-  own messages that the parent sends after them ([#1307](https://github.com/vimma-browser/vimma/issues/1307),
-  [#442](https://github.com/vimma-browser/vimma/issues/442)), and the paint question before the
-  window's new size (native-swap). None moves focus. The anchor reads it: before a held blur the
-  field still has it, and the find starts from the field.
+- **Three messages do not wait** (decision 24): a find's anchor and step, and the paint question.
+  The anchor reads focus; a blur still to come counts as done for it, since the user has left the
+  field.
 - **A held blur is a blur that arrived late.** It sets the blur generation and compares the key
   counts (behaviour 8) when it runs: focus reports from keys typed before `Esc` carry the older
   generation, and the parent sets them aside, as it does for a blur still on its way.
@@ -653,14 +651,23 @@ RealKeyEvent`, `dom/ipc/PBrowser.ipdl`) and `Vimma:Blur` is a `JSWindowActor` me
 23. **Vimma's later messages wait, rather than run the held blur first,** because a message that
     ran it first (the scroll of a `j` typed right after `Esc`) would take the field's focus before
     the keys still on their way, as the blur did before this change.
+24. **A find's anchor and step and the paint question do not wait,** because each must reach the
+    page before a message of another actor that the parent sends after it on the same channel:
+    the Finder's own ([#1307](https://github.com/vimma-browser/vimma/issues/1307),
+    [#442](https://github.com/vimma-browser/vimma/issues/442)), and the window's new size
+    (native-swap), which a waiting paint question would see before it asked. None moves focus.
+    The anchor can then come before a scroll that still waits: after `Esc`, `G` and `/` within one
+    drain of input on a busy page, the find starts from where the page was before `G`. A
+    `Vimma:PdfOp` jump also goes out before pdf.js's own find, and it waits, because pdf.js
+    scrolls to its match later.
 
 ### Security and privacy
 
 The child keeps one more flag: whether a trusted keyup has come since its last keydown. A page can
 neither make nor hide a trusted event, so it cannot hold the blur, and a held blur, with the
-messages behind it, waits only for input the process has already received. While it waits the
-parent is already in normal mode, and the page's focus reports carry the older blur generation, which the parent
-sets aside under rule K4 in [docs/security/13-page-modes.md](../security/13-page-modes.md). A
+messages behind it, waits only for input the process has already received. While it waits the parent
+is already in normal mode, and the page's focus reports carry the older blur generation, which the
+parent sets aside under rule K4 in [docs/security/13-page-modes.md](../security/13-page-modes.md). A
 compromised content process could skip any blur already.
 
 ### Tests
@@ -675,6 +682,14 @@ compromised content process could skip any blur already.
   `Esc`; both keys reach the field before the page scrolls. On `main` it failed 1 of 3 runs, and 1
   of 6 with a version that ran the held blur at Vimma's next message (decision 23); it passed 8 of
   8 with the change.
+- `a_blur_queued_behind_a_held_one_runs_before_the_messages_after_it`: with a key held down and the
+  page painting busy frames, the test sends two blurs and `i`'s focus as the parent does; `i`'s
+  focus stays. With a version that held a queued blur again it failed 4 of 8 runs; it passed 8
+  of 8 after.
+- The three messages that do not wait (decision 24) have no test of their own: whether one that
+  waited would come after another actor's message depends on whether the page runs input or
+  messages first at that moment, which a test cannot set. A test that sent the anchor during a
+  hold saw it run first in only 3 of 8 runs, with the change.
 - `tab_right_before_esc_on_a_busy_page_is_blurred` now always checks that the `Tab` ran before the
   blur; it allowed a run in which the blur came first, which behaviour 10 rules out.
 - `tests/browser/browser_vimma_popups.js`, `keys_typed_in_a_field_or_the_command_line_are_theirs`:

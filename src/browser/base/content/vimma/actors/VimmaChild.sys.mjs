@@ -280,8 +280,9 @@ const JS_REASON = 256;
  * Messages that do not wait behind a held blur (receiveMessage), because each must come before
  * another actor's message the parent sends after it on the same channel: a find's anchor and
  * step before the Finder's own (#1307, #442), and the paint question before the window's new
- * size (native-swap). None moves focus. The anchor reads it: before a held blur the field still
- * has it, and the find starts from there.
+ * size (native-swap). None moves focus. The anchor reads focus, and takes a blur still to come
+ * as done (#findAnchor). pdf.js's own find goes out after a Vimma:PdfOp `jump` too, and that one
+ * waits: pdf.js scrolls to its match later, so the jump comes first in effect.
  */
 const AHEAD_OF_A_BLUR = new Set(["Vimma:FindAnchor", "Vimma:FindStep", "Vimma:Painted"]);
 
@@ -466,6 +467,8 @@ export class VimmaChild extends JSWindowActorChild {
   #heldBlur = null;
   /** How many of Vimma's messages wait behind a held blur (receiveMessage). */
   #waiting = 0;
+  /** How many of them are blurs (a second Esc): the user has left the field (#findAnchor). */
+  #blursWaiting = 0;
   /** The document is going away (didDestroy): a held blur or message is dropped. */
   #gone = false;
   /** @type {WeakRef<HTMLInputElement> | null} the text field a find focused and we blurred */
@@ -1072,10 +1075,13 @@ export class VimmaChild extends JSWindowActorChild {
       return this.#receive(msg, false);
     }
     // Behind a held blur, in order: the keys typed before Esc, the blur, then this message.
+    const blur = msg.name === "Vimma:Blur";
     this.#waiting++;
+    if (blur) this.#blursWaiting++;
     return new Promise((resolve, reject) => {
       this.#afterInput(() => {
         this.#waiting--;
+        if (blur) this.#blursWaiting--;
         try {
           resolve(this.#gone ? undefined : this.#receive(msg, true));
         } catch (e) {
@@ -1135,8 +1141,8 @@ export class VimmaChild extends JSWindowActorChild {
         // Where an agent tab is scrolled to (docs/specs/mcp-drive.md D16).
         return this.#scroll.fraction();
       case "Vimma:Blur":
-        // A blur that waited behind another has had the keys sent before it: holding it again
-        // would put it behind the messages that came after it.
+        // A blur that waited behind another message has had the keys sent before it: holding it
+        // again would put it behind the messages that came after it.
         if (queued) this.#blur(msg.data ?? {});
         else this.#blurAfterKeys(msg.data ?? {});
         return undefined;
@@ -1304,7 +1310,9 @@ export class VimmaChild extends JSWindowActorChild {
     if (!win || doc.contentType === "application/pdf") return;
     const sel = win.getSelection();
     const active = deepActiveElement(doc);
-    const focused = active && active !== doc.body && active !== doc.documentElement;
+    // A blur still to come (Esc's, behaviour 10) has left the field as far as the user knows.
+    const leaving = this.#heldBlur !== null || this.#blursWaiting > 0;
+    const focused = !leaving && active && active !== doc.body && active !== doc.documentElement;
     if (sel && !focused && !selectionOnScreen(sel, win)) {
       try {
         const pos = win.scrollY || win.scrollX ? doc.caretPositionFromPoint(1, 1) : null;

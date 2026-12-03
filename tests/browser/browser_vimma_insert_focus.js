@@ -731,6 +731,62 @@ add_task(async function a_vimma_key_right_after_esc_on_a_busy_page_comes_after_t
   });
 });
 
+/**
+ * @typedef {{ sendAsyncMessage(name: string, data?: object): void,
+ *   sendQuery(name: string, data?: object): Promise<unknown> }} PageActor
+ */
+
+/**
+ * The parent's side of the page's actor, to send Esc's blur as the parent does, with `keys` above
+ * any count the page can have, so that the page holds it (behaviour 10).
+ * @param {XULBrowserElement} browser
+ * @returns {PageActor}
+ */
+function pageActor(browser) {
+  const actor = browser.browsingContext?.currentWindowGlobal?.getActor("Vimma");
+  return /** @type {PageActor} */ (/** @type {unknown} */ (actor));
+}
+
+/**
+ * Resolves once the page has painted two more frames: input tasks still waiting have run by then,
+ * since the page runs input ahead of a waiting refresh.
+ * @param {XULBrowserElement} browser
+ */
+function twoFrames(browser) {
+  return SpecialPowers.spawn(
+    browser,
+    [],
+    () =>
+      new Promise((resolve) =>
+        content.requestAnimationFrame(() => content.requestAnimationFrame(resolve)),
+      ),
+  );
+}
+
+// A blur that waited behind a held one runs in its turn: holding it again would put it behind the
+// messages after it, and `i` after two quick Escs would end with nothing focused (decision 23).
+add_task(async function a_blur_queued_behind_a_held_one_runs_before_the_messages_after_it() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "second");
+    await waitForMode(browser, "insert");
+    // A key still held down: no keyup, so a blur waits for its keypress.
+    EventUtils.synthesizeKey("a", { type: "keydown" });
+    await waitForPageKey(browser, ["a"]);
+    const frames = await busyFrames(browser);
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    const actor = pageActor(browser);
+    actor.sendAsyncMessage("Vimma:Blur", { gen: 1000, keys: 1000 });
+    actor.sendAsyncMessage("Vimma:Blur", { gen: 1001, keys: 1000 });
+    actor.sendAsyncMessage("Vimma:FocusInput", {});
+    await actor.sendQuery("Vimma:ScrollFraction");
+    await frames.stop();
+    await twoFrames(browser);
+    EventUtils.synthesizeKey("a", { type: "keyup" });
+    // `i` focuses the page's first field: the user was in none.
+    Assert.equal(await activeId(browser), "first", "i's focus stays");
+  });
+});
+
 // A page that takes Esc itself (preventDefault, as a menu that closes on Esc) keeps its focus.
 add_task(async function esc_the_page_takes_keeps_its_focus() {
   await withPage(async (browser) => {
