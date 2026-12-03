@@ -1,0 +1,870 @@
+// The shapes of a recording's requests (docs/specs/recorded-apis.md behaviours 7 and 9 to 12,
+// decision 5): what an observed request leaves in the recorded description, and that no value of
+// it ever does.
+import { describe, expect, test } from "vitest";
+import fc from "fast-check";
+import {
+  RecordingShapes,
+  isJsonType,
+  mergeShapes,
+  operationId,
+  shapeOf,
+} from "../src/api/recorded-shape.mjs";
+import type { Observation } from "../src/api/recorded-shape.mjs";
+import { descriptionText } from "../src/api/recorded-description.mjs";
+import type { RecordedOperation } from "../src/api/recorded-description.mjs";
+
+const SITE = "shop.example";
+const DAY = "2026-12-03";
+
+/** One observed request with a JSON reply, on the site, made by a page of the site. */
+function obs(over: Partial<Observation> = {}): Observation {
+  return {
+    method: "GET",
+    url: "https://shop.example/api/products/17?lang=fi",
+    pageHost: "shop.example",
+    requestHeaders: [
+      ["Accept", "application/json"],
+      ["Cookie", "session=abc"],
+    ],
+    requestContentType: "",
+    requestBody: null,
+    status: 200,
+    replyContentType: "application/json; charset=utf-8",
+    replyBody: JSON.stringify({
+      id: 17,
+      name: "Oat drink",
+      price: { amount: 1.5, currency: "EUR" },
+    }),
+    paymentSignal: false,
+    ...over,
+  };
+}
+
+function record(...observations: Observation[]) {
+  const shapes = new RecordingShapes({ site: SITE });
+  for (const o of observations) shapes.observe(o);
+  return shapes;
+}
+
+const ops = (shapes: RecordingShapes) => shapes.description(DAY).operations;
+const byId = (shapes: RecordingShapes, id: string): RecordedOperation => {
+  const op = ops(shapes).find((o) => o.id === id);
+  if (!op) throw new Error(`no ${id} in ${ops(shapes).map((o) => o.id)}`);
+  return op;
+};
+
+describe("isJsonType", () => {
+  test.each([
+    ["application/json", true],
+    ["application/json; charset=utf-8", true],
+    ["Application/JSON", true],
+    ["application/problem+json", true],
+    ["application/vnd.api+json;v=2", true],
+    ["text/json", false],
+    ["text/html", false],
+    ["application/jsonp", false],
+    ["", false],
+  ])("%s is %s", (type, json) => {
+    expect(isJsonType(type)).toBe(json);
+  });
+});
+
+describe("shapeOf", () => {
+  test("names and JSON types, no values", () => {
+    expect(shapeOf({ a: 1, b: "x", c: true, d: null, e: [1, 2], f: { g: "y" } })).toEqual({
+      a: "number",
+      b: "string",
+      c: "boolean",
+      d: "null",
+      e: ["number"],
+      f: { g: "string" },
+    });
+  });
+
+  test("three levels, then plain object and array", () => {
+    const deep = { one: { two: { three: { four: 1 }, list: [1] } } };
+    expect(shapeOf(deep)).toEqual({ one: { two: { three: "object", list: "array" } } });
+  });
+
+  test("an array is the merged shape of its elements; an empty one is plain", () => {
+    expect(shapeOf([{ a: 1 }, { a: null, b: "x" }])).toEqual([{ a: "number|null", b: "string" }]);
+    expect(shapeOf({ list: [] })).toEqual({ list: "array" });
+  });
+
+  test("a map whose names are data is the plain object (gap G6)", () => {
+    expect(shapeOf({ byEmail: { "ann@example.com": 1 } })).toEqual({ byEmail: "object" });
+    expect(shapeOf({ byId: { "123": 1 } })).toEqual({ byId: "object" });
+    const many = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`k${i}`, i]));
+    expect(shapeOf({ many })).toEqual({ many: "object" });
+    expect(shapeOf(many)).toBe("object");
+  });
+
+  test("__proto__, constructor and prototype are not names: the object is plain", () => {
+    expect(shapeOf(JSON.parse('{"__proto__": {"x": 1}}'))).toBe("object");
+    expect(shapeOf({ a: { prototype: 1 } })).toEqual({ a: "object" });
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
+});
+
+describe("mergeShapes", () => {
+  test("types join in JsonType order", () => {
+    expect(mergeShapes("null", "string")).toBe("string|null");
+    expect(mergeShapes("string|null", "number")).toBe("string|number|null");
+    expect(mergeShapes("number", "number")).toBe("number");
+  });
+
+  test("maps join their names; arrays their elements", () => {
+    expect(mergeShapes({ a: "number" }, { a: "string", b: "null" })).toEqual({
+      a: "string|number",
+      b: "null",
+    });
+    expect(mergeShapes(["number"], ["string"])).toEqual(["string|number"]);
+  });
+
+  test("a map and a type, or a map and an array, are plain types", () => {
+    expect(mergeShapes({ a: "number" }, "null")).toBe("null|object");
+    expect(mergeShapes(["number"], "string")).toBe("string|array");
+    expect(mergeShapes({ a: "number" }, ["number"])).toBe("object|array");
+  });
+
+  test("a merge past the name limit is the plain object", () => {
+    const half = (from: number) =>
+      Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${from + i}`, "number"]));
+    expect(mergeShapes(half(0), half(40))).toBe("object");
+  });
+});
+
+describe("operationId", () => {
+  const rest = (method: string, host: string, path: string) =>
+    operationId({ kind: "rest", method, host, path }, SITE);
+
+  test("REST: method and path words; the site and www have no prefix", () => {
+    expect(rest("GET", "shop.example", "/api/products/{p1}")).toBe("get-api-products-p1");
+    expect(rest("POST", "www.shop.example", "/api/basket/items")).toBe("post-api-basket-items");
+    expect(rest("GET", "api.shop.example", "/v_2/{p1}/x/{p2}")).toBe("api:get-v_2-p1-x-p2");
+    expect(rest("GET", "a.b.shop.example", "/")).toBe("a.b:get");
+  });
+
+  test("GraphQL: type and name; unknown type reads graphql", () => {
+    const gql = (type: string, host = SITE) =>
+      operationId(
+        {
+          kind: "graphql",
+          method: "POST",
+          host,
+          path: "/graphql",
+          graphql: { name: "SearchProducts", type } as never,
+        },
+        SITE,
+      );
+    expect(gql("query", "api.shop.example")).toBe("api:query-SearchProducts");
+    expect(gql("mutation")).toBe("mutation-SearchProducts");
+    expect(gql("unknown")).toBe("graphql-SearchProducts");
+  });
+
+  test("a long id is cut at 91 and ended with a hash; the same every time", () => {
+    const path =
+      "/" + Array.from({ length: 12 }, (_, i) => `segment_${"abcdefghijkl"[i]}`).join("/");
+    const id = rest("GET", SITE, path);
+    expect(id).toHaveLength(100);
+    const words = "get-" + path.slice(1).replaceAll("/", "-");
+    expect(id.slice(0, 91)).toBe(words.slice(0, 91));
+    expect(id.slice(91)).toMatch(/^-[0-9a-f]{8}$/);
+    expect(rest("GET", SITE, path)).toBe(id);
+    expect(rest("GET", SITE, path + "/x")).not.toBe(id);
+    expect(id).toMatch(/^[\w./:-]{1,100}$/);
+  });
+});
+
+describe("RecordingShapes: what is observed (behaviour 7)", () => {
+  test.each([
+    ["http", obs({ url: "http://shop.example/api/products/1" })],
+    ["another site", obs({ url: "https://evilshop.example/api/products/1" })],
+    ["a page of another site", obs({ pageHost: "other.example" })],
+    ["a non-default port", obs({ url: "https://shop.example:8443/api/products/1" })],
+    ["user info", obs({ url: "https://u:p@shop.example/api/products/1" })],
+    ["an HTML reply", obs({ replyContentType: "text/html", replyBody: "<p>hi</p>" })],
+    ["a method outside HTTP's usual", obs({ method: "PROPFIND" })],
+    ["a bad url", obs({ url: "not a url" })],
+  ])("%s is ignored", (_, o) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(o)).toBe("ignored");
+    expect(shapes.observed).toBe(0);
+    expect(shapes.operations).toBe(0);
+  });
+
+  test("whatever the page sent, observe never throws", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    fc.assert(
+      fc.property(fc.anything(), fc.anything(), fc.anything(), (a, b, c) => {
+        const o = { ...obs(), method: a, url: b, requestBody: c, requestHeaders: c } as never;
+        expect(["seen", "excluded", "ignored"]).toContain(shapes.observe(o));
+        expect(["seen", "excluded", "ignored"]).toContain(shapes.observe(a as never));
+      }),
+    );
+    expect(() => shapes.description(DAY)).not.toThrow();
+  });
+
+  test("a seen request counts as observed and as one operation", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(obs())).toBe("seen");
+    expect(shapes.observe(obs({ url: "https://shop.example/api/products/18" }))).toBe("seen");
+    expect(shapes.observed).toBe(2);
+    expect(shapes.operations).toBe(1);
+  });
+});
+
+describe("RecordingShapes: path templates (behaviour 9)", () => {
+  test("letters, - and _ stay literal; everything else is a parameter", () => {
+    const shapes = record(
+      obs({ url: "https://shop.example/api/products/17" }),
+      obs({ url: "https://shop.example/api/v2/item-list/ab12cd" }),
+      obs({ url: "https://shop.example/api/x/" + "a".repeat(33) }),
+      obs({ url: "https://shop.example/api/a%20b/name" }),
+    );
+    expect(
+      ops(shapes)
+        .map((o) => o.path)
+        .sort(),
+    ).toEqual(["/api/products/{p1}", "/api/x/{p1}", "/api/{p1}/item-list/{p2}", "/api/{p1}/name"]);
+  });
+
+  test("the fixture's product read, whole", () => {
+    const shapes = record(
+      obs(),
+      obs({ url: "https://shop.example/api/products/18?lang=sv" }),
+      obs({ url: "https://shop.example/api/products/19" }),
+      obs({ url: "https://shop.example/api/products/20?lang=fi" }),
+    );
+    expect(shapes.description(DAY)).toEqual({
+      format: 1,
+      site: SITE,
+      recorded: DAY,
+      excluded: 0,
+      dropped: 0,
+      operations: [
+        {
+          id: "get-api-products-p1",
+          kind: "rest",
+          read: true,
+          callable: true,
+          method: "GET",
+          host: SITE,
+          from: SITE,
+          path: "/api/products/{p1}",
+          query: ["lang"],
+          headers: [],
+          body: null,
+          status: 200,
+          replyTop: "object",
+          reply: { id: "number", name: "string", price: { amount: "number", currency: "string" } },
+          replyAlways: ["id", "name", "price"],
+          seen: 4,
+          derived: [],
+        },
+      ],
+    });
+  });
+
+  test("a literal seen with three values at one place becomes a parameter (gap G1)", () => {
+    const at = (slug: string) =>
+      obs({ url: `https://shop.example/api/category/${slug}/items`, replyBody: '{"items":[]}' });
+    const two = record(at("dairy"), at("bread"));
+    expect(ops(two).map((o) => o.path)).toEqual([
+      "/api/category/bread/items",
+      "/api/category/dairy/items",
+    ]);
+    const three = record(at("dairy"), at("bread"), at("fruit"), at("dairy"));
+    expect(ops(three).map((o) => [o.path, o.seen])).toEqual([["/api/category/{p1}/items", 4]]);
+    expect(three.operations).toBe(1);
+  });
+
+  test("literals of different replies, methods or other segments stay apart (gap G1)", () => {
+    const shapes = record(
+      obs({ url: "https://shop.example/api/products", replyBody: '{"items":[]}' }),
+      obs({ url: "https://shop.example/api/basket", replyBody: '{"lines":[]}' }),
+      obs({ url: "https://shop.example/api/account", replyBody: '{"name":"x"}' }),
+      obs({ url: "https://shop.example/api/stores", replyBody: '{"items":[]}' }),
+    );
+    expect(ops(shapes).map((o) => o.path)).toEqual([
+      "/api/account",
+      "/api/basket",
+      "/api/products",
+      "/api/stores",
+    ]);
+  });
+});
+
+describe("RecordingShapes: names and types (behaviour 9)", () => {
+  test("query names sorted and unique; script-set header names without values", () => {
+    const shapes = record(
+      obs({
+        url: "https://shop.example/api/products/1?z=1&a=2&a=3",
+        requestHeaders: [
+          ["Accept", "*/*"],
+          ["Cookie", "s=1"],
+          ["Sec-Fetch-Mode", "cors"],
+          ["User-Agent", "x"],
+          ["Authorization", "Bearer secret"],
+          ["X-CSRF-Token", "t0k3n"],
+          ["Origin", "https://shop.example"],
+        ],
+      }),
+      obs({
+        url: "https://shop.example/api/products/2?m=1",
+        requestHeaders: [["x-csrf-token", "t"]],
+      }),
+    );
+    const op = byId(shapes, "get-api-products-p1");
+    expect(op.query).toEqual(["a", "m", "z"]);
+    expect(op.headers).toEqual(["Authorization", "X-CSRF-Token"]);
+  });
+
+  test("a JSON body's fields to three levels; status and reply", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/basket/items",
+        requestHeaders: [["X-CSRF-Token", "t"]],
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({ productId: 17, quantity: 2 }),
+        replyBody: JSON.stringify({ items: [{ productId: 17, quantity: 2 }], total: 3 }),
+      }),
+    );
+    expect(byId(shapes, "post-api-basket-items")).toMatchObject({
+      read: false,
+      callable: true,
+      body: { type: "json", fields: { productId: "number", quantity: "number" } },
+      reply: { items: [{ productId: "number", quantity: "number" }], total: "number" },
+      replyAlways: ["items", "total"],
+      status: 200,
+    });
+  });
+
+  test("a body that is not JSON is kept by its type alone and is not callable", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/note",
+        requestContentType: "application/x-www-form-urlencoded; charset=UTF-8",
+        requestBody: "text=hello",
+      }),
+    );
+    expect(byId(shapes, "post-api-note")).toMatchObject({
+      callable: false,
+      body: { type: "other", contentType: "application/x-www-form-urlencoded" },
+    });
+  });
+
+  test("replyAlways holds the names every reply held; replyTop of a list", () => {
+    const shapes = record(
+      obs({ replyBody: '{"id":1,"name":"a","extra":true}' }),
+      obs({ replyBody: '{"id":2,"name":"b"}' }),
+      obs({ url: "https://shop.example/api/lists", replyBody: "[1,2]" }),
+    );
+    expect(byId(shapes, "get-api-products-p1")).toMatchObject({
+      reply: { id: "number", name: "string", extra: "boolean" },
+      replyAlways: ["id", "name"],
+    });
+    expect(byId(shapes, "get-api-lists")).toMatchObject({ replyTop: "array", reply: {} });
+  });
+
+  test("error replies count as seen but leave the shape of the successful ones", () => {
+    const shapes = record(
+      obs({ replyBody: '{"id":1,"name":"a"}' }),
+      obs({ status: 404, replyBody: '{"error":"gone"}' }),
+    );
+    expect(byId(shapes, "get-api-products-p1")).toMatchObject({
+      status: 200,
+      reply: { id: "number", name: "string" },
+      replyAlways: ["id", "name"],
+      seen: 2,
+    });
+  });
+
+  test("a request from a subdomain page keeps the page's host as from", () => {
+    const shapes = record(
+      obs({ url: "https://api.shop.example/v1/me", pageHost: "www.shop.example" }),
+    );
+    expect(byId(shapes, "api:get-p1-me")).toMatchObject({
+      host: "api.shop.example",
+      from: "www.shop.example",
+    });
+  });
+});
+
+describe("RecordingShapes: reads and writes (behaviour 12)", () => {
+  test.each([
+    ["GET", true],
+    ["HEAD", true],
+    ["POST", false],
+    ["PUT", false],
+    ["PATCH", false],
+    ["DELETE", false],
+  ])("%s read is %s", (method, read) => {
+    const shapes = record(obs({ method, url: "https://shop.example/api/things" }));
+    expect(ops(shapes)[0]?.read).toBe(read);
+  });
+});
+
+describe("RecordingShapes: GraphQL (behaviours 9, 11, 12; gap G3)", () => {
+  const HASH = "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556";
+  const gqlPost = (body: unknown, over: Partial<Observation> = {}) =>
+    obs({
+      method: "POST",
+      url: "https://api.shop.example/graphql",
+      requestContentType: "application/json",
+      requestBody: JSON.stringify(body),
+      replyBody: JSON.stringify({ data: { search: { items: [], total: 0 } } }),
+      ...over,
+    });
+
+  test("a persisted query: name, unknown type without a document, variables, hash", () => {
+    const shapes = record(
+      gqlPost({
+        operationName: "SearchProducts",
+        variables: { term: "oat", first: 10 },
+        extensions: { persistedQuery: { version: 1, sha256Hash: HASH } },
+      }),
+    );
+    const op = byId(shapes, "api:graphql-SearchProducts");
+    expect(op).toMatchObject({
+      kind: "graphql",
+      read: false,
+      callable: true,
+      method: "POST",
+      path: "/graphql",
+      query: [],
+      body: null,
+      reply: { data: { search: { items: "array", total: "number" } } },
+      replyAlways: ["data"],
+    });
+    expect(op.graphql).toEqual({
+      name: "SearchProducts",
+      type: "unknown",
+      variables: { term: "string", first: "number" },
+      hash: HASH,
+      document: null,
+      transport: "post",
+    });
+  });
+
+  test("a document gives the type; one without literals is kept", () => {
+    const document = "query SearchProducts($term: String!) { search(term: $term) { total } }";
+    const shapes = record(
+      gqlPost({ operationName: "SearchProducts", query: document, variables: { term: "oat" } }),
+    );
+    const op = byId(shapes, "api:query-SearchProducts");
+    expect(op.read).toBe(true);
+    expect(op.callable).toBe(true);
+    expect(op.graphql).toMatchObject({ type: "query", document, hash: null });
+  });
+
+  test("an anonymous query reads its name from the only operation; { is a query", () => {
+    const named = record(gqlPost({ query: "query Me { me { id } }" }));
+    expect(byId(named, "api:query-Me").read).toBe(true);
+    const shorthand = record(gqlPost({ operationName: "Me", query: "{ me { id } }" }));
+    expect(byId(shorthand, "api:query-Me").read).toBe(true);
+  });
+
+  test("the operation named among several gives the type", () => {
+    const doc =
+      "fragment F on Item { id } query List { items { ...F } } mutation AddItem($id: ID!) { add(id: $id) { ...F } }";
+    const shapes = record(
+      gqlPost({ operationName: "AddItem", query: doc, variables: { id: "1" } }),
+    );
+    expect(byId(shapes, "api:mutation-AddItem").read).toBe(false);
+  });
+
+  test("a string literal hides no type: text in it is not read as a definition", () => {
+    const doc = 'mutation Rename { rename(to: "query Rename { x }") { id } }';
+    const shapes = record(gqlPost({ operationName: "Rename", query: doc }));
+    const op = byId(shapes, "api:mutation-Rename");
+    expect(op.read).toBe(false);
+  });
+
+  test("a document with a string or number literal is not kept; without a hash, not callable", () => {
+    for (const doc of [
+      'query Find { find(term: "secret words") { id } }',
+      "query Find { find(id: 48151623) { id } }",
+      'query Find { find(term: """block""") { id } }',
+    ]) {
+      const shapes = record(gqlPost({ operationName: "Find", query: doc }));
+      const op = byId(shapes, "api:query-Find");
+      expect(op.graphql?.document).toBeNull();
+      expect(op.callable).toBe(false);
+    }
+  });
+
+  test("a mutation sent by GET is a write; the query string's transport is get", () => {
+    const url =
+      "https://shop.example/graphql?operationName=Like&query=" +
+      encodeURIComponent("mutation Like($id: ID!) { like(id: $id) }") +
+      "&variables=" +
+      encodeURIComponent('{"id":"5"}');
+    const shapes = record(obs({ url }));
+    const op = byId(shapes, "mutation-Like");
+    expect(op.read).toBe(false);
+    expect(op.query).toEqual([]);
+    expect(op.graphql).toMatchObject({ transport: "get", variables: { id: "string" } });
+  });
+
+  test("a persisted query in the query string", () => {
+    const url =
+      "https://shop.example/graphql?operationName=Feed&variables=%7B%7D&extensions=" +
+      encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: HASH } }));
+    const op = byId(record(obs({ url })), "graphql-Feed");
+    expect(op.graphql).toMatchObject({ hash: HASH, transport: "get" });
+    expect(op.callable).toBe(true);
+  });
+
+  test("without a name, the endpoint is a REST write that cannot be called (gap G3)", () => {
+    const shapes = record(gqlPost({ query: "{ a } { b }" }));
+    const op = byId(shapes, "api:post-graphql");
+    expect(op).toMatchObject({ kind: "rest", read: false, callable: false });
+    const viaGet = record(
+      obs({ url: "https://shop.example/graphql?query=%7B%20me%20%7D%20%7B%20x%20%7D" }),
+    );
+    expect(byId(viaGet, "get-graphql")).toMatchObject({
+      kind: "rest",
+      read: false,
+      callable: false,
+    });
+  });
+
+  test("a query parameter or body field named query without a definition is not GraphQL", () => {
+    const get = record(obs({ url: "https://shop.example/api/search?query=oat" }));
+    expect(byId(get, "get-api-search")).toMatchObject({ kind: "rest", read: true, callable: true });
+    const post = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/search",
+        requestContentType: "application/json",
+        requestBody: '{"query":"oat milk"}',
+      }),
+    );
+    expect(byId(post, "post-api-search")).toMatchObject({
+      kind: "rest",
+      callable: true,
+      body: { type: "json", fields: { query: "string" } },
+    });
+  });
+
+  test("a batch (an array body) is REST, other, not callable", () => {
+    const shapes = record(gqlPost([{ operationName: "A", query: "query A { a }" }]));
+    expect(byId(shapes, "api:post-graphql")).toMatchObject({
+      kind: "rest",
+      body: { type: "other", contentType: "application/json" },
+      callable: false,
+    });
+  });
+
+  test("a bad hash is not kept", () => {
+    const shapes = record(
+      gqlPost({
+        operationName: "Feed",
+        extensions: { persistedQuery: { version: 1, sha256Hash: "not-a-hash" } },
+      }),
+    );
+    expect(byId(shapes, "api:graphql-Feed")).toMatchObject({ kind: "graphql", callable: false });
+    expect(byId(shapes, "api:graphql-Feed").graphql?.hash).toBeNull();
+  });
+
+  test("a hash-only request and one with the document are one operation, of unknown type", () => {
+    // The hash seen alone may be another document's of the same name, so the type stays unknown.
+    const document = "query Feed { feed { id } }";
+    const shapes = record(
+      gqlPost({
+        operationName: "Feed",
+        extensions: { persistedQuery: { version: 1, sha256Hash: HASH } },
+      }),
+      gqlPost({
+        operationName: "Feed",
+        query: document,
+        extensions: { persistedQuery: { version: 1, sha256Hash: HASH } },
+      }),
+    );
+    expect(ops(shapes).map((o) => o.id)).toEqual(["api:graphql-Feed"]);
+    expect(byId(shapes, "api:graphql-Feed")).toMatchObject({ read: false, seen: 2 });
+    expect(byId(shapes, "api:graphql-Feed").graphql).toMatchObject({ hash: HASH, document });
+  });
+
+  test("a name seen as a query and as a mutation is of unknown type, a write", () => {
+    const shapes = record(
+      gqlPost({ operationName: "Two", query: "query Two { a }" }),
+      gqlPost({ operationName: "Two", query: "mutation Two { a }" }),
+    );
+    expect(byId(shapes, "api:graphql-Two").read).toBe(false);
+  });
+});
+
+describe("RecordingShapes: ids and caps (behaviour 11)", () => {
+  test("ids are unique even when two templates read the same words", () => {
+    const shapes = record(
+      obs({ url: "https://shop.example/api/a-b" }),
+      obs({ url: "https://shop.example/api/a/b" }),
+    );
+    const ids = ops(shapes).map((o) => o.id);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(id).toMatch(/^[\w./:-]{1,100}$/);
+  });
+
+  test("the same traffic gives the same description", () => {
+    const traffic = [
+      obs(),
+      obs({ url: "https://shop.example/api/a-b" }),
+      obs({ url: "https://shop.example/api/a/b" }),
+      obs({ method: "POST", url: "https://shop.example/api/c" }),
+    ];
+    expect(descriptionText(record(...traffic).description(DAY))).toBe(
+      descriptionText(record(...traffic).description(DAY)),
+    );
+  });
+
+  test("operations past the cap are counted as dropped", () => {
+    const shapes = new RecordingShapes({ site: SITE, maxOperations: 2 });
+    for (const m of ["GET", "POST", "PUT", "DELETE"]) {
+      expect(shapes.observe(obs({ method: m, url: "https://shop.example/api/x" }))).toBe("seen");
+    }
+    const d = shapes.description(DAY);
+    expect(d.operations).toHaveLength(2);
+    expect(d.dropped).toBe(2);
+    expect(shapes.operations).toBe(2);
+  });
+
+  test("clear drops everything it held", () => {
+    const shapes = record(obs());
+    shapes.clear();
+    expect(shapes.operations).toBe(0);
+    expect(shapes.description(DAY).operations).toEqual([]);
+  });
+
+  test("a huge reply still gives a description within the file's limit", () => {
+    const wide = (n: number) =>
+      Object.fromEntries(
+        Array.from({ length: 60 }, (_, i) => [
+          `a${n}_${i}`,
+          Object.fromEntries(
+            Array.from({ length: 60 }, (_, j) => [
+              `b${j}`,
+              Object.fromEntries(Array.from({ length: 60 }, (_, k) => [`c${k}`, k])),
+            ]),
+          ),
+        ]),
+      );
+    const shapes = new RecordingShapes({ site: SITE });
+    for (let n = 0; n < 4; n++) {
+      shapes.observe(
+        obs({ url: `https://shop.example/api/w${"abcd"[n]}`, replyBody: JSON.stringify(wide(n)) }),
+      );
+    }
+    expect(descriptionText(shapes.description(DAY)).length).toBeLessThan(2 * 1024 * 1024);
+  });
+});
+
+describe("no value reaches the description (behaviour 10, decision 5, RA5)", () => {
+  // Every marker holds a digit and a character outside FIELD_NAME, so that it can only be kept as
+  // a value would be: a short letter-only path segment is the case docs/security names as not
+  // covered.
+  const marker = fc.integer({ min: 0, max: 1e9 }).map((n) => `Mk${n}#v`);
+  const scalar = (m: string) => fc.constantFrom<unknown>(m, `${m} tail`, [m], { v: m });
+  const deep = (m: string) =>
+    fc.constantFrom<unknown>(
+      { a: m },
+      { a: { b: m } },
+      { a: { b: { c: m } } },
+      { a: { b: { c: { d: m } } } },
+      { list: [{ x: m }, { y: [m] }] },
+      { [m]: 1 },
+      { a: { [m]: { b: 1 } } },
+    );
+
+  test("markers in every value position never appear", () => {
+    fc.assert(
+      fc.property(marker, (m) => {
+        const enc = encodeURIComponent(m);
+        const shapes = new RecordingShapes({ site: SITE });
+        const headers: [string, string][] = [
+          ["Cookie", `session=${m}; csrf=${m}`],
+          ["Authorization", `Bearer ${m}`],
+          ["X-CSRF-Token", m],
+          ["X-Client", m],
+        ];
+        const traffic: Observation[] = [
+          obs({
+            url: `https://shop.example/api/products/${enc}?q=${enc}&lang=${enc}`,
+            requestHeaders: headers,
+          }),
+          obs({
+            method: "POST",
+            url: `https://shop.example/api/basket/items?ref=${enc}`,
+            requestHeaders: headers,
+            requestContentType: "application/json",
+            requestBody: JSON.stringify({
+              note: m,
+              deep: { a: { b: { c: m } } },
+              list: [m, { m }],
+            }),
+            replyBody: JSON.stringify({ echo: m, deep: { a: { b: { c: { d: m } } } }, [m]: m }),
+          }),
+          obs({
+            method: "PUT",
+            url: `https://shop.example/api/profile`,
+            requestContentType: "text/plain",
+            requestBody: m,
+            replyBody: JSON.stringify([m, { m }]),
+          }),
+          obs({
+            method: "POST",
+            url: "https://api.shop.example/graphql",
+            requestHeaders: headers,
+            requestContentType: "application/json",
+            requestBody: JSON.stringify({
+              operationName: "Find",
+              query: `query Find($t: String) { find(term: "${m}", t: $t) { id } }`,
+              variables: { t: m, nested: { x: m } },
+            }),
+            replyBody: JSON.stringify({ data: { find: { id: m } } }),
+          }),
+          obs({
+            url:
+              `https://shop.example/graphql?operationName=Q&variables=` +
+              encodeURIComponent(JSON.stringify({ v: m })) +
+              `&query=` +
+              encodeURIComponent(`query Q { q(x: "${m}") }`),
+            replyBody: JSON.stringify({ data: { q: m } }),
+          }),
+          obs({
+            url: `https://shop.example/api/x?${enc}=1`,
+            replyBody: JSON.stringify({ a: m }),
+          }),
+        ];
+        for (const o of traffic) shapes.observe(o);
+        const text = descriptionText(shapes.description(DAY));
+        expect(text).not.toContain(m);
+        expect(text).not.toContain(m.slice(0, -2));
+      }),
+      { numRuns: 50 },
+    );
+  });
+
+  test("markers at random depths of bodies and replies never appear", () => {
+    fc.assert(
+      fc.property(
+        marker.chain((m) => fc.tuple(fc.constant(m), scalar(m), deep(m), deep(m))),
+        ([m, a, b, c]) => {
+          const shapes = new RecordingShapes({ site: SITE });
+          shapes.observe(
+            obs({
+              method: "PATCH",
+              url: "https://shop.example/api/things/5",
+              requestContentType: "application/json",
+              requestBody: JSON.stringify({ a, b }),
+              replyBody: JSON.stringify({ c, a }),
+            }),
+          );
+          expect(descriptionText(shapes.description(DAY))).not.toContain(m.slice(0, -2));
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("review findings", () => {
+  test("a path of many segments is ignored, fast", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    const long = "https://shop.example/" + "a/".repeat(5000);
+    for (const end of ["xa", "xb", "xc", "xd"])
+      expect(shapes.observe(obs({ url: long + end }))).toBe("ignored");
+    expect(shapes.observe(obs({ url: "https://shop.example/" + "a/".repeat(40) + "x" }))).toBe(
+      "ignored",
+    );
+    const t = Date.now();
+    expect(shapes.operations).toBe(0);
+    expect(Date.now() - t).toBeLessThan(200);
+  });
+
+  test("names that look like ids, addresses or tokens are not kept", () => {
+    expect(shapeOf({ items: { "a3f1c2e4-1b2c-4d5e-9f00-123456789abc": { qty: 1 } } })).toEqual({
+      items: "object",
+    });
+    expect(shapeOf({ "john.smith": 1 })).toBe("object");
+    expect(shapeOf({ order12345: 1 })).toBe("object");
+    expect(shapeOf({ deadbeef9: 1 })).toBe("object");
+    expect(shapeOf({ constructor: 1 })).toBe("object");
+    expect(shapeOf({ line1: 1, address2: "x", v2Items: [] })).toEqual({
+      line1: "number",
+      address2: "string",
+      v2Items: "array",
+    });
+    const shapes = record(
+      obs({ url: "https://shop.example/api/cb?eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0&lang=fi" }),
+    );
+    expect(ops(shapes)[0]?.query).toEqual(["lang"]);
+  });
+
+  test("a hash seen without its document keeps the operation unknown", () => {
+    const post = (body: unknown) =>
+      obs({
+        method: "POST",
+        url: "https://shop.example/graphql",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify(body),
+      });
+    const shapes = record(
+      post({
+        operationName: "Update",
+        extensions: { persistedQuery: { sha256Hash: "b".repeat(64) } },
+      }),
+      post({ operationName: "Update", query: "query Update { a }" }),
+    );
+    expect(byId(shapes, "graphql-Update").read).toBe(false);
+  });
+
+  test("a host with characters outside a host name's is ignored", () => {
+    expect(record(obs({ url: "https://a!b$c.shop.example/api" })).observed).toBe(0);
+  });
+
+  test("a document with a trailing name outside a definition is not kept", () => {
+    const shapes = record(
+      obs({
+        method: "POST",
+        url: "https://shop.example/graphql",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({
+          operationName: "Q",
+          query: "query Q { a } john smith secret",
+        }),
+      }),
+    );
+    expect(byId(shapes, "query-Q").graphql?.document).toBeNull();
+  });
+
+  test("variables that cannot be described keep the operation from being called", () => {
+    const post = (variables: unknown) =>
+      obs({
+        method: "POST",
+        url: "https://shop.example/graphql",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({
+          operationName: "V",
+          query: "query V($b: Int) { a }",
+          variables,
+        }),
+      });
+    expect(byId(record(post({ "1x": 1 }), post({ b: 1 })), "query-V").callable).toBe(false);
+  });
+
+  test("query and header names of one operation are capped", () => {
+    const names = Array.from(
+      { length: 200 },
+      (_, i) => `n${String.fromCharCode(97 + (i % 26))}${i % 99}`,
+    );
+    const shapes = record(
+      obs({ url: "https://shop.example/api/x?" + names.map((n) => `${n}=1`).join("&") }),
+    );
+    expect(ops(shapes)[0]?.query.length).toBeLessThanOrEqual(64);
+  });
+});
