@@ -135,7 +135,13 @@ container's origin attributes carries that container's cookies and no other's (M
   [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a document whose named operation is a mutation is never sent as a query`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a derived value from a read's field is kept, with nothing else`](../../packages/vimma-core/test/recorded-request.test.ts)
-  The redirect rule: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  A path argument **must not** turn a call into a request that was never recorded or into
+  another operation, since a segment recorded as a parameter (RA5) takes any value the agent
+  passes: a write whose path argument holds a word or phrase of RA7 is refused, and so is any
+  call whose path argument equals a literal segment that another operation of the description
+  has at that place, for the same method and host, each before anything is asked (behaviour
+  23, decision 6). A read is not checked for RA7's words, which a product's name may hold.
+  The redirect rule and the two rules on path arguments: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA10. A recorded service is capped by day: at most 1,000 reads and 200 writes by default
   (`recorded_reads_per_day` and `recorded_writes_per_day`, within the bounds of F12), counted
   for each service across connections over the 24 hours before the call and across restarts. A
@@ -209,7 +215,8 @@ container's origin attributes carries that container's cookies and no other's (M
   array, is not recognised as derived (RA12): its header stays a name without a source, a call
   sends no value for it, and the site's refusal comes back as any refusal does.
 - The words that withhold `m` (M89) are English and never complete: a write that reads as
-  harmless may still not be undone. `write_allowance = false` in the service's file is your
+  harmless may still not be undone, and an action that a site names in a path argument
+  holding a digit, or in a value of the body, is not read at all. `write_allowance = false` in the service's file is your
   answer for a site where no write should repeat unseen.
 - A standing allowance follows the sign-in of its container, whichever account that is when
   each covered write is sent: Vimma keeps no value by which it could tell one account from

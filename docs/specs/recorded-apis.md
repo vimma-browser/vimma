@@ -22,7 +22,8 @@ back-off), [vimma-mcp](vimma-mcp.md) (the agent workspace and the agent gate),
 numbers such as M33 and F1 are those of `docs/security/`. Engine paths are relative to `engine/`
 and were read in Firefox 161.0 (`config/milestone.txt`). Vimma paths are under
 `src/browser/base/content/vimma/` unless they start with `packages/`, `tools/`, `tests/` or
-`docs/`; they were read at commit `445c63f2`. Anything not confirmed from source or by
+`docs/`; they were read at commit `445c63f2`, and those cited in behaviours 36 to 40 and
+decisions 22 to 24 at commit `151cb911`. Anything not confirmed from source or by
 measurement is marked **unverified**.
 
 ## Summary
@@ -32,8 +33,8 @@ With this feature the user records those requests while the site is used in the 
 by hand or by an agent, and Vimma writes a description of the operations it saw. An agent can
 then propose the few operations its task needs, the user answers one question, and later tasks
 call those operations as structured requests instead of driving pages. Vimma stores shapes
-only, never values. A recorded service's write asks; under a grant the user may answer the
-first write of an operation with `m`, which allows 50 more writes of that operation.
+only, never values. A recorded service's write asks; under a grant the user may answer a
+write's question with `m`, which allows 50 more writes of that operation.
 
 ## Problem
 
@@ -210,7 +211,11 @@ agent-apis to be in force.
     declared query parameters, and a JSON body whose top-level fields are among the recorded
     ones. A request **must** go only to an `https` address on one of the site's own hosts; an
     operation outside `only`, an argument the shape does not hold and a redirect are handled
-    as agent-apis behaviour 13 handles them. A recorded call **must not** reach a loopback or
+    as agent-apis behaviour 13 handles them. A path argument **must not** turn a call into
+    a request that was never recorded or into another operation: a call is refused before
+    anything is asked when a path argument equals a literal segment that another operation
+    of the description has at that place, for the same method and host, and a write is
+    refused when a path argument holds a word or phrase of behaviour 8. A recorded call **must not** reach a loopback or
     local network address. The origin a call is made for (the `https` origin of the page its
     operation was recorded from, in the caller's container) holds a session-only deny of the
     loopback and local network permissions, so while the deny is held, at most until Vimma
@@ -237,9 +242,16 @@ agent-apis to be in force.
 26. A write of a recorded service **must** ask, showing the request as agent-apis behaviour
     17 shows it, unless a standing allowance covers it (behaviours 36 to 40). So the first
     write of each operation on a connection under a grant always asks, and without a grant
-    every write asks, with `y` and `n` only. A batch of writes (agent-apis behaviours 38
-    and 51) is allowed and asks once for the batch, with `y` and `n` only. `write` is
-    `false` until the user runs `:api set <name> write on`.
+    every write asks, with `y` and `n` only. The question of a GraphQL write shows the
+    operation's name and each variable as a field with its value, as a body's top-level
+    fields are shown, whether the operation is sent by `POST` or by `GET`; for an operation
+    of unknown type it also says `Vimma cannot tell whether it reads or writes`. A batch of
+    writes (agent-apis behaviours 38 and 51) is allowed and asks once for the batch, with
+    `y` and `n` only. `write` is `false` until the user runs `:api set <name> write on`,
+    which is refused, as for a published service, while the file carries `proposed = true`
+    (agent-apis behaviour 44); its notice says that a write asks, that `m` on its question
+    allows 50 more of that operation, and that `:api set <name> write_allowance off` turns
+    that off.
 27. A value the site derives is fetched fresh for each call and never stored: the recorded
     description says where it comes from, as `X-CSRF-Token: field csrfToken of get-session`
     or `X-XSRF-TOKEN: cookie XSRF-TOKEN`. When the source is a field of another reply, Vimma
@@ -317,7 +329,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 36. Under a grant, the question of a single write offers `m` beside `y` and `n`, as agent-apis
     behaviours 39 and 50 offer it for a published service. `m` sends this write and allows,
     for that connection under that grant, up to 50 more writes of the same operation, which
-    then run without a question. A count typed before `m` is ignored.
+    then run without a question. A count typed before `m` is ignored. Whatever behaviours 36
+    to 40 do not state is as agent-apis behaviours 39 to 42 and 50 state it for a published
+    service: a kept service only, `x`'s mute, and `m` pressed after the grant ended being a
+    yes to that write alone.
 
     ```text
     ▲ agent wants to send a request with this conversation's sign-in on shop.example: shop → POST https://shop.example/api/basket/lines  productId "771" quantity 2   y send it · m this and 50 more post-api-basket-lines · n stop · :mcp request shows it whole
@@ -325,9 +340,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     ```
 
     The hint names the operation by its id and, as agent-apis behaviour 50 does, the value of
-    every path argument but the last and the name of the last, which is free. A recorded
-    path's arguments are named `p1`, `p2` by their place (behaviour 9), which is also where
-    the id shows them.
+    every path argument that is fixed and the name of the last when it is free (behaviour
+    38). A recorded path's arguments are named `p1`, `p2` by their place (behaviour 9), which
+    is also where the id shows them. The id is shown as M90 shows one, in the hint, the
+    notices, the status bar and the log.
 
 37. `m` is offered only when all of these hold:
     - the connection has a grant in force; without one the question has `y` and `n` only;
@@ -336,16 +352,20 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       agent-apis behaviours 3 and 40, with the same default (`true`) and the same command,
       `:api set <name> write_allowance on|off`;
     - the method is not `DELETE`;
-    - the operation's id and path template hold none of the payment phrases and none of the
-      words of agent-apis behaviour 50 (delete, remove, destroy, cancel, revoke, transfer,
-      archive, merge, publish, invite, send), and none of the words password, email and
-      phone, each matched as that behaviour matches words;
+    - the operation's id, its path template, its GraphQL name and the value of every path
+      argument of the request hold none of the payment phrases and none of the words of
+      agent-apis behaviour 50 (delete, remove, destroy, cancel, revoke, transfer, archive,
+      merge, publish, invite, send), each matched as that behaviour matches words;
+    - none of the words password, email and phone is in those places, in the names of the
+      request's top-level body fields or variables, or in the field names one level down
+      in a variable whose value is an object;
     - the request's address is on the operation's recorded host and fits its path template,
       so that every path argument is read from it.
 
-    None of these withholds `m`: `proposed = true` in the service's file; a derived value
-    (behaviour 27); a GraphQL operation of unknown type, sent only as a persisted-query hash;
-    a description older than 30 days (behaviour 31).
+    None of these withholds `m`: a derived value (behaviour 27); a GraphQL operation of
+    unknown type, sent only as a persisted-query hash; a description older than 30 days
+    (behaviour 31). A service that still carries `proposed = true` has no writes (behaviour
+    26), so the question of `m` does not arise for it.
 
 38. A later write is covered only when all of these hold; any other write asks as behaviour 26
     says, and the allowance stays for those that fit:
@@ -354,14 +374,24 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       behaviour 24). An allowance **must never** cover a write of another conversation, of
       another MCP agent or of another container;
     - it is a write of the same service and the same operation id, and that operation is, in
-      the description in force, what it was when `m` was pressed: nothing that the diff of
-      behaviour 30 compares differs (its method, hosts, path template, query and header
-      names, body and reply shapes, GraphQL shape, the sources of its derived values, its
-      label as a read or a write);
+      the description in force, what it was when the question was made: nothing that the
+      diff of behaviour 30 compares differs (its method, hosts, path template, query and
+      header names, body and reply shapes, GraphQL shape, the sources of its derived values,
+      its label as a read or a write), for the operation and for the read each of its
+      derived values comes from. Replacing the description moves the service's revision, so
+      a question that waited across it sends nothing and makes no allowance (agent-apis
+      behaviour 18);
+    - its own question would still offer `m` (behaviour 37), read from this write's path
+      arguments and field names;
     - it is shaped like the write that was asked, as agent-apis behaviour 50 says: the same
-      top-level body field names (for a GraphQL operation, the same variable names), the same
-      query parameter names, every path argument but the last with the value it had, and a
-      body no longer than twice the one asked, or 2,000 characters when that is more.
+      top-level body field names, the same query parameter names, and a body no longer than
+      twice the one asked, or 2,000 characters when that is more. For a GraphQL operation
+      the variables stand for the body wherever they are sent, in the body or, by `GET`, in
+      the query: the same variable names, the same field names one level down in each
+      variable whose value is an object, and their length as JSON;
+    - every path argument but the last has the value it had. The last one is free only when
+      its value in the write that was asked holds a digit, and a covered write's value must
+      hold one too; a last argument without a digit is fixed like the others.
 
 39. The allowance ends, and the next write of that operation asks again, when any of these
     happens:
@@ -372,8 +402,10 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
       allowance for that service on every connection, or the operation no longer is what it
       was (behaviour 38);
     - the operation is marked stale (behaviour 29);
-    - a covered write fails: a status of 400 or above, a timeout, an unknown outcome, a reply
-      that is a drift signal of behaviour 29 whatever its status, a derived value that cannot
+    - a covered write fails: a status of 400 or above, a timeout, an unknown outcome, a
+      redirect, one reply of another status class than the recorded one, a reply that is not
+      JSON or lacks a top-level field the shape holds, an unknown persisted query, for a
+      GraphQL operation a reply whose top level holds `errors`, a derived value that cannot
       be fetched, or the refusal of a container that holds no cookie for the site (behaviour
       24).
 
@@ -544,8 +576,16 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
    picker or later call can name it. Paying stays a page step with its checkpoint, which shows
    the user the page and its total. The filter is by words and signals, so it can miss an
    operation worded otherwise; decision 9 is the second line, since the first write of each
-   operation still asks and shows its whole request, and an allowance covers only more of
-   that operation (decision 22).
+   operation still asks and shows its method, whole address and fields, and an allowance
+   covers only more of that operation (decision 22). The filter is applied again when a call
+   is built (behaviour 23), because a path segment that was recorded as a parameter (three
+   actions at one place, `/cart/add`, `/cart/update` and `/cart/coupon`, are one operation
+   `/cart/{p1}`) takes any value the agent passes: a write whose path argument holds one of
+   the words is refused, so that `/cart/checkout` cannot be reached as an argument, and an
+   argument equal to another operation's literal segment is refused, so that an operation
+   outside `only` cannot be reached through one inside it. Reads are not checked for the
+   words, because a product's name in a path (`/products/gift-card`) would be refused and
+   a read pays for nothing.
    Rejected: recording such operations and refusing them at call time, because a description
    that holds them invites a later change that lets them through.
 7. **The agent picks the operations its task needs, and Vimma asks one question.** After the
@@ -564,14 +604,15 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
    would repeat that choice.
 9. **Everything that is not plainly a read is a write, and a write asks.** Every non-`GET`
    request, every GraphQL mutation and every request of unknown kind is a write (behaviour
-   12), and a write asks with its whole request shown (behaviour 26), because the call is
+   12), and a write asks with its method, whole address and fields shown (behaviour 26), because the call is
    made with the user's sign-in and a recorded shape carries no summary or documentation, so
    the request itself is what the user can judge. The one exception is a write that an
    allowance covers, which the user gave with `m` on a question of that operation (decision
    22). Batches stay, because a batch shows every request before it is sent. Only the user
    relabels a write as a read, because a site may change state on any request and the label
    decides whether a call runs without a question. Rejected: reading an operation's name to
-   guess that it is harmless, because names in a site's internal API promise nothing.
+   guess that it is harmless, because names in a site's internal API promise nothing; the
+   words of behaviour 37 only ever withhold `m`, and no word makes a call quieter.
 10. **A recorded service is a file in `apis/` with `source = "recorded"` and a description in
     Vimma's own format.** `apis/<name>.toml` holds the approved operations and
     `apis/<name>.recorded.json` the shapes; the description compiles to the operation index of
@@ -765,25 +806,27 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     questions then protect nothing (the argument of agent-apis decision 37). With the
     allowance the same shop costs one question for each write operation it uses, usually one
     or two. What the user keeps is what decision 9 is for: the first write of each operation
-    in each grant is shown whole and asked, the writes after it are that operation with that
+    in each grant is shown and asked, the writes after it are that operation with that
     shape and no other (decision 23), and each is shown as it happens and can be stopped with
     `ctrl+b shift+a`. What the user gives up is the same as for a published service: the
     values of up to 50 requests are chosen by an agent that a page it reads can steer, and
     are not shown before they are sent.
 
-    The count is 50 where a published service's is 10, because 10 asks four times in a shop
-    of 40 lines (at the 1st, 12th, 23rd and 34th write) and 50 asks once, and twice only past
-    51 lines; and because what 50 unseen writes of a recorded service can do has a bound a
-    published API's lacks: order, checkout and payment requests are never recorded (decision
-    6), so a covered write can fill or change a basket but cannot buy it, and paying stays a
-    page step where the user sees the basket and its total. 50 is also a quarter of the
-    default cap of 200 writes a day (behaviour 33), so that the day's writes of one operation
-    are never used up under fewer than four questions. The number is fixed in code and is not
-    a key, because reaching it costs the user one question and never the task, unlike the
-    caps of decision 17.
+    The count is 50 where a published service's is 10, because the task needs it: 10 asks
+    four times in a shop of 40 lines (at the 1st, 12th, 23rd and 34th write), and 50 asks
+    once, and twice only past 51 lines. The one thing a recorded service's writes lack is
+    paying, where the filter of decision 6 caught it: a covered write of such a site can
+    fill or change a basket, and buying it stays a page step where the user sees the basket
+    and its total. In every other respect a session reaches more than a token (decision
+    24), and on a site whose writes reach other people a covered write is one of those, so
+    50 is an accepted cost of the task and not a claim that a recorded write is safer. 50
+    is also a quarter of the default cap of 200 writes a day (behaviour 33), so that the
+    day's writes of one operation are never used up under fewer than four questions. The
+    number is fixed in code and is not a key, because reaching it costs the user one
+    question and never the task, unlike the caps of decision 17.
 
     Rejected: no allowance, every write asked on every call, because of the 40 questions
-    above; its reason was that a recorded shape has no summary to judge an operation by, but
+    above. The case for it is that a recorded shape has no summary to judge an operation by;
     that holds for the first write as for the later ones, and the user judges the first by
     the request the question shows. Rejected: batches alone, because a batch holds at most
     20 writes that the agent must list before the first is sent (agent-apis behaviour 38), so
@@ -812,12 +855,22 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     because each means that the site, the sign-in or the agent's course is not what it was
     when the user answered, and the next question then shows the request with the failure in
     view. A `busy` denial ends nothing, because nothing was sent and nothing changed. The
-    shape rules are those of agent-apis decision 42, with a GraphQL operation's variable
-    names in place of the body's top-level keys, because a GraphQL request's body always has
-    the same keys and its variables are what the agent supplies. The last path argument
-    stays free, as there, because it is what a useful repetition changes (the line whose
-    quantity is set); a recorded path's arguments have no names of their own, so the hint
-    names the free one by its place (`any p1`), which the id beside it shows. Rejected: an
+    shape rules are those of agent-apis decision 42, with a GraphQL operation's variables
+    in place of the body, wherever they are sent, because a GraphQL request's body always
+    has the same keys and its variables are what the agent supplies; their field names are
+    compared one level down, because a mutation commonly takes one variable, `input`, whose
+    fields are what a REST body's top-level keys are. The last path argument stays free, as
+    there, because it is what a useful repetition changes (the line whose quantity is set),
+    but only when its value holds a digit, in the write asked and in each covered one. An
+    argument of letters only is fixed like the others, because on a site whose paths name
+    the action (`/cart/add.js`, or three actions merged into `/cart/{p1}`) that argument
+    chooses what is done, and a free one would let `m` on an add cover a clear or a share;
+    ids of lines, products and baskets are numbers or hold digits, so the rule costs a
+    question only on a site whose ids are words. A recorded path's arguments have no names
+    of their own, so the hint names the free one by its place (`any p1`), which the id
+    beside it shows. The allowance is bound to the operation as it was when the question
+    was made, not when `m` was pressed, because a question can wait while a new recording
+    replaces the description, and the question showed the old one. Rejected: an
     allowance for the service across connections, so that a second conversation need not
     ask, because that conversation's user was shown nothing and its sign-in may be another
     account's. Rejected: fixing every path argument because they are unnamed, because the
@@ -832,38 +885,44 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     which reaches the account itself where a published service's token usually cannot change
     the account's sign-in: one covered write with a value the user did not see could set the address a
     password reset is sent to. These cost nothing in a task that does not change them. The
-    words are read from the operation's id and path template, since a recorded operation has
-    no summary; a GraphQL operation's name is part of its id. `write_allowance = false`
-    remains the user's answer for a site where no write should repeat unseen.
+    words are read from the operation's id, path template and GraphQL name, since a recorded
+    operation has no summary, and from the values of the request's path arguments, because
+    a segment recorded as a parameter may hold the action (decision 6). The three account
+    words are read from the names of the request's fields and variables as well, because
+    such a change is often a field of a general operation (`PATCH /api/me` with `email`),
+    where the first write shows the user's own address and a covered one could set another.
+    `write_allowance = false` remains the user's answer for a site where no write should
+    repeat unseen.
 
-    Four things do not withhold `m`, because withholding would cost many questions and stop
+    Three things do not withhold `m`, because withholding would cost many questions and stop
     no threat that the rules above leave open:
-    - _`proposed = true`._ A published service withholds `m` until `:api confirm`, because
-      its description, whose words the list reads, is the agent's. A recorded description is
-      Vimma's own whoever proposed the subset (decision 4), so there is nothing to confirm,
-      and a user who never found the command would be asked at every write.
     - _A derived value._ Nearly every write of a site that signs in with a session carries
       an anti-forgery token, so withholding `m` for them would leave no allowance at all.
       Vimma fetches the value from the source the description fixes, and the agent neither
       chooses it nor sees it (decision 12).
     - _A GraphQL operation of unknown type._ On a site that sends persisted queries, every
       operation is recorded with a hash and no document, searches included, and each is a
-      write (decision 20). Withholding `m` would ask at each of a shop's 40 searches. What
-      the first question shows, the operation's name and its variables with their values, is
-      all that anyone can know of such an operation, and a covered write differs from it
-      only in the values of those variables, exactly as for a mutation whose document is
-      kept. It still cannot be relabelled as a read, because a label lasts and removes every
+      write (behaviour 12). Withholding `m` would ask at each of a shop's 40 searches. What
+      the first question shows, the operation's name and its variables with their values
+      (behaviour 26), is all that anyone can know of such an operation, and a covered write
+      differs from it only in the values of those variables' fields, exactly as for a
+      mutation whose document is kept. The question says that Vimma cannot tell whether the
+      operation reads or writes, so that `m` on a search is not pressed by habit on
+      something else. It still cannot be relabelled as a read, because a label lasts and removes every
       question, while an allowance is counted, shown and ends with the grant.
     - _A description older than 30 days._ Decision 19 keeps an old description working with
-      a warning, and the first write of each operation is still shown from the site as it is
-      today; drift ends the allowance at the first reply that does not fit (decision 23).
+      a warning, the first write of each operation still asks, and the allowance ends at the
+      first reply that does not fit the description (decision 23).
+
+    A service that an agent proposed has no writes until `:api confirm` (behaviour 26), as a
+    published one, so `proposed` needs no rule here.
 
     Rejected: `write_allowance` defaulting to `false` for a recorded service, because writes
     are already off until the user runs `:api set <name> write on`, and a second switch
     would leave the user who turned writes on with a question at every write until they find
     another key; one key with one default for both kinds of service is also easier to
-    explain. Rejected: reading the words from body field names and GraphQL documents too,
-    because a field such as `publishedAt` or `removable` in a reply's selection would
+    explain. Rejected: reading the words of agent-apis behaviour 50 from field names and
+    GraphQL documents too, because a field such as `publishedAt` or `removable` would
     withhold `m` from a basket write, while the names that say what an operation does are
     its path and its GraphQL name, which are read. Rejected: withholding `m` from every
     operation with a path argument that is not its last segment, because a path such as
@@ -885,15 +944,20 @@ for an MCP agent, a conversation's own for a conversation. Both are bounded as f
 - **Paying is out of reach** of a recorded service (decision 6), and a write asks (decision
   9).
 - **A standing allowance is the user's, bounded and shown.** Only `m`, pressed by the user on
-  a question that shows a whole request, makes one; no agent command, key or page reaches it.
+  a question that shows a request's method, whole address and fields, makes one; no agent
+  command, key or page reaches it.
   It covers at most 50 more writes of that one operation with that shape, for the connection
   that was asked, in its container, under its grant, and ends with anything that changes
   what was approved (behaviours 36 to 40, decisions 22 to 24). The accepted threat is that of
   agent-apis decision 37 with the user's sign-in in place of a token: after `m`, a page that
   steers the agent can choose the values of up to 50 requests of that operation, within what
   the sign-in reaches, and the user sees each only as it is sent. Where an operation's only
-  path argument is a container (`/baskets/{p1}/lines`), that argument is the free one, and
-  the hint says so (`any p1`).
+  path argument is a container (`/baskets/{p1}/lines`), that argument is the free one when
+  it holds a digit, and the hint says so (`any p1`).
+- **A path argument cannot name what was never recorded.** A write whose path argument holds
+  an order or payment word, and any call whose path argument equals another operation's
+  literal segment, is refused before anything is asked (behaviour 23, decision 6), and under
+  an allowance an argument without a digit stays as it was (decision 23).
 - **A call reaches no more than the site's pages do** for the same agent: same container, same
   cookies, the site's own hosts only, no redirect followed (decision 11). The container is
   the caller's (behaviour 24): a conversation's call **must not** carry a cookie of the agent
@@ -932,7 +996,9 @@ Not covered, to be stated in `docs/security/`: a value inside a short, letter-on
 segment (a user name in a path) is kept as a literal when it was seen with one value; a `GET`
 that changes state on a site that misuses the method runs as a read; the word filter of
 decision 6 misses an order operation worded otherwise, which then asks as a write and, when
-the user answers its question with `m`, repeats up to 50 times with other values; the words
+the user answers its question with `m`, repeats up to 50 times with other values; an action
+named by a path argument that holds a digit, or by a value in the body, is free under an
+allowance; the words
 that withhold `m` are English and never complete, as agent-apis decision 42 says of its
 list; an allowance follows the container's sign-in, whichever account that is at the time of
 each write; a caller
@@ -996,12 +1062,21 @@ Written first and seen to fail, in the phase that builds each part.
   relabelled GraphQL operation of unknown type.
 - `apis-file.test.ts`: `source = "recorded"` with `site`; refused beside `spec`, `base`,
   `auth` and `[headers]`; `write_allowance` defaults to `true`, and `false` is kept.
+- `recorded-request.test.ts`: a write whose path argument holds a word of behaviour 8 is
+  refused, and a read's is not; a path argument equal to another operation's literal
+  segment at that place is refused.
 - `api-allowance.test.ts`, for a recorded service: `m` is offered with a count of 50, also
-  with `proposed = true`, a derived value and a GraphQL operation of unknown type; never for
-  `DELETE`, a word of the list, or password, email and phone in an id or a path; a covered
-  write has the variable names of the GraphQL write asked; an operation the diff calls
-  changed is not covered; a write of another container is not covered; a published
-  service's count stays 10.
+  with a derived value and a GraphQL operation of unknown type; never for `DELETE`, a word
+  of the list in an id, a path, a GraphQL name or a path argument's value, or password,
+  email and phone there or in a field or variable name, one level down included; a covered
+  GraphQL write has the variable names of the one asked and their fields one level down,
+  sent in the body or by `GET`; a last path argument with a digit is free, and one without
+  is fixed; an operation the diff calls changed, or whose derived value's read changed, is
+  not covered; a write of another container is not covered; a published service's count
+  stays 10.
+- `api-agent.test.ts`: a GraphQL write's question shows the operation's name and each
+  variable as a field, sent by `POST` or by `GET`, and says of an operation of unknown type
+  that Vimma cannot tell whether it reads or writes.
 - `config` tests: the four keys of behaviour 34 default to 30, 1,000, 1,000 and 200; a value
   outside its bounds or not an integer is an error and keeps the last config.
 - `recorded-caps.test.ts`: the daily counts over 24 hours, per service across connections; a
@@ -1050,12 +1125,15 @@ Written first and seen to fail, in the phase that builds each part.
   asks; a write of another operation, with another body field or another fixed path
   argument asks and the allowance stays; a second conversation's write and an MCP agent's
   write of the same operation ask; `y` at a new recording's diff ends the allowance, and
-  `n` keeps it; a covered write whose reply is not JSON, one with status 422, and one from
-  a container whose cookies were cleared each end it; a covered write over
+  `n` keeps it; a question that waited across that `y` sends nothing and makes no
+  allowance; a stale mark made by another caller ends it; a covered write whose reply is not
+  JSON, one with status 422, a GraphQL reply with `errors` and status 200, and one from a
+  container whose cookies were cleared each end it; a covered write over
   `recorded_writes_per_day` is `busy` and the allowance stays; covered writes count towards
   the day's cap and run no faster than one a second; the derived value is fetched again for
   each covered write; `write_allowance = false` and a batch offer no `m`; `m` is offered
-  for a GraphQL operation of unknown type and for a service still marked `proposed`.
+  for a GraphQL operation of unknown type; `:api set <name> write on` is refused while the
+  file carries `proposed = true`, and its notice names `m` and `write_allowance off`.
 - `browser_vimma_api_record_stale.js`: each drift signal, the refusal after it, `:api`'s
   `stale`; a JSON 404 and 422 returned with nothing marked, a 401 that says to sign in (in
   this conversation for a conversation's call, in the agent workspace for an MCP agent's)
@@ -1100,7 +1178,10 @@ tested on its own.
    network (decision 11), the first-call question, the rates and daily caps, stale operations
    and the fallback to pages, the age warning.
 3. **Writes.** Basket-level writes, asked, batches, `:api set <name> write on`, and the
-   standing allowance of behaviours 36 to 40.
+   standing allowance of behaviours 36 to 40. The proposal's question, built in phase 1,
+   changes its `(writes, asked each time)` to `(writes, asked)` with it
+   (`packages/vimma-core/src/api/recorded-propose.mjs`,
+   `packages/vimma-core/src/agent/agent-prompt.mjs`).
 4. **Derived values and re-recording.** Derived values fetched fresh, the diff of a new
    recording, the picker of behaviour 20. The OpenAPI export is not delivered here:
    [#1940](https://github.com/vimma-browser/vimma/issues/1940) holds it (decision 10).
