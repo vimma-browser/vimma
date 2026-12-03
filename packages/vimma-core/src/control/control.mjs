@@ -1640,7 +1640,11 @@ function checkApiFindResult(result, errors) {
     return;
   }
   if (kinds[0] === "services") {
-    noExtraFields(result, ["services"], errors, "result.");
+    noExtraFields(result, ["services", "proposals"], errors, "result.");
+    // agent-apis behaviour 22: there, as false, only while `[mcp] api_propose` is "off".
+    if ("proposals" in result && result.proposals !== false) {
+      errors.push("result.proposals must be false when present");
+    }
     if (!Array.isArray(result.services)) {
       errors.push("result.services must be an array");
       return;

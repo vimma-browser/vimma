@@ -3,8 +3,10 @@
 A recording watches the JSON requests a site's own pages make in the agent workspace and keeps
 their shapes, so that an agent can later call the few operations its task needs as structured
 requests instead of driving pages. It is the first part of Vimma that reads request and reply
-bodies, and its calls carry the agent workspace's sign-in on the site, so these rules bound what
-is observed, what is kept and what a call may reach. Spec:
+bodies, and its calls carry a sign-in on the site: the caller's own, which is the agent
+workspace's for an agent connected over MCP and a conversation's own for a conversation of the
+built-in agent, or the agent workspace's for a conversation too once you allowed that for the
+service (M87). So these rules bound what is observed, what is kept and what a call may reach. Spec:
 [recorded-apis](../specs/recorded-apis.md). Everything here is behind `vimma.feature.api_record`
 (default `false`) and needs the agent APIs to be on. The rules on the agent tools, the config
 files and privacy are in [12-agents-mcp.md](12-agents-mcp.md) (M87 to M90),
@@ -13,8 +15,10 @@ files and privacy are in [12-agents-mcp.md](12-agents-mcp.md) (M87 to M90),
 
 **Reach:** only you start, stop and keep a recording, with `:api record` and its question. Pages
 of the recorded site, and an agent driving them, decide which requests the site makes while it
-runs. An agent connected over MCP reaches a kept recorded service only through `vimma_api_find`
-and `vimma_api_call`, under the agent gate.
+runs. An agent connected over MCP, and a conversation of the built-in agent, reaches a kept
+recorded service only through `vimma_api_find` and `vimma_api_call`, under the agent gate. Your
+`k` on a proposal turns on the writes its question lists (RA8), and your answer to one question
+for a service decides whether conversations use the agent workspace's sign-in for it (M87).
 
 **Groundwork.** A rule below that carries a gap mark is not yet met by code, and the pull request
 that builds it replaces the mark with its tests; RA5 and RA7 are met by the shapes a recording
@@ -102,13 +106,34 @@ container's origin attributes carries that container's cookies and no other's (M
   `base` is given. It asks one question every time, under any grant, with `t`, `k` and `n`
   only, naming every proposed operation; a tried recorded service only reads, a wider proposal asks again, and an agent's proposal **never** relabels a write as a read: only you do, in the picker (behaviours 16 to 20,
   decisions 4, 7 and 20).
-  Tests so far (the checks and the question in core; the host's proposal waits on the recorder):
+  `k` keeps the service without a `proposed` line and turns on the writes the question
+  lists: the file says `write = true` when a kept operation is a write, the question names
+  each such operation by id under `(writes, asked)` and its hint then says
+  `k keep, writes on`, so that no `:api confirm` and no `:api set <name> write on` follows
+  (behaviours 17 to 19 and 21, decision 27). `:api keep <name>` after a try keeps in the
+  same way. A keep **never** turns on a write the question did not list: a kept widening
+  sets `write = true` only when it adds a write to an `only` that held none, and its hint
+  names `:api keep` with `writes on` whenever it adds a write and `write` is `true` after
+  the keep. A try **never** writes, and each write still asks
+  (M89).
+  Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
+  a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
+  to read, so nobody can see what it does): each stays a write and asks as a write does (M89).
+  Tests so far (the checks, the question, its hints and the file text a keep writes, in core;
+  the host's keep, which writes that text, waits on the recorder):
   [`an id the recording does not hold is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation off the site's own hosts is refused, by its host or by its page's`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation Vimma cannot send is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a recording that still runs is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the proposal names the site, the purpose and every operation, reads first`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)`](../../packages/vimma-core/test/recorded-propose.test.ts)
+  [`the hint says k keep, writes on when the proposal lists a write`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a widening's hint names :api keep with writes on when the keep gives writes`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a keep of a proposal with a write says write = true and has no proposed line`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a relabelled write alone leaves write = false`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a kept widening sets write = true only when it adds a write to an only that held none`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`read_ops never relabels a hash-only GraphQL operation of unknown type`](../../packages/vimma-core/test/recorded-index.test.ts),
+  [`an index that calls a GraphQL operation of unknown type a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA9. A recorded request **must** go only to `https` on one of the site's own hosts, built from
   the recorded host and path template with each path argument encoded as one segment, the
@@ -130,6 +155,17 @@ container's origin attributes carries that container's cookies and no other's (M
   [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a document whose named operation is a mutation is never sent as a query`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a derived value from a read's field is kept, with nothing else`](../../packages/vimma-core/test/recorded-request.test.ts)
+  Two checks are made on path arguments, since a segment recorded as a parameter (RA5) takes
+  any value the agent passes: a call whose method is not `GET` or `HEAD` and whose path
+  argument holds a word or phrase of RA7 **must** be refused, also when you labelled the
+  operation a read, and so **must** any call whose path argument equals, without regard to
+  case, a literal segment that another operation of the description has at that place for the
+  same method and host, each before anything is asked (behaviour 23, decision 6). A `GET` or
+  `HEAD` is not checked for RA7's words, which a product's name may hold.
+  [`a POST whose path argument holds an order or payment word is refused, also when labelled a read`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a GET's path argument may hold one`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a path argument equal to another operation's literal at that place is refused, in any case of letters`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`property: a write's path argument holding a word of behaviour 8 is refused, a read's is not`](../../packages/vimma-core/test/recorded-request.test.ts)
   The redirect rule: **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA10. A recorded service is capped by day: at most 1,000 reads and 200 writes by default
   (`recorded_reads_per_day` and `recorded_writes_per_day`, within the bounds of F12), counted
@@ -138,13 +174,16 @@ container's origin attributes carries that container's cookies and no other's (M
   No setting turns a cap off; `0` writes a day lets no recorded service write. Writes and
   batches run at one request a second, reads at the published reads' rates, the site's back-off
   is kept, and Vimma **never** makes a scheduled or background call to a recorded service
-  (behaviours 28, 33 and 34, decisions 15, 17 and 18).
+  (behaviours 28, 33 and 34, decisions 15, 17 and 18). A write that a standing allowance
+  covers (M89) is counted, capped and paced as any write, and a covered write over a cap is
+  denied as `busy` with nothing sent (behaviour 40).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge), lacks a top-level field the shape holds, or reports an unknown persisted query;
   it stays refused until the service is recorded again, and the error sends the agent back to
-  the pages (behaviour 29, decision 14).
+  the pages (behaviour 29, decision 14). A standing allowance for the operation ends with the
+  mark, and with the first covered write whose reply is one of these signals (M89).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA12. A value the site derives (an anti-forgery token, a cookie echoed as a header) **must**
   be fetched fresh for one call and **never** stored: the recorded description holds only where
@@ -170,16 +209,29 @@ container's origin attributes carries that container's cookies and no other's (M
   [`a value that cannot be a header's value as it is, is missing`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a cookie whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`candidates per header, headers per operation and indexed values`](../../packages/vimma-core/test/recorded-derive.test.ts).
-  The call's part: a cookie is taken only from the cookies the agent container's jar sends to
+  The call's part: a cookie is taken only from the cookies that the jar of the call's
+  container (M87: the caller's own, or the agent container for a conversation's call of a
+  service you let use that sign-in) sends to
   the operation's own URL, never one of that name of another host or path, and never an
   HttpOnly cookie, which no page script could have copied into a header; and a derived value
-  never reaches the agent, including when a read's reply echoes the header.
+  never reaches the agent, including when a read's reply echoes the header, and when the
+  agent itself calls the read the value comes from, whose reply then lacks that field, and
+  holds its value nowhere else; a reply that cannot be read as a JSON object to take the
+  field out is not shown (a failed one keeps its status), nor is a redirect's target. Tests so far (the reply's trimming in core; the host passes
+  the fields with the call):
+  [`the field is left out, and its value is withheld wherever else the reply holds it`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a reply that cannot be read as a JSON object is not shown`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a failed reply that cannot be read keeps its status and problem, without its body`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a next page's address and a redirect's target do not carry the value`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the fields a description's derived values come from, by the operation that supplies them`](../../packages/vimma-core/test/api-agent.test.ts).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
   changed, by id); `n` keeps the old one. Operations in `only` that are gone are listed and
   removed from `only`, and a new recording **never** adds an operation to `only` (behaviour
-  30, decision 14). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  30, decision 14). Your `y` ends every standing allowance for the service, on every
+  connection, because each was given for the description it replaces (M89; behaviour 39,
+  decision 23). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 **Limits.** These rules do not cover:
 
@@ -192,12 +244,44 @@ container's origin attributes carries that container's cookies and no other's (M
 - The word filter of RA7 misses an order or payment operation worded otherwise, or with its words
   run together (`/api/createorder`); matching inside words would leave out `discard` and
   `border`. Such an
-  operation still asks at each call as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one.
+  operation still asks as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one; when you answer its question with `m`, up to 50 more of it run without a question.
 - A derived value the page changes before sending (encoded, signed, or a part of a longer
   value), one shorter than 8 characters, one in a cookie whose name reads as data by RA5's rule
   (a dot, as in `next-auth.csrf-token`, or more than two digits), or one in a field inside an
   array, is not recognised as derived (RA12): its header stays a name without a source, a call
   sends no value for it, and the site's refusal comes back as any refusal does.
+- An action that was never recorded and holds none of RA7's words (`/cart/submit`), one left
+  out for the page's payment signal included, can be named by a path argument of an operation
+  whose segment was recorded as a parameter (RA9). It then asks as a single write that shows
+  its whole address, or runs without a question when the operation is a `POST` you labelled a
+  read.
+- The words that withhold `m` (M89) are English and never complete: a write that reads as
+  harmless may still not be undone, and an action that a site names in a path argument
+  holding a digit, or in a value of the body, is not read at all. `write_allowance = false` in the service's file is your
+  answer for a site where no write should repeat unseen.
+- A standing allowance follows the sign-in of its container, whichever account that is when
+  each covered write is sent: Vimma keeps no value by which it could tell one account from
+  another (RA5). `shared_sign_in` (M87) follows the agent workspace's container in the same
+  way.
+- Once you allow a service the agent workspace's sign-in (M87), a page that steers any
+  conversation can read through that service's approved reads with that sign-in, under the
+  conversation's grant and with no further question; its writes still ask, or run under an
+  allowance you gave in that conversation. A conversation's own pages get no sign-in from
+  it. `:api set <name> shared_sign_in off` ends it.
+- A reply of an approved read may itself hold a credential of the site, such as a session
+  token or a key in a field. The agent that reads it then holds it, beyond the approved
+  operations, which matters most for a conversation whose own pages lack the sign-in (M87).
+  Vimma withholds only a field it knows as a derived value (RA12); which reads you approve
+  is the bound.
+- A conversation can bring up the sign-in question of M87 by calling a kept service, and
+  the notice that names `:api set <name> shared_sign_in on`. Both are Vimma's own text, the
+  question is asked once for a service, and the answer and the command are yours.
+- `k` on a proposal turns on the writes its question lists (RA8). A `k` given without
+  reading the list leaves them on, each still asked before it is sent, until
+  `:api set <name> write off`.
+- A conversation whose container opened the site without signing in holds a cookie, so its
+  call is sent signed out and the sign-in question of M87 is not asked; a 401 or 403 then
+  says to sign in, and a notice names the remedy.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).

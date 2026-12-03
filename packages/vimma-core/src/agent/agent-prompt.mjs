@@ -60,7 +60,8 @@ const MAX_COUNT_DIGITS = 4;
  *   summary?: unknown, long?: unknown, headers?: unknown, widen?: unknown, access?: unknown,
  *   only?: unknown, added?: unknown, cut?: unknown, more?: unknown, pages?: unknown,
  *   remain?: unknown, recorded?: unknown, site?: unknown, reads?: unknown, writes?: unknown,
- *   total?: unknown, session?: unknown, age?: unknown }} What
+ *   total?: unknown, session?: unknown, age?: unknown, signIn?: unknown, keepWrites?: unknown,
+ *   shareSignIn?: unknown }} What
  *   A question's `what` as the gate asks it: plain data, each value cleaned where it is shown.
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
@@ -259,8 +260,17 @@ export const isCheckpoint = (q) =>
   !!q.what?.pay ||
   !!q.what?.submit ||
   (q.tool === API_CALL && !!q.what?.write) ||
+  isSignInAsk(q) ||
   isProposal(q) ||
   q.tool === SAVE_TOOL;
+
+/**
+ * Whether the question is docs/specs/recorded-apis.md behaviour 41's: whether a service's calls
+ * from every conversation may use the agent workspace's sign-in, asked under any grant with `y`
+ * and `n` only.
+ * @param {Pick<Asked, "tool" | "what">} q
+ */
+export const isSignInAsk = (q) => q.tool === API_CALL && q.what?.shareSignIn === true;
 
 /**
  * Whether the question is a proposal's own, with `t`, `k` and `n` (docs/specs/agent-apis.md
@@ -370,7 +380,8 @@ function recordedParts(w) {
     return parts.length ? [...parts, { text: ` (${kind})` }] : [];
   };
   const r = group(reads, "reads");
-  const wr = group(writes, "writes, asked each time");
+  // A write asks, and under a grant `m` may cover more of its operation (behaviours 26 and 36).
+  const wr = group(writes, "writes, asked");
   return {
     parts: [
       { text: clean(w.name), isolate: "ltr" },
@@ -384,6 +395,11 @@ function recordedParts(w) {
       ...r,
       ...(r.length && wr.length ? [{ text: "; " }] : []),
       ...wr,
+      // Behaviour 19: a `t` lets the conversation read through the added operations with the
+      // agent workspace's sign-in, which the question says before the agent's words.
+      ...(w.widen === true && w.signIn === "workspace"
+        ? [{ text: " · its calls use the agent workspace's sign-in" }]
+        : []),
       // In quotes and escaped (agent-apis behaviour 36).
       { text: " · for " },
       { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
@@ -400,8 +416,18 @@ function recordedParts(w) {
 const sessionOf = (w) => (typeof w.session === "string" ? clean(w.session) : "");
 
 /**
- * A write's verb: with the user's token (agent-apis behaviour 16), or with the agent workspace's
- * sign-in on a recorded service's site (recorded-apis behaviour 26), the site its own run.
+ * Whose sign-in a recorded service's call uses, by the call's container (recorded-apis
+ * behaviours 25 and 43): `this conversation's` for a conversation's own, `the agent
+ * workspace's` for the agent workspace's own, which is also what a `what` without `signIn` says.
+ * @param {What} w
+ */
+const whoseSignIn = (w) =>
+  w.signIn === "conversation" ? "this conversation's" : "the agent workspace's";
+
+/**
+ * A write's verb: with the user's token (agent-apis behaviour 16), or with the sign-in of the
+ * call's container on a recorded service's site (recorded-apis behaviour 26), the site its own
+ * run.
  * @param {What} w
  * @returns {Part[]}
  */
@@ -409,7 +435,7 @@ function writeVerb(w) {
   const session = sessionOf(w);
   if (session) {
     return [
-      { text: "wants to send a request with the agent workspace's sign-in on ", warn: true },
+      { text: `wants to send a request with ${whoseSignIn(w)} sign-in on `, warn: true },
       { text: session, warn: true, isolate: "ltr" },
     ];
   }
@@ -431,7 +457,8 @@ function writeVerb(w) {
  */
 function writeParts(w, { long = true } = {}) {
   const write =
-    /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown }} */ (
+    /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown,
+     *   graphql?: unknown, unknown?: unknown }} */ (
       w.write &&
       // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
       typeof w.write === "object"
@@ -455,6 +482,12 @@ function writeParts(w, { long = true } = {}) {
     });
   }
   const fields = Array.isArray(write.fields) ? write.fields : [];
+  // recorded-apis behaviour 26: a GraphQL write names its operation, then its variables as a
+  // body's fields; one of unknown type says that nobody can tell what it does.
+  const graphql = typeof write.graphql === "string" ? clean(write.graphql) : "";
+  if (graphql && write.unknown === true) {
+    longPart.unshift({ text: " · Vimma cannot tell whether it reads or writes", warn: true });
+  }
   /** @type {Part[]} */
   const parts = [
     { text: clean(w.service), isolate: "auto" },
@@ -465,8 +498,11 @@ function writeParts(w, { long = true } = {}) {
     // shows the address a write goes to exactly as sent.
     ...urlParts(clean(w.url), clean(w.host)),
     { text: "  " },
+    ...(graphql ? [{ text: graphql, isolate: /** @type {const} */ ("ltr") }, { text: "  " }] : []),
   ];
-  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }, ...longPart];
+  if (!fields.length && !Number(write.more)) {
+    return [...parts, { text: graphql ? "no variables" : "no body" }, ...longPart];
+  }
   // Every field, however long the line: it wraps, and a field left out of sight would be sent
   // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
   const left = Number(write.more) || 0;
@@ -744,6 +780,16 @@ const shownWhole = (text) =>
  */
 export function requestView(q) {
   const w = q.what ?? {};
+  if (isSignInAsk(q)) {
+    // recorded-apis behaviour 41: the call that raised the question, whole.
+    return {
+      title:
+        `${CHECKPOINT_GLYPH} ${askerText(q)} wants to call ${clean(w.service)} with the agent ` +
+        `workspace's sign-in on ${clean(w.site)}`,
+      body: typeof w.whole === "string" ? shownWhole(w.whole) : "",
+      answer: "y or n",
+    };
+  }
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
     // agent-apis behaviour 38: every request of the batch, numbered, with its body whole.
     return {
@@ -808,6 +854,68 @@ export function requestView(q) {
 export const opensRequestList = (q) =>
   q.tool === API_CALL && !!q.what?.write && Array.isArray(q.what?.batch) && !q.what?.summary;
 
+/** The address of the call that raised the sign-in question is cut at this many columns. */
+const SIGN_IN_URL_COLUMNS = 120;
+
+/**
+ * Behaviour 41's question after `▲` and who asks (docs/specs/recorded-apis.md): Vimma's own
+ * sentence first, with the service and its site, and last the call that raised it, its method and
+ * address cut and shown as a read's question shows them, so that an address the agent chose
+ * cannot push the sentence a `y` answers out of sight. A batch says how many requests, and the
+ * first one's method and address.
+ * @param {What} w
+ * @returns {Part[]}
+ */
+function signInAskParts(w) {
+  const name = clean(w.service);
+  const n = Number(w.batch);
+  return [
+    { text: "wants to call ", warn: true },
+    { text: name, warn: true, isolate: "ltr" },
+    { text: " with the agent workspace's sign-in on ", warn: true },
+    { text: clean(w.site), strong: true, isolate: "ltr" },
+    { text: ": this conversation has none of its own. Allow it for " },
+    { text: name, isolate: "ltr" },
+    { text: ", in every conversation? · it starts with " },
+    ...(Number.isSafeInteger(n) && n > 1 ? [{ text: `${count(n)} requests, the first ` }] : []),
+    { text: clean(w.method), strong: true },
+    { text: " " },
+    ...urlParts(truncate(displayUrl(clean(w.url)), SIGN_IN_URL_COLUMNS, "end"), clean(w.host)),
+  ];
+}
+
+/**
+ * The notice after behaviour 42's line is written, by the answer to behaviour 41's question or
+ * by `:api set <name> shared_sign_in on|off` (docs/specs/recorded-apis.md): what the line now
+ * says for every conversation, and the command that changes it.
+ * @param {unknown} name  the service's @param {unknown} site @param {boolean} shared
+ */
+export function sharedSignInNotice(name, site, shared) {
+  const n = clean(name);
+  return shared
+    ? `${n}: every conversation's calls use the agent workspace's sign-in on ${clean(site)} ` +
+        `(:api set ${n} shared_sign_in off ends it)`
+    : `${n}: each conversation's calls use its own sign-in on ${clean(site)} ` +
+        `(:api set ${n} shared_sign_in on changes it)`;
+}
+
+/**
+ * The notice of behaviour 44 (docs/specs/recorded-apis.md), once for each task, when a
+ * conversation's call of a kept service whose file holds no `shared_sign_in` line found no
+ * sign-in and behaviour 41 could not ask, or was answered 401 or 403: both remedies, and what the
+ * second gives. It names `shared_sign_in`, so it is shown in Vimma's own interface only and is
+ * never part of a tool result or of any text a model is sent.
+ * @param {unknown} name  the service's @param {unknown} site
+ */
+export function notSignedInNotice(name, site) {
+  const n = clean(name);
+  return (
+    `${n}: this conversation is not signed in on ${clean(site)}. Sign in on its tab, or sign in ` +
+    `in the agent workspace and run :api set ${n} shared_sign_in on (every conversation's ` +
+    `calls of ${n} then use that sign-in)`
+  );
+}
+
 /** A payment's question quotes the page's total cut at this many columns (C7). */
 const TOTAL_COLUMNS = 40;
 
@@ -833,16 +941,30 @@ function moreHint(more) {
 
 /**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
- * it allows without a question, and how to end it.
+ * it allows without a question, and how to end it. A recorded service's names whose sign-in the
+ * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
  * @param {Pick<Asked, "what">} q
  */
 export function moreNotice(q) {
   const w = q.what ?? {};
+  const session = sessionOf(w);
+  const signIn = session ? ` with ${whoseSignIn(w)} sign-in on ${session},` : "";
   return (
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
-    `${moreHint(w.more).replace(/^ · m this and/, " and")} without asking, until the grant ends ` +
-    "(ctrl+b shift+a ends it)"
+    `${moreHint(w.more).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
+    "grant ends (ctrl+b shift+a ends it)"
   );
+}
+
+/**
+ * The `why` of the `:mcp log` row of an `m` answer: the allowance's count, which logCells shows
+ * (10, or 50 for a recorded service: recorded-apis behaviour 36).
+ * @param {Pick<Asked, "what">} q
+ */
+export function moreLogWhy(q) {
+  const more = q.what?.more;
+  const m = more && typeof more === "object" ? /** @type {Record<string, unknown>} */ (more) : {};
+  return String(Number(m.count) || 0);
 }
 
 /**
@@ -913,9 +1035,13 @@ function checkpointLine(q, who, slot) {
       ],
       // As a published API's proposal (agent-apis behaviours 30 and 55); a tried recorded service
       // reads only (recorded-apis behaviour 18), which the hint says beside the writes it lists.
+      // `k` keeps, confirms and turns the listed writes on (behaviour 17, decision 27); a
+      // widening's `:api keep` does when it will (behaviour 19, recorded-propose keptWrite).
       hint:
         `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}, reads only` +
-        `${w.widen === true ? "" : " · k keep"} · n no${cut ? ` · ${show}` : ""}`,
+        `${w.widen === true ? "" : idsOf(w.writes).length ? " · k keep, writes on" : " · k keep"}` +
+        ` · n no${cut ? ` · ${show}` : ""}` +
+        `${w.widen === true && w.keepWrites === true ? ` · :api keep ${clean(w.name)} then keeps it, writes on` : ""}`,
     };
   }
   if (q.tool === API_PROPOSE) {
@@ -937,6 +1063,22 @@ function checkpointLine(q, who, slot) {
       hint:
         `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}` +
         `${w.widen === true ? "" : " · k keep"} · n no${w.cut === true ? ` · ${show}` : ""}`,
+    };
+  }
+  if (isSignInAsk(q)) {
+    const name = clean(w.service);
+    return {
+      parts: [
+        { text: CHECKPOINT_GLYPH, warn: true },
+        { text: " " },
+        ...who,
+        { text: " " },
+        ...signInAskParts(w),
+      ],
+      // recorded-apis behaviour 41: `y` and `n` only; a count, `a` and `m` are no answer to it.
+      hint:
+        "y allow · n no, each conversation signs in itself · " +
+        `:api set ${name} shared_sign_in on|off changes it`,
     };
   }
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
@@ -968,10 +1110,10 @@ function checkpointLine(q, who, slot) {
         ...writeParts(w),
       ],
       // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
-      // agent-apis behaviour 50: under a grant, `m` allows 10 more writes of this operation,
-      // and the hint says which path arguments stay as they are and which one is free.
-      // recorded-apis behaviour 26: a recorded write never offers `m`, whatever `more` holds.
-      hint: `y send it${sessionOf(w) ? "" : moreHint(w.more)} · n stop · :mcp request shows it whole`,
+      // agent-apis behaviour 50: under a grant, `m` allows more writes of this operation (10,
+      // or 50 for a recorded service: recorded-apis behaviour 36), and the hint says which path
+      // arguments stay as they are and which one is free.
+      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
@@ -1193,13 +1335,18 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
       // description's age follows the address.
       const session = sessionOf(w);
       const age = clean(w.age);
+      // A hand-written `proposed = true` on a recorded file (recorded-apis behaviour 25): the
+      // entry is named as proposed, and the site in the sign-in's words takes the base's place.
+      const recordedProposed = w.proposed === true ? ", an entry an agent proposed," : "";
       parts = [
         ...(session
           ? [
               { text: `${AGENT_GLYPH} ` },
               ...who,
               {
-                text: ` wants to read ${clean(w.service)} with the agent workspace's sign-in on `,
+                text:
+                  ` wants to read ${clean(w.service)}${recordedProposed} with ` +
+                  `${whoseSignIn(w)} sign-in on `,
               },
               { text: session, strong: true, isolate: /** @type {const} */ ("ltr") },
               { text: ": " },
@@ -1339,7 +1486,7 @@ export function grantNotice(q, length, released = 0) {
   // covers that service too.
   const token =
     q.tool === "vimma_api_call" && sessionOf(w)
-      ? `read ${clean(w.service)} with the agent workspace's sign-in on ${sessionOf(w)}`
+      ? `read ${clean(w.service)} with ${whoseSignIn(w)} sign-in on ${sessionOf(w)}`
       : q.tool === "vimma_api_call" && w.token === true
         ? `read ${clean(w.service)} with your token`
         : q.tool === "vimma_api_call" && w.proposed === true
@@ -1449,6 +1596,9 @@ const sentTo = (w) =>
  */
 export function checkpointAction(q) {
   const w = q.what ?? {};
+  if (q.tool && isSignInAsk({ tool: q.tool, what: w })) {
+    return `let ${clean(w.service)} use the agent workspace's sign-in on ${clean(w.site)}`;
+  }
   if (q.tool === SAVE_TOOL)
     return `save "${cutTitle(w.name)}" (${clean(w.type)}, ${saveMeasure(w)})`;
   if (w.pay && typeof w.pay === "object") return `pay on ${paySite(w.pay)}`;
@@ -1508,6 +1658,8 @@ export function deniedNotice(q, why) {
   // mcp-checkpoints Behaviour 5: a no stops that step only, and `x` is a plain no there.
   if (w.pay) return `stopped a payment on ${paySite(w.pay)} by ${who}`;
   if (w.submit) return `stopped a form to ${clean(w.submit.host)} by ${who}`;
+  // recorded-apis behaviour 42: the `n` wrote `shared_sign_in = false`.
+  if (isSignInAsk(q)) return sharedSignInNotice(w.service, w.site, false);
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
     return `stopped ${w.batch.length} requests to ${clean(w.host)} by ${who}`;
   }
@@ -1536,6 +1688,8 @@ const paySite = (pay) => `${clean(pay.site)}${clean(pay.top) ? ` (in ${clean(pay
  */
 export function checkpointNotice(q, here = false, choice = "keep") {
   const w = q.what ?? {};
+  // recorded-apis behaviour 42: the `y` wrote `shared_sign_in = true`.
+  if (isSignInAsk(q)) return sharedSignInNotice(w.service, w.site, true);
   if (w.pay) return `allowed payment on ${paySite(w.pay)}`;
   if (here && w.here)
     return `allowed "${cutTitle(w.text)}" on ${clean(w.here.site)} for this grant`;
@@ -1591,6 +1745,7 @@ export function askedText(q) {
   if (q.tool === FULL_CONTROL) return "asks for full control of Vimma (every workspace)";
   if (q.what?.pay) return "asks to pay";
   if (q.what?.submit) return "asks to send a form";
+  if (isSignInAsk(q)) return "asks to use the agent workspace's sign-in for a service";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
   if (isProposal(q)) {
     return q.what?.widen === true
@@ -1620,6 +1775,11 @@ export function agentAlertText(q) {
   return `${who} ${askedText(q)}`;
 }
 
+/** An `m` answer's count when its row does not say one (agent-apis decision 37). */
+const MORE_COUNT = 10;
+/** The counts an `m` row may name: a published service's and a recorded one's. */
+const MORE_COUNTS = Object.freeze(["10", "50"]);
+
 /** What `:mcp log` says of each outcome (mcp-drive D14). */
 const OUTCOMES = Object.freeze({
   yes: "allowed",
@@ -1636,7 +1796,7 @@ const OUTCOMES = Object.freeze({
   "checkpoint-yes": "allowed (checkpoint)",
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
-  more: "allowed, and 10 more of its operation",
+  more: `allowed, and ${MORE_COUNT} more of its operation`,
   added: "added to apis/",
   tried: "tried, not kept",
   failed: "failed",
@@ -1677,10 +1837,13 @@ export function logCells(e) {
         : e.outcome === "allowance"
           ? // agent-apis behaviour 42: a write a standing allowance covered, with its number.
             `allowed (${clean(e.why)})`
-          : e.outcome === "changed" && e.tool === "vimma_api_call"
-            ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
-              "denied (its file or the token changed)"
-            : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+          : e.outcome === "more" && MORE_COUNTS.includes(String(e.why))
+            ? // The count of the allowance `m` made (moreLogWhy): 50 for a recorded write.
+              `allowed, and ${e.why} more of its operation`
+            : e.outcome === "changed" && e.tool === "vimma_api_call"
+              ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
+                "denied (its file or the token changed)"
+              : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 

@@ -265,6 +265,11 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     anything is asked when `[mcp] api_propose` is `"off"` (default `"ask"`), when the name is
     taken or malformed, when `spec` is not an `https://` address, when `base` fails behaviour 4,
     and after 3 proposals a minute or 10 on one connection.
+    (Since changed: it is also refused before a good read of config.toml, at startup or while
+    the file has errors, telling the agent to try again in a moment, because until then a
+    user's `"off"` is not known; and with
+    `"off"`, `vimma_api_find`'s empty list does not suggest a proposal, because it would be
+    refused.)
 23. The proposal **must** ask every time, with only `y` and `n`, under any grant, the built-in
     agent's conversation grant included. The question shows the name, `base` whole and `spec`
     whole, never cut, and says that the entry is kept. No request is made before the yes.

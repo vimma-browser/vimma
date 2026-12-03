@@ -131,9 +131,10 @@ const ID_CUT = 91;
 
 /**
  * Whether the words of `text` hold a word of behaviour 8, matched as api-allowance.mjs matches.
+ * recorded-request.mjs reads a write's path arguments with it too (behaviour 23).
  * @param {string} text
  */
-function readsAsPaying(text) {
+export function readsAsPaying(text) {
   const words = wordsOf(text);
   return (
     words.some((w) => EXCLUDE_IRREGULAR.includes(w)) ||

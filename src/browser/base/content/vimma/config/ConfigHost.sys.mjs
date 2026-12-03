@@ -285,7 +285,9 @@ function apply(next, text) {
   Passwords.configure(fallback ? null : config.passwords);
   PanelNumbers.set(config.panel.numbers);
   VimmaActors.setScrollStep(config.scroll.step);
-  McpHost.configure(config.mcp);
+  // As Passwords: the defaults standing in for a file with errors would let proposals through
+  // that the file's `[mcp] api_propose = "off"` refuses, so `[mcp]` stays unknown until a good read.
+  McpHost.configure(fallback ? null : config.mcp);
   McpHost.configureAgent(config.agent);
   if (config.ui.toolbar !== appliedToolbar) {
     appliedToolbar = config.ui.toolbar;

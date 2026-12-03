@@ -4586,7 +4586,9 @@ under the new name without a new download, and a description file beside it, suc
 `:api keep`.
 
 - **`[mcp] api_propose = "off"`** in `config.toml` refuses every proposal before anything is
-  asked.
+  asked, and an agent that lists the APIs is not pointed to proposing one. Until Vimma has read
+  a valid `config.toml` (while it starts, or while the file has errors), every proposal is
+  refused and the agent is told to try again, so the setting holds from the first moment.
 
 APIs belong to the agent workspace: a private window lists no service. A service with a token
 reaches your account at that service, which the agent workspace's pages do not; the

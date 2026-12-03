@@ -2,6 +2,7 @@
 // and 50, decisions 37, 42 and 43, Delivery 13): when `m` is offered on a single write's
 // question, the shape a later write must have to be covered, the count of 10, its ends in the
 // gate's queue, and the words its question, its log rows, its notices and the status bar use.
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { AgentQueue, mcpActivity } from "../src/agent/agent.mjs";
 import type { Admission } from "../src/agent/agent.mjs";
@@ -11,6 +12,7 @@ import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
+  RECORDED_ALLOWANCE_WRITES,
   writeKey,
   coveredBy,
   allowanceNotice,
@@ -24,6 +26,10 @@ import {
 import { callWhat } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
+import type { ApiIndex } from "../src/api/openapi-index.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+import { recordedIndex } from "../src/api/recorded-index.mjs";
+import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { statusSegments } from "../src/ui/statusbar.mjs";
 
@@ -792,5 +798,779 @@ describe("an allowance names the operation's method and path", () => {
     const op = later.operations[0];
     if (!op) throw new Error("no operation");
     expect(coveredBy(held, gh, op, write(later, 2), 0)).toBe(false);
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 36 to 40, decisions 23 and 24, security M89: a recorded
+// write offers `m` with a count of 50; the allowance is bound to the operation as recorded (the
+// diff's callShape), to the caller's container and to the recorded host; password, email and
+// phone withhold it, in field and variable names too; the last path argument is free only with a
+// digit in it.
+describe("a recorded service", () => {
+  const FIXTURE: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const fixtureOp = (id: string) =>
+    FIXTURE.operations.find((o) => o.id === id) as RecordedOperation;
+  const PRODUCT = fixtureOp("get-api-products-p1");
+  const SEARCH = fixtureOp("api:query-SearchProducts");
+  const BASKET = fixtureOp("post-api-basket-items");
+  /** A REST write of the site, like the fixture's basket write. */
+  const rest = (over: Partial<RecordedOperation>): RecordedOperation => ({
+    ...BASKET,
+    ...over,
+  });
+  const LINES = rest({
+    id: "post-api-basket-lines",
+    path: "/api/basket/lines",
+    body: { type: "json", fields: { productId: "string", quantity: "number" } },
+  });
+  const LINE = rest({
+    id: "put-api-basket-lines-p1",
+    method: "PUT",
+    path: "/api/basket/lines/{p1}",
+    body: { type: "json", fields: { quantity: "number" } },
+  });
+  const LINE_DELETE = rest({
+    id: "delete-api-basket-lines-p1",
+    method: "DELETE",
+    path: "/api/basket/lines/{p1}",
+    body: null,
+  });
+  const CART = rest({ id: "post-cart-p1", path: "/cart/{p1}", body: null, derived: [] });
+  const BASKET_LINE = rest({
+    id: "post-api-baskets-p1-lines-p2",
+    path: "/api/baskets/{p1}/lines/{p2}",
+    body: { type: "json", fields: { quantity: "number" } },
+  });
+  const ME = rest({
+    id: "patch-api-me",
+    method: "PATCH",
+    path: "/api/me",
+    body: { type: "json", fields: { name: "string", email: "string" } },
+  });
+  const CUSTOMER = rest({
+    id: "post-api-customer",
+    path: "/api/customer",
+    body: { type: "json", fields: { customer: { name: "string", phoneNumber: "string" } } },
+  });
+  const ACCOUNT = rest({
+    id: "post-api-account",
+    path: "/api/account",
+    body: { type: "json", fields: { settings: { newPassword: "string" } } },
+  });
+  const ADDRESS = rest({
+    id: "post-api-address",
+    path: "/api/address",
+    body: {
+      type: "json",
+      fields: { address: { street: "string", city: "string" }, note: "string" },
+    },
+  });
+  const SUBSCRIPTION = rest({ id: "post-api-subscription-x", path: "/api/subscription/x" });
+  const ARCHIVE_ID = rest({ id: "post-api-x-archive", path: "/api/x" });
+  const ARCHIVE_PATH = rest({ id: "post-api-x", path: "/api/x/archive" });
+  /** A GraphQL mutation of the site, by POST or by GET. */
+  const gql = (
+    name: string,
+    transport: "post" | "get" = "post",
+    type: "mutation" | "unknown" = "mutation",
+    variables: Record<string, string> = { productId: "string", quantity: "number" },
+  ): RecordedOperation => ({
+    ...SEARCH,
+    id: `api:${type === "unknown" ? "graphql" : type}-${name}${transport === "get" ? "-get" : ""}`,
+    read: false,
+    method: transport === "post" ? "POST" : "GET",
+    graphql: { name, type, variables, hash: "1".repeat(64), document: null, transport },
+  });
+  const ADD = gql("AddToCart");
+  const ADD_GET = gql("AddToCart", "get");
+  const UNKNOWN = gql("AddToCart", "post", "unknown");
+  // The word in the GraphQL name only, not in the id.
+  const INVITE = { ...gql("SendInvite"), id: "api:mutation-x" };
+  const INPUT = gql("UpdateLine", "post", "mutation", { input: "object" });
+  const INPUT_GET = gql("UpdateLine", "get", "mutation", { input: "object" });
+  const CONTACT = gql("UpdateContact", "post", "mutation", { input: "object" });
+  const FROM_READ = rest({
+    id: "post-api-wishlist",
+    path: "/api/wishlist",
+    derived: [{ header: "X-CSRF-Token", from: { operation: PRODUCT.id, field: "id" } }],
+  });
+  const OTHER_HOST = rest({ id: "api:post-api-basket-lines", host: "api.shop.example" });
+  const OPS = [
+    PRODUCT,
+    LINES,
+    LINE,
+    LINE_DELETE,
+    CART,
+    BASKET_LINE,
+    ME,
+    CUSTOMER,
+    ACCOUNT,
+    ADDRESS,
+    SUBSCRIPTION,
+    ARCHIVE_ID,
+    ARCHIVE_PATH,
+    ADD,
+    ADD_GET,
+    UNKNOWN,
+    INVITE,
+    INPUT,
+    INPUT_GET,
+    CONTACT,
+    FROM_READ,
+    OTHER_HOST,
+  ];
+  const describing = (ops: RecordedOperation[]): RecordedDescription => ({
+    ...FIXTURE,
+    operations: ops,
+  });
+  const INDEX = recordedIndex(describing(OPS));
+  const shopOf = (extra = "") => {
+    const s = parseServiceFile(
+      "shop.toml",
+      `source = "recorded"\nsite = "shop.example"\nonly = ["post-api-basket-lines"]\n` +
+        `write = true\n${extra}`,
+      { recorded: true },
+    ).service;
+    if (!s) throw new Error("the recorded service file did not parse");
+    return { ...s, only: INDEX.operations.map((o) => o.id) };
+  };
+  const SHOP = shopOf();
+  const CONTAINER = 7;
+  const send = (
+    id: string,
+    input: { args?: Record<string, unknown>; body?: unknown } = {},
+    index: ApiIndex = INDEX,
+  ) =>
+    buildRecordedRequest(
+      { ...SHOP, site: "shop.example", only: index.operations.map((o) => o.id) },
+      index,
+      id,
+      input,
+    );
+  const entry = (id: string, index: ApiIndex = INDEX) => {
+    const op = index.operations.find((o) => o.id === id);
+    if (!op) throw new Error(`no operation ${id}`);
+    return op;
+  };
+  const offer = (
+    request: ReturnType<typeof send>,
+    where: Partial<{ granted: boolean; tried: boolean; batch: boolean; container: unknown }> = {},
+    service = SHOP,
+    index: ApiIndex = INDEX,
+  ) =>
+    allowanceOffer(service, entry(request.operation, index), request, {
+      granted: true,
+      tried: false,
+      batch: false,
+      container: CONTAINER,
+      ...where,
+    } as never);
+  const line = (p1: unknown, quantity = 2) => send(LINE.id, { args: { p1 }, body: { quantity } });
+  const lines = (productId: string, quantity = 1) =>
+    send(LINES.id, { body: { productId, quantity } });
+  const covers = (
+    held: unknown,
+    request: ReturnType<typeof send>,
+    { container = CONTAINER, index = INDEX, rev = 1, service = SHOP } = {},
+  ) => coveredBy(held, service, entry(request.operation, index), request, rev, container as never);
+
+  test("m is offered with a count of 50", () => {
+    expect(RECORDED_ALLOWANCE_WRITES).toBe(50);
+    expect(ALLOWANCE_WRITES).toBe(10);
+    expect(SHOP.writeAllowance).toBe(true);
+    const o = offer(lines("771"));
+    expect(o).toMatchObject({
+      key: writeKey(SHOP, LINES.id),
+      service: "shop",
+      origin: "https://shop.example",
+      op: LINES.id,
+      method: "POST",
+      count: 50,
+      container: CONTAINER,
+      session: "shop.example",
+      shape: entry(LINES.id).recorded?.shape,
+      fixed: [],
+      free: null,
+    });
+    expect(typeof o?.shape).toBe("string");
+    // As for a published service: a grant, a single write, not a tried service.
+    expect(offer(lines("771"), { granted: false })).toBeNull();
+    expect(offer(lines("771"), { batch: true })).toBeNull();
+    expect(offer(lines("771"), { tried: true })).toBeNull();
+    expect(offer(lines("771"), {}, shopOf("write_allowance = false\n"))).toBeNull();
+    expect(offer(lines("771"), {}, shopOf("proposed = true\n"))).toBeNull();
+    // The caller's container is what the allowance is bound to: without one, no `m`.
+    for (const container of [undefined, null, -1, 1.5, "7"]) {
+      expect(offer(lines("771"), { container }), String(container)).toBeNull();
+    }
+    expect(offer(lines("771"), { container: 0 })?.container).toBe(0);
+  });
+
+  test("an operation and its service agree on being recorded, and an entry without its shape offers nothing", () => {
+    const req = lines("771");
+    const op = entry(LINES.id);
+    const where = { granted: true, tried: false, batch: false, container: CONTAINER };
+    expect(allowanceOffer({ ...SHOP, source: "published" }, op, req, where)).toBeNull();
+    expect(allowanceOffer(gh, op, req, where)).toBeNull();
+    const plainOp = { ...op, recorded: undefined };
+    expect(allowanceOffer(SHOP, plainOp, req, where)).toBeNull();
+    const noShape = { ...op, recorded: { ...op.recorded!, shape: undefined as never } };
+    expect(allowanceOffer(SHOP, noShape, req, where)).toBeNull();
+    expect(allowanceOffer(SHOP, op, req, where)?.shape).toBe(op.recorded?.shape);
+  });
+
+  test("an address that is not https on the recorded host, with no user name, fits nothing", () => {
+    const req = lines("771");
+    const op = entry(LINES.id);
+    for (const url of [
+      "http://shop.example/api/basket/lines",
+      "https://user@shop.example/api/basket/lines",
+      "https://user:pw@shop.example/api/basket/lines",
+      "https://shop.example:8443/api/basket/lines",
+      "https://www.shop.example/api/basket/lines",
+      "https://shop.example/api/basket/lines/x",
+    ]) {
+      expect(writeShape(op, { ...req, url }, SHOP).matched, url).toBe(false);
+      expect(offer({ ...req, url }), url).toBeNull();
+    }
+    expect(writeShape(op, req, SHOP).matched).toBe(true);
+  });
+
+  test("readsAsLasting reads a recorded operation's names without a request too", () => {
+    expect(readsAsLasting(entry(ARCHIVE_ID.id))).toBe(true);
+    expect(readsAsLasting(entry(INVITE.id))).toBe(true);
+    expect(readsAsLasting(entry(LINES.id))).toBe(false);
+    const emailOp = rest({ id: "post-api-x-y", path: "/api/email" });
+    expect(readsAsLasting(entry(emailOp.id, recordedIndex(describing([emailOp]))))).toBe(true);
+    // A published operation is read as before, with or without a request.
+    expect(readsAsLasting({ id: "users/update", path: "/user", summary: "email" })).toBe(false);
+  });
+
+  test("m is offered with a derived value and for a GraphQL operation of unknown type", () => {
+    expect(entry(FROM_READ.id).recorded?.derived).toHaveLength(1);
+    expect(offer(send(FROM_READ.id, { body: { productId: "1" } }))?.count).toBe(50);
+    expect(offer(send(UNKNOWN.id, { body: { productId: "1" } }))?.count).toBe(50);
+    expect(offer(send(ADD.id, { body: { productId: "1" } }))?.count).toBe(50);
+  });
+
+  test("m is never offered for DELETE or a word of the list in an id, a path, a GraphQL name or a path argument", () => {
+    expect(offer(send(LINE_DELETE.id, { args: { p1: "771" } }))).toBeNull();
+    // DELETE by its method alone, whatever its id says.
+    const plainDelete = { ...LINE_DELETE, id: "x-lines-p1" };
+    const own = recordedIndex(describing([plainDelete]));
+    expect(readsAsLasting(entry(plainDelete.id, own))).toBe(false);
+    expect(offer(send(plainDelete.id, { args: { p1: "771" } }, own), {}, SHOP, own)).toBeNull();
+    expect(offer(send(SUBSCRIPTION.id, { body: {} }))).not.toBeNull();
+    expect(offer(send(ARCHIVE_ID.id, { body: {} }))).toBeNull();
+    expect(offer(send(ARCHIVE_PATH.id, { body: {} }))).toBeNull();
+    expect(offer(send(INVITE.id, { body: { productId: "1" } }))).toBeNull();
+    // A path argument's value holds the action.
+    for (const p1 of ["remove-771", "cancel", "771-send", "Publish"]) {
+      expect(offer(line(p1)), p1).toBeNull();
+    }
+    expect(offer(line("771"))).not.toBeNull();
+    // A payment word in a path argument is refused before it is asked (behaviour 23), and
+    // withholds `m` all the same if such a request reached the offer.
+    expect(() => line("checkout")).toThrow(/order or payment word/);
+    const built = line("771");
+    const tampered = { ...built, url: built.url.replace("/771", "/pay-771") };
+    expect(offer(tampered)).toBeNull();
+    expect(readsAsLasting(entry(LINE.id), tampered)).toBe(true);
+    expect(readsAsLasting(entry(LINE.id), built)).toBe(false);
+  });
+
+  test("password, email and phone withhold m, in a field or variable name too, at any depth", () => {
+    // A top-level body field.
+    expect(offer(send(ME.id, { body: { name: "Ann" } }))).not.toBeNull();
+    expect(offer(send(ME.id, { body: { email: "a@example.com" } }))).toBeNull();
+    expect(offer(send(ME.id, { body: { name: "Ann", email: "a@example.com" } }))).toBeNull();
+    // One level down in a field whose value is an object.
+    expect(offer(send(CUSTOMER.id, { body: { customer: { name: "Ann" } } }))).not.toBeNull();
+    expect(
+      offer(send(CUSTOMER.id, { body: { customer: { name: "Ann", phoneNumber: "1" } } })),
+    ).toBeNull();
+    expect(offer(send(ACCOUNT.id, { body: { settings: { newPassword: "x" } } }))).toBeNull();
+    // A variable, and a variable's field one level down, by POST and by GET.
+    expect(offer(send(CONTACT.id, { body: { input: { name: "Ann" } } }))).not.toBeNull();
+    expect(offer(send(CONTACT.id, { body: { input: { email: "a@example.com" } } }))).toBeNull();
+    const phoneVar = gql("SetX", "get", "mutation", { phone: "string" });
+    const phoneIndex = recordedIndex(describing([phoneVar]));
+    expect(
+      offer(send(phoneVar.id, { body: { phone: "1" } }, phoneIndex), {}, SHOP, phoneIndex),
+    ).toBeNull();
+    // Deeper than one level is read too (review): a name there is as unseen.
+    expect(offer(send(ADDRESS.id, { body: { address: { street: { email: "x" } } } }))).toBeNull();
+    // In an id, a path, a GraphQL name or a path argument.
+    expect(offer(line("email-771"))).toBeNull();
+    const emailOp = rest({ id: "post-api-email", path: "/api/email" });
+    const pw = { ...gql("ChangePassword"), id: "api:mutation-y" };
+    const own = recordedIndex(describing([emailOp, pw]));
+    expect(offer(send(emailOp.id, { body: {} }, own), {}, SHOP, own)).toBeNull();
+    expect(offer(send(pw.id, { body: {} }, own), {}, SHOP, own)).toBeNull();
+    // A published service's offer reads no field names (agent-apis behaviour 50 is unchanged).
+    const users = buildRequest(gh, index, "users/update", { body: { email: "x" } });
+    expect(offerFor(users)).not.toBeNull();
+  });
+
+  test("a covered write has the field names of the one asked, at every depth", () => {
+    const asked = send(ADDRESS.id, { body: { address: { street: "a", city: "b" }, note: "n" } });
+    const held = { ...offer(asked), rev: 1 };
+    expect(
+      covers(held, send(ADDRESS.id, { body: { address: { street: "c", city: "d" }, note: "" } })),
+    ).toBe(true);
+    expect(covers(held, send(ADDRESS.id, { body: { address: { street: "c" }, note: "" } }))).toBe(
+      false,
+    );
+    expect(
+      covers(
+        held,
+        send(ADDRESS.id, { body: { address: { street: "c", city: "d", zip: "1" }, note: "" } }),
+      ),
+    ).toBe(false);
+    expect(covers(held, send(ADDRESS.id, { body: { address: "c", note: "" } }))).toBe(false);
+    // The order of the fields is no change.
+    expect(
+      covers(held, send(ADDRESS.id, { body: { note: "", address: { city: "d", street: "c" } } })),
+    ).toBe(true);
+    // A top-level name with a dot is not a field one level down.
+    const dotted = rest({
+      id: "post-api-dotted",
+      path: "/api/dotted",
+      body: { type: "json", fields: { a: { b: "string" }, "a.b": "string" } },
+    });
+    const own = recordedIndex(describing([dotted]));
+    const first = send(dotted.id, { body: { a: { b: "x" } } }, own);
+    const dotHeld = { ...offer(first, {}, SHOP, own), rev: 1 };
+    expect(covers(dotHeld, send(dotted.id, { body: { a: { b: "y" } } }, own), { index: own })).toBe(
+      true,
+    );
+    expect(
+      covers(dotHeld, send(dotted.id, { body: { a: 1, "a.b": "y" } }, own), { index: own }),
+    ).toBe(false);
+  });
+
+  test("a covered GraphQL write has the variables and their fields of the one asked, by POST and by GET", () => {
+    for (const op of [INPUT, INPUT_GET]) {
+      const asked = send(op.id, { body: { input: { lineId: "771", quantity: 2 } } });
+      const o = offer(asked);
+      expect(o, op.id).not.toBeNull();
+      const held = { ...o, rev: 1 };
+      expect(
+        covers(held, send(op.id, { body: { input: { lineId: "772", quantity: 5 } } })),
+        op.id,
+      ).toBe(true);
+      // Another field one level down, one more, one fewer.
+      expect(covers(held, send(op.id, { body: { input: { lineId: "772", note: "x" } } }))).toBe(
+        false,
+      );
+      expect(covers(held, send(op.id, { body: { input: { lineId: "772" } } }))).toBe(false);
+      expect(covers(held, send(op.id, { body: {} }))).toBe(false);
+      // The variables' length as JSON is the body's: twice, or 2,000 characters.
+      const long = "x".repeat(2100);
+      expect(covers(held, send(op.id, { body: { input: { lineId: long, quantity: 1 } } }))).toBe(
+        false,
+      );
+    }
+    // Top-level variables too.
+    const held = { ...offer(send(ADD_GET.id, { body: { productId: "1", quantity: 1 } })), rev: 1 };
+    expect(covers(held, send(ADD_GET.id, { body: { productId: "2", quantity: 3 } }))).toBe(true);
+    expect(covers(held, send(ADD_GET.id, { body: { productId: "2" } }))).toBe(false);
+  });
+
+  test("a last path argument with a digit is free, and one without is fixed", () => {
+    const o = offer(line("771"));
+    expect(o).toMatchObject({ fixed: [], free: "p1" });
+    const held = { ...o, rev: 1 };
+    expect(covers(held, line("772", 5))).toBe(true);
+    expect(covers(held, line("sku-9"))).toBe(true);
+    // A covered write's free argument must hold a digit too.
+    expect(covers(held, line("all"))).toBe(false);
+    expect(covers(held, line("add"))).toBe(false);
+    // Without a digit the last argument is fixed, and the hint shows its value.
+    const add = offer(send(CART.id, { args: { p1: "add" } }));
+    expect(add).toMatchObject({ fixed: [{ name: "p1", value: "add" }], free: null });
+    const addHeld = { ...add, rev: 1 };
+    expect(covers(addHeld, send(CART.id, { args: { p1: "add" } }))).toBe(true);
+    expect(covers(addHeld, send(CART.id, { args: { p1: "ADD" } }))).toBe(false);
+    expect(covers(addHeld, send(CART.id, { args: { p1: "clear" } }))).toBe(false);
+    expect(covers(addHeld, send(CART.id, { args: { p1: "share" } }))).toBe(false);
+    expect(covers(addHeld, send(CART.id, { args: { p1: "7" } }))).toBe(false);
+    // A container's argument before the last is fixed; the last is free with a digit.
+    const bl = offer(
+      send(BASKET_LINE.id, { args: { p1: "b1", p2: "771" }, body: { quantity: 1 } }),
+    );
+    expect(bl).toMatchObject({ fixed: [{ name: "p1", value: "b1" }], free: "p2" });
+    const blHeld = { ...bl, rev: 1 };
+    const bline = (p1: string, p2: string) =>
+      send(BASKET_LINE.id, { args: { p1, p2 }, body: { quantity: 2 } });
+    expect(covers(blHeld, bline("b1", "772"))).toBe(true);
+    expect(covers(blHeld, bline("b2", "772"))).toBe(false);
+    // The hint names the free one by its place.
+    const what = { ...callWhat(line("771"), { session: "shop.example" }), more: o };
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        {
+          grantMinutes: 0,
+        },
+      ).hint,
+    ).toBe(
+      "y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · " +
+        ":mcp request shows it whole",
+    );
+  });
+
+  test("an operation the diff calls changed, or whose derived value's read changed, is not covered", () => {
+    const held = { ...offer(lines("771")), rev: 1 };
+    const again = (ops: RecordedOperation[]) => recordedIndex(describing(ops));
+    const replaced = (id: string, change: Partial<RecordedOperation>) =>
+      again(OPS.map((o) => (o.id === id ? { ...o, ...change } : o)));
+    // Recorded again unchanged, or with only what the diff ignores changed: still covered.
+    expect(covers(held, lines("772"), { index: again(structuredClone(OPS)) })).toBe(true);
+    expect(
+      covers(held, lines("772"), { index: replaced(LINES.id, { seen: 99, status: 201 }) }),
+    ).toBe(true);
+    for (const change of [
+      { headers: ["X-CSRF-Token", "X-Other"] },
+      { replyAlways: ["items"] },
+      { status: 302 },
+      { derived: [] },
+      { reply: { items: "array" } },
+      { query: ["lang"] },
+    ] as Partial<RecordedOperation>[]) {
+      const index = replaced(LINES.id, change);
+      expect(covers(held, lines("772"), { index }), JSON.stringify(change)).toBe(false);
+    }
+    // The read a derived value comes from.
+    const wish = { ...offer(send(FROM_READ.id, { body: { productId: "1" } })), rev: 1 };
+    const next = send(FROM_READ.id, { body: { productId: "2" } });
+    expect(covers(wish, next)).toBe(true);
+    const index = replaced(PRODUCT.id, { reply: { ...PRODUCT.reply, sku: "string" } });
+    expect(covers(wish, next, { index })).toBe(false);
+    // A held allowance of a published service never covers a recorded write.
+    const plain: Record<string, unknown> = { ...held };
+    delete plain.shape;
+    delete plain.container;
+    expect(covers(plain, lines("772"))).toBe(false);
+  });
+
+  test("a write on another host of the site is not covered", () => {
+    const held = { ...offer(lines("771")), rev: 1 };
+    // The same id on another host is another operation in the index; its address is not the
+    // recorded host's, so it neither matches nor fits.
+    const elsewhere = send(OTHER_HOST.id, { body: { productId: "1", quantity: 1 } });
+    expect(covers(held, elsewhere)).toBe(false);
+    const moved = { ...lines("772"), url: "https://api.shop.example/api/basket/lines" };
+    expect(covers(held, moved)).toBe(false);
+    expect(writeShape(entry(LINES.id), moved, SHOP).matched).toBe(false);
+    expect(offer(moved)).toBeNull();
+    expect(writeShape(entry(LINES.id), lines("772"), SHOP).matched).toBe(true);
+  });
+
+  test("a write of another container is not covered", () => {
+    const held = { ...offer(lines("771")), rev: 1 };
+    expect(covers(held, lines("772"))).toBe(true);
+    expect(covers(held, lines("772"), { container: CONTAINER + 1 })).toBe(false);
+    expect(covers(held, lines("772"), { container: 0 })).toBe(false);
+    expect(covers(held, lines("772"), { container: null as never })).toBe(false);
+  });
+
+  test("a name two levels down, or in a list's elements, is read and compared too (review)", () => {
+    const deep = rest({
+      id: "post-api-orders-x",
+      path: "/api/lines",
+      body: { type: "json", fields: { lines: "array", user: "object" } },
+    });
+    const own = recordedIndex(describing([deep]));
+    const sendDeep = (body: unknown) => send(deep.id, { body }, own);
+    const offerDeep = (body: unknown) => offer(sendDeep(body), {}, SHOP, own);
+    expect(offerDeep({ lines: [{ productId: "771", quantity: 1 }] })).not.toBeNull();
+    expect(offerDeep({ lines: [{ productId: "771", email: "x" }] })).toBeNull();
+    expect(offerDeep({ user: { profile: { phone: "1" } } })).toBeNull();
+    const held = { ...offerDeep({ lines: [{ productId: "771", quantity: 1 }] }), rev: 1 };
+    const coversDeep = (body: unknown) => covers(held, sendDeep(body), { index: own });
+    expect(
+      coversDeep({
+        lines: [
+          { productId: "772", quantity: 3 },
+          { productId: "7", quantity: 1 },
+        ],
+      }),
+    ).toBe(true);
+    expect(coversDeep({ lines: [{ productId: "772", note: "x" }] })).toBe(false);
+    expect(coversDeep({ lines: [{ productId: "772", quantity: 1, gift: { to: "x" } }] })).toBe(
+      false,
+    );
+    // Deeper than it reads: no `m`, since what is below would go unseen.
+    let nested: unknown = { leaf: 1 };
+    for (let i = 0; i < 10; i++) nested = { a: nested };
+    expect(offerDeep({ user: nested })).toBeNull();
+  });
+
+  test("a method override in a query or field name never offers m, and a query value without a digit is fixed (review)", () => {
+    const change = rest({
+      id: "post-cart-change",
+      path: "/cart/change",
+      query: ["_method", "action", "line"],
+      body: { type: "json", fields: { quantity: "number", _method: "string" } },
+    });
+    const own = recordedIndex(describing([change]));
+    const sendChange = (args: Record<string, unknown>, body: unknown = { quantity: 1 }) =>
+      send(change.id, { args, body }, own);
+    const offerChange = (args: Record<string, unknown>, body?: unknown) =>
+      offer(sendChange(args, body), {}, SHOP, own);
+    expect(offerChange({ _method: "DELETE" })).toBeNull();
+    expect(offerChange({}, { quantity: 1, _method: "DELETE" })).toBeNull();
+    const asked = offerChange({ action: "add", line: "771" });
+    expect(asked).not.toBeNull();
+    const held = { ...asked, rev: 1 };
+    const coversChange = (args: Record<string, unknown>) =>
+      covers(held, sendChange(args), { index: own });
+    expect(coversChange({ action: "add", line: "772" })).toBe(true);
+    expect(coversChange({ action: "remove", line: "772" })).toBe(false);
+    expect(coversChange({ action: "add", line: "all" })).toBe(false);
+  });
+
+  test("a value that names the action, in a query or a body, is read for the words (second review)", () => {
+    const cart = rest({
+      id: "post-api-cart",
+      path: "/api/cart",
+      query: ["action"],
+      body: { type: "json", fields: { action: "string", id: "string", note: "string" } },
+    });
+    const own = recordedIndex(
+      describing([cart, gql("SetLine", "post", "mutation", { action: "string" })]),
+    );
+    const sendCart = (args: Record<string, unknown>, body: unknown) =>
+      send(cart.id, { args, body }, own);
+    const offerCart = (args: Record<string, unknown>, body: unknown) =>
+      offer(sendCart(args, body), {}, SHOP, own);
+    expect(offerCart({}, { action: "add", id: "5" })).not.toBeNull();
+    expect(offerCart({}, { action: "delete", id: "5" })).toBeNull();
+    expect(offerCart({ action: "delete" }, { id: "5" })).toBeNull();
+    expect(offerCart({ action: "remove" }, { id: "5" })).toBeNull();
+    // A covered write re-reads its own values: an add's allowance never covers a remove.
+    const held = { ...offerCart({}, { action: "add", id: "5" }), rev: 1 };
+    expect(covers(held, sendCart({}, { action: "add", id: "6" }), { index: own })).toBe(true);
+    expect(covers(held, sendCart({}, { action: "remove", id: "6" }), { index: own })).toBe(false);
+    // Free text is not read: a note may say anything.
+    expect(
+      offerCart({}, { action: "add", id: "5", note: "please send it before noon" }),
+    ).not.toBeNull();
+    // A GraphQL enum variable too.
+    const set = "api:mutation-SetLine";
+    expect(offer(send(set, { body: { action: "REMOVE" } }, own), {}, SHOP, own)).toBeNull();
+    expect(offer(send(set, { body: { action: "ADD" } }, own), {}, SHOP, own)).not.toBeNull();
+  });
+
+  test("a one-token value of any length up to 64, digits and letters of any script, and every query value are read (third review)", () => {
+    const set = gql("SetLine", "post", "mutation", { action: "string" });
+    const cart = rest({ id: "post-api-cart", path: "/api/cart", query: ["action"], body: null });
+    const own = recordedIndex(describing([set, cart]));
+    const offerSet = (action: string) =>
+      offer(send(set.id, { body: { action } }, own), {}, SHOP, own);
+    for (const action of ["REMOVE_V2", "REMOVE_ALL_LINES_FROM_THE_CURRENT_CART", "köp"]) {
+      expect(offerSet(action), action).toBeNull();
+    }
+    expect(offerSet("ADD_V2")).not.toBeNull();
+    const offerCart = (action: string) =>
+      offer(send(cart.id, { args: { action } }, own), {}, SHOP, own);
+    expect(offerCart("remove_1")).toBeNull();
+    expect(offerCart("remove line")).toBeNull();
+    expect(offerCart("add_1")).not.toBeNull();
+  });
+
+  test("a word value of the account or the list withholds m, as decided; an ordinary line does not (third review)", () => {
+    const line = rest({
+      id: "post-api-line",
+      path: "/api/line",
+      body: {
+        type: "json",
+        fields: {
+          productId: "string",
+          quantity: "number",
+          unit: "string",
+          source: "string",
+          notify: "string",
+          substitution: "string",
+        },
+      },
+    });
+    const own = recordedIndex(describing([line]));
+    const offerLine = (body: unknown) => offer(send(line.id, { body }, own), {}, SHOP, own);
+    expect(
+      offerLine({ productId: "123", quantity: 2, unit: "pcs", source: "search" }),
+    ).not.toBeNull();
+    // A value of a few words that names an account field withholds m, as a field name does;
+    // an id that holds 2fa inside it does not.
+    expect(offerLine({ productId: "123", notify: "EMAIL" })).toBeNull();
+    expect(offerLine({ productId: "123", source: "user.email" })).toBeNull();
+    for (const source of [
+      "enable2faForUser",
+      "account_primary_email_address",
+      "user.primary.email.address",
+    ]) {
+      expect(offerLine({ productId: "123", source }), source).toBeNull();
+    }
+    expect(
+      offerLine({ productId: "8c2fa1d0-1111-4a2b-9c3d-123456789abc", source: "search" }),
+    ).not.toBeNull();
+    expect(offerLine({ productId: "8C2FA1D0", source: "search" })).not.toBeNull();
+    expect(offerLine({ productId: "123", source: "FREQUENTLY_BOUGHT" })).not.toBeNull();
+    for (const source of [
+      "cart/remove",
+      "cart:remove",
+      "remove,",
+      "remove ",
+      `${"x".repeat(60)}-remove`,
+    ]) {
+      expect(offerLine({ productId: "123", source }), source).toBeNull();
+    }
+    // More query values than are read: nothing matches.
+    const req = lines("771");
+    const many = { ...req, url: `${req.url}?${"a=1&".repeat(2000)}a=cancel1` };
+    expect(writeShape(entry(LINES.id), many, SHOP).matched).toBe(false);
+    expect(
+      writeShape(entry(LINES.id), { ...req, url: `${req.url}?${"a=1&".repeat(10)}` }, SHOP).matched,
+    ).toBe(true);
+    // A long list of ids offers no m rather than stall, and never throws.
+    const ids = Array.from({ length: 60_000 }, (_, i) => `id${i}`);
+    expect(offerLine({ productId: ids })).toBeNull();
+    expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
+  });
+
+  test("account names in camelCase, snake_case and with digits withhold m (third review)", () => {
+    for (const name of [
+      "userName",
+      "user_name",
+      "twoFactor",
+      "two_factor_code",
+      "code2fa",
+      "totpSecret",
+      "userTotpSecret",
+      "enable2faForUser",
+      "ENABLE_2FA",
+    ]) {
+      const op = rest({
+        id: "post-api-x",
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([op]));
+      expect(offer(send(op.id, { body: { [name]: "1" } }, own), {}, SHOP, own), name).toBeNull();
+    }
+  });
+
+  test("a free last argument is one token, also once decoded (second review)", () => {
+    const o = offer(line("771"));
+    expect(o?.free).toBe("p1");
+    const held = { ...o, rev: 1 };
+    expect(covers(held, line("1/add"))).toBe(false);
+    expect(covers(held, line("1%2Fadd"))).toBe(false);
+    expect(covers(held, line("1\\add"))).toBe(false);
+    expect(covers(held, line("sku-9.1"))).toBe(true);
+    // Held data without its free argument's name fixes every argument.
+    expect(covers({ ...held, free: undefined }, line("772"))).toBe(false);
+    expect(covers({ ...held, free: "p2" }, line("772"))).toBe(false);
+    // Asked with such a value, the argument is fixed.
+    expect(offer(line("1/add"))).toMatchObject({
+      free: null,
+      fixed: [{ name: "p1", value: "1/add" }],
+    });
+  });
+
+  test("more account words withhold m, and a body that is not a JSON object fits nothing (second review)", () => {
+    for (const name of ["telephone", "mail", "login", "username", "otp", "mfa", "passcode"]) {
+      const op = rest({
+        id: `post-api-${name}-x`,
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([{ ...op, id: "post-api-x" }]));
+      expect(
+        offer(send("post-api-x", { body: { [name]: "1" } }, own), {}, SHOP, own),
+        name,
+      ).toBeNull();
+    }
+    const req = lines("771");
+    for (const body of ["[1]", "x=1", "null"]) {
+      expect(writeShape(entry(LINES.id), { ...req, body }, SHOP).matched, body).toBe(false);
+    }
+  });
+
+  test("held data of another shape covers nothing", () => {
+    const o = offer(lines("771"));
+    for (const broken of [
+      { ...o, rev: 1, args: null },
+      { ...o, rev: 1, query: "x" },
+      { ...o, rev: 1, body: "x" },
+      { ...o, rev: 1, inner: null },
+      { ...o, rev: 1, queryFixed: undefined },
+      { ...o, rev: 1, container: "7" },
+    ]) {
+      expect(covers(broken, lines("772")), JSON.stringify(broken).slice(0, 60)).toBe(false);
+    }
+    expect(covers({ ...o, rev: 1 }, lines("772"))).toBe(true);
+  });
+
+  test("a published service's count stays 10", () => {
+    expect(offerFor(labels(31))?.count).toBe(10);
+    expect(offerFor(labels(31))).not.toHaveProperty("shape");
+    expect(offerFor(labels(31))).not.toHaveProperty("container");
+    expect(allowanceOutcome("issues/add-labels", 3)).toBe("writes of issues/add-labels, 3 of 10");
+    expect(allowanceOutcome(LINES.id, 3, 50)).toBe("writes of post-api-basket-lines, 3 of 50");
+    expect(allowanceNotice(lines("771"), 3, 50)).toBe(
+      "shop POST https://shop.example/api/basket/lines (allowed, 3 of 50)",
+    );
+  });
+
+  test("the weekly shop: 40 adds ask once, 50 are covered after it, and the next asks again", () => {
+    const q = granted();
+    let questions = 0;
+    let held: unknown = null;
+    let sent = 0;
+    /** One add as the host makes it: covered, or asked with `m` offered. */
+    const add = (n: number, now: number) => {
+      const request = lines(`${1000 + n}`, 1 + (n % 3));
+      const op = entry(request.operation);
+      const key = writeKey(SHOP, op.id);
+      if (held && covers(held, request) && q.takeWrite(1, key, now)) {
+        sent++;
+        return "covered";
+      }
+      questions++;
+      const o = offer(request);
+      if (!o) throw new Error("no m offered");
+      held = { ...o, rev: 1 };
+      q.answer(
+        wait(q.ask(1, CALL, now, { always: true })).id,
+        { kind: "more", key, data: held },
+        now,
+      );
+      sent++;
+      return "asked";
+    };
+    const outcomes = Array.from({ length: 40 }, (_, i) => add(i, 1000 + i));
+    expect(outcomes[0]).toBe("asked");
+    expect(outcomes.slice(1).every((o) => o === "covered")).toBe(true);
+    expect(questions).toBe(1);
+    expect(sent).toBe(40);
+    // Eleven more are covered, the fiftieth after the one asked the last.
+    for (let i = 40; i < 51; i++) expect(add(i, 1000 + i)).toBe("covered");
+    expect(q.writeAllowances(2000)).toEqual([]);
+    // The next one asks again, and `m` starts a new count of 50.
+    expect(add(51, 2000)).toBe("asked");
+    expect(questions).toBe(2);
+    expect(q.writeAllowances(2001)[0]?.left).toBe(50);
+    // A change of a line's quantity is another operation: its first write asks.
+    expect(covers(held, line("771", 3))).toBe(false);
+    // A write of the account's email, password or phone never offers `m`.
+    expect(offer(send(ME.id, { body: { email: "a@example.com" } }))).toBeNull();
+    expect(offer(send(ACCOUNT.id, { body: { settings: { newPassword: "x" } } }))).toBeNull();
+    expect(offer(send(CUSTOMER.id, { body: { customer: { phoneNumber: "1" } } }))).toBeNull();
+    // A checkout in a path argument is refused before anything is asked.
+    expect(() => send(CART.id, { args: { p1: "checkout" } })).toThrow(/order or payment word/);
   });
 });

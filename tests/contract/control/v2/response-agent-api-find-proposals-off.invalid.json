@@ -1,0 +1,14 @@
+{
+  "description": "The proposals marker is there only when proposals are off, and only as false",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 29,
+    "ok": true,
+    "result": {
+      "services": [],
+      "proposals": true
+    }
+  }
+}

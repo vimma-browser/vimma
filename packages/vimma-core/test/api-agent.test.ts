@@ -11,15 +11,24 @@ import {
   callResult,
   callWhat,
   findResult,
+  graphqlVariables,
   findWhat,
   requestText,
   serviceRow,
+  signInAskDue,
+  signInContainer,
+  signInWhat,
   siteServices,
   writeRecord,
 } from "../src/api/api-agent.mjs";
+import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { readFileSync } from "node:fs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+import { recordedIndex } from "../src/api/recorded-index.mjs";
+import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
 import { validateMessage } from "../src/control/control.mjs";
 
 const DESCRIPTION = {
@@ -778,23 +787,24 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
   } as never;
   const AGE = "recorded 34 days ago; record it again with :api record shop";
 
-  test("a read's first call on a connection asks under a grant, covered by a session key", () => {
-    const once = { always: true, covered: "api:shop:https://shop.example:session", grants: true };
-    expect(callAsk(shop, { read: true }, { proposedHere: true })).toEqual(once);
-    expect(callAsk(shop, { read: true }, { proposedHere: false })).toEqual(once);
-    // Kept by the user from the picker, not proposed: still asked, since it carries the sign-in.
-    expect(callAsk({ ...shop, proposed: false }, { read: true }, { proposedHere: false })).toEqual(
-      once,
-    );
+  test("a recorded read under a grant asks nothing, the first of a connection included", () => {
+    // Decision 26: a read is asked as every agent command is (M1), so callAsk adds nothing.
+    const kept = { ...shop, proposed: false };
+    expect(callAsk(kept, { read: true }, { proposedHere: false })).toEqual({});
+    expect(callAsk(kept, { read: true }, { proposedHere: true })).toEqual({});
+    // A tried service built in memory, known by its site.
+    const tried = { ...kept, source: undefined, site: "shop.example" };
+    expect(callAsk(tried, { read: true }, { proposedHere: true })).toEqual({});
   });
 
-  test("a tried service built in memory is known by its site too", () => {
+  test("a hand-written proposed = true keeps the first-call question, under a session key", () => {
+    // Behaviour 25: agent-apis behaviour 25's question, on a connection whose proposal did not
+    // write the line; the key names the sign-in, so no published service's cover covers it.
+    const once = { always: true, covered: "api:shop:https://shop.example:session", grants: true };
+    expect(callAsk(shop, { read: true }, { proposedHere: false })).toEqual(once);
     const tried = { ...shop, source: undefined, site: "shop.example" };
-    expect(callAsk(tried, { read: true }, { proposedHere: true })).toEqual({
-      always: true,
-      covered: "api:shop:https://shop.example:session",
-      grants: true,
-    });
+    expect(callAsk(tried, { read: true }, { proposedHere: false })).toEqual(once);
+    expect(callAsk(shop, { read: true }, { proposedHere: true })).toEqual({});
   });
 
   test("a write asks every time", () => {
@@ -820,7 +830,12 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
       url: "https://shop.example/api/products/42?lang=en",
       host: "shop.example",
       session: "shop.example",
+      signIn: "workspace",
       detail: "shop GET https://shop.example/api/products/42?lang=en",
+    });
+    expect(callWhat(read, { session: "shop.example", signIn: "conversation" })).toMatchObject({
+      session: "shop.example",
+      signIn: "conversation",
     });
     expect(callWhat(read, { session: "shop.example", age: AGE })).toMatchObject({
       session: "shop.example",
@@ -830,7 +845,117 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     expect(callWhat(read, { age: AGE })).not.toHaveProperty("age");
   });
 
-  test("the first-call question says that the call uses the agent workspace's sign-in", () => {
+  const SHOP: RecordedDescription = JSON.parse(
+    readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+  const SEARCH = SHOP.operations.find(
+    (o) => o.id === "api:query-SearchProducts",
+  ) as RecordedOperation;
+  /** A GraphQL mutation of the fixture's site, sent by `transport`. */
+  const mutation = (transport: "post" | "get", type = "mutation"): RecordedOperation => ({
+    ...SEARCH,
+    id: `api:${type === "unknown" ? "graphql" : type}-AddToCart`,
+    read: false,
+    method: transport === "post" ? "POST" : "GET",
+    graphql: {
+      name: "AddToCart",
+      type: type as "mutation",
+      variables: { productId: "string", quantity: "number" },
+      hash: "1".repeat(64),
+      document: null,
+      transport,
+    },
+  });
+  const sendOf = (op: RecordedOperation, body: unknown) =>
+    buildRecordedRequest(
+      { name: "shop", site: "shop.example", only: [op.id], write: true },
+      recordedIndex({ ...SHOP, operations: [op] }),
+      op.id,
+      { body },
+    );
+
+  test("a GraphQL write's question shows its name and each variable, by POST and by GET", () => {
+    for (const transport of ["post", "get"] as const) {
+      const req = sendOf(mutation(transport), { productId: "771", quantity: 2 });
+      const what = callWhat(req, { session: "shop.example" }) as Record<string, unknown>;
+      expect(what.write, transport).toMatchObject({
+        graphql: "AddToCart",
+        fields: [
+          { name: "productId", value: '"771"' },
+          { name: "quantity", value: "2" },
+        ],
+        more: 0,
+      });
+      expect(what.write, transport).not.toHaveProperty("unknown");
+      expect(String(what.detail), transport).toMatch(
+        /^shop (POST|GET) https:\/\/api\.shop\.example\/graphql.* {2}AddToCart {2}productId "771", quantity 2$/,
+      );
+      // Not the body's operationName, variables and extensions (the address by GET holds them).
+      const fields = String(what.detail).split("  ").slice(1).join("  ");
+      expect(fields, transport).toBe('AddToCart  productId "771", quantity 2');
+      const line = questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      );
+      expect(line.label, transport).toContain('AddToCart  productId "771", quantity 2');
+      expect(
+        line.label.endsWith('/graphql  AddToCart  productId "771", quantity 2') ||
+          line.label.endsWith('%7D%7D  AddToCart  productId "771", quantity 2'),
+        transport,
+      ).toBe(true);
+    }
+    // No variables: the name alone.
+    const bare = callWhat(sendOf(mutation("post"), undefined), { session: "shop.example" });
+    expect(bare.detail).toMatch(/ {2}AddToCart {2}no variables$/);
+  });
+
+  test("a GraphQL write's long variables are said, and variables that cannot be read are none", () => {
+    for (const transport of ["post", "get"] as const) {
+      const productId = "x".repeat(600);
+      const req = sendOf(mutation(transport), { productId });
+      const what = callWhat(req, { session: "shop.example" }) as { write: { long?: number } };
+      expect(what.write.long, transport).toBe(JSON.stringify({ productId }).length);
+      const short = callWhat(sendOf(mutation(transport), { productId: "1" }), {}) as {
+        write: { long?: number };
+      };
+      expect(short.write, transport).not.toHaveProperty("long");
+    }
+    const base = sendOf(mutation("post"), { productId: "1" });
+    for (const body of [
+      '{"operationName":"AddToCart"}',
+      '{"variables":[1]}',
+      '{"variables":"[1]"}',
+      "x",
+      "null",
+    ]) {
+      expect(graphqlVariables({ ...base, body }), body).toEqual({});
+    }
+    expect(graphqlVariables({ ...base, body: '{"variables":{"a":1}}' })).toEqual({ a: 1 });
+    const get = sendOf(mutation("get"), { productId: "1" });
+    expect(graphqlVariables(get)).toEqual({ productId: "1" });
+    expect(graphqlVariables({ ...get, url: "https://api.shop.example/graphql" })).toEqual({});
+    expect(
+      graphqlVariables({ ...get, url: "https://api.shop.example/graphql?variables=%5B1%5D" }),
+    ).toEqual({});
+  });
+
+  test("an operation of unknown type says that Vimma cannot tell whether it reads or writes", () => {
+    for (const transport of ["post", "get"] as const) {
+      const req = sendOf(mutation(transport, "unknown"), { productId: "771" });
+      const what = callWhat(req, { session: "shop.example" }) as Record<string, unknown>;
+      expect(what.write, transport).toMatchObject({ graphql: "AddToCart", unknown: true });
+      expect(String(what.detail)).toContain("Vimma cannot tell whether it reads or writes");
+      const line = questionLine(
+        { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+        { grantMinutes: 0 },
+      );
+      expect(line.label).toContain("Vimma cannot tell whether it reads or writes");
+    }
+    const known = callWhat(sendOf(mutation("post"), {}), { session: "shop.example" });
+    expect(known.detail).not.toContain("cannot tell");
+  });
+
+  test("a read's question without a grant says whose sign-in the call uses", () => {
     const what = callWhat(read, { session: "shop.example", age: AGE });
     const line = questionLine(
       { tool: "vimma_api_call", label: { client: "claude-code" }, what },
@@ -841,5 +966,198 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
         "GET shop.example/api/products/42?lang=en · recorded 34 days ago; record it again with " +
         ":api record shop",
     );
+    const own = callWhat(read, { session: "shop.example", signIn: "conversation" });
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "agent" }, what: own },
+        { grantMinutes: 0 },
+      ).label,
+    ).toContain(" wants to read shop with this conversation's sign-in on shop.example: GET ");
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 24 and 41 to 43, decision 25: whose sign-in a call
+// uses, and when the one question that lets every conversation use the agent workspace's is due.
+describe("the call's container and the sign-in question (recorded-apis behaviours 24 and 41)", () => {
+  const kept = (sharedSignIn?: boolean | null) => ({
+    name: "shop",
+    source: "recorded" as const,
+    site: "shop.example",
+    ...(sharedSignIn === undefined ? {} : { sharedSignIn }),
+  });
+
+  test("a conversation's call uses its own container unless the file says shared_sign_in = true", () => {
+    expect(signInContainer(kept(), { conversation: true })).toBe("conversation");
+    expect(signInContainer(kept(null), { conversation: true })).toBe("conversation");
+    expect(signInContainer(kept(false), { conversation: true })).toBe("conversation");
+    expect(signInContainer(kept(true), { conversation: true })).toBe("workspace");
+    // An MCP agent's calls are made in the agent workspace's own container, whatever the line.
+    for (const line of [undefined, null, false, true]) {
+      expect(signInContainer(kept(line), { conversation: false })).toBe("workspace");
+    }
+  });
+
+  test("the sign-in question is due only when all four conditions of behaviour 41 hold", () => {
+    const due = {
+      conversation: true,
+      tried: false,
+      ownCookie: false,
+      workspaceCookie: true,
+    };
+    expect(signInAskDue(kept(null), due)).toBe(true);
+    // A service built in memory without the key has no file whose line could be absent.
+    expect(signInAskDue(kept(), due)).toBe(false);
+    // An MCP agent: its calls use the agent workspace's container already.
+    expect(signInAskDue(kept(null), { ...due, conversation: false })).toBe(false);
+    // A tried service has no file to keep the answer in.
+    expect(signInAskDue(kept(null), { ...due, tried: true })).toBe(false);
+    // The file answered already, either way.
+    expect(signInAskDue(kept(true), due)).toBe(false);
+    expect(signInAskDue(kept(false), due)).toBe(false);
+    // The conversation is signed in itself: its call goes on in its own container.
+    expect(signInAskDue(kept(null), { ...due, ownCookie: true })).toBe(false);
+    // A yes would have no sign-in to use.
+    expect(signInAskDue(kept(null), { ...due, workspaceCookie: false })).toBe(false);
+    // A published service never asks it.
+    expect(signInAskDue({ ...kept(null), source: "published" as const, site: null }, due)).toBe(
+      false,
+    );
+  });
+
+  const get = {
+    service: "shop",
+    method: "GET",
+    url: "https://shop.example/api/products?q=oat+drink",
+    read: true,
+    body: null,
+    headers: [],
+  } as never;
+  const post = {
+    service: "shop",
+    method: "POST",
+    url: "https://shop.example/api/basket/items",
+    read: false,
+    body: '{"productId":"771","quantity":2}',
+    contentType: "application/json",
+    headers: [],
+  } as never;
+
+  test("the sign-in question shows the call that raised it", () => {
+    expect(signInWhat(kept(), get)).toEqual({
+      service: "shop",
+      site: "shop.example",
+      method: "GET",
+      url: "https://shop.example/api/products?q=oat+drink",
+      host: "shop.example",
+      shareSignIn: true,
+      whole: "GET https://shop.example/api/products?q=oat+drink",
+      detail:
+        "shop: the agent workspace's sign-in on shop.example, for every conversation · " +
+        "GET https://shop.example/api/products?q=oat+drink",
+    });
+    // A write shows its method and address; its fields are in its own question, after the yes.
+    expect(signInWhat(kept(), post)).toMatchObject({ method: "POST", shareSignIn: true });
+    expect(signInWhat(kept(), post)).not.toHaveProperty("write");
+    // A batch: the number of requests and the first one's method and address.
+    const batch = signInWhat(kept(), [post, post, post]);
+    expect(batch).toMatchObject({
+      method: "POST",
+      url: "https://shop.example/api/basket/items",
+      batch: 3,
+    });
+    expect(batch.detail).toBe(
+      "shop: the agent workspace's sign-in on shop.example, for every conversation · " +
+        "3 requests, the first POST https://shop.example/api/basket/items",
+    );
+  });
+});
+
+// docs/specs/recorded-apis.md behaviour 27: the field a derived value comes from never reaches
+// an agent, also when the agent calls the read that supplies it.
+describe("a derived value's source field is left out of the reply the agent gets", () => {
+  const request = {
+    service: "shop",
+    method: "GET",
+    url: "https://shop.example/api/session",
+    read: true,
+    body: null,
+  } as never;
+  const TOKEN = "tok-8f2a9c1e5d7b3a6f";
+  const net = (text: string, contentType = "application/json") => ({
+    kind: "reply",
+    status: 200,
+    contentType,
+    bytes: new TextEncoder().encode(text),
+  });
+
+  test("the field is left out, and its value is withheld wherever else the reply holds it", () => {
+    const reply = JSON.stringify({
+      user: { name: "Ada", csrf: { token: TOKEN } },
+      csrfToken: TOKEN,
+      echo: `a ${TOKEN} b`,
+      items: 3,
+    });
+    const r = callResult(request, net(reply), { omit: ["csrfToken", "user.csrf.token"] });
+    expect(r.body).not.toContain(TOKEN);
+    expect(r.body).not.toContain("csrfToken");
+    expect(r.body).toContain('"user":{"name":"Ada","csrf":{}}');
+    expect(r.body).toContain('"items":3');
+    // `fields` cannot ask for it back.
+    const asked = callResult(request, net(reply), { omit: ["csrfToken"], fields: ["csrfToken"] });
+    expect(asked.body).not.toContain(TOKEN);
+    // Without `omit`, the reply is as it was.
+    expect(callResult(request, net(reply), {}).body).toContain(`"csrfToken":"${TOKEN}"`);
+  });
+
+  test("a reply that cannot be read as a JSON object is not shown", () => {
+    for (const text of [`)]}',\n{"csrfToken":"${TOKEN}"}`, `<p>${TOKEN}</p>`, "[1]"]) {
+      expect(() => callResult(request, net(text), { omit: ["csrfToken"] }), text).toThrow(
+        "the reply of this operation holds a value Vimma sends for you, and Vimma could not " +
+          "read it to leave that value out, so it is not shown: use the service's pages",
+      );
+    }
+  });
+
+  test("a failed reply that cannot be read keeps its status and problem, without its body", () => {
+    const page = { ...net(`<p>${TOKEN}</p>`, "text/html"), status: 401 };
+    const r = callResult(request, page, { omit: ["csrfToken"] });
+    expect(r.status).toBe(401);
+    expect(r.problem).toBeTruthy();
+    expect(r.body).not.toContain(TOKEN);
+    expect(r.header).toBe("GET https://shop.example/api/session → 401, its body not shown");
+  });
+
+  test("a next page's address and a redirect's target do not carry the value", () => {
+    const reply = {
+      ...net(JSON.stringify({ csrfToken: TOKEN })),
+      link: `<https://shop.example/api/session?t=${TOKEN}>; rel="next"`,
+    };
+    const r = callResult(request, reply, { omit: ["csrfToken"] });
+    expect(r.next ?? "").not.toContain(TOKEN);
+    const moved = { kind: "redirect", status: 302, location: `https://shop.example/x?t=${TOKEN}` };
+    expect(callResult(request, moved, { omit: ["csrfToken"] }).body).not.toContain(TOKEN);
+    expect(callResult(request, moved, {}).body).toContain(TOKEN);
+  });
+
+  test("the fields a description's derived values come from, by the operation that supplies them", () => {
+    const ops = [
+      { id: "get-session", derived: [] },
+      {
+        id: "post-basket",
+        derived: [
+          { header: "X-CSRF-Token", from: { operation: "get-session", field: "csrfToken" } },
+          { header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } },
+        ],
+      },
+      {
+        id: "put-basket",
+        derived: [
+          { header: "X-CSRF-Token", from: { operation: "get-session", field: "csrfToken" } },
+          { header: "X-Req", from: { operation: "get-session", field: "user.req" } },
+        ],
+      },
+    ] as never;
+    expect(derivedSourceFields(ops, "get-session")).toEqual(["csrfToken", "user.req"]);
+    expect(derivedSourceFields(ops, "post-basket")).toEqual([]);
   });
 });

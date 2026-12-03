@@ -27,6 +27,7 @@ import { nextTarget } from "./api-pages.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.mjs";
+import { withoutDerivedFields } from "./recorded-derive.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
@@ -162,16 +163,18 @@ export function findWhat({ service, query, operation }) {
  * What a call's question, notice and `:mcp log` row show (behaviours 15, 16 and 19): the
  * service, the method and the whole address, as sent, and whether the user's token goes with it.
  * An entry an agent proposed (behaviour 25) is named as proposed, with its base whole.
- * A call of a recorded service goes with the agent workspace's sign-in on its site, which the
- * question names (docs/specs/recorded-apis.md behaviour 25), with the age warning of a description
- * 30 days old or more (behaviour 31).
+ * A call of a recorded service goes with the sign-in of the call's container on its site, which
+ * every question of the call names (docs/specs/recorded-apis.md behaviours 25 and 43), with the
+ * age warning of a description 30 days old or more (behaviour 31).
  * @param {Readonly<ApiRequest>} request
- * @param {{ token?: boolean, proposed?: string, session?: string, age?: string | null }}
- *   [options]  token: the service's token is attached; proposed: the base of an entry marked
- *   `proposed = true`; session: the site of a recorded service, whose cookies go with the call;
- *   age: recorded-caps.mjs ageWarning's text, said only with `session`
+ * @param {{ token?: boolean, proposed?: string, session?: string, age?: string | null,
+ *   signIn?: "conversation" | "workspace" }} [options]  token: the service's token is
+ *   attached; proposed: the base of an entry marked `proposed = true`; session: the site of a
+ *   recorded service, whose cookies go with the call; age: recorded-caps.mjs ageWarning's text,
+ *   said only with `session`; signIn: whose sign-in that is, by the call's container
+ *   (signInContainer): a conversation's own, or the agent workspace's (the default)
  */
-export function callWhat(request, { token = false, proposed, session, age } = {}) {
+export function callWhat(request, { token = false, proposed, session, age, signIn } = {}) {
   const head = {
     service: request.service,
     method: request.method,
@@ -179,14 +182,21 @@ export function callWhat(request, { token = false, proposed, session, age } = {}
     host: new URL(request.url).host,
     ...(token ? { token: true } : {}),
     ...(proposed === undefined ? {} : { proposed: true, base: proposed }),
-    ...(session === undefined ? {} : { session, ...(age ? { age } : {}) }),
+    ...(session === undefined
+      ? {}
+      : { session, signIn: signIn ?? "workspace", ...(age ? { age } : {}) }),
   };
   // The log row says so too: the marker is what the user checks the entry by.
   const named = proposed === undefined ? request.service : `${request.service} (proposed)`;
   if (!request.read) {
     // Behaviours 17 and 19: a write's question and its log row show each top-level field of the
     // body that its yes sends, so that the user answers for the values, not only the address.
-    const write = writeFields(request);
+    // A recorded GraphQL write shows its name and its variables instead, wherever they are sent,
+    // since the body's operationName, variables and extensions are Vimma's own wrapping
+    // (recorded-apis behaviour 26).
+    const graphql = request.recorded?.graphql;
+    const variables = graphql ? graphqlVariables(request) : null;
+    const write = variables ? entryFields(Object.entries(variables)) : writeFields(request);
     // Every field is shown, so that none goes out unseen behind a count (Delivery 6's review).
     if (write.more) {
       throw new ApiAgentError(
@@ -197,13 +207,28 @@ export function callWhat(request, { token = false, proposed, session, age } = {}
     }
     const shown = write.fields.map((f) => `${f.name} ${f.value}`);
     if (write.more) shown.push(`+ ${write.more} more`);
-    // Behaviour 56, decision 49: a long body is said on the question, which cuts its values.
-    const long =
-      request.body !== null && request.body.length > LONG_BODY_CHARS
-        ? { long: request.body.length }
-        : {};
+    // Behaviour 56, decision 49: a long body is said on the question, which cuts its values;
+    // for GraphQL, the variables as JSON, which is what the agent wrote.
+    const chars = variables ? JSON.stringify(variables).length : (request.body?.length ?? 0);
+    const long = chars > LONG_BODY_CHARS ? { long: chars } : {};
     // Behaviour 52: the question says that headers go with it; `:mcp request` shows them.
     const headers = request.headers?.length ? { headers: request.headers.length } : {};
+    if (graphql) {
+      const unknown = graphql.type === "unknown";
+      return {
+        ...head,
+        write: {
+          ...write,
+          graphql: graphql.name,
+          ...(unknown ? { unknown: true } : {}),
+          ...long,
+          ...headers,
+        },
+        detail:
+          `${named} ${request.method} ${request.url}  ${graphql.name}  ` +
+          `${shown.join(", ") || "no variables"}${unknown ? ` · ${UNKNOWN_TYPE}` : ""}`,
+      };
+    }
     return {
       ...head,
       write: { ...write, ...long, ...headers },
@@ -231,9 +256,12 @@ export function callWhat(request, { token = false, proposed, session, age } = {}
  * One key covers both, so a proposed token service asks once. The key holds whether the service
  * signs in, so that a cover given before `:api token` set `auth = "token"` in place never covers
  * the first read with the user's token (behaviours 16 and 45).
- * A recorded service's first read asks under a grant too, whoever proposed it, since it carries
- * the agent workspace's sign-in on the site (docs/specs/recorded-apis.md behaviour 25); its key
- * names that sign-in, so no cover of a published service of the same name and origin covers it.
+ * A recorded service's read is asked as every agent command is, its first on a connection too
+ * (docs/specs/recorded-apis.md behaviour 25, decision 26): it carries only the cookies of the
+ * call's container, which the same grant lets the caller's pages use, and the sign-in is named in
+ * the questions that remain. Only a file with a hand-written `proposed = true` keeps agent-apis
+ * behaviour 25's first-call question; its key names the sign-in, so no cover of a published
+ * service of the same name and origin covers it.
  * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed">
  *   & { source?: string, site?: string | null }} service  `source` and `site`: apis-file's;
  *   either marks a recorded service
@@ -245,7 +273,9 @@ export function callAsk(service, request, { proposedHere }) {
   if (!request.read) return { always: true };
   // A tried service may be built in memory without a file's `source`; its `site` says it too.
   if (service.source === "recorded" || service.site) {
-    return { always: true, covered: `api:${service.name}:${service.origin}:session`, grants: true };
+    return service.proposed && !proposedHere
+      ? { always: true, covered: `api:${service.name}:${service.origin}:session`, grants: true }
+      : {};
   }
   if (service.auth !== "none" || (service.proposed && !proposedHere)) {
     return {
@@ -255,6 +285,77 @@ export function callAsk(service, request, { proposedHere }) {
     };
   }
   return {};
+}
+
+/**
+ * The container a recorded service's call is made in (docs/specs/recorded-apis.md behaviours 24
+ * and 43, decision 25): an MCP agent's is the agent workspace's own; a conversation's is its own
+ * unless the service's file says `shared_sign_in = true`, also when the conversation's own holds
+ * a cookie for the site, so that which sign-in a call uses never turns on a visit to the site.
+ * @param {Pick<ApiService, "sharedSignIn">} service
+ * @param {{ conversation: boolean }} caller  a conversation of the built-in agent, an agent CLI
+ *   it runs included
+ * @returns {"conversation" | "workspace"}  in the words callWhat and recordedProposeWhat take
+ */
+export function signInContainer(service, { conversation }) {
+  if (!conversation) return "workspace";
+  return service.sharedSignIn === true ? "workspace" : "conversation";
+}
+
+/**
+ * Whether behaviour 41's question is due, in the place of the no-cookie refusal (step 3 of
+ * behaviour 24), for a call that passed every check that does not depend on a container: the
+ * caller is a conversation, the service is kept (a try has no file to keep the answer in) and
+ * its file has no `shared_sign_in` line, the conversation's own container holds no cookie for the
+ * site, and the agent workspace's own holds one, so that a yes has a sign-in to use.
+ * @param {Pick<ApiService, "sharedSignIn"> & { source?: string, site?: string | null }} service
+ * @param {{ conversation: boolean, tried: boolean, ownCookie: boolean,
+ *   workspaceCookie: boolean }} state
+ */
+export function signInAskDue(service, { conversation, tried, ownCookie, workspaceCookie }) {
+  const recorded = service.source === "recorded" || !!service.site;
+  return (
+    recorded &&
+    conversation &&
+    !tried &&
+    // null only: a parsed file gives null or a boolean, and a service built in memory without
+    // the key (a try) has no file whose line could be absent.
+    service.sharedSignIn === null &&
+    !ownCookie &&
+    workspaceCookie
+  );
+}
+
+/**
+ * What behaviour 41's question, its `:mcp request` view and its `:mcp log` row show: the service,
+ * its site, and the call that raised it, since under a grant a `y` sends a read at once. A write
+ * shows its method and address only, its fields being in its own question after the `y`; a
+ * batch, how many requests and the first one's. `shareSignIn` marks the question, and it has no
+ * `write`, so no write's answer (`m`) applies to it.
+ * @param {Pick<ApiService, "name"> & { site?: string | null }} service
+ * @param {Readonly<ApiRequest> | readonly Readonly<ApiRequest>[]} call
+ */
+export function signInWhat(service, call) {
+  const requests = Array.isArray(call) ? call : [/** @type {Readonly<ApiRequest>} */ (call)];
+  const first = /** @type {Readonly<ApiRequest>} */ (requests[0]);
+  const site = service.site ?? new URL(first.url).hostname;
+  const batch = Array.isArray(call) && requests.length > 1 ? requests.length : 0;
+  const shown = `${first.method} ${first.url}`;
+  return {
+    service: service.name,
+    site,
+    method: first.method,
+    url: first.url,
+    host: new URL(first.url).host,
+    shareSignIn: true,
+    ...(batch ? { batch } : {}),
+    whole: requests
+      .map((r) => `${r.method} ${r.url}${r.body === null ? "" : `\n${requestText(r)}`}`)
+      .join("\n\n"),
+    detail:
+      `${service.name}: the agent workspace's sign-in on ${site}, for every conversation · ` +
+      (batch ? `${batch} requests, the first ${shown}` : shown),
+  };
 }
 
 /** A write's body field value is cut at this many columns in its question (behaviour 17). */
@@ -327,10 +428,48 @@ export function shownName(name) {
  */
 export function writeFields(request) {
   if (request.body === null) return { fields: [], more: 0 };
+  return entryFields(bodyEntries(request.contentType, request.body));
+}
+
+/**
+ * What a recorded GraphQL operation of unknown type (sent by its persisted-query hash alone)
+ * says on its write's question (recorded-apis behaviour 26).
+ */
+export const UNKNOWN_TYPE = "Vimma cannot tell whether it reads or writes";
+
+/**
+ * The variables of a recorded GraphQL request, as sent: the body's `variables` by POST, the
+ * `variables` query parameter's JSON by GET (recorded-request.mjs builds both); {} when there
+ * are none or they cannot be read.
+ * @param {Readonly<ApiRequest>} request
+ * @returns {Record<string, unknown>}
+ */
+export function graphqlVariables(request) {
+  /** @type {unknown} */
+  let text;
+  try {
+    text =
+      request.body !== null
+        ? JSON.parse(request.body)?.variables
+        : new URL(request.url).searchParams.get("variables");
+    const v = typeof text === "string" ? JSON.parse(text) : text;
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A body's top-level fields, as name and value: a form's pairs decoded, a JSON object's entries,
+ * or any other body as one field named `body`.
+ * @param {string | null} contentType @param {string} body
+ * @returns {[string, unknown][]}
+ */
+function bodyEntries(contentType, body) {
   /** @type {[string, unknown][]} */
   let entries;
-  if (request.contentType === "application/x-www-form-urlencoded") {
-    entries = request.body
+  if (contentType === "application/x-www-form-urlencoded") {
+    entries = body
       .split("&")
       .filter(Boolean)
       .map((pair) => {
@@ -350,12 +489,22 @@ export function writeFields(request) {
     /** @type {unknown} */
     let v;
     try {
-      v = JSON.parse(request.body);
+      v = JSON.parse(body);
     } catch {
-      v = request.body;
+      v = body;
     }
     entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [["body", v]];
   }
+  return entries;
+}
+
+/**
+ * Fields as a write's question shows them (writeFields): each name and value escaped and cut,
+ * at most WRITE_FIELDS with the rest counted.
+ * @param {[string, unknown][]} entries
+ * @returns {{ fields: { name: string, value: string }[], more: number }}
+ */
+function entryFields(entries) {
   const fields = entries.slice(0, WRITE_FIELDS).map(([name, value]) => ({
     name: shownName(name),
     value: shownValue(value),
@@ -495,15 +644,17 @@ const mib = (bytes) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  *   bytes?: Uint8Array, retryAfter?: string, link?: string, maxBytes?: number, ms?: number,
  *   pref?: string, unsent?: boolean }} net
  * @param {{ fields?: unknown, maxChars?: number, serviceMax?: number, cap?: number,
- *   token?: import("./api-reply.mjs").Secrets }} shape
+ *   token?: import("./api-reply.mjs").Secrets, omit?: readonly string[] }} shape
  *   `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
  *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
- *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8)
+ *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8); `omit`: the
+ *   fields a recorded description's derived values come from (recorded-derive.mjs
+ *   derivedSourceFields), left out before `fields` applies (recorded-apis behaviour 27)
  * @returns {{ header: string, body: string, status: number, next?: string, retryAfter?: string,
  *   problem?: string, save?: undefined, page?: undefined }}
  * @throws {ApiAgentError}
  */
-export function callResult(request, net, { fields, maxChars, serviceMax, cap, token }) {
+export function callResult(request, net, { fields, maxChars, serviceMax, cap, token, omit }) {
   const host = new URL(request.url).host;
   if (net.kind === "timeout") {
     const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
@@ -540,8 +691,12 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
         token,
       ),
       body: wrapUntrusted(
-        // Scrubbed whole, then cut, so that no cut leaves part of the token behind.
-        `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,
+        // Scrubbed whole, then cut, so that no cut leaves part of the token behind. The reply of
+        // a read a derived value comes from may carry that value in its target, which Vimma
+        // cannot tell from a page's address, so its target is not shown (recorded-apis 27).
+        omit?.length
+          ? "Location: (withheld: the reply holds a value Vimma sends for you)"
+          : `Location: ${scrubToken(net.location ?? "", token).slice(0, MAX_NEXT_CHARS)}`,
       ),
       status: net.status ?? 0,
       problem:
@@ -557,7 +712,22 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
       request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
     );
   }
-  const text = new TextDecoder("utf-8").decode(net.bytes);
+  const trimmed = leftOut(new TextDecoder("utf-8").decode(net.bytes), omit, token);
+  const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
+  const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
+  if (!("text" in trimmed)) {
+    // A 2xx reply is what the agent asked for, and it cannot be shown. A failed one (a sign-in
+    // page at 401 or 403) keeps its status and what to do about it, without its body.
+    if (net.status >= 200 && net.status < 300) throw new ApiAgentError(trimmed.withheld);
+    return {
+      header: `${request.method} ${request.url} → ${net.status}, its body not shown`,
+      body: wrapUntrusted(`(withheld: ${trimmed.withheld})`),
+      status: net.status,
+      ...(retryAfter ? { retryAfter } : {}),
+      ...(problem ? { problem } : {}),
+    };
+  }
+  const { text, secrets } = trimmed;
   /** @type {{ header: string, body: string }} */
   let shaped;
   try {
@@ -569,7 +739,7 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
       text,
       fields,
       maxChars: cap ?? replyCap(serviceMax, maxChars),
-      token,
+      token: secrets,
     });
   } catch (e) {
     if (!(e instanceof ApiReplyError)) throw e;
@@ -582,9 +752,8 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     }
     throw new ApiAgentError(e.message);
   }
-  const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
-  const next = nextOf(scrubToken(net.link ?? "", token));
-  const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
+  // The derived values too: a next page's address may carry one as well.
+  const next = nextOf(scrubToken(net.link ?? "", secrets));
   return {
     ...shaped,
     status: net.status,
@@ -592,6 +761,31 @@ export function callResult(request, net, { fields, maxChars, serviceMax, cap, to
     ...(retryAfter ? { retryAfter } : {}),
     ...(problem ? { problem } : {}),
   };
+}
+
+/**
+ * A reply's text without the fields a derived value comes from (recorded-apis behaviour 27), and
+ * the secrets to withhold from it: the token's, and each value taken out, wherever else the reply
+ * holds it. A reply that holds such fields and is not a JSON object is `withheld`, since the
+ * fields cannot be found in it to be left out.
+ * @param {string} text  @param {readonly string[] | undefined} omit
+ * @param {import("./api-reply.mjs").Secrets | undefined} token
+ * @returns {{ text: string, secrets: import("./api-reply.mjs").Secrets | undefined }
+ *   | { withheld: string }}
+ */
+function leftOut(text, omit, token) {
+  if (!omit?.length) return { text, secrets: token };
+  const out = withoutDerivedFields(text, omit);
+  if (!out) {
+    return {
+      withheld:
+        "the reply of this operation holds a value Vimma sends for you, and Vimma could not " +
+        "read it to leave that value out, so it is not shown: use the service's pages",
+    };
+  }
+  if (!out.values.length) return { text: out.text, secrets: token };
+  const held = typeof token === "string" ? [token] : (token ?? []);
+  return { text: out.text, secrets: [...held, ...out.values] };
 }
 
 /**
@@ -616,13 +810,16 @@ export function callSave(request, net, shape) {
     return callResult(request, net, shape);
   }
   if (status < 200 || status >= 300) return callResult(request, net, shape);
+  const trimmed = leftOut(new TextDecoder("utf-8").decode(bytes), shape.omit, shape.token);
+  if (!("text" in trimmed)) throw new ApiAgentError(trimmed.withheld);
+  const { text, secrets } = trimmed;
   try {
     const page = savePage({
       status,
       contentType: net.contentType,
-      text: new TextDecoder("utf-8").decode(bytes),
+      text,
       fields: shape.fields,
-      token: shape.token,
+      token: secrets,
       name: shape.saveAs,
     });
     return {
@@ -631,7 +828,7 @@ export function callSave(request, net, shape) {
         page,
         bytes: bytes.length,
         values: page.values,
-        link: scrubToken(net.link ?? "", shape.token),
+        link: scrubToken(net.link ?? "", secrets),
       },
     };
   } catch (e) {

@@ -374,3 +374,62 @@ export function derivedHeaders(derived, { cookies, replies }) {
   }
   return out;
 }
+
+/**
+ * The fields of the reply of `id` that a derived value of the description comes from (behaviour
+ * 27), each once, sorted: what is left out of that read's reply when an agent calls it itself, so
+ * that the value reaches no agent on either route. Every operation of the description counts, in
+ * `only` or not, since Vimma may call any read of it for a derived value.
+ * @param {readonly Pick<RecordedOperation, "derived">[]} operations
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function derivedSourceFields(operations, id) {
+  const fields = new Set();
+  for (const op of operations) {
+    for (const { from } of op.derived ?? []) {
+      if ("operation" in from && from.operation === id) fields.add(from.field);
+    }
+  }
+  return /** @type {string[]} */ ([...fields].sort());
+}
+
+/**
+ * A reply's text without `fields` (derivedSourceFields), as JSON written again, and the string
+ * values it took out that are long enough to be a derived value, which the caller withholds
+ * wherever else the reply holds them. Null when the text is not a JSON object, so that a reply
+ * Vimma cannot read to take the fields out is not passed on whole.
+ * @param {string} text  the reply as the site sent it
+ * @param {readonly string[]} fields  dotted paths of at most PATH_LEVELS names
+ * @returns {{ text: string, values: string[] } | null}
+ */
+export function withoutDerivedFields(text, fields) {
+  /** @type {unknown} */
+  let reply;
+  try {
+    reply = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(reply)) return null;
+  /** @type {string[]} */
+  const values = [];
+  for (const field of fields) {
+    const names = field.split(".");
+    const last = /** @type {string} */ (names.pop());
+    /** @type {unknown} */
+    let at = reply;
+    for (const name of names) {
+      at =
+        isRecord(at) && Object.hasOwn(/** @type {object} */ (at), name)
+          ? /** @type {Record<string, unknown>} */ (at)[name]
+          : undefined;
+    }
+    if (!isRecord(at) || !Object.hasOwn(/** @type {object} */ (at), last)) continue;
+    const record = /** @type {Record<string, unknown>} */ (at);
+    const value = record[last];
+    if (typeof value === "string" && value.length >= MIN_DERIVED_CHARS) values.push(value);
+    delete record[last];
+  }
+  return { text: JSON.stringify(reply), values };
+}

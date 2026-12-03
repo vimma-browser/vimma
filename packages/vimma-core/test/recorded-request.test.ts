@@ -11,6 +11,8 @@ import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
+import { EXCLUDE_WORDS } from "../src/api/recorded-shape.mjs";
+import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
@@ -398,6 +400,154 @@ describe("buildRecordedRequest: GraphQL", () => {
   });
 });
 
+describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
+  const WRITE = SHOP.operations.find((o) => o.id === "post-api-basket-items") as RecordedOperation;
+  /** A write of the site with one path parameter, as `/cart/{p1}` records three actions. */
+  const cart = (method: string, id = `${method.toLowerCase()}-cart-p1`): RecordedOperation => ({
+    ...WRITE,
+    id,
+    method,
+    path: "/cart/{p1}",
+    body: null,
+    derived: [],
+  });
+  const CART = cart("POST");
+  const ADD: RecordedOperation = { ...CART, id: "post-cart-add", path: "/cart/add" };
+  const CLEAR: RecordedOperation = { ...CART, id: "post-cart-clear", path: "/cart/clear" };
+
+  test("a POST whose path argument holds an order or payment word is refused, also when labelled a read", () => {
+    for (const p1 of ["checkout", "order-771", "Checkout", "placeOrder", "pay", "billing"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART))),
+        p1,
+      ).toMatch(/p1 holds an order or payment word.*nothing was sent/);
+    }
+    const relabelled = recordedIndex({ ...SHOP, operations: [CART] }, { readOps: [CART.id] });
+    expect(relabelled.operations[0]?.recorded?.read).toBe(true);
+    expect(refusal(() => build(CART.id, { args: { p1: "checkout" } }, {}, relabelled))).toMatch(
+      /p1 holds an order or payment word/,
+    );
+    for (const method of ["PUT", "PATCH", "DELETE"]) {
+      expect(
+        refusal(() => build(cart(method).id, { args: { p1: "order" } }, {}, indexOf(cart(method)))),
+        method,
+      ).toMatch(/p1 holds an order or payment word/);
+    }
+  });
+
+  test("a GET's path argument may hold one", () => {
+    for (const p1 of ["checkout", "order-771", "payment"]) {
+      expect(build("get-api-products-p1", { args: { p1 } }).url).toBe(
+        `https://shop.example/api/products/${p1}`,
+      );
+    }
+    const head = { ...PRODUCT, id: "head-api-products-p1", method: "HEAD" };
+    expect(build(head.id, { args: { p1: "order" } }, {}, indexOf(head)).method).toBe("HEAD");
+  });
+
+  test("a POST's path argument without such a word is built", () => {
+    expect(build(CART.id, { args: { p1: "771" } }, {}, indexOf(CART)).url).toBe(
+      "https://shop.example/cart/771",
+    );
+    // A word that only holds one of the list inside it is not one of them.
+    expect(build(CART.id, { args: { p1: "cardigan" } }, {}, indexOf(CART)).url).toBe(
+      "https://shop.example/cart/cardigan",
+    );
+  });
+
+  test("a path argument equal to another operation's literal at that place is refused, in any case of letters", () => {
+    const index = indexOf(CART, ADD, CLEAR);
+    for (const p1 of ["add", "ADD", "Clear", "cLeAr"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, index)),
+        p1,
+      ).toMatch(/p1 is a segment of another operation of shop at that place.*nothing was sent/);
+    }
+    expect(build(CART.id, { args: { p1: "771" } }, {}, index).url).toBe(
+      "https://shop.example/cart/771",
+    );
+    // Another method, or another host, is another place.
+    const put = cart("PUT");
+    expect(build(put.id, { args: { p1: "add" } }, {}, indexOf(put, ADD)).url).toBe(
+      "https://shop.example/cart/add",
+    );
+    const elsewhere = { ...ADD, host: "api.shop.example" };
+    expect(build(CART.id, { args: { p1: "add" } }, {}, indexOf(CART, elsewhere)).url).toBe(
+      "https://shop.example/cart/add",
+    );
+    // Another place in the path is not that place.
+    const deep = { ...CART, id: "post-cart-p1-lines", path: "/cart/{p1}/lines" };
+    const lines = { ...CART, id: "post-clear-x-y", path: "/clear/x/y" };
+    expect(build(deep.id, { args: { p1: "clear" } }, {}, indexOf(deep, lines)).url).toBe(
+      "https://shop.example/cart/clear/lines",
+    );
+    // An operation outside only still holds the segment: a recording is not an approval.
+    expect(
+      refusal(() => build(CART.id, { args: { p1: "clear" } }, { only: [CART.id] }, index)),
+    ).toMatch(/p1 is a segment of another operation/);
+  });
+
+  test("a path argument is compared as a server routes and decodes it (review)", () => {
+    const index = indexOf(CART, ADD);
+    for (const p1 of [
+      "add.js",
+      "ADD.json",
+      "add;x",
+      "add/",
+      "%61dd",
+      "%2561dd",
+      "add ",
+      "add\t",
+      "add.js.",
+      "ａｄｄ",
+      " add",
+      "add%00",
+      "add\u0000",
+      "add\u200b",
+    ]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, index)),
+        p1,
+      ).toMatch(/p1 is a segment of another operation/);
+    }
+    for (const p1 of ["%63heckout", "%2563heckout", "ord%65r-1"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART))),
+        p1,
+      ).toMatch(/p1 holds an order or payment word/);
+    }
+    expect(build(CART.id, { args: { p1: "adder" } }, {}, index).url).toBe(
+      "https://shop.example/cart/adder",
+    );
+    expect(build(CART.id, { args: { p1: "%E0%A4%A" } }, {}, index).url).toContain("/cart/");
+    // A boolean is sent as its text, and checked as it.
+    const TRUE = { ...CART, id: "post-cart-true", path: "/cart/true" };
+    expect(refusal(() => build(CART.id, { args: { p1: true } }, {}, indexOf(CART, TRUE)))).toMatch(
+      /p1 is a segment of another operation/,
+    );
+  });
+
+  test("property: a write's path argument holding a word of behaviour 8 is refused, a read's is not", () => {
+    const words = [...EXCLUDE_WORDS, ...PAY_PHRASES.filter((p) => /^[a-z ]+$/.test(p))];
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...words),
+        fc.constantFrom("", "x-", "771-", "my "),
+        fc.constantFrom("", "-771", "s", "/1"),
+        fc.constantFrom("POST", "PUT", "PATCH", "DELETE"),
+        (word, before, after, method) => {
+          const p1 = `${before}${word}${after}`;
+          const op = cart(method);
+          expect(refusal(() => build(op.id, { args: { p1 } }, {}, indexOf(op)))).toMatch(
+            /holds an order or payment word/,
+          );
+          expect(build(PRODUCT.id, { args: { p1 } }).method).toBe("GET");
+        },
+      ),
+    );
+  });
+});
+
 describe("buildRecordedRequest: the review's findings", () => {
   test.each([
     ["an empty only", []],
@@ -496,6 +646,18 @@ describe("buildRecordedRequest: the review's findings", () => {
       recorded: { ...op.recorded!, read: true },
     }));
     expect(refusal(() => build("post-api-basket-items", {}, {}, del))).toContain("not usable");
+  });
+
+  test("an index that calls a GraphQL operation of unknown type a read is refused", () => {
+    const unknown = indexOf(gql({ id: "u", read: false }, { type: "unknown" }));
+    const forged = {
+      ...unknown,
+      operations: unknown.operations.map((o) => ({
+        ...o,
+        recorded: { ...o.recorded!, read: true },
+      })),
+    };
+    expect(refusal(() => build("u", {}, {}, forged))).toContain("not usable");
   });
 
   test("a GraphQL operation without its shape is not callable", () => {
