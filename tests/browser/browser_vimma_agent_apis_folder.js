@@ -20,7 +20,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 const { ApiKeys } = ChromeUtils.importESModule(
@@ -95,7 +95,6 @@ async function withApis(apis, task) {
       // The tasks read the folder with ConfigHost.reload(); a timer's poll in the middle of a
       // write to apis/ would read the folder half changed (#1824).
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
     ],
   });
   await ApiHost.clearCacheForTests();
@@ -602,7 +601,7 @@ add_task(async function a_new_file_vimma_did_not_write_is_said_once() {
 });
 
 // Decision 27: the index cache is the profile's and the service files are the user's, so the
-// cache's pruning and its removal never reach a service file, even with config.toml in the
+// cache's pruning never reaches a service file, even with config.toml in the
 // profile's own vimma/ folder (as `npm start` and the e2e profiles have it).
 add_task(async function the_index_cache_never_touches_the_service_files() {
   const dir = PathUtils.join(PathUtils.profileDir, "vimma");
@@ -612,10 +611,7 @@ add_task(async function the_index_cache_never_touches_the_service_files() {
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await IOUtils.writeUTF8(file, `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`);
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, true],
-    ],
+    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
   });
   try {
     await ConfigHost.reload();
@@ -623,11 +619,6 @@ add_task(async function the_index_cache_never_touches_the_service_files() {
     await ConfigHost.reload();
     await TestUtils.waitForTick();
     Assert.ok(await exists(file), "pruning the cache leaves the service file");
-    await SpecialPowers.pushPrefEnv({ set: [[AGENT_APIS_PREF, false]] });
-    await ConfigHost.reload();
-    await until(async () => !(await IOUtils.exists(ApiHost.cacheDir)), "the cache goes");
-    Assert.ok(await exists(file), "turning the feature off leaves the service file");
-    await SpecialPowers.popPrefEnv();
   } finally {
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();

@@ -19,7 +19,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 
@@ -90,7 +90,6 @@ async function withApis(apis, task) {
       // The tasks read the folder with ConfigHost.reload(); a timer's poll in the middle of a
       // write to apis/ would read the folder half changed (#1824).
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
       // `:api add`'s question takes no key within this delay; the test that needs it sets it.
       ["security.dialog_enable_delay", 0],
     ],

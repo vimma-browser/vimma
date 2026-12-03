@@ -19,7 +19,7 @@
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 const { ApiKeys, TOKEN_ORIGIN } = ChromeUtils.importESModule(
@@ -102,7 +102,6 @@ async function withApis(apis, task) {
       // The tasks read the folder with ConfigHost.reload(); a poll between a test's write and
       // the rename would put the changed file in force before the rename checks it (#1827).
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
     ],
   });
   await OSKeyStoreTestUtils.setup();

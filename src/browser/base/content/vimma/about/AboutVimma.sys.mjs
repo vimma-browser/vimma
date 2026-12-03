@@ -82,8 +82,8 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
  *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
  *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
  * @property {RoutesData} routes
- * @property {ApisData | null} apis  how many APIs are in use (docs/specs/agent-apis.md
- *   behaviour 67); null while vimma.feature.agent_apis is off
+ * @property {ApisData} apis  how many APIs are in use (docs/specs/agent-apis.md
+ *   behaviour 67)
  * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
  *   and how to update (docs/specs/m6a-updater.md)
  */
@@ -116,10 +116,9 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
 
 /**
  * @param {BrowserWindow} win
- * @returns {Promise<ApisData | null>}
+ * @returns {Promise<ApisData>}
  */
 async function apisOf(win) {
-  if (!ApiHost.enabled) return null;
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return { private: true, counts: null };
   return { private: false, counts: apiCounts(await ApiHost.list()) };
 }
@@ -304,10 +303,9 @@ function updatesLine(u) {
 
 /**
  * The report's line of the "APIs" section: the page's own words, which name no service.
- * @param {ApisData | null} apis
+ * @param {ApisData} apis
  */
 function apisLine(apis) {
-  if (!apis) return "off (vimma.feature.agent_apis)";
   return apis.counts ? apiCountsText(apis.counts) : "not used in a private window";
 }
 

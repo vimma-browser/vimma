@@ -303,13 +303,13 @@ add_task(async function the_report_counts_open_tabs_beside_the_workspace_model()
 
 /**
  * A config folder whose apis/ holds a kept service with a purpose, a proposed one, one turned off
- * and a file with an error, and a service tried with `:api add`, in force for `task` with vimma.feature.agent_apis
- * on (docs/specs/agent-apis.md behaviour 67). Each name, address, purpose and the file's error is
+ * and a file with an error, and a service tried with `:api add`, in force for `task`
+ * (docs/specs/agent-apis.md behaviour 67). Each name, address, purpose and the file's error is
  * one the page and the report must never show.
  * @param {() => Promise<void>} task
  */
 async function withApiServices(task) {
-  const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+  const { ApiHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
   );
   const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
@@ -335,7 +335,6 @@ async function withApiServices(task) {
     set: [
       ["vimma.config.path", PathUtils.join(at, "config.toml")],
       ["vimma.config.pollMs", 600000],
-      [AGENT_APIS_PREF, true],
     ],
   });
   try {
@@ -415,13 +414,13 @@ add_task(async function the_apis_section_counts_services_and_names_none() {
 });
 
 // Behaviour 67, decision 58: `:bug`'s report holds the same counts, and no service's name,
-// purpose, address or file path, and no text of a file's error; with the feature off, it says so.
+// purpose, address or file path, and no text of a file's error; with no service, it counts none.
 add_task(async function the_report_holds_no_service_name_purpose_or_address() {
   const { AboutVimma } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
   );
-  const off = AboutVimma.report(await AboutVimma.collect(window));
-  Assert.stringContains(off, "\nAPIs: off (vimma.feature.agent_apis)\n");
+  const none = AboutVimma.report(await AboutVimma.collect(window));
+  Assert.stringContains(none, "\nAPIs: 0 kept, 0 tried, 0 off, 0 files with an error, 0 paused\n");
   await withApiServices(async () => {
     const text = AboutVimma.report(await AboutVimma.collect(window));
     Assert.stringContains(

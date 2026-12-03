@@ -31,8 +31,9 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
         {
             tool_error(API_CHANGED)
         }
-        // agent-apis decision 33: while vimma.feature.agent_apis is off the browser has no API
-        // commands, though this server always lists the tools (decision 11).
+        // agent-apis decision 33: a Vimma older than this server, or one of the releases that kept
+        // the feature behind vimma.feature.agent_apis with it off, has no API commands, though
+        // this server always lists the tools (decision 11).
         Err(Failure::Refused { code, .. })
             if code == "unknown-command"
                 && matches!(
@@ -71,9 +72,9 @@ const API_CHANGED: &str = "The service's file or its token changed after the use
                            vimma_api_find, then call it again.";
 
 /// An API tool while the browser has no API commands (agent-apis decision 33).
-const API_OFF: &str = "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), \
-                       or this Vimma is older than vimma-ctl. Work through the service's pages \
-                       instead.";
+const API_OFF: &str = "This Vimma has no APIs for agents: it is older than vimma-ctl, or a \
+                       release that kept them behind vimma.feature.agent_apis in about:config, \
+                       turned off. Work through the service's pages instead.";
 
 /// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
 fn is_service_name(s: &str) -> bool {
@@ -3697,11 +3698,11 @@ mod tests {
         );
     }
 
-    // agent-apis decision 33: while vimma.feature.agent_apis is off the browser does not know the
-    // API commands; the tools say the feature is off and send the agent to the pages instead of
-    // asking for an update.
+    // agent-apis decision 33: a Vimma older than this vimma-ctl, or one released while
+    // vimma.feature.agent_apis was a pref and with it off, does not know the API commands; the
+    // tools say so and send the agent to the pages.
     #[test]
-    fn an_api_tool_while_the_feature_is_off_says_so() {
+    fn an_api_tool_on_a_vimma_without_apis_says_so() {
         for call in [api_call(), api_find(None, None, None)] {
             let r = tool_result(
                 &call,
@@ -3712,8 +3713,9 @@ mod tests {
             );
             assert_eq!(
                 tool_error_text(&r),
-                "Vimma's APIs for agents are off (vimma.feature.agent_apis in about:config), or \
-                 this Vimma is older than vimma-ctl. Work through the service's pages instead."
+                "This Vimma has no APIs for agents: it is older than vimma-ctl, or a release \
+                 that kept them behind vimma.feature.agent_apis in about:config, turned off. \
+                 Work through the service's pages instead."
             );
         }
     }

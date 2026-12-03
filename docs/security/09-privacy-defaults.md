@@ -91,8 +91,9 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   first used, again with its `ETag` at most once a day while it is used (after a failed
   revalidation of a cached index, at most every 5 minutes until one succeeds), and on
   `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
-  **never** when the file is read, and nothing at all while
-  `vimma.feature.agent_apis` is off ([agent-apis](../specs/agent-apis.md), decisions 9 and 18).
+  **never** when the file is read. While `apis/` holds no service and `[mcp] api_propose` is
+  `"off"`, no description is downloaded except one the user asks for with `:api add <address>`
+  ([agent-apis](../specs/agent-apis.md), decisions 9 and 18, with 18's since-changed note).
   The download goes to the `spec` address alone, made as an agent's API request is
   (12-agents-mcp.md M69): without cookies or the HTTP cache, following no redirect, stopped at
   60 s, never carrying a service's token (M71), refused before any request when the address is
@@ -102,7 +103,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   local ranges Firefox counts as public, for which only the TLS hello is sent). An agent's
   `vimma_api_call` downloads a description not yet cached before its question, since the
   request it asks about is built from the index. An agent's proposal of a service downloads
-  its description once, only after the user's `t` or `k` (12-agents-mcp.md M73), from the
+  its description once, before the question (for an agent without a grant, after a question of
+  its own; 12-agents-mcp.md M73), from the
   `spec` the question showed, to check that it names `base`'s origin; a refused proposal keeps
   nothing of it, and a tried one keeps its index in memory only, never in the profile. The
   user's `:api add <address>` downloads the description at that address before its question,
@@ -115,8 +117,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `spec` address or path and nothing else of the user's. A download that fails, or a
   downloaded description that no longer converts, leaves the last good index in force and in the
   cache (behaviour 65), while a description file that no longer converts leaves none, and the time and reason of the failure are held in memory only; an index whose service leaves
-  `apis/` (removed by hand or with `:api remove`) is deleted at the next read, and the whole
-  folder when the feature turns off. The indexes earlier builds kept in `<profile>/vimma/apis/`
+  `apis/` (removed by hand or with `:api remove`) is deleted at the next read. The indexes earlier builds kept in `<profile>/vimma/apis/`
   (only the files named by a hash) are deleted at the first read. Beside the stored tokens,
   `<profile>/vimma/api-tokens.json` (mode 0600) keeps for each token entered the origin it is
   bound to, the date it was entered, the expiry date the user typed and the expiry notice last
@@ -128,11 +129,10 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   `<profile>/vimma/api-operations-seen.json` (mode 0600) keeps, for each service with `only`,
   the ids of the operations approved and of those in force at the last index, and a SHA-256
   digest of its `spec`, `only` and `base`, never an address ([agent-apis](../specs/agent-apis.md)
-  behaviour 56); a service's entry goes when its file leaves `apis/`, and the file when the
-  feature turns off.
+  behaviour 56); a service's entry goes when its file leaves `apis/`.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
-  [`the_feature_off_has_no_command_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`without_service_files_nothing_is_in_force_or_downloaded`](../../tests/browser/browser_vimma_agent_apis.js),
   [`service_files_are_read_and_an_error_puts_only_its_own_out_of_force`](../../tests/browser/browser_vimma_agent_apis.js),
   [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
   [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),

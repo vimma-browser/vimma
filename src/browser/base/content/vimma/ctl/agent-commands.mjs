@@ -692,9 +692,6 @@ async function widenService(conn, state, rid, proposal, before) {
   return { widened: proposal.name, operations: done.operations };
 }
 
-/** The agent commands of the agent APIs, which exist only while their feature is on. */
-const API_COMMANDS = ["agent-api-find", "agent-api-call", "agent-api-propose"];
-
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
   'proposals are off ([mcp] api_propose = "off" in config.toml): tell the user the service\'s ' +
@@ -3416,14 +3413,9 @@ export async function runAgentCommand(conn, state, command, args, rid) {
   } else if (!state.agent) {
     throw new AgentError("bad-request", "agent-hello must be the connection's first command");
   }
-  // While vimma.feature.agent_apis is off the API commands do not exist (agent-apis decision 18).
   // agent-export decision 13: `agent-save` is Vimma's own agent's; an MCP client has no such
   // command, so a socket connection learns no more than of any unknown one.
-  if (
-    !AGENT_COMMANDS.includes(command) ||
-    (API_COMMANDS.includes(command) && !ApiHost.enabled) ||
-    (command === "agent-save" && !isBuiltinConn(conn))
-  ) {
+  if (!AGENT_COMMANDS.includes(command) || (command === "agent-save" && !isBuiltinConn(conn))) {
     throw new AgentError("unknown-command", `unknown command ${command}`);
   }
   const request = parseAgentRequest(command, args);

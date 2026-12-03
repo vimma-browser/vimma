@@ -3,10 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The services agents may call, one file each in the folder apis/ beside config.toml
-// (docs/specs/agent-apis.md, behaviours 26 to 29, decisions 9, 18 and 27), behind
-// vimma.feature.agent_apis. ConfigHost reads the folder on its poll, as it reads routes.toml, and
-// hands the texts here: a file with an error puts only its own service out of force, and its
-// errors go to the status bar with their line.
+// (docs/specs/agent-apis.md, behaviours 26 to 29, decisions 9, 18 and 27). ConfigHost reads the
+// folder on its poll, as it reads routes.toml, and hands the texts here: a file with an error
+// puts only its own service out of force, and its errors go to the status bar with their line.
 //
 // A service's description is downloaded (or read, for a file path) here and converted in a
 // worker (api-index-worker.mjs) only when it is first used or on `:api refresh <name>`, never when the
@@ -147,8 +146,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
-/** Off until the feature's last pull request (agent-apis.md, Delivery; decision 18). */
-export const AGENT_APIS_PREF = "vimma.feature.agent_apis";
 const WORKER_URL = "chrome://browser/content/vimma/services/api-index-worker.mjs";
 /** The cache holds no secret, but it lists the services a user set up. */
 const FILE_MODE = 0o600;
@@ -161,8 +158,8 @@ const DIR_MODE = 0o700;
  */
 /**
  * The folder apis/ as ConfigHost read it: its path, every name in it, the service files read
- * (the first MAX_SERVICES `.toml` files by name) and those past them. Null while the feature is off.
- * @typedef {null | { dir: string, names: string[], files: ServiceFileRead[], over: string[] }}
+ * (the first MAX_SERVICES `.toml` files by name) and those past them.
+ * @typedef {{ dir: string, names: string[], files: ServiceFileRead[], over: string[] }}
  *   ApisRead
  */
 /**
@@ -560,13 +557,10 @@ let opsSeen = null;
 let opsSeenWrite = Promise.resolve();
 /** @type {string[]} the notices of new operations a revalidation found, not yet said */
 let newOperations = [];
-/** Bumped when the feature turns off, so that a read of the record begun before is dropped. */
-let opsSeenGen = 0;
 
 /** @returns {Promise<Map<string, OperationsSeen>>} */
 async function loadOpsSeen() {
   if (opsSeen) return opsSeen;
-  const gen = opsSeenGen;
   /** @type {Map<string, OperationsSeen>} */
   let read;
   try {
@@ -574,8 +568,6 @@ async function loadOpsSeen() {
   } catch {
     read = new Map();
   }
-  // The feature turned off meanwhile: what was read is the removed file's, and is not kept.
-  if (gen !== opsSeenGen) return read;
   // Another call may have read it meanwhile and changed it since.
   opsSeen ??= read;
   return opsSeen;
@@ -737,10 +729,16 @@ async function cached(key, { keep = true } = {}) {
   }
 }
 
+/** Whether a service in force in apis/ has the index `key`, as prune() keeps them. @param {string} key */
+function keptKey(key) {
+  return services.some((s) => {
+    const location = locate(s);
+    return location.kind !== "error" && cacheKeySource(location) === key;
+  });
+}
+
 /** @param {CacheEntry} entry */
-async function save(entry) {
-  // A job that ends after the feature turned off writes nothing.
-  if (!ApiHost.enabled) return;
+async function saveEntry(entry) {
   remember(entry.key, entry);
   try {
     await IOUtils.makeDirectory(cacheDir(), { createAncestors: true, permissions: DIR_MODE });
@@ -966,6 +964,13 @@ async function fileStamp(path) {
  * @returns {Promise<{ entry: CacheEntry, failed?: string, fetched?: true } | { error: string }>}
  */
 async function fetchIndex(location, key, force) {
+  // A download can end after its service left apis/: the index then serves only the call that
+  // waited for it, and is not written where prune(), which runs on the next change of the folder,
+  // would be the only thing to delete it (P12).
+  const save = async (/** @type {CacheEntry} */ e) => {
+    if (keptKey(key)) await saveEntry(e);
+    else remember(key, e);
+  };
   const entry = await cached(key);
   const now = Date.now();
   if (location.kind === "file") {
@@ -1238,7 +1243,6 @@ const signInAs = (s) => ({ auth: s.auth, tokenHeader: s.tokenHeader, tokenQuery:
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
 async function editKept(asRead, edits, { joinLists = false } = {}) {
-  if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(asRead.name);
   const r = await writer.edit(fileName, (text) => {
@@ -1286,7 +1290,6 @@ function keptToEdit(name, then) {
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
 async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
-  if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
   if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was written` };
   const fileName = serviceFileName(p.name);
   if (serviceNamed(p.name) || rows.some((r) => r.fileName === fileName)) {
@@ -1316,7 +1319,7 @@ async function writeKept(p, entry, { proposed, keeping, signIn = NO_SIGN_IN }) {
     (await loadSeen()).add(fileName);
     await saveSeen();
     // The entry's first use reads the index from here rather than downloading it again.
-    await save(entry);
+    await saveEntry(entry);
     await readAgain(w);
     return r;
   });
@@ -1509,11 +1512,6 @@ const SENT_WORDS = /** @type {Record<string, string>} */ ({
 export const ApiHost = {
   rates,
 
-  /** Whether the feature is on (decision 18): off, apis/ is not read and `:api` is hidden. */
-  get enabled() {
-    return Services.prefs.getBoolPref(AGENT_APIS_PREF, false);
-  },
-
   /**
    * Test-only limits in place of the description's byte cap and the job's time, and of a reply's
    * byte cap and a call's time; read only in automation (`Cu.isInAutomation`).
@@ -1548,42 +1546,11 @@ export const ApiHost = {
   },
 
   /**
-   * The folder apis/ as ConfigHost read it on a poll or `:source` (behaviours 27 to 29), or null
-   * while the feature is off, which forgets every service and index in memory. Each file that
-   * reads is a service in force; a file with an error puts only its own out of force.
+   * The folder apis/ as ConfigHost read it on a poll or `:source` (behaviours 27 to 29). Each
+   * file that reads is a service in force; a file with an error puts only its own out of force.
    * @param {ApisRead} read
    */
   async folderRead(read) {
-    if (read === null) {
-      const was = services;
-      services = [];
-      for (const old of was) serviceChanged(old.name);
-      errors = [];
-      rows = [];
-      folderNames = [];
-      filePath = "";
-      newFiles = [];
-      memory.clear();
-      problems.clear();
-      failedAt.clear();
-      running.clear();
-      tries.clear();
-      // The cache lists the services the user set up: nothing of it stays once the feature is off.
-      IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true }).catch((e) =>
-        console.error("vimma: cannot remove the API index cache", e),
-      );
-      sweepOldCache().catch((e) => console.error("vimma: cannot remove the old API cache", e));
-      // Behaviour 56's record names the services and their operations: it goes with the cache.
-      opsSeen = null;
-      opsSeenGen++;
-      newOperations = [];
-      opsSeenWrite = opsSeenWrite.then(() =>
-        IOUtils.remove(opsSeenPath(), { ignoreAbsent: true }).catch((e) =>
-          console.error("vimma: cannot remove the API operations seen", e),
-        ),
-      );
-      return;
-    }
     filePath = read.dir;
     folderNames = read.names;
     /** @type {ServiceRow[]} */
@@ -1748,8 +1715,6 @@ export const ApiHost = {
    * @returns {Promise<PreparedProposal | { error: string }>}
    */
   async prepareProposal(p) {
-    const off = { error: "agent APIs are off (vimma.feature.agent_apis)" };
-    if (!ApiHost.enabled) return off;
     // A keep could not be written: refused before the download and the question, as writeKept
     // would refuse it after the user's `k`.
     if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
@@ -1761,8 +1726,6 @@ export const ApiHost = {
     const revoked = revokes;
     const indexed = await proposalIndex(p.spec);
     if (Cu.isInAutomation) await ApiHost._afterProposalDownloadForTests?.();
-    // The download may have waited: the feature may be off now.
-    if (!ApiHost.enabled) return off;
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
     if (!namesBase(indexed.entry.index, p, { registrable })) {
       return {
@@ -1781,8 +1744,8 @@ export const ApiHost = {
   /**
    * Keeps the service an agent proposed, after the user's `k` (behaviours 24, 27 and 36): its
    * description was read before the question (prepareProposal), so `apis/<name>.toml` is created
-   * from the values the question showed, `purpose` and `only` included, only when the feature
-   * is still on, no file has the name, the folder holds fewer than MAX_SERVICES service files and
+   * from the values the question showed, `purpose` and `only` included, only when no file has
+   * the name, the folder holds fewer than MAX_SERVICES service files and
    * the file reads back as proposed (proposalFile), checked again inside ConfigHost's edit
    * queue, which never writes over a file. The index is then cached and the folder read again,
    * so the service is in force for every connection.
@@ -1799,7 +1762,7 @@ export const ApiHost = {
    * Tries the service an agent proposed, after the user's `t` (behaviours 30 and 31): held in
    * memory for `owner` alone, read-only, without a token, cut to its `only` and marked proposed
    * as its kept file would be, with the index read before the question. Nothing is written to
-   * apis/ or the index cache. Refused when the feature is off, the name was taken or every try
+   * apis/ or the index cache. Refused when the name was taken or every try
    * was ended by `:mcp revoke` since the download began.
    * @param {Proposal} p  as checkProposal accepted it
    * @param {PreparedProposal} prepared
@@ -1808,7 +1771,6 @@ export const ApiHost = {
    * @returns {{ operations: number } | { error: string }}
    */
   tryProposed(p, prepared, owner, by) {
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
       return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
     }
@@ -1845,7 +1807,6 @@ export const ApiHost = {
    */
   async prepareAdd(spec, name, { fromTab = false, base = null } = {}) {
     const where = fromTab ? ":api add <name>" : "after the address";
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     let address;
     try {
       address = checkAddSpec(spec);
@@ -1910,7 +1871,6 @@ export const ApiHost = {
    */
   tryAdded({ proposal: p, entry, signIn }) {
     const name = p.name;
-    if (!ApiHost.enabled) return { text: `${name}: agent APIs are off`, error: true };
     if (serviceNamed(name) || ApiHost.takenNames.includes(name)) {
       return {
         text: `${name}: Vimma has a service of that name now; nothing was tried`,
@@ -2105,7 +2065,6 @@ export const ApiHost = {
    * @returns {ApiService | null}
    */
   serviceFor(name, owner) {
-    if (!ApiHost.enabled) return null;
     const kept = serviceNamed(name);
     // Behaviour 58: a service the user turned off is in force for no agent; a try never has a
     // kept service's name, so nothing takes its place. A widening `owner` tries comes first
@@ -2120,7 +2079,7 @@ export const ApiHost = {
    * @param {string} name
    */
   isOff(name) {
-    return ApiHost.enabled && serviceNamed(name)?.enabled === false;
+    return serviceNamed(name)?.enabled === false;
   },
 
   /**
@@ -2129,7 +2088,6 @@ export const ApiHost = {
    * @returns {{ service: ApiService, tried: boolean }[]}
    */
   servicesFor(owner) {
-    if (!ApiHost.enabled) return [];
     const kept = services.flatMap((service) =>
       service.enabled
         ? [{ service: liveWidening(service.name, owner)?.service ?? service, tried: false }]
@@ -2148,7 +2106,6 @@ export const ApiHost = {
    * @param {string} name @param {ConnId} owner
    */
   widenable(name, owner) {
-    if (!ApiHost.enabled) return false;
     // A service the user turned off is in force for no agent (behaviour 58), so none widens it.
     const kept = serviceNamed(name);
     return kept ? kept.enabled : liveTry(name, owner)?.owner === owner;
@@ -2160,7 +2117,7 @@ export const ApiHost = {
    * @param {string} name @param {ConnId | null} owner
    */
   isTried(name, owner) {
-    return ApiHost.enabled && !serviceNamed(name) && !!liveTry(name, owner);
+    return !serviceNamed(name) && !!liveTry(name, owner);
   },
 
   /**
@@ -2293,9 +2250,6 @@ export const ApiHost = {
    * @returns {Promise<{ text: string, error: boolean }>}
    */
   async rename(from, to) {
-    if (!ApiHost.enabled) {
-      return { text: "agent APIs are off (vimma.feature.agent_apis)", error: true };
-    }
     if (!writer) return { text: `${from}: ${APIS_DIR}/ cannot be written yet`, error: true };
     const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
     if ("error" in plan) return { text: plan.error, error: true };
@@ -2395,7 +2349,7 @@ export const ApiHost = {
    * @returns {ApiService | null}
    */
   service(name) {
-    return ApiHost.enabled ? serviceNamed(name) : null;
+    return serviceNamed(name);
   },
 
   /**
@@ -2448,8 +2402,6 @@ export const ApiHost = {
       pace,
     },
   ) {
-    if (!ApiHost.enabled)
-      return { net: "off", error: "agent APIs are off (vimma.feature.agent_apis)" };
     // What is asked is what is sent (decision 16): the entry the question was built from, and
     // only while it is still the one in force, checked again after every wait below.
     const still = () => sameService(ApiHost.serviceFor(asked.name, owner), asked);
@@ -3306,7 +3258,7 @@ export const ApiHost = {
     return [{ file: APIS_DIR, path: "", message: `${broken.length} files with errors · :api` }];
   },
 
-  /** The folder apis/'s path at the last read, "" while the feature is off. */
+  /** The folder apis/'s path at the last read, "" before the first. */
   get file() {
     return filePath;
   },
@@ -3326,8 +3278,6 @@ export const ApiHost = {
    * @returns {Promise<IndexResult>}
    */
   async index(name, { force = false, owner = null } = {}) {
-    // The pref may have turned off since the last poll, which is when the services are dropped.
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const service = serviceNamed(name);
     const t = service ? null : liveTry(name, owner);
     if (t) {
@@ -3366,7 +3316,6 @@ export const ApiHost = {
    * @returns {Promise<PreparedWidening | { taken: string } | { error: string }>}
    */
   async prepareWidening(p, owner) {
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const revoked = revokes;
     const kept = serviceNamed(p.name);
     const t = kept ? null : liveTry(p.name, owner);
@@ -3387,7 +3336,6 @@ export const ApiHost = {
       ? await keptIndex(kept, false)
       : { index: t ? serviceIndex(t.entry.index, t.service) : undefined };
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     const widen = widening(/** @type {ApiIndex} */ (indexed.index), current, p);
     if ("taken" in widen || "error" in widen) return widen;
     const other = kept ? widenings.get(p.name) : undefined;
@@ -3411,14 +3359,13 @@ export const ApiHost = {
    * `owner` alone, as a try is, until its connection ends, `:mcp revoke` or a restart, and
    * `:api keep` writes it. A kept file's widening holds the file's other values, its token and
    * writes included; an agent's own try is widened in place. Nothing is written. Refused when
-   * the feature is off, the file or the try changed meanwhile, another agent widened it
+   * the file or the try changed meanwhile, another agent widened it
    * meanwhile, or every try was ended since the question was asked.
    * @param {Proposal} p @param {PreparedWidening} prepared @param {ConnId} owner
    * @param {string} by  what `:api` calls that agent
    * @returns {{ operations: number } | { error: string }}
    */
   tryWidening(p, prepared, owner, by) {
-    if (!ApiHost.enabled) return { error: "agent APIs are off (vimma.feature.agent_apis)" };
     if (revokes !== prepared.revokes) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
     }
@@ -3631,7 +3578,6 @@ export const ApiHost = {
    *   which `d` checks again after the yes; null when login storage is locked
    */
   async unusedTokens() {
-    if (!ApiHost.enabled) return [];
     const [records, logins] = await Promise.all([ApiKeys.records(), ApiKeys.names()]);
     const found = unusedTokens({
       records,
@@ -3842,7 +3788,7 @@ export const ApiHost = {
     const s = serviceNamed(name);
     const t = s ? null : liveTry(name, owner);
     if (t) return countsOf(t.entry.index, t.service, t.service.only);
-    if (!s || !ApiHost.enabled) return null;
+    if (!s) return null;
     const location = locate(s);
     if (location.kind === "error") return null;
     const entry = await cached(cacheKeySource(location), { keep: false });

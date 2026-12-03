@@ -786,19 +786,11 @@ async function folderNames(dir) {
 
 /**
  * The folder apis/ beside config.toml (docs/specs/agent-apis.md behaviours 27 to 29), its service
- * files read as routes.toml is and handed to ApiHost, only while vimma.feature.agent_apis is on
- * (decision 18). A file's errors put only its own service out of force and join the status bar's.
+ * files read as routes.toml is and handed to ApiHost. A file's errors put only its own service out
+ * of force and join the status bar's.
  * @param {boolean} force  read even when unchanged (`:source`)
  */
 async function checkApis(force) {
-  if (!ApiHost.enabled) {
-    if (apisSignature === "") return;
-    apisSignature = "";
-    const had = ApiHost.errors.length > 0;
-    await ApiHost.folderRead(null);
-    if (had) showErrors();
-    return;
-  }
   const dir = apisDir();
   const names = await folderNames(dir);
   /** @type {import("../services/ApiHost.sys.mjs").ServiceFileRead[]} */
@@ -849,7 +841,6 @@ function sayNewApiFiles() {
  * within one poll also after a suspend, which a timer's monotonic clock does not count.
  */
 async function sayTokenExpiry() {
-  if (!ApiHost.enabled) return;
   const win = [...windows].find((w) => !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
   if (!win) return;
   const text = await ApiHost.takeExpiryNotices();

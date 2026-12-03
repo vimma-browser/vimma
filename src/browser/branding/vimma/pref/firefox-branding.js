@@ -252,10 +252,6 @@ pref("permissions.isolateBy.userContext", true);
 // window whose other workspaces' tabs are hidden; Firefox opens a new tab in the workspace instead.
 pref("browser.tabs.closeWindowWithLastTab", false);
 
-// Agent APIs (docs/specs/agent-apis.md, Delivery): apis/, `:api` and the API tools stay off,
-// and nothing is read or downloaded, until the pull request that finishes the feature removes it.
-pref("vimma.feature.agent_apis", false);
-
 // Split panes (spec m4-split-panes, ADR-013): Vimma's keys are the only way into a split. This
 // hides Firefox's tab and link context-menu items and alt-click; the split-view API keeps
 // working. split.css hides the URL bar button.

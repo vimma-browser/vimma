@@ -89,7 +89,6 @@ import {
   splitPickerRows,
 } from "./pane-ops.mjs";
 import { moveTabFromPicker, workspaceNames } from "./workspace-ops.mjs";
-import { apiCommandOn } from "./api-ops.mjs";
 import {
   PRIVATE_WORKSPACE_ID,
   isPrivateBrowsing,
@@ -291,8 +290,6 @@ export function newWindowState(host, win, keymap, env) {
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
-      // docs/specs/agent-apis.md: no `:api` while the feature is off.
-      hidden: () => (apiCommandOn() ? [] : ["api.command"]),
     }),
     tabStrip: null,
     toolbar: null,

@@ -10,7 +10,7 @@ on page load from `[passwords]`: `ConfigHost` calls it after each read of `confi
 sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services
 agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mjs` reads and hands it, and
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
-into an operation index it caches in the profile; all of it behind `vimma.feature.agent_apis`.
+into an operation index it caches in the profile.
 `end-process.mjs` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 

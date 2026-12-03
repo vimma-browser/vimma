@@ -24,7 +24,7 @@ Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_co
 const { ApiNet, REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
 );
-const { ApiHost, AGENT_APIS_PREF } = ChromeUtils.importESModule(
+const { ApiHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 );
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -237,7 +237,6 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, true],
       [MCP_ENABLED_PREF, true],
     ],
   });
@@ -295,10 +294,7 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
     `spec = "https://${NAME}:${server.port}/openapi.json"\nbase = "https://api.vimma-test.example"\n`,
   );
   await SpecialPowers.pushPrefEnv({
-    set: [
-      ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, true],
-    ],
+    set: [["vimma.config.path", PathUtils.join(dir, "config.toml")]],
   });
   try {
     await ConfigHost.reload();
@@ -403,7 +399,6 @@ add_task(async function vimma_api_call_write_to_a_name_vimma_counts_local_sends_
   await SpecialPowers.pushPrefEnv({
     set: [
       ["vimma.config.path", PathUtils.join(dir, "config.toml")],
-      [AGENT_APIS_PREF, true],
       [MCP_ENABLED_PREF, true],
     ],
   });
