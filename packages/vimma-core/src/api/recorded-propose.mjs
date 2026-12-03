@@ -195,10 +195,17 @@ const listed = (reads, writes) =>
  * when a service is in force) asks about the ids it adds, which `added` holds in that order.
  * `only`, `reads` and `writes` are the whole proposal's, which `:mcp request` shows.
  * @param {RecordedProposal} proposal
- * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[] }} [options]
- *   `lifetime`: how long a try lasts (agent-apis behaviour 55)
+ * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[],
+ *   keepWrites?: boolean, signIn?: "conversation" | "workspace" }} [options]
+ *   `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
+ *   write and `write` is true after `:api keep` (keptWrite), so that its hint says the keep gives
+ *   writes; `signIn`: whose sign-in the calls of the operations it adds use, said on the question
+ *   when it is the agent workspace's (behaviour 19)
  */
-export function recordedProposeWhat(proposal, { lifetime = "connection", adds } = {}) {
+export function recordedProposeWhat(
+  proposal,
+  { lifetime = "connection", adds, keepWrites = false, signIn = "conversation" } = {},
+) {
   const asked = adds === undefined ? null : new Set(adds);
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
   // request` can mark each id of `only` as a read or a write.
@@ -224,20 +231,38 @@ export function recordedProposeWhat(proposal, { lifetime = "connection", adds } 
       `${proposal.name} (recorded) on ${proposal.site} · ${count}: ${listed(reads, writes)} · ` +
       `for ${JSON.stringify(proposal.purpose)}`,
     ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
+    ...(asked && keepWrites && writes.length ? { keepWrites: true } : {}),
+    ...(signIn === "workspace" ? { signIn } : {}),
   };
 }
 
 /**
- * The text of `apis/<name>.toml` for a keep (behaviour 21): `source`, `site`, `purpose`, `only`,
- * `read_ops` when the user relabelled writes in the picker (behaviour 20), only those of `only`,
- * `write = false`, and
- * `proposed = true` for an agent's proposal. The values are the checked proposal's: no other text
- * of an agent's reaches the file (docs/security/08-config-toml.md F11).
- * @param {Pick<RecordedProposal, "site" | "purpose" | "only">} proposal
- * @param {{ proposed?: boolean, readOps?: readonly string[] }} [options]
+ * `write` after `:api keep` of a widening (behaviour 19, decision 27): `true` when the widening
+ * adds a write to a file whose `only` kept none before it, so that the writes it turns on are the
+ * ones its question listed; else as the file had it, so that a `write = false` the user set
+ * beside writes already kept is never undone by a widening.
+ * @param {{ write: boolean, keptWrites: number, addedWrites: number }} counts  `write`: the
+ *   file's; `keptWrites`: the writes of its `only` before the keep (after `read_ops`);
+ *   `addedWrites`: the writes the widening adds
  */
-export function recordedFileText(proposal, { proposed = true, readOps = [] } = {}) {
+export const keptWrite = ({ write, keptWrites, addedWrites }) =>
+  addedWrites > 0 && keptWrites === 0 ? true : write;
+
+/**
+ * The text of `apis/<name>.toml` for a keep (behaviours 18, 20 and 21, decision 27): `source`,
+ * `site`, `purpose`, `only`, `read_ops` when the user relabelled writes in the picker (behaviour
+ * 20), only those of `only`, and `write = true` when a kept operation is a write after those
+ * labels, else `write = false`. No `proposed` line: a keep confirms the service, since the
+ * proposal's question showed what `:api confirm` would. The values are the checked proposal's: no
+ * other text of an agent's reaches the file (docs/security/08-config-toml.md F11).
+ * @param {Pick<RecordedProposal, "site" | "purpose" | "only" | "writes">} proposal
+ * @param {{ readOps?: readonly string[] }} [options]
+ */
+export function recordedFileText(proposal, { readOps = [] } = {}) {
   const relabelled = readOps.filter((id) => proposal.only.includes(id));
+  const writes = proposal.writes.some(
+    (id) => proposal.only.includes(id) && !relabelled.includes(id),
+  );
   const list = (/** @type {readonly string[]} */ ids) =>
     `[${ids.map((id) => tomlLiteral(id)).join(", ")}]`;
   return [
@@ -246,8 +271,7 @@ export function recordedFileText(proposal, { proposed = true, readOps = [] } = {
     `purpose = ${tomlLiteral(proposal.purpose)}`,
     `only = ${list(proposal.only)}`,
     ...(relabelled.length ? [`read_ops = ${list(relabelled)}`] : []),
-    "write = false",
-    ...(proposed ? ["proposed = true"] : []),
+    `write = ${writes}`,
     "",
   ].join("\n");
 }

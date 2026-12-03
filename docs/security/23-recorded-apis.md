@@ -119,14 +119,18 @@ container's origin attributes carries that container's cookies and no other's (M
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
   to read, so nobody can see what it does): each stays a write and asks as a write does (M89).
-  Tests so far (the checks and the question in core, whose hint still says `k keep` and whose
-  file text still says `write = false` and `proposed = true`, which is stricter than this
-  rule; the host's proposal waits on the recorder):
+  Tests so far (the checks, the question, its hints and the file text a keep writes, in core;
+  the host's keep, which writes that text, waits on the recorder):
   [`an id the recording does not hold is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation off the site's own hosts is refused, by its host or by its page's`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`an operation Vimma cannot send is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a recording that still runs is refused`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`the proposal names the site, the purpose and every operation, reads first`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the hint says k keep, writes on when the proposal lists a write`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a widening's hint names :api keep with writes on when the keep gives writes`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a keep of a proposal with a write says write = true and has no proposed line`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a relabelled write alone leaves write = false`](../../packages/vimma-core/test/recorded-propose.test.ts),
+  [`a kept widening sets write = true only when it adds a write to an only that held none`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)`](../../packages/vimma-core/test/recorded-propose.test.ts),
   [`read_ops never relabels a hash-only GraphQL operation of unknown type`](../../packages/vimma-core/test/recorded-index.test.ts),
   [`an index that calls a GraphQL operation of unknown type a read is refused`](../../packages/vimma-core/test/recorded-request.test.ts)
@@ -211,7 +215,13 @@ container's origin attributes carries that container's cookies and no other's (M
   the operation's own URL, never one of that name of another host or path, and never an
   HttpOnly cookie, which no page script could have copied into a header; and a derived value
   never reaches the agent, including when a read's reply echoes the header, and when the
-  agent itself calls the read the value comes from, whose reply then lacks that field.
+  agent itself calls the read the value comes from, whose reply then lacks that field, and
+  holds its value nowhere else; a reply that cannot be read as a JSON object to take the
+  field out is not shown at all. Tests so far (the reply's trimming in core; the host passes
+  the fields with the call):
+  [`the field is left out, and its value is withheld wherever else the reply holds it`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a reply that cannot be read as a JSON object is not shown`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the fields a description's derived values come from, by the operation that supplies them`](../../packages/vimma-core/test/api-agent.test.ts).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and

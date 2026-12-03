@@ -3059,6 +3059,14 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the sign-in it used and shown; each first write names the agent workspace's sign-in;
   `shared_sign_in off` ends it and `:mcp forget` deletes the sign-in. That no tool result
   names the key is no control, since the guide names it.
+  Tests so far (core: the key, the container, when the question is due, its text and
+  notices; the host's call, its order of checks and the stored answer wait on the call):
+  [`shared_sign_in is true, false or absent in a recorded file`](../../packages/vimma-core/test/apis-file.test.ts),
+  [`a conversation's call uses its own container unless the file says shared_sign_in = true`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the sign-in question is due only when all four conditions of behaviour 41 hold`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the sign-in question shows the call that raised it`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the sign-in question names the service and the site and takes y and n only`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`the sign-in question's two notices, and the notice when no question can be asked`](../../packages/vimma-core/test/agent-prompt.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
@@ -3075,12 +3083,13 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   container. When the kept description is older than 30 days the question also gives its age
   and how to record it again ([recorded-apis](../specs/recorded-apis.md) behaviours 25 and
   31, decision 26).
-  Tests so far (the question's text in core, which names the agent workspace's sign-in for
-  every caller; core still asks a recorded service's first read under a grant, with a cover
-  key, which is stricter than this rule; the host's call waits on the session channel):
-  [`a read's first call on a connection asks under a grant, covered by a session key`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a tried service built in memory is known by its site too`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`the first call says it uses the agent workspace's sign-in on the site (behaviour 25)`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  Tests so far (core: no question of its own for a recorded read, a hand-written `proposed`
+  kept, and the sign-in named by the call's container; the host passes that container and
+  waits on the session channel):
+  [`a recorded read under a grant asks nothing, the first of a connection included`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a hand-written proposed = true keeps the first-call question, under a session key`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a read's question without a grant says whose sign-in the call uses`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a question names this conversation's or the agent workspace's sign-in by the call's container`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`an old description's first call says its age and the remedy (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - M89. A write of a recorded service **must** ask, showing the request as M72 does and naming
@@ -3187,8 +3196,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   them off. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
   path arguments, RA10's cap, and the first write of each operation asked in each grant.
   Tests (core; the host passes the caller's container and the offer's count, counts a covered
-  write against RA10 and ends the allowance on the failures above with the recorded call; a
-  keep's file still says `write = false` and `proposed = true`, which is stricter):
+  write against RA10 and ends the allowance on the failures above with the recorded call):
   [`m is offered with a count of 50`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is offered with a derived value and for a GraphQL operation of unknown type`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is never offered for DELETE or a word of the list in an id, a path, a GraphQL name or a path argument`](../../packages/vimma-core/test/api-allowance.test.ts),

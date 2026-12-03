@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_ONLY_IDS,
   checkRecordedProposal,
+  keptWrite,
   recordedFileText,
   recordedProposeWhat,
 } from "../src/api/recorded-propose.mjs";
@@ -264,8 +265,8 @@ describe("recordedProposeWhat (behaviour 17)", () => {
   });
 });
 
-describe("recordedFileText (behaviour 21)", () => {
-  test("the lines of a recorded service file, in order", () => {
+describe("recordedFileText (behaviours 18, 20 and 21, decision 27)", () => {
+  test("a keep of a proposal with a write says write = true and has no proposed line", () => {
     const { proposal } = accepted();
     expect(recordedFileText(proposal)).toBe(
       [
@@ -273,16 +274,23 @@ describe("recordedFileText (behaviour 21)", () => {
         'site = "shop.example"',
         'purpose = "weekly groceries"',
         `only = ["${GQL}", "${READ}", "${WRITE}"]`,
-        "write = false",
-        "proposed = true",
+        "write = true",
         "",
       ].join("\n"),
     );
   });
 
-  test("the user's keep from the picker has no proposed line, and keeps its relabels", () => {
+  test("a keep of reads says write = false", () => {
+    const { proposal } = accepted({ only: [READ, GQL] });
+    const text = recordedFileText(proposal);
+    expect(text).toContain("\nwrite = false\n");
+    expect(text).not.toContain("proposed");
+  });
+
+  test("a relabelled write alone leaves write = false", () => {
+    // The picker's keep (behaviour 20): `r` marked the one write as a read.
     const { proposal } = accepted({ only: [READ, WRITE] });
-    expect(recordedFileText(proposal, { proposed: false, readOps: [WRITE] })).toBe(
+    expect(recordedFileText(proposal, { readOps: [WRITE] })).toBe(
       [
         'source = "recorded"',
         'site = "shop.example"',
@@ -305,5 +313,31 @@ describe("recordedFileText (behaviour 21)", () => {
     expect(recordedFileText(proposal)).toContain(
       'purpose = "the \\"weekly\\" list \\\\ groceries"',
     );
+  });
+});
+
+describe("keptWrite: what a kept widening does to write (behaviour 19, decision 27)", () => {
+  test("a kept widening sets write = true only when it adds a write to an only that held none", () => {
+    expect(keptWrite({ write: false, keptWrites: 0, addedWrites: 1 })).toBe(true);
+    // Writes kept before, turned off by the user: a widening never undoes that.
+    expect(keptWrite({ write: false, keptWrites: 1, addedWrites: 1 })).toBe(false);
+    expect(keptWrite({ write: true, keptWrites: 1, addedWrites: 1 })).toBe(true);
+    // A widening of reads leaves write as it is.
+    expect(keptWrite({ write: false, keptWrites: 0, addedWrites: 0 })).toBe(false);
+    expect(keptWrite({ write: true, keptWrites: 2, addedWrites: 0 })).toBe(true);
+  });
+
+  test("a widening's question says that :api keep gives writes only when it will", () => {
+    const r = accepted({ only: [WRITE] }, { inForce: [READ] });
+    const keep = recordedProposeWhat(r.proposal, { adds: r.adds, keepWrites: true });
+    expect(keep).toMatchObject({ widen: true, keepWrites: true });
+    expect(recordedProposeWhat(r.proposal, { adds: r.adds })).not.toHaveProperty("keepWrites");
+    // The added operations are called with the agent workspace's sign-in (behaviour 19).
+    expect(recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "workspace" })).toMatchObject({
+      signIn: "workspace",
+    });
+    expect(
+      recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" }),
+    ).not.toHaveProperty("signIn");
   });
 });

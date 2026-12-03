@@ -12,9 +12,9 @@
  *
  * A recorded service's write (docs/specs/recorded-apis.md behaviours 36 to 40, decisions 23 and
  * 24, security M89) has the same allowance with these differences: a count of 50; the words are
- * read from its GraphQL name and its path arguments' values too, and password, email and phone
- * withhold `m`, also in the names of its fields and variables at every depth, as does a
- * method-override name; a short word value naming the action is read too; the offer keeps the
+ * read from its GraphQL name and its path arguments' values too, and the account words
+ * (ACCOUNT_WORDS) withhold `m`, also in the names of its fields and variables at every depth, as
+ * does a method-override name; a short word value naming the action is read too; the offer keeps the
  * operation as recorded (RecordedCall.shape) and the caller's container, which a covered write
  * must match; its address must be on the recorded host; field names are compared at every depth,
  * a GraphQL operation's variables standing for the body; and the last path argument is free only
@@ -192,11 +192,12 @@ export function holds(words, phrase) {
  * never complete (mcp-consequence K6): a doubt keeps the question, and `write_allowance = false`
  * remains for a service it does not fit.
  * For a recorded operation (recorded-apis behaviour 37) the words are read from its GraphQL name
- * and, with `request`, from the value of each of its path arguments; and password, email or phone
- * there, or in the names of the request's query parameters, top-level fields or variables, or
- * at any depth in a field or variable, reads as lasting too; and so does a method-override name,
- * or a word of the lists or of the account in a query value or a body value without spaces
- * (ACTION_VALUE).
+ * and, with `request`, from the value of each of its path arguments; and an account word
+ * (ACCOUNT_WORDS, ACCOUNT_RAW) there, or in the names of the request's query parameters, or of
+ * its fields or variables at every depth, reads as lasting too; and so does a method-override
+ * name, or a word of the lists or of the account in a query value or a body value without spaces
+ * (ACTION_VALUE). A write on a settings page changes what the account signs in with, so a name
+ * that reaches it anywhere in the body keeps the question.
  * @param {Pick<Operation, "id" | "path" | "summary" | "recorded">} op
  * @param {Readonly<ApiRequest>} [request]
  */
@@ -249,9 +250,11 @@ export const writeKey = (service, op) => `api:${service.name}:${service.origin}:
  * method and path template, the path arguments in order with their values as the address holds
  * them, the query's parameter names, the body's top-level keys (null for no body) and its
  * length; `matched`: the address fits the operation's path, so the arguments were read from it.
- * A recorded operation's (recorded-apis behaviour 38) also has `inner`, the field names one level
- * down, each as JSON of `[field, name]`, and `shape`, its RecordedCall.shape; its body is the
- * variables for GraphQL, and `chars` their length as JSON.
+ * A recorded operation's (recorded-apis behaviour 38) also has `inner`, the field paths beneath
+ * the top level at every depth, each as the JSON of its path (a list element as 0), so that a
+ * name `a.b` never equals the field `b` of `a`; `queryFixed`, its query values without a digit;
+ * and `shape`, its RecordedCall.shape. Its body is the variables for GraphQL, and `chars` their
+ * length as JSON.
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
  *   path: string, args: { name: string, value: string }[], query: string[],
  *   body: string[] | null, chars: number, inner?: string[], queryFixed?: string[],
@@ -320,8 +323,9 @@ function recordedBody(op, request, url) {
 /**
  * What a recorded request is made of, for the allowance (recorded-apis behaviours 37 and 38):
  * whether its address is on the operation's recorded host and fits its path template, its path
- * arguments, its query names, its body's (or variables') top-level names and those one level
- * down, and the body's length; `names`: every name a word of the account is looked for in.
+ * arguments, its query names, its body's (or variables') top-level names and its field paths at
+ * every depth beneath them, and the body's length; `names`: every name a word of the account is
+ * looked for in.
  * @param {Pick<Operation, "path" | "recorded">} op @param {Readonly<ApiRequest>} request
  */
 function recordedParts(op, request) {
@@ -338,8 +342,8 @@ function recordedParts(op, request) {
       : Object.keys(sent).sort();
   // Every field name at every depth, arrays' elements included, each as the JSON of its path
   // (an array element is 0 in it, a name is a string): what a covered write must hold the same of
-  // beneath the top level, and where a word of the account is looked for (review of this
-  // change: a name two levels down, or in a list of lines, is as unseen as one level down).
+  // beneath the top level, and where a word of the account is looked for, since a name two
+  // levels down, or in a list of lines, changes as much as one at the top and is as unseen.
   /** @type {Set<string>} */
   const paths = new Set();
   /** @type {string[]} */
@@ -587,11 +591,11 @@ const sameList = (a, b) =>
  * Whether a later write is covered by `allowance` (behaviours 41 and 50, decision 42): the same
  * service at the same origin and the same operation, with the method and path template it had
  * (the service's revision does not move when only its index does), the same top-level body
- * keys and query
- * parameter names, every path argument but the last with the value it had, and a body of at
- * most `maxChars`. Its values, and the last path argument, are free.
+ * keys and query parameter names, every path argument but the last with the value it had, and a
+ * body of at most `maxChars`. Its values, and the last path argument, are free.
  * A recorded allowance (one with `shape`, recorded-apis behaviour 38) also needs the operation
- * as it was recorded, the container it was given for, the same field names at every depth and query values without a digit, and,
+ * as it was recorded, the container it was given for, the same field paths at every depth, the
+ * same query values where they hold no digit, and,
  * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
  * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
  *   | "free" | "shape" | "container" | "inner" | "queryFixed">} allowance

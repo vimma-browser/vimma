@@ -15,9 +15,13 @@ import {
   findWhat,
   requestText,
   serviceRow,
+  signInAskDue,
+  signInContainer,
+  signInWhat,
   siteServices,
   writeRecord,
 } from "../src/api/api-agent.mjs";
+import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
@@ -783,23 +787,24 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
   } as never;
   const AGE = "recorded 34 days ago; record it again with :api record shop";
 
-  test("a read's first call on a connection asks under a grant, covered by a session key", () => {
-    const once = { always: true, covered: "api:shop:https://shop.example:session", grants: true };
-    expect(callAsk(shop, { read: true }, { proposedHere: true })).toEqual(once);
-    expect(callAsk(shop, { read: true }, { proposedHere: false })).toEqual(once);
-    // Kept by the user from the picker, not proposed: still asked, since it carries the sign-in.
-    expect(callAsk({ ...shop, proposed: false }, { read: true }, { proposedHere: false })).toEqual(
-      once,
-    );
+  test("a recorded read under a grant asks nothing, the first of a connection included", () => {
+    // Decision 26: a read is asked as every agent command is (M1), so callAsk adds nothing.
+    const kept = { ...shop, proposed: false };
+    expect(callAsk(kept, { read: true }, { proposedHere: false })).toEqual({});
+    expect(callAsk(kept, { read: true }, { proposedHere: true })).toEqual({});
+    // A tried service built in memory, known by its site.
+    const tried = { ...kept, source: undefined, site: "shop.example" };
+    expect(callAsk(tried, { read: true }, { proposedHere: true })).toEqual({});
   });
 
-  test("a tried service built in memory is known by its site too", () => {
+  test("a hand-written proposed = true keeps the first-call question, under a session key", () => {
+    // Behaviour 25: agent-apis behaviour 25's question, on a connection whose proposal did not
+    // write the line; the key names the sign-in, so no published service's cover covers it.
+    const once = { always: true, covered: "api:shop:https://shop.example:session", grants: true };
+    expect(callAsk(shop, { read: true }, { proposedHere: false })).toEqual(once);
     const tried = { ...shop, source: undefined, site: "shop.example" };
-    expect(callAsk(tried, { read: true }, { proposedHere: true })).toEqual({
-      always: true,
-      covered: "api:shop:https://shop.example:session",
-      grants: true,
-    });
+    expect(callAsk(tried, { read: true }, { proposedHere: false })).toEqual(once);
+    expect(callAsk(shop, { read: true }, { proposedHere: true })).toEqual({});
   });
 
   test("a write asks every time", () => {
@@ -825,7 +830,12 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
       url: "https://shop.example/api/products/42?lang=en",
       host: "shop.example",
       session: "shop.example",
+      signIn: "workspace",
       detail: "shop GET https://shop.example/api/products/42?lang=en",
+    });
+    expect(callWhat(read, { session: "shop.example", signIn: "conversation" })).toMatchObject({
+      session: "shop.example",
+      signIn: "conversation",
     });
     expect(callWhat(read, { session: "shop.example", age: AGE })).toMatchObject({
       session: "shop.example",
@@ -945,7 +955,7 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     expect(known.detail).not.toContain("cannot tell");
   });
 
-  test("the first-call question says that the call uses the agent workspace's sign-in", () => {
+  test("a read's question without a grant says whose sign-in the call uses", () => {
     const what = callWhat(read, { session: "shop.example", age: AGE });
     const line = questionLine(
       { tool: "vimma_api_call", label: { client: "claude-code" }, what },
@@ -956,5 +966,174 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
         "GET shop.example/api/products/42?lang=en · recorded 34 days ago; record it again with " +
         ":api record shop",
     );
+    const own = callWhat(read, { session: "shop.example", signIn: "conversation" });
+    expect(
+      questionLine(
+        { tool: "vimma_api_call", label: { client: "agent" }, what: own },
+        { grantMinutes: 0 },
+      ).label,
+    ).toContain(" wants to read shop with this conversation's sign-in on shop.example: GET ");
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 24 and 41 to 43, decision 25: whose sign-in a call
+// uses, and when the one question that lets every conversation use the agent workspace's is due.
+describe("the call's container and the sign-in question (recorded-apis behaviours 24 and 41)", () => {
+  const kept = (sharedSignIn?: boolean | null) => ({
+    name: "shop",
+    source: "recorded" as const,
+    site: "shop.example",
+    ...(sharedSignIn === undefined ? {} : { sharedSignIn }),
+  });
+
+  test("a conversation's call uses its own container unless the file says shared_sign_in = true", () => {
+    expect(signInContainer(kept(), { conversation: true })).toBe("own");
+    expect(signInContainer(kept(null), { conversation: true })).toBe("own");
+    expect(signInContainer(kept(false), { conversation: true })).toBe("own");
+    expect(signInContainer(kept(true), { conversation: true })).toBe("workspace");
+    // An MCP agent's calls are made in the agent workspace's own container, whatever the line.
+    for (const line of [undefined, null, false, true]) {
+      expect(signInContainer(kept(line), { conversation: false })).toBe("workspace");
+    }
+  });
+
+  test("the sign-in question is due only when all four conditions of behaviour 41 hold", () => {
+    const due = {
+      conversation: true,
+      tried: false,
+      ownCookie: false,
+      workspaceCookie: true,
+    };
+    expect(signInAskDue(kept(), due)).toBe(true);
+    expect(signInAskDue(kept(null), due)).toBe(true);
+    // An MCP agent: its calls use the agent workspace's container already.
+    expect(signInAskDue(kept(), { ...due, conversation: false })).toBe(false);
+    // A tried service has no file to keep the answer in.
+    expect(signInAskDue(kept(), { ...due, tried: true })).toBe(false);
+    // The file answered already, either way.
+    expect(signInAskDue(kept(true), due)).toBe(false);
+    expect(signInAskDue(kept(false), due)).toBe(false);
+    // The conversation is signed in itself: its call goes on in its own container.
+    expect(signInAskDue(kept(), { ...due, ownCookie: true })).toBe(false);
+    // A yes would have no sign-in to use.
+    expect(signInAskDue(kept(), { ...due, workspaceCookie: false })).toBe(false);
+    // A published service never asks it.
+    expect(signInAskDue({ ...kept(), source: "published" as const, site: null }, due)).toBe(false);
+  });
+
+  const get = {
+    service: "shop",
+    method: "GET",
+    url: "https://shop.example/api/products?q=oat+drink",
+    read: true,
+    body: null,
+    headers: [],
+  } as never;
+  const post = {
+    service: "shop",
+    method: "POST",
+    url: "https://shop.example/api/basket/items",
+    read: false,
+    body: '{"productId":"771","quantity":2}',
+    contentType: "application/json",
+    headers: [],
+  } as never;
+
+  test("the sign-in question shows the call that raised it", () => {
+    expect(signInWhat(kept(), get)).toEqual({
+      service: "shop",
+      site: "shop.example",
+      method: "GET",
+      url: "https://shop.example/api/products?q=oat+drink",
+      host: "shop.example",
+      shareSignIn: true,
+      whole: "GET https://shop.example/api/products?q=oat+drink",
+      detail:
+        "shop: the agent workspace's sign-in on shop.example, for every conversation · " +
+        "GET https://shop.example/api/products?q=oat+drink",
+    });
+    // A write shows its method and address; its fields are in its own question, after the yes.
+    expect(signInWhat(kept(), post)).toMatchObject({ method: "POST", shareSignIn: true });
+    expect(signInWhat(kept(), post)).not.toHaveProperty("write");
+    // A batch: the number of requests and the first one's method and address.
+    const batch = signInWhat(kept(), [post, post, post]);
+    expect(batch).toMatchObject({
+      method: "POST",
+      url: "https://shop.example/api/basket/items",
+      batch: 3,
+    });
+    expect(batch.detail).toBe(
+      "shop: the agent workspace's sign-in on shop.example, for every conversation · " +
+        "3 requests, the first POST https://shop.example/api/basket/items",
+    );
+  });
+});
+
+// docs/specs/recorded-apis.md behaviour 27: the field a derived value comes from never reaches
+// an agent, also when the agent calls the read that supplies it.
+describe("a derived value's source field is left out of the reply the agent gets", () => {
+  const request = {
+    service: "shop",
+    method: "GET",
+    url: "https://shop.example/api/session",
+    read: true,
+    body: null,
+  } as never;
+  const TOKEN = "tok-8f2a9c1e5d7b3a6f";
+  const net = (text: string, contentType = "application/json") => ({
+    kind: "reply",
+    status: 200,
+    contentType,
+    bytes: new TextEncoder().encode(text),
+  });
+
+  test("the field is left out, and its value is withheld wherever else the reply holds it", () => {
+    const reply = JSON.stringify({
+      user: { name: "Ada", csrf: { token: TOKEN } },
+      csrfToken: TOKEN,
+      echo: `a ${TOKEN} b`,
+      items: 3,
+    });
+    const r = callResult(request, net(reply), { omit: ["csrfToken", "user.csrf.token"] });
+    expect(r.body).not.toContain(TOKEN);
+    expect(r.body).not.toContain("csrfToken");
+    expect(r.body).toContain('"user":{"name":"Ada","csrf":{}}');
+    expect(r.body).toContain('"items":3');
+    // `fields` cannot ask for it back.
+    const asked = callResult(request, net(reply), { omit: ["csrfToken"], fields: ["csrfToken"] });
+    expect(asked.body).not.toContain(TOKEN);
+    // Without `omit`, the reply is as it was.
+    expect(callResult(request, net(reply), {}).body).toContain(`"csrfToken":"${TOKEN}"`);
+  });
+
+  test("a reply that cannot be read as a JSON object is not shown", () => {
+    for (const text of [`)]}',\n{"csrfToken":"${TOKEN}"}`, `<p>${TOKEN}</p>`, "[1]"]) {
+      expect(() => callResult(request, net(text), { omit: ["csrfToken"] }), text).toThrow(
+        "the reply of this operation holds a value Vimma sends for you, and Vimma could not " +
+          "read it to leave that value out, so it is not shown: use the service's pages",
+      );
+    }
+  });
+
+  test("the fields a description's derived values come from, by the operation that supplies them", () => {
+    const ops = [
+      { id: "get-session", derived: [] },
+      {
+        id: "post-basket",
+        derived: [
+          { header: "X-CSRF-Token", from: { operation: "get-session", field: "csrfToken" } },
+          { header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } },
+        ],
+      },
+      {
+        id: "put-basket",
+        derived: [
+          { header: "X-CSRF-Token", from: { operation: "get-session", field: "csrfToken" } },
+          { header: "X-Req", from: { operation: "get-session", field: "user.req" } },
+        ],
+      },
+    ] as never;
+    expect(derivedSourceFields(ops, "get-session")).toEqual(["csrfToken", "user.req"]);
+    expect(derivedSourceFields(ops, "post-basket")).toEqual([]);
   });
 });
