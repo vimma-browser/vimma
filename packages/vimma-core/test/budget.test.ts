@@ -104,7 +104,7 @@ describe("growth()", () => {
     const small = [...Array<string>(8).fill("build s"), ...Array<string>(8).fill("run s")];
     const large = ["build L", "run L"];
     const pair = [...small, ...large];
-    expect(steps).toEqual([...large, ...small, ...pair, ...pair, ...pair, ...pair, ...pair]);
+    expect(steps).toEqual([...large, ...small, ...Array.from({ length: 7 }, () => pair).flat()]);
   });
 });
 
