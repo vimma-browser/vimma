@@ -269,6 +269,31 @@ addTidyTask(async function test_a_desktop_notification_when_the_window_is_not_in
   );
 });
 
+// A conversation's other questions (here `vimma_show`, asked under a grant too) get the agent
+// question's notification, which names the program and leaves the title out (V5).
+addTidyTask(async function test_a_question_s_desktop_notification_has_no_title() {
+  const alerts = await alertsDuring(() =>
+    withOtherWindowInFront(async () => {
+      const c = AgentChat.create({ provider: PROVIDER, title: TITLE });
+      await AgentChat.send(
+        c.id,
+        script([openStep(PAGE), { call: "vimma_show", args: { tab: "$tab" } }, { reply: "shown" }]),
+      );
+      const q = await TestUtils.waitForCondition(
+        () => AgentGate.waiting.find((w) => w.conn === c.conn),
+        "the show asks",
+      );
+      await TestUtils.waitForTick();
+      AgentGate.answer(found(q).id, { kind: "deny" });
+    }),
+  );
+  Assert.deepEqual(
+    alerts,
+    ["built-in asks to use Vimma's agent workspace (show you a page)"],
+    "the program and what it asks, with no title (V5)",
+  );
+});
+
 addTidyTask(async function test_no_desktop_notification_in_front() {
   const alerts = await alertsDuring(async () => {
     await doneTask();
