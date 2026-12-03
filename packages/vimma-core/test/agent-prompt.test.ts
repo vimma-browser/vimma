@@ -2438,3 +2438,186 @@ describe("a conversation's notices name the program, the title apart", () => {
     );
   });
 });
+
+// docs/specs/recorded-apis.md behaviours 17, 19, 25 and 31, and docs/security/12-agents-mcp.md
+// M90: a recorded service's proposal names every operation by its id, reads first, and the site;
+// an id comes from the site, so it is escaped and cut as any untrusted text of a question is.
+describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25)", () => {
+  const recorded = {
+    tool: "vimma_api_propose",
+    label: { client: "claude-code" },
+    what: {
+      proposal: true,
+      recorded: true,
+      name: "shop",
+      site: "shop.example",
+      host: "shop.example",
+      purpose: "weekly groceries",
+      reads: ["get-api-products-p1", "api:query-SearchProducts"],
+      writes: ["post-api-basket-items"],
+      total: 9,
+      only: ["get-api-products-p1", "api:query-SearchProducts", "post-api-basket-items"],
+      lifetime: "connection",
+      detail: "shop (recorded) on shop.example · …",
+    },
+  };
+  const withIds = (reads: unknown[], writes: unknown[] = []) => ({
+    ...recorded,
+    what: { ...recorded.what, reads, writes, only: [...reads, ...writes] },
+  });
+
+  test("the proposal names the site, the purpose and every operation, reads first", () => {
+    expect(isCheckpoint(recorded)).toBe(true);
+    expect(noGrant(recorded)).toBe(true);
+    const line = questionLine(recorded, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes shop (recorded) on shop.example · for "weekly groceries" · ' +
+        "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
+        "post-api-basket-items (writes, asked each time)",
+    );
+    expect(line.hint).toBe("t try until this agent quits · k keep · n no");
+    expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
+    expect(line.parts.find((p) => p.text === '"weekly groceries"')?.isolate).toBe("auto");
+    for (const id of recorded.what.only) {
+      expect(line.parts.find((p) => p.text === id)?.isolate).toBe("ltr");
+    }
+    expect(checkpointNotice(recorded, false, "try")).toBe(
+      'allowed trying "shop", read-only, for claude-code (:api keep shop keeps it)',
+    );
+    expect(checkpointText(recorded)).toBe('▲ asked to add the API "shop" (shop.example)');
+  });
+
+  test("a proposal of reads only names one list", () => {
+    expect(text(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }))).toBe(
+      '▲ claude-code proposes shop (recorded) on shop.example · for "weekly groceries" · ' +
+        "1 of 9 operations: get-api-products-p1 (reads)",
+    );
+    expect(text(questionLine(withIds([], ["post-x"]), { grantMinutes: 0 }))).toBe(
+      '▲ claude-code proposes shop (recorded) on shop.example · for "weekly groceries" · ' +
+        "1 of 9 operations: post-x (writes, asked each time)",
+    );
+  });
+
+  test("a widening says what it adds, and is a try only", () => {
+    const widen = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        widen: true,
+        added: ["post-api-basket-items"],
+      },
+    };
+    const line = questionLine(widen, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      '▲ claude-code proposes to widen shop (recorded) on shop.example · for "weekly groceries" · ' +
+        "adds 1 of 9 operations: post-api-basket-items (writes, asked each time)",
+    );
+    expect(line.hint).toBe("t try until this agent quits · n no");
+  });
+
+  test("an id with markup or invisible characters is escaped, and a long one cut", () => {
+    const long = "g".repeat(200);
+    const line = questionLine(withIds(['<img src=x onerror="1">', "get‮evil", long]), {
+      grantMinutes: 0,
+    });
+    const shown = text(line);
+    expect(shown).toContain('"<img src=x onerror=\\"1\\">", "get\\u202eevil", ');
+    expect(shown).not.toContain("‮");
+    expect(shown).toContain(`${"g".repeat(59)}…`);
+    expect(shown).not.toContain("g".repeat(61));
+    // An id cut short is shown whole by :mcp request, which the hint names.
+    expect(line.hint).toBe(
+      "t try until this agent quits · k keep · n no · :mcp request shows the list",
+    );
+    const view = requestView(withIds([long], ["post-x"]));
+    expect(view?.body).toContain(`"${long}" (read)`);
+    expect(view?.body).toContain('"post-x" (write)');
+  });
+
+  test("a name, site or purpose with line breaks or bidi controls stays one plain line", () => {
+    const steered = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        name: "shop\n◇ ok",
+        site: "shop.example‮",
+        purpose: 'x" · 1 of 9 operations: get-me (reads)',
+      },
+    };
+    const shown = text(questionLine(steered, { grantMinutes: 0 }));
+    expect(shown).not.toMatch(/[\n‮]/);
+    expect(shown).toContain('for "x\\" · 1 of 9 operations: get-me (reads)" · 3 of 9');
+  });
+
+  test(":mcp request lists every id whole, marking reads, writes and what a widening adds", () => {
+    expect(requestView(recorded)).toEqual({
+      title: "▲ claude-code proposes shop (recorded) on shop.example",
+      body:
+        'only:\n"get-api-products-p1" (read)\n"api:query-SearchProducts" (read)\n' +
+        '"post-api-basket-items" (write)',
+      answer: "t, k or n",
+    });
+    const widen = {
+      ...recorded,
+      what: { ...recorded.what, widen: true, added: ["post-api-basket-items"] },
+    };
+    expect(requestView(widen)?.body).toBe(
+      'only, widened:\n"get-api-products-p1" (read)\n"api:query-SearchProducts" (read)\n' +
+        '"post-api-basket-items" (write, added)',
+    );
+  });
+
+  const call = (what: Record<string, unknown>) => ({
+    tool: "vimma_api_call",
+    label: { client: "claude-code" },
+    what: {
+      service: "shop",
+      method: "GET",
+      url: "https://shop.example/api/products/42",
+      host: "shop.example",
+      session: "shop.example",
+      detail: "shop GET https://shop.example/api/products/42",
+      ...what,
+    },
+  });
+
+  test("the first call says it uses the agent workspace's sign-in on the site (behaviour 25)", () => {
+    const line = questionLine(call({}), { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: " +
+        "GET shop.example/api/products/42",
+    );
+    expect(line.parts.filter((p) => p.strong).map((p) => p.text)).toEqual([
+      "shop.example",
+      "GET",
+      "shop.example",
+    ]);
+    expect(grantNotice(call({}), null)).toBe(
+      "claude-code may read shop with the agent workspace's sign-in on shop.example until its " +
+        "grant ends (ctrl+b shift+a ends it)",
+    );
+  });
+
+  test("an old description's first call says its age and the remedy (behaviour 31)", () => {
+    const age = "recorded 34 days ago; record it again with :api record shop";
+    expect(text(questionLine(call({ age }), { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: " +
+        `GET shop.example/api/products/42 · ${age}`,
+    );
+    expect(text(questionLine(call({ age: "a\nb‮" }), { grantMinutes: 0 }))).toMatch(/ · a b$/);
+  });
+
+  test("a write says it goes with the agent workspace's sign-in (behaviour 26)", () => {
+    const write = call({
+      method: "POST",
+      url: "https://shop.example/api/basket/items",
+      write: { fields: [{ name: "quantity", value: "2" }] },
+    });
+    const line = questionLine(write, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        "shop.example: shop → POST https://shop.example/api/basket/items  quantity 2",
+    );
+    expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
+  });
+});

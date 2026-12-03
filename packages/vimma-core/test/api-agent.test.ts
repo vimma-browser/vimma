@@ -7,6 +7,7 @@ import { questionLine } from "../src/agent/agent-prompt.mjs";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
+  callAsk,
   callResult,
   callWhat,
   findResult,
@@ -754,5 +755,82 @@ describe("the sites hint (behaviour 21)", () => {
     expect(siteServices(services, "https://github.com.evil.example/", new Set())).toEqual([]);
     expect(siteServices(services, "about:blank", new Set())).toEqual([]);
     expect(siteServices(services, "not a url", new Set())).toEqual([]);
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 25, 26 and 31: a recorded service's call goes with the
+// agent workspace's sign-in on its site, which its question says; its first read on a connection
+// asks under a grant too, and every write asks.
+describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
+  const shop = {
+    name: "shop",
+    origin: "https://shop.example",
+    auth: "none" as const,
+    proposed: true,
+    source: "recorded",
+  };
+  const read = {
+    service: "shop",
+    method: "GET",
+    url: "https://shop.example/api/products/42?lang=en",
+    read: true,
+    body: null,
+  } as never;
+  const AGE = "recorded 34 days ago; record it again with :api record shop";
+
+  test("a read's first call on a connection asks under a grant, covered by a session key", () => {
+    const once = { always: true, covered: "api:shop:https://shop.example:session", grants: true };
+    expect(callAsk(shop, { read: true }, { proposedHere: true })).toEqual(once);
+    expect(callAsk(shop, { read: true }, { proposedHere: false })).toEqual(once);
+    // Kept by the user from the picker, not proposed: still asked, since it carries the sign-in.
+    expect(callAsk({ ...shop, proposed: false }, { read: true }, { proposedHere: false })).toEqual(
+      once,
+    );
+  });
+
+  test("a write asks every time", () => {
+    expect(callAsk(shop, { read: false }, { proposedHere: true })).toEqual({ always: true });
+  });
+
+  test("a published service's cover keys are as they were", () => {
+    const pub = { ...shop, source: "published", proposed: false };
+    expect(callAsk(pub, { read: true }, { proposedHere: false })).toEqual({});
+    expect(
+      callAsk({ ...pub, auth: "token" as const }, { read: true }, { proposedHere: false }),
+    ).toEqual({
+      always: true,
+      covered: "api:shop:https://shop.example:token",
+      grants: true,
+    });
+  });
+
+  test("the question's what names the site whose sign-in goes with the call, and the age", () => {
+    expect(callWhat(read, { session: "shop.example" })).toEqual({
+      service: "shop",
+      method: "GET",
+      url: "https://shop.example/api/products/42?lang=en",
+      host: "shop.example",
+      session: "shop.example",
+      detail: "shop GET https://shop.example/api/products/42?lang=en",
+    });
+    expect(callWhat(read, { session: "shop.example", age: AGE })).toMatchObject({
+      session: "shop.example",
+      age: AGE,
+    });
+    expect(callWhat(read)).not.toHaveProperty("session");
+    expect(callWhat(read, { age: AGE })).not.toHaveProperty("age");
+  });
+
+  test("the first-call question says that the call uses the agent workspace's sign-in", () => {
+    const what = callWhat(read, { session: "shop.example", age: AGE });
+    const line = questionLine(
+      { tool: "vimma_api_call", label: { client: "claude-code" }, what },
+      { grantMinutes: 0 },
+    );
+    expect(line.label).toBe(
+      "◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: " +
+        "GET shop.example/api/products/42?lang=en · recorded 34 days ago; record it again with " +
+        ":api record shop",
+    );
   });
 });

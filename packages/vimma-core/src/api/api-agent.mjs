@@ -162,11 +162,16 @@ export function findWhat({ service, query, operation }) {
  * What a call's question, notice and `:mcp log` row show (behaviours 15, 16 and 19): the
  * service, the method and the whole address, as sent, and whether the user's token goes with it.
  * An entry an agent proposed (behaviour 25) is named as proposed, with its base whole.
+ * A call of a recorded service goes with the agent workspace's sign-in on its site, which the
+ * question names (docs/specs/recorded-apis.md behaviour 25), with the age warning of a description
+ * 30 days old or more (behaviour 31).
  * @param {Readonly<ApiRequest>} request
- * @param {{ token?: boolean, proposed?: string }} [options]  token: the service's token is
- *   attached; proposed: the base of an entry marked `proposed = true`
+ * @param {{ token?: boolean, proposed?: string, session?: string, age?: string | null }}
+ *   [options]  token: the service's token is attached; proposed: the base of an entry marked
+ *   `proposed = true`; session: the site of a recorded service, whose cookies go with the call;
+ *   age: recorded-caps.mjs ageWarning's text, said only with `session`
  */
-export function callWhat(request, { token = false, proposed } = {}) {
+export function callWhat(request, { token = false, proposed, session, age } = {}) {
   const head = {
     service: request.service,
     method: request.method,
@@ -174,6 +179,7 @@ export function callWhat(request, { token = false, proposed } = {}) {
     host: new URL(request.url).host,
     ...(token ? { token: true } : {}),
     ...(proposed === undefined ? {} : { proposed: true, base: proposed }),
+    ...(session === undefined ? {} : { session, ...(age ? { age } : {}) }),
   };
   // The log row says so too: the marker is what the user checks the entry by.
   const named = proposed === undefined ? request.service : `${request.service} (proposed)`;
@@ -225,13 +231,20 @@ export function callWhat(request, { token = false, proposed } = {}) {
  * One key covers both, so a proposed token service asks once. The key holds whether the service
  * signs in, so that a cover given before `:api token` set `auth = "token"` in place never covers
  * the first read with the user's token (behaviours 16 and 45).
- * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed">} service
+ * A recorded service's first read asks under a grant too, whoever proposed it, since it carries
+ * the agent workspace's sign-in on the site (docs/specs/recorded-apis.md behaviour 25); its key
+ * names that sign-in, so no cover of a published service of the same name and origin covers it.
+ * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed"> & { source?: string }} service
+ *   `source`: apis-file's, "recorded" for a recorded service
  * @param {Pick<ApiRequest, "read">} request
  * @param {{ proposedHere: boolean }} options  this connection's proposal wrote the entry
  * @returns {{ always?: true, covered?: string, grants?: true }}
  */
 export function callAsk(service, request, { proposedHere }) {
   if (!request.read) return { always: true };
+  if (service.source === "recorded") {
+    return { always: true, covered: `api:${service.name}:${service.origin}:session`, grants: true };
+  }
   if (service.auth !== "none" || (service.proposed && !proposedHere)) {
     return {
       always: true,
