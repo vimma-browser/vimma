@@ -156,8 +156,10 @@ export const MAX_HEADER_VALUE = 256;
 export const isHeaderValue = (value) =>
   typeof value === "string" && value.length <= MAX_HEADER_VALUE && /^[\x20-\x7e]+$/.test(value);
 
-/** Keys a service may have, in the order the spec lists them (behaviour 3). */
+/** Keys a service may have, in the order the specs list them (behaviour 3; recorded-apis 21). */
 const KEYS = [
+  "source",
+  "site",
   "spec",
   "base",
   "auth",
@@ -180,7 +182,10 @@ const KEYS = [
  * @property {string} name          its file's name without `.toml`
  * @property {string} file          its file, as `apis/<name>.toml`
  * @property {number} line          1: a file holds one service
- * @property {string} spec          an https address, or a file path as written
+ * @property {ApiSource} source     where its operations come from (recorded-apis behaviour 21)
+ * @property {string | null} site   the registrable domain of a recorded service, else null
+ * @property {string} spec          an https address, or a file path as written; a recorded
+ *   service's is `<name>.recorded.json`
  * @property {boolean} specIsUrl
  * @property {string} base          as checkBase writes it: no trailing slash
  * @property {string} origin        `base`'s origin, which a token is bound to
@@ -200,6 +205,15 @@ const KEYS = [
  * @property {[string, string][]} headers  `[headers]` in file order: each name and value, sent
  *   with every request of the service (behaviour 52)
  */
+
+/**
+ * Where a service's operations come from: a description the service publishes (`spec`), or one
+ * Vimma wrote from the site's own traffic in the agent workspace (docs/specs/recorded-apis.md).
+ * @typedef {"published" | "recorded"} ApiSource
+ */
+
+/** A recorded service's description beside its file (recorded-apis behaviour 21). */
+const RECORDED_DESCRIPTION_SUFFIX = ".recorded.json";
 
 /**
  * How a service signs in: with nothing, a token (in `Authorization: Bearer`, `token_header` or
@@ -345,6 +359,28 @@ export function isLocalHost(host) {
   return /(?:^|\.)(?:localhost|localdomain|local|internal|home\.arpa|lan|home|corp|intranet|private)$/.test(
     name,
   );
+}
+
+/**
+ * Why `site` cannot be a recorded service's site, or null (recorded-apis behaviour 21): a host
+ * name as a URL's hostname writes it, in lower case with at least one dot, not an IP address and
+ * not local, so that `https://<site>` names one origin and its own hosts are those that end in
+ * `.<site>`. Syntax only: whether it is a registrable domain and not a public suffix needs the
+ * browser's suffix list, which the host checks.
+ * @param {unknown} site
+ */
+export function siteProblem(site) {
+  const message =
+    "site is a host name in lower case with a dot and not a local name or address, " +
+    "such as shop.example";
+  if (typeof site !== "string" || site.length > 253) return message;
+  const labels = site.split(".");
+  if (labels.length < 2 || !labels.every((l) => LABEL.test(l))) return message;
+  // The URL parser reads a host whose last label is a number (decimal, octal or hex) as an IPv4
+  // address (WHATWG URL, "ends in a number"), or refuses it: 0x7f.0.0.1 is 127.0.0.1.
+  if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels.at(-1) ?? "")) return message;
+  if (isLocalHost(site)) return message;
+  return null;
 }
 
 /**
@@ -543,10 +579,12 @@ export function isPurpose(v) {
 /**
  * A service's problems, and the service when it has none. Its keys are the file's top level.
  * @param {Record<string, unknown>} raw
+ * @param {string} name  the service's name, which a recorded service's description is named by
+ * @param {boolean} recordedOn  false: `source = "recorded"` is an error
  * @returns {{ problems: { path: Path, message: string }[],
  *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
  */
-function readService(raw) {
+function readService(raw, name, recordedOn) {
   /** @type {{ path: Path, message: string }[]} */
   const problems = [];
   /** @param {string} key @param {string} message */
@@ -557,6 +595,18 @@ function readService(raw) {
     } else if (!KEYS.includes(key)) {
       bad(key, `unknown key; a service has ${KEYS.slice(0, -1).join(", ")} and ${KEYS.at(-1)}`);
     }
+  }
+
+  const rawSource = own(raw, "source");
+  if (rawSource !== undefined && rawSource !== "published" && rawSource !== "recorded") {
+    bad("source", 'source is "published" or "recorded"');
+  }
+  const recorded = rawSource === "recorded";
+  if (recorded) {
+    return readRecorded(raw, name, recordedOn, problems);
+  }
+  if (own(raw, "site") !== undefined) {
+    bad("site", 'site is for a recorded service (source = "recorded"); a published one has base');
   }
 
   const rawSpec = own(raw, "spec");
@@ -603,59 +653,7 @@ function readService(raw) {
     problems,
   );
 
-  /** @type {Record<string, string[]>} */
-  const lists = {};
-  for (const [key, ok, message] of /** @type {const} */ ([
-    ["only", isOnlyItem, "only is a list of strings (tags, or paths starting with /)"],
-    [
-      "read_ops",
-      (/** @type {string} */ s) => OPERATION_ID.test(s),
-      "read_ops is a list of operation ids",
-    ],
-    [
-      "sites",
-      (/** @type {string} */ s) =>
-        s.length <= 253 &&
-        s
-          .replace(/\.$/, "")
-          .split(".")
-          .every((l) => LABEL.test(l)),
-      "sites is a list of host names in lower case, such as github.com",
-    ],
-  ])) {
-    const v = own(raw, key);
-    if (v === undefined) {
-      lists[key] = [];
-      continue;
-    }
-    const list = stringList(v, ok);
-    if (list) lists[key] = list;
-    else bad(key, `${message} (at most ${MAX_LIST})`);
-  }
-  for (const entry of lists.only ?? []) {
-    const message = onlyPathProblem(entry);
-    if (message) bad("only", message);
-  }
-
-  for (const key of ["write", "proposed", "enabled", "write_allowance"]) {
-    const v = own(raw, key);
-    if (v !== undefined && typeof v !== "boolean") bad(key, `${key} is true or false`);
-  }
-  const rawMax = own(raw, "max_chars");
-  if (
-    rawMax !== undefined &&
-    (typeof rawMax !== "bigint" || rawMax < BigInt(MIN_MAX_CHARS) || rawMax > BigInt(MAX_MAX_CHARS))
-  ) {
-    bad("max_chars", `max_chars is an integer from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
-  }
-
-  const rawPurpose = own(raw, "purpose");
-  if (rawPurpose !== undefined && !isPurpose(rawPurpose)) {
-    bad(
-      "purpose",
-      `purpose is 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the service is for`,
-    );
-  }
+  const { lists, rawMax, rawPurpose } = readCommon(raw, problems, false);
 
   if (rawSpec === undefined) {
     problems.push({
@@ -704,6 +702,8 @@ function readService(raw) {
     problems,
     partial,
     service: {
+      source: "published",
+      site: null,
       spec: spec.spec,
       specIsUrl: spec.specIsUrl,
       base: base.base,
@@ -721,6 +721,200 @@ function readService(raw) {
       enabled: own(raw, "enabled") !== false,
       writeAllowance: own(raw, "write_allowance") !== false,
       headers,
+    },
+  };
+}
+
+/**
+ * The keys a published and a recorded service share: the lists, the booleans, `max_chars` and
+ * `purpose`, each checked and its problem added at its key. A recorded service's `only` is
+ * checked by readRecorded instead.
+ * @param {Record<string, unknown>} raw
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @param {boolean} recorded
+ */
+function readCommon(raw, problems, recorded) {
+  /** @param {string} key @param {string} message */
+  const bad = (key, message) => problems.push({ path: [key], message });
+  /** @type {Record<string, string[]>} */
+  const lists = {};
+  for (const [key, ok, message] of /** @type {const} */ ([
+    ["only", isOnlyItem, "only is a list of strings (tags, or paths starting with /)"],
+    [
+      "read_ops",
+      (/** @type {string} */ s) => OPERATION_ID.test(s),
+      "read_ops is a list of operation ids",
+    ],
+    [
+      "sites",
+      (/** @type {string} */ s) =>
+        s.length <= 253 &&
+        s
+          .replace(/\.$/, "")
+          .split(".")
+          .every((l) => LABEL.test(l)),
+      "sites is a list of host names in lower case, such as github.com",
+    ],
+  ])) {
+    if (recorded && key === "only") continue;
+    const v = own(raw, key);
+    if (v === undefined) {
+      lists[key] = [];
+      continue;
+    }
+    const list = stringList(v, ok);
+    if (list) lists[key] = list;
+    else bad(key, `${message} (at most ${MAX_LIST})`);
+  }
+  for (const entry of recorded ? [] : (lists.only ?? [])) {
+    const message = onlyPathProblem(entry);
+    if (message) bad("only", message);
+  }
+
+  for (const key of ["write", "proposed", "enabled", "write_allowance"]) {
+    const v = own(raw, key);
+    if (v !== undefined && typeof v !== "boolean") bad(key, `${key} is true or false`);
+  }
+  const rawMax = own(raw, "max_chars");
+  if (
+    rawMax !== undefined &&
+    (typeof rawMax !== "bigint" || rawMax < BigInt(MIN_MAX_CHARS) || rawMax > BigInt(MAX_MAX_CHARS))
+  ) {
+    bad("max_chars", `max_chars is an integer from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
+  }
+
+  const rawPurpose = own(raw, "purpose");
+  if (rawPurpose !== undefined && !isPurpose(rawPurpose)) {
+    bad(
+      "purpose",
+      `purpose is 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the service is for`,
+    );
+  }
+
+  return { lists, rawMax, rawPurpose };
+}
+
+/**
+ * A recorded service (recorded-apis behaviour 21): `site` takes the place of `base`, and the file
+ * holds no `spec`, `base`, sign-in or `[headers]`, because its description is the one Vimma wrote
+ * beside it, its requests go only to the site's own hosts, and they carry the agent workspace's
+ * cookies and the headers the recording saw (behaviour 24). `only` names recorded operations by
+ * id; `write` is off until the user turns it on, and there is no standing allowance (behaviour 26).
+ * The service it returns has the values the rest of Vimma reads a service by, derived from `site`
+ * and the name, so the views, keys and the allowance check need no case of their own.
+ * @param {Record<string, unknown>} raw
+ * @param {string} name
+ * @param {boolean} recordedOn
+ * @param {{ path: Path, message: string }[]} problems  added to
+ * @returns {{ problems: { path: Path, message: string }[],
+ *   service: Omit<ApiService, "name" | "file" | "line"> | null, partial: ServicePartial }}
+ */
+function readRecorded(raw, name, recordedOn, problems) {
+  /** @param {string} key @param {string} message */
+  const bad = (key, message) => problems.push({ path: [key], message });
+  if (!recordedOn) bad("source", "recorded APIs are off");
+  const no = "a recorded service has no";
+  const signIn = "its calls use the agent workspace's sign-in on the site";
+  for (const [key, message] of /** @type {[string, string][]} */ ([
+    [
+      "spec",
+      `${no} spec: its description is ${name}${RECORDED_DESCRIPTION_SUFFIX}, written by :api record`,
+    ],
+    ["base", `${no} base: its requests go to the hosts of site`],
+    ["auth", `${no} auth: ${signIn}`],
+    ["token_header", `${no} token_header: ${signIn}`],
+    ["token_query", `${no} token_query: ${signIn}`],
+    ["headers", `${no} [headers]: its requests carry the headers the recording saw`],
+  ])) {
+    if (own(raw, key) !== undefined) bad(key, message);
+  }
+
+  const rawSite = own(raw, "site");
+  const siteMessage = rawSite === undefined ? null : siteProblem(rawSite);
+  if (rawSite === undefined) {
+    // At the source line, which is what asks for a site.
+    problems.push({
+      path: ["source"],
+      message: 'site is required with source = "recorded": the site the service was recorded on',
+    });
+  } else if (siteMessage) {
+    bad("site", siteMessage);
+  }
+  const site = rawSite !== undefined && !siteMessage ? /** @type {string} */ (rawSite) : null;
+
+  const required =
+    'only is required with source = "recorded": the ids of the recorded operations the agent may call';
+  const rawOnly = own(raw, "only");
+  /** @type {string[] | null} */
+  let only = null;
+  if (rawOnly === undefined) {
+    problems.push({ path: ["source"], message: required });
+  } else if (Array.isArray(rawOnly) && rawOnly.length === 0) {
+    bad("only", required);
+  } else {
+    // An id, never a path: a recorded description has no paths to keep, and `/` reads as a limit
+    // the published form would apply.
+    only = stringList(rawOnly, (s) => OPERATION_ID.test(s) && !s.startsWith("/"));
+    if (!only) {
+      only = null;
+      bad(
+        "only",
+        `only is a list of 1 to ${MAX_LIST} recorded operation ids, such as get-api-products-p1`,
+      );
+    }
+  }
+
+  const { lists, rawMax, rawPurpose } = readCommon(raw, problems, true);
+  const rawAllowance = own(raw, "write_allowance");
+  if (rawAllowance === true) {
+    bad("write_allowance", "a recorded service has no standing allowance: each write asks");
+  }
+
+  /** @param {string} key */
+  const fine = (key) => !problems.some((p) => p.path[0] === key);
+  const rawWrite = own(raw, "write");
+  const spec = `${name}${RECORDED_DESCRIPTION_SUFFIX}`;
+  const origin = site === null ? undefined : `https://${site}`;
+  /** @type {ServicePartial} */
+  const partial = {
+    spec,
+    base: origin,
+    origin,
+    auth: "none",
+    tokenHeader: null,
+    tokenQuery: null,
+    only: only ?? undefined,
+    write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? false : undefined,
+    writeAllowance: false,
+    proposed: own(raw, "proposed") === true,
+    purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
+  };
+  if (problems.length || site === null || origin === undefined || !only) {
+    return { problems, service: null, partial };
+  }
+  return {
+    problems,
+    partial,
+    service: {
+      source: "recorded",
+      site,
+      spec,
+      specIsUrl: false,
+      base: origin,
+      origin,
+      auth: "none",
+      tokenHeader: null,
+      tokenQuery: null,
+      only,
+      readOps: lists.read_ops ?? [],
+      write: rawWrite === true,
+      maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
+      sites: lists.sites ?? [],
+      proposed: own(raw, "proposed") === true,
+      purpose: typeof rawPurpose === "string" ? rawPurpose : null,
+      enabled: own(raw, "enabled") !== false,
+      writeAllowance: false,
+      headers: [],
     },
   };
 }
@@ -826,9 +1020,12 @@ export const overError = (fileName) => ({
  * its line.
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
+ * @param {{ recorded?: boolean }} [options]  `recorded`: false (the default, and while
+ *   vimma.feature.api_record is off) makes `source = "recorded"` this file's error, "recorded
+ *   APIs are off"
  * @returns {ServiceFile}
  */
-export function parseServiceFile(fileName, text) {
+export function parseServiceFile(fileName, text, { recorded = false } = {}) {
   const file = `${APIS_DIR}/${fileName}`;
   /** @param {ConfigError[]} errors @param {ServicePartial} [partial] @returns {ServiceFile} */
   const failed = (errors, partial = {}) => ({ service: null, errors, partial });
@@ -849,7 +1046,7 @@ export function parseServiceFile(fileName, text) {
   }
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return failed([{ file, path: "", ...parsed.error }]);
-  const r = readService(parsed.value);
+  const r = readService(parsed.value, name, recorded);
   if (r.problems.length || !r.service) {
     const lineOf = locateKeys(text);
     return failed(
@@ -983,11 +1180,15 @@ function arrayEnd(line, i) {
  * @param {unknown} value
  */
 export function serviceValueProblem(key, value) {
-  const { problems } = readService({
-    spec: "https://service.example/openapi.json",
-    base: "https://service.example",
-    [key]: value,
-  });
+  const { problems } = readService(
+    {
+      spec: "https://service.example/openapi.json",
+      base: "https://service.example",
+      [key]: value,
+    },
+    "service",
+    false,
+  );
   return problems.find((p) => p.path[0] === key)?.message ?? null;
 }
 
