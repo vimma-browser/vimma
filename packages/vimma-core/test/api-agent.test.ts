@@ -788,6 +788,15 @@ describe("a recorded service (recorded-apis behaviours 25, 26 and 31)", () => {
     );
   });
 
+  test("a tried service built in memory is known by its site too", () => {
+    const tried = { ...shop, source: undefined, site: "shop.example" };
+    expect(callAsk(tried, { read: true }, { proposedHere: true })).toEqual({
+      always: true,
+      covered: "api:shop:https://shop.example:session",
+      grants: true,
+    });
+  });
+
   test("a write asks every time", () => {
     expect(callAsk(shop, { read: false }, { proposedHere: true })).toEqual({ always: true });
   });

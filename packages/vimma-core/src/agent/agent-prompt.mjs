@@ -322,7 +322,8 @@ const PLAIN_ID = /^[\w./:-]+$/;
 function shownId(id) {
   const s = String(id ?? "");
   const whole = PLAIN_ID.test(s) ? s : escaped(s);
-  const text = truncate(whole, ID_COLUMNS, "end");
+  // Ids are a method and a path, so they differ at the end as often as at the start.
+  const text = truncate(whole, ID_COLUMNS, "middle");
   return { text, cut: text !== whole };
 }
 
@@ -344,7 +345,9 @@ function recordedIds(w) {
  * A recorded service's proposal as its question shows it (docs/specs/recorded-apis.md behaviours
  * 17 and 19): its name, the site in bold, the purpose in quotes, how many of the seen operations
  * it asks about, and each of them by its id, reads first. Every id is its own bidi run, escaped
- * and cut (shownId); `cut` says whether one was, so that the hint names `:mcp request`.
+ * and cut (shownId); `cut` says whether one was, so that the hint names `:mcp request`. The
+ * agent's purpose comes last, after Vimma's own facts, so that it cannot pass for the count or
+ * the ids (as a published API's proposal, agent-apis review of Delivery 11).
  * @param {What} w
  * @returns {{ parts: Part[], cut: boolean }}
  */
@@ -373,10 +376,6 @@ function recordedParts(w) {
       { text: clean(w.name), isolate: "ltr" },
       { text: " (recorded) on " },
       { text: clean(w.site), strong: true, isolate: "ltr" },
-      // The purpose in quotes and escaped (agent-apis behaviour 36), so it cannot pass for the
-      // count or the ids that follow it.
-      { text: " · for " },
-      { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
       {
         text:
           ` · ${w.widen === true ? "adds " : ""}${count(n)} of ${of} ` +
@@ -385,6 +384,9 @@ function recordedParts(w) {
       ...r,
       ...(r.length && wr.length ? [{ text: "; " }] : []),
       ...wr,
+      // In quotes and escaped (agent-apis behaviour 36).
+      { text: " · for " },
+      { text: exact(JSON.stringify(String(w.purpose ?? ""))), isolate: "auto" },
     ],
     cut,
   };
@@ -910,9 +912,9 @@ function checkpointLine(q, who, slot) {
         ...parts,
       ],
       // As a published API's proposal (agent-apis behaviours 30 and 55); a tried recorded service
-      // reads only (recorded-apis behaviour 18).
+      // reads only (recorded-apis behaviour 18), which the hint says beside the writes it lists.
       hint:
-        `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}` +
+        `t ${w.lifetime === "conversation" ? "try in this conversation" : "try until this agent quits"}, reads only` +
         `${w.widen === true ? "" : " · k keep"} · n no${cut ? ` · ${show}` : ""}`,
     };
   }
@@ -968,7 +970,8 @@ function checkpointLine(q, who, slot) {
       // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
       // agent-apis behaviour 50: under a grant, `m` allows 10 more writes of this operation,
       // and the hint says which path arguments stay as they are and which one is free.
-      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
+      // recorded-apis behaviour 26: a recorded write never offers `m`, whatever `more` holds.
+      hint: `y send it${sessionOf(w) ? "" : moreHint(w.more)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;

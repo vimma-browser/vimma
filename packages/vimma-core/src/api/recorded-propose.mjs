@@ -26,6 +26,9 @@ import {
 
 /** @import { RecordedDescription } from "./recorded-description.mjs" */
 
+/** The most ids a recorded service file's `only` holds (I5), so a widened service is capped too. */
+export const MAX_ONLY_IDS = 100;
+
 /** A service's name (apis-file.mjs, NAME; agent-apis behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -35,7 +38,8 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  * @property {string} name
  * @property {string} site  the description's registrable domain
  * @property {string} purpose
- * @property {string[]} only  the proposed ids, reads first, each list in the description's order
+ * @property {string[]} only  the proposed ids, reads first, each list in the description's order;
+ *   a widening's holds the ids in force too
  * @property {string[]} reads
  * @property {string[]} writes
  * @property {number} total  the seen operations of the description
@@ -53,7 +57,11 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
  *   description of that name; `running`: a recording of that name still runs; `inForce`: the ids
  *   already approved for this agent, or null
  * @returns {{ proposal: RecordedProposal, adds: string[] } | { error: string }}
- *   `adds`: the ids the proposal adds to those in force, every id without a service in force
+ *   `adds`: the ids the proposal adds to those in force, every id without a service in force. For
+ *   a widening, `proposal.only` is the widened list, the ids in force and the added ones (as
+ *   api-propose.mjs's Widening holds it), at most MAX_ONLY_IDS. The host passes `inForce` only for
+ *   a service of this name made from this description: a new recording replaces the seen list
+ *   (behaviour 14), and a try of the old one is not widened by a proposal of the new one.
  */
 export function checkRecordedProposal({ name, purpose, only, spec, base }, state) {
   if (spec !== undefined || base !== undefined) {
@@ -122,26 +130,48 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
         "mean to do with the service",
     };
   }
-  const chosen = description.operations.filter((op) => named.has(op.id));
-  const reads = chosen.filter((op) => op.read).map((op) => op.id);
-  const writes = chosen.filter((op) => !op.read).map((op) => op.id);
-  const ids = [...reads, ...writes];
-  const adds = state.inForce === null ? ids : ids.filter((id) => !state.inForce?.includes(id));
+  const proposal = proposalOf(name, purpose, description, named);
+  const inForce = state.inForce;
+  if (inForce === null) return { proposal, adds: proposal.only };
+  // An id in force that the description no longer holds says that a new recording replaced the
+  // one the service was approved from: its ids may now name other requests.
+  if (inForce.some((id) => !byId.has(id))) {
+    return {
+      error: `a new recording of ${name} replaced the one in force: propose the operations you need again`,
+    };
+  }
+  const adds = proposal.only.filter((id) => !inForce.includes(id));
   if (!adds.length) {
     return { error: `${name} holds every operation you named already: use it (vimma_api_find)` };
   }
+  const widened = new Set([...inForce, ...adds]);
+  if (widened.size > MAX_ONLY_IDS) {
+    return {
+      error: `${name} would hold more than ${MAX_ONLY_IDS} operations: propose fewer`,
+    };
+  }
+  return { proposal: proposalOf(name, purpose, description, widened), adds };
+}
+
+/**
+ * A checked proposal of the ids `named`, reads first, each list in the description's order.
+ * @param {string} name @param {string} purpose @param {RecordedDescription} description
+ * @param {ReadonlySet<string>} named
+ * @returns {RecordedProposal}
+ */
+function proposalOf(name, purpose, description, named) {
+  const chosen = description.operations.filter((op) => named.has(op.id));
+  const reads = chosen.filter((op) => op.read).map((op) => op.id);
+  const writes = chosen.filter((op) => !op.read).map((op) => op.id);
   return {
-    proposal: {
-      name,
-      site: description.site,
-      purpose,
-      only: ids,
-      reads,
-      writes,
-      total: description.operations.length,
-      recorded: description.recorded,
-    },
-    adds,
+    name,
+    site: description.site,
+    purpose,
+    only: [...reads, ...writes],
+    reads,
+    writes,
+    total: description.operations.length,
+    recorded: description.recorded,
   };
 }
 
@@ -199,13 +229,15 @@ export function recordedProposeWhat(proposal, { lifetime = "connection", adds } 
 
 /**
  * The text of `apis/<name>.toml` for a keep (behaviour 21): `source`, `site`, `purpose`, `only`,
- * `read_ops` when the user relabelled writes in the picker (behaviour 20), `write = false`, and
+ * `read_ops` when the user relabelled writes in the picker (behaviour 20), only those of `only`,
+ * `write = false`, and
  * `proposed = true` for an agent's proposal. The values are the checked proposal's: no other text
  * of an agent's reaches the file (docs/security/08-config-toml.md F11).
  * @param {Pick<RecordedProposal, "site" | "purpose" | "only">} proposal
  * @param {{ proposed?: boolean, readOps?: readonly string[] }} [options]
  */
 export function recordedFileText(proposal, { proposed = true, readOps = [] } = {}) {
+  const relabelled = readOps.filter((id) => proposal.only.includes(id));
   const list = (/** @type {readonly string[]} */ ids) =>
     `[${ids.map((id) => tomlLiteral(id)).join(", ")}]`;
   return [
@@ -213,7 +245,7 @@ export function recordedFileText(proposal, { proposed = true, readOps = [] } = {
     `site = ${tomlLiteral(proposal.site)}`,
     `purpose = ${tomlLiteral(proposal.purpose)}`,
     `only = ${list(proposal.only)}`,
-    ...(readOps.length ? [`read_ops = ${list(readOps)}`] : []),
+    ...(relabelled.length ? [`read_ops = ${list(relabelled)}`] : []),
     "write = false",
     ...(proposed ? ["proposed = true"] : []),
     "",

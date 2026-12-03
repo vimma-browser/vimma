@@ -2471,12 +2471,14 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(noGrant(recorded)).toBe(true);
     const line = questionLine(recorded, { grantMinutes: 0 });
     expect(text(line)).toBe(
-      '▲ claude-code proposes shop (recorded) on shop.example · for "weekly groceries" · ' +
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
-        "post-api-basket-items (writes, asked each time)",
+        'post-api-basket-items (writes, asked each time) · for "weekly groceries"',
     );
-    expect(line.hint).toBe("t try until this agent quits · k keep · n no");
+    expect(line.hint).toBe("t try until this agent quits, reads only · k keep · n no");
     expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
+    // The agent's purpose is last, after Vimma's own facts.
+    expect(line.parts.at(-1)).toEqual({ text: '"weekly groceries"', isolate: "auto" });
     expect(line.parts.find((p) => p.text === '"weekly groceries"')?.isolate).toBe("auto");
     for (const id of recorded.what.only) {
       expect(line.parts.find((p) => p.text === id)?.isolate).toBe("ltr");
@@ -2489,12 +2491,12 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
 
   test("a proposal of reads only names one list", () => {
     expect(text(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }))).toBe(
-      '▲ claude-code proposes shop (recorded) on shop.example · for "weekly groceries" · ' +
-        "1 of 9 operations: get-api-products-p1 (reads)",
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        '1 of 9 operations: get-api-products-p1 (reads) · for "weekly groceries"',
     );
     expect(text(questionLine(withIds([], ["post-x"]), { grantMinutes: 0 }))).toBe(
-      '▲ claude-code proposes shop (recorded) on shop.example · for "weekly groceries" · ' +
-        "1 of 9 operations: post-x (writes, asked each time)",
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        '1 of 9 operations: post-x (writes, asked each time) · for "weekly groceries"',
     );
   });
 
@@ -2509,10 +2511,10 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     };
     const line = questionLine(widen, { grantMinutes: 0 });
     expect(text(line)).toBe(
-      '▲ claude-code proposes to widen shop (recorded) on shop.example · for "weekly groceries" · ' +
-        "adds 1 of 9 operations: post-api-basket-items (writes, asked each time)",
+      "▲ claude-code proposes to widen shop (recorded) on shop.example · " +
+        'adds 1 of 9 operations: post-api-basket-items (writes, asked each time) · for "weekly groceries"',
     );
-    expect(line.hint).toBe("t try until this agent quits · n no");
+    expect(line.hint).toBe("t try until this agent quits, reads only · n no");
   });
 
   test("an id with markup or invisible characters is escaped, and a long one cut", () => {
@@ -2523,11 +2525,16 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     const shown = text(line);
     expect(shown).toContain('"<img src=x onerror=\\"1\\">", "get\\u202eevil", ');
     expect(shown).not.toContain("‮");
-    expect(shown).toContain(`${"g".repeat(59)}…`);
-    expect(shown).not.toContain("g".repeat(61));
+    // Cut in the middle: ids are a method and a path, which differ at either end.
+    const planted = `get-${"a".repeat(80)}-delete`;
+    expect(text(questionLine(withIds([planted]), { grantMinutes: 0 }))).toMatch(
+      /get-a+…a+-delete \(reads\)/,
+    );
+    expect(shown).toContain(`${"g".repeat(30)}…${"g".repeat(29)}`);
+    expect(shown).not.toContain("g".repeat(31));
     // An id cut short is shown whole by :mcp request, which the hint names.
     expect(line.hint).toBe(
-      "t try until this agent quits · k keep · n no · :mcp request shows the list",
+      "t try until this agent quits, reads only · k keep · n no · :mcp request shows the list",
     );
     const view = requestView(withIds([long], ["post-x"]));
     expect(view?.body).toContain(`"${long}" (read)`);
@@ -2546,7 +2553,9 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     };
     const shown = text(questionLine(steered, { grantMinutes: 0 }));
     expect(shown).not.toMatch(/[\n‮]/);
-    expect(shown).toContain('for "x\\" · 1 of 9 operations: get-me (reads)" · 3 of 9');
+    expect(shown).toMatch(
+      / \(writes, asked each time\) · for "x\\" · 1 of 9 operations: get-me \(reads\)"$/,
+    );
   });
 
   test(":mcp request lists every id whole, marking reads, writes and what a widening adds", () => {
@@ -2619,5 +2628,10 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "shop.example: shop → POST https://shop.example/api/basket/items  quantity 2",
     );
     expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
+    // Behaviour 26: never `m`, even if a `more` came with it.
+    const more = { ...write, what: { ...write.what, more: { key: "k", count: 10, op: "x" } } };
+    expect(questionLine(more, { grantMinutes: 0 }).hint).toBe(
+      "y send it · n stop · :mcp request shows it whole",
+    );
   });
 });

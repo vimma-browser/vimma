@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  MAX_ONLY_IDS,
   checkRecordedProposal,
   recordedFileText,
   recordedProposeWhat,
@@ -171,8 +172,38 @@ describe("checkRecordedProposal (behaviour 16)", () => {
     const r = accepted({ only: [GQL, READ, WRITE] }, { inForce: [READ] });
     expect(r.adds).toEqual([GQL, WRITE]);
     expect(r.proposal.only).toEqual([READ, GQL, WRITE]);
+    // The widened list is the ids in force and the added ones, as the try then holds it.
+    const more = accepted({ only: [WRITE] }, { inForce: [READ] });
+    expect(more.adds).toEqual([WRITE]);
+    expect(more.proposal.only).toEqual([READ, WRITE]);
+    expect(recordedProposeWhat(more.proposal, { adds: more.adds }).only).toEqual([READ, WRITE]);
     expect(refused({ only: [READ] }, { inForce: [READ, WRITE] })).toBe(
       "shop holds every operation you named already: use it (vimma_api_find)",
+    );
+  });
+});
+
+describe("a widening's limits (behaviour 19)", () => {
+  test("ids in force that the description no longer holds: a new recording replaced it", () => {
+    expect(refused({ only: [WRITE] }, { inForce: [READ, "get-api-old"] })).toBe(
+      "a new recording of shop replaced the one in force: propose the operations you need again",
+    );
+  });
+
+  test(`the widened list holds at most ${MAX_ONLY_IDS} ids`, () => {
+    const d = shop();
+    const read = d.operations[0] as RecordedOperation;
+    const ids = Array.from(
+      { length: MAX_ONLY_IDS + 1 },
+      (_, i) => `get-x-${String(i).padStart(3, "0")}`,
+    );
+    d.operations = ids.map((id) => ({ ...read, id }));
+    const inForce = ids.slice(0, MAX_ONLY_IDS - 1);
+    expect(
+      accepted({ only: [ids[MAX_ONLY_IDS - 1]] }, { description: d, inForce }).proposal.only,
+    ).toHaveLength(MAX_ONLY_IDS);
+    expect(refused({ only: ids.slice(MAX_ONLY_IDS - 1) }, { description: d, inForce })).toBe(
+      `shop would hold more than ${MAX_ONLY_IDS} operations: propose fewer`,
     );
   });
 });
@@ -262,6 +293,11 @@ describe("recordedFileText (behaviour 21)", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  test("read_ops keeps only ids of only", () => {
+    const { proposal } = accepted({ only: [READ] });
+    expect(recordedFileText(proposal, { readOps: [WRITE] })).not.toContain("read_ops");
   });
 
   test("a purpose with quotes and backslashes is written as a TOML string that reads back", () => {

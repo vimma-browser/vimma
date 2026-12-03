@@ -234,15 +234,17 @@ export function callWhat(request, { token = false, proposed, session, age } = {}
  * A recorded service's first read asks under a grant too, whoever proposed it, since it carries
  * the agent workspace's sign-in on the site (docs/specs/recorded-apis.md behaviour 25); its key
  * names that sign-in, so no cover of a published service of the same name and origin covers it.
- * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed"> & { source?: string }} service
- *   `source`: apis-file's, "recorded" for a recorded service
+ * @param {Pick<ApiService, "name" | "origin" | "auth" | "proposed">
+ *   & { source?: string, site?: string | null }} service  `source` and `site`: apis-file's;
+ *   either marks a recorded service
  * @param {Pick<ApiRequest, "read">} request
  * @param {{ proposedHere: boolean }} options  this connection's proposal wrote the entry
  * @returns {{ always?: true, covered?: string, grants?: true }}
  */
 export function callAsk(service, request, { proposedHere }) {
   if (!request.read) return { always: true };
-  if (service.source === "recorded") {
+  // A tried service may be built in memory without a file's `source`; its `site` says it too.
+  if (service.source === "recorded" || service.site) {
     return { always: true, covered: `api:${service.name}:${service.origin}:session`, grants: true };
   }
   if (service.auth !== "none" || (service.proposed && !proposedHere)) {
