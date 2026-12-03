@@ -119,5 +119,65 @@
       "line": 12,
       "path": "purpose"
     }
+  ],
+  "recorded-keys.toml": [
+    {
+      "line": 4,
+      "path": "spec"
+    },
+    {
+      "line": 5,
+      "path": "base"
+    },
+    {
+      "line": 6,
+      "path": "auth"
+    },
+    {
+      "line": 7,
+      "path": "token_header"
+    },
+    {
+      "line": 8,
+      "path": "token_query"
+    },
+    {
+      "line": 9,
+      "path": "write_allowance"
+    },
+    {
+      "line": 10,
+      "path": "headers"
+    }
+  ],
+  "recorded-site.toml": [
+    {
+      "line": 2,
+      "path": "site"
+    },
+    {
+      "line": 3,
+      "path": "only"
+    }
+  ],
+  "recorded-missing.toml": [
+    {
+      "line": 1,
+      "path": "source"
+    },
+    {
+      "line": 1,
+      "path": "source"
+    }
+  ],
+  "published-site.toml": [
+    {
+      "line": 3,
+      "path": "site"
+    },
+    {
+      "line": 4,
+      "path": "source"
+    }
   ]
 }
