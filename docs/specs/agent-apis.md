@@ -534,7 +534,11 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     A batch's question keeps `y` and `n` only, and an allowance never covers a batch, which
     asks every time as behaviour 38 says.
 41. A later write is covered when it is a single write of the same service and the same
-    operation id, and so the same method and path template. Its path arguments, its query and
+    operation id, with the method and path key (the path template and its fixed query) that
+    operation had when the allowance was made. The allowance records both and compares them,
+    because an operation id alone does not fix them: a description downloaded again, or a local
+    description edited, can give the same id another method or path without changing the
+    service's file. Its path arguments, its query and
     its body may differ from the request that was asked and are not shown before it is sent:
     this is what the allowance gives up. Each covered write is still built and checked as
     behaviour 13 says, counts towards `[mcp] api_per_minute`, and runs only while the service's
@@ -554,7 +558,10 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     `github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`, and in
     Vimma's chat a transcript line of the same text. While an allowance is in force, the status
     bar's agent segment shows it with the writes it has left, `▲ github issues/add-labels 7
-left`, and `:mcp` lists each allowance in force with its count.
+left`, and `:mcp` lists each allowance in force with its count. The transcript line of the
+    question answered with `m` ends `→ you allowed this and 10 more of issues/add-labels`, as
+    its `:mcp log` row says `allowed, and 10 more of its operation`, because a plain yes would
+    hide that the writes after it run without a question.
 
 ### Commands in place of file edits
 
@@ -725,9 +732,11 @@ request shows them)`), and the values are shown in its `:mcp request`, one `name
     in either case would mark common words of a reply and show an agent where it stood. The
     pair is stored with its kind, and a service that now says `auth = "token"` gets no pair
     (nor a basic service a token), because a password must never go as a bearer token or in an
-    address. An argument or a top-level body field named as `token_query`, in any case, is a
-    tool error, because servers may read names without case and frameworks may merge the body
-    into the query. `token_header` or `token_query`
+    address. An argument or a top-level body field named as `token_query` in any reading PHP
+    gives it (any case, cut at a NUL, leading spaces dropped, `.` and a space as `_`, the name
+    before a `[`, and an unmatched `[` as `_`) is a tool error, because servers may read names
+    without case, PHP reads `api.key` and `api[key` as `api_key`, and frameworks may merge the
+    body into the query. `token_header` or `token_query`
     beside `auth = "basic"` is an error at its line, because a place for a token beside basic
     authentication would read as sending one. `token_query` is a name of RFC 3986 unreserved
     characters, because the address must hold `<name>=[token]` the same encoded or not. To an
@@ -1652,7 +1661,11 @@ What the runs show:
     delimiters, because a description is written by someone else and a reply can hold text
     that any user of the service wrote (an issue's body). Operation ids, tags and parameter
     names are kept only when they are printable and short, so that a line of a result cannot
-    carry a paragraph of instructions.
+    carry a paragraph of instructions. A tool error that lists the description's parameter,
+    header, fixed query or body type names, or names one the agent did not give (an argument
+    the operation does not declare, a missing one, a header it requires), puts those names
+    inside the delimiters too, after Vimma's own words, because twenty short names in a row can
+    still read as a sentence.
 15. **A write always asks.** A write is asked every time with `always`, with `y` and `n` only,
     because the gate cannot tell what a service will do with a request and so treats each one
     as the form submissions it knows least about (mcp-consequence K3: a form whose content Vimma
@@ -2528,6 +2541,23 @@ already states the preference; `write = false` and `only` state its limits and a
 Vimma makes the API known where it applies and keeps the guarantees equal, so that the choice
 is about cost and never about what is asked. A `prefer` key can be added later if models turn
 out to choose badly, which the agent bench can measure.
+
+(Since changed: the instructions also say "When the user points you to a service's OpenAPI
+description, or the task needs a service that has no API set up and you find its description,
+propose it with vimma_api_propose if you have that tool, rather than reading its pages; the user
+chooses whether to try it, keep it or refuse it, and after a no, use its pages. To save a read's
+whole reply as a .csv or .json file, pass save_as to vimma_api_call rather than writing the file
+yourself.", because in Delivery 14's real runs Claude Code, which loads a tool's description
+only when it searches for the tool, sees the instructions and the tools' names alone: given the
+Petstore's description address, it read the service's pages and never proposed it, and asked
+for a CSV file it tried its own file tools, which Vimma's run refuses, and never found
+`save_as`. With these sentences, the same Petstore task proposed the service, and a task that
+named the API set up in Vimma saved the file with `save_as`. A proposal is named only for a
+description the user gave or the task needs, so that a description an agent meets on a page is
+not turned into a question it did not need, and only "if you have that tool", because the
+built-in agent is offered the API tools only while a service is set up (decision 11); the
+sentences are its system text too. Each proposal and each `save_as` still asks under any
+grant.)
 
 ## Security and privacy
 

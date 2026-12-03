@@ -49,6 +49,42 @@ describe("compileKeymap: a user binding on a default's key", () => {
     expect(keymap.warnings).toMatchObject([{ message: expect.stringMatching(/print_page/) }]);
   });
 
+  test("the kept keys are named alone, as a pair, or as a list", () => {
+    expect(compileKeymap({ keys: { reload: ["alt+1"] } }).warnings).toEqual([
+      {
+        path: "keys.reload[0]",
+        message: '"alt+1" takes select_tab_1\'s default key; select_tab_1 keeps prefix+1',
+      },
+    ]);
+    expect(compileKeymap({ keys: { reload: ["ctrl+t"] } }).warnings).toEqual([
+      {
+        path: "keys.reload[0]",
+        message: '"ctrl+t" takes new_tab\'s default key; new_tab keeps prefix+c and t',
+      },
+    ]);
+  });
+
+  test("a modal binding of the user's on a default [keys] key hides it there, taking nothing", () => {
+    // In its own mode the modal binding runs, and the [keys] one is still what a fallback runs.
+    const keymap = compileKeymap({ modal: { insert: { "ctrl+t": "reload" } } });
+    expect(keymap.warnings).toEqual([]);
+    expect(keymap.trie("insert").children.get("ctrl+t")?.action?.name).toBe("reload");
+    expect(keymap.fallback("insert", "ctrl+t")?.name).toBe("new_tab");
+    expect(keymap.trie("normal").children.get("ctrl+t")?.action?.name).toBe("new_tab");
+    expect(keymap.isOverridden("new_tab")).toBe(false);
+  });
+
+  test("a key left only in modes the default is not bound in takes nothing from it", () => {
+    // ctrl+j is web_search's outside text fields and the field's Enter in them; [unbind] takes it
+    // from both bindings everywhere else, so the user's ctrl+j shares no mode with web_search's.
+    const elsewhere = ["normal", "visual", "hint", "element", "panel", "resize", "index", "pdf"];
+    const keymap = compileKeymap({
+      keys: { reload: ["ctrl+j"] },
+      unbind: Object.fromEntries(elsewhere.map((mode) => [mode, ["ctrl+j"]])),
+    });
+    expect(keymap.warnings).toEqual([]);
+  });
+
   test("listing the default action's own keys takes the key without a warning", () => {
     const keymap = compileKeymap({
       keys: { new_tab: ["prefix+n"], next_tab: ["ctrl+tab", "ctrl+pagedown"] },

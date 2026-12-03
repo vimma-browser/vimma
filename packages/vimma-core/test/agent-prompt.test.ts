@@ -2301,3 +2301,66 @@ describe("the API questions at their edges (mutation-tested)", () => {
     );
   });
 });
+
+// builtin-agent Behaviour 31: a conversation's label is `<program> · <title>`, and its title is
+// often the task's first words, so on the line it read as part of the sentence
+// (`claude-code · Using the jsonplaceholder API, create a wants to send a request`). The question
+// names the program that asks; the line quotes the title after it, and the chat window's slot,
+// which shows only its own conversation's questions, leaves the title out.
+describe("a conversation's question names the program, the title apart", () => {
+  const title = "Using the jsonplaceholder API, create a";
+  const write = {
+    conn: "builtin:3",
+    tool: "vimma_api_call",
+    label: { client: `claude-code · ${title}` },
+    what: {
+      service: "jsonplaceholder",
+      method: "POST",
+      url: "https://jsonplaceholder.typicode.com/posts",
+      host: "jsonplaceholder.typicode.com",
+      write: { fields: [{ name: "title", value: '"Hello"' }] },
+      whole: '{\n  "title": "Hello"\n}',
+    },
+  };
+  const tail =
+    " wants to send a request: jsonplaceholder → POST https://jsonplaceholder.typicode.com/posts" +
+    '  title "Hello"';
+
+  test("in the chat window's slot, the program alone", () => {
+    expect(text(questionLine(write, { grantMinutes: 0, slot: true }))).toBe(`▲ claude-code${tail}`);
+  });
+
+  test("on the line, the program, then the title in quotes and brackets", () => {
+    const line = questionLine(write, { grantMinutes: 0 });
+    expect(text(line)).toBe(`▲ claude-code ("${title}")${tail}`);
+    expect(line.parts).toContainEqual({ text: "claude-code", isolate: "auto" });
+    expect(line.parts).toContainEqual({ text: title, isolate: "auto" });
+    expect(requestView(write)?.title).toBe(
+      `▲ claude-code ("${title}") wants to send a request: jsonplaceholder → POST ` +
+        "https://jsonplaceholder.typicode.com/posts",
+    );
+  });
+
+  test("a built-in conversation's other questions too", () => {
+    const opens = { ...open, conn: "builtin:4", label: { client: "built-in · Weekly groceries" } };
+    expect(text(questionLine(opens, { grantMinutes: 0 }))).toBe(
+      '◇ built-in ("Weekly groceries") wants vimma_open: https://docs.rs/serde/latest/serde/',
+    );
+    expect(text(questionLine(opens, { grantMinutes: 0, slot: true }))).toBe(
+      "◇ built-in wants vimma_open: https://docs.rs/serde/latest/serde/",
+    );
+  });
+
+  test("a conversation's label without a title is shown as it is", () => {
+    const plain = { ...write, label: { client: "built-in" } };
+    expect(text(questionLine(plain, { grantMinutes: 0 }))).toBe(`▲ built-in${tail}`);
+  });
+
+  test("an MCP client's name stays whole, even one shaped as a conversation's", () => {
+    const mcp = { ...write, conn: 5, label: { client: "claude-code · Foo (mcp)" } };
+    expect(text(questionLine(mcp, { grantMinutes: 0 }))).toBe(`▲ claude-code · Foo (mcp)${tail}`);
+    expect(text(questionLine({ ...write, conn: undefined }, { grantMinutes: 0 }))).toBe(
+      `▲ claude-code · ${title}${tail}`,
+    );
+  });
+});

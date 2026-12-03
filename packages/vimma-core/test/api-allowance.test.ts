@@ -7,7 +7,7 @@ import { AgentQueue, mcpActivity } from "../src/agent/agent.mjs";
 import type { Admission } from "../src/agent/agent.mjs";
 import { Transcript } from "../src/agent/agent-chat.mjs";
 import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.mjs";
-import { recordLine } from "../src/agent/agent-store.mjs";
+import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
@@ -533,7 +533,7 @@ describe("what each covered write shows (behaviour 42)", () => {
 });
 
 describe("Vimma's chat (behaviour 42)", () => {
-  test("a covered write is a transcript line with its notice's text, and m is a yes", () => {
+  test("m is a transcript line that names the allowance, and each covered write one with its notice's text", () => {
     const t = new Transcript();
     const request = labels(31);
     const what = { ...callWhat(request), more: offerFor(request) };
@@ -554,9 +554,11 @@ describe("Vimma's chat (behaviour 42)", () => {
       result: { id: "c2", name: CALL, isError: false, content: [] },
     });
     expect(t.entries.map((e) => [e.kind, e.outcome])).toEqual([
-      ["checkpoint", "→ you said yes"],
+      ["checkpoint", "→ you allowed this and 10 more of issues/add-labels"],
       ["step", "github POST https://api.github.com/repos/o/r/issues/32/labels (allowed, 1 of 10)"],
     ]);
+    // The answer is a yes: the task's summary does not say it stopped at a checkpoint.
+    expect(stoppedAtCheckpoint(t.entries)).toBe(false);
     expect(t.entries[1]?.text).toBe("called the github API at api.github.com");
     // The stored record: `m` is a yes, whose line comes with the write's status.
     expect(recordLine({ kind: "answered", tool: CALL, what, answer: "more" })).toBeNull();
@@ -720,5 +722,75 @@ describe("the review's second reading", () => {
       body: { v: 1 },
     });
     expect(allowanceOffer(gh, op, r, { granted: true, tried: false, batch: false })).toBeNull();
+  });
+});
+
+describe("an allowance names the operation's method and path", () => {
+  // The same operation id at another method or path template, as a description downloaded
+  // again or a local spec file edited can give it, with the same path parameters.
+  const moved = (method: "post" | "put", path: string) =>
+    buildIndex({
+      ...DESCRIPTION,
+      paths: {
+        [path]: {
+          [method]: {
+            operationId: "issues/add-labels",
+            summary: "Add labels to an issue",
+            parameters: pathParams("owner", "repo", "issue_number"),
+            requestBody: jsonBody,
+          },
+        },
+      },
+    });
+  const write = (ix: ReturnType<typeof buildIndex>, n: number | string) =>
+    buildRequest(gh, ix, "issues/add-labels", {
+      args: { owner: "o", repo: "r", issue_number: n },
+      body: { labels: ["triage"] },
+    });
+
+  test("the offer records the method and the path template of the write asked", () => {
+    const offer = offerFor(labels(1));
+    expect(offer?.method).toBe("POST");
+    expect(offer?.path).toBe("/repos/{owner}/{repo}/issues/{issue_number}/labels");
+  });
+
+  test("an operation whose method or path template changed is not covered", () => {
+    const offer = offerFor(labels(1));
+    if (!offer) throw new Error("no offer");
+    const held = { ...offer, rev: 0 };
+    const same = moved("post", "/repos/{owner}/{repo}/issues/{issue_number}/labels");
+    const sameOp = same.operations[0];
+    if (!sameOp) throw new Error("no operation");
+    expect(coveredBy(held, gh, sameOp, write(same, 2), 0)).toBe(true);
+    for (const ix of [
+      moved("put", "/repos/{owner}/{repo}/issues/{issue_number}/labels"),
+      moved("post", "/repos/{owner}/{repo}/collaborators/{issue_number}"),
+      moved("put", "/repos/{owner}/{repo}/collaborators/{issue_number}"),
+    ]) {
+      const op = ix.operations[0];
+      if (!op) throw new Error("no operation");
+      const later = write(ix, 2);
+      expect(coveredBy(held, gh, op, later, 0)).toBe(false);
+      expect(fitsAllowance(offer, writeShape(op, later, gh))).toBe(false);
+    }
+  });
+
+  test("an operation whose path key's fixed query changed is not covered", () => {
+    const first = moved("post", "/repos/{owner}/{repo}/issues/{issue_number}/labels?mode=a");
+    const firstOp = first.operations[0];
+    if (!firstOp) throw new Error("no operation");
+    const offer = allowanceOffer(gh, firstOp, write(first, 1), {
+      granted: true,
+      tried: false,
+      batch: false,
+    });
+    if (!offer) throw new Error("no offer");
+    expect(offer.path).toBe("/repos/{owner}/{repo}/issues/{issue_number}/labels?mode=a");
+    const held = { ...offer, rev: 0 };
+    expect(coveredBy(held, gh, firstOp, write(first, 2), 0)).toBe(true);
+    const later = moved("post", "/repos/{owner}/{repo}/issues/{issue_number}/labels?mode=b");
+    const op = later.operations[0];
+    if (!op) throw new Error("no operation");
+    expect(coveredBy(held, gh, op, write(later, 2), 0)).toBe(false);
   });
 });

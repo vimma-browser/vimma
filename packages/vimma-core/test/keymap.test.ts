@@ -803,6 +803,17 @@ describe("keysOutsidePrefix", () => {
     expect(m.has("ctrl+alt+j")).toBe(true);
   });
 
+  test("a key several bindings start with names the first binding's action", () => {
+    // The [keys] binding comes before the modal one that shadows it.
+    expect(
+      outside({
+        keys: { close_tab: ["ctrl+alt+j"] },
+        modal: { normal: { "ctrl+alt+j": "scroll_down" } },
+      }).get("ctrl+alt+j"),
+    ).toBe("close_tab");
+    expect(outside().get("g")).toBe("scroll_top");
+  });
+
   test("a chord [firefox] enable gives back to Firefox is no Vimma binding", () => {
     expect(outside().get("ctrl+t")).toBeDefined();
     expect(outside({ firefox: { enable: ["ctrl+t"] } }).has("ctrl+t")).toBe(false);

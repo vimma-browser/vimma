@@ -470,8 +470,9 @@ describe("hint labels", () => {
     );
   });
 
-  test("a blank secondary or checkbox label names no key", () => {
+  test("a blank main, secondary or checkbox label names no key", () => {
     expect(doorhangerHint({ main: "OK", secondary: "  ", toggle: " " })).toBe("y ok · Tab buttons");
+    expect(doorhangerHint({ main: "  ", secondary: "Block" })).toBe("n block · Tab buttons");
     expect(dialogHint({ accept: "OK", cancel: "  " })).toBe("y ok");
   });
 });

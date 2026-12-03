@@ -11,7 +11,7 @@
  * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
  */
 
-import { AGENT_GLYPH } from "./agent.mjs";
+import { AGENT_GLYPH, isBuiltinConn } from "./agent.mjs";
 import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
@@ -63,7 +63,8 @@ const MAX_COUNT_DIGITS = 4;
  *   Which keys a question has depends on its tool; the values are the page's or the agent's.
  *   A `pay`, `submit`, `sent` or `here` that is not an object (`true`) still reads as one without
  *   keys: none of the keys read is a property of a boolean, number or string.
- * @typedef {{ tool: string, label: Label, what: What }} Asked
+ * @typedef {{ tool: string, label: Label, what: What, conn?: unknown }} Asked  `conn`: the gate
+ *   connection that asks, which tells a conversation of Vimma's own agent from an MCP client
  * @typedef {{ text: string, strong?: boolean, warn?: boolean, isolate?: "auto" | "ltr" }} Part
  *   `isolate`: text an agent or a page chose, drawn as its own bidi run (security.md M4): `auto`
  *   for names and titles (<bdi>), `ltr` for URLs; `warn`: a checkpoint's glyph and verb, in the
@@ -107,6 +108,33 @@ const workspaceName = (s) => clean(s) || AGENT_WORKSPACE;
 export function clientName(label) {
   return clean(label?.client) || clean(label?.via) || "an agent";
 }
+
+/**
+ * Who asks, as a question names it (docs/specs/builtin-agent.md Behaviour 31). A conversation's
+ * label is `claude-code · Weekly groceries`, and its title is often the task's first words, which
+ * read as part of the sentence (`claude-code · Using the API, create a wants to send a request`):
+ * the program is named, then the title in quotes, apart. The chat window's slot shows only its own
+ * conversation's questions (Behaviour 27), so there the program alone. Only a connection of the
+ * built-in agent is read this way: an MCP client's name is its own and stays whole.
+ * @param {Asked} q @param {boolean} slot
+ * @returns {Part[]}
+ */
+function askerParts(q, slot) {
+  const who = clientName(q.label);
+  // builtinLabel's prefix (`built-in` or a CLI's id) has no separator, so the first one ends it.
+  const at = typeof q.conn === "string" && isBuiltinConn(q.conn) ? who.indexOf(" · ") : -1;
+  if (at < 0) return [{ text: who, isolate: "auto" }];
+  const program = /** @type {Part} */ ({ text: who.slice(0, at), isolate: "auto" });
+  if (slot) return [program];
+  const title = { text: cutTitle(who.slice(at + 3)), isolate: /** @type {const} */ ("auto") };
+  return [program, { text: ' ("' }, title, { text: '")' }];
+}
+
+/** @param {Asked} q  who asks, as `:mcp request`'s title names it */
+const askerText = (q) =>
+  askerParts(q, false)
+    .map((p) => p.text)
+    .join("");
 
 /**
  * Whether the question may open by itself now (decision 14); otherwise it waits as
@@ -597,7 +625,7 @@ export function requestView(q) {
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
     // agent-apis behaviour 38: every request of the batch, numbered, with its body whole.
     return {
-      title: `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${batchVerb(w)}: ${clean(w.service)}`,
+      title: `${CHECKPOINT_GLYPH} ${askerText(q)} ${batchVerb(w)}: ${clean(w.service)}`,
       body: typeof w.whole === "string" ? shownWhole(w.whole) : "",
     };
   }
@@ -606,7 +634,7 @@ export function requestView(q) {
       w.token === true ? "wants to send a request with your token" : "wants to send a request";
     return {
       title:
-        `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${verb}: ${clean(w.service)} → ` +
+        `${CHECKPOINT_GLYPH} ${askerText(q)} ${verb}: ${clean(w.service)} → ` +
         `${clean(w.method)} ${clean(w.url)}`,
       body: typeof w.whole === "string" ? shownWhole(w.whole) : "no body",
     };
@@ -620,14 +648,14 @@ export function requestView(q) {
     );
     return {
       title:
-        `${CHECKPOINT_GLYPH} ${clientName(q.label)} ${proposeVerb(w)}: "${clean(w.name)}" → ` +
+        `${CHECKPOINT_GLYPH} ${askerText(q)} ${proposeVerb(w)}: "${clean(w.name)}" → ` +
         `requests go to ${clean(w.base)}`,
       body: shownWhole(`${w.widen === true ? "only, widened" : "only"}:\n${lines.join("\n")}`),
       answer: w.widen === true ? "t or n" : "t, k or n",
     };
   }
   if (q.tool !== SAVE_TOOL || typeof w.whole !== "string") return null;
-  const parts = [{ text: `${CHECKPOINT_GLYPH} ${clientName(q.label)}` }, ...saveParts(w)];
+  const parts = [{ text: `${CHECKPOINT_GLYPH} ${askerText(q)}` }, ...saveParts(w)];
   return { title: parts.map((p) => p.text).join(""), body: shownWhole(w.whole) };
 }
 
@@ -678,6 +706,18 @@ export function moreNotice(q) {
 }
 
 /**
+ * The built-in agent's transcript line of an `m` answer (docs/specs/agent-apis.md behaviour 42):
+ * what the user allowed, in the words of the question's hint, `→ you allowed this and 10 more
+ * of issues/add-labels`.
+ * @param {Pick<Asked, "what">} q
+ */
+export function moreAnswerText(q) {
+  const more = q.what?.more;
+  const m = more && typeof more === "object" ? /** @type {Record<string, unknown>} */ (more) : {};
+  return `→ you allowed this and ${Number(m.count) || 0} more of ${clean(m.op)}`;
+}
+
+/**
  * Whether a question offers `m` (docs/specs/agent-apis.md behaviours 39 and 50): a single API
  * write's, asked under a grant with an allowance it may make.
  * @param {Pick<Asked, "tool" | "what">} q
@@ -695,7 +735,7 @@ export const offersMore = (q) =>
  * the verb in the warning colour; a payment names the button (the keys of a key step), the site
  * in bold and the total the page states; a form its place, title and destination, then what it
  * sends. A payment that also sends a form says so after the payment.
- * @param {Asked} q @param {string} who
+ * @param {Asked} q @param {Part[]} who  who asks (askerParts)
  * @param {boolean} slot  in the chat window's prompt slot, where `:` opens `:mcp request`'s view
  * @returns {{ parts: Part[], hint: string }}
  */
@@ -705,7 +745,7 @@ function checkpointLine(q, who, slot) {
     const parts = [
       /** @type {Part} */ ({ text: CHECKPOINT_GLYPH, warn: true }),
       { text: " " },
-      /** @type {Part} */ ({ text: who, isolate: "auto" }),
+      ...who,
       ...saveParts(w),
     ];
     // M13: ClamAV could not scan the written file; keeping it is asked, default no.
@@ -724,7 +764,7 @@ function checkpointLine(q, who, slot) {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
         { text: " " },
-        { text: who, isolate: "auto" },
+        ...who,
         { text: " " },
         { text: proposeVerb(w), warn: true },
         { text: ": " },
@@ -745,7 +785,7 @@ function checkpointLine(q, who, slot) {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
         { text: " " },
-        { text: who, isolate: "auto" },
+        ...who,
         { text: " " },
         { text: batchVerb(w), warn: true },
         { text: ": " },
@@ -763,7 +803,7 @@ function checkpointLine(q, who, slot) {
       parts: [
         { text: CHECKPOINT_GLYPH, warn: true },
         { text: " " },
-        { text: who, isolate: "auto" },
+        ...who,
         { text: " " },
         { text: verb, warn: true },
         { text: ": " },
@@ -780,7 +820,7 @@ function checkpointLine(q, who, slot) {
   const parts = [
     { text: CHECKPOINT_GLYPH, warn: true },
     { text: " " },
-    { text: who, isolate: "auto" },
+    ...who,
     { text: " " },
     { text: pay ? "wants to pay" : "wants to send a form", warn: true },
     { text: ": " },
@@ -904,7 +944,7 @@ export const fillFits = (what) => fillLine(what, "", false).fits;
  * @returns {{ parts: Part[], hint: string, label: string }}
  */
 export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE, slot = false }) {
-  const who = clientName(q.label);
+  const who = askerParts(q, slot);
   /** @type {Part[]} */
   let parts;
   // mcp-grants G3: a grant covers every tool of the connection; its notice says what still asks.
@@ -939,11 +979,7 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
     ({ parts, hint } = checkpointLine(q, who, slot));
   } else {
     /** @type {Part[]} */
-    const head = [
-      { text: `${AGENT_GLYPH} ` },
-      { text: who, isolate: "auto" },
-      { text: ` wants ${q.tool}: ` },
-    ];
+    const head = [{ text: `${AGENT_GLYPH} ` }, ...who, { text: ` wants ${q.tool}: ` }];
     if (q.tool === "vimma_open") {
       const url = clean(w.url);
       parts = [...head, ...urlParts(url, clean(w.host))];
@@ -997,7 +1033,7 @@ export function questionLine(q, { grantMinutes, agentWorkspace = AGENT_WORKSPACE
         ...(w.token === true || proposed
           ? [
               { text: `${AGENT_GLYPH} ` },
-              { text: who, isolate: /** @type {const} */ ("auto") },
+              ...who,
               {
                 text: ` wants to read ${clean(w.service)}${w.token === true ? " with your token" : ""}${proposed}: `,
               },

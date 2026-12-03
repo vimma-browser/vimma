@@ -485,7 +485,12 @@ export function hostsOf(urls) {
  */
 export function stoppedAtCheckpoint(entries) {
   const last = [...entries].reverse().find((e) => e.kind === "step" || e.kind === "checkpoint");
-  return last?.kind === "checkpoint" && last.outcome !== "→ you said yes";
+  // `→ you allowed this and 10 more of …`: `m` on an API write, a yes (agent-apis behaviour 42).
+  return (
+    last?.kind === "checkpoint" &&
+    last.outcome !== "→ you said yes" &&
+    !last.outcome?.startsWith("→ you allowed ")
+  );
 }
 
 /**

@@ -1,6 +1,5 @@
 // Runs e2e scenarios one after another, each in a fresh session, with a per-scenario timeout
-// and a total budget (the suite stays under 5 minutes, docs/architecture/testing.md). Pending
-// scenarios are reported, never passed.
+// and a total budget (docs/architecture/testing.md). Pending scenarios are reported, never passed.
 import { runSteps } from "./scenario.ts";
 import type { Control, Scenario, StepContext, UpdateControl } from "./scenario.ts";
 
@@ -19,8 +18,13 @@ export type Session = {
   teardown: () => Promise<void>;
 };
 
-/** The whole suite stays under 5 minutes (ARCHITECTURE.md, "Testing"). */
-export const DEFAULT_BUDGET_MS = 5 * 60 * 1000;
+/**
+ * The whole suite's wall time, warm-up aside. 7.5 minutes, because the slowest CI runs took about
+ * 9.4 s a scenario (start and quit included), so 5 minutes no longer fit the 33 scenarios; 450 s
+ * fits 47 at that pace (test/runner.test.ts, "the default budget"). Each scenario keeps its own
+ * hard timeout: the budget only stops a suite that has grown or slowed down as a whole.
+ */
+export const DEFAULT_BUDGET_MS = 450 * 1000;
 export const DEFAULT_SCENARIO_SECONDS = 60;
 /** How long a timed-out scenario may take to stop before the runner moves on. */
 export const DEFAULT_SETTLE_MS = 10_000;

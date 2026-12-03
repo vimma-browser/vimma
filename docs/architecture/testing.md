@@ -223,7 +223,7 @@ tools/e2e/`, with a real Xvfb and vimma-ctl), and after the mochitests the scena
 and reads state with vimma-ctl, and can restart the browser on the same profile, or kill it as a
 crash would. A screenshot is compared with `tests/e2e/baselines/<name>.png` (`screenshot.ts`): a
 pixel differs when a channel is more than 2 off, and more than 0.5 % of differing pixels fails.
-A scenario marked pending is reported as a notice and passes nothing; the suite has a 5-minute
+A scenario marked pending is reported as a notice and passes nothing; the suite has a 7.5-minute
 budget; `--update-baselines` is refused when `CI` is set, so a baseline changes only in a
 reviewed commit that says why.
 

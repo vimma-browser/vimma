@@ -250,6 +250,13 @@ such a result, and nothing otherwise.)
   loads it. It names no page, so a private window keeps it. Added without a version bump, like
   `loading`.
   [tab-sleep](tab-sleep.md), behaviour 15 and decision 18.)
+  (Since changed: a tab that SessionStore restores, a sleeping tab woken by selecting it or the
+  selected tab of a restored window, is `loading` from the start of its restore until its page
+  commits, and then as any page. Firefox marks such a tab busy late or not at all, so `state`
+  reported it loaded while its page was still to come, and a script that waited for that went
+  on too early. A restore stopped before its page committed (a download, a hand-off to another
+  app) stays `loading`, as SessionStore still counts the tab restoring;
+  [#1863](https://github.com/vimma-browser/vimma/issues/1863).)
   (Since changed: a tab in a temporary container is listed with `temporary: true`, and the
   field is left out for every other tab. Added without a version bump, like `asleep`; behind
   `vimma.feature.temporary_containers` until that feature is on.

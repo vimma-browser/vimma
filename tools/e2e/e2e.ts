@@ -83,6 +83,7 @@ import {
 import { agentConfig, modelPort, startScriptedModel } from "./model.ts";
 import { PAGE_PORT, fixtureText, fixtureUrl, pagePort, startPageServer } from "./pages.ts";
 import {
+  DEFAULT_BUDGET_MS,
   exitCode,
   formatReport,
   githubAnnotations,
@@ -120,7 +121,7 @@ const OPTIONS = {
   headless: { type: "boolean", default: false },
   "update-baselines": { type: "boolean", default: false },
   "run-pending": { type: "boolean", default: false },
-  budget: { type: "string", default: "300" },
+  budget: { type: "string", default: String(DEFAULT_BUDGET_MS / 1000) },
   "discovery-timeout": { type: "string", default: "30" },
   scenarios: { type: "string", default: join(REPO, "tests/e2e/scenarios") },
   baselines: { type: "string", default: join(REPO, "tests/e2e/baselines") },

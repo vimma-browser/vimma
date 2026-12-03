@@ -108,7 +108,9 @@ jobs:
     # head. Only opened and synchronize skip: they bring a new head, so no real result is replaced.
     if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Passing runs took 35 to 44.4 min (60 runs, 2026-12-01 and 02) with the e2e step held to its
+    # 5-minute budget; that budget is now 7.5 min (tools/e2e/runner.ts), so the job gets 5 more.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
