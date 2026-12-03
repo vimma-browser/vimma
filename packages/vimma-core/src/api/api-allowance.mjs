@@ -86,12 +86,15 @@ const ACCOUNT_WORDS = Object.freeze([
   "twofactor",
   "two factor",
   "user name",
+  "totp",
 ]);
 /**
- * Account names wordsOf cannot read, since it drops digits (`2fa` would be `fa`): at one end of
- * a word at least, so that a hex id such as `8c2fa1d0` is not one.
+ * The account name wordsOf cannot read, since it drops digits (`2fa` would be `fa`): at the start
+ * of a word, or before its end or a capital (`enable2faForUser`), so that a hex id such as
+ * `8c2fa1d0` is not one.
  */
-const ACCOUNT_RAW = /(?<![\p{L}\p{N}])(?:2fa|totp)|(?:2fa|totp)(?![\p{L}\p{N}])/iu;
+// Without the i flag, under which \p{Ll} would match a capital too.
+const ACCOUNT_RAW = /(?<![\p{L}\p{N}])2[fF][aA]|2[fF][aA](?![\p{Ll}\p{N}])/u;
 /**
  * A value that may name the action (`"add"`, a GraphQL enum `REMOVE_ALL_LINES`, `cart:remove`,
  * `köp`): once trimmed, up to 128 characters without a space. Its words are read for the lists
@@ -225,6 +228,9 @@ export function readsAsLasting(op, request) {
     // Values are read by phrase only: an irregular form (`bought`) is too common a value
     // (`FREQUENTLY_BOUGHT`) to cost a question.
     if (parts.values.some(valuePhrase)) return true;
+    // A value of a few words that names an account field (`{ key: "email", value: … }`) may
+    // choose what a settings write changes, as a field name does.
+    if (parts.values.some((v) => wordsOf(v).length <= 3 && account(v))) return true;
     return [...names, ...parts.names].some(account);
   }
   return names.some(lasting) || names.some(account);
@@ -340,7 +346,10 @@ function recordedParts(op, request) {
   let overflow = false;
   /** @type {string[]} */
   // Every query value is read: they are short, and one may name the action whatever it holds.
-  const values = [...url.searchParams.values()].slice(0, FIELD_NAMES);
+  const all = [...url.searchParams.values()];
+  const values = all.slice(0, FIELD_NAMES);
+  // More query values than are read: nothing is covered, as with a body over the cap.
+  if (all.length > FIELD_NAMES) overflow = true;
   /** @param {unknown} value @param {(string | number)[]} path */
   const walk = (value, path) => {
     if (typeof value === "string" && ACTION_VALUE.test(value.trim())) {

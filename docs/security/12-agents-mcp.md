@@ -3112,14 +3112,16 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     larger offers no `m`), with `passwd`, `pwd`, `pass`, `pw`, `passcode`, `mobile`, `msisdn`,
     `telephone`, `tel`, `mail`, `login`, `username` (and `user name`), `otp`, `mfa`,
     `twofactor` (and `two factor`), `2fa` and `totp` beside them. The words of the list and the
-    payment phrases (not their irregular forms, nor the account words, which name fields) are
-    also read from the first 2,000 query values and from each body or variable value that,
-    trimmed, is up to 128 characters without a space (such as `add`, `cart:remove`, a GraphQL
-    enum `REMOVE_ALL_LINES` or `köp`), since such a value may name the action; free text with
-    spaces, such as a note, is not read, and a body with more than 2,000 such values offers
-    no `m`. So a one-word value such as `CANCEL_LINE` withholds `m` too, a question accepted
-    for the action it may name. `2fa` and `totp` count only at one end of a word, so that a
-    hex id is not read as one.
+    payment phrases (not their irregular forms) are also read from the query values and from
+    each body or variable value that, trimmed, is up to 128 characters without a space (such
+    as `add`, `cart:remove`, a GraphQL enum `REMOVE_ALL_LINES` or `köp`), since such a value
+    may name the action, and the account words from such a value of up to three words
+    (`EMAIL`, `user.email`), which may choose the field a settings write changes; free text
+    with spaces, such as a note, is not read. A request with more than 2,000 query values or
+    such body values offers no `m`. So a one-word value such as `CANCEL_LINE` withholds `m`
+    too, a question accepted for the action it may name. `totp` is an account word; `2fa`
+    counts at the start of a word or before its end or a capital, so that a hex id is not
+    read as one.
     A query or field name that overrides the method (`_method`, `X-HTTP-Method-Override`)
     withholds `m`, since it could make a covered write a `DELETE`. A derived value (RA12), a GraphQL operation
     of unknown type and a description older than 30 days do not withhold `m`.

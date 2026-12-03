@@ -1403,11 +1403,14 @@ describe("a recorded service", () => {
     expect(
       offerLine({ productId: "123", quantity: 2, unit: "pcs", source: "search" }),
     ).not.toBeNull();
-    // An account word in a value names no field to change: read for the lists only.
-    expect(offerLine({ productId: "123", notify: "EMAIL" })).not.toBeNull();
+    // A value of a few words that names an account field withholds m, as a field name does;
+    // an id that holds 2fa inside it does not.
+    expect(offerLine({ productId: "123", notify: "EMAIL" })).toBeNull();
+    expect(offerLine({ productId: "123", source: "user.email" })).toBeNull();
     expect(
-      offerLine({ productId: "8c2fa1d0-1111-4a2b-9c3d-123456789abc", source: "mobile" }),
+      offerLine({ productId: "8c2fa1d0-1111-4a2b-9c3d-123456789abc", source: "search" }),
     ).not.toBeNull();
+    expect(offerLine({ productId: "8C2FA1D0", source: "search" })).not.toBeNull();
     expect(offerLine({ productId: "123", source: "FREQUENTLY_BOUGHT" })).not.toBeNull();
     for (const source of [
       "cart/remove",
@@ -1418,6 +1421,13 @@ describe("a recorded service", () => {
     ]) {
       expect(offerLine({ productId: "123", source }), source).toBeNull();
     }
+    // More query values than are read: nothing matches.
+    const req = lines("771");
+    const many = { ...req, url: `${req.url}?${"a=1&".repeat(2000)}a=cancel1` };
+    expect(writeShape(entry(LINES.id), many, SHOP).matched).toBe(false);
+    expect(
+      writeShape(entry(LINES.id), { ...req, url: `${req.url}?${"a=1&".repeat(10)}` }, SHOP).matched,
+    ).toBe(true);
     // A long list of ids offers no m rather than stall, and never throws.
     const ids = Array.from({ length: 60_000 }, (_, i) => `id${i}`);
     expect(offerLine({ productId: ids })).toBeNull();
@@ -1432,6 +1442,9 @@ describe("a recorded service", () => {
       "two_factor_code",
       "code2fa",
       "totpSecret",
+      "userTotpSecret",
+      "enable2faForUser",
+      "ENABLE_2FA",
     ]) {
       const op = rest({
         id: "post-api-x",
