@@ -225,7 +225,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       lifetime: "connection",
       detail:
         "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
-        "get-api-products-p1 (reads); post-api-basket-items (writes, asked each time) · " +
+        "get-api-products-p1 (reads); post-api-basket-items (writes, asked) · " +
         'for "weekly groceries"',
     });
   });
@@ -249,7 +249,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     });
     expect(what.detail).toBe(
       "shop (recorded) on shop.example · adds 2 of 3 operations: api:query-SearchProducts " +
-        '(reads); post-api-basket-items (writes, asked each time) · for "weekly groceries"',
+        '(reads); post-api-basket-items (writes, asked) · for "weekly groceries"',
     );
   });
 
@@ -259,7 +259,7 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     );
     expect(recordedProposeWhat(accepted({ only: [WRITE] }).proposal).detail).toBe(
       "shop (recorded) on shop.example · 1 of 3 operations: post-api-basket-items (writes, " +
-        'asked each time) · for "weekly groceries"',
+        'asked) · for "weekly groceries"',
     );
   });
 });

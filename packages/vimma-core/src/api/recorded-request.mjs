@@ -14,6 +14,9 @@
  *   segment and the address is confined exactly as a published service's is; a GraphQL call is
  *   built through it too, as a fixed operation whose only parameters are Vimma's;
  * - with a JSON body (GraphQL: variables) whose top-level names are among the recorded ones;
+ * - with no path argument that names another operation's literal segment at its place, and, for
+ *   a method other than GET and HEAD, none that holds an order or payment word, because a segment
+ *   recorded as a parameter takes any value the agent passes and may hold the action;
  * - and the result is checked once more: `https:`, no user name or port, the recorded host.
  *
  * The index is recordedIndex's, which the host builds in memory, but each entry used is checked
@@ -26,6 +29,7 @@ import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { graphqlSendable } from "./recorded-index.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
+import { readsAsPaying } from "./recorded-shape.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
@@ -143,6 +147,98 @@ function derivedOf(list, index, unusable) {
   );
 }
 
+/** Methods whose path arguments may hold behaviour 8's words: those that are reads by method. */
+const READ_METHODS = ["GET", "HEAD"];
+
+/**
+ * A path argument as a server may read it: as given, and decoded once and twice, since the
+ * recorder decodes a segment twice too and some servers decode again.
+ * @param {string} text @returns {string[]}
+ */
+function valueForms(text) {
+  const forms = [text];
+  for (let i = 0; i < 2; i++) {
+    const last = /** @type {string} */ (forms.at(-1));
+    try {
+      const next = decodeURIComponent(last);
+      if (next === last) break;
+      forms.push(next);
+    } catch {
+      break;
+    }
+  }
+  return forms;
+}
+
+/**
+ * A segment as a server routes it: without a `;` matrix part, without a final `.ext` (Rails and
+ * Shopify route `/cart/add.js` as `/cart/add`), without spaces around it or trailing slashes or
+ * dots, lower case.
+ * @param {string} segment
+ */
+function routedAs(segment) {
+  // NFKC, as a server may fold `ａｄｄ` to `add`; IIS trims trailing dots and spaces, so the
+  // trims and the extension's removal repeat until nothing changes (`add.js.` is `add`).
+  // Control and format characters too: a server that reads the path as a C string cuts it at a
+  // NUL, and a zero-width character is invisible in a question.
+  let s = (
+    segment
+      .normalize("NFKC")
+      .replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .split(";")[0] ?? ""
+  ).trim();
+  for (let last = ""; last !== s;) {
+    last = s;
+    s = s.replace(/[.\s/\\]+$/, "").replace(/\.[A-Za-z0-9]{1,8}$/, "");
+  }
+  return s.toLowerCase();
+}
+
+/**
+ * Refuses a path argument that could turn the operation into another (behaviour 23, RA9): one
+ * equal, without regard to case and as a server routes it (routedAs, valueForms), to a literal
+ * segment that another operation of the index has
+ * at that place for the same method and host (the whole index, not only `only`, since a recording
+ * is nobody's approval), and, for a method other than GET or HEAD, one holding a word or phrase
+ * of behaviour 8, whatever the operation's label, since `read_ops` is the user's word on what an
+ * operation does and not on what an agent's value makes of it.
+ * @param {string} service  its name, for the error
+ * @param {Operation} op @param {string} host @param {ApiIndex} index
+ * @param {Record<string, unknown>} args
+ */
+function checkPathArgs(service, op, host, index, args) {
+  const segments = op.path.split("/");
+  for (const [place, segment] of segments.entries()) {
+    const m = /^\{([^{}]*)\}$/.exec(segment);
+    if (!m) continue;
+    const name = /** @type {string} */ (m[1]);
+    const value = args[name];
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+      continue;
+    }
+    const forms = valueForms(String(value));
+    if (!READ_METHODS.includes(op.method) && forms.some((f) => readsAsPaying(f))) {
+      fail(
+        `${name} holds an order or payment word, which a recorded ${op.method} never sends in its ` +
+          "path; nothing was sent. Use the site's pages",
+      );
+    }
+    const routed = new Set(forms.map(routedAs));
+    const named = index.operations.some((other) => {
+      if (other === op || other.id === op.id || other.method !== op.method) return false;
+      if (!isObj(other.recorded) || other.recorded.host !== host) return false;
+      const literal = other.path.split("/")[place];
+      return literal !== undefined && !/[{}]/.test(literal) && routed.has(routedAs(literal));
+    });
+    if (named) {
+      fail(
+        `${name} is a segment of another operation of ${service} at that place, so the call ` +
+          "would be that operation; nothing was sent. Call that operation instead",
+      );
+    }
+  }
+}
+
 /**
  * A recorded operation's request (behaviour 23). Same errors and same frozen result as
  * buildRequest, which it calls with `base: "https://" + recorded.host`.
@@ -194,6 +290,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   const host = /** @type {string} */ (rec.host);
   if (rec.read && NEVER_READ.includes(op.method)) unusable();
   const derived = derivedOf(rec.derived, index, unusable);
+  if (isObj(args)) checkPathArgs(service.name, op, host, index, args);
 
   if (body !== undefined && body !== null) {
     if (!isObj(body)) return fail("body is an object");
@@ -313,6 +410,20 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   }
   return Object.freeze({
     ...request,
-    recorded: Object.freeze({ site, from: /** @type {string} */ (rec.from), derived }),
+    recorded: Object.freeze({
+      site,
+      from: /** @type {string} */ (rec.from),
+      derived,
+      // What a GraphQL write's question names (behaviour 26): its name, and whether its type
+      // is known; the variables are read back from the request itself.
+      ...(rec.graphql === undefined
+        ? {}
+        : {
+            graphql: Object.freeze({
+              name: /** @type {GraphqlShape} */ (rec.graphql).name,
+              type: /** @type {GraphqlShape} */ (rec.graphql).type,
+            }),
+          }),
+    }),
   });
 }

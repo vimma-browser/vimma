@@ -1148,7 +1148,7 @@ describe("source = recorded", () => {
       proposed: true,
       purpose: "weekly groceries",
       enabled: true,
-      writeAllowance: false,
+      writeAllowance: true,
       headers: [],
     });
   });
@@ -1283,21 +1283,27 @@ describe("source = recorded", () => {
     ).toHaveLength(100);
   });
 
-  test("write defaults to false, may be turned on, and a recorded service has no standing allowance", () => {
+  test("write defaults to false and may be turned on; write_allowance defaults to true and false is kept", () => {
     expect(parseServiceFile("shop.toml", shop([]), on).service).toMatchObject({
       write: false,
-      writeAllowance: false,
+      writeAllowance: true,
     });
     expect(parseServiceFile("shop.toml", shop(["write = true"]), on).service).toMatchObject({
       write: true,
-      writeAllowance: false,
+      writeAllowance: true,
     });
-    expect(recordedErrors(shop(["write_allowance = true"]))).toEqual([
-      "4 write_allowance: a recorded service has no standing allowance: each write asks",
-    ]);
+    expect(recordedErrors(shop(["write_allowance = true"]))).toEqual([]);
     expect(
-      parseServiceFile("shop.toml", shop(["write_allowance = false"]), on).service,
-    ).toMatchObject({ writeAllowance: false });
+      parseServiceFile("shop.toml", shop(["write_allowance = true"]), on).service,
+    ).toMatchObject({ writeAllowance: true });
+    const off = parseServiceFile("shop.toml", shop(["write_allowance = false"]), on);
+    expect(off.service).toMatchObject({ writeAllowance: false });
+    // A file with an error keeps the key it read, as a published service's does.
+    const broken = (lines: string[]) =>
+      parseServiceFile("shop.toml", shop(['base = "https://shop.example"', ...lines]), on).partial;
+    expect(broken(["write_allowance = false"])).toMatchObject({ writeAllowance: false });
+    expect(broken([])).toMatchObject({ writeAllowance: true });
+    expect(broken(['write_allowance = "yes"'])?.writeAllowance).toBeUndefined();
   });
 
   test("a recorded file with an error keeps what passed its own checks", () => {
@@ -1312,7 +1318,7 @@ describe("source = recorded", () => {
       tokenQuery: null,
       only: ["get-api-products-p1"],
       write: false,
-      writeAllowance: false,
+      writeAllowance: true,
       proposed: false,
       purpose: null,
     });

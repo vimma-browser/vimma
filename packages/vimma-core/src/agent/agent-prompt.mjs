@@ -370,7 +370,8 @@ function recordedParts(w) {
     return parts.length ? [...parts, { text: ` (${kind})` }] : [];
   };
   const r = group(reads, "reads");
-  const wr = group(writes, "writes, asked each time");
+  // A write asks, and under a grant `m` may cover more of its operation (behaviours 26 and 36).
+  const wr = group(writes, "writes, asked");
   return {
     parts: [
       { text: clean(w.name), isolate: "ltr" },
@@ -431,7 +432,8 @@ function writeVerb(w) {
  */
 function writeParts(w, { long = true } = {}) {
   const write =
-    /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown }} */ (
+    /** @type {{ fields?: unknown, more?: unknown, long?: unknown, headers?: unknown,
+     *   graphql?: unknown, unknown?: unknown }} */ (
       w.write &&
       // Stryker disable next-line ConditionalExpression: a write that is no object reads as {} does: it has no fields, more, long or headers
       typeof w.write === "object"
@@ -455,6 +457,12 @@ function writeParts(w, { long = true } = {}) {
     });
   }
   const fields = Array.isArray(write.fields) ? write.fields : [];
+  // recorded-apis behaviour 26: a GraphQL write names its operation, then its variables as a
+  // body's fields; one of unknown type says that nobody can tell what it does.
+  const graphql = typeof write.graphql === "string" ? clean(write.graphql) : "";
+  if (graphql && write.unknown === true) {
+    longPart.unshift({ text: " · Vimma cannot tell whether it reads or writes", warn: true });
+  }
   /** @type {Part[]} */
   const parts = [
     { text: clean(w.service), isolate: "auto" },
@@ -465,8 +473,11 @@ function writeParts(w, { long = true } = {}) {
     // shows the address a write goes to exactly as sent.
     ...urlParts(clean(w.url), clean(w.host)),
     { text: "  " },
+    ...(graphql ? [{ text: graphql, isolate: /** @type {const} */ ("ltr") }, { text: "  " }] : []),
   ];
-  if (!fields.length && !Number(write.more)) return [...parts, { text: "no body" }, ...longPart];
+  if (!fields.length && !Number(write.more)) {
+    return [...parts, { text: graphql ? "no variables" : "no body" }, ...longPart];
+  }
   // Every field, however long the line: it wraps, and a field left out of sight would be sent
   // unseen (Delivery 6's review). callWhat refuses a body with more than it can list.
   const left = Number(write.more) || 0;
@@ -833,16 +844,30 @@ function moreHint(more) {
 
 /**
  * The notice after `m` (docs/specs/agent-apis.md behaviours 39 and 42): the write it sent, what
- * it allows without a question, and how to end it.
+ * it allows without a question, and how to end it. A recorded service's names whose sign-in the
+ * writes use, in the words of its question (recorded-apis behaviours 25 and 40).
  * @param {Pick<Asked, "what">} q
  */
 export function moreNotice(q) {
   const w = q.what ?? {};
+  const session = sessionOf(w);
+  const signIn = session ? ` with the agent workspace's sign-in on ${session},` : "";
   return (
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
-    `${moreHint(w.more).replace(/^ · m this and/, " and")} without asking, until the grant ends ` +
-    "(ctrl+b shift+a ends it)"
+    `${moreHint(w.more).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
+    "grant ends (ctrl+b shift+a ends it)"
   );
+}
+
+/**
+ * The `why` of the `:mcp log` row of an `m` answer: the allowance's count, which logCells shows
+ * (10, or 50 for a recorded service: recorded-apis behaviour 36).
+ * @param {Pick<Asked, "what">} q
+ */
+export function moreLogWhy(q) {
+  const more = q.what?.more;
+  const m = more && typeof more === "object" ? /** @type {Record<string, unknown>} */ (more) : {};
+  return String(Number(m.count) || 0);
 }
 
 /**
@@ -968,10 +993,10 @@ function checkpointLine(q, who, slot) {
         ...writeParts(w),
       ],
       // Delivery 8: the line cuts each value at 40 columns; `:mcp request` shows them whole.
-      // agent-apis behaviour 50: under a grant, `m` allows 10 more writes of this operation,
-      // and the hint says which path arguments stay as they are and which one is free.
-      // recorded-apis behaviour 26: a recorded write never offers `m`, whatever `more` holds.
-      hint: `y send it${sessionOf(w) ? "" : moreHint(w.more)} · n stop · :mcp request shows it whole`,
+      // agent-apis behaviour 50: under a grant, `m` allows more writes of this operation (10,
+      // or 50 for a recorded service: recorded-apis behaviour 36), and the hint says which path
+      // arguments stay as they are and which one is free.
+      hint: `y send it${moreHint(w.more)} · n stop · :mcp request shows it whole`,
     };
   }
   const pay = w.pay && typeof w.pay === "object" ? w.pay : null;
@@ -1620,6 +1645,11 @@ export function agentAlertText(q) {
   return `${who} ${askedText(q)}`;
 }
 
+/** An `m` answer's count when its row does not say one (agent-apis decision 37). */
+const MORE_COUNT = 10;
+/** The counts an `m` row may name: a published service's and a recorded one's. */
+const MORE_COUNTS = Object.freeze(["10", "50"]);
+
 /** What `:mcp log` says of each outcome (mcp-drive D14). */
 const OUTCOMES = Object.freeze({
   yes: "allowed",
@@ -1636,7 +1666,7 @@ const OUTCOMES = Object.freeze({
   "checkpoint-yes": "allowed (checkpoint)",
   "checkpoint-no": "denied (checkpoint)",
   "checkpoint-here": "allowed (checkpoint, for the grant)",
-  more: "allowed, and 10 more of its operation",
+  more: `allowed, and ${MORE_COUNT} more of its operation`,
   added: "added to apis/",
   tried: "tried, not kept",
   failed: "failed",
@@ -1677,10 +1707,13 @@ export function logCells(e) {
         : e.outcome === "allowance"
           ? // agent-apis behaviour 42: a write a standing allowance covered, with its number.
             `allowed (${clean(e.why)})`
-          : e.outcome === "changed" && e.tool === "vimma_api_call"
-            ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
-              "denied (its file or the token changed)"
-            : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
+          : e.outcome === "more" && MORE_COUNTS.includes(String(e.why))
+            ? // The count of the allowance `m` made (moreLogWhy): 50 for a recorded write.
+              `allowed, and ${e.why} more of its operation`
+            : e.outcome === "changed" && e.tool === "vimma_api_call"
+              ? // agent-apis behaviour 18: the service's entry or token changed, not a tab.
+                "denied (its file or the token changed)"
+              : (OUTCOME_TEXT[e.outcome] ?? clean(e.outcome));
   return { time, text, outcome };
 }
 

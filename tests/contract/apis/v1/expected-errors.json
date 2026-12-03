@@ -143,10 +143,6 @@
     },
     {
       "line": 9,
-      "path": "write_allowance"
-    },
-    {
-      "line": 10,
       "path": "headers"
     }
   ],

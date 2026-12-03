@@ -23,6 +23,7 @@
  */
 
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
+import { callShape } from "./recorded-diff.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
 /** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
@@ -40,6 +41,9 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
  * @property {string[]} bodyFields  the top-level names a JSON body may hold (GraphQL: variables)
  * @property {GraphqlShape} [graphql]
  * @property {readonly DerivedValue[]} derived
+ * @property {string} shape  the operation as the diff of behaviour 30 compares it (callShape),
+ *   with the same of each read its derived values come from: a standing allowance keeps it, and
+ *   covers a later write only while the operation in force has the same (decision 23)
  */
 
 /**
@@ -249,10 +253,32 @@ function bodyOf(op) {
 }
 
 /**
- * One recorded operation as an index entry, with nothing shared with the description.
- * @param {RecordedOperation} op @param {readonly string[]} readOps @returns {Operation}
+ * RecordedCall.shape: JSON of the operation's callShape, then those of the reads its derived
+ * values come from, sorted, so that the same description gives the same text. A source the
+ * description does not hold is named by its id, so that its later arrival changes the text.
+ * @param {RecordedOperation} op @param {ReadonlyMap<string, RecordedOperation>} byId
  */
-function entryOf(op, readOps) {
+function shapeOf(op, byId) {
+  /** @type {Set<string>} */
+  const sources = new Set();
+  for (const d of Array.isArray(op.derived) ? op.derived : []) {
+    const from = /** @type {{ operation?: unknown }} */ (d?.from ?? {});
+    if (typeof from.operation === "string") sources.add(from.operation);
+  }
+  const reads = [...sources].map((id) => {
+    const source = byId.get(id);
+    return source ? callShape(source) : `missing ${JSON.stringify(id)}`;
+  });
+  return JSON.stringify([callShape(op), ...reads.sort()]);
+}
+
+/**
+ * One recorded operation as an index entry, with nothing shared with the description.
+ * @param {RecordedOperation} op @param {readonly string[]} readOps
+ * @param {ReadonlyMap<string, RecordedOperation>} byId  the description's operations
+ * @returns {Operation}
+ */
+function entryOf(op, readOps, byId) {
   /** @type {Param[]} */
   const params = [
     ...pathNames(op.path).map((name) => ({
@@ -285,6 +311,7 @@ function entryOf(op, readOps) {
       ? { graphql: { ...op.graphql, variables: { ...op.graphql.variables } } }
       : {}),
     derived: structuredClone(op.derived),
+    shape: shapeOf(op, byId),
   };
   return {
     id: op.id,
@@ -310,6 +337,9 @@ function entryOf(op, readOps) {
  * @returns {ApiIndex}
  */
 export function recordedIndex(description, { readOps = [] } = {}) {
+  /** @type {Map<string, RecordedOperation>} */
+  const byId = new Map();
+  for (const op of description.operations) if (!byId.has(op.id)) byId.set(op.id, op);
   return {
     version: INDEX_VERSION,
     openapi: "recorded",
@@ -317,7 +347,7 @@ export function recordedIndex(description, { readOps = [] } = {}) {
     servers: [`https://${description.site}`],
     templates: [],
     schemes: [],
-    operations: description.operations.map((op) => entryOf(op, readOps)),
+    operations: description.operations.map((op) => entryOf(op, readOps, byId)),
     dropped: description.dropped,
     truncated: false,
   };

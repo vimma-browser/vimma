@@ -17,6 +17,7 @@ import {
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { documentOperation, recordedIndex } from "../src/api/recorded-index.mjs";
+import { callShape } from "../src/api/recorded-diff.mjs";
 
 // Read as the host reads a kept description.
 const read = readDescription(
@@ -145,6 +146,57 @@ describe("recordedIndex", () => {
       from: { cookie: "other" },
     });
     expect(index.operations[2]?.recorded?.derived).toHaveLength(1);
+  });
+
+  test("each entry's shape is the diff's callShape, with that of each read its derived values come from", () => {
+    const WRITE = byId("post-api-basket-items");
+    const fromRead = rest({
+      ...WRITE,
+      derived: [{ header: "X-CSRF-Token", from: { operation: PRODUCT.id, field: "id" } }],
+    });
+    const shapeOf = (d: RecordedDescription, id: string) =>
+      recordedIndex(d).operations.find((o) => o.id === id)?.recorded?.shape;
+    const base = shop(PRODUCT, fromRead);
+    expect(typeof shapeOf(base, WRITE.id)).toBe("string");
+    expect(shapeOf(base, WRITE.id)).toBe(JSON.stringify([callShape(fromRead), callShape(PRODUCT)]));
+    expect(shapeOf(shop(PRODUCT), PRODUCT.id)).toBe(JSON.stringify([callShape(PRODUCT)]));
+    // The same operation, recorded again unchanged, has the same shape.
+    expect(shapeOf(structuredClone(base), WRITE.id)).toBe(shapeOf(base, WRITE.id));
+    // Its own change, and a change of the read its derived value comes from, each move it.
+    expect(shapeOf(shop(PRODUCT, { ...fromRead, path: "/api/basket/lines" }), WRITE.id)).not.toBe(
+      shapeOf(base, WRITE.id),
+    );
+    expect(
+      shapeOf(shop({ ...PRODUCT, reply: { ...PRODUCT.reply, sku: "string" } }, fromRead), WRITE.id),
+    ).not.toBe(shapeOf(base, WRITE.id));
+    // Two reads in either order give the same text; a source the description lacks is named.
+    const SECOND = rest({ ...PRODUCT, id: "get-api-other-p1", path: "/api/other/{p1}" });
+    const two = (order: [string, string]) =>
+      rest({
+        ...WRITE,
+        derived: order.map((operation) => ({
+          header: `X-${operation}`,
+          from: { operation, field: "id" },
+        })),
+      });
+    expect(shapeOf(shop(PRODUCT, SECOND, two([PRODUCT.id, SECOND.id])), WRITE.id)).toBe(
+      shapeOf(shop(PRODUCT, SECOND, two([SECOND.id, PRODUCT.id])), WRITE.id),
+    );
+    expect(shapeOf(shop(two([PRODUCT.id, SECOND.id])), WRITE.id)).toBe(
+      JSON.stringify([
+        callShape(two([PRODUCT.id, SECOND.id])),
+        'missing "get-api-other-p1"',
+        'missing "get-api-products-p1"',
+      ]),
+    );
+    // A read it does not come from changes nothing.
+    expect(shapeOf(shop(PRODUCT, fromRead, SEARCH), WRITE.id)).toBe(shapeOf(base, WRITE.id));
+    expect(
+      shapeOf(
+        shop(PRODUCT, fromRead, { ...SEARCH, reply: { ...SEARCH.reply, more: "boolean" } }),
+        WRITE.id,
+      ),
+    ).toBe(shapeOf(base, WRITE.id));
   });
 
   test("the file's only selects by id through selectOperations", () => {
