@@ -206,7 +206,10 @@ char? }` actions (`:18`) over a compiled keymap trie, with counts in normal mode
 3. **Getting back.** `ctrl+^` returns to the workspace, tab and split the user was in, because
    the switch is an ordinary one and the agent workspace already never becomes another
    workspace's alternate (vimma-mcp decision 9). The notice after the switch says so:
-   `showing claude-code's tab · ctrl+^ goes back`. No new key is needed.
+   `showing claude-code's tab · ctrl+^ goes back`. No new key is needed. (Since changed: the
+   notice says `showing the tab of claude-code · ctrl+^ goes back`, because no notice puts a
+   possessive after an agent's name, which may end in a conversation's title or ` (mcp)`;
+   builtin-agent Behaviour 31.)
 4. **No grant covers it.** Its request uses `always` (`agent.mjs:220-236`): it asks even while
    the connection holds grants, and its question offers only `y` and `n` (`noGrant`,
    `agent-prompt.mjs:208-228`; `x` is a plain no). A grant would let an agent switch the user's

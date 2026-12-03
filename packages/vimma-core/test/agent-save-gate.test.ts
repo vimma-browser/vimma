@@ -170,7 +170,7 @@ describe("the question", () => {
   test("the notices, the transcript's line and the desktop notification; never the text", () => {
     expect(checkpointNotice(save)).toBe('allowed saving "prices.csv" to ~/Downloads/vimma-agent');
     expect(deniedNotice(save, "user")).toBe(
-      'stopped built-in · Weekly groceries\'s save of "prices.csv"',
+      'stopped a save of "prices.csv" by built-in · Weekly groceries',
     );
     expect(checkpointText(save)).toBe('▲ asked to save "prices.csv" (text/csv, 24 B, 2 rows)');
     expect(stepText(save)).toBe('saved "prices.csv"');

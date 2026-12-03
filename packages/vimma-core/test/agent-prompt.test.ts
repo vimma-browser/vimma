@@ -741,7 +741,7 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
       "allowed payment on pay.provider.example (in shop.example)",
     );
     expect(deniedNotice(framed, "user")).toBe(
-      "stopped claude-code's payment on pay.provider.example (in shop.example)",
+      "stopped a payment on pay.provider.example (in shop.example) by claude-code",
     );
   });
 
@@ -786,8 +786,8 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     expect(isCheckpoint(read)).toBe(false);
     expect(checkpointNotice(pay)).toBe("allowed payment on shop.example");
     expect(checkpointNotice(signup)).toBe("allowed sending the form to example.com");
-    expect(deniedNotice(pay, "user")).toBe("stopped claude-code's payment on shop.example");
-    expect(deniedNotice(signup, "user")).toBe("stopped claude-code's form to example.com");
+    expect(deniedNotice(pay, "user")).toBe("stopped a payment on shop.example by claude-code");
+    expect(deniedNotice(signup, "user")).toBe("stopped a form to example.com by claude-code");
   });
 
   // docs/specs/mcp-forms.md F14, F28: vimma_fill asks with the tab and each field's label, name
@@ -903,10 +903,10 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
   });
 
   test("denials and timeouts", () => {
-    expect(deniedNotice(read, "user")).toBe("denied example-agent's vimma_read_page");
+    expect(deniedNotice(read, "user")).toBe("denied vimma_read_page to example-agent");
     expect(deniedNotice(read, "timeout")).toBe("agent request timed out (denied)");
     expect(deniedNotice(read, "mute")).toBe(
-      "denied example-agent's vimma_read_page; muted until it reconnects",
+      "denied vimma_read_page to example-agent; muted until it reconnects",
     );
     expect(deniedNotice(full, "user")).toBe("denied vimma-ctl full control");
   });
@@ -1159,17 +1159,17 @@ describe("vimma_show's question and notice (mcp-drive D2-D6)", () => {
 
   test("the notice after the switch says ctrl+^ goes back, and names another window", () => {
     expect(shownNotice(show, { otherWindow: false })).toBe(
-      "showing claude-code's tab · ctrl+^ goes back",
+      "showing the tab of claude-code · ctrl+^ goes back",
     );
     expect(shownNotice(show, { otherWindow: true })).toBe(
-      "showing claude-code's tab, shown in the other window · ctrl+^ there goes back",
+      "showing the tab of claude-code, shown in the other window · ctrl+^ there goes back",
     );
     expect(shownNotice({ ...show, label: null }, { otherWindow: false })).toBe(
-      "showing an agent's tab · ctrl+^ goes back",
+      "showing the tab of an agent · ctrl+^ goes back",
     );
     // Already on the agent workspace: a plain tab selection, so ctrl+^ would not go back.
     expect(shownNotice(show, { otherWindow: false, switched: false })).toBe(
-      "showing claude-code's tab",
+      "showing the tab of claude-code",
     );
   });
 
@@ -1622,7 +1622,7 @@ describe("notices, the transcript and :mcp log, at their edges (mutation-tested)
   test("a show in another window, of a window already on the agent workspace", () => {
     const show = { tool: "vimma_show", label, what: {} };
     expect(shownNotice(show, { otherWindow: true, switched: false })).toBe(
-      "showing example-agent's tab in the other window",
+      "showing the tab of example-agent in the other window",
     );
   });
 
@@ -1851,7 +1851,7 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
         "https://api.github.com/repos/o/r/issues  no body",
     );
     expect(checkpointNotice(write)).toBe("allowed sending the request to POST api.github.com");
-    expect(deniedNotice(write, "user")).toBe("stopped claude-code's request to api.github.com");
+    expect(deniedNotice(write, "user")).toBe("stopped a request to api.github.com by claude-code");
     expect(checkpointText(write)).toBe("▲ asked to send a request to api.github.com");
     expect(agentAlertText(write)).toBe("claude-code asks to send a request to a service's API");
   });
@@ -1904,7 +1904,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(checkpointNotice(proposal, false, "try")).toBe(
       'allowed trying "petstore", read-only, for claude-code (:api keep petstore keeps it)',
     );
-    expect(deniedNotice(proposal, "user")).toBe('stopped claude-code\'s proposal of "petstore"');
+    expect(deniedNotice(proposal, "user")).toBe('stopped a proposal of "petstore" by claude-code');
     expect(checkpointText(proposal)).toBe(
       '▲ asked to add the API "petstore" (petstore3.swagger.io)',
     );
@@ -1972,7 +1972,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     );
     expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
     expect(line.hint).toBe("y once · a until it quits · n deny · x mute");
-    expect(deniedNotice(before, "user")).toBe("denied claude-code's vimma_api_propose");
+    expect(deniedNotice(before, "user")).toBe("denied vimma_api_propose to claude-code");
     // Review of Delivery 11: this question reads a description; it adds nothing.
     expect(agentAlertText(before)).toBe(
       "claude-code asks to use Vimma's agent workspace (read an API's description)",
@@ -2268,8 +2268,8 @@ describe("the API questions at their edges (mutation-tested)", () => {
     );
     expect(isCheckpoint(step)).toBe(false);
     expect(requestView(step)).toBeNull();
-    expect(deniedNotice(read, "user")).toBe("denied claude-code's vimma_api_call");
-    expect(deniedNotice(step, "user")).toBe("denied claude-code's vimma_fill");
+    expect(deniedNotice(read, "user")).toBe("denied vimma_api_call to claude-code");
+    expect(deniedNotice(step, "user")).toBe("denied vimma_fill to claude-code");
     // A form's question stays the form's, whatever else its step carries.
     const form = {
       tool: "vimma_activate",
@@ -2361,6 +2361,65 @@ describe("a conversation's question names the program, the title apart", () => {
     expect(text(questionLine(mcp, { grantMinutes: 0 }))).toBe(`▲ claude-code · Foo (mcp)${tail}`);
     expect(text(questionLine({ ...write, conn: undefined }, { grantMinutes: 0 }))).toBe(
       `▲ claude-code · ${title}${tail}`,
+    );
+  });
+});
+
+// builtin-agent Behaviour 31: notices name the asker as the question does. With the label whole
+// and a possessive after it, a conversation's notice read `stopped claude-code · Using the
+// fixture API, create a's request to example.com`; the program is named, the title quoted apart,
+// and no notice puts a possessive after a name.
+describe("a conversation's notices name the program, the title apart", () => {
+  const title = "Using the fixture API, create a";
+  const conv = { conn: "builtin:3", label: { client: `claude-code · ${title}` } };
+  const who = `claude-code ("${title}")`;
+  const write = {
+    ...conv,
+    tool: "vimma_api_call",
+    what: { service: "fixture", method: "POST", host: "example.com", write: { fields: [] } },
+  };
+
+  test("a denial of each kind", () => {
+    expect(deniedNotice(write, "user")).toBe(`stopped a request to example.com by ${who}`);
+    const batch = { ...write, what: { ...write.what, batch: [{}, {}] } };
+    expect(deniedNotice(batch, "user")).toBe(`stopped 2 requests to example.com by ${who}`);
+    const pay = { ...conv, tool: "vimma_activate", what: { pay: { site: "shop.example" } } };
+    expect(deniedNotice(pay, "user")).toBe(`stopped a payment on shop.example by ${who}`);
+    const form = { ...conv, tool: "vimma_activate", what: { submit: { host: "example.com" } } };
+    expect(deniedNotice(form, "user")).toBe(`stopped a form to example.com by ${who}`);
+    const save = { ...conv, tool: "vimma_save", what: { name: "prices.csv" } };
+    expect(deniedNotice(save, "user")).toBe(`stopped a save of "prices.csv" by ${who}`);
+    const propose = { ...conv, tool: "vimma_api_propose", what: { proposal: true, name: "pets" } };
+    expect(deniedNotice(propose, "user")).toBe(`stopped a proposal of "pets" by ${who}`);
+    const open = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
+    expect(deniedNotice(open, "user")).toBe(`denied vimma_open to ${who}`);
+  });
+
+  test("a grant's notices and the show's", () => {
+    const open = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
+    expect(grantNotice(open, null).startsWith(`${who} may go on until its grant ends`)).toBe(true);
+    expect(ranNotice(open, Infinity, 0).startsWith(`${who} `)).toBe(true);
+    const show = { ...conv, tool: "vimma_show", what: {} };
+    expect(shownNotice(show, { otherWindow: false })).toBe(
+      `showing the tab of ${who} · ctrl+^ goes back`,
+    );
+  });
+
+  test("a proposal's yes names the asker the same way", () => {
+    const widen = {
+      ...conv,
+      tool: "vimma_api_propose",
+      what: { proposal: true, name: "pets", widen: true },
+    };
+    expect(checkpointNotice(widen)).toBe(
+      `allowed widening "pets" for ${who} (:api keep pets writes it to its file)`,
+    );
+  });
+
+  test("an MCP client's name stays whole in a notice", () => {
+    const mcp = { ...write, conn: 5, label: { client: "claude-code · Foo (mcp)" } };
+    expect(deniedNotice(mcp, "user")).toBe(
+      "stopped a request to example.com by claude-code · Foo (mcp)",
     );
   });
 });
