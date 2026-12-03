@@ -498,7 +498,8 @@ describe("buildRecordedRequest: the review's findings", () => {
   });
 
   test("a GraphQL operation without its shape is not callable", () => {
-    const { graphql: _, ...bare } = SEARCH;
+    const bare: RecordedOperation = { ...SEARCH };
+    delete bare.graphql;
     const index = indexOf({ ...bare, body: { type: "json", fields: { query: "string" } } });
     expect(index.operations[0]?.recorded).toMatchObject({ read: false, callable: false });
     expect(
