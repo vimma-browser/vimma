@@ -3108,7 +3108,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     no summary and a segment recorded as a parameter may hold the action. Password, email and
     phone are added to M86's list, because a session reaches the account's own sign-in, and
     are read from the names of the request's query parameters, fields and variables too, at
-    every depth and in a list's elements (up to eight levels and 2,000 names; a body deeper or
+    every depth and in a list's elements (up to eight levels and 2,000 distinct field paths; a body deeper or
     larger offers no `m`), with `passwd`, `pwd`, `pass`, `pw`, `passcode`, `mobile`, `msisdn`,
     `telephone`, `tel`, `mail`, `login`, `username` (and `user name`), `otp`, `mfa`,
     `twofactor` (and `two factor`), `2fa` and `totp` beside them. The words of the list and the
@@ -3120,8 +3120,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     with spaces, such as a note, is not read. A request with more than 2,000 query values, or more
     than 2,000 such values in all, offers no `m`. So a one-word value such as `CANCEL_LINE` withholds `m`
     too, a question accepted for the action it may name. `totp` is an account word; `2fa`
-    counts at the start of a word or before its end or a capital, so that a hex id is not
-    read as one.
+    counts at the start of a word or before its end or a capital, so that a hex id is
+    seldom read as one (one whose group ends in `2fa` is, and costs a question).
     A query or field name that overrides the method (`_method`, `X-HTTP-Method-Override`)
     withholds `m`, since it could make a covered write a `DELETE`. A derived value (RA12), a GraphQL operation
     of unknown type and a description older than 30 days do not withhold `m`.

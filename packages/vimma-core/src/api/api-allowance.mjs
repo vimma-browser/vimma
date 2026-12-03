@@ -91,7 +91,7 @@ const ACCOUNT_WORDS = Object.freeze([
 /**
  * The account name wordsOf cannot read, since it drops digits (`2fa` would be `fa`): at the start
  * of a word, or before its end or a capital (`enable2faForUser`), so that a hex id such as
- * `8c2fa1d0` is not one.
+ * `8c2fa1d0` is seldom one (one ending a group, `3f1c92fa-…`, still is: a question, not a gap).
  */
 // Without the i flag, under which \p{Ll} would match a capital too.
 const ACCOUNT_RAW = /(?<![\p{L}\p{N}])2[fF][aA]|2[fF][aA](?![\p{Ll}\p{N}])/u;
