@@ -632,8 +632,12 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 20. **The user can label a write as a read before keeping; ids are never renamed.** `r` in the
     picker (behaviour 20) marks a seen write as a read, because the user who opens the picker
     is looking at the operation's method, path template and fields at that moment, and
-    without the label a search sent as `POST` would ask at every call of the first task. An
-    agent's proposal carries no label, because the label decides whether a call runs without
+    without the label a search sent as `POST` would ask at every call of the first task. The
+    label never applies to a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
+    a GraphQL operation of unknown type (a persisted-query hash with no document): these stay
+    writes and ask at every call, because the method or type says the operation changes
+    something, and for a hash alone nobody, the user included, can see whether it reads or
+    writes. An agent's proposal carries no label, because the label decides whether a call runs without
     a question (decision 9). Ids cannot be renamed, because ids derived from the traffic are
     what a new recording's diff compares (behaviour 30). Rejected: labelling only after the
     keep, in the service's view, because the first task would then ask at every search

@@ -42,9 +42,12 @@ import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.m
  * @property {readonly DerivedValue[]} derived
  */
 
-/** Methods and GraphQL types that `read_ops` never makes a read (gap G10). */
+/**
+ * Methods and GraphQL types that `read_ops` never makes a read (gap G10). An `unknown` type is a
+ * persisted-query hash with no document: nobody can see whether it reads or writes.
+ */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
-const NEVER_READ_GRAPHQL = ["mutation", "subscription"];
+const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
 /** The longest content type shown for a body Vimma does not send. */
 const MAX_CONTENT_TYPE = 100;
 
@@ -114,7 +117,8 @@ export function graphqlSendable(g) {
  * Behaviour 12, then behaviour 20's relabel: a REST GET or HEAD, or a GraphQL query whatever its
  * method, is a read; anything else (a mutation sent by GET, a GraphQL operation of unknown type,
  * a GraphQL shape that cannot be sent as what it says) is a write unless `read_ops` names it,
- * which it never does for a DELETE, PUT or PATCH, a mutation or a subscription.
+ * which it never does for a DELETE, PUT or PATCH, a mutation, a subscription or an operation of
+ * unknown type.
  * @param {RecordedOperation} op @param {readonly string[]} readOps
  */
 function readOf(op, readOps) {
