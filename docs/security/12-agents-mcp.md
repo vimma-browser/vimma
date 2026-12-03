@@ -2992,17 +2992,30 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   once, as a token service's first read does (M71), and say that the call uses the agent
   workspace's sign-in on the site; when the kept description is older than 30 days the question
   also gives its age and how to record it again ([recorded-apis](../specs/recorded-apis.md)
-  behaviours 25 and 31). **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+  behaviours 25 and 31).
+  Tests so far (the question and the gate's cover key in core; the host's call waits on the session channel):
+  [`a read's first call on a connection asks under a grant, covered by a session key`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a tried service built in memory is known by its site too`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the first call says it uses the agent workspace's sign-in on the site (behaviour 25)`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`an old description's first call says its age and the remedy (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - M89. A write of a recorded service **must** ask on every call, with `y` and `n` only, showing
   the request as M72 does. `m` is **never** offered: M86's standing allowance does not apply to
   a recorded service. A batch of writes asks once for the batch, as M85 does, and `write` is
   `false` until the user runs `:api set <name> write on`
   ([recorded-apis](../specs/recorded-apis.md) behaviour 26, decision 9).
+  Tests so far (the question in core, which never shows `m`; the host's call waits on the session channel):
+  [`a write asks every time`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a write says it goes with the agent workspace's sign-in (behaviour 26)`](../../packages/vimma-core/test/agent-prompt.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from
   the site and are untrusted content: in tool results they are inside the untrusted-content
   delimiters (M7), and in a question an id is cut and escaped as other untrusted text in a
   question is ([recorded-apis](../specs/recorded-apis.md) behaviour 15, Security and privacy).
+  Tests so far (the question; tool results wait on the find of a recorded service):
+  [`an id with markup or invisible characters is escaped, and a long one cut`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a name, site or purpose with line breaks or bidi controls stays one plain line`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`:mcp request lists every id whole, marking reads, writes and what a widening adds`](../../packages/vimma-core/test/agent-prompt.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves

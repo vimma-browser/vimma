@@ -1,0 +1,309 @@
+// docs/specs/recorded-apis.md behaviours 16 to 19 and 21: an agent's proposal of operations of a
+// recording, checked before anything is asked; what its question shows; the file a keep writes.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+  MAX_ONLY_IDS,
+  checkRecordedProposal,
+  recordedFileText,
+  recordedProposeWhat,
+} from "../src/api/recorded-propose.mjs";
+import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+
+const shop = (): RecordedDescription =>
+  JSON.parse(
+    readFileSync(new URL("fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+
+/** The fixture with more seen operations: a write that Vimma cannot send, and a host off the site. */
+function wider(): RecordedDescription {
+  const d = shop();
+  const read = d.operations[0] as RecordedOperation;
+  d.operations.push(
+    { ...read, id: "post-api-upload", method: "POST", read: false, callable: false },
+    { ...read, id: "get-cdn-p1", host: "cdn.elsewhere.example" },
+    { ...read, id: "get-api-from-elsewhere", from: "evilshop.example" },
+  );
+  return d;
+}
+
+const READ = "get-api-products-p1";
+const WRITE = "post-api-basket-items";
+const GQL = "api:query-SearchProducts";
+
+const state = (over: Record<string, unknown> = {}) => ({
+  description: shop(),
+  running: false,
+  inForce: null,
+  ...over,
+});
+const args = (over: Record<string, unknown> = {}) => ({
+  name: "shop",
+  purpose: "weekly groceries",
+  only: [WRITE, GQL, READ],
+  ...over,
+});
+const refused = (a: Record<string, unknown>, s: Record<string, unknown> = {}) => {
+  const r = checkRecordedProposal(args(a), state(s) as never);
+  if (!("error" in r)) throw new Error(`accepted: ${JSON.stringify(r)}`);
+  return r.error;
+};
+const accepted = (a: Record<string, unknown> = {}, s: Record<string, unknown> = {}) => {
+  const r = checkRecordedProposal(args(a), state(s) as never);
+  if ("error" in r) throw new Error(`refused: ${r.error}`);
+  return r;
+};
+
+describe("checkRecordedProposal (behaviour 16)", () => {
+  test("a proposal is the ids, reads first, each list in the description's order", () => {
+    const { proposal, adds } = accepted();
+    expect(proposal).toEqual({
+      name: "shop",
+      site: "shop.example",
+      purpose: "weekly groceries",
+      // The fixture holds its operations sorted by id: the GraphQL read, the REST read, the write.
+      only: [GQL, READ, WRITE],
+      reads: [GQL, READ],
+      writes: [WRITE],
+      total: 3,
+      recorded: "2026-12-03",
+    });
+    expect(adds).toEqual([GQL, READ, WRITE]);
+  });
+
+  test("an id given twice is named once", () => {
+    expect(accepted({ only: [READ, READ] }).proposal.only).toEqual([READ]);
+  });
+
+  test.each([
+    ["spec", { spec: "https://shop.example/openapi.json" }],
+    ["base", { base: "https://shop.example" }],
+    ["both", { spec: "https://shop.example/openapi.json", base: "https://shop.example" }],
+  ])("spec or base is refused (%s)", (_, extra) => {
+    expect(refused(extra)).toBe(
+      "spec and base are for a published API: leave both out to propose operations of a recording",
+    );
+  });
+
+  test("a name that is no service name is refused", () => {
+    for (const name of ["Shop", "", "shop!", 3, undefined, "a".repeat(33)]) {
+      expect(refused({ name })).toBe(
+        "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
+      );
+    }
+  });
+
+  test("without a description of that name, the user starts a recording (behaviour 5)", () => {
+    expect(refused({}, { description: null })).toBe(
+      "Vimma has no recording named shop: only the user starts one, with :api record shop",
+    );
+  });
+
+  test("a recording that still runs is refused", () => {
+    expect(refused({}, { running: true })).toBe(
+      "the recording of shop still runs: propose its operations once the user has stopped it",
+    );
+  });
+
+  test.each([
+    ["none", []],
+    ["too many", Array.from({ length: MAX_PROPOSED_IDS + 1 }, (_, i) => `get-x-${i}`)],
+    ["not a list", READ],
+    ["missing", undefined],
+    ["not a string", [READ, 7]],
+    ["a space", ["get api"]],
+    ["markup", ["<b>get</b>"]],
+    ["over 100 characters", ["g".repeat(101)]],
+    ["a path", ["/api/products"]],
+  ])("only must be 1 to 20 recorded ids (%s)", (_, only) => {
+    const r = refused({ only });
+    if (_ === "a path") {
+      // A path matches the id's characters, so it is refused as an id the recording lacks.
+      expect(r).toBe(
+        'the recording of shop has no operation "/api/products": vimma_api_find("shop") lists them',
+      );
+      return;
+    }
+    expect(r).toBe("only must list 1 to 20 operation ids of the recording");
+  });
+
+  test("20 ids pass the count", () => {
+    const d = shop();
+    const read = d.operations[0] as RecordedOperation;
+    const ids = Array.from(
+      { length: MAX_PROPOSED_IDS },
+      (_, i) => `get-x-${String(i).padStart(2, "0")}`,
+    );
+    d.operations = ids.map((id) => ({ ...read, id }));
+    expect(accepted({ only: ids }, { description: d }).proposal.only).toEqual(ids);
+  });
+
+  test("an id the recording does not hold is refused", () => {
+    expect(refused({ only: [READ, "get-api-orders"] })).toBe(
+      'the recording of shop has no operation "get-api-orders": vimma_api_find("shop") lists them',
+    );
+  });
+
+  test("an operation off the site's own hosts is refused, by its host or by its page's", () => {
+    for (const id of ["get-cdn-p1", "get-api-from-elsewhere"]) {
+      expect(refused({ only: [READ, id] }, { description: wider() })).toBe(
+        `operation "${id}" is not on one of shop.example's own hosts, so it cannot be proposed`,
+      );
+    }
+  });
+
+  test("an operation Vimma cannot send is refused", () => {
+    expect(refused({ only: ["post-api-upload"] }, { description: wider() })).toBe(
+      'operation "post-api-upload" cannot be called: Vimma did not record enough of it to send it',
+    );
+  });
+
+  test("a purpose that is not one printable line is refused", () => {
+    const message =
+      "purpose must be 1 to 120 printable characters on one line: what you mean to do with the " +
+      "service";
+    for (const purpose of [undefined, "", "a\nb", "x".repeat(121), "pay​now", 5]) {
+      expect(refused({ purpose })).toBe(message);
+    }
+  });
+
+  test("a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)", () => {
+    const r = accepted({ only: [GQL, READ, WRITE] }, { inForce: [READ] });
+    expect(r.adds).toEqual([GQL, WRITE]);
+    expect(r.proposal.only).toEqual([GQL, READ, WRITE]);
+    // The widened list is the ids in force and the added ones, as the try then holds it.
+    const more = accepted({ only: [WRITE] }, { inForce: [READ] });
+    expect(more.adds).toEqual([WRITE]);
+    expect(more.proposal.only).toEqual([READ, WRITE]);
+    expect(recordedProposeWhat(more.proposal, { adds: more.adds }).only).toEqual([READ, WRITE]);
+    expect(refused({ only: [READ] }, { inForce: [READ, WRITE] })).toBe(
+      "shop holds every operation you named already: use it (vimma_api_find)",
+    );
+  });
+});
+
+describe("a widening's limits (behaviour 19)", () => {
+  test("ids in force that the description no longer holds: a new recording replaced it", () => {
+    expect(refused({ only: [WRITE] }, { inForce: [READ, "get-api-old"] })).toBe(
+      "a new recording of shop replaced the one in force: propose the operations you need again",
+    );
+  });
+
+  test(`the widened list holds at most ${MAX_ONLY_IDS} ids`, () => {
+    const d = shop();
+    const read = d.operations[0] as RecordedOperation;
+    const ids = Array.from(
+      { length: MAX_ONLY_IDS + 1 },
+      (_, i) => `get-x-${String(i).padStart(3, "0")}`,
+    );
+    d.operations = ids.map((id) => ({ ...read, id }));
+    const inForce = ids.slice(0, MAX_ONLY_IDS - 1);
+    expect(
+      accepted({ only: [ids[MAX_ONLY_IDS - 1]] }, { description: d, inForce }).proposal.only,
+    ).toHaveLength(MAX_ONLY_IDS);
+    expect(refused({ only: ids.slice(MAX_ONLY_IDS - 1) }, { description: d, inForce })).toBe(
+      `shop would hold more than ${MAX_ONLY_IDS} operations: propose fewer`,
+    );
+  });
+});
+
+describe("recordedProposeWhat (behaviour 17)", () => {
+  test("the question's what names every operation, reads first, and the site", () => {
+    const { proposal } = accepted();
+    expect(recordedProposeWhat(proposal)).toEqual({
+      proposal: true,
+      recorded: true,
+      name: "shop",
+      site: "shop.example",
+      host: "shop.example",
+      purpose: "weekly groceries",
+      reads: [GQL, READ],
+      writes: [WRITE],
+      total: 3,
+      only: [GQL, READ, WRITE],
+      lifetime: "connection",
+      detail:
+        "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
+        "get-api-products-p1 (reads); post-api-basket-items (writes, asked each time) · " +
+        'for "weekly groceries"',
+    });
+  });
+
+  test("a conversation's proposal says how long its try lasts", () => {
+    const { proposal } = accepted();
+    expect(recordedProposeWhat(proposal, { lifetime: "conversation" }).lifetime).toBe(
+      "conversation",
+    );
+  });
+
+  test("a widening shows only what it adds", () => {
+    const { proposal, adds } = accepted({ only: [GQL, READ, WRITE] }, { inForce: [READ] });
+    const what = recordedProposeWhat(proposal, { adds });
+    expect(what).toMatchObject({
+      widen: true,
+      added: [GQL, WRITE],
+      reads: [GQL, READ],
+      writes: [WRITE],
+      only: [GQL, READ, WRITE],
+    });
+    expect(what.detail).toBe(
+      "shop (recorded) on shop.example · adds 2 of 3 operations: api:query-SearchProducts " +
+        '(reads); post-api-basket-items (writes, asked each time) · for "weekly groceries"',
+    );
+  });
+
+  test("a proposal of reads only, or of writes only, names one list", () => {
+    expect(recordedProposeWhat(accepted({ only: [READ] }).proposal).detail).toBe(
+      'shop (recorded) on shop.example · 1 of 3 operations: get-api-products-p1 (reads) · for "weekly groceries"',
+    );
+    expect(recordedProposeWhat(accepted({ only: [WRITE] }).proposal).detail).toBe(
+      "shop (recorded) on shop.example · 1 of 3 operations: post-api-basket-items (writes, " +
+        'asked each time) · for "weekly groceries"',
+    );
+  });
+});
+
+describe("recordedFileText (behaviour 21)", () => {
+  test("the lines of a recorded service file, in order", () => {
+    const { proposal } = accepted();
+    expect(recordedFileText(proposal)).toBe(
+      [
+        'source = "recorded"',
+        'site = "shop.example"',
+        'purpose = "weekly groceries"',
+        `only = ["${GQL}", "${READ}", "${WRITE}"]`,
+        "write = false",
+        "proposed = true",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("the user's keep from the picker has no proposed line, and keeps its relabels", () => {
+    const { proposal } = accepted({ only: [READ, WRITE] });
+    expect(recordedFileText(proposal, { proposed: false, readOps: [WRITE] })).toBe(
+      [
+        'source = "recorded"',
+        'site = "shop.example"',
+        'purpose = "weekly groceries"',
+        `only = ["${READ}", "${WRITE}"]`,
+        `read_ops = ["${WRITE}"]`,
+        "write = false",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("read_ops keeps only ids of only", () => {
+    const { proposal } = accepted({ only: [READ] });
+    expect(recordedFileText(proposal, { readOps: [WRITE] })).not.toContain("read_ops");
+  });
+
+  test("a purpose with quotes and backslashes is written as a TOML string that reads back", () => {
+    const { proposal } = accepted({ purpose: 'the "weekly" list \\ groceries' });
+    expect(recordedFileText(proposal)).toContain(
+      'purpose = "the \\"weekly\\" list \\\\ groceries"',
+    );
+  });
+});

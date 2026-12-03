@@ -81,7 +81,9 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  *   notify?: boolean, download_dir?: string, download_max_mb?: number,
  *   clamav_max_age_days?: number, open_per_minute?: number,
  *   load_per_minute?: number, api_per_minute?: number, api_propose?: string,
- *   save_max_chars?: number }} [mcp]  AI agents and the agent workspace (docs/specs/vimma-mcp.md)
+ *   save_max_chars?: number, record_max_minutes?: number, record_max_requests?: number,
+ *   recorded_reads_per_day?: number, recorded_writes_per_day?: number }} [mcp]  AI agents and
+ *   the agent workspace (docs/specs/vimma-mcp.md)
  * @property {{ default?: string, aliases?: Record<string, string> }} [search]  the default
  *   search engine and `@alias` keywords (docs/specs/search-engines.md)
  * @property {Record<string, unknown>} [agent]  the built-in agent (docs/specs/builtin-agent.md),
