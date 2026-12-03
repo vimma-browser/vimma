@@ -719,10 +719,10 @@ export function mergeOutside(input) {
     };
 
     // A base item whose guid Sync's dedupe changed and the walk did not find in its folder is the
-    // Places item of the same kind, path and URL that no table of the base knows. Dedupe gives a guid the base has never seen, so an item
-    // moved in from another table is a move, and a base guid still anywhere in Places (moved to
-    // another table, or out of every table) is that item, and a new one in its old place is an
-    // addition.
+    // Places item of the same kind, path and URL that no table of the base knows. Dedupe gives a
+    // guid the base has never seen, so an item moved in from another table is a move, and a base
+    // guid still anywhere in Places (moved to another table, or out of every table) is that item,
+    // and a new one in its old place is an addition.
     /** @type {Map<string, string>} new guid → base guid */
     const aliasOf = new Map(deduped);
     const aliased = new Set(deduped.values());

@@ -1063,7 +1063,7 @@ describe("bookmarks.toml merge: names Places shares with a bookmark Sync's dedup
     );
   });
 
-  test("of two items identical to the deduped bookmark, the first is it and none is removed", () => {
+  test("of two items identical to a deduped bookmark, the first is it; none is removed", () => {
     // Nothing tells them apart (kind, title, URL and folder are the same), so Places' order does:
     // the first keeps the line and its name, the other is the addition, and no question is asked.
     const { base, tree } = agreed(FILE);
@@ -1081,6 +1081,41 @@ describe("bookmarks.toml merge: names Places shares with a bookmark Sync's dedup
     ]);
     expect(m.base.tables[0]?.entries.find((e) => e.path.join("/") === "Mail")?.guid).toBe(
       "new0000003",
+    );
+  });
+
+  test("a deduped bookmark in a folder Places renamed keeps its name there", () => {
+    const { base, tree } = agreed(FILE);
+    const changed = edit(tree, (_t, find) => {
+      find("work", "docs", "Source").guid = "srcNEW00002";
+      find("work", "docs").children?.unshift(bm("new0000005", "Source", "https://src.example/"));
+      find("work", "docs").title = "docs2";
+    });
+    const { m, text } = settle({ text: FILE, base, places: changed });
+    expect(m.removing).toEqual([]);
+    expect(tables(text).work).toEqual([
+      {
+        "docs2/": [
+          "Source (2) https://src.example/",
+          "Guide https://vimma.dev/docs",
+          "Source https://searchfox.org/",
+        ],
+      },
+      "Calendar https://calendar.example.com/",
+      "Mail https://mail.example.com/",
+    ]);
+  });
+
+  test("with removals declined, a deduped bookmark keeps its one line and its name", () => {
+    const { base, tree } = agreed(FILE);
+    const changed = edit(tree, (_t, find) => {
+      find("work", "Mail").guid = "dedupe00002";
+      find("work").children?.unshift(bm("new0000006", "Mail", "https://new.example/"));
+    });
+    const { m, text } = settle({ text: FILE, base, places: changed, keepRemovals: true });
+    expect(m.removing).toEqual([]);
+    expect(text).toBe(
+      FILE.replace("[bookmarks.work]\n", '[bookmarks.work]\n"Mail (2)" = "https://new.example/"\n'),
     );
   });
 
