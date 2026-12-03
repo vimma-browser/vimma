@@ -41,7 +41,7 @@ const state = (over: Record<string, unknown> = {}) => ({
 const args = (over: Record<string, unknown> = {}) => ({
   name: "shop",
   purpose: "weekly groceries",
-  only: [WRITE, READ, GQL],
+  only: [WRITE, GQL, READ],
   ...over,
 });
 const refused = (a: Record<string, unknown>, s: Record<string, unknown> = {}) => {
@@ -62,14 +62,14 @@ describe("checkRecordedProposal (behaviour 16)", () => {
       name: "shop",
       site: "shop.example",
       purpose: "weekly groceries",
-      // The fixture holds get-api-products-p1, post-api-basket-items, api:query-SearchProducts.
-      only: [READ, GQL, WRITE],
-      reads: [READ, GQL],
+      // The fixture holds its operations sorted by id: the GraphQL read, the REST read, the write.
+      only: [GQL, READ, WRITE],
+      reads: [GQL, READ],
       writes: [WRITE],
       total: 3,
       recorded: "2026-12-03",
     });
-    expect(adds).toEqual([READ, GQL, WRITE]);
+    expect(adds).toEqual([GQL, READ, WRITE]);
   });
 
   test("an id given twice is named once", () => {
@@ -171,7 +171,7 @@ describe("checkRecordedProposal (behaviour 16)", () => {
   test("a widening adds the ids not in force; one that adds nothing is refused (behaviour 19)", () => {
     const r = accepted({ only: [GQL, READ, WRITE] }, { inForce: [READ] });
     expect(r.adds).toEqual([GQL, WRITE]);
-    expect(r.proposal.only).toEqual([READ, GQL, WRITE]);
+    expect(r.proposal.only).toEqual([GQL, READ, WRITE]);
     // The widened list is the ids in force and the added ones, as the try then holds it.
     const more = accepted({ only: [WRITE] }, { inForce: [READ] });
     expect(more.adds).toEqual([WRITE]);
@@ -218,14 +218,14 @@ describe("recordedProposeWhat (behaviour 17)", () => {
       site: "shop.example",
       host: "shop.example",
       purpose: "weekly groceries",
-      reads: [READ, GQL],
+      reads: [GQL, READ],
       writes: [WRITE],
       total: 3,
-      only: [READ, GQL, WRITE],
+      only: [GQL, READ, WRITE],
       lifetime: "connection",
       detail:
-        "shop (recorded) on shop.example · 3 of 3 operations: get-api-products-p1, " +
-        "api:query-SearchProducts (reads); post-api-basket-items (writes, asked each time) · " +
+        "shop (recorded) on shop.example · 3 of 3 operations: api:query-SearchProducts, " +
+        "get-api-products-p1 (reads); post-api-basket-items (writes, asked each time) · " +
         'for "weekly groceries"',
     });
   });
@@ -243,9 +243,9 @@ describe("recordedProposeWhat (behaviour 17)", () => {
     expect(what).toMatchObject({
       widen: true,
       added: [GQL, WRITE],
-      reads: [READ, GQL],
+      reads: [GQL, READ],
       writes: [WRITE],
-      only: [READ, GQL, WRITE],
+      only: [GQL, READ, WRITE],
     });
     expect(what.detail).toBe(
       "shop (recorded) on shop.example · adds 2 of 3 operations: api:query-SearchProducts " +
@@ -272,7 +272,7 @@ describe("recordedFileText (behaviour 21)", () => {
         'source = "recorded"',
         'site = "shop.example"',
         'purpose = "weekly groceries"',
-        `only = ["${READ}", "${GQL}", "${WRITE}"]`,
+        `only = ["${GQL}", "${READ}", "${WRITE}"]`,
         "write = false",
         "proposed = true",
         "",
