@@ -1,7 +1,7 @@
 # Spec: recorded-apis
 
-Status: accepted (phase 0, the technical check on `fixture:` pages, decides whether phases 1 to 4
-are built) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`: one request and
+Status: accepted (phase 0, the technical check on `fixture:` pages, passed: phases 1 to 4 can be
+built) · Area: `packages/vimma-core/src/api/` (new `recorded-shape.mjs`: one request and
 its reply in, a shape out; new `recorded-index.mjs`: a recorded description in, the operation
 index of agent-apis out; `config/apis-file.mjs` for `source`); `src/browser/base/content/vimma/`
 (new `services/ApiRecorder.sys.mjs`: the recording, its observer and its caps;
@@ -291,7 +291,13 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 - **The index and the tools take any source.** The operation index is built by a pure module
   from a parsed description (agent-apis decision 10); nothing in `vimma_api_find` or
   `vimma_api_call` depends on OpenAPI once the index exists. This was read from the spec, not
-  from the module's code: **unverified**.
+  from the module's code: **unverified**. (Since verified: read in the code at commit
+  `55e6ddb8`. `indexDescription` in `packages/vimma-core/src/api/openapi-index.mjs` is the only
+  place a description is read, called from `services/api-index-worker.mjs`; `vimma_api_find`
+  and `vimma_api_call` (`api-agent.mjs`, `api-request.mjs`) read only the index. The index
+  holds fields a description fills (`openapi`, `servers`, `schemes`, checked by
+  `readCacheEntry` in `api-services.mjs`), so a recorded index fills them itself, and the
+  route that gets an index (download, worker, cache) is the part a recorded source replaces.)
 
 ### Capturing a body from chrome code (Firefox 161.0)
 
@@ -308,9 +314,19 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 - The DevTools files are packaged with the browser
   (`browser/installer/package-manifest.in:239-244`). Whether Vimma's release build loads
   `resource://devtools/shared/network-observer/NetworkObserver.sys.mjs` is **unverified**.
+  (Since verified: the module loads in Vimma's build
+  (`browser_vimma_api_record_probe_capture.js`), and the 0.1.24 package holds it in
+  `browser/omni.ja` under the `resource://devtools/` mapping of its `chrome.manifest`.)
 - Whether a tee on a reply's listener changes what the page receives or when (content
   decoding, a reply served by a service worker or from the cache) was not run: **unverified**,
-  and measured in phase 0.
+  and measured in phase 0. (Since verified by `browser_vimma_api_record_probe_capture.js`:
+  with an `ignoreChannelFunction` for the agent container, the request body and the decoded
+  reply body of a page's `fetch` and `XMLHttpRequest`, plain and gzip-encoded, are captured,
+  and the page receives the same text as with no observer. A reply from the HTTP cache is
+  captured and marked as such (`addCacheDetails`). A reply a service worker makes is captured
+  and marked as from the worker; a reply a worker passes on with `fetch` is seen twice, as the
+  page's request and as the worker's own, both with both bodies, so the recorder keeps one of
+  the two. Requests of another container, or of none, reach the filter and are not captured.)
 
 ### Cookies on a parent request
 
@@ -318,11 +334,34 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
   request without a browsing context depends on `CookieCommons::IsSameSiteForeign`
   (`netwerk/cookie/CookieCommons.cpp:612-728`), **unverified**. A site's own requests are
   same-site and send `SameSite=Strict` and `Lax` cookies alike, so a recorded call that is
-  treated as cross-site lacks the session.
+  treated as cross-site lacks the session. (Since verified by
+  `browser_vimma_api_record_probe_cookies.js`: the API channel with the agent container's
+  origin attributes and without `LOAD_ANONYMOUS` sends no cookie at all, because a channel made
+  without a document gets cookie jar settings that block every cookie
+  (`netwerk/base/LoadInfo.cpp`, `CreateCookieJarSettings`). Given cookie jar settings made by
+  `nsICookieJarSettings.initWithURI` with the request's address, as Firefox does for a
+  download an extension starts (`toolkit/components/downloads/DownloadCore.sys.mjs`), it sends
+  the container's `SameSite=Strict`, `Lax` and `None` cookies, none of another container and
+  none without a container. With the system principal as the loading principal this holds for
+  every triggering principal tried (the system principal, `https://agent-api.vimma.invalid`,
+  the site's origin, another site's origin), and with the site's origin as both. The
+  triggering principal decides `Sec-Fetch-Site`: `cross-site` for the API principal and
+  another site, `none` for the system principal, `same-origin` for the site's own origin.)
 - Sites check more than cookies on their internal endpoints: an `Origin` or `Referer` of the
   site, an anti-forgery header whose value a page or a cookie supplies, and sometimes a
   signature a script computes. Which of these a parent request can supply is the subject of
-  phase 0; nothing here was measured.
+  phase 0; nothing here was measured. (Since verified by
+  `browser_vimma_api_record_probe_csrf.js`, against a fixture endpoint that checks the
+  `Origin`, a `Referer` of the site and an `X-CSRF-Token` header equal to a cookie: with the
+  site's origin in the agent container as the triggering principal, Firefox writes the site's
+  `Origin` itself (`nsHttpChannel::SetOriginHeader`), a `referrerInfo` sends the page's full
+  `Referer`, and the token read from the container's cookie passes. The API principal sends
+  its own `Origin`, which is refused; an `Origin` set with `setRequestHeader` is kept but
+  `Sec-Fetch-Site` stays `cross-site`; the system principal trims the `Referer` to the origin.
+  A signature a script computes was not probed. A persisted GraphQL query replays from the
+  parent with the captured hash, and an unknown hash answers status 200 with
+  `PersistedQueryNotFound` (code `PERSISTED_QUERY_NOT_FOUND`), so drift is read from the body,
+  not the status (`browser_vimma_api_record_probe_graphql.js`).)
 
 ## Design
 
@@ -423,7 +462,14 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     shows that such a request carries the session (SameSite cookies, `Origin`, anti-forgery
     values); if it does not, the feature stops at a draft, since no other route keeps the
     request out of the page's reach. Rejected: `auth = "cookies"` as a mode any service can
-    set, because agent-apis decision 19's reasons still hold for published APIs.
+    set, because agent-apis decision 19's reasons still hold for published APIs. (Since
+    verified: phase 0 showed that the session is carried when the channel also has cookie jar
+    settings for the site, because without them Firefox sends no cookie, and the site's origin
+    in the agent container as its triggering principal with a `referrerInfo` for a page of the
+    site, because that gives the site's `Origin` and `Sec-Fetch-Site: same-origin`. Phase 1
+    gives that principal the session-only denies of the loopback and local network permissions
+    that the API principal holds (`services/api-net.mjs`), because the local network check asks
+    about the triggering principal. Research, "Cookies on a parent request".)
 12. **Derived values are described, not stored.** An anti-forgery token or a similar value is
     recorded as its source, a field of another recorded reply or a cookie echoed as a header,
     and fetched fresh for each call (behaviour 27), because such a value is a credential with
