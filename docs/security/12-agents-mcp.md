@@ -2439,8 +2439,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   most 16 tags or paths of the same characters, each as a service file takes it (decision 26).
   Both are refused before anything is asked when they are of another shape.
   It is refused before anything is asked while
-  `[mcp] api_propose` is `"off"` (default `"ask"`), after 3 proposals of one connection in a
-  minute or 10 on one connection (counted before any check, so a refused one counts), for a name
+  `[mcp] api_propose` is `"off"` (default `"ask"`) or not known (before a good read of
+  config.toml, at startup or while the file has errors: `ConfigHost` then hands `McpHost` no
+  `[mcp]`, and the refusal tells the agent to try again in a moment), after 3 proposals of one
+  connection in a minute (counted before any check, so a refused one counts) or 10 on one
+  connection (counted after the `api_propose` check), for a name
   that is not 1 to 32 of `a`-`z`, `0`-`9` and `-` or that a file of `apis/` already has (a file
   with an error included), and for a
   `spec` or `base` that fails behaviour 4 (`checkBase`: `https`, a host that is not a local
@@ -2484,6 +2487,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_base_the_description_does_not_name_is_refused_without_a_question`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`a_large_service_without_only_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`proposals_turned_off_during_the_download_ask_nothing`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_proposal_before_config_toml_is_read_is_refused_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_config_unread_after_the_download_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_full_folder_is_refused_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`every entry of only keeps an operation, or the proposal is refused with the tags`](../../packages/vimma-core/test/api-propose.test.ts)
   After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` holds the service in memory only, for

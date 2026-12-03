@@ -1,0 +1,14 @@
+{
+  "description": "No service, with proposals off: the list says so, so that no proposal is suggested (agent-apis behaviour 22)",
+  "kind": "response",
+  "command": "agent-api-find",
+  "message": {
+    "type": "response",
+    "id": 28,
+    "ok": true,
+    "result": {
+      "services": [],
+      "proposals": false
+    }
+  }
+}

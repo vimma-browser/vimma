@@ -32,7 +32,7 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+const { MCP_ENABLED_PREF, McpHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
@@ -420,6 +420,56 @@ add_task(async function api_propose_off_refuses_before_asking() {
     Assert.equal(await descriptions(), 0);
     Assert.equal(await fileText(paths.pets), null);
     c.close();
+  });
+});
+
+add_task(async function api_propose_off_lists_no_apis_without_suggesting_a_proposal() {
+  await withApis({ apis: null, config: '[mcp]\napi_propose = "off"\n' }, async () => {
+    const c = await agentClient();
+    const id = c.request("agent-api-find", {});
+    AgentGate.answer((await question()).id, { kind: "once" });
+    const r = await c.response(id);
+    Assert.deepEqual(r.result, { services: [], proposals: false });
+    c.close();
+  });
+});
+
+add_task(async function a_proposal_before_config_toml_is_read_is_refused_under_a_grant() {
+  await withApis({ apis: null }, async (paths) => {
+    const c = await agentClient();
+    await grant(c);
+    // Before the first good read of config.toml, `[mcp]` is unknown: an `api_propose = "off"`
+    // the user wrote is not known yet either.
+    McpHost.configure(null);
+    const r = await c.call("agent-api-propose", PROPOSAL);
+    Assert.equal(r.error?.code, "failed");
+    Assert.stringContains(r.error?.message ?? "", "config.toml");
+    Assert.stringContains(r.error?.message ?? "", "try again in a moment");
+    Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    Assert.equal(await descriptions(), 0);
+    Assert.equal(await fileText(paths.pets), null);
+    c.close();
+  });
+});
+
+add_task(async function a_config_unread_after_the_download_asks_nothing() {
+  await withApis({ apis: null }, async (paths) => {
+    const c = await agentClient();
+    await grant(c);
+    try {
+      ApiHost._afterProposalDownloadForTests = async () => McpHost.configure(null);
+      const id = c.request("agent-api-propose", PROPOSAL);
+      const answered = () => c.messages.some((m) => m.type === "response" && m.id === id);
+      await until(() => answered() || AgentGate.waiting.length > 0, "asked or answered");
+      Assert.equal(AgentGate.waiting.length, 0, "no question while config.toml is unread");
+      const r = await c.response(id);
+      Assert.stringContains(r.error?.message ?? "", "try again in a moment");
+      Assert.equal(await descriptions(), 1, "it was read before it was refused");
+      Assert.equal(await fileText(paths.pets), null);
+    } finally {
+      ApiHost._afterProposalDownloadForTests = null;
+      c.close();
+    }
   });
 });
 
