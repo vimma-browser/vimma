@@ -210,6 +210,205 @@ declare const openStep: (url: string) => {
   };
 };
 
+// tests/browser/head_vimma_api_record.js
+
+declare const ShopRecorder: never;
+declare const ShopWorkspaces: never;
+type ShopRecordedDescription =
+  import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedDescription;
+type ShopRecordedOperation =
+  import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedOperation;
+/**
+ * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
+ *   .RecordedDescription} ShopRecordedDescription
+ * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
+ *   .RecordedOperation} ShopRecordedOperation
+ */
+/** The shop's site: served over https by the mochitest server, as are its other hosts. */
+declare const SHOP_ORIGIN = "https://example.com";
+declare const SHOP_DIR: string;
+/** The shop's page, whose scripts call its JSON API with fetch and XMLHttpRequest. */
+declare const SHOP_PAGE: string;
+/** The shop's sign-in, log and switches; its API lives at /api and /graphql of each host. */
+declare const SHOP_SJS: string;
+/** The persisted GraphQL documents' SHA-256 hashes, as the page and the .sjs hold them. */
+declare const SHOP_HASHES: Readonly<{
+  SearchProducts: "f5b03e8bc12d2909c61b02efb27e3f8506698609e438efbbd91b26240575adc9";
+  Basket: "5e0f91bb182e92361e9800e248c2542f49608df1367c10d6302b33b447eab467";
+  PlaceOrder: "d2bc0792bb4b75f188c3237b44d17e6d35c47979b4e7808356d4741939aa7f85";
+}>;
+/**
+ * The shop's .sjs for one case, with `params` in its query.
+ * @param {string} kind @param {Record<string, string>} [params]
+ */
+declare function shopUrl(kind: string, params?: Record<string, string>): string;
+/**
+ * An address of the shop's API, `/api/...` or `/graphql`, on one of its hosts.
+ * @param {string} path @param {string} [host]
+ */
+declare function shopApi(path: string, host?: string): string;
+/**
+ * Fetches a case of the .sjs from chrome, outside every container, so that no recording sees it.
+ * @param {string} kind @param {Record<string, string>} [params]
+ */
+declare function shopCase(kind: string, params?: Record<string, string>): Promise<any>;
+/**
+ * Registers the shop's API paths on the test server and empties its state (log, baskets,
+ * tokens, drift); every test that uses the shop calls it first.
+ */
+declare function installShop(): Promise<void>;
+/**
+ * The requests the shop's API received since installShop, oldest first: what came with each
+ * (the session's user, the anti-forgery headers, Origin, Referer, Sec-Fetch-Site and the body).
+ * @returns {Promise<ShopLogEntry[]>}
+ */
+declare function shopLog(): Promise<ShopLogEntry[]>;
+type ShopLogEntry = {
+  method: string;
+  host: string;
+  path: string;
+  query: string;
+  /**
+   * the session cookie's user, null without one
+   */
+  user: string | null;
+  /**
+   * the X-CSRF-Token header
+   */
+  csrf: string;
+  /**
+   * the X-Session-Token header
+   */
+  token: string;
+  origin: string;
+  referer: string;
+  /**
+   * Sec-Fetch-Site
+   */
+  fetchSite: string;
+  contentType: string;
+  /**
+   * the request body's text, cut at 2,000 characters
+   */
+  body: string;
+  /**
+   * what the shop answered
+   */
+  status: number;
+};
+/**
+ * @typedef {object} ShopLogEntry
+ * @property {string} method
+ * @property {string} host
+ * @property {string} path
+ * @property {string} query
+ * @property {string | null} user  the session cookie's user, null without one
+ * @property {string} csrf  the X-CSRF-Token header
+ * @property {string} token  the X-Session-Token header
+ * @property {string} origin
+ * @property {string} referer
+ * @property {string} fetchSite  Sec-Fetch-Site
+ * @property {string} contentType
+ * @property {string} body  the request body's text, cut at 2,000 characters
+ * @property {number} status  what the shop answered
+ */
+/**
+ * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
+ * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
+ * `field`: every JSON reply wrapped in `{ "result": … }`, so that each recorded top-level field
+ * is missing; `html`: a 200 HTML challenge page; `pq`: an unknown persisted query for every
+ * hash sent without its document; `off`: as recorded. `path` limits it to paths that start
+ * with it.
+ * @param {"status" | "field" | "html" | "pq" | "off"} mode
+ * @param {{ code?: number, retry?: number, path?: string }} [options]
+ */
+declare function setShopDrift(
+  mode: "status" | "field" | "html" | "pq" | "off",
+  {
+    code,
+    retry,
+    path,
+  }?: {
+    code?: number;
+    retry?: number;
+    path?: string;
+  },
+): Promise<void>;
+/**
+ * The agent workspace's container, which every test of this folder has.
+ * @returns {number}
+ */
+declare function shopAgentContainer(): number;
+/**
+ * The container of a workspace of the user's own, made for the test and deleted after it: a
+ * second sign-in, as a conversation's own container is.
+ * @param {string} name
+ * @returns {number}
+ */
+declare function shopOtherContainer(name: string): number;
+/**
+ * Opens `url` in a background tab of the container `userContextId` and waits for its load.
+ * @param {number} userContextId @param {string} url
+ */
+declare function loadShopTab(userContextId: number, url: string): Promise<MozTabbrowserTab>;
+/** @param {number} userContextId */
+declare function signOutShop(userContextId: number): void;
+/**
+ * The shop's session cookie in the container `userContextId`: its user, or null.
+ * @param {number} userContextId
+ */
+declare function shopSessionCookie(userContextId: number): string | null;
+/**
+ * Signs `user` in to the shop in the container `userContextId`, as a person does: the shop's
+ * sign-in page sets its session cookie (HttpOnly) and its anti-forgery cookie for every host of
+ * example.com. A document load, so that no recording observes it. Signed out after the test.
+ * @param {number} userContextId @param {string} user  letters, digits and `-`
+ */
+declare function signInShop(userContextId: number, user: string): Promise<void>;
+/**
+ * Opens the shop's page in a tab of the agent workspace (or of the container `userContextId`)
+ * and waits until the agent workspace hides it behind the window's current workspace. `query`:
+ * `api=<host>` sends the page's API calls to another host of the shop, `pay=1` shows its card
+ * field from the start. The tab is closed after the test.
+ * @param {{ userContextId?: number, query?: string }} [options]
+ */
+declare function openShop({
+  userContextId,
+  query,
+}?: {
+  userContextId?: number;
+  query?: string;
+}): Promise<MozTabbrowserTab>;
+/**
+ * Calls the shop page's function `name` in `tab` with `args`, as the page's own script would,
+ * and returns what it received: the status and the reply's text.
+ * @param {MozTabbrowserTab} tab @param {string} name @param {unknown[]} [args]
+ * @returns {Promise<{ status: number, text: string, type: string }>}
+ */
+declare function shopCall(
+  tab: MozTabbrowserTab,
+  name: string,
+  args?: unknown[],
+): Promise<{
+  status: number;
+  text: string;
+  type: string;
+}>;
+/**
+ * The seen list a recording of the shop leaves (spec behaviour 14), as RecordedDescription,
+ * made fresh on each call. `marker`, when given, names one of the product reply's fields, so
+ * that a test can look for it.
+ * @param {{ marker?: string }} [options]
+ * @returns {ShopRecordedDescription}
+ */
+declare function shopDescription({ marker }?: { marker?: string }): ShopRecordedDescription;
+/**
+ * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
+ * of the shop leaves it, and forgets it after the test.
+ * @param {string} [name] @param {ShopRecordedDescription} [description]
+ */
+declare function seedShopSeen(name?: string, description?: ShopRecordedDescription): void;
+
 // tests/browser/head_vimma_api_record_probe.js
 
 declare const API_REQUEST_ORIGIN: never;

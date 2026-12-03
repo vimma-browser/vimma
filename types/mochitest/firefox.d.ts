@@ -1139,6 +1139,8 @@ interface WebExtensionApi {
 // nsIHttpRequestHandler).
 interface nsIHttpRequest {
   readonly method: string;
+  /** The Host header's name, without its port. */
+  readonly host: string;
   readonly path: string;
   readonly queryString: string;
   readonly httpVersion: string;
