@@ -1,0 +1,323 @@
+// Edges of the agent API commands' socket checks (docs/specs/agent-apis.md behaviours 9 to 14, 21,
+// 22, 38 and 55; docs/specs/agent-export.md behaviours 11, 13 and 17; docs/security/12-agents-mcp.md):
+// each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
+// exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
+import { describe, expect, test } from "vitest";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { MAX_API_CALLS, parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+
+const req = (command: string, args: Record<string, unknown>) => ({
+  type: "request",
+  id: 1,
+  command,
+  args,
+});
+const errorsOf = (message: unknown) => validateMessage(message).errors;
+const result = (command: string, value: unknown) =>
+  validateMessage({ type: "response", id: 1, ok: true, result: value }, { command }).errors;
+const fenced = (text: string) => `${UNTRUSTED_OPEN}\n${text}\n${UNTRUSTED_CLOSE}`;
+
+describe("agent-api-find's arguments", () => {
+  const find = (args: Record<string, unknown>) => errorsOf(req("agent-api-find", args));
+
+  test("a service with an operation id is a whole request", () => {
+    expect(find({ service: "pets", operation: "getPetById" })).toEqual([]);
+  });
+
+  test("an operation without a service is refused for that", () => {
+    expect(find({ operation: "getPetById" })).toEqual(["a query or an operation needs a service"]);
+  });
+
+  test("a query of 200 characters passes; 201 do not", () => {
+    expect(find({ service: "pets", query: "q".repeat(200) })).toEqual([]);
+    expect(find({ service: "pets", query: "q".repeat(201) })).toEqual([
+      "query must be 1 to 200 characters without control characters",
+    ]);
+  });
+});
+
+describe("agent-api-call's arguments", () => {
+  const call = (args: Record<string, unknown>) =>
+    errorsOf(req("agent-api-call", { service: "pets", operation: "getPetById", ...args }));
+  const FIELDS =
+    "fields must be a list of at most 50 dotted paths of 1 to 200 printable characters";
+
+  test("a single call takes its parameters by name", () => {
+    expect(call({ args: { petId: 1 } })).toEqual([]);
+  });
+
+  test("a batch's calls go without args, as without operation and body", () => {
+    const calls = [{ operation: "addPet" }, { operation: "addPet" }];
+    expect(errorsOf(req("agent-api-call", { service: "pets", calls, args: {} }))).toEqual([
+      "calls replaces operation, args and body: send one or the other",
+    ]);
+  });
+
+  test("fields: 50 paths of 200 characters pass; one more path or character does not", () => {
+    expect(call({ fields: Array.from({ length: 50 }, (_, i) => `f${i}`) })).toEqual([]);
+    expect(call({ fields: Array.from({ length: 51 }, (_, i) => `f${i}`) })).toEqual([FIELDS]);
+    expect(call({ fields: ["x".repeat(200)] })).toEqual([]);
+    expect(call({ fields: ["x".repeat(201)] })).toEqual([FIELDS]);
+  });
+
+  test("fields: every path is checked, not only the first", () => {
+    expect(call({ fields: ["id", ""] })).toEqual([FIELDS]);
+    expect(call({ fields: ["id", "name.é"] })).toEqual([FIELDS]);
+  });
+
+  test("fields: an empty path, a path in a list, and a path that is not ASCII are refused", () => {
+    expect(call({ fields: [""] })).toEqual([FIELDS]);
+    expect(call({ fields: [["id"]] })).toEqual([FIELDS]);
+    // The printable test covers the whole path: a character outside ASCII at its start counts.
+    expect(call({ fields: ["éid"] })).toEqual([FIELDS]);
+    expect(call({ fields: ["idé"] })).toEqual([FIELDS]);
+  });
+});
+
+describe("agent-api-propose's arguments", () => {
+  const base = {
+    name: "petstore",
+    spec: "https://petstore3.swagger.io/api/v3/openapi.json",
+    base: "https://petstore3.swagger.io/api/v3",
+    purpose: "list the pets that are sold",
+  };
+  const propose = (args: Record<string, unknown>) =>
+    errorsOf(req("agent-api-propose", { ...base, ...args }));
+  const ONLY = "only must be a list of at most 16 tags or paths of 1 to 200 printable characters";
+
+  test("an address of 2048 characters passes", () => {
+    const long = `https://a.example/${"x".repeat(2048 - 18)}`;
+    expect(long).toHaveLength(2048);
+    expect(propose({ spec: long, base: long })).toEqual([]);
+  });
+
+  test("only: 16 entries of 200 characters pass", () => {
+    expect(propose({ only: Array.from({ length: 16 }, (_, i) => `t${i}`) })).toEqual([]);
+    expect(propose({ only: ["x".repeat(200)] })).toEqual([]);
+  });
+
+  test("only: an entry that is itself a list is refused", () => {
+    expect(propose({ only: [["issues"]] })).toEqual([ONLY]);
+  });
+});
+
+describe("parseAgentRequest for agent-api-call", () => {
+  const one = { service: "pets", operation: "addPet" };
+
+  test("a body is handed on", () => {
+    expect(parseAgentRequest("agent-api-call", { ...one, body: { name: "Rex" } })).toStrictEqual({
+      command: "agent-api-call",
+      args: { ...one, body: { name: "Rex" } },
+    });
+  });
+
+  test("max_chars and save_as are absent when not sent, and handed on when sent", () => {
+    expect(parseAgentRequest("agent-api-call", one)).toStrictEqual({
+      command: "agent-api-call",
+      args: one,
+    });
+    expect(
+      parseAgentRequest("agent-api-call", { ...one, max_chars: 900, save_as: "pets.json" }),
+    ).toStrictEqual({
+      command: "agent-api-call",
+      args: { ...one, max_chars: 900, save_as: "pets.json" },
+    });
+  });
+});
+
+describe("agent-api-find's result: the services", () => {
+  const service = {
+    name: "pets",
+    host: "petstore3.swagger.io",
+    auth: "none",
+    token: false,
+    operations: 19,
+    proposed: false,
+  };
+  const services = (value: unknown) => result("agent-api-find", { services: value });
+
+  test("services that are not a list, or a service that is not an object, are refused", () => {
+    expect(services("pets")).toEqual(["result.services must be an array"]);
+    expect(services(["pets"])).toEqual(["result.services[0] must be an object"]);
+  });
+
+  test("a list of services takes no other field", () => {
+    expect(result("agent-api-find", { services: [service], count: 1 })).toEqual([
+      'unknown field "result.count"',
+    ]);
+  });
+
+  test("a service's stray field, missing name and host are named with its place", () => {
+    expect(services([service, { ...service, url: "x" }])).toEqual([
+      'unknown field "result.services[1].url"',
+    ]);
+    const bare: Record<string, unknown> = { ...service };
+    delete bare.name;
+    delete bare.host;
+    expect(services([bare])).toEqual([
+      "result.services[0].name must be a string",
+      "result.services[0].host must be a string",
+    ]);
+  });
+
+  test("a tried service carries tried as true, and is never also proposed (behaviour 55)", () => {
+    expect(services([{ ...service, tried: true }])).toEqual([]);
+    expect(services([{ ...service, proposed: true }])).toEqual([]);
+    expect(services([{ ...service, tried: false }])).toEqual([
+      "result.services[0].tried must be true when present",
+    ]);
+    expect(services([{ ...service, tried: true, proposed: true }])).toEqual([
+      "result.services[0] cannot be both tried and proposed",
+    ]);
+  });
+
+  test("left_out, when there, is a positive count (behaviour 54)", () => {
+    expect(services([{ ...service, left_out: 2 }])).toEqual([]);
+    expect(services([{ ...service, left_out: 0 }])).toEqual([
+      "result.services[0].left_out must be a positive integer when present",
+    ]);
+  });
+});
+
+describe("agent-api-find's result: operations or a signature", () => {
+  const lines = fenced("getPetById  GET /pet/{petId}  Find a pet by id  read");
+
+  test("the service is named, and a stray field is refused by name", () => {
+    expect(result("agent-api-find", { operations: lines, count: 1 })).toEqual([
+      "result.service must be a string",
+    ]);
+    expect(
+      result("agent-api-find", { service: "pets", operations: lines, count: 1, more: 1 }),
+    ).toEqual(['unknown field "result.more"']);
+    expect(
+      result("agent-api-find", { service: "pets", signature: fenced("getPetById"), more: 1 }),
+    ).toEqual(['unknown field "result.more"']);
+  });
+
+  test("the operations come with their count", () => {
+    expect(result("agent-api-find", { service: "pets", operations: lines })).toEqual([
+      "result.count must be a non-negative integer",
+    ]);
+    expect(result("agent-api-find", { service: "pets", operations: lines, count: -1 })).toEqual([
+      "result.count must be a non-negative integer",
+    ]);
+  });
+});
+
+describe("agent-api-call's result", () => {
+  const reply = { header: "GET /pet/1 200", body: fenced("{}"), status: 200 };
+
+  test("a stray field is refused by name; a missing header is named", () => {
+    expect(result("agent-api-call", { ...reply, cookie: "x" })).toEqual([
+      'unknown field "result.cookie"',
+    ]);
+    const noHeader: Record<string, unknown> = { ...reply };
+    delete noHeader.header;
+    expect(result("agent-api-call", noHeader)).toEqual(["result.header must be a string"]);
+  });
+
+  test("retryAfter and problem are strings when there", () => {
+    expect(result("agent-api-call", { ...reply, status: 429, retryAfter: "30 s" })).toEqual([]);
+    expect(result("agent-api-call", { ...reply, status: 404, problem: "check the id" })).toEqual(
+      [],
+    );
+    expect(result("agent-api-call", { ...reply, retryAfter: 30 })).toEqual([
+      "result.retryAfter must be a string",
+    ]);
+    expect(result("agent-api-call", { ...reply, problem: 1 })).toEqual([
+      "result.problem must be a string",
+    ]);
+  });
+});
+
+describe("a saved reply's result (agent-export behaviour 17)", () => {
+  const saved = { header: "GET /pets 200", status: 200, saved: "saved 3 rows to pets.csv" };
+
+  test("the header and the saved line are named when missing", () => {
+    expect(result("agent-api-call", { status: 200, saved: "x" })).toEqual([
+      "result.header must be a string",
+    ]);
+    expect(result("agent-api-call", { ...saved, saved: 1 })).toEqual([
+      "result.saved must be a string",
+    ]);
+    // A list is not a line of text, though its text has a line break.
+    expect(result("agent-api-call", { ...saved, saved: ["a\nb"] })).toEqual([
+      "result.saved must be a string",
+    ]);
+  });
+
+  test("only a 2xx status is saved", () => {
+    expect(result("agent-api-call", { ...saved, status: 299 })).toEqual([]);
+    expect(result("agent-api-call", { ...saved, status: 300 })).toEqual([
+      "result.status must be an HTTP status of 2xx",
+    ]);
+  });
+});
+
+describe("a batch's result (behaviour 38)", () => {
+  const item = { header: "1. sent", body: fenced("{}") };
+  const batch = (extra: Record<string, unknown>) =>
+    result("agent-api-call", { summary: "all sent", items: [item], complete: true, ...extra });
+
+  test("a summary and whether it is complete", () => {
+    expect(batch({})).toEqual([]);
+    expect(batch({ summary: 1 })).toEqual(["result.summary must be a string"]);
+    expect(batch({ complete: "yes" })).toEqual(["result.complete must be a boolean"]);
+  });
+
+  test(`1 to ${MAX_API_CALLS} items, each an object with a header`, () => {
+    const ITEMS = `result.items must be a list of 1 to ${MAX_API_CALLS} items`;
+    expect(batch({ items: Array(MAX_API_CALLS).fill(item) })).toEqual([]);
+    expect(batch({ items: Array(MAX_API_CALLS + 1).fill(item) })).toEqual([ITEMS]);
+    expect(batch({ items: [] })).toEqual([ITEMS]);
+    expect(batch({ items: item })).toEqual([ITEMS]);
+    expect(batch({ items: [item, "x"] })).toEqual(["result.items[1] must be an object"]);
+    expect(batch({ items: [{ body: item.body }] })).toEqual([
+      "result.items[0].header must be a string",
+    ]);
+    expect(batch({ items: [{ ...item, status: 200 }] })).toEqual([
+      'unknown field "result.items[0].status"',
+    ]);
+  });
+});
+
+describe("agent-save's result (agent-export behaviour 11)", () => {
+  const good = { saved: "prices.csv", rows: 2, lines: 3, bytes: 24, dir: "~/Downloads" };
+
+  test("the name and the folder are strings; rows a count or null", () => {
+    expect(result("agent-save", { ...good, saved: 1 })).toEqual(["result.saved must be a string"]);
+    expect(result("agent-save", { ...good, dir: null })).toEqual(["result.dir must be a string"]);
+    expect(result("agent-save", { ...good, rows: -1 })).toEqual([
+      "result.rows must be a non-negative integer or null",
+    ]);
+    expect(result("agent-save", { ...good, rows: "2" })).toEqual([
+      "result.rows must be a non-negative integer or null",
+    ]);
+  });
+});
+
+describe("a page result's API hint (behaviour 21)", () => {
+  const page = { url: "https://a/", title: "A", loading: false, navigated: false };
+  const HINT = "result.api must be a list of 1 to 32 service names";
+
+  test("1 to 32 service names, every one a service name", () => {
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `s${i}`);
+    expect(result("agent-activate", { ...page, api: names(32) })).toEqual([]);
+    expect(result("agent-activate", { ...page, api: names(33) })).toEqual([HINT]);
+    expect(result("agent-activate", { ...page, api: [] })).toEqual([HINT]);
+    expect(result("agent-activate", { ...page, api: "pets" })).toEqual([HINT]);
+    expect(result("agent-activate", { ...page, api: ["pets", "Pets"] })).toEqual([HINT]);
+  });
+
+  test("only a result that shows a page carries it", () => {
+    expect(result("agent-tabs", { tabs: [], api: ["pets"] })).toEqual([
+      "result.api is only for a result that shows a page",
+    ]);
+  });
+
+  test("the rest of the result is still checked", () => {
+    expect(result("agent-activate", { ...page, api: ["pets"], html: "x" })).toEqual([
+      'unknown field "result.html"',
+    ]);
+  });
+});
