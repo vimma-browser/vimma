@@ -8,6 +8,7 @@ import {
   sameTomlValue,
   setTomlKeys,
   tomlLiteral,
+  valueEnd,
 } from "../src/config/toml.mjs";
 import { TomlError, parse } from "../src/vendor/smol-toml/smol-toml.mjs";
 import { budget } from "./budget.ts";
@@ -81,6 +82,15 @@ describe("parseToml", () => {
 
   test("an error that is not a TOML syntax error is thrown, not reported as one", () => {
     expect(() => parseToml(5 as unknown as string)).toThrow(TypeError);
+    // The parser's own error, unchanged: not one from reading the text again for a hint.
+    let raw: unknown;
+    try {
+      parse(5 as unknown as string);
+    } catch (e) {
+      raw = e;
+    }
+    expect(raw).toBeInstanceOf(TypeError);
+    expect(() => parseToml(5 as unknown as string)).toThrow((raw as Error).message);
   });
 
   test("the depth error is at the line of the first value too deep", () => {
@@ -766,5 +776,177 @@ describe("setTomlKeys: a table made by its sub-tables alone (setup-v2 decision 6
         text: '[x]\na = 1\n[theme]\nappearance = "dark"\n\n[theme.colors.more]\nb = 1\n',
       });
     }
+  });
+});
+
+describe("parseToml: where an error is reported, and the hints it gets", () => {
+  const error = (text: string) => {
+    const r = parseToml(text);
+    if (r.ok) throw new Error(`parsed: ${text}`);
+    return r.error;
+  };
+
+  test("an error inside the file stays on its own line, not the last one", () => {
+    expect(error("a = 1 1\nb = 2\n")).toMatchObject({ line: 1, column: 7 });
+    expect(error("a = [\n1 1\nb = 2\n")).toMatchObject({
+      line: 2,
+      message: expect.stringMatching(/^expected comma or end of structure \(unclosed "\[" opened/),
+    });
+  });
+
+  test("a header that is not redefined, nor a key, gets no redefinition hint", () => {
+    // The unclosed array runs into a second [a] and a second b: neither is a redefinition.
+    expect(error("[a]\nb = [\n1,\n[a]\n").message).not.toContain("already");
+    expect(error("[t]\nb = 1\nc = [\nb = 2\n").message).not.toContain("already");
+  });
+
+  test.each([
+    // A header line written with blanks or a comment is still the earlier header.
+    ["  [a]\nb = 1\n[a]\n", 1],
+    ["[a ]\nb = 1\n[a]\n", 1],
+    ["[a] # note\nb = 1\n[a]\n", 1],
+    // A line in a multi-line string that looks like the header, or starts like it, is none.
+    ['note = """\nsee [a]\n"""\n[a]\nb = 1\n[a]\n', 4],
+    ['note = """\n[a] and more\n"""\n[a]\nb = 1\n[a]\n', 4],
+  ])("%j: the redefined header is named at line %i", (text, line) => {
+    expect(error(text).message).toContain(
+      `([a] is already at line ${line}: put these lines under it)`,
+    );
+  });
+
+  test("a dotted table name's dots are matched as dots", () => {
+    expect(error("a.b.c = 1\n[a.b]\n").message).toContain("made by a a.b.… line above");
+    expect(error("axb.c = 1\n[a]\nb = {}\n[a.b]\n").message).not.toContain("made by");
+  });
+
+  test.each([
+    // A dotted line under a header (indented or not) belongs to that table, not to the top.
+    "a = {x=1}\n[c]\na.y = 1\n[a]\n",
+    "a = {x=1}\n  [c]\na.y = 1\n[a]\n",
+  ])("%j: a dotted line under another header gets no hint", (text) => {
+    expect(error(text)).toEqual({
+      line: 4,
+      column: 2,
+      message: "trying to redefine an already defined table or value",
+    });
+  });
+
+  test("a bracket inside a line is no header: the dotted line after it is still at the top", () => {
+    expect(error("x=[1]\na.y = 1\n[a]\n").message).toContain("made by a a.… line above");
+  });
+
+  test.each([
+    ["[t]\nb=1\nb = 2\n", 2],
+    ["b = 1\nb = 2\n", 1],
+    // A bracket inside a line between them is no header.
+    ["[t]\nb = 1\nx = [1]\nb = 2\n", 2],
+    ["[t]\nb = 1\nx=[1]\nb = 2\n", 2],
+  ])("%j: the key set twice is named at line %i", (text, line) => {
+    expect(error(text).message).toContain(`(b is already set at line ${line})`);
+  });
+
+  test.each([
+    // The earlier b is in another table, past a header (indented or not).
+    "b = 1\n[t]\nb.x = 1\nb = 2\n",
+    "b = 1\n  [t]\nb.x = 1\nb = 2\n",
+    // A line inside a multi-line string that ends like `b = 1` sets nothing.
+    "[t]\nb.c = 1\nnote = '''\nx b = 1\n'''\nb = 2\n",
+  ])("%j: no line is named for a key set by a dotted line", (text) => {
+    expect(error(text).message).toBe("trying to redefine an already defined table or value");
+  });
+
+  test("a comment at the end of the file inside an open array is read to its end", () => {
+    expect(error("a = [\n1, # x")).toMatchObject({
+      line: 2,
+      message: expect.stringMatching(/\(unclosed "\[" opened at line 1\?\)$/),
+    });
+  });
+});
+
+describe('parsePath: a `[` or `"` that starts no index or string', () => {
+  test.each([
+    ["a[x]b", ["a", "[x]b"]],
+    ['a."b', ["a", '"b']],
+  ])("parsePath(%j) reads it as part of a bare segment", (text, segs) => {
+    expect(parsePath(text)).toEqual(segs);
+  });
+});
+
+describe("locateKeys: literal strings", () => {
+  test("a literal string's commas, brackets and hashes are part of it", () => {
+    const where = locateKeys("a = 'x,y]#z'\nb = ['p,q', 'r']\nc = 1\n");
+    expect(where(["b", 1])).toBe(2);
+    expect(where(["c"])).toBe(3);
+    // Nothing inside one is read as a key.
+    expect(where([""])).toBeUndefined();
+    expect(where(["y]#z'"])).toBeUndefined();
+  });
+});
+
+describe("valueEnd", () => {
+  test("an empty value ends where it starts, not before", () => {
+    expect(valueEnd("a = ", 4)).toBe(4);
+    expect(valueEnd("a =  ", 5)).toBe(5);
+  });
+});
+
+describe("setTomlKeys: a table made by dotted keys or other lines", () => {
+  const set = (text: string) =>
+    setTomlKeys(text, [{ table: "search", key: "default", value: "X" }]);
+  const fails = (line: number, message: string) => ({
+    ok: false,
+    error: { line, column: 1, message },
+  });
+
+  test.each([
+    // Not a table at all.
+    ["search = 1\n", 1, "search is not a plain [search] table"],
+    ["search = [1]\n", 1, "search is not a plain [search] table"],
+    // A quoted header, which the line edit does not take, also when the key is in it.
+    ['x = 1\n["search"]\ndefault = 1\n', 2, "search is not a plain [search] table"],
+    ['x = 1\n  ["search"]\ndefault = 1\n', 2, "search is not a plain [search] table"],
+    // A sub-table whose header names the table in literal quotes.
+    ["['search'.colors]\nbg = 1\n", 1, "search is not a plain [search] table"],
+    // The key is set, but not on a plain `search.default = …` line.
+    ["search.default.x = 1\n", 1, "search.default is not a plain key = value line"],
+    ['search."default" = 1\n', 1, "search.default is not a plain key = value line"],
+    ['search.default = """\nx"""\n', 1, "search.default is not a one-line value"],
+    // One of the table's keys is on a line that is not `search.…`.
+    ['search.a = 1\n"search".b = 2\n', 1, "search is not a plain [search] table"],
+  ])("%j: line %i, %s", (text, line, message) => {
+    expect(set(text)).toEqual(fails(line, message));
+  });
+
+  test.each([
+    // A `[` inside a dotted line's value is no header.
+    ["search.x = [1]\n", 'search.x = [1]\nsearch.default = "X"\n'],
+    ["search.x=[1]\n", 'search.x=[1]\nsearch.default = "X"\n'],
+    // After the last of the table's lines, not the first.
+    [
+      "search.a = 1\nsearch.b = 2\nx = 3\n",
+      'search.a = 1\nsearch.b = 2\nsearch.default = "X"\nx = 3\n',
+    ],
+    // An indented sub-table header is no dotted line of the table.
+    [
+      "search.a = 1\n  [search.colors]\nbg = 1\n",
+      'search.a = 1\nsearch.default = "X"\n  [search.colors]\nbg = 1\n',
+    ],
+  ])("%j: the key goes on a new dotted line", (text, out) => {
+    expect(set(text)).toEqual({ ok: true, text: out });
+  });
+
+  test.each([
+    // The last line has no line end: it gets the file's, and the new line none.
+    ["x = 0\r\nsearch.a = 1", 'x = 0\r\nsearch.a = 1\r\nsearch.default = "X"'],
+    ["search.a = 1", 'search.a = 1\nsearch.default = "X"'],
+    // The last line has one: the new line gets the file's.
+    ["search.a = 1\r\n", 'search.a = 1\r\nsearch.default = "X"\r\n'],
+    // A line ended by "\n" alone in a CRLF file is not given a second line end.
+    [
+      "x = 0\r\nsearch.a = 1\ny = 2\r\n",
+      'x = 0\r\nsearch.a = 1\nsearch.default = "X"\r\ny = 2\r\n',
+    ],
+  ])("%j: line ends are kept", (text, out) => {
+    expect(set(text)).toEqual({ ok: true, text: out });
   });
 });

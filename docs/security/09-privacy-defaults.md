@@ -2,7 +2,8 @@
 
 Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
 [m0-safebrowsing-key](../specs/m0-safebrowsing-key.md),
-[password-storage](../specs/password-storage.md), [agent-apis](../specs/agent-apis.md).
+[password-storage](../specs/password-storage.md), [agent-apis](../specs/agent-apis.md),
+[recorded-apis](../specs/recorded-apis.md).
 
 - P1. Vimma **must** be built without telemetry reporting and upload nothing.
   [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.js)
@@ -144,3 +145,11 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
   [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)
+- P13. A recording ([recorded-apis](../specs/recorded-apis.md) behaviours 7 to 14 and 33;
+  23-recorded-apis.md) reads the requests and replies, bodies included, that pages of the agent
+  workspace make with `fetch` or `XMLHttpRequest` from a top-level page on the recorded site to its own hosts with a JSON reply (RA4), and nothing else, and **never** anything while `vimma.feature.api_record` is off. The
+  raw traffic is held in the parent process's memory and dropped at the stop (RA6). The seen
+  list, shapes only (RA5), is held in memory until Vimma quits, `:api remove` or a new
+  recording of that name. Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
+  hold shapes, the approved ids, the purpose and the date of the recording. Besides those, the daily caps (RA10) keep the times of a recorded service's calls across restarts, never a value.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))

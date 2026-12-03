@@ -1,0 +1,206 @@
+// The diff of a new recording of a kept service against its kept description
+// (docs/specs/recorded-apis.md behaviour 30, security RA13): operations added, gone and changed,
+// by id, and the ids of `only` that are gone, which the host removes from `only` on the user's `y`.
+// A new recording never adds an id to `only`. The text names each id as the site made it, so it is
+// escaped and cut as a question shows untrusted ids.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { MAX_SHOWN_IDS, diffDescriptions, diffText } from "../src/api/recorded-diff.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+
+const shop = (): RecordedDescription =>
+  JSON.parse(
+    readFileSync(new URL("fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
+  );
+
+const READ = "get-api-products-p1";
+const WRITE = "post-api-basket-items";
+const GQL = "api:query-SearchProducts";
+
+/** The fixture with the operation `id` changed by `change`. */
+function changed(id: string, change: (op: RecordedOperation) => void): RecordedDescription {
+  const d = shop();
+  const op = d.operations.find((o) => o.id === id);
+  if (!op) throw new Error(id);
+  change(op);
+  return d;
+}
+
+const none = { added: [], gone: [], changed: [], onlyGone: [] };
+
+describe("diffDescriptions", () => {
+  test("the same recording again is no change", () => {
+    expect(diffDescriptions(shop(), shop(), [READ, WRITE])).toEqual(none);
+  });
+
+  test("what only counts or the day are no change: seen, the day, excluded, the exact status", () => {
+    const fresh = changed(READ, (op) => {
+      op.seen = 40;
+      op.status = 204;
+    });
+    fresh.recorded = "2026-12-24";
+    fresh.excluded = 9;
+    fresh.dropped = 2;
+    expect(diffDescriptions(shop(), fresh, [READ])).toEqual(none);
+  });
+
+  test("names the operations added and gone, each in the description's order", () => {
+    const kept = shop();
+    const fresh = shop();
+    const [gql, read] = fresh.operations as [RecordedOperation, RecordedOperation];
+    fresh.operations = [gql, { ...read, id: "get-api-a" }, { ...read, id: "get-api-b" }];
+    expect(diffDescriptions(kept, fresh, [])).toEqual({
+      added: ["get-api-a", "get-api-b"],
+      gone: [READ, WRITE],
+      changed: [],
+      onlyGone: [],
+    });
+  });
+
+  test("an id of only that is gone is listed, once, in only's order; one never added", () => {
+    const fresh = shop();
+    fresh.operations = fresh.operations.filter((o) => o.id === GQL);
+    fresh.operations.push({ ...(fresh.operations[0] as RecordedOperation), id: "get-new" });
+    expect(fresh.operations.map((o) => o.id)).toEqual([GQL, "get-new"]);
+    const diff = diffDescriptions(shop(), fresh, [WRITE, GQL, READ, WRITE]);
+    expect(diff.onlyGone).toEqual([WRITE, READ]);
+    expect(diff.added).toEqual(["get-new"]);
+  });
+
+  test("an id of only that the kept description never held is listed too", () => {
+    expect(diffDescriptions(shop(), shop(), ["get-api-old"]).onlyGone).toEqual(["get-api-old"]);
+  });
+
+  test("an id of only that only the new recording holds is gone too: a recording never widens", () => {
+    const fresh = shop();
+    fresh.operations.push({ ...(fresh.operations[1] as RecordedOperation), id: "get-dormant" });
+    const diff = diffDescriptions(shop(), fresh, [READ, "get-dormant"]);
+    expect(diff.added).toEqual(["get-dormant"]);
+    expect(diff.onlyGone).toEqual(["get-dormant"]);
+  });
+
+  test("a change of anything a call is made of or checked against changes the operation", () => {
+    const changes: [string, string, (op: RecordedOperation) => void][] = [
+      ["read", WRITE, (op) => (op.read = true)],
+      ["callable", READ, (op) => (op.callable = false)],
+      ["method", READ, (op) => (op.method = "HEAD")],
+      ["host", READ, (op) => (op.host = "www.shop.example")],
+      ["from", READ, (op) => (op.from = "www.shop.example")],
+      ["path", READ, (op) => (op.path = "/api/v2/products/{p1}")],
+      ["query", READ, (op) => (op.query = ["lang", "page"])],
+      ["headers", READ, (op) => (op.headers = ["X-Client"])],
+      ["body", WRITE, (op) => (op.body = { type: "json", fields: { productId: "string" } })],
+      ["body kind", WRITE, (op) => (op.body = { type: "other", contentType: "text/plain" })],
+      ["status class", READ, (op) => (op.status = 302)],
+      ["reply top", READ, (op) => (op.replyTop = "array")],
+      ["reply field", READ, (op) => (op.reply = { ...op.reply, id: "string" })],
+      ["nested field", READ, (op) => (op.reply = { ...op.reply, price: "number" })],
+      ["reply always", READ, (op) => (op.replyAlways = ["id", "name"])],
+      ["derived", WRITE, (op) => (op.derived = [])],
+      [
+        "derived source",
+        WRITE,
+        (op) => (op.derived = [{ header: "X-CSRF-Token", from: { cookie: "xsrf" } }]),
+      ],
+      ["graphql hash", GQL, (op) => op.graphql && (op.graphql.hash = "1".repeat(64))],
+      ["graphql variables", GQL, (op) => op.graphql && (op.graphql.variables = { term: "string" })],
+      ["graphql type", GQL, (op) => op.graphql && (op.graphql.type = "unknown")],
+    ];
+    for (const [what, id, change] of changes) {
+      expect(diffDescriptions(shop(), changed(id, change), [id]), what).toEqual({
+        ...none,
+        changed: [id],
+      });
+    }
+  });
+
+  test("the order of names in a shape, and of derived values, is no change", () => {
+    const fresh = changed(WRITE, (op) => {
+      op.reply = { total: "number", items: [{ quantity: "number", productId: "number" }] };
+      op.derived = [
+        { header: "X-B", from: { operation: READ, field: "id" } },
+        { header: "X-CSRF-Token", from: { cookie: "csrf" } },
+      ];
+    });
+    const kept = changed(WRITE, (op) => {
+      op.derived = [
+        { header: "X-CSRF-Token", from: { cookie: "csrf" } },
+        { header: "X-B", from: { operation: READ, field: "id" } },
+      ];
+    });
+    expect(diffDescriptions(kept, fresh, [WRITE])).toEqual(none);
+  });
+
+  test("changed lists ids in the fresh description's order", () => {
+    const fresh = changed(READ, (op) => (op.method = "HEAD"));
+    const op = fresh.operations.find((o) => o.id === GQL) as RecordedOperation;
+    op.status = 500;
+    fresh.operations.reverse();
+    expect(diffDescriptions(shop(), fresh, []).changed).toEqual([READ, GQL]);
+  });
+
+  test("the order of the names every reply held is no change: the seen list keeps first-seen", () => {
+    const fresh = changed(READ, (op) => (op.replyAlways = ["price", "id", "name"]));
+    expect(diffDescriptions(shop(), fresh, [READ])).toEqual(none);
+  });
+
+  test("never throws on a description of the wrong shape, and ids are kept as text", () => {
+    const bad = { operations: [{ id: 7 }, null, "x"] } as unknown as RecordedDescription;
+    expect(() => diffDescriptions(bad, shop(), [])).not.toThrow();
+    expect(() => diffDescriptions(shop(), bad, null as unknown as string[])).not.toThrow();
+    expect(diffDescriptions(shop(), bad, [READ]).onlyGone).toEqual([READ]);
+  });
+});
+
+describe("diffText", () => {
+  test("says when nothing changed", () => {
+    expect(diffText(none)).toBe("no operation added, gone or changed");
+  });
+
+  test("names each group with its count and ids, and the ids gone from only", () => {
+    expect(
+      diffText({ added: ["get-a", "get-b"], gone: [WRITE], changed: [READ], onlyGone: [WRITE] }),
+    ).toBe(
+      `2 added: get-a, get-b · 1 gone: ${WRITE} · 1 changed: ${READ} · ` +
+        `removed from only: ${WRITE}`,
+    );
+    expect(diffText({ ...none, changed: [GQL] })).toBe(`1 changed: ${GQL}`);
+  });
+
+  test(`shows at most ${MAX_SHOWN_IDS} ids of a group and counts the rest`, () => {
+    const ids = Array.from({ length: MAX_SHOWN_IDS + 3 }, (_, i) => `get-api-${i}`);
+    expect(diffText({ ...none, added: ids })).toBe(
+      `${ids.length} added: ${ids.slice(0, MAX_SHOWN_IDS).join(", ")} and 3 more`,
+    );
+  });
+
+  test(`names exactly ${MAX_SHOWN_IDS} ids with nothing more to count`, () => {
+    const ids = Array.from({ length: MAX_SHOWN_IDS }, (_, i) => `get-api-${i}`);
+    expect(diffText({ ...none, gone: ids })).toBe(`${ids.length} gone: ${ids.join(", ")}`);
+  });
+
+  test("an empty id is shown as an empty string, and a diff of the wrong shape never throws", () => {
+    expect(diffText({ ...none, changed: [""] })).toBe('1 changed: ""');
+    expect(diffText({} as unknown as Parameters<typeof diffText>[0])).toBe(
+      "no operation added, gone or changed",
+    );
+  });
+
+  test("an id is the site's: one outside the recorder's characters is escaped, a long one cut", () => {
+    const text = diffText({
+      ...none,
+      added: ["get-‮evil", "a, b · 1 gone: x", "get-\n"],
+      changed: [`get-${"a".repeat(200)}-end`],
+    });
+    expect(text).toContain('"get-\\u202eevil"');
+    expect(text).toContain('"a, b · 1 gone: x"'.replace("·", "\\u00b7"));
+    expect(text).toContain('"get-\\n"');
+    // Vimma's own separator and ellipsis are the only characters outside printable ASCII.
+    expect(text.replace(/[·…]/g, "")).toMatch(/^[\x20-\x7e]*$/);
+    const long = text.split("1 changed: ")[1] as string;
+    expect(long.startsWith("get-aaa")).toBe(true);
+    expect(long.endsWith("a-end")).toBe(true);
+    expect(long).toContain("…");
+    expect(long.length).toBeLessThanOrEqual(60);
+  });
+});

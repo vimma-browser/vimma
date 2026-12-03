@@ -1,0 +1,253 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The pure part of an agent's proposal of a recorded service (docs/specs/recorded-apis.md,
+ * behaviours 16 to 19 and 21): the checks made before anything is asked, what the question
+ * shows, and the text of the service file a keep writes.
+ *
+ * The ids come from the site: a page in the agent workspace may have made the requests they were
+ * shaped from (the spec's "A page can plant only shapes"). A proposal may therefore name only ids
+ * the recording holds, of operations on the site's own hosts that Vimma can send, so that what the
+ * user is asked about is what Vimma recorded; the question escapes and cuts each one
+ * (agent/agent-prompt.mjs, docs/security/12-agents-mcp.md M90). Pure: ApiHost reads the seen
+ * list and asks the gate, ConfigHost writes.
+ */
+import { hasInvisible } from "../agent/agent-act.mjs";
+import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
+import { tomlLiteral } from "../config/toml.mjs";
+import {
+  MAX_PROPOSED_IDS,
+  MIN_PROPOSED_IDS,
+  RECORDED_ID,
+  isOwnHost,
+} from "./recorded-description.mjs";
+
+/** @import { RecordedDescription } from "./recorded-description.mjs" */
+
+/** The most ids a recorded service file's `only` holds (I5), so a widened service is capped too. */
+export const MAX_ONLY_IDS = 100;
+
+/** A service's name (apis-file.mjs, NAME; agent-apis behaviour 2). */
+const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+/**
+ * A proposal as checkRecordedProposal accepted it.
+ * @typedef {object} RecordedProposal
+ * @property {string} name
+ * @property {string} site  the description's registrable domain
+ * @property {string} purpose
+ * @property {string[]} only  the proposed ids, reads first, each list in the description's order;
+ *   a widening's holds the ids in force too
+ * @property {string[]} reads
+ * @property {string[]} writes
+ * @property {number} total  the seen operations of the description
+ * @property {string} recorded  the description's day
+ */
+
+/**
+ * Behaviour 16's checks, before anything is asked: no `spec` or `base`, a description of that
+ * name whose recording has stopped, 1 to 20 of its ids, each of an operation on the site's own
+ * hosts that Vimma can send, and a purpose of one printable line. A proposal that names a service
+ * in force widens it (behaviour 19) and must add an id.
+ * @param {{ name: unknown, purpose: unknown, only: unknown, spec?: unknown, base?: unknown }} args
+ * @param {{ description: RecordedDescription | null, running: boolean,
+ *   inForce: readonly string[] | null }} state  `description`: the seen list or the kept
+ *   description of that name; `running`: a recording of that name still runs; `inForce`: the ids
+ *   already approved for this agent, or null
+ * @returns {{ proposal: RecordedProposal, adds: string[] } | { error: string }}
+ *   `adds`: the ids the proposal adds to those in force, every id without a service in force. For
+ *   a widening, `proposal.only` is the widened list, the ids in force and the added ones (as
+ *   api-propose.mjs's Widening holds it), at most MAX_ONLY_IDS. The host passes `inForce` only for
+ *   a service of this name made from this description: a new recording replaces the seen list
+ *   (behaviour 14), and a try of the old one is not widened by a proposal of the new one.
+ */
+export function checkRecordedProposal({ name, purpose, only, spec, base }, state) {
+  if (spec !== undefined || base !== undefined) {
+    return {
+      error:
+        "spec and base are for a published API: leave both out to propose operations of a " +
+        "recording",
+    };
+  }
+  if (typeof name !== "string" || !NAME.test(name)) {
+    return {
+      error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
+    };
+  }
+  const { description } = state;
+  // Behaviour 5: only the user starts a recording, so the agent is told who does, not to start one.
+  if (description === null) {
+    return {
+      error: `Vimma has no recording named ${name}: only the user starts one, with :api record ${name}`,
+    };
+  }
+  if (state.running) {
+    return {
+      error: `the recording of ${name} still runs: propose its operations once the user has stopped it`,
+    };
+  }
+  if (
+    !Array.isArray(only) ||
+    only.length < MIN_PROPOSED_IDS ||
+    only.length > MAX_PROPOSED_IDS ||
+    !only.every((id) => typeof id === "string" && RECORDED_ID.test(id))
+  ) {
+    return {
+      error: `only must list ${MIN_PROPOSED_IDS} to ${MAX_PROPOSED_IDS} operation ids of the recording`,
+    };
+  }
+  const named = new Set(/** @type {string[]} */ (only));
+  const byId = new Map(description.operations.map((op) => [op.id, op]));
+  for (const id of named) {
+    const op = byId.get(id);
+    // The id passed RECORDED_ID, so it holds nothing to escape in a message to the agent.
+    if (!op) {
+      return {
+        error: `the recording of ${name} has no operation "${id}": vimma_api_find("${name}") lists them`,
+      };
+    }
+    // The description's reader refuses another host already; checked again here, since a proposal
+    // is what sends the agent workspace's sign-in to a host (docs/security/23-recorded-apis.md
+    // RA8). The page's host counts too: a call's Origin and Referer are made from it.
+    if (!isOwnHost(description.site, op.host) || !isOwnHost(description.site, op.from)) {
+      return {
+        error: `operation "${id}" is not on one of ${description.site}'s own hosts, so it cannot be proposed`,
+      };
+    }
+    if (!op.callable) {
+      return {
+        error: `operation "${id}" cannot be called: Vimma did not record enough of it to send it`,
+      };
+    }
+  }
+  // A filler draws nothing (agent-act FILL_INVISIBLE), so a purpose of them would look blank.
+  if (!isPurpose(purpose) || hasInvisible(purpose)) {
+    return {
+      error:
+        `purpose must be 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what you ` +
+        "mean to do with the service",
+    };
+  }
+  const proposal = proposalOf(name, purpose, description, named);
+  const inForce = state.inForce;
+  if (inForce === null) return { proposal, adds: proposal.only };
+  // An id in force that the description no longer holds says that a new recording replaced the
+  // one the service was approved from: its ids may now name other requests.
+  if (inForce.some((id) => !byId.has(id))) {
+    return {
+      error: `a new recording of ${name} replaced the one in force: propose the operations you need again`,
+    };
+  }
+  const adds = proposal.only.filter((id) => !inForce.includes(id));
+  if (!adds.length) {
+    return { error: `${name} holds every operation you named already: use it (vimma_api_find)` };
+  }
+  const widened = new Set([...inForce, ...adds]);
+  if (widened.size > MAX_ONLY_IDS) {
+    return {
+      error: `${name} would hold more than ${MAX_ONLY_IDS} operations: propose fewer`,
+    };
+  }
+  return { proposal: proposalOf(name, purpose, description, widened), adds };
+}
+
+/**
+ * A checked proposal of the ids `named`, reads first, each list in the description's order.
+ * @param {string} name @param {string} purpose @param {RecordedDescription} description
+ * @param {ReadonlySet<string>} named
+ * @returns {RecordedProposal}
+ */
+function proposalOf(name, purpose, description, named) {
+  const chosen = description.operations.filter((op) => named.has(op.id));
+  const reads = chosen.filter((op) => op.read).map((op) => op.id);
+  const writes = chosen.filter((op) => !op.read).map((op) => op.id);
+  return {
+    name,
+    site: description.site,
+    purpose,
+    only: [...reads, ...writes],
+    reads,
+    writes,
+    total: description.operations.length,
+    recorded: description.recorded,
+  };
+}
+
+/** `n` with its thousands grouped, as `1,281`. @param {number} n */
+const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * The operations a question lists, as `:mcp log` shows them: reads, then writes, which ask each
+ * time (behaviour 26).
+ * @param {readonly string[]} reads @param {readonly string[]} writes
+ */
+const listed = (reads, writes) =>
+  [
+    ...(reads.length ? [`${reads.join(", ")} (reads)`] : []),
+    ...(writes.length ? [`${writes.join(", ")} (writes, asked each time)`] : []),
+  ].join("; ");
+
+/**
+ * The question's `what` (behaviours 17 and 19): the name, the site, the purpose, and every id it
+ * asks about, reads first, with the count of the seen operations. A widening (`adds`, given only
+ * when a service is in force) asks about the ids it adds, which `added` holds in that order.
+ * `only`, `reads` and `writes` are the whole proposal's, which `:mcp request` shows.
+ * @param {RecordedProposal} proposal
+ * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[] }} [options]
+ *   `lifetime`: how long a try lasts (agent-apis behaviour 55)
+ */
+export function recordedProposeWhat(proposal, { lifetime = "connection", adds } = {}) {
+  const asked = adds === undefined ? null : new Set(adds);
+  // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
+  // request` can mark each id of `only` as a read or a write.
+  const reads = asked ? proposal.reads.filter((id) => asked.has(id)) : proposal.reads;
+  const writes = asked ? proposal.writes.filter((id) => asked.has(id)) : proposal.writes;
+  const count =
+    `${asked ? "adds " : ""}${grouped(reads.length + writes.length)} of ` +
+    `${grouped(proposal.total)} operation${proposal.total === 1 ? "" : "s"}`;
+  return {
+    proposal: true,
+    recorded: true,
+    name: proposal.name,
+    site: proposal.site,
+    host: proposal.site,
+    purpose: proposal.purpose,
+    reads: [...proposal.reads],
+    writes: [...proposal.writes],
+    total: proposal.total,
+    only: [...proposal.only],
+    lifetime,
+    // The purpose last and in quotes, after Vimma's own facts (agent-apis review of Delivery 11).
+    detail:
+      `${proposal.name} (recorded) on ${proposal.site} · ${count}: ${listed(reads, writes)} · ` +
+      `for ${JSON.stringify(proposal.purpose)}`,
+    ...(asked ? { widen: true, added: [...reads, ...writes] } : {}),
+  };
+}
+
+/**
+ * The text of `apis/<name>.toml` for a keep (behaviour 21): `source`, `site`, `purpose`, `only`,
+ * `read_ops` when the user relabelled writes in the picker (behaviour 20), only those of `only`,
+ * `write = false`, and
+ * `proposed = true` for an agent's proposal. The values are the checked proposal's: no other text
+ * of an agent's reaches the file (docs/security/08-config-toml.md F11).
+ * @param {Pick<RecordedProposal, "site" | "purpose" | "only">} proposal
+ * @param {{ proposed?: boolean, readOps?: readonly string[] }} [options]
+ */
+export function recordedFileText(proposal, { proposed = true, readOps = [] } = {}) {
+  const relabelled = readOps.filter((id) => proposal.only.includes(id));
+  const list = (/** @type {readonly string[]} */ ids) =>
+    `[${ids.map((id) => tomlLiteral(id)).join(", ")}]`;
+  return [
+    'source = "recorded"',
+    `site = ${tomlLiteral(proposal.site)}`,
+    `purpose = ${tomlLiteral(proposal.purpose)}`,
+    `only = ${list(proposal.only)}`,
+    ...(relabelled.length ? [`read_ops = ${list(relabelled)}`] : []),
+    "write = false",
+    ...(proposed ? ["proposed = true"] : []),
+    "",
+  ].join("\n");
+}

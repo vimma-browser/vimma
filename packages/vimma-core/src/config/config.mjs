@@ -39,7 +39,15 @@ import {
   normalizeHex,
 } from "./theme.mjs";
 import { resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
-import { formatPath, locateKeys, parsePath, parseToml, setTomlKeys, tomlLiteral } from "./toml.mjs";
+import {
+  formatPath,
+  locateKeys,
+  parsePath,
+  parseToml,
+  setTomlKeys,
+  tomlLiteral,
+  tomlTypeName,
+} from "./toml.mjs";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
 import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
@@ -179,7 +187,9 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  *   grantMaxMinutes: number, maxReadChars: number, notify: boolean, downloadDir: string,
  *   downloadMaxMb: number, clamavMaxAgeDays: number, openPerMinute: number,
  *   loadPerMinute: number, apiPerMinute?: number, apiPropose?: "ask" | "off",
- *   saveMaxChars?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
+ *   saveMaxChars?: number, recordMaxMinutes?: number, recordMaxRequests?: number,
+ *   recordedReadsPerDay?: number,
+ *   recordedWritesPerDay?: number }} McpConfig  `downloadDir` as written (`~` not expanded yet)
  */
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
@@ -337,6 +347,11 @@ const MCP_KEYS = [
   "api_propose",
   // docs/specs/agent-export.md behaviour 9: the most characters of a vimma_save file.
   "save_max_chars",
+  // docs/specs/recorded-apis.md behaviour 34: the caps of a recording and of a recorded service.
+  "record_max_minutes",
+  "record_max_requests",
+  "recorded_reads_per_day",
+  "recorded_writes_per_day",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -353,6 +368,32 @@ export const MCP_BOUNDS = Object.freeze({
   // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
   // held whole in memory and shown whole by `:mcp request`, near save_as's 5 MiB.
   saveMaxChars: Object.freeze({ min: SAVE_MAX_CHARS.min, max: SAVE_MAX_CHARS.max }),
+  // docs/specs/recorded-apis.md behaviour 34. Every lower bound keeps its cap on: no value turns
+  // one off. 0 writes a day is allowed, since it is the tightest cap (no recorded write at all).
+  recordMaxMinutes: Object.freeze({ min: 1, max: 120 }),
+  recordMaxRequests: Object.freeze({ min: 10, max: 5000 }),
+  recordedReadsPerDay: Object.freeze({ min: 1, max: 5000 }),
+  recordedWritesPerDay: Object.freeze({ min: 0, max: 1000 }),
+});
+
+/**
+ * The defaults of the recorded-apis caps (behaviour 34). Kept here rather than in DEFAULT_CONFIG
+ * while `vimma.feature.api_record` is unfinished, so defaults.toml does not list keys that change
+ * nothing yet (CONTRIBUTING.md, "Unfinished features").
+ */
+export const RECORDED_CAPS = Object.freeze({
+  recordMaxMinutes: 30,
+  recordMaxRequests: 1000,
+  recordedReadsPerDay: 1000,
+  recordedWritesPerDay: 200,
+});
+
+/** The recorded-apis caps share one branch of validateMcp, each with its own bound and unit. */
+const RECORDED_CAP_KEYS = Object.freeze({
+  record_max_minutes: { field: "recordMaxMinutes", unit: " (minutes)" },
+  record_max_requests: { field: "recordMaxRequests", unit: " (requests)" },
+  recorded_reads_per_day: { field: "recordedReadsPerDay", unit: " (per day)" },
+  recorded_writes_per_day: { field: "recordedWritesPerDay", unit: " (per day)" },
 });
 
 /**
@@ -418,17 +459,6 @@ export const MAX_WORKSPACE_NAME = 32;
 const MAX_FONT = 200;
 const FONT_FORBIDDEN = /["';{}\\<>]/;
 const HOME = /^(?:https?:\/\/|about:)\S+$/;
-
-/** @param {unknown} v */
-function typeName(v) {
-  if (Array.isArray(v)) return "an array";
-  if (v instanceof Date) return "a date";
-  if (typeof v === "object") return "a table";
-  // parsed with integersAsBigInt: TOML integers are BigInt, TOML floats are numbers
-  if (typeof v === "bigint") return "an integer";
-  if (typeof v === "number") return "a float";
-  return typeof v === "string" ? "a string" : "a boolean";
-}
 
 /**
  * @param {unknown} v
@@ -501,7 +531,8 @@ function validate(raw, warnings = []) {
   const fail = (path, message, suggestion) =>
     problems.push(suggestion ? { path, message, suggestion } : { path, message });
   /** @param {Path} path @param {unknown} v @param {string} expected */
-  const typeError = (path, v, expected) => fail(path, `expected ${expected}, got ${typeName(v)}`);
+  const typeError = (path, v, expected) =>
+    fail(path, `expected ${expected}, got ${tomlTypeName(v)}`);
   /**
    * @param {Path} path
    * @param {unknown} v
@@ -1070,6 +1101,11 @@ function validateMcp(mcp, { fail, typeError, unknownKey }) {
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
+      const { field, unit } =
+        RECORDED_CAP_KEYS[/** @type {keyof typeof RECORDED_CAP_KEYS} */ (key)];
+      const { min, max: top } = MCP_BOUNDS[/** @type {keyof typeof RECORDED_CAPS} */ (field)];
+      integer(path, v, min, top, unit);
     } else if (key === "save_max_chars") {
       const { min, max: top } = MCP_BOUNDS.saveMaxChars;
       integer(path, v, min, top, " (characters)");
@@ -1372,6 +1408,10 @@ function resolveMcp(mcp) {
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
+    recordMaxMinutes: mcp?.record_max_minutes ?? RECORDED_CAPS.recordMaxMinutes,
+    recordMaxRequests: mcp?.record_max_requests ?? RECORDED_CAPS.recordMaxRequests,
+    recordedReadsPerDay: mcp?.recorded_reads_per_day ?? RECORDED_CAPS.recordedReadsPerDay,
+    recordedWritesPerDay: mcp?.recorded_writes_per_day ?? RECORDED_CAPS.recordedWritesPerDay,
   };
 }
 

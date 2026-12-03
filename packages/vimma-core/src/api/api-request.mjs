@@ -52,6 +52,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { DerivedValue } from "./recorded-description.mjs" */
 
 /** The longest address built: what common servers and proxies accept in a request line. */
 export const MAX_URL_CHARS = 8192;
@@ -98,6 +99,9 @@ export class ApiRequestError extends Error {
  * @property {ReadonlyArray<readonly [string, string]>} [headers]  the headers sent besides the
  *   content type, the token and Vimma's own: a required header's fixed value from the index, and
  *   the service's `[headers]` (behaviour 52); left out when there are none
+ * @property {{ site: string, from: string, derived: readonly DerivedValue[] }} [recorded]
+ *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
+ *   agent workspace's cookies for its host, Origin and Referer made from `from`
  */
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */

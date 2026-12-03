@@ -364,6 +364,8 @@ describe("the service file (behaviours 24 and 27)", () => {
       name: "petstore",
       file: "apis/petstore.toml",
       line: 1,
+      source: "published",
+      site: null,
       spec: PET.spec,
       specIsUrl: true,
       base: PET.base,

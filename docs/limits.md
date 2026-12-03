@@ -108,11 +108,10 @@ the [user guide](guide.md); planned work is on the
   sandboxed apps, from apps that open links through the desktop portal (Ghostty's link clicks
   on Linux), from apps started through systemd (`uwsm app`), or from a program that has exited
   before its link arrives. Behind a tmux, zellij or detached herdr server, the names end at the
-  multiplexer: a rule for the terminal behind it does not match. On macOS, app rules apply to
-  links from apps; links from command-line tools carry no names yet, because `vimma-open` is
-  not in the app bundle, and neither do links a tool opens with `open` or `osascript`, nor
-  Handoff. When two links from different apps start Vimma at once, the first window's tab
-  carries no names.
+  multiplexer: a rule for the terminal behind it does not match. On macOS, a link a
+  command-line tool opens itself with `open` or `osascript` (without `BROWSER=vimma-open`)
+  carries no names, nor does Handoff, and when two links from different apps start Vimma at
+  once, the first window's tab carries no names.
 
 ## Bookmarks
 
@@ -248,8 +247,10 @@ the [user guide](guide.md); planned work is on the
 - Token counts are the provider's; a server that reports none is estimated from the characters
   sent. Cost is shown, and `max_cost` applies, only for a provider with `price_in` and
   `price_out` in `config.toml`, in whatever currency those are.
-- Conversations share the agent workspace's cookies and logins with each other and with MCP
-  agents; only their tabs are apart.
+- Each conversation has a container of its own inside the agent workspace, and no cookie is
+  copied into it: a conversation starts signed out, and a site that needs an account is signed in
+  to again in each conversation that uses it ([the agent's tabs](guide.md#the-agents-tabs)). MCP
+  agents, by contrast, all share the agent workspace's own container, with its cookies and logins.
 - A stored reply may quote page text, since the agent writes its replies from what it read.
 - On a Linux system without libsecret, the key that encrypts stored conversations and API keys
   is kept in the profile, so they are protected as Firefox's saved passwords are: by a primary

@@ -154,7 +154,7 @@ export const pausedText = (pause) => `paused until ${clockTime(pause.until)} (${
  * null for anything else (behaviour 48: a malformed wait is read as absent).
  * @param {string | undefined} value @param {number} now
  */
-function retryAfterMs(value, now) {
+export function retryAfterMs(value, now) {
   if (value === undefined) return null;
   if (/^\d{1,10}$/.test(value)) return Number(value) * 1000;
   if (

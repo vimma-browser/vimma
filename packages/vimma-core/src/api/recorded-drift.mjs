@@ -1,0 +1,122 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The drift signals of a recorded operation (docs/specs/recorded-apis.md behaviour 29): what in a
+ * call's reply says the site no longer answers as it did when it was recorded. Signals only:
+ * whether one marks the operation stale at once is the caller's policy (services/ApiHost.sys.mjs).
+ * A detail is made of the recorded shape and the status alone, never of the reply's text. The
+ * shape's names (field names, the GraphQL name, the operation id in staleError) came from the
+ * site too, held to readDescription's patterns, so the caller treats these texts as it treats any
+ * recorded name: untrusted, escaped in a question (the spec's Security section).
+ */
+
+import { isJson, mediaType } from "./api-reply.mjs";
+import { retryAfterMs } from "./api-rate.mjs";
+
+/** @typedef {"status" | "not-json" | "field" | "persisted-query"} DriftSignal */
+
+/** @import { GraphqlShape } from "./recorded-description.mjs" */
+
+/**
+ * What driftOf needs of a recorded operation: `Pick<RecordedCall, "status" | "replyTop" |
+ * "replyAlways" | "graphql">` of recorded-index.mjs, declared here until that module is in.
+ * @typedef {object} DriftShape
+ * @property {number} status  the status last seen in the recording
+ * @property {"object" | "array" | "other"} replyTop
+ * @property {readonly string[]} replyAlways  the top-level names every seen reply held
+ * @property {GraphqlShape} [graphql]  present for a GraphQL operation
+ */
+
+/** The error code and message an unknown persisted query answers with (Apollo's). */
+const PQ_CODE = "PERSISTED_QUERY_NOT_FOUND";
+const PQ_MESSAGE = "PersistedQueryNotFound";
+
+/** @param {unknown} value @returns {"object" | "array" | "other"} */
+const topOf = (value) =>
+  Array.isArray(value) ? "array" : value !== null && typeof value === "object" ? "object" : "other";
+const TOP_WORDS = { object: "an object", array: "an array", other: "a single value" };
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isObject = (value) => topOf(value) === "object";
+
+/**
+ * Whether a GraphQL reply's `errors` say the persisted query is unknown (phase 0, finding 4).
+ * @param {unknown} reply
+ */
+function persistedQueryMissing(reply) {
+  if (!isObject(reply) || !Array.isArray(reply.errors)) return false;
+  return reply.errors.some(
+    (e) =>
+      isObject(e) &&
+      (e.message === PQ_MESSAGE || (isObject(e.extensions) && e.extensions.code === PQ_CODE)),
+  );
+}
+
+/**
+ * What in a call's reply says the operation no longer matches (behaviour 29), or null.
+ * "persisted-query": a GraphQL reply, of any status, whose `errors` hold the code
+ * PERSISTED_QUERY_NOT_FOUND or the message PersistedQueryNotFound (phase 0, finding 4);
+ * "not-json"; "field": a name of `replyAlways` is missing from a reply of the recorded status
+ * class, or the reply is of another kind (object, array, single value) than recorded; "status":
+ * another status class. A 429, a 529 and a reply with a Retry-After that reads as one are
+ * back-off (agent-apis behaviour 48), never drift; a Retry-After that does not read is absent, as
+ * behaviour 48 reads it, so that a malformed one on every reply hides no drift. The caller pauses
+ * on backOffOf's other signals (spent rate headers) before it asks driftOf. A 401 or a 403,
+ * JSON or not, is never drift either. A reply that is not JSON is "not-json" whatever its other
+ * status, so that the caller, which has the status, can tell a challenge from a JSON error.
+ * @param {DriftShape} recorded
+ * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
+ * @returns {{ signal: DriftSignal, detail: string } | null}
+ */
+export function driftOf(recorded, reply) {
+  if (reply.status === 429 || reply.status === 529) return null;
+  if (retryAfterMs(reply.retryAfter, 0) !== null) return null;
+  // An expired or missing sign-in is no change of the site: the caller says to sign in on the
+  // site's pages (behaviour 29, gap G2).
+  if (reply.status === 401 || reply.status === 403) return null;
+  /** @type {unknown} */
+  let value;
+  try {
+    if (!isJson(mediaType(reply.contentType))) throw new TypeError("not JSON");
+    value = JSON.parse(reply.text);
+  } catch {
+    return { signal: "not-json", detail: "the reply is not JSON" };
+  }
+  if (recorded.graphql && persistedQueryMissing(value)) {
+    return {
+      signal: "persisted-query",
+      detail: `the site no longer knows the persisted query of ${recorded.graphql.name}`,
+    };
+  }
+  if (Math.floor(reply.status / 100) !== Math.floor(recorded.status / 100)) {
+    return { signal: "status", detail: `status ${reply.status}, recorded ${recorded.status}` };
+  }
+  const top = topOf(value);
+  if (top !== recorded.replyTop) {
+    return {
+      signal: "field",
+      detail: `the reply is ${TOP_WORDS[top]}, recorded ${TOP_WORDS[recorded.replyTop]}`,
+    };
+  }
+  if (isObject(value)) {
+    const missing = recorded.replyAlways.find((name) => !Object.hasOwn(value, name));
+    if (missing !== undefined) return { signal: "field", detail: `the reply has no ${missing}` };
+  }
+  return null;
+}
+
+/**
+ * The tool error of a stale operation: it no longer matches the site, use the pages.
+ * @param {string} name  the service's @param {string} operation  its id
+ */
+export const staleError = (name, operation) =>
+  `${operation} of ${name} no longer matches the site: Vimma refuses it until the user records ` +
+  `${name} again (:api record ${name}). Use the site's pages`;
+
+/**
+ * `:api`'s `stale (2 operations)`.
+ * @param {number} count
+ */
+export const staleText = (count) => `stale (${count} operation${count === 1 ? "" : "s"})`;

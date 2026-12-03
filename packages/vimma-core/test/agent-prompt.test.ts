@@ -741,7 +741,7 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
       "allowed payment on pay.provider.example (in shop.example)",
     );
     expect(deniedNotice(framed, "user")).toBe(
-      "stopped claude-code's payment on pay.provider.example (in shop.example)",
+      "stopped a payment on pay.provider.example (in shop.example) by claude-code",
     );
   });
 
@@ -786,8 +786,8 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
     expect(isCheckpoint(read)).toBe(false);
     expect(checkpointNotice(pay)).toBe("allowed payment on shop.example");
     expect(checkpointNotice(signup)).toBe("allowed sending the form to example.com");
-    expect(deniedNotice(pay, "user")).toBe("stopped claude-code's payment on shop.example");
-    expect(deniedNotice(signup, "user")).toBe("stopped claude-code's form to example.com");
+    expect(deniedNotice(pay, "user")).toBe("stopped a payment on shop.example by claude-code");
+    expect(deniedNotice(signup, "user")).toBe("stopped a form to example.com by claude-code");
   });
 
   // docs/specs/mcp-forms.md F14, F28: vimma_fill asks with the tab and each field's label, name
@@ -903,10 +903,10 @@ describe("notices and notifications (decisions 15, 16 and 23)", () => {
   });
 
   test("denials and timeouts", () => {
-    expect(deniedNotice(read, "user")).toBe("denied example-agent's vimma_read_page");
+    expect(deniedNotice(read, "user")).toBe("denied vimma_read_page to example-agent");
     expect(deniedNotice(read, "timeout")).toBe("agent request timed out (denied)");
     expect(deniedNotice(read, "mute")).toBe(
-      "denied example-agent's vimma_read_page; muted until it reconnects",
+      "denied vimma_read_page to example-agent; muted until it reconnects",
     );
     expect(deniedNotice(full, "user")).toBe("denied vimma-ctl full control");
   });
@@ -1159,17 +1159,17 @@ describe("vimma_show's question and notice (mcp-drive D2-D6)", () => {
 
   test("the notice after the switch says ctrl+^ goes back, and names another window", () => {
     expect(shownNotice(show, { otherWindow: false })).toBe(
-      "showing claude-code's tab · ctrl+^ goes back",
+      "showing the tab of claude-code · ctrl+^ goes back",
     );
     expect(shownNotice(show, { otherWindow: true })).toBe(
-      "showing claude-code's tab, shown in the other window · ctrl+^ there goes back",
+      "showing the tab of claude-code, shown in the other window · ctrl+^ there goes back",
     );
     expect(shownNotice({ ...show, label: null }, { otherWindow: false })).toBe(
-      "showing an agent's tab · ctrl+^ goes back",
+      "showing the tab of an agent · ctrl+^ goes back",
     );
     // Already on the agent workspace: a plain tab selection, so ctrl+^ would not go back.
     expect(shownNotice(show, { otherWindow: false, switched: false })).toBe(
-      "showing claude-code's tab",
+      "showing the tab of claude-code",
     );
   });
 
@@ -1622,7 +1622,7 @@ describe("notices, the transcript and :mcp log, at their edges (mutation-tested)
   test("a show in another window, of a window already on the agent workspace", () => {
     const show = { tool: "vimma_show", label, what: {} };
     expect(shownNotice(show, { otherWindow: true, switched: false })).toBe(
-      "showing example-agent's tab in the other window",
+      "showing the tab of example-agent in the other window",
     );
   });
 
@@ -1851,7 +1851,7 @@ describe("a write through an API (agent-apis behaviour 17)", () => {
         "https://api.github.com/repos/o/r/issues  no body",
     );
     expect(checkpointNotice(write)).toBe("allowed sending the request to POST api.github.com");
-    expect(deniedNotice(write, "user")).toBe("stopped claude-code's request to api.github.com");
+    expect(deniedNotice(write, "user")).toBe("stopped a request to api.github.com by claude-code");
     expect(checkpointText(write)).toBe("▲ asked to send a request to api.github.com");
     expect(agentAlertText(write)).toBe("claude-code asks to send a request to a service's API");
   });
@@ -1904,7 +1904,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     expect(checkpointNotice(proposal, false, "try")).toBe(
       'allowed trying "petstore", read-only, for claude-code (:api keep petstore keeps it)',
     );
-    expect(deniedNotice(proposal, "user")).toBe('stopped claude-code\'s proposal of "petstore"');
+    expect(deniedNotice(proposal, "user")).toBe('stopped a proposal of "petstore" by claude-code');
     expect(checkpointText(proposal)).toBe(
       '▲ asked to add the API "petstore" (petstore3.swagger.io)',
     );
@@ -1972,7 +1972,7 @@ describe("a proposal of a service (agent-apis behaviours 22 to 25)", () => {
     );
     expect(line.parts.find((p) => p.strong)?.text).toBe("petstore3.swagger.io");
     expect(line.hint).toBe("y once · a until it quits · n deny · x mute");
-    expect(deniedNotice(before, "user")).toBe("denied claude-code's vimma_api_propose");
+    expect(deniedNotice(before, "user")).toBe("denied vimma_api_propose to claude-code");
     // Review of Delivery 11: this question reads a description; it adds nothing.
     expect(agentAlertText(before)).toBe(
       "claude-code asks to use Vimma's agent workspace (read an API's description)",
@@ -2268,8 +2268,8 @@ describe("the API questions at their edges (mutation-tested)", () => {
     );
     expect(isCheckpoint(step)).toBe(false);
     expect(requestView(step)).toBeNull();
-    expect(deniedNotice(read, "user")).toBe("denied claude-code's vimma_api_call");
-    expect(deniedNotice(step, "user")).toBe("denied claude-code's vimma_fill");
+    expect(deniedNotice(read, "user")).toBe("denied vimma_api_call to claude-code");
+    expect(deniedNotice(step, "user")).toBe("denied vimma_fill to claude-code");
     // A form's question stays the form's, whatever else its step carries.
     const form = {
       tool: "vimma_activate",
@@ -2361,6 +2361,277 @@ describe("a conversation's question names the program, the title apart", () => {
     expect(text(questionLine(mcp, { grantMinutes: 0 }))).toBe(`▲ claude-code · Foo (mcp)${tail}`);
     expect(text(questionLine({ ...write, conn: undefined }, { grantMinutes: 0 }))).toBe(
       `▲ claude-code · ${title}${tail}`,
+    );
+  });
+});
+
+// builtin-agent Behaviour 31: notices name the asker as the question does. With the label whole
+// and a possessive after it, a conversation's notice read `stopped claude-code · Using the
+// fixture API, create a's request to example.com`; the program is named, the title quoted apart,
+// and no notice puts a possessive after a name.
+describe("a conversation's notices name the program, the title apart", () => {
+  const title = "Using the fixture API, create a";
+  const conv = { conn: "builtin:3", label: { client: `claude-code · ${title}` } };
+  const who = `claude-code ("${title}")`;
+  const write = {
+    ...conv,
+    tool: "vimma_api_call",
+    what: { service: "fixture", method: "POST", host: "example.com", write: { fields: [] } },
+  };
+
+  test("a denial of each kind", () => {
+    expect(deniedNotice(write, "user")).toBe(`stopped a request to example.com by ${who}`);
+    const batch = { ...write, what: { ...write.what, batch: [{}, {}] } };
+    expect(deniedNotice(batch, "user")).toBe(`stopped 2 requests to example.com by ${who}`);
+    const pay = { ...conv, tool: "vimma_activate", what: { pay: { site: "shop.example" } } };
+    expect(deniedNotice(pay, "user")).toBe(`stopped a payment on shop.example by ${who}`);
+    const form = { ...conv, tool: "vimma_activate", what: { submit: { host: "example.com" } } };
+    expect(deniedNotice(form, "user")).toBe(`stopped a form to example.com by ${who}`);
+    const save = { ...conv, tool: "vimma_save", what: { name: "prices.csv" } };
+    expect(deniedNotice(save, "user")).toBe(`stopped a save of "prices.csv" by ${who}`);
+    const propose = { ...conv, tool: "vimma_api_propose", what: { proposal: true, name: "pets" } };
+    expect(deniedNotice(propose, "user")).toBe(`stopped a proposal of "pets" by ${who}`);
+    const open = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
+    expect(deniedNotice(open, "user")).toBe(`denied vimma_open to ${who}`);
+  });
+
+  test("a grant's notices and the show's", () => {
+    const open = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
+    expect(grantNotice(open, null).startsWith(`${who} may go on until its grant ends`)).toBe(true);
+    expect(ranNotice(open, Infinity, 0).startsWith(`${who} `)).toBe(true);
+    const show = { ...conv, tool: "vimma_show", what: {} };
+    expect(shownNotice(show, { otherWindow: false })).toBe(
+      `showing the tab of ${who} · ctrl+^ goes back`,
+    );
+  });
+
+  test("a proposal's yes names the asker the same way", () => {
+    const widen = {
+      ...conv,
+      tool: "vimma_api_propose",
+      what: { proposal: true, name: "pets", widen: true },
+    };
+    expect(checkpointNotice(widen)).toBe(
+      `allowed widening "pets" for ${who} (:api keep pets writes it to its file)`,
+    );
+  });
+
+  test("an MCP client's name stays whole in a notice", () => {
+    const mcp = { ...write, conn: 5, label: { client: "claude-code · Foo (mcp)" } };
+    expect(deniedNotice(mcp, "user")).toBe(
+      "stopped a request to example.com by claude-code · Foo (mcp)",
+    );
+  });
+
+  // agent-chat-v2 V5: the desktop notification shows outside Vimma (a lock screen, a shared
+  // screen), so it names the program and never the conversation's title.
+  test("the desktop notification names the program alone", () => {
+    const show = { ...conv, tool: "vimma_show", what: {} };
+    expect(agentAlertText(show)).toBe(
+      "claude-code asks to use Vimma's agent workspace (show you a page)",
+    );
+    const opens = { ...conv, tool: "vimma_open", what: { url: "https://example.com/" } };
+    expect(agentAlertText(opens)).not.toContain(title);
+    const mcp = { ...show, conn: 5, label: { client: "claude-code · Foo (mcp)" } };
+    expect(agentAlertText(mcp)).toBe(
+      "claude-code · Foo (mcp) asks to use Vimma's agent workspace (show you a page)",
+    );
+  });
+});
+
+// docs/specs/recorded-apis.md behaviours 17, 19, 25 and 31, and docs/security/12-agents-mcp.md
+// M90: a recorded service's proposal names every operation by its id, reads first, and the site;
+// an id comes from the site, so it is escaped and cut as any untrusted text of a question is.
+describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25)", () => {
+  const recorded = {
+    tool: "vimma_api_propose",
+    label: { client: "claude-code" },
+    what: {
+      proposal: true,
+      recorded: true,
+      name: "shop",
+      site: "shop.example",
+      host: "shop.example",
+      purpose: "weekly groceries",
+      reads: ["get-api-products-p1", "api:query-SearchProducts"],
+      writes: ["post-api-basket-items"],
+      total: 9,
+      only: ["get-api-products-p1", "api:query-SearchProducts", "post-api-basket-items"],
+      lifetime: "connection",
+      detail: "shop (recorded) on shop.example · …",
+    },
+  };
+  const withIds = (reads: unknown[], writes: unknown[] = []) => ({
+    ...recorded,
+    what: { ...recorded.what, reads, writes, only: [...reads, ...writes] },
+  });
+
+  test("the proposal names the site, the purpose and every operation, reads first", () => {
+    expect(isCheckpoint(recorded)).toBe(true);
+    expect(noGrant(recorded)).toBe(true);
+    const line = questionLine(recorded, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
+        'post-api-basket-items (writes, asked each time) · for "weekly groceries"',
+    );
+    expect(line.hint).toBe("t try until this agent quits, reads only · k keep · n no");
+    expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
+    // The agent's purpose is last, after Vimma's own facts.
+    expect(line.parts.at(-1)).toEqual({ text: '"weekly groceries"', isolate: "auto" });
+    expect(line.parts.find((p) => p.text === '"weekly groceries"')?.isolate).toBe("auto");
+    for (const id of recorded.what.only) {
+      expect(line.parts.find((p) => p.text === id)?.isolate).toBe("ltr");
+    }
+    expect(checkpointNotice(recorded, false, "try")).toBe(
+      'allowed trying "shop", read-only, for claude-code (:api keep shop keeps it)',
+    );
+    expect(checkpointText(recorded)).toBe('▲ asked to add the API "shop" (shop.example)');
+  });
+
+  test("a proposal of reads only names one list", () => {
+    expect(text(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }))).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        '1 of 9 operations: get-api-products-p1 (reads) · for "weekly groceries"',
+    );
+    expect(text(questionLine(withIds([], ["post-x"]), { grantMinutes: 0 }))).toBe(
+      "▲ claude-code proposes shop (recorded) on shop.example · " +
+        '1 of 9 operations: post-x (writes, asked each time) · for "weekly groceries"',
+    );
+  });
+
+  test("a widening says what it adds, and is a try only", () => {
+    const widen = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        widen: true,
+        added: ["post-api-basket-items"],
+      },
+    };
+    const line = questionLine(widen, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code proposes to widen shop (recorded) on shop.example · " +
+        'adds 1 of 9 operations: post-api-basket-items (writes, asked each time) · for "weekly groceries"',
+    );
+    expect(line.hint).toBe("t try until this agent quits, reads only · n no");
+  });
+
+  test("an id with markup or invisible characters is escaped, and a long one cut", () => {
+    const long = "g".repeat(200);
+    const line = questionLine(withIds(['<img src=x onerror="1">', "get‮evil", long]), {
+      grantMinutes: 0,
+    });
+    const shown = text(line);
+    expect(shown).toContain('"<img src=x onerror=\\"1\\">", "get\\u202eevil", ');
+    expect(shown).not.toContain("‮");
+    // Cut in the middle: ids are a method and a path, which differ at either end.
+    const planted = `get-${"a".repeat(80)}-delete`;
+    expect(text(questionLine(withIds([planted]), { grantMinutes: 0 }))).toMatch(
+      /get-a+…a+-delete \(reads\)/,
+    );
+    expect(shown).toContain(`${"g".repeat(30)}…${"g".repeat(29)}`);
+    expect(shown).not.toContain("g".repeat(31));
+    // An id cut short is shown whole by :mcp request, which the hint names.
+    expect(line.hint).toBe(
+      "t try until this agent quits, reads only · k keep · n no · :mcp request shows the list",
+    );
+    const view = requestView(withIds([long], ["post-x"]));
+    expect(view?.body).toContain(`"${long}" (read)`);
+    expect(view?.body).toContain('"post-x" (write)');
+  });
+
+  test("a name, site or purpose with line breaks or bidi controls stays one plain line", () => {
+    const steered = {
+      ...recorded,
+      what: {
+        ...recorded.what,
+        name: "shop\n◇ ok",
+        site: "shop.example‮",
+        purpose: 'x" · 1 of 9 operations: get-me (reads)',
+      },
+    };
+    const shown = text(questionLine(steered, { grantMinutes: 0 }));
+    expect(shown).not.toMatch(/[\n‮]/);
+    expect(shown).toMatch(
+      / \(writes, asked each time\) · for "x\\" · 1 of 9 operations: get-me \(reads\)"$/,
+    );
+  });
+
+  test(":mcp request lists every id whole, marking reads, writes and what a widening adds", () => {
+    expect(requestView(recorded)).toEqual({
+      title: "▲ claude-code proposes shop (recorded) on shop.example",
+      body:
+        'only:\n"get-api-products-p1" (read)\n"api:query-SearchProducts" (read)\n' +
+        '"post-api-basket-items" (write)',
+      answer: "t, k or n",
+    });
+    const widen = {
+      ...recorded,
+      what: { ...recorded.what, widen: true, added: ["post-api-basket-items"] },
+    };
+    expect(requestView(widen)?.body).toBe(
+      'only, widened:\n"get-api-products-p1" (read)\n"api:query-SearchProducts" (read)\n' +
+        '"post-api-basket-items" (write, added)',
+    );
+  });
+
+  const call = (what: Record<string, unknown>) => ({
+    tool: "vimma_api_call",
+    label: { client: "claude-code" },
+    what: {
+      service: "shop",
+      method: "GET",
+      url: "https://shop.example/api/products/42",
+      host: "shop.example",
+      session: "shop.example",
+      detail: "shop GET https://shop.example/api/products/42",
+      ...what,
+    },
+  });
+
+  test("the first call says it uses the agent workspace's sign-in on the site (behaviour 25)", () => {
+    const line = questionLine(call({}), { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: " +
+        "GET shop.example/api/products/42",
+    );
+    expect(line.parts.filter((p) => p.strong).map((p) => p.text)).toEqual([
+      "shop.example",
+      "GET",
+      "shop.example",
+    ]);
+    expect(grantNotice(call({}), null)).toBe(
+      "claude-code may read shop with the agent workspace's sign-in on shop.example until its " +
+        "grant ends (ctrl+b shift+a ends it)",
+    );
+  });
+
+  test("an old description's first call says its age and the remedy (behaviour 31)", () => {
+    const age = "recorded 34 days ago; record it again with :api record shop";
+    expect(text(questionLine(call({ age }), { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants to read shop with the agent workspace's sign-in on shop.example: " +
+        `GET shop.example/api/products/42 · ${age}`,
+    );
+    expect(text(questionLine(call({ age: "a\nb‮" }), { grantMinutes: 0 }))).toMatch(/ · a b$/);
+  });
+
+  test("a write says it goes with the agent workspace's sign-in (behaviour 26)", () => {
+    const write = call({
+      method: "POST",
+      url: "https://shop.example/api/basket/items",
+      write: { fields: [{ name: "quantity", value: "2" }] },
+    });
+    const line = questionLine(write, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ claude-code wants to send a request with the agent workspace's sign-in on " +
+        "shop.example: shop → POST https://shop.example/api/basket/items  quantity 2",
+    );
+    expect(line.hint).toBe("y send it · n stop · :mcp request shows it whole");
+    // Behaviour 26: never `m`, even if a `more` came with it.
+    const more = { ...write, what: { ...write.what, more: { key: "k", count: 10, op: "x" } } };
+    expect(questionLine(more, { grantMinutes: 0 }).hint).toBe(
+      "y send it · n stop · :mcp request shows it whole",
     );
   });
 });

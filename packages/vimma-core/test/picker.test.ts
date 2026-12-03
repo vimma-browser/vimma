@@ -1171,3 +1171,98 @@ describe("rows and keys, built inside each test", () => {
     });
   });
 });
+
+describe("fields, ties and rows of every kind (mutation slice of #1693)", () => {
+  test("the letters-in-order check reads the text's own letters, nothing between them", () => {
+    const before = matchWork();
+    // A text no other test uses, of several clusters, and a letter it does not have.
+    expect(scoreField("ab 1693", "e")).toBeNull();
+    const after = matchWork();
+    expect(after.tried - before.tried).toBe(1);
+    expect(after.full - before.full).toBe(0);
+  });
+
+  test("a later alignment replaces the best only when its span is shorter", () => {
+    // From 1: a..b spans 3; from 5: a..b spans 4, so the first stays.
+    expect(scoreField("-ayb axxb", "ab")?.ranges).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+  });
+
+  test("a later field that scores higher takes the term's highlight", () => {
+    const row = {
+      ...(items[0] as PickerItem),
+      display: "xhome-",
+      title: "",
+      label: null,
+      url: "",
+      workspaceName: "home",
+    } as PickerItem;
+    // display: a substring (2878); workspace: exact, 5000 + 100 + 200 + 200 + 192
+    expect(matchItem(row, "home")).toMatchObject({
+      score: 5692,
+      highlights: { workspace: [[0, 4]] },
+    });
+  });
+
+  test("a query of spaces lists every item in order, an agent's row included", () => {
+    const base = items[0] as PickerItem;
+    const agentRow = { ...base, tabId: "a1", agent: true } as PickerItem;
+    const userRow = { ...base, tabId: "u1" } as PickerItem;
+    expect(filterItems([agentRow, userRow], "   ").map((m) => tabIdOf(m.item))).toEqual([
+      "a1",
+      "u1",
+    ]);
+  });
+
+  test("a bookmark matches its title, host and folders, each under its own field", () => {
+    const bookmark = {
+      kind: "bookmark",
+      bookmarkId: "g1",
+      title: "Docs",
+      listed: "Docs",
+      display: "Docs",
+      host: "example.org",
+      path: "Work / Reading",
+      detail: "",
+      active: false,
+    } as AnyItem;
+    expect(itemId(bookmark)).toBe("g1");
+    // exact, display: 5000 + 300 + 200 + 200 + 192
+    expect(matchItem(bookmark, "docs")).toMatchObject({
+      score: 5892,
+      highlights: { display: [[0, 4]] },
+    });
+    // prefix, url: 4000 + 150 + 200 + 200 + 178
+    expect(matchItem(bookmark, "example")).toMatchObject({
+      score: 4728,
+      highlights: { url: [[0, 7]] },
+    });
+    // word, workspace: 3000 + 100 + 130 + 200 + 172
+    expect(matchItem(bookmark, "reading")).toMatchObject({
+      score: 3602,
+      highlights: { workspace: [[7, 14]] },
+    });
+  });
+
+  test("an API row is selected by its id and matches its name, state and detail", () => {
+    const api = {
+      kind: "api",
+      apiId: "github",
+      display: "GitHub",
+      state: "kept",
+      detail: "3 operations",
+      active: false,
+    } as AnyItem;
+    expect(itemId(api)).toBe("github");
+    expect(matchItem(api, "git")?.highlights).toEqual({ display: [[0, 3]] });
+    // prefix, markers: 4000 + 50 + 200 + 200 + 166 (17 clusters)
+    expect(matchItem(api, "kept")).toMatchObject({
+      score: 4616,
+      highlights: { markers: [[0, 4]] },
+    });
+    expect(matchItem(api, "operations")?.highlights).toEqual({ markers: [[7, 17]] });
+    expect(matchItem(api, "zzz")).toBeNull();
+  });
+});
