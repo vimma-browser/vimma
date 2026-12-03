@@ -16,8 +16,9 @@ of the recorded site, and an agent driving them, decide which requests the site 
 runs. An agent connected over MCP reaches a kept recorded service only through `vimma_api_find`
 and `vimma_api_call`, under the agent gate.
 
-**Groundwork.** The rules below are not yet met by any code, and each carries its gap mark until
-the pull request that builds it adds its tests. Two facts of Firefox that they rely on are
+**Groundwork.** Most rules below are not yet met by any code, and each carries its gap mark until
+the pull request that builds it adds its tests; RA5 and RA7 are met by the shapes a recording
+keeps, and keep their mark for the recorder that feeds them. Two facts of Firefox that they rely on are
 checked already by the phase 0 probes, which run no Vimma code: an observer in the parent can
 tell a request's container and turn away the requests of another container or of none (RA4), and a request the parent makes with a
 container's origin attributes carries that container's cookies and no other's (M87).
@@ -58,7 +59,19 @@ container's origin attributes carries that container's cookies and no other's (M
   segment stays literal only when it is 1 to 32 characters of letters, `-` and `_` and was seen
   with one value; every other segment becomes a parameter. Vimma **never** keeps a query, body
   or reply value, a cookie, or the value of any header; of the headers a page's script set it
-  keeps the names (behaviours 9 and 10, decision 5).
+  keeps the names (behaviours 9 and 10, decision 5). A literal seen with three or more values
+  at one place becomes a parameter. A field, query or variable name that reads as data (a dot,
+  digits at two places or more than two, a run of hex with a digit, a mixed case no program
+  name has, or more than 64 names in one object) is not kept: the object is the plain `object`
+  and the query name is dropped. A GraphQL document is kept only without a string or number
+  literal, a comment, or a name outside its definitions.
+  [`markers in every value position never appear`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`markers at random depths of bodies and replies never appear`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`names that look like ids, addresses or tokens are not kept`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a map whose names are data is the plain object (gap G6)`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a document with a string or number literal is not kept; without a hash, not callable`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a literal seen with three values at one place becomes a parameter (gap G1)`](../../packages/vimma-core/test/recorded-shape.test.ts).
+  The recorder's part, that nothing but these shapes leaves it:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA6. Raw traffic (addresses with their values, headers, bodies) **must** stay in the parent
   process's memory while the recording runs and be dropped when it stops. It **never** reaches
@@ -70,7 +83,17 @@ container's origin attributes carries that container's cookies and no other's (M
   operation name or top-level body field names hold one of the words order, checkout, pay,
   payment, purchase, buy, billing or card, or a phrase of `PAY_PHRASES`, matched as the agent APIs match words, or that is made while the tab's page shows a payment card field in any frame (M33's card-field signal), is **never** recorded. It gets no id, so no
   proposal, picker or call can name it; the seen list gives only the number of such requests
-  (behaviours 8 and 16, decision 6).
+  (behaviours 8 and 16, decision 6). A body is read for these names whatever its content type,
+  each request of a GraphQL batch is read, a write's whole GraphQL document is read, the host's
+  labels left of the site count as part of the path, and GraphQL whose kind cannot be told (a
+  persisted query with no name) is left out too.
+  [`it is counted, and nothing of it is in the description`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`every phrase of PAY_PHRASES in a path or a field name`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`a JSON body sent with another type is read for names`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`each request of a batch is read`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`a persisted query without a name is left out: its kind cannot be told`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts),
+  [`the payment signal of the page`](../../packages/vimma-core/test/recorded-shape-exclude.test.ts).
+  The recorder's part, the payment signal of the tab's page at the time of the request:
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA8. A proposal **must** name only operations Vimma recorded, on the site's own hosts. An agent
   supplies no part of a recorded description: `vimma_api_propose` on a recorded name is refused
@@ -114,10 +137,14 @@ container's origin attributes carries that container's cookies and no other's (M
 **Limits.** These rules do not cover:
 
 - A value inside a short, letter-only path segment, such as a user name in a path, is kept as a
-  literal when the recording saw it with one value only (RA5).
+  literal when the recording saw it with one value only (RA5). So is a short letter-only name
+  that is data (a map keyed by user names such as `john_doe`), and a bare enum value written
+  into a GraphQL document (`user(name: johnsmith)`).
 - A `GET` that changes state, on a site that misuses the method, runs as a read and is not asked
   each time.
-- The word filter of RA7 misses an order or payment operation worded otherwise. Such an
+- The word filter of RA7 misses an order or payment operation worded otherwise, or with its words
+  run together (`/api/createorder`); matching inside words would leave out `discard` and
+  `border`. Such an
   operation still asks at each call as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
