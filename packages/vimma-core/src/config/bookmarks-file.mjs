@@ -896,14 +896,17 @@ export function planMirror(input) {
   const mirroredIn = new Map();
   for (const r of resolved) {
     if (!r.node) continue;
-    for (const n of subtree(r.node)) {
-      // A table's folder inside another's belongs to its own table.
-      if (n.guid && !(usedFolders.has(n.guid) && n !== r.node) && !mirroredIn.has(n.guid)) {
-        mirroredIn.set(n.guid, r.table.name);
-      }
+    const stack = [r.node];
+    while (stack.length) {
+      const n = /** @type {PlacesNode} */ (stack.pop());
+      // A table's folder inside another's belongs to its own table with all it holds, so that
+      // table's sweep reaches them in this run: its own walk, or the held tables' loop below,
+      // maps them.
+      if (n !== r.node && n.guid && usedFolders.has(n.guid)) continue;
+      if (n.guid) mirroredIn.set(n.guid, r.table.name);
+      for (const c of n.children ?? []) stack.push(c);
     }
   }
-  for (const r of resolved) if (r.node) mirroredIn.set(r.folder, r.table.name);
   // A held table's items belong to it, so no other table claims or removes them.
   for (const h of held) {
     if (h.node) for (const n of subtree(h.node)) if (n.guid) mirroredIn.set(n.guid, h.table.name);
