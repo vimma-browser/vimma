@@ -487,8 +487,17 @@ export function contrastRatio(a, b) {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-/** @param {unknown} v */
-const describe = (v) => (typeof v === "string" ? JSON.stringify(v) : `a ${typeof v}`);
+/**
+ * A wrong value as an error names it: a string as written, anything else by its kind, in TOML's
+ * words for the kinds `typeof` calls "object".
+ * @param {unknown} v
+ */
+function describe(v) {
+  if (typeof v === "string") return JSON.stringify(v);
+  if (Array.isArray(v)) return "an array";
+  if (v instanceof Date) return "a date";
+  return v !== null && typeof v === "object" ? "a table" : `a ${typeof v}`;
+}
 
 /**
  * Read an Omarchy colors.toml. A file with only the base set (BASE_KEYS, by name or ANSI colour)
