@@ -193,8 +193,10 @@ export const VimmaActors = {
           focusout: { capture: true },
           focus: { capture: true },
           // Counts the keys that reach the page, for a late Vimma:Blur (insert-focus
-          // behaviour 8). Trusted only, from outside the page, which cannot stop them.
+          // behaviour 8), and tells when a key's events have all come, for an early one
+          // (behaviour 10). Trusted only, from outside the page, which cannot stop them.
           keydown: { capture: true, createActor: false },
+          keyup: { capture: true, createActor: false },
           // Only for an editable document root; a frame never focused has no actor to ask.
           mousedown: { capture: true, createActor: false },
           // A drag and drop's end is no mouse selection (m1-copy-mode).

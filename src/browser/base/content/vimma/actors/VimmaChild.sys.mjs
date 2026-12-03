@@ -276,6 +276,16 @@ function selectionOnScreen(sel, win) {
 const MOUSEUP_REASON = 4;
 const JS_REASON = 256;
 
+/**
+ * Messages that do not wait behind a held blur (receiveMessage), because each must come before
+ * another actor's message the parent sends after it on the same channel: a find's anchor and
+ * step before the Finder's own (#1307, #442), and the paint question before the window's new
+ * size (native-swap). None moves focus. The anchor reads focus, and takes a blur still to come
+ * as done (#findAnchor). pdf.js's own find goes out after a Vimma:PdfOp `jump` too, and that one
+ * waits: pdf.js scrolls to its match later, so the jump comes first in effect.
+ */
+const AHEAD_OF_A_BLUR = new Set(["Vimma:FindAnchor", "Vimma:FindStep", "Vimma:Painted"]);
+
 /** How many keydowns a document remembers the focus of, for a late Vimma:Blur (#keys). */
 const KEYS_KEPT = 16;
 
@@ -436,12 +446,31 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * The trusted keydowns this document had since its last Vimma:Blur, and for the last
    * KEYS_KEPT of them, by their number in that count, the element that had focus when each
-   * arrived. The content process handles input before other messages, so a key typed right
-   * after Esc can reach the page before Esc's blur does; the blur then must not take the focus
-   * that key gave (#850, insert-focus behaviour 8). No key itself is kept.
+   * arrived. The content process usually handles input before other messages, so a key typed
+   * right after Esc can reach the page before Esc's blur does; the blur then must not take the
+   * focus that key gave (#850, insert-focus behaviour 8). No key itself is kept.
    * @type {{ count: number, focus: { n: number, el: WeakRef<Element> | null }[] }}
    */
   #keys = { count: 0, focus: [] };
+  /**
+   * No trusted keyup has come since this document's last keydown: that key's keypress may still
+   * be on its way (#blurAfterKeys). A keyup, its own or another key's, comes after it. A keyup
+   * that goes to another document leaves it set, and the next blur here waits one task for
+   * nothing.
+   */
+  #keyOpen = false;
+  /**
+   * Esc's blur (Vimma:Blur's data) while it waits for the key events sent before it
+   * (#blurAfterKeys); null otherwise.
+   * @type {{ gen?: unknown, keys?: unknown } | null}
+   */
+  #heldBlur = null;
+  /** How many of Vimma's messages wait behind a held blur (receiveMessage). */
+  #waiting = 0;
+  /** How many of them are blurs (a second Esc): the user has left the field (#findAnchor). */
+  #blursWaiting = 0;
+  /** The document is going away (didDestroy): a held blur or message is dropped. */
+  #gone = false;
   /** @type {WeakRef<HTMLInputElement> | null} the text field a find focused and we blurred */
   #findMatchField = null;
   /**
@@ -476,6 +505,7 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   didDestroy() {
+    this.#gone = true;
     // No events: the document is going away (docs/specs/hover.md decision 5).
     try {
       this.#hover.pageHidden();
@@ -618,10 +648,14 @@ export class VimmaChild extends JSWindowActorChild {
         const el = deepActiveElement(doc);
         const keys = this.#keys;
         keys.focus.push({ n: keys.count++, el: el ? new WeakRef(el) : null });
+        this.#keyOpen = true;
         if (el && el !== doc.body && isEditable(describe(el)).editable) this.#userFields.add(el);
         if (keys.focus.length > KEYS_KEPT) keys.focus.shift();
         return;
       }
+      case "keyup":
+        if (event.isTrusted) this.#keyOpen = false;
+        return;
       case "keypress": {
         // macOS only (VimmaActors registers it there alone). The parent marked this keypress:
         // it is a suggestion key's, sent here for the page to have first (VimmaHost,
@@ -830,6 +864,59 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   /**
+   * Esc's blur (Vimma:Blur), after the key events the parent sent this document before it
+   * (insert-focus behaviour 10). Keys are input and the blur is a message, and the content
+   * process does not always run input first: within a refresh interval of its last paint it
+   * runs messages ahead of input (InputTaskManager.cpp,
+   * GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment). A key typed into a field
+   * paints, so on a busy page the blur could take the field's focus before the keys typed after
+   * it, which went to the page's body and were lost (#1873). While a key may still be on its
+   * way (fewer keydowns here than `keys`, or the last of them with no keyup after it, as its
+   * keypress comes before that), the blur waits for the input this process has already received: a
+   * task of input priority runs after it, in order (TaskController.h, Task::PriorityCompare).
+   * Vimma's messages that come meanwhile wait behind it the same way (receiveMessage), so `i`
+   * right after Esc focuses after the blur, and `j` scrolls after the keys are in.
+   * @param {{ gen?: unknown, keys?: unknown }} data
+   */
+  #blurAfterKeys(data) {
+    const sent = data.keys;
+    const count = this.#keys.count;
+    if (!isIndex(sent) || count > sent || (count === sent && !this.#keyOpen)) {
+      this.#blur(data);
+      return;
+    }
+    this.#heldBlur = data;
+    this.#afterInput(() => {
+      this.#heldBlur = null;
+      if (!this.#gone) this.#blur(data);
+    });
+  }
+
+  /**
+   * Runs `task` after the input this process has already received (#blurAfterKeys).
+   * @param {() => void} task
+   */
+  #afterInput(task) {
+    Services.tm.dispatchToMainThread(task, Ci.nsIRunnablePriority.PRIORITY_INPUT_HIGH);
+  }
+
+  /**
+   * Esc's blur: the focused element loses focus, unless a key typed after Esc moved it
+   * (#keptByLaterKeys).
+   * @param {{ gen?: unknown, keys?: unknown }} data
+   */
+  #blur(data) {
+    if (isIndex(data.gen)) this.#blurGen = data.gen;
+    const el = deepActiveElement(this.document);
+    if (this.#keptByLaterKeys(data.keys, el)) {
+      // The focus a later key gave stays, and decides the mode with this blur's gen.
+      this.#report(el ?? this.document.body, "focusin");
+      return;
+    }
+    if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+  }
+
+  /**
    * Whether keys the page handled after Esc's blur was asked for, but before it arrived, moved
    * the focus (insert-focus behaviour 8). `sent`: the keys the parent let through to this
    * document before it asked; the ones this document counted beyond that came after. Starts
@@ -984,6 +1071,31 @@ export class VimmaChild extends JSWindowActorChild {
 
   /** @param {ChildMessage} msg */
   receiveMessage(msg) {
+    if ((!this.#heldBlur && !this.#waiting) || AHEAD_OF_A_BLUR.has(msg.name)) {
+      return this.#receive(msg, false);
+    }
+    // Behind a held blur, in order: the keys typed before Esc, the blur, then this message.
+    const blur = msg.name === "Vimma:Blur";
+    this.#waiting++;
+    if (blur) this.#blursWaiting++;
+    return new Promise((resolve, reject) => {
+      this.#afterInput(() => {
+        this.#waiting--;
+        if (blur) this.#blursWaiting--;
+        try {
+          resolve(this.#gone ? undefined : this.#receive(msg, true));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+  }
+
+  /**
+   * @param {ChildMessage} msg
+   * @param {boolean} queued  it waited behind a held blur: the input received before it has run
+   */
+  #receive(msg, queued) {
     switch (msg.name) {
       case "Vimma:Scroll":
         // pdf.js's presentation mode shows one page at a time: the scroll keys turn pages.
@@ -1028,17 +1140,12 @@ export class VimmaChild extends JSWindowActorChild {
       case "Vimma:ScrollFraction":
         // Where an agent tab is scrolled to (docs/specs/mcp-drive.md D16).
         return this.#scroll.fraction();
-      case "Vimma:Blur": {
-        if (isIndex(msg.data?.gen)) this.#blurGen = msg.data.gen;
-        const el = deepActiveElement(this.document);
-        if (this.#keptByLaterKeys(msg.data?.keys, el)) {
-          // The focus a later key gave stays, and decides the mode with this blur's gen.
-          this.#report(el ?? this.document.body, "focusin");
-          return undefined;
-        }
-        if (el && el !== this.document.body) /** @type {HTMLElement} */ (el).blur();
+      case "Vimma:Blur":
+        // A blur that waited behind another message has had the keys sent before it: holding it
+        // again would put it behind the messages that came after it.
+        if (queued) this.#blur(msg.data ?? {});
+        else this.#blurAfterKeys(msg.data ?? {});
         return undefined;
-      }
       case "Vimma:FocusInput":
         return this.#focusInput(msg.data?.count);
       case "Vimma:FocusLast":
@@ -1203,7 +1310,9 @@ export class VimmaChild extends JSWindowActorChild {
     if (!win || doc.contentType === "application/pdf") return;
     const sel = win.getSelection();
     const active = deepActiveElement(doc);
-    const focused = active && active !== doc.body && active !== doc.documentElement;
+    // A blur still to come (Esc's, behaviour 10) has left the field as far as the user knows.
+    const leaving = this.#heldBlur !== null || this.#blursWaiting > 0;
+    const focused = !leaving && active && active !== doc.body && active !== doc.documentElement;
     if (sel && !focused && !selectionOnScreen(sel, win)) {
       try {
         const pos = win.scrollY || win.scrollX ? doc.caretPositionFromPoint(1, 1) : null;
