@@ -23,13 +23,15 @@
 
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
-import { selectOperations } from "./openapi-index.mjs";
+import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
+import { graphqlSendable } from "./recorded-index.mjs";
 import { isOwnHost, siteProblem } from "./recorded-description.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 /** @import { DerivedValue } from "./recorded-description.mjs" */
+/** @import { GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedCall } from "./recorded-index.mjs" */
 
 /**
@@ -42,6 +44,10 @@ const HOST =
 const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const GRAPHQL_TYPES = ["query", "mutation", "subscription", "unknown"];
+/** Methods that are never a read (openapi-index.mjs's isRead). */
+const NEVER_READ = ["DELETE", "PUT", "PATCH"];
+/** One name of a derived value's field path: FIELD_NAME without its dots. */
+const FIELD_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** A name shown back in an error: printable ASCII, short. */
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
 /** Names listed in an error before "+N more". */
@@ -68,8 +74,14 @@ const recordedNames = (lead, names) =>
   );
 
 /** @param {string} site @param {unknown} host */
-const ownHost = (site, host) =>
-  typeof host === "string" && HOST.test(host) && isOwnHost(site, host);
+const ownHost = (site, host) => isHostName(host) && isOwnHost(site, host);
+/**
+ * A host name: HOST, and not an IPv4 address, whose last label is all digits (WHATWG URL reads
+ * `1.2.3.4` and `0x7f.1` as addresses).
+ * @param {unknown} host @returns {host is string}
+ */
+const isHostName = (host) =>
+  typeof host === "string" && HOST.test(host) && !/(?:^|\.)(?:\d+|0x[0-9a-f]*)$/.test(host);
 
 /**
  * The GraphQL shape of a recorded entry, checked, or a refusal.
@@ -88,7 +100,44 @@ function graphqlOf(rec, op, unusable) {
   if (op.method !== (transport === "post" ? "POST" : "GET")) unusable();
   // Its query, by GET, is Vimma's to build.
   if (op.params.some((p) => p.in !== "path")) unusable();
+  if (!graphqlSendable(/** @type {GraphqlShape} */ (g))) unusable();
+  // Only `read_ops` makes a write a read, and never a mutation or a subscription.
+  if (rec.read && (type === "mutation" || type === "subscription")) unusable();
   return g;
+}
+
+/**
+ * The derived values of an entry (behaviour 27), checked and copied: each header one the page's
+ * script may set and not a credential the browser or the session carries, each source a cookie
+ * name, or a field of at most three names in the reply of a read of the same index.
+ * @param {unknown[]} list @param {ApiIndex} index @param {() => never} unusable
+ * @returns {readonly DerivedValue[]}
+ */
+function derivedOf(list, index, unusable) {
+  return Object.freeze(
+    list.map((d) => {
+      if (!isObj(d) || !isObj(d.from)) return unusable();
+      const { header, from } = d;
+      if (!isHeaderName(header) || browserSetsHeader(header)) unusable();
+      if (/^(?:authorization|cookie|cookie2|host|origin|referer)$/i.test(header)) unusable();
+      const keys = Object.keys(from).sort().join(",");
+      if (keys === "cookie") {
+        if (!isHeaderName(from.cookie)) unusable();
+        return Object.freeze({ header, from: Object.freeze({ cookie: from.cookie }) });
+      }
+      if (keys !== "field,operation") return unusable();
+      const { operation, field } = from;
+      const source = index.operations.find((o) => o.id === operation);
+      if (!source?.recorded?.read) unusable();
+      if (typeof field !== "string") return unusable();
+      const names = field.split(".");
+      if (names.length > 3 || !names.every((n) => FIELD_PART.test(n))) unusable();
+      return Object.freeze({
+        header,
+        from: Object.freeze({ operation: /** @type {string} */ (operation), field }),
+      });
+    }),
+  );
 }
 
 /**
@@ -104,7 +153,13 @@ function graphqlOf(rec, op, unusable) {
  */
 export function buildRecordedRequest(service, index, operationId, { args, body } = {}) {
   const shownId = typeof operationId === "string" && SHOWN.test(operationId) ? operationId : "";
-  const op = selectOperations(index, service.only).operations.find((o) => o.id === operationId);
+  // A recording holds every operation seen, sign-out and deletes included, so only the ids the
+  // user approved are callable: never all of them for an empty `only`, nor a path prefix as
+  // selectOperations reads an entry starting with `/`.
+  const only = Array.isArray(service.only) ? service.only : [];
+  const op = only.includes(/** @type {string} */ (operationId))
+    ? index.operations.find((o) => o.id === operationId)
+    : undefined;
   if (!op) {
     return fail(
       `${service.name} has no operation "${shownId}": search with vimma_api_find, or use the ` +
@@ -127,13 +182,15 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
     );
   }
   const site = service.site;
-  if (typeof site !== "string" || !HOST.test(site) || siteProblem(site) !== null) {
+  if (!isHostName(site) || siteProblem(site) !== null) {
     return fail(`the site of ${service.name} is not usable; nothing was sent`);
   }
   if (!ownHost(site, rec.host) || !ownHost(site, rec.from)) {
     return fail(`${op.id} names a host that is not one of ${site}'s own hosts; nothing was sent`);
   }
   const host = /** @type {string} */ (rec.host);
+  if (rec.read && NEVER_READ.includes(op.method)) unusable();
+  const derived = derivedOf(rec.derived, index, unusable);
 
   if (body !== undefined && body !== null) {
     if (!isObj(body)) return fail("body is an object");
@@ -226,7 +283,14 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   }
 
   const request = buildRequest(
-    { name: service.name, base: `https://${host}`, only: [], readOps: [], write: service.write },
+    // A recorded service writes only once the user set write on (I5's default is false).
+    {
+      name: service.name,
+      base: `https://${host}`,
+      only: [],
+      readOps: [],
+      write: service.write === true,
+    },
     { ...index, operations: [entry] },
     op.id,
     { args: sentArgs ?? args, body: sentBody },
@@ -244,10 +308,6 @@ export function buildRecordedRequest(service, index, operationId, { args, body }
   ) {
     return fail(`the address of ${op.id} would leave ${site}'s own hosts; nothing was sent`);
   }
-  /** @type {readonly DerivedValue[]} */
-  const derived = Object.freeze(
-    rec.derived.map((d) => Object.freeze({ header: d.header, from: Object.freeze({ ...d.from }) })),
-  );
   return Object.freeze({
     ...request,
     recorded: Object.freeze({ site, from: /** @type {string} */ (rec.from), derived }),

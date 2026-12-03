@@ -49,13 +49,75 @@ const NEVER_READ_GRAPHQL = ["mutation", "subscription"];
 const MAX_CONTENT_TYPE = 100;
 
 /**
+ * The one operation a GraphQL document defines, as `{ type, name }` (`name` null when it has
+ * none), or null when the document defines none or several, holds a string, or does not balance.
+ * A kept document is sent as it is, so its type is read from the document itself rather than
+ * taken from the description's `type`: a document whose first operation is a query and whose
+ * named one is a mutation would otherwise be sent as a read. Fragments are allowed beside it.
+ * @param {unknown} document
+ * @returns {{ type: "query" | "mutation" | "subscription", name: string | null } | null}
+ */
+export function documentOperation(document) {
+  // A kept document holds no string literal (recorded-description.mjs), and without strings a
+  // brace or a `#` is always syntax.
+  if (typeof document !== "string" || /["\\]/.test(document)) return null;
+  const text = document.replace(/#[^\n\r]*/g, " ");
+  /** @type {string[]} */
+  const heads = [];
+  let head = "";
+  let braces = 0;
+  let parens = 0;
+  for (const c of text) {
+    if (c === "(" && braces === 0) parens++;
+    else if (c === ")" && braces === 0 && --parens < 0) return null;
+    if (c === "{" && parens === 0) {
+      if (braces === 0) {
+        heads.push(head.trim());
+        head = "";
+      }
+      braces++;
+    } else if (c === "}" && parens === 0) {
+      if (--braces < 0) return null;
+    } else if (braces === 0) head += c;
+  }
+  if (braces !== 0 || parens !== 0 || head.trim() !== "") return null;
+  /** @type {{ type: "query" | "mutation" | "subscription", name: string | null }[]} */
+  const operations = [];
+  for (const h of heads) {
+    if (/^fragment\s/.test(h)) continue;
+    if (h === "") {
+      operations.push({ type: "query", name: null });
+      continue;
+    }
+    const m = /^(query|mutation|subscription)(?![\w])\s*([A-Za-z_]\w*)?/.exec(h);
+    if (!m) return null;
+    const type = /** @type {"query" | "mutation" | "subscription"} */ (m[1]);
+    operations.push({ type, name: m[2] ?? null });
+  }
+  return operations.length === 1 ? (operations[0] ?? null) : null;
+}
+
+/**
+ * Whether a GraphQL shape can be sent as what it says: a name, a known type, a hash or a kept
+ * document, and a kept document that defines exactly that one operation, of that type.
+ * @param {GraphqlShape | undefined} g
+ */
+export function graphqlSendable(g) {
+  if (!g || (g.hash === null && g.document === null)) return false;
+  if (g.document === null) return true;
+  const defined = documentOperation(g.document);
+  return defined !== null && defined.type === g.type && defined.name === g.name;
+}
+
+/**
  * Behaviour 12, then behaviour 20's relabel: a REST GET or HEAD, or a GraphQL query whatever its
- * method, is a read; anything else (a mutation sent by GET, a GraphQL operation of unknown type)
- * is a write unless `read_ops` names it, which it never does for a DELETE, PUT or PATCH, a
- * mutation or a subscription.
+ * method, is a read; anything else (a mutation sent by GET, a GraphQL operation of unknown type,
+ * a GraphQL shape that cannot be sent as what it says) is a write unless `read_ops` names it,
+ * which it never does for a DELETE, PUT or PATCH, a mutation or a subscription.
  * @param {RecordedOperation} op @param {readonly string[]} readOps
  */
 function readOf(op, readOps) {
+  if (op.kind === "graphql" && !graphqlSendable(op.graphql)) return false;
   const type = op.kind === "graphql" ? op.graphql?.type : undefined;
   const read =
     op.kind === "graphql" ? type === "query" : op.method === "GET" || op.method === "HEAD";
@@ -204,7 +266,8 @@ function entryOf(op, readOps) {
     host: op.host,
     from: op.from,
     read: readOf(op, readOps),
-    callable: op.callable,
+    // A GraphQL operation is sent only as the operation its shape names (graphqlSendable).
+    callable: op.callable === true && (op.kind !== "graphql" || graphqlSendable(op.graphql)),
     status: op.status,
     replyTop: op.replyTop,
     replyAlways: [...op.replyAlways],

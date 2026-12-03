@@ -19,14 +19,31 @@ const PRODUCT = SHOP.operations[0] as RecordedOperation;
 const SEARCH = SHOP.operations[2] as RecordedOperation;
 const INDEX = recordedIndex(SHOP);
 
-const SERVICE = { name: "shop", site: "shop.example", only: [] as string[], write: true };
+const SERVICE = {
+  name: "shop",
+  site: "shop.example",
+  only: undefined as string[] | undefined,
+  write: true as boolean | undefined,
+};
 
 const build = (
   operation: unknown,
   input: { args?: unknown; body?: unknown } = {},
   service: Partial<typeof SERVICE> = {},
   index: ApiIndex = INDEX,
-) => buildRecordedRequest({ ...SERVICE, ...service }, index, operation, input);
+) =>
+  buildRecordedRequest(
+    // Every operation of the index approved, unless the test says otherwise.
+    { ...SERVICE, only: index.operations.map((o) => o.id), ...service } as {
+      name: string;
+      site: string;
+      only: string[];
+      write: boolean;
+    },
+    index,
+    operation,
+    input,
+  );
 
 /** The message of the ApiRequestError `fn` throws; fails when it throws nothing or else. */
 const refusal = (fn: () => unknown) => {
@@ -190,6 +207,19 @@ describe("buildRecordedRequest: only the site's own hosts (RA9)", () => {
     );
   });
 
+  test.each(["1.2.3.4", "93.184.216.34", "shop.0x7f"])(
+    "a site %j that is an address is refused",
+    (site) => {
+      const index = tampered("get-api-products-p1", (op) => ({
+        ...op,
+        recorded: { ...op.recorded!, host: site, from: site },
+      }));
+      expect(
+        refusal(() => build("get-api-products-p1", { args: { p1: 1 } }, { site }, index)),
+      ).toContain("is not usable");
+    },
+  );
+
   test("a description of another site is refused for this service", () => {
     expect(
       refusal(() => build("get-api-products-p1", { args: { p1: 1 } }, { site: "other.example" })),
@@ -302,7 +332,7 @@ describe("buildRecordedRequest: GraphQL", () => {
   });
 
   test("by GET with a kept document, the document goes in place of the extensions", () => {
-    const document = "{ search { total } }";
+    const document = "query SearchProducts { search { total } }";
     const index = indexOf(gql({ method: "GET" }, { transport: "get", hash: null, document }));
     const url = new URL(build(SEARCH.id, {}, {}, index).url);
     expect([...url.searchParams.keys()]).toEqual(["operationName", "query", "variables"]);
@@ -364,5 +394,115 @@ describe("buildRecordedRequest: GraphQL", () => {
       },
     }));
     expect(refusal(() => build(SEARCH.id, {}, {}, index))).toContain("not usable");
+  });
+});
+
+describe("buildRecordedRequest: the review's findings", () => {
+  test.each([
+    ["an empty only", []],
+    ["no only", undefined],
+    ["a path prefix in only", ["/api"]],
+    ["another id", ["get-api-products-p1"]],
+  ])("%s approves no other operation", (_, only) => {
+    expect(
+      refusal(() =>
+        build("post-api-basket-items", { body: {} }, { only: only as string[] | undefined }),
+      ),
+    ).toContain('shop has no operation "post-api-basket-items"');
+  });
+
+  test("a write needs write set to true, not merely left out", () => {
+    expect(
+      refusal(() => build("post-api-basket-items", { body: {} }, { write: undefined })),
+    ).toContain("reads only");
+  });
+
+  const withDerived = (derived: unknown[]) =>
+    tampered("post-api-basket-items", (op) => ({
+      ...op,
+      recorded: { ...op.recorded!, derived: derived as never },
+    }));
+
+  test.each([
+    ["a header with a line break", { header: "Host\r\nX: y", from: { cookie: "a" } }],
+    ["the Cookie header", { header: "Cookie", from: { cookie: "sid" } }],
+    ["the Authorization header", { header: "Authorization", from: { cookie: "sid" } }],
+    ["the Origin header", { header: "Origin", from: { cookie: "sid" } }],
+    ["a header the browser sets", { header: "Sec-Fetch-Site", from: { cookie: "sid" } }],
+    ["an extra key in from", { header: "X-CSRF-Token", from: { cookie: "a", extra: 1 } }],
+    ["a cookie name that is not a token", { header: "X-CSRF-Token", from: { cookie: "a b" } }],
+    [
+      "a source that is a write",
+      { header: "X-CSRF-Token", from: { operation: "post-api-basket-items", field: "total" } },
+    ],
+    [
+      "a source the index does not hold",
+      { header: "X-CSRF-Token", from: { operation: "nothing", field: "id" } },
+    ],
+    [
+      "a field deeper than three names",
+      { header: "X-CSRF-Token", from: { operation: "get-api-products-p1", field: "a.b.c.d" } },
+    ],
+    ["a value that is not an object", "X-CSRF-Token"],
+  ])("a derived value with %s is refused", (_, value) => {
+    expect(
+      refusal(() => build("post-api-basket-items", { body: {} }, {}, withDerived([value]))),
+    ).toContain("not usable");
+  });
+
+  test("a derived value from a read's field is kept, with nothing else", () => {
+    const from = { operation: "get-api-products-p1", field: "price.amount" };
+    const req = build(
+      "post-api-basket-items",
+      { body: {} },
+      {},
+      withDerived([{ header: "X-T", from }]),
+    );
+    expect(req.recorded?.derived).toEqual([{ header: "X-T", from }]);
+  });
+
+  test("a document whose named operation is a mutation is never sent as a query", () => {
+    for (const document of [
+      "mutation SearchProducts { deleteAll }",
+      "query A { x } mutation SearchProducts { deleteAll }",
+      "query SearchProducts { x } mutation Other { deleteAll }",
+    ]) {
+      const index = indexOf(gql({}, { hash: null, document }));
+      expect(index.operations[0]?.recorded?.read).toBe(false);
+      expect(refusal(() => build(SEARCH.id, {}, {}, index))).toContain("cannot be called");
+      // Nor from an index that says otherwise.
+      const forged = tampered(SEARCH.id, (op) => ({
+        ...op,
+        recorded: { ...op.recorded!, graphql: { ...op.recorded!.graphql!, hash: null, document } },
+      }));
+      expect(refusal(() => build(SEARCH.id, {}, {}, forged))).toContain("not usable");
+    }
+  });
+
+  test("an index that calls a mutation or a DELETE a read is refused", () => {
+    const mutation = indexOf(gql({ id: "m", read: false }, { name: "M", type: "mutation" }));
+    const forged = {
+      ...mutation,
+      operations: mutation.operations.map((o) => ({
+        ...o,
+        recorded: { ...o.recorded!, read: true },
+      })),
+    };
+    expect(refusal(() => build("m", {}, {}, forged))).toContain("not usable");
+    const del = tampered("post-api-basket-items", (op) => ({
+      ...op,
+      method: "DELETE",
+      recorded: { ...op.recorded!, read: true },
+    }));
+    expect(refusal(() => build("post-api-basket-items", {}, {}, del))).toContain("not usable");
+  });
+
+  test("a GraphQL operation without its shape is not callable", () => {
+    const { graphql: _, ...bare } = SEARCH;
+    const index = indexOf({ ...bare, body: { type: "json", fields: { query: "string" } } });
+    expect(index.operations[0]?.recorded).toMatchObject({ read: false, callable: false });
+    expect(
+      refusal(() => build(SEARCH.id, { body: { query: "mutation{x}" } }, {}, index)),
+    ).toContain("cannot be called");
   });
 });

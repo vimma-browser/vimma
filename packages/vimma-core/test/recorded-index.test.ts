@@ -15,7 +15,7 @@ import {
   selectOperations,
 } from "../src/api/openapi-index.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
+import { documentOperation, recordedIndex } from "../src/api/recorded-index.mjs";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
@@ -328,5 +328,30 @@ describe("recordedIndex", () => {
 
   test("dropped carries over from the description", () => {
     expect(recordedIndex({ ...SHOP, dropped: 7 }).dropped).toBe(7);
+  });
+});
+
+describe("documentOperation", () => {
+  test.each([
+    ["query Search($t: String) { search(term: $t) { total } }", { type: "query", name: "Search" }],
+    ["{ search { total } }", { type: "query", name: null }],
+    ["mutation Add { add(id: 1) { id } }", { type: "mutation", name: "Add" }],
+    ["query Q($f: In = {a: 1}) { ...F }\nfragment F on Query { x }", { type: "query", name: "Q" }],
+    ["# a comment { mutation }\nquery Q { x }", { type: "query", name: "Q" }],
+  ])("%j defines one operation", (document, expected) => {
+    expect(documentOperation(document)).toEqual(expected);
+  });
+
+  test.each([
+    "query A { x } mutation B { y }",
+    "query A { x } { y }",
+    'query A { x(s: "}") }',
+    "query A { x",
+    "query A { x } }",
+    "fragment F on Query { x }",
+    "subscriptionX A { x }",
+    "",
+  ])("%j is refused", (document) => {
+    expect(documentOperation(document)).toBeNull();
   });
 });
