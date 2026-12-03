@@ -611,3 +611,12 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.js),
     [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.js)
+- F11. A kept recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 21,
+  decision 10; 23-recorded-apis.md) is two files in `apis/`, `<name>.toml` and
+  `<name>.recorded.json` (its shapes and the date of the recording), each mode 0600 and written
+  through F1's writer, **only** after the user's `k` to a proposal of the service, `k` in the picker of its seen list, or `y` to the diff of a new recording of it (RA13, which may also remove ids from `only`); `:api set` changes its `.toml` as F10 allows. No agent text reaches them but `purpose` and the ids of approved
+  operations; the shapes are Vimma's own, from the traffic. A file with `source = "recorded"`
+  **must not** hold `spec`, `base`, `auth`, `token_header`, `token_query` or a `[headers]`
+  table, and `site` takes the place of `base`. The description's name does not end in `.toml`,
+  so the folder's reader (F10) never takes it for a service, and it is read only for the file `<name>.toml` with `source = "recorded"`, in place of a `spec` (an exception to F10's rule on other files).
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
