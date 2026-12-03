@@ -1365,6 +1365,67 @@ describe("a recorded service", () => {
     expect(offer(send(set, { body: { action: "ADD" } }, own), {}, SHOP, own)).not.toBeNull();
   });
 
+  test("a one-token value of any length up to 64, digits and letters of any script, and every query value are read (third review)", () => {
+    const set = gql("SetLine", "post", "mutation", { action: "string" });
+    const cart = rest({ id: "post-api-cart", path: "/api/cart", query: ["action"], body: null });
+    const own = recordedIndex(describing([set, cart]));
+    const offerSet = (action: string) =>
+      offer(send(set.id, { body: { action } }, own), {}, SHOP, own);
+    for (const action of ["REMOVE_V2", "REMOVE_ALL_LINES_FROM_THE_CURRENT_CART", "köp"]) {
+      expect(offerSet(action), action).toBeNull();
+    }
+    expect(offerSet("ADD_V2")).not.toBeNull();
+    const offerCart = (action: string) =>
+      offer(send(cart.id, { args: { action } }, own), {}, SHOP, own);
+    expect(offerCart("remove_1")).toBeNull();
+    expect(offerCart("remove line")).toBeNull();
+    expect(offerCart("add_1")).not.toBeNull();
+  });
+
+  test("a word value of the account or the list withholds m, as decided; an ordinary line does not (third review)", () => {
+    const line = rest({
+      id: "post-api-line",
+      path: "/api/line",
+      body: {
+        type: "json",
+        fields: {
+          productId: "string",
+          quantity: "number",
+          unit: "string",
+          source: "string",
+          notify: "string",
+          substitution: "string",
+        },
+      },
+    });
+    const own = recordedIndex(describing([line]));
+    const offerLine = (body: unknown) => offer(send(line.id, { body }, own), {}, SHOP, own);
+    expect(
+      offerLine({ productId: "123", quantity: 2, unit: "pcs", source: "search" }),
+    ).not.toBeNull();
+    expect(offerLine({ productId: "123", notify: "EMAIL" })).toBeNull();
+    expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
+  });
+
+  test("account names in camelCase, snake_case and with digits withhold m (third review)", () => {
+    for (const name of [
+      "userName",
+      "user_name",
+      "twoFactor",
+      "two_factor_code",
+      "code2fa",
+      "totpSecret",
+    ]) {
+      const op = rest({
+        id: "post-api-x",
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([op]));
+      expect(offer(send(op.id, { body: { [name]: "1" } }, own), {}, SHOP, own), name).toBeNull();
+    }
+  });
+
   test("a free last argument is one token, also once decoded (second review)", () => {
     const o = offer(line("771"));
     expect(o?.free).toBe("p1");

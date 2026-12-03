@@ -179,7 +179,13 @@ function valueForms(text) {
 function routedAs(segment) {
   // NFKC, as a server may fold `ａｄｄ` to `add`; IIS trims trailing dots and spaces, so the
   // trims and the extension's removal repeat until nothing changes (`add.js.` is `add`).
-  let s = (segment.normalize("NFKC").split(";")[0] ?? "").trim();
+  // Control characters too: a server that reads the path as a C string cuts it at a NUL.
+  let s = (
+    segment
+      .normalize("NFKC")
+      .replace(/\p{Cc}/gu, "")
+      .split(";")[0] ?? ""
+  ).trim();
   for (let last = ""; last !== s;) {
     last = s;
     s = s.replace(/[.\s/\\]+$/, "").replace(/\.[A-Za-z0-9]{1,8}$/, "");

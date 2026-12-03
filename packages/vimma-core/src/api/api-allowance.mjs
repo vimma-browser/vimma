@@ -84,13 +84,18 @@ const ACCOUNT_WORDS = Object.freeze([
   "otp",
   "mfa",
   "twofactor",
+  "two factor",
+  "user name",
 ]);
+/** Account names wordsOf cannot read, since it drops digits (`2fa` would be `fa`). */
+const ACCOUNT_RAW = /2fa|totp/i;
 /**
- * A value that may name the action (`"add"`, a GraphQL enum `REMOVE`): a short word of letters.
+ * A value that may name the action (`"add"`, a GraphQL enum `REMOVE_ALL_LINES`, `köp`): one token
+ * of letters, digits, `_`, `.` and `-`, up to 64 characters.
  * Its words are read as an operation's are, so that `m` on an add never covers a remove; free
- * text, such as a note, is longer or holds spaces or other characters and is not read.
+ * text, such as a note, holds spaces and is not read.
  */
-const ACTION_VALUE = /^[A-Za-z][A-Za-z_-]{0,31}$/;
+const ACTION_VALUE = /^[\p{L}\p{M}\p{N}_.-]{1,64}$/u;
 /**
  * Names that make a server read a request as another method (`_method=DELETE` in Laravel and
  * Rails, the override headers as a field): such a write is never covered, so that `m` cannot
@@ -195,7 +200,7 @@ export function readsAsLasting(op, request) {
   };
   const account = (/** @type {string} */ text) => {
     const words = wordsOf(text);
-    return ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
+    return ACCOUNT_RAW.test(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
   };
   if ([op.id, op.path, op.summary].some((text) => lasting(text ?? ""))) return true;
   const rec = op.recorded;
@@ -323,7 +328,8 @@ function recordedParts(op, request) {
   const below = [];
   let overflow = false;
   /** @type {string[]} */
-  const values = [...url.searchParams.values()].filter((v) => ACTION_VALUE.test(v));
+  // Every query value is read: they are short, and one may name the action whatever it holds.
+  const values = [...url.searchParams.values()];
   /** @param {unknown} value @param {(string | number)[]} path */
   const walk = (value, path) => {
     if (typeof value === "string" && ACTION_VALUE.test(value)) values.push(value);
