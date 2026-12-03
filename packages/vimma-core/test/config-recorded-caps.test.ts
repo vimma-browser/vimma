@@ -42,26 +42,30 @@ describe("[mcp]'s caps of recordings and recorded services (recorded-apis behavi
     });
   });
 
-  test.each(KEYS)("%s takes %s's bounds and no more", (key, field, _d, min, max, unit) => {
-    expect(MCP_BOUNDS[field]).toEqual({ min, max });
-    const message = `must be an integer between ${min} and ${max}${unit}`;
-    expect(problems(cfg("[mcp]", `${key} = ${min}`))).toBe("ok");
-    expect(problems(cfg("[mcp]", `${key} = ${max}`))).toBe("ok");
-    expect(problems(cfg("[mcp]", `${key} = ${min - 1}`))).toEqual([[3, `mcp.${key}`, message]]);
-    expect(problems(cfg("[mcp]", `${key} = ${max + 1}`))).toEqual([[3, `mcp.${key}`, message]]);
-    expect(parseConfig(cfg("[mcp]", `${key} = ${min}`)).config?.mcp[field]).toBe(min);
-    expect(parseConfig(cfg("[mcp]", `${key} = ${max}`)).config?.mcp[field]).toBe(max);
+  test("each key takes its own bounds and no more", () => {
+    for (const [key, field, , min, max, unit] of KEYS) {
+      expect(MCP_BOUNDS[field]).toEqual({ min, max });
+      const message = `must be an integer between ${min} and ${max}${unit}`;
+      expect(problems(cfg("[mcp]", `${key} = ${min}`))).toBe("ok");
+      expect(problems(cfg("[mcp]", `${key} = ${max}`))).toBe("ok");
+      expect(problems(cfg("[mcp]", `${key} = ${min - 1}`))).toEqual([[3, `mcp.${key}`, message]]);
+      expect(problems(cfg("[mcp]", `${key} = ${max + 1}`))).toEqual([[3, `mcp.${key}`, message]]);
+      expect(parseConfig(cfg("[mcp]", `${key} = ${min}`)).config?.mcp[field]).toBe(min);
+      expect(parseConfig(cfg("[mcp]", `${key} = ${max}`)).config?.mcp[field]).toBe(max);
+    }
   });
 
-  test.each(KEYS)("%s is an integer: a float, a string or a boolean is an error", (key) => {
-    for (const [v, got] of [
-      ["12.5", "a float"],
-      ['"30"', "a string"],
-      ["true", "a boolean"],
-    ]) {
-      expect(problems(cfg("[mcp]", `${key} = ${v}`))).toEqual([
-        [3, `mcp.${key}`, `expected an integer, got ${got}`],
-      ]);
+  test("each key is an integer: a float, a string or a boolean is an error", () => {
+    for (const [key] of KEYS) {
+      for (const [v, got] of [
+        ["12.5", "a float"],
+        ['"30"', "a string"],
+        ["true", "a boolean"],
+      ]) {
+        expect(problems(cfg("[mcp]", `${key} = ${v}`))).toEqual([
+          [3, `mcp.${key}`, `expected an integer, got ${got}`],
+        ]);
+      }
     }
   });
 

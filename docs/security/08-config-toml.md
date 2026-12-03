@@ -625,7 +625,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   every newer key: an older build without these keys drops them with a warning; it has no
   recorded services either, so nothing goes uncapped.
   [`the defaults: 30 minutes, 1,000 requests, 1,000 reads and 200 writes a day`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
-  [`%s takes %s's bounds and no more`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
-  [`%s is an integer: a float, a string or a boolean is an error`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`each key takes its own bounds and no more`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`each key is an integer: a float, a string or a boolean is an error`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`no value turns a cap off: -1 and inf are errors, and 0 is a cap only for writes`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
   [`an error in a cap keeps the config last loaded in force, as for every [mcp] key`](../../packages/vimma-core/test/config-recorded-caps.test.ts)
