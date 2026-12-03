@@ -65,8 +65,9 @@ keeps of a request and its reply: names, types and structure, with no value. A *
 operation** is one shape with an id. A **recorded service** is a service of agent-apis whose
 file says `source = "recorded"`. The **caller** of a call is the agent that makes it, and the
 **caller's container** is the one that agent's pages are in: the agent workspace's own
-container for an agent connected over MCP, and the conversation's own container for a
-conversation of the built-in agent ([agent-chat-v2](agent-chat-v2.md) Behaviours 36 to 41;
+container for an **MCP agent**, which here is an MCP client's connection that belongs to no
+conversation, and the conversation's own container for a conversation of the built-in agent,
+an agent CLI it runs included (M52; [agent-chat-v2](agent-chat-v2.md) Behaviours 36 to 41;
 M80). Everything here is behind `vimma.feature.api_record` (default `false`) and needs
 agent-apis to be in force.
 
@@ -218,15 +219,18 @@ agent-apis to be in force.
     for its host, and no other credential, so a conversation's call uses the conversation's
     own sign-in on the site and an MCP agent's call the agent workspace's. A cookie that
     supplies a derived value (behaviour 27) is read from the same container, and the read
-    that supplies one is made in it. A call **must** be refused before anything is sent when
-    the caller's container holds no cookie for any of the site's own hosts. The tool error
-    says where to sign in first: `sign in on the site's page in this conversation first` for
-    a conversation, `sign in on the site's page in the agent workspace first` for an MCP
-    agent. The refusal marks nothing stale. `:api token` is refused on a recorded service.
+    that supplies one is made in it. A call **must** be refused before anything is asked or
+    sent when the caller's container holds no cookie for any of the site's own hosts, and
+    the check is made again after a question's yes, before the request is sent. The tool
+    error says where to sign in first:
+    `sign in on the site's page in this conversation first` for a conversation,
+    `sign in on the site's page in the agent workspace first` for an MCP agent. The refusal
+    marks nothing stale and counts towards no daily cap (decision 21). `:api token` is
+    refused on a recorded service.
 25. The first call of a recorded service on a connection asks even under a grant, once, as a
-    token service's first read does (agent-apis behaviour 16), and names whose sign-in the
-    call uses: `uses this conversation's sign-in on shop.example` for a conversation,
-    `uses the agent workspace's sign-in on shop.example` for an MCP agent. The question of a
+    token service's first read does (agent-apis behaviour 16), and says whose sign-in the
+    call uses: `this conversation's sign-in on shop.example` for a conversation,
+    `the agent workspace's sign-in on shop.example` for an MCP agent. The question of a
     write (behaviour 26) names the sign-in in the same words.
 26. A write of a recorded service **must** ask on every call, with `y` and `n` only, showing
     the request as agent-apis behaviour 17 shows it. `m` is never offered: a recorded service
@@ -493,28 +497,21 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     for; a recorded service has no token (behaviour 24), its requests go only to the site's
     own hosts, and the cookies are those of the container the caller's own pages are in, which
     the caller already uses through that site's pages, so the exception gives no reach that
-    pages do not give. The container is the caller's, the agent workspace's own for an agent
-    connected over MCP and the conversation's own for a conversation, because that argument
-    holds for a conversation only then: no page of a conversation carries the agent
-    workspace's sign-in (M80), so a call in the shared container would act with a sign-in
-    that none of the caller's pages can use. It also keeps a call and its fallback, the
-    site's pages, in one session, so that what a call changes (a basket) is what the caller's
-    page then shows, and it is what agent-chat-v2 V27 and M69 already say of a conversation's
-    API calls. The cost is a sign-in in each conversation that calls a recorded service, the
-    cost agent-chat-v2 V28 accepts for pages. Rejected: every recorded call in the agent
-    workspace's shared container, so that one sign-in serves every caller, because that is an
-    exception to M80 and gives a conversation a sign-in its pages do not have. A call from a
-    container that holds no cookie for the site's own hosts is refused before anything is
-    sent (behaviour 24), because a site answers a signed-out request with its sign-in page,
-    which is not JSON, and behaviour 29 would then mark the operation stale for every caller,
-    although the site has not changed. The check reads that a cookie is there, not that it
-    is a sign-in, so it stops a container that never opened the site; a container that
-    opened the site without signing in still sends, and then a 401 or 403 marks nothing
-    (decision 14), while a sign-in page with another status marks the operation stale as any
-    reply that is not JSON does. The exception is the point of the feature: these endpoints
-    accept nothing else. The request is made by the parent, not by a script in the page, so
-    that the page's scripts cannot see or change it and the address rules are enforced where
-    a page has no say. This holds only if phase 0
+    pages do not give. It is the point of the feature: these endpoints accept nothing else.
+    The container is the caller's, the agent workspace's own for an MCP agent and the
+    conversation's own for a conversation, because that argument holds for a conversation
+    only then: no page of a conversation carries the agent workspace's sign-in (M80), so a
+    call in the shared container would act with a sign-in that none of the caller's pages
+    can use. It also keeps a call and its fallback, the site's pages, in one session, so
+    that what a call changes (a basket) is what the caller's page then shows, and it is what
+    agent-chat-v2 V27 and M69 already say of a conversation's API calls. The cost is a
+    sign-in in each conversation that calls a recorded service, the cost agent-chat-v2 V28
+    accepts for pages. Rejected: every recorded call in the agent workspace's shared
+    container, so that one sign-in serves every caller, because that is an exception to M80
+    and gives a conversation a sign-in its pages do not have. A container that holds no
+    cookie for the site sends nothing (decision 21). The request is made by the parent, not
+    by a script in the page, so that the page's scripts cannot see or change it and the
+    address rules are enforced where a page has no say. This holds only if phase 0
     shows that such a request carries the session (SameSite cookies, `Origin`, anti-forgery
     values); if it does not, the feature stops at a draft, since no other route keeps the
     request out of the page's reach. Rejected: `auth = "cookies"` as a mode any service can
@@ -523,23 +520,27 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     settings for the site, because without them Firefox sends no cookie, and the site's origin
     in the agent container as its triggering principal with a `referrerInfo` for a page of the
     site, because that gives the site's `Origin` and `Sec-Fetch-Site: same-origin`. Phase 1
-    gives that principal the session-only denies of the loopback and local network permissions
-    that the API principal holds (`services/api-net.mjs`), because the local network check asks
-    about the triggering principal. Research, "Cookies on a parent request". Phase 0 ran in
-    the agent workspace's own container; a conversation's container differs from it only in
-    its `userContextId`, and the test of the call covers a conversation's.) That deny is
-    held by the origin the call is made for, in the caller's container, so while it is held
-    (it is session-only: at most until Vimma quits) it also stops pages of that origin in
-    that container from reaching the loopback and local network. It is set in each container
-    a call is made from, because Vimma keeps permissions for each container
+    gives the call's principal, the site's origin in the caller's container, the session-only
+    denies of the loopback and local network permissions that the API principal holds
+    (`services/api-net.mjs`), because the local network check asks about the triggering
+    principal. Research, "Cookies on a parent request". The cookie probe ran with the agent
+    workspace's own container and with a second one, each sending only its own cookies; the
+    `Origin`, `Referer` and anti-forgery probe ran in the agent workspace's own only. A
+    conversation's container is a container like those (M80), and that its call
+    passes a site's checks is **unverified** until the test of the call covers one.) That
+    deny is held by the origin the call is made for, in the caller's container, so while it
+    is held (it is session-only: at most until Vimma quits) it also stops pages of that
+    origin in that container from reaching the loopback and local network. It is set in each
+    container a call is made from, because Vimma keeps permissions for each container
     (`permissions.isolateBy.userContext`, set in
-    `src/browser/branding/vimma/pref/firefox-branding.js`;
-    `extensions/permissions/PermissionManager.cpp`, `GetOriginAttributesStripFlags`, drops the
-    container from a permission's key only without that pref), so a deny held in one
-    container covers neither a call nor a page of another. This is accepted, because
-    the recorded call needs the site's origin as its triggering principal and, between a deny
-    that also covers the origin's pages and a recorded call that holds none, the deny is the
-    safer side. Rejected: keeping the API principal and setting `Origin` by hand, because
+    `src/browser/branding/vimma/pref/firefox-branding.js:249`;
+    `extensions/permissions/PermissionManager.cpp:258-270`, `GetOriginAttributesStripFlags`,
+    drops the container from the key of these two permissions only without that pref), so a
+    deny held in one container covers neither a call nor a page of another. This is
+    accepted, because the recorded call needs the site's origin as its triggering principal
+    and, between a deny that also covers the origin's pages and a recorded call that holds
+    none, the deny is the safer side. Rejected: keeping the API principal and setting
+    `Origin` by hand, because
     `Sec-Fetch-Site` then stays `cross-site` and a site that checks it refuses the call. The
     deny alone does not cover every recorded call: Firefox grants local network access
     without asking the permission manager when the triggering principal is same-origin with
@@ -637,13 +638,29 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
     what a new recording's diff compares (behaviour 30). Rejected: labelling only after the
     keep, in the service's view, because the first task would then ask at every search
     before the user could act.
+21. **A container without a cookie for the site sends nothing.** A call is refused before
+    anything is asked or sent when the caller's container holds no cookie for any of the
+    site's own hosts (behaviour 24), because a site answers a signed-out request with its
+    sign-in page, which is not JSON, and behaviour 29 would then mark the operation stale
+    for every caller, although the site has not changed: the sign-in is each caller's
+    (decision 11), while a stale mark is the service's. The check is made again after a
+    question's yes, because a question can wait while the cookies expire or are cleared. The
+    refusal counts towards no daily cap, because nothing is sent. Its text says to sign in,
+    because a recorded service is kept for use with a sign-in, although the check reads only
+    that a cookie is there. So the check stops a container that never opened the site, and
+    no more: a container that opened the site without signing in still sends, and so does
+    one whose only cookie belongs to another of the site's hosts or is one the request does
+    not carry. A 401 or 403 in reply then marks nothing (decision 14), while a sign-in page
+    with another status marks the operation stale as any reply that is not JSON does.
+    Rejected: sending the request and leaving a signed-out caller to the 401 and 403 rule,
+    because a site may answer a signed-out request with a sign-in page instead of such a
+    status.
 
 ## Security and privacy
 
 **What is new.** Vimma reads request and reply bodies of the agent workspace for the first
 time, and an agent's structured call can carry a sign-in on a site: the agent workspace's
-for an agent connected over MCP, a conversation's own for a conversation. Both are bounded as
-follows.
+for an MCP agent, a conversation's own for a conversation. Both are bounded as follows.
 
 - **A recording is the user's, visible and bounded** (decisions 1 and 2). No agent, page or
   socket command starts, stops or approves one.
@@ -660,9 +677,10 @@ follows.
   carry a conversation's, and no cookie is copied between containers (M80). The first call
   on a connection asks even under a grant and names whose sign-in it uses (behaviour 25).
 - **A container without a cookie for the site sends nothing.** A call from it is refused
-  before anything is sent (behaviour 24), so a caller that never opened the site cannot make
-  a signed-out request whose reply marks an operation stale for every other caller. The
-  refusal tells the agent only that its own container holds no cookie for the site.
+  before anything is asked or sent (behaviour 24), so a caller that never opened the site
+  cannot make a signed-out request whose reply marks an operation stale for every other
+  caller; decision 21 says what this does not stop. The refusal tells the agent only that
+  the caller's container holds no cookie for the site.
 - **The local network is out of reach, for the call and for the origin's pages.** A recorded
   call **must not** reach a loopback or local network address (behaviour 23). Its triggering
   principal is the site's origin in the caller's container, and that origin holds a
@@ -687,14 +705,18 @@ follows.
 Not covered, to be stated in `docs/security/`: a value inside a short, letter-only path
 segment (a user name in a path) is kept as a literal when it was seen with one value; a `GET`
 that changes state on a site that misuses the method runs as a read; the word filter of
-decision 6 misses an order operation worded otherwise, which then asks as a write; and a site
-may treat any automated use as a breach of its terms whatever the pace.
+decision 6 misses an order operation worded otherwise, which then asks as a write; a caller
+whose container holds a cookie for the site but no sign-in still sends, and a sign-in page
+answered with a status other than 401 or 403 then marks the operation stale for every caller,
+a conversation steered by a page included (decision 21); and a site may treat any automated
+use as a breach of its terms whatever the pace.
 
 **Documentation in `docs/security/`**, written with the phase that builds each part:
 
 - A new page, `docs/security/23-recorded-apis.md`: the recorder's rules (who starts it, what
   is observed, the caps, the mark), the storage rule (shapes only, raw traffic in memory), the
-  exclusion of order and payment requests, the proposal's checks, and the tests for each.
+  exclusion of order and payment requests, the proposal's checks, whose sign-in a call
+  carries, and the tests for each.
 - `12-agents-mcp.md`: the cookie exception for `source = "recorded"` beside the rule that API
   calls are anonymous, with whose container a call uses and the refusal of a call from a
   container without a cookie for the site; the local-network deny on the site's origin in
@@ -706,7 +728,7 @@ may treat any automated use as a breach of its terms whatever the pace.
   bounds, and that no value turns a cap off.
 - `09-privacy-defaults.md`: what a recording reads, what it keeps and where.
 - `11-out-of-scope-and-trust-boundaries.md`: sites' terms, anti-bot measures and signed
-  requests.
+  requests, with whose sign-in a recorded call carries.
 
 Each phase that adds a rule gets the separate security review that every security-sensitive change gets.
 
@@ -770,10 +792,13 @@ Written first and seen to fail, in the phase that builds each part.
   writes; an agent command cannot start a recording.
 - `browser_vimma_api_record_call.js`: a read with the container's cookies, the first-call
   question, a write asked each time with no `m`, a batch; a conversation's read with the
-  cookies of its own container and none of the agent workspace's, an MCP agent's read with
-  none of a conversation's, and the question of each naming its own sign-in; a call from a
-  container with no cookie for the site refused before anything is sent, with its text for
-  a conversation and for an MCP agent and with nothing marked stale; a call to a loopback
+  cookies of its own container and none of the agent workspace's or of a second
+  conversation's, an MCP agent's read with none of a conversation's, and the question of
+  each naming its own sign-in; a call from a container with no cookie for the site refused
+  before anything is asked or sent, with its text for a conversation and for an MCP agent,
+  with nothing marked stale and nothing counted, and refused after the yes when the cookies
+  went while the question waited; a derived value's cookie read, and its read made, in the
+  caller's container; a call to a loopback
   address refused, to the host of its page and to another of the site's hosts, a page of
   that origin in the caller's container refused the loopback after it, and the deny held by
   that origin in the caller's container and in no other; a derived value fetched fresh by a
@@ -781,7 +806,8 @@ Written first and seen to fail, in the phase that builds each part.
   result and its id in the write's question.
 - `browser_vimma_api_record_stale.js`: each drift signal, the refusal after it, `:api`'s
   `stale`; a JSON 404 and 422 returned with nothing marked, a 401 that says to sign in (in
-  this conversation, for a conversation's call) and three of them marking nothing, two
+  this conversation for a conversation's call, in the agent workspace for an MCP agent's)
+  and three of them marking nothing, two
   replies of another status class then one of the recorded class marking nothing, three in a
   row marking the operation stale; the diff of a new recording.
 
@@ -794,8 +820,9 @@ Written first and seen to fail, in the phase that builds each part.
 
 - `docs/guide.md`: a section "Recording a site's API" under the agents chapter, with
   `:api record`, the mark, the proposal's question, what is stored, the notice about a site's
-  terms, `stale`, and that a recorded site's pages in the agent workspace cannot reach the
-  local network; "Features at a glance" when phase 2 is on by default.
+  terms, `stale`, that each conversation signs in on the site in its own tab before its
+  calls work, and that a recorded site's pages cannot reach the local network in a container
+  a call was made from; "Features at a glance" when phase 2 is on by default.
 - `docs/limits.md`: the caps of behaviour 33 with their keys, and the rates of behaviour 28.
 - `docs/guide.md`'s `[mcp]` example: the four keys of behaviour 34.
 - `docs/security/`: as listed above.
