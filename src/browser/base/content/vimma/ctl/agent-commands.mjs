@@ -56,7 +56,6 @@ import {
   proposeWhat,
   takenAs,
 } from "../core/api-propose.mjs";
-import { checkRecordedProposal } from "../core/recorded-propose.mjs";
 import { ApiRequestError, buildRequest } from "../core/api-request.mjs";
 import {
   BATCH_PACE_MS,
@@ -692,6 +691,11 @@ async function widenService(conn, state, rid, proposal, before) {
   mine.add(`${proposal.name} ${proposal.origin}`);
   return { widened: proposal.name, operations: done.operations };
 }
+
+/** The refusal of a proposal without spec and base while Vimma records nothing (I13). */
+const RECORDED_UNAVAILABLE =
+  "a proposal without spec and base names operations of a recording, and this Vimma has no " +
+  "recorded services yet: for a published API, give spec and base";
 
 /** The refusal while `[mcp] api_propose` is "off" (agent-apis behaviour 22). */
 const PROPOSE_OFF =
@@ -1659,7 +1663,9 @@ const COMMANDS = {
    * operation or more than 100 under `only`. Asked every time, under any grant, with t, k and n
    * only (a checkpoint), showing the name, the purpose, `base` whole, the operations counted and
    * `spec` whole. After `t` the service is tried in memory, after `k` its file is written; this
-   * connection is then not asked again at the entry's first call.
+   * connection is then not asked again at the entry's first call. A proposal without spec and
+   * base names operations of a recording (recorded-apis behaviour 16) and is refused before
+   * anything is asked until Vimma records them.
    * @param {ConnId} conn @param {AgentConn} state @param {AgentArgs["agent-api-propose"]} args
    * @param {number | undefined} rid
    */
@@ -1682,18 +1688,14 @@ const COMMANDS = {
       );
     }
     proposalCounts.set(conn, made + 1);
-    // docs/specs/recorded-apis.md behaviour 5, I13: without spec and base (the validator lets
-    // through both or neither) the proposal names a recording. Vimma has no seen list to offer
-    // yet (vimma.feature.api_record is unfinished), so it is refused with who starts one, before
-    // anything is asked.
+    // docs/specs/recorded-apis.md behaviour 16, I13: without spec and base (the validator lets
+    // through both or neither) the proposal names operations of a recording. Vimma records none
+    // yet (vimma.feature.api_record is unfinished, and `:api record` does not exist), so it is
+    // refused before anything is asked, with words that send an agent that forgot the two
+    // addresses back to them rather than the user to a command that is not there. Counted above,
+    // as any refused proposal is (M73).
     if (args.spec === undefined || args.base === undefined) {
-      const checked = checkRecordedProposal(args, {
-        description: null,
-        running: false,
-        inForce: null,
-      });
-      if ("error" in checked) throw new AgentError("invalid-args", checked.error);
-      throw new AgentError("failed", "recorded services are not available");
+      throw new AgentError("invalid-args", RECORDED_UNAVAILABLE);
     }
     // agent-apis behaviours 37 and 55: a name in force for this agent (a kept service, or its
     // own try) is not taken here; the proposal may widen it, checked once its values are.

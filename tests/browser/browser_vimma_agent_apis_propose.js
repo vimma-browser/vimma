@@ -409,29 +409,31 @@ add_task(async function a_taken_name_and_a_flood_are_refused_before_asking() {
   });
 });
 
-// docs/specs/recorded-apis.md behaviour 5, I13: a proposal without spec and base names a
-// recording, and while vimma.feature.api_record is off Vimma has none: it is refused with who
-// starts one, before anything is asked or fetched, and no file is written.
-add_task(async function a_proposal_of_a_recording_is_refused_while_recording_is_off() {
-  await SpecialPowers.pushPrefEnv({ set: [["vimma.feature.api_record", false]] });
+// docs/specs/recorded-apis.md behaviour 16, I13: a proposal without spec and base names
+// operations of a recording, and Vimma records none yet: it is refused before anything is asked
+// or fetched, with words that name spec and base for a published API, and no file is written.
+// Each refusal counts towards the minute's proposals (M73), so a flood of them leaves the next
+// proposal busy.
+add_task(async function a_proposal_without_spec_and_base_is_refused_and_counted() {
   await withApis({ apis: null }, async (paths) => {
     const c = await agentClient();
-    const r = await c.call("agent-api-propose", {
-      name: "shop",
-      purpose: PURPOSE,
-      only: ["get-api-products-p1"],
-    });
-    Assert.equal(r.error?.code, "invalid-args");
-    Assert.equal(
-      r.error?.message,
-      "Vimma has no recording named shop: only the user starts one, with :api record shop",
-    );
+    for (const only of [["get-api-products-p1"], ["pet"], ["/pets"]]) {
+      const r = await c.call("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
+      Assert.equal(r.error?.code, "invalid-args", JSON.stringify(only));
+      Assert.equal(
+        r.error?.message,
+        "a proposal without spec and base names operations of a recording, and this Vimma has " +
+          "no recorded services yet: for a published API, give spec and base",
+      );
+    }
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+    const busy = await c.call("agent-api-propose", PROPOSAL);
+    Assert.equal(busy.error?.code, "denied");
+    Assert.equal(busy.error?.reason, "busy");
     Assert.equal(await descriptions(), 0);
     Assert.deepEqual(await folderTexts(paths), {}, "apis/ holds nothing");
     c.close();
   });
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function api_propose_off_refuses_before_asking() {

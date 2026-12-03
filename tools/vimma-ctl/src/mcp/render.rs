@@ -199,9 +199,9 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
 
 /// Where a recorded service's operations came from (docs/specs/recorded-apis.md, I13).
 const RECORDED_FROM: &str = "recorded from the site's own requests";
-/// Whose sign-in an MCP agent's recorded calls use: the agent workspace's container is its own
-/// (recorded-apis behaviour 24).
-const SIGN_IN: &str = "calls use the agent workspace's sign-in";
+// Whose sign-in a call uses is not said: an agent CLI that the built-in agent runs connects
+// through vimma-ctl mcp too, and its calls use its conversation's container (recorded-apis
+// behaviours 24 and 41), which no result carries yet (behaviour 44).
 /// What a seen list's operations are, in place of a description.
 const AS_RECORDED: &str = "the site's requests as Vimma recorded them";
 /// How an agent gets a seen list's operations approved (recorded-apis behaviour 16).
@@ -224,8 +224,7 @@ fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
     Ok(match key {
         "tried" => format!(
             "The user is trying \"{name}\" in Vimma for you, with {ops}, until you disconnect: \
-             it reads only, its {SIGN_IN}, and no other agent sees it. Find its operations with \
-             vimma_api_find."
+             it reads only, and no other agent sees it. Find its operations with vimma_api_find."
         ),
         "widened" => format!(
             "The user is trying a wider \"{name}\" in Vimma for you, with {ops}, until you \
@@ -233,8 +232,8 @@ fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
              other agent sees them. Find them with vimma_api_find."
         ),
         _ => format!(
-            "The user kept \"{name}\" in Vimma, with {ops}; its {SIGN_IN}. Find its operations \
-             with vimma_api_find."
+            "The user kept \"{name}\" in Vimma, with {ops}. Find its operations with \
+             vimma_api_find."
         ),
     })
 }
@@ -242,7 +241,7 @@ fn recorded_propose_text(result: &Value, key: &str) -> Result<String, String> {
 /// A recorded service's words in `vimma_api_find`'s list (recorded-apis behaviours 15 and 29),
 /// or `None` for a published service. `recorded` is there only as true; with it, `approved`
 /// only as false and `stale` as a positive count; a recorded row has no token, since its calls
-/// carry the agent workspace's cookies.
+/// carry a container's cookies.
 fn recorded_marks(s: &Value) -> Result<Option<String>, String> {
     let approved = s.get("approved");
     let stale = s.get("stale");
@@ -273,9 +272,7 @@ fn recorded_marks(s: &Value) -> Result<Option<String>, String> {
             _ => return Err("Vimma's result has a bad count of stale operations".into()),
         },
     };
-    Ok(Some(format!(
-        "; {RECORDED_FROM}; {SIGN_IN}{not_approved}{stale}"
-    )))
+    Ok(Some(format!("; {RECORDED_FROM}{not_approved}{stale}")))
 }
 
 /// `vimma_api_find`'s words for an empty list of services. `proposals` is there, as false, only
@@ -3940,7 +3937,7 @@ mod tests {
     }
 
     // docs/specs/recorded-apis.md behaviours 15 and 29, I13: a recorded service says where its
-    // operations came from and whose sign-in its calls use, a seen list nobody approved says how
+    // operations came from, a seen list nobody approved says how
     // to propose from it, and a count of stale operations sends the agent to the pages.
     #[test]
     fn api_find_marks_a_recorded_service() {
@@ -3959,12 +3956,12 @@ mod tests {
             [
                 "The APIs set up in Vimma; find a service's operations with \
                  vimma_api_find, the service and a few words:\n\
-                 - shop: shop.example, 9 operations; recorded from the site's own requests; \
-                 calls use the agent workspace's sign-in; not approved: propose the operations \
-                 you need with vimma_api_propose(name, purpose, only)\n\
-                 - market: market.example, 1 operation; recorded from the site's own requests; \
-                 calls use the agent workspace's sign-in; 2 operations are stale: they no longer \
-                 match the site, so use the site's pages for those"
+                 - shop: shop.example, 9 operations; recorded from the site's own requests; not \
+                 approved: propose the operations you need with vimma_api_propose(name, purpose, \
+                 only)\n\
+                 - market: market.example, 1 operation; recorded from the site's own requests; 2 \
+                 operations are stale: they no longer match the site, so use the site's pages for \
+                 those"
             ]
         );
         let row =
@@ -4040,7 +4037,7 @@ mod tests {
     }
 
     // recorded-apis behaviours 18 and 19: a proposal of a recording comes back marked recorded,
-    // and the result says where the operations came from and whose sign-in calls use.
+    // and the result says where the operations came from.
     #[test]
     fn api_propose_of_a_recording_says_so() {
         let call = legacy_call(ToolCall::ApiPropose {
@@ -4054,15 +4051,13 @@ mod tests {
             (
                 r#"{"tried":"shop","operations":3,"recorded":true}"#,
                 "The user is trying \"shop\" in Vimma for you, with 3 operations recorded from \
-                 the site's own requests, until you disconnect: it reads only, its calls use the \
-                 agent workspace's sign-in, and no other agent sees it. Find its operations with \
-                 vimma_api_find.",
+                 the site's own requests, until you disconnect: it reads only, and no other agent \
+                 sees it. Find its operations with vimma_api_find.",
             ),
             (
                 r#"{"added":"shop","operations":5,"recorded":true}"#,
                 "The user kept \"shop\" in Vimma, with 5 operations recorded from the site's own \
-                 requests; its calls use the agent workspace's sign-in. Find its operations with \
-                 vimma_api_find.",
+                 requests. Find its operations with vimma_api_find.",
             ),
             (
                 r#"{"widened":"shop","operations":1,"recorded":true}"#,
