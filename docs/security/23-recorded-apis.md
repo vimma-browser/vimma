@@ -178,10 +178,10 @@ container's origin attributes carries that container's cookies and no other's (M
   `border`. Such an
   operation still asks at each call as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one.
 - A derived value the page changes before sending (encoded, signed, or a part of a longer
-  value), one shorter than 8 characters, a cookie whose name holds a dot or digits
-  (`next-auth.csrf-token`), or a field inside an array, is not recognised as derived (RA12): its header
-  stays a name without a source, a call sends no value for it, and the site's refusal comes back
-  as any refusal does.
+  value), one shorter than 8 characters, one in a cookie whose name reads as data by RA5's rule
+  (a dot, as in `next-auth.csrf-token`, or more than two digits), or one in a field inside an
+  array, is not recognised as derived (RA12): its header stays a name without a source, a call
+  sends no value for it, and the site's refusal comes back as any refusal does.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).
