@@ -2997,7 +2997,12 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   A call **must** be refused before anything is sent when its container holds no cookie for
   any of the site's own hosts, and before anything is asked but the one question below; the
   check is made again after a question's yes. The refusal marks nothing stale and counts
-  towards no cap. The session-only deny of the loopback and local network permissions that
+  towards no cap. A cookie counts when it is unexpired, set for one of the site's own hosts
+  and not partitioned under another site. Every check that does not depend on a container
+  comes before the refusal (the
+  service in force, the operation approved, the arguments and RA9's checks, `write` for a
+  write, the stale mark, RA10's cap, the rates and the mute), so a call that could not be
+  sent anyway reaches neither the refusal nor the question. The session-only deny of the loopback and local network permissions that
   the call's principal holds is set for the site's origin in the call's container and in no
   other, so it also stops that origin's pages there, and no other container's.
 
@@ -3005,34 +3010,53 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   a time: while a service's file says `shared_sign_in = true`, every conversation's call of
   that service is made in the agent container, with its cookies, whether or not the
   conversation's own container holds one for the site. This is an exception to M80 for the
-  approved operations of that service and for nothing else: no cookie is copied, no page of
-  a conversation gets the sign-in, and no other service or site is reached. The line is
+  approved operations of that service, with those a widening the user let that conversation
+  try adds (its question then names the agent workspace's sign-in), and for nothing else:
+  no cookie is copied, no page of a conversation gets the sign-in, and no other service or
+  site is reached. The line is
   written **only** by the user's answer to a question (`y` writes `true`, `n` writes
   `false`), by `:api set <name> shared_sign_in on|off`, or by an edit of the file (F11). The
   question is asked at a conversation's call that would otherwise be refused, **only** when
   the service is kept and its file has no such line, the conversation's own container holds
   no cookie for the site and the agent container holds one. It is asked before the call's
   own question, under any grant, with `y` and `n` only, and its yes **never** makes or
-  lengthens a grant; both answers are kept, so it is asked once for a service. No agent
-  tool, agent key, page or control-socket command reaches the line or the answer, and no
-  tool result or tool error names the key. A change of the line is a change of the
-  service's file: it ends every standing allowance of the service and denies every waiting
-  question of it as `changed` (M89), so no yes is used with another sign-in than the one its
-  question named.
+  lengthens a grant; it **must** show the call that raised it, with its method and whole
+  address, because under a grant a `y` sends that read at once. Both answers are kept, so it
+  is asked once for a service; one that ends without an answer (a stop, the ask timeout of
+  a task without a grant) writes nothing and **must not** be asked again in that task, and
+  at most one waits for a service at a time. It is a checkpoint as M74 says, an `n` counts
+  towards M3's mute and the call towards the rates. No agent tool, agent key, page or
+  agent-role control-socket command reaches the line or the answer, within what
+  `:control on` grants (full control's `send-keys` presses trusted keys, so it can answer
+  and type the command, as it can any: S13). A change of the line is a change of the
+  service's file: it ends every standing allowance of the service, an MCP agent's included,
+  and denies every waiting question of it as `changed` (M89), so no yes is used with
+  another sign-in than the one its question named.
 
   Accepted threat of the exception: after the user's yes, a page that steers any
   conversation, one made later included, can read through the service's approved reads with
   the agent workspace's sign-in under that conversation's grant, with no further question
   (M88), and can have its writes asked, or sent under an allowance the user gave in that
-  conversation (M89). Mitigations: the answer is the user's, for one service, kept in a file
-  no agent writes; the reach is the operations of `only` on the site's own hosts; each call
-  is rated, logged with the sign-in it used and shown; each first write names the agent
-  workspace's sign-in; `shared_sign_in off` ends it and `:mcp forget` deletes the sign-in.
+  conversation (M89). A reply of an approved read that itself holds a credential of the site
+  (a session token, a key) gives it to the conversation that reads it, beyond the approved
+  operations; only a field known as a derived value is withheld (RA12). The question is
+  also one a steered conversation can raise, by calling a kept service, in the hope of a
+  `y` that lasts and holds for every conversation; and it can bring up the notice that
+  names `:api set <name> shared_sign_in on`, shown to the user when the question cannot be
+  asked, which says what the command gives every conversation and reaches no model.
+  Mitigations: the answer is the user's, for one service, kept in a file no agent writes;
+  the question is asked once, only for a call that would be sent, and shows that call; the
+  reach is the operations of `only` on the site's own hosts; each call is rated, logged with
+  the sign-in it used and shown; each first write names the agent workspace's sign-in;
+  `shared_sign_in off` ends it and `:mcp forget` deletes the sign-in. That no tool result
+  names the key is no control, since the guide names it.
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 
 - M88. A read of a recorded service is asked as every agent command is (M1): under a grant
   it runs without a question, and the first call of a service on a connection asks none of
-  its own, unlike a token service's first read (M71). The reason is that the call carries
+  its own, unlike a token service's first read (M71); a file that carries a hand-written
+  `proposed = true` keeps the first-call question of an entry an agent proposed, showing
+  its site. The reason is that the call carries
   only the cookies of the call's container (M87), which the same grant already lets the
   caller's pages use on that site; where it carries the agent container's for a
   conversation, the user has answered for the service (M87). Every question of a recorded
@@ -3059,8 +3083,10 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:
   `k` on a proposal whose question lists a write by id and whose hint says
   `k keep, writes on` (RA8), `:api keep` of such a proposal after a try, `k` in the picker
-  with a write marked, a kept widening that adds a write, or `:api set <name> write on`;
-  while it is `false` a write is refused before anything is asked. A try reads only. Vimma
+  with a write marked, a kept widening that adds a write to an `only` that held none, or
+  `:api set <name> write on`; while it is `false` a write is refused before anything is
+  asked. A try reads only, a widening's added write included, and a kept widening
+  **never** turns on a write that the user turned off or that its question did not list. Vimma
   writes no `proposed` line to a recorded service's file, because the user recorded its
   site, it has no token, and the proposal's question shows what `:api confirm` would show;
   for a file that carries the line by a hand edit, `write on` is refused and no `m` is
@@ -3128,7 +3154,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   argument holding a digit, or in a value of the body, is free under an allowance. A recorded
   path's arguments have no names, so the hint names the free one by its place (`any p1`); for a path whose only argument is a container (`/baskets/{p1}/lines`) that argument is the
   free one when it holds a digit. A `k` given to a proposal without reading its list leaves the
-  listed writes on, each still asked before it is sent; `:api set <name> write off` turns
+  listed writes on, each still asked before it is sent, and so does `:api keep` typed after
+  a try, when the question that listed them has gone; `:api set <name> write off` turns
   them off. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
   path arguments, RA10's cap, and the first write of each operation asked in each grant.
   Tests so far (the question in core; the allowance of a recorded write is not built: core

@@ -110,8 +110,11 @@ container's origin attributes carries that container's cookies and no other's (M
   lists: the file says `write = true` when a kept operation is a write, the question names
   each such operation by id under `(writes, asked)` and its hint then says
   `k keep, writes on`, so that no `:api confirm` and no `:api set <name> write on` follows
-  (behaviours 17, 18 and 21, decision 27). A keep **never** turns on a write the question did
-  not list, a try **never** writes, and each write still asks (M89).
+  (behaviours 17 to 19 and 21, decision 27). `:api keep <name>` after a try keeps in the
+  same way. A keep **never** turns on a write the question did not list: a kept widening
+  sets `write = true` only when it adds a write to an `only` that held none, and its hint
+  then names `:api keep` with `writes on`. A try **never** writes, and each write still asks
+  (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document
   to read, so nobody can see what it does): each stays a write and asks as a write does (M89).
@@ -202,7 +205,8 @@ container's origin attributes carries that container's cookies and no other's (M
   service you let use that sign-in) sends to
   the operation's own URL, never one of that name of another host or path, and never an
   HttpOnly cookie, which no page script could have copied into a header; and a derived value
-  never reaches the agent, including when a read's reply echoes the header.
+  never reaches the agent, including when a read's reply echoes the header, and when the
+  agent itself calls the read the value comes from, whose reply then lacks that field.
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
@@ -247,6 +251,14 @@ container's origin attributes carries that container's cookies and no other's (M
   conversation's grant and with no further question; its writes still ask, or run under an
   allowance you gave in that conversation. A conversation's own pages get no sign-in from
   it. `:api set <name> shared_sign_in off` ends it.
+- A reply of an approved read may itself hold a credential of the site, such as a session
+  token or a key in a field. The agent that reads it then holds it, beyond the approved
+  operations, which matters most for a conversation whose own pages lack the sign-in (M87).
+  Vimma withholds only a field it knows as a derived value (RA12); which reads you approve
+  is the bound.
+- A conversation can bring up the sign-in question of M87 by calling a kept service, and
+  the notice that names `:api set <name> shared_sign_in on`. Both are Vimma's own text, the
+  question is asked once for a service, and the answer and the command are yours.
 - `k` on a proposal turns on the writes its question lists (RA8). A `k` given without
   reading the list leaves them on, each still asked before it is sent, until
   `:api set <name> write off`.
