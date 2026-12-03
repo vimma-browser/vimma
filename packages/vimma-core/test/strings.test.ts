@@ -136,6 +136,20 @@ describe("nfkc", () => {
     expect(nfkc("\u093e".repeat(40))).not.toContain(CGJ);
   });
 
+  test("counts marks of the lowest and the highest combining class", () => {
+    // U+0334 is of class 1, the lowest; U+0345 is the only mark of class 240, the highest.
+    expect(nfkc(`a${"\u0334".repeat(31)}`)).toBe(`a${"\u0334".repeat(30)}${CGJ}\u0334`);
+    expect(nfkc(`a${"\u0334".repeat(30)}`)).not.toContain(CGJ);
+    expect(nfkc(`a${"\u0345".repeat(31)}`)).toBe(`a${"\u0345".repeat(30)}${CGJ}\u0345`);
+    expect(nfkc(`a${"\u0345".repeat(30)}`)).not.toContain(CGJ);
+  });
+
+  test("counts every mark a character's decomposition ends in", () => {
+    // U+1E09 (c with cedilla and acute) decomposes to c and two marks.
+    expect(nfkc(`\u1e09${"\u0301".repeat(29)}`)).toBe(`\u1e09${"\u0301".repeat(28)}${CGJ}\u0301`);
+    expect(nfkc(`\u1e09${"\u0301".repeat(28)}`)).not.toContain(CGJ);
+  });
+
   test.each([
     ["marks that need reordering", `a${"\u0323\u0301".repeat(100_000)}`],
     ["decompositions to marks of mixed classes", "\uff9e\u0f73".repeat(70_000)],
