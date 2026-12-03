@@ -611,3 +611,21 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.js),
     [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.js),
     [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.js)
+- F12. The caps of recordings and recorded services (spec:
+  [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
+  `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,
+  default 1,000), `recorded_reads_per_day` (1 to 5,000, default 1,000) and
+  `recorded_writes_per_day` (0 to 1,000, default 200). A value outside its bounds or not an
+  integer (a float, `inf`, a string, a boolean) is an error, so F2 keeps the config last loaded
+  in force. **No value turns a cap off**: every lower bound leaves a cap on, and `0` writes a day,
+  the one cap that may be 0, lets no recorded service write at all. A changed value applies at
+  the next read of the file; a recording **must** keep the caps it started with. While
+  `vimma.feature.api_record` is off, the keys are checked and parsed but `defaults.toml` and the
+  `:config` template do not list them, and nothing reads them. Accepted risk, as F2 says for
+  every newer key: an older build without these keys drops them with a warning; it has no
+  recorded services either, so nothing goes uncapped.
+  [`the defaults: 30 minutes, 1,000 requests, 1,000 reads and 200 writes a day`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`%s takes %s's bounds and no more`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`%s is an integer: a float, a string or a boolean is an error`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`no value turns a cap off: -1 and inf are errors, and 0 is a cap only for writes`](../../packages/vimma-core/test/config-recorded-caps.test.ts),
+  [`an error in a cap keeps the config last loaded in force, as for every [mcp] key`](../../packages/vimma-core/test/config-recorded-caps.test.ts)

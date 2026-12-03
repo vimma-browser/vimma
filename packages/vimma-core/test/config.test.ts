@@ -426,6 +426,10 @@ describe("mergeWithDefaults", () => {
         apiPerMinute: 120,
         apiPropose: "ask",
         saveMaxChars: 500000,
+        recordMaxMinutes: 30,
+        recordMaxRequests: 1000,
+        recordedReadsPerDay: 1000,
+        recordedWritesPerDay: 200,
       },
       ui: {
         toolbar: "hidden",
