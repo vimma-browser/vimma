@@ -209,8 +209,9 @@ agent-apis to be in force.
     adds a write and the file's `only` held no write before it, so that the writes it turns
     on are the ones the widening's question listed; its notice is that of behaviour 18. In
     every other case it leaves `write` as it is, and when the widening adds a write to a
-    file that says `write = false` its notice names `:api set <name> write on`. When a keep
-    would turn writes on, the widening's hint says so:
+    file that says `write = false` its notice names `:api set <name> write on`. When the
+    widening adds a write and `write` is `true` after the keep, because the keep sets it or
+    because it was `true` already, the widening's hint says that the keep gives writes:
 
     ```text
     ▲ agent proposes to widen shop (recorded) on shop.example · adds 1 of 9 operations: set-basket-quantity (writes, asked) · for "weekly groceries"   t try in this conversation, reads only · n no · :api keep shop then keeps it, writes on
@@ -308,8 +309,15 @@ agent-apis to be in force.
     3. the no-cookie check on that container, in whose place the question of behaviour 41
        is asked when it is due;
     4. the call's own question, when it asks one;
-    5. after a yes, the service's revision (agent-apis behaviour 18), the call's container
-       and the no-cookie check again, and then the request is sent.
+    5. after a yes to the call's own question, the service's revision (agent-apis behaviour
+       18), the stale mark, the day's cap, the call's container and the no-cookie check
+       again; then the read for a derived value, when the call needs one (behaviour 27),
+       and the request is sent.
+
+    A call that asks no question goes from step 3 to the derived read and the request. An
+    answer to behaviour 41's question starts the call again at step 1, because the stale
+    mark, the cap, a pause and the mute can change while that question waits, and none of
+    them is a change of the file.
 
 25. A read of a recorded service is asked as every agent command is (M1): under a grant it
     runs without a question, and the first call of a service on a connection asks no
@@ -364,7 +372,8 @@ agent-apis to be in force.
     fetched is a tool error that says to use the pages. When an agent itself calls, as an
     approved operation, the read a derived value comes from, the field that supplies the
     value is left out of the reply the agent gets, so that the value reaches no agent on
-    either route.
+    either route. Drift (behaviour 29) is read from the reply as the site sent it, before
+    the field is left out.
 28. Recorded calls run at the pace of a person: writes, the writes an allowance covers
     (behaviour 40) and batches at the batch pace of
     agent-apis behaviour 51 (one request a second), reads at the rates agent-apis
@@ -558,32 +567,46 @@ again with :api record shop`). Calls keep working; the warning goes when the ser
 
     The question is asked before the call's own question and before anything is sent, under
     any grant, with `y` and `n` only. A count, `a` and `m` are no answer to it, and its yes
-    never makes or lengthens a grant. It shows the call that raised it, with its method and
-    whole address as a read's question shows them, because under a grant a `y` sends that
-    read at once; a write, or a batch, still asks its own question after the `y`.
+    never makes or lengthens a grant. It shows the call that raised it, because under a
+    grant a `y` sends a read at once: Vimma's own sentence comes first and the call last,
+    with its method and its address cut and escaped as a read's question shows them, so
+    that an address the agent chose cannot push the sentence a `y` answers out of sight;
+    `:mcp request` shows the call whole. For a write the question shows the method and the
+    address, and the write's fields are in its own question, which follows the `y`; for a
+    batch it shows the number of requests and the first one's method and address.
 
     ```text
-    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example, first GET https://shop.example/api/products?q=oat+drink: this conversation has none of its own. Allow it for shop, in every conversation?   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
+    ▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this conversation has none of its own. Allow it for shop, in every conversation? · it starts with GET https://shop.example/api/products?q=oat+drink   y allow · n no, each conversation signs in itself · :api set shop shared_sign_in on|off changes it
     ```
 
     `y` writes `shared_sign_in = true` to the service's file, and the call that raised the
-    question goes on from step 2 of behaviour 24, in the agent workspace's own container: a
-    read under a grant runs, and a write asks its own question (behaviour 26). `n` writes
+    question starts again at step 1 of behaviour 24, held to the service's revision as the
+    answer wrote it and counted once towards the rates. Its container is then the agent
+    workspace's own: a read under a grant runs, and a write asks its own question (behaviour
+    26). `n` writes
     `shared_sign_in = false`, and the call is refused with the text behaviour 24 gives for a
     conversation. Both answers are kept, so the question is asked once for a service,
     whichever conversation raised it.
 
-    The question is a checkpoint (M74): under a conversation's grant it waits until it is
-    answered, and a stop withdraws it; in a task sent without a grant it keeps the ask
-    timeout. A question that ends without an answer, by the timeout, a stop or the
-    conversation's deletion, writes nothing; the call is refused with behaviour 24's text,
-    behaviour 44's notice is shown, and the question is not asked again in that task: a
-    later call there that would raise it is refused in the same way. An `n` counts towards
-    the mute as a no to any question does, and the call counts towards the rates whether it
-    was asked or refused (M3; agent-apis behaviours 20 and 47). At most one such question
-    waits for
-    a service: a call of any conversation that would raise it meanwhile waits for that
-    answer and then goes on, or is refused, by the line the answer wrote. When the service's
+    The question is a checkpoint, and waits as M74 says one does: while the conversation's
+    task runs it waits until it is answered, in a task sent with a grant or without one, and
+    a stop withdraws it; it has the ask timeout only where M74 gives a checkpoint one (when
+    more untimed questions wait than M74 allows at once, and once its task has ended). A
+    question that ends without an answer, by a stop, that timeout or the conversation's
+    deletion, writes nothing; the call is refused with behaviour 24's text, behaviour 44's
+    notice is shown, and the question is not asked again in that task: a later call there
+    that would raise it is refused in the same way. An `n` counts towards the mute as a no
+    to any question does, and the call counts towards the rates whether it was asked or
+    refused (M3; agent-apis behaviours 20 and 47).
+
+    At most one such question waits for a service. A call that would raise it meanwhile, of
+    that conversation or of another, waits for that answer in its place: after a `y` or an
+    `n` it starts again at step 1 of behaviour 24 and goes on, or is refused, by the line
+    the answer wrote. A waiting call is in every other respect what its own question would
+    be: it counts among its connection's waiting requests (M3), a stop of its own task
+    withdraws it, it is timed or untimed as its own question would be, and when the
+    question ends without an answer it is refused as above, with the notice, and its task
+    is not asked again either. When the service's
     file changed while the question waited (the user typed
     `:api set shop shared_sign_in on`), the answer writes nothing and the call is denied as
     `changed` (agent-apis behaviour 18); when the write fails for another reason, nothing is
@@ -1559,7 +1582,8 @@ Written first and seen to fail, in the phase that builds each part.
   command does; the call's container is the conversation's own without the line and with
   `shared_sign_in = false`, the agent workspace's own with `true`, and always the agent
   workspace's own for an MCP agent; the sign-in question is due only when all four
-  conditions of behaviour 41 hold, and never for a call that fails a check of step 1 of
+  conditions of behaviour 41 hold, it is untimed while the conversation's task runs, with
+  a grant or without one, and it is never due for a call that fails a check of step 1 of
   behaviour 24 (an operation outside `only`, a bad argument, `write = false`, a stale
   operation, a cap); the first call of a file with a hand-written `proposed = true` asks
   under a grant and shows the site; the field a derived value comes from is left out of the
@@ -1580,8 +1604,9 @@ Written first and seen to fail, in the phase that builds each part.
   batch's question; a recorded write's question offers `m` with its count of 50 and the
   free argument by its place; the notice after `m` names the sign-in; a proposal's writes
   read `(writes, asked)`, and its hint says `k keep, writes on` when it lists a write and
-  `k keep` when it lists none; a widening's hint names `:api keep` with `writes on` only
-  when the keep would turn them on, and its question names the agent workspace's sign-in
+  `k keep` when it lists none; a widening's hint names `:api keep` with `writes on` when it
+  adds a write and `write` is `true` after the keep, and not when the user turned writes
+  off; its question names the agent workspace's sign-in
   when its calls would use it; the sign-in question of behaviour 41 with its site and
   service escaped and the call that raised it, `y` and `n` only, and its two notices.
 - `instructions.rs`: the instructions tell an agent never to ask for the agent workspace's
@@ -1648,14 +1673,19 @@ Written first and seen to fail, in the phase that builds each part.
   command cannot answer the question or set the key; the question shows the call that
   raised it, and a call that fails another check raises none; its `y` makes and lengthens
   no grant; a batch raises it once; after `y` the cookie check is made again in the agent
-  workspace's own container; a question withdrawn by a stop, and one that times out in a
-  task without a grant, write nothing, show the notice and are not asked again in that
-  task; `:api set` typed while it waits denies the call as `changed`; two conversations'
+  workspace's own container; a question withdrawn by a stop writes nothing, shows the
+  notice and is not asked again in that task, and a question waits without the ask timeout
+  in a task sent without a grant too; `:api set` typed while it waits denies the call as `changed`; two conversations'
   calls raise one question and both go on by its answer; the `:mcp log` row says
   `with the agent workspace's sign-in`; `:api` and the view show the line's meaning;
   removing the line brings the question back; a tried widening's added read uses the agent
   workspace's sign-in and its question said so; an MCP agent's allowance ends with the
-  answer.
+  answer; the question's own sentence comes before the call, which is cut, and
+  `:mcp request` shows it whole; an `n` counts towards the mute; an answer whose write
+  fails keeps nothing and is a tool error; after `y`, a call whose operation went stale or
+  whose cap filled while the question waited is refused; a second conversation's call that
+  waited is withdrawn by its own stop, counts among its connection's waiting requests,
+  and is refused with the notice when the question ends unanswered.
 - `browser_vimma_api_record_allowance.js`: `m` sends the write and the next 50 writes of
   that operation run unasked, each a log row, a notice and a status bar count; the 52nd
   asks; a write of another operation, with another body field or another fixed path
@@ -1733,7 +1763,8 @@ tested on its own.
    pref, because a file format that changed between phases would cost a migration.
 2. **Reads with drift detection.** The cookie-carrying call and its refusal of the local
    network (decision 11), reads under a grant without a first-call question (decision 26;
-   `callAsk` loses its cover key for a recorded service), the sign-in a question names by
+   `callAsk` keeps its cover key only for a file with a hand-written `proposed = true`),
+   the sign-in a question names by
    the call's container, the question of behaviour 41 with `shared_sign_in` and its
    command (behaviours 41 to 44), the rates and daily caps, stale operations and the
    fallback to pages, the age warning.

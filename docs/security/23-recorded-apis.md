@@ -113,7 +113,8 @@ container's origin attributes carries that container's cookies and no other's (M
   (behaviours 17 to 19 and 21, decision 27). `:api keep <name>` after a try keeps in the
   same way. A keep **never** turns on a write the question did not list: a kept widening
   sets `write = true` only when it adds a write to an `only` that held none, and its hint
-  then names `:api keep` with `writes on`. A try **never** writes, and each write still asks
+  names `:api keep` with `writes on` whenever it adds a write and `write` is `true` after
+  the keep. A try **never** writes, and each write still asks
   (M89).
   Even you **cannot** relabel a `DELETE`, `PUT` or `PATCH`, a GraphQL mutation or subscription, or
   a GraphQL operation of unknown type (only ever sent as a persisted-query hash, with no document

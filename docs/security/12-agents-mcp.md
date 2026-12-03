@@ -3020,12 +3020,15 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the service is kept and its file has no such line, the conversation's own container holds
   no cookie for the site and the agent container holds one. It is asked before the call's
   own question, under any grant, with `y` and `n` only, and its yes **never** makes or
-  lengthens a grant; it **must** show the call that raised it, with its method and whole
-  address, because under a grant a `y` sends that read at once. Both answers are kept, so it
-  is asked once for a service; one that ends without an answer (a stop, the ask timeout of
-  a task without a grant) writes nothing and **must not** be asked again in that task, and
-  at most one waits for a service at a time. It is a checkpoint as M74 says, an `n` counts
-  towards M3's mute and the call towards the rates. No agent tool, agent key, page or
+  lengthens a grant; it **must** show the call that raised it, after Vimma's own sentence and
+  cut as a read's question cuts an address, because under a grant a `y` sends that read at
+  once. Both answers are kept, so it is asked once for a service; one that ends without an
+  answer (a stop, or the ask timeout where M74 gives a checkpoint one) writes nothing and
+  **must not** be asked again in that task, and at most one waits for a service at a time,
+  with other calls that would raise it waiting for its answer. After the answer a call
+  **must** pass every check again, from the first, before it is sent, since a stale mark or
+  a cap can change while the question waits. It is a checkpoint and waits as M74 says, an
+  `n` counts towards M3's mute and the call towards the rates. No agent tool, agent key, page or
   agent-role control-socket command reaches the line or the answer, within what
   `:control on` grants (full control's `send-keys` presses trusted keys, so it can answer
   and type the command, as it can any: S13). A change of the line is a change of the
@@ -3046,7 +3049,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   asked, which says what the command gives every conversation and reaches no model.
   Mitigations: the answer is the user's, for one service, kept in a file no agent writes;
   the question is asked once, only for a call that would be sent, and shows that call; the
-  reach is the operations of `only` on the site's own hosts; each call is rated, logged with
+  reach is the operations of `only`, with those a widening the user let a conversation try
+  adds, on the site's own hosts; each call is rated, logged with
   the sign-in it used and shown; each first write names the agent workspace's sign-in;
   `shared_sign_in off` ends it and `:mcp forget` deletes the sign-in. That no tool result
   names the key is no control, since the guide names it.
@@ -3084,8 +3088,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   `k` on a proposal whose question lists a write by id and whose hint says
   `k keep, writes on` (RA8), `:api keep` of such a proposal after a try, `k` in the picker
   with a write marked, a kept widening that adds a write to an `only` that held none, or
-  `:api set <name> write on`; while it is `false` a write is refused before anything is
-  asked. A try reads only, a widening's added write included, and a kept widening
+  `:api set <name> write on`, or by an edit of the file; while it is `false` a write is
+  refused before anything is asked. A try reads only, a widening's added write included, and a kept widening
   **never** turns on a write that the user turned off or that its question did not list. Vimma
   writes no `proposed` line to a recorded service's file, because the user recorded its
   site, it has no token, and the proposal's question shows what `:api confirm` would show;
