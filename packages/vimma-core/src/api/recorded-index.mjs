@@ -25,10 +25,8 @@
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
-/**
- * @import { DerivedValue, FieldShape, GraphqlShape, RecordedDescription, RecordedOperation }
- *   from "./recorded-description.mjs"
- */
+/** @import { DerivedValue, FieldShape, GraphqlShape } from "./recorded-description.mjs" */
+/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
 
 /**
  * @typedef {object} RecordedCall  what the tools need of a recorded operation besides the index
