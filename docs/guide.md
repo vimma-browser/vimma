@@ -553,7 +553,9 @@ brew install --cask vimma-browser/tap/vimma
 ```
 
 Homebrew checks the download against the SHA-256 the cask pins, puts Vimma in Applications and
-`vimma` on your `PATH`. A notarised release opens at once; an ad hoc signed one still needs
+`vimma`, `vimma-ctl` and `vimma-open` on your `PATH` (`vimma-open` routes links from command-line
+tools by the terminal they run in: [By application](#routing-which-workspace-a-link-opens-in)). A
+notarised release opens at once; an ad hoc signed one still needs
 **Open Anyway** on its first open, as in "The first open" above, and `brew info vimma` shows that
 note again. The cask comes from the release itself: each
 release carries it as `vimma.rb`, listed and signed in `SHA256SUMS-macos`, and the tap gets that
@@ -2722,7 +2724,7 @@ agent can save one file with its `vimma_save` tool: a `.csv`, `.tsv`, `.json`, `
 `.md` or `.txt`. Each file asks first, every time, also under your grant, and only `y` saves it:
 
 ```text
-▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
+▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) 4.2 kB, 38 rows, to ~/Downloads/vimma-agent   y save it · n stop · :mcp request shows the text
 ```
 
 - The question shows the name the file will get, its type, size, rows or lines and the folder.
@@ -3281,9 +3283,12 @@ A `config.toml` shared between machines on different versions keeps working on e
 - In the browser it has only Vimma's tools, on the conversation's own agent tabs. Sending with
   `Enter` grants the conversation for that task, so steps run without asking; paying, sending a form
   with text or personal details and `vimma_show` still ask. Each step is a line in the transcript,
-  from Vimma's own record. Its questions, notices and `:mcp log` rows name the CLI and the
-  conversation (`▲ claude-code · Weekly groceries wants to pay: …`), so you know which program
-  asks; a model provider's conversation says `built-in · Weekly groceries`.
+  from Vimma's own record. Its questions in the status bar name the CLI and the conversation
+  (`▲ claude-code ("Weekly groceries") wants to pay: …`), so you know which program asks, and
+  so do the notices after your answer (`stopped a payment on shop.example by claude-code
+("Weekly groceries")`); in the conversation's own window the question names the CLI alone,
+  and `:mcp log` rows say `claude-code · Weekly groceries`. A model provider's conversation is
+  named `built-in` in the same places.
 - **Its own tools are outside Vimma's gate.** The CLI keeps the shell, file and web tools its own
   settings allow. Vimma does not approve, refuse or confine them: they act with your rights. The
   header lists the ones it reported for the run (`its own tools: Bash, Read, Write, WebFetch +3`)
@@ -4053,7 +4058,7 @@ can pass back as `since` to see only what a later click or fill caused.
 `vimma_show` lets an agent show you one of its tabs when it wants you to look at a page. The
 question names the tab and where it takes you, `◇ claude-code wants vimma_show: 2 "Pricing ·
 Example" example.com/pricing (switches you to "agent")`, and on `y` your window switches to the agent workspace with that tab
-selected, as `:ws agent` would. The notice says `showing claude-code's tab · ctrl+^ goes back`:
+selected, as `:ws agent` would. The notice says `showing the tab of claude-code · ctrl+^ goes back`:
 `ctrl+^` returns you to the workspace, tab and split you were in.
 
 - **It asks every time.** No grant covers it, and its question offers only `y` and `n` (`x` is a
@@ -4796,7 +4801,7 @@ grant it had:
   have a saved card, and read `:mcp log` after a task.
 - **Afterwards.** A yes shows `allowed payment on shop.example` or
   `allowed sending the form to example.com` as you answer, before the step runs, a no
-  `stopped claude-code's payment on shop.example`, and `:mcp log` marks the row
+  `stopped a payment on shop.example by claude-code`, and `:mcp log` marks the row
   `allowed (checkpoint)` or `denied (checkpoint)`. When Vimma is not in front, the desktop
   notification says only `claude-code asks to pay` or `claude-code asks to send a form`, never
   the site or the amount.
@@ -5186,7 +5191,8 @@ programs asked (through `/proc`, skipping openers such as `xdg-open` and `gio`) 
 A link carries up to eight program names, nearest first, shells included: `az login` run in a
 herdr pane in Ghostty carries `python3, zsh, herdr, zsh, ghostty`, so a rule can name whichever
 of them stands for the role, and the rule naming the nearest one wins. On Linux, app rules need
-`vimma-open` ([limits.md](limits.md#workspaces-by-design)).
+`vimma-open` ([limits.md](limits.md#workspaces-by-design)); on macOS it is for command-line
+tools (below).
 
 **On macOS**, a link an app opens (a cmd-click in Ghostty, a link in Slack, Teams or your mail)
 carries that app's bundle identifier and the name of its program, lower-cased:
@@ -5194,9 +5200,9 @@ carries that app's bundle identifier and the name of its program, lower-cased:
 are declared by the app itself, so another app on your Mac can claim them: for a workspace that
 holds privileged sign-ins, pair `app` with `domain`, so that an app that only claims a name opens
 nothing but the sign-in host there. An app in Apple's sandbox, as App Store apps are, carries
-only its bundle identifier. `vimma-open` is not in the app bundle yet, so on macOS the links of
-command-line tools carry no names, and neither do links a tool opens with `open` or `osascript`,
-nor pages handed over from another device (Handoff).
+only its bundle identifier. A link a command-line tool opens itself with `open` or `osascript`
+carries no names, and neither does a page handed over from another device (Handoff); set
+`BROWSER`, below, for command-line tools.
 
 Command-line tools (the Azure CLI, `gh`, anything written in Python) open links through the
 `BROWSER` variable. Set it in your shell's startup file, and their links are routed by the
@@ -5206,6 +5212,19 @@ terminal and multiplexer they run in:
 # ~/.zshrc (or ~/.bashrc; in config.fish: set -gx BROWSER vimma-open)
 export BROWSER=vimma-open
 ```
+
+On macOS, `vimma-open` is inside the app, `Vimma.app/Contents/Resources/vimma-open`, and the
+Homebrew cask puts it on your `PATH`, so the line above works as it is. If you installed from
+the `.dmg`, give its full path instead:
+
+```sh
+export BROWSER=/Applications/Vimma.app/Contents/Resources/vimma-open
+```
+
+There it asks `ps` for the name of each program in turn. When Vimma is running,
+it hands the link to it; when Vimma is not, it has macOS start Vimma (as `open -a` does), so
+Vimma does not become a child of the terminal. A Python from python.org or Homebrew runs as
+`Python`, so `az login` in Ghostty carries `python, zsh, ghostty` on a Mac.
 
 ```toml
 [[routes]]

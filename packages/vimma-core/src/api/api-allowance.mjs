@@ -12,6 +12,7 @@
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { encodeLiteral } from "./api-request.mjs";
+import { shownPath } from "./openapi-index.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { Operation } from "./openapi-index.mjs" */
@@ -100,7 +101,7 @@ function hasStem(word, stem) {
  * Whether the words hold `phrase` (one or more words), its last word with an ending.
  * @param {readonly string[]} words @param {string} phrase
  */
-function holds(words, phrase) {
+export function holds(words, phrase) {
   const parts = wordsOf(phrase);
   const last = parts.length - 1;
   for (let i = 0; i + last < words.length; i++) {
@@ -139,13 +140,13 @@ export function readsAsLasting(op) {
 export const writeKey = (service, op) => `api:${service.name}:${service.origin}:${op}`;
 
 /**
- * What a write is shaped like, for decision 42: its service and operation, the path arguments
- * in order with their values as the address holds them, the query's parameter names, the body's
- * top-level keys (null for no body) and its length; `matched`: the address fits the operation's
- * path, so the arguments were read from it.
+ * What a write is shaped like, for decision 42: its service and operation, the operation's
+ * method and path template, the path arguments in order with their values as the address holds
+ * them, the query's parameter names, the body's top-level keys (null for no body) and its
+ * length; `matched`: the address fits the operation's path, so the arguments were read from it.
  * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
- *   args: { name: string, value: string }[], query: string[], body: string[] | null,
- *   chars: number }} WriteShape
+ *   path: string, args: { name: string, value: string }[], query: string[],
+ *   body: string[] | null, chars: number }} WriteShape
  */
 
 /** @param {string} s */
@@ -183,7 +184,7 @@ function bodyKeys(body) {
 
 /**
  * The shape of a write `request` of `op` sent to `service` (decision 42).
- * @param {Pick<Operation, "id" | "method" | "path">} op
+ * @param {Pick<Operation, "id" | "method" | "path" | "fixedQuery">} op
  * @param {Readonly<ApiRequest>} request
  * @param {Pick<ApiService, "name" | "origin" | "base">} service
  * @returns {WriteShape}
@@ -212,6 +213,8 @@ export function writeShape(op, request, service) {
     service: service.name,
     op: op.id,
     method: request.method,
+    // With the path key's fixed query (behaviour 78): either changing is another operation.
+    path: shownPath(op),
     args,
     query: [...new Set([...url.searchParams.keys()])].sort(),
     body: bodyKeys(request.body),
@@ -221,10 +224,12 @@ export function writeShape(op, request, service) {
 
 /**
  * An allowance as `m` makes it, and as the question's `what.more` carries it: the shape of the
- * write that was asked, what its hint names (the fixed path arguments with their values, shown
- * decoded, and the free one), and the longest body it covers.
+ * write that was asked (with the operation's method and path template, which the operation id
+ * alone does not fix once the description is downloaded again or its file edited), what its hint
+ * names (the fixed path arguments with their values, shown decoded, and the free one), and the
+ * longest body it covers.
  * @typedef {{ key: string, service: string, origin: string, op: string, method: string,
- *   count: number, fixed: { name: string, value: string }[], free: string | null,
+ *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
  *   args: { name: string, value: string }[], query: string[], body: string[] | null,
  *   maxChars: number }} AllowanceOffer
  */
@@ -255,6 +260,7 @@ export function allowanceOffer(service, op, request, { granted, tried, batch }) 
     origin: service.origin,
     op: op.id,
     method: shape.method,
+    path: shape.path,
     count: ALLOWANCE_WRITES,
     fixed: shape.args.slice(0, -1).map((a) => ({ name: a.name, value: decoded(a.value) })),
     free: shape.args.at(-1)?.name ?? null,
@@ -271,14 +277,18 @@ const sameList = (a, b) =>
 
 /**
  * Whether a later write is covered by `allowance` (behaviours 41 and 50, decision 42): the same
- * service at the same origin and the same operation, the same top-level body keys and query
+ * service at the same origin and the same operation, with the method and path template it had
+ * (the service's revision does not move when only its index does), the same top-level body
+ * keys and query
  * parameter names, every path argument but the last with the value it had, and a body of at
  * most `maxChars`. Its values, and the last path argument, are free.
- * @param {Pick<AllowanceOffer, "key" | "args" | "query" | "body" | "maxChars">} allowance
+ * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars">}
+ *   allowance
  * @param {WriteShape} shape
  */
 export function fitsAllowance(allowance, shape) {
   if (!shape.matched || shape.key !== allowance.key) return false;
+  if (shape.method !== allowance.method || shape.path !== allowance.path) return false;
   if (!sameList(shape.query, allowance.query) || !sameList(shape.body, allowance.body)) {
     return false;
   }

@@ -385,6 +385,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`every bidi control leaves a label, the Arabic letter mark among them`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`test_typing_in_a_field_waits_for_ctrl_b_shift_a`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_a_window_not_in_front_gets_attention_and_a_notification`](../../tests/browser/browser_vimma_mcp_control.js),
+  [`test_a_question_s_desktop_notification_has_no_title`](../../tests/browser/browser_vimma_agent_notice.js),
+  [`the desktop notification names the program alone`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`any other key neither allows nor denies`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a hostile title of 300 characters is literal text cut at 60 columns`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M5. Grants **must** be per connection, at most one each, held in memory only, and end on
@@ -2031,7 +2033,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   row with the reply's status or why it stopped. What comes from the network, a reply, its next
   page's address, a redirect's target, and the summaries and signatures of a description,
   **must** come back inside the untrusted-content delimiters (M7), which `wrapUntrusted` keeps
-  well-formed whatever the text holds; the header line outside them is Vimma's own words and
+  well-formed whatever the text holds; so **must** the names a description chose (its
+  parameters, header names, fixed query names and body types) when a tool error lists them or
+  names one the agent did not give, after Vimma's own words, because twenty short names in a
+  row can read as a sentence; the header line outside them is Vimma's own words and
   numbers, with only short printable keys of a JSON reply and a media type shown in full only
   when it is one of a fixed list (else as `application/*+json` and the like). A reply is cut at the service's or
   the agent's cap (20,000 characters by default), and one that is not JSON or text is refused
@@ -2131,6 +2136,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`each limit holds for one connection and for one service across connections`](../../packages/vimma-core/test/api-rate.test.ts),
   [`two_connections_share_the_rate_of_a_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
   [`the description's text cannot close the delimiters early`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`parameter names are listed only inside the untrusted-content delimiters`](../../packages/vimma-core/test/api-request.test.ts),
+  [`header and query names are named only inside the untrusted-content delimiters`](../../packages/vimma-core/test/api-request.test.ts),
   [`a reply is a header line and the body inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the question and the log show the body's size and its top-level fields`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a type of the service's own words is shown only as its kind`](../../packages/vimma-core/test/api-reply.test.ts),
@@ -2266,7 +2273,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   error or stored conversation record shows or keeps; `ApiHost` puts the token, percent-encoded,
   in that place only as it hands the address to the network (`sentUrl`, which refuses an
   address that does not end with it), after the checks above. An agent's argument of that name, in
-  any case, is a tool error, also for an operation that does not declare it, and so is a
+  any reading PHP gives it (any case, cut at a NUL, leading spaces dropped, `.` and a space
+  as `_`, the name before a `[`, and an unmatched `[` as `_`), is a tool error, also for an
+  operation that does not declare it, and so is a
   top-level body field of that name, since some frameworks read body fields as query
   parameters: an agent cannot set the parameter itself, so it can neither choose the credential
   the service takes nor learn the token from a reply that echoes a value of its own. A query
@@ -2337,6 +2346,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a password, or a user name without one, shorter than 8 characters is refused`](../../packages/vimma-core/test/api-services.test.ts),
   [`a cased secret marks only its own case, and a twice-encoded token is scrubbed`](../../packages/vimma-core/test/api-reply.test.ts),
   [`the token parameter's name is refused in any case and as a body field`](../../packages/vimma-core/test/api-request.test.ts),
+  [`an argument or a body field named as token_query after folding is refused`](../../packages/vimma-core/test/api-request.test.ts),
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
@@ -2882,7 +2892,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   before it is ignored. `m` sends the write that was asked, as `y` does, and allows, for that
   connection under that grant, at most 10 later single writes of the same service at the same
   origin and the same operation id (`api:<name>:<origin>:<operation>`). A later write is
-  covered only when it has the same top-level body keys and the same query parameter names as
+  covered only when its operation has the method and the path key (the path template with
+  its fixed query) the allowance recorded when it was made, since a description downloaded
+  again or a local description edited can give the id another of either without moving the
+  service's revision, and when it has the same top-level body keys and the same query
+  parameter names as
   the write asked, every path argument but the last with the value it had, and a body of at
   most twice the length of the one asked or 2,000 characters when that is more; any other
   write asks as M72 says, and the allowance stays for those that fit. A covered write **must**
@@ -2946,6 +2960,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`an address the operation's path does not match offers no m and fits nothing`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a kept service an agent proposed offers no m until the user confirms it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a held allowance covers a write only while the service is as it was and still offers it`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an operation whose method or path template changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an operation whose path key's fixed query changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`an_operation_whose_method_changed_in_its_description_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
@@ -2962,6 +2979,43 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
   [`the_instructions_say_when_to_use_an_api_and_when_the_pages`](../../tools/vimma-ctl/src/mcp/instructions.rs),
   [`the_three_api_tools_fit_their_character_budget`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
+- M87. A recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 24, decision 11;
+  23-recorded-apis.md) is the one exception to M69's anonymous request: a call of a service
+  whose file says `source = "recorded"` is sent from the parent process on the API channel with
+  the agent container's origin attributes and without `LOAD_ANONYMOUS`, so that it carries that
+  container's cookies for its host, and **never** for any other service. Its address is confined to the site's own hosts (RA9) in place of M69's `base`; it carries no other credential, and is made by the parent, never by a
+  script in the page, so that the page's scripts cannot see or change it. `:api token` is
+  refused on a recorded service.
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- M88. The first call of a recorded service on a connection **must** ask even under a grant,
+  once, as a token service's first read does (M71), and say that the call uses the agent
+  workspace's sign-in on the site; when the kept description is older than 30 days the question
+  also gives its age and how to record it again ([recorded-apis](../specs/recorded-apis.md)
+  behaviours 25 and 31).
+  Tests so far (the question and the gate's cover key in core; the host's call waits on the session channel):
+  [`a read's first call on a connection asks under a grant, covered by a session key`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a tried service built in memory is known by its site too`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`the first call says it uses the agent workspace's sign-in on the site (behaviour 25)`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`an old description's first call says its age and the remedy (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- M89. A write of a recorded service **must** ask on every call, with `y` and `n` only, showing
+  the request as M72 does. `m` is **never** offered: M86's standing allowance does not apply to
+  a recorded service. A batch of writes asks once for the batch, as M85 does, and `write` is
+  `false` until the user runs `:api set <name> write on`
+  ([recorded-apis](../specs/recorded-apis.md) behaviour 26, decision 9).
+  Tests so far (the question in core, which never shows `m`; the host's call waits on the session channel):
+  [`a write asks every time`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a write says it goes with the agent workspace's sign-in (behaviour 26)`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
+- M90. Operation ids, field names, path templates and GraphQL names of a recording come from
+  the site and are untrusted content: in tool results they are inside the untrusted-content
+  delimiters (M7), and in a question an id is cut and escaped as other untrusted text in a
+  question is ([recorded-apis](../specs/recorded-apis.md) behaviour 15, Security and privacy).
+  Tests so far (the question; tool results wait on the find of a recorded service):
+  [`an id with markup or invisible characters is escaped, and a long one cut`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`a name, site or purpose with line breaks or bidi controls stays one plain line`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`:mcp request lists every id whole, marking reads, writes and what a widening adds`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

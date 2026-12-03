@@ -82,6 +82,8 @@ case "$3" in
     ;;
   mozbuild.action.make_dmg)
     (cd "$6" && find . -path '*vimma-ctl*' -type f | sort) > "${log}.ctl"
+    (cd "$6" && find . -name vimma-open -type f -perm -u+x) > "${log}.open"
+    [ ! -f "$6/Vimma.app/Contents/Resources/vimma-open" ] || cp "$6/Vimma.app/Contents/Resources/vimma-open" "${log}.open-copy"
     for last; do :; done; echo dmg > "$last" ;;
 esac
 `,
@@ -205,6 +207,24 @@ describe("macos-dmg.sh", () => {
     ]);
   });
 
+  // App-routes, Delivery item 4: `BROWSER=vimma-open` on macOS runs the launcher from the
+  // bundle, in every build (the weekly one too, whose smoke drives it); Resources, since it is a
+  // script, not code, so the app's seal covers it.
+  it("puts vimma-open into Contents/Resources, executable, before signing the app", () => {
+    const dir = tempDir("vimma-macos-dmg-");
+    const tools = stubs(dir);
+    mkdirSync(join(dir, "out"));
+    const { status, stderr } = sign(dir, tools);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(readFileSync(`${tools.log}.open`, "utf8")).toBe(
+      "./Vimma.app/Contents/Resources/vimma-open\n",
+    );
+    expect(readFileSync(`${tools.log}.open-copy`, "utf8")).toBe(
+      read("tools/package/vimma-open.sh"),
+    );
+  });
+
   it("refuses vimma-ctl without its notices", () => {
     for (const licenses of [undefined, "/nonexistent/vimma-ctl-licenses"]) {
       const dir = tempDir("vimma-macos-dmg-");
@@ -238,6 +258,9 @@ describe("macos-dmg.sh", () => {
     expect(lines).toContain("d x - Contents/MacOS");
     expect(lines.find((l) => l.endsWith(" Contents/MacOS/vimma-ctl"))).toMatch(
       /^f x [0-9a-f]{64} Contents\/MacOS\/vimma-ctl$/,
+    );
+    expect(lines.find((l) => l.endsWith(" Contents/Resources/vimma-open"))).toMatch(
+      /^f x [0-9a-f]{64} Contents\/Resources\/vimma-open$/,
     );
     // the same three calls as without it: the ad hoc dmg does not change
     expect(
@@ -299,6 +322,8 @@ describe("macos.yml", () => {
         "src/toolkit/xre/MacApplicationDelegate-mm.patch",
         "tools/e2e/macos-app-routes.ts",
         "tools/package/test/link-opener.swift",
+        "tools/package/vimma-open.sh",
+        "tools/package/test/process-stub.c",
       ].sort(),
     );
   });

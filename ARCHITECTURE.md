@@ -355,7 +355,7 @@ the tests that enforce it. In short:
 | Contract    | Control protocol, config, state and workspace files                    | `tests/contract/`, read by vimma-core's tests; the protocol fixtures by vimma-ctl's too         |
 | Rust        | vimma-ctl                                                              | `cargo test`, `cargo clippy -- -D warnings`                                                     |
 | Browser     | The host on a real build: keys, actions, UI, actors, workspaces, panes | Mochitests on an artifact build, every pull request (`e2e.yml`)                                 |
-| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 5 minutes                                   |
+| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 7.5 minutes                                 |
 | Performance | Key-to-action in core; key-to-paint in the window                      | `tools/bench`: under 50 µs per key and no regression above 10 %; `browser_vimma_perf.js`        |
 | Mutation    | Whether core's tests catch changes                                     | Stryker weekly (`mutation.yml`); survivors go to one tracking issue                             |
 | Sites       | Real websites                                                          | Recorded pages on every pull request; live sites nightly, as a report (`sites.yml`)             |

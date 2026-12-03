@@ -52,6 +52,8 @@ describe("parseServiceFile", () => {
       name: "github",
       file: "apis/github.toml",
       line: 1,
+      source: "published",
+      site: null,
       spec: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
       specIsUrl: true,
       base: "https://api.github.com",
@@ -208,7 +210,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, purpose, enabled and headers",
+      "3 bsae: unknown key; a service has source, site, spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, purpose, enabled and headers",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -1095,5 +1097,226 @@ describe("token_query and auth = basic", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "token_query = 1"]))).toHaveLength(1);
+  });
+});
+
+// A service recorded from a site's own traffic (docs/specs/recorded-apis.md, behaviours 21, 24 and
+// 26): `site` takes the place of `base`, the file holds no address, sign-in or header of its own,
+// `only` names recorded operations, and writes stay off until the user turns them on.
+describe("source = recorded", () => {
+  const SHOP = [
+    "# ~/.config/vimma/apis/shop.toml",
+    'source = "recorded"',
+    'site = "shop.example"',
+    'purpose = "weekly groceries"',
+    'only = ["get-api-products-p1", "post-api-basket-items", "query-SearchProducts"]',
+    'read_ops = ["post-api-search"]',
+    "proposed = true",
+    "",
+  ].join("\n");
+  const on = { recorded: true };
+  const recordedErrors = (text: string) =>
+    parseServiceFile("shop.toml", text, on).errors.map(
+      (e) => `${e.line ?? "-"} ${e.path}: ${e.message}`,
+    );
+  const shop = (lines: string[]) =>
+    ['source = "recorded"', 'site = "shop.example"', 'only = ["get-api-products-p1"]', ...lines]
+      .join("\n")
+      .concat("\n");
+
+  test("a recorded file with site reads as a service with its derived values", () => {
+    const r = parseServiceFile("shop.toml", SHOP, on);
+    expect(r.errors).toEqual([]);
+    expect(r.service).toEqual({
+      name: "shop",
+      file: "apis/shop.toml",
+      line: 1,
+      source: "recorded",
+      site: "shop.example",
+      spec: "shop.recorded.json",
+      specIsUrl: false,
+      base: "https://shop.example",
+      origin: "https://shop.example",
+      auth: "none",
+      tokenHeader: null,
+      tokenQuery: null,
+      only: ["get-api-products-p1", "post-api-basket-items", "query-SearchProducts"],
+      readOps: ["post-api-search"],
+      write: false,
+      maxChars: DEFAULT_MAX_CHARS,
+      sites: [],
+      proposed: true,
+      purpose: "weekly groceries",
+      enabled: true,
+      writeAllowance: false,
+      headers: [],
+    });
+  });
+
+  test("source defaults to published, and any other value is an error", () => {
+    expect(parseOne(GITHUB, "github.toml").service).toMatchObject({
+      source: "published",
+      site: null,
+    });
+    const published = parseServiceFile(
+      "github.toml",
+      `source = "published"\n${GITHUB}`,
+      on,
+    ).service;
+    expect(published).toMatchObject({ source: "published", site: null, write: true });
+    expect(errorsOf(oneEntry(['base = "https://a.example"', 'source = "scraped"']))).toEqual([
+      '3 source: source is "published" or "recorded"',
+    ]);
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "source = true"]))).toEqual([
+      '3 source: source is "published" or "recorded"',
+    ]);
+  });
+
+  test("while recorded APIs are off, a recorded file is its own error", () => {
+    expect(parseServiceFile("shop.toml", SHOP).service).toBeNull();
+    expect(errorsOf(SHOP, "shop.toml")).toEqual(["2 source: recorded APIs are off"]);
+    expect(parseServiceFile("shop.toml", SHOP, { recorded: false }).errors).toHaveLength(1);
+  });
+
+  test("a recorded file refuses spec, base, auth, token_header, token_query and [headers]", () => {
+    const why = "a recorded service has no";
+    expect(recordedErrors(shop(['spec = "https://shop.example/openapi.json"']))).toEqual([
+      `4 spec: ${why} spec: its description is shop.recorded.json, written by :api record`,
+    ]);
+    expect(recordedErrors(shop(['base = "https://shop.example"']))).toEqual([
+      `4 base: ${why} base: its requests go to the hosts of site`,
+    ]);
+    for (const line of ['auth = "none"', 'auth = "token"']) {
+      expect(recordedErrors(shop([line]))).toEqual([
+        `4 auth: ${why} auth: its calls use the agent workspace's sign-in on the site`,
+      ]);
+    }
+    expect(recordedErrors(shop(['token_header = "X-Api-Key"']))).toEqual([
+      `4 token_header: ${why} token_header: its calls use the agent workspace's sign-in on the site`,
+    ]);
+    expect(recordedErrors(shop(['token_query = "api_key"']))).toEqual([
+      `4 token_query: ${why} token_query: its calls use the agent workspace's sign-in on the site`,
+    ]);
+    expect(recordedErrors(shop(["[headers]", 'X-Api-Version = "2"']))).toEqual([
+      `4 headers: ${why} [headers]: its requests carry the headers the recording saw`,
+    ]);
+  });
+
+  test("site is required on a recorded file, a plain host name, and an error on a published one", () => {
+    expect(recordedErrors('source = "recorded"\nonly = ["get-api-products-p1"]\n')).toEqual([
+      '1 source: site is required with source = "recorded": the site the service was recorded on',
+    ]);
+    const message =
+      "site is a host name in lower case with a dot and not a local name or address, " +
+      "such as shop.example";
+    for (const site of [
+      '""',
+      '"Shop.example"',
+      '"shop"',
+      '"localhost"',
+      '"printer.local"',
+      '"10.0.0.1"',
+      '"1.2.3.4"',
+      // The URL parser reads a host whose last label is a number as an IPv4 address.
+      '"0x7f.0.0.1"',
+      '"1.2.3.0x4"',
+      '"0.0x0"',
+      '"foo.123"',
+      '"a.0X10"',
+      '"https://shop.example"',
+      '"shop.example/"',
+      '"shop.example."',
+      '"-shop.example"',
+      '"shop..example"',
+      `"${"a".repeat(64)}.example"`,
+      "3",
+    ]) {
+      expect(
+        recordedErrors(`source = "recorded"\nsite = ${site}\nonly = ["get-api-products-p1"]\n`),
+        site,
+      ).toEqual([`2 site: ${message}`]);
+    }
+    expect(
+      parseServiceFile(
+        "shop.toml",
+        'source = "recorded"\nsite = "www.shop.co.uk"\nonly = ["get-x"]\n',
+        on,
+      ).service,
+    ).toMatchObject({ site: "www.shop.co.uk", base: "https://www.shop.co.uk" });
+    expect(errorsOf(oneEntry(['base = "https://a.example"', 'site = "a.example"']))).toEqual([
+      '3 site: site is for a recorded service (source = "recorded"); a published one has base',
+    ]);
+  });
+
+  test("only is required with 1 to 100 operation ids, and no path", () => {
+    const required =
+      'only is required with source = "recorded": the ids of the recorded operations the agent may call';
+    expect(recordedErrors('source = "recorded"\nsite = "shop.example"\n')).toEqual([
+      `1 source: ${required}`,
+    ]);
+    expect(recordedErrors('source = "recorded"\nsite = "shop.example"\nonly = []\n')).toEqual([
+      `3 only: ${required}`,
+    ]);
+    const ids = "only is a list of 1 to 100 recorded operation ids, such as get-api-products-p1";
+    for (const only of [
+      '["/api/products"]',
+      '["get-api-products-p1", "/api"]',
+      '["get products"]',
+      '["get-api-products-p1", ""]',
+      `["${"a".repeat(101)}"]`,
+      `[${Array.from({ length: 101 }, (_, i) => `"op-${i}"`).join(", ")}]`,
+      '"get-api-products-p1"',
+      "[1]",
+    ]) {
+      expect(
+        recordedErrors(`source = "recorded"\nsite = "shop.example"\nonly = ${only}\n`),
+        only,
+      ).toEqual([`3 only: ${ids}`]);
+    }
+    const hundred = Array.from({ length: 100 }, (_, i) => `"op-${i}"`).join(", ");
+    expect(
+      parseServiceFile(
+        "shop.toml",
+        `source = "recorded"\nsite = "shop.example"\nonly = [${hundred}]\n`,
+        on,
+      ).service?.only,
+    ).toHaveLength(100);
+  });
+
+  test("write defaults to false, may be turned on, and a recorded service has no standing allowance", () => {
+    expect(parseServiceFile("shop.toml", shop([]), on).service).toMatchObject({
+      write: false,
+      writeAllowance: false,
+    });
+    expect(parseServiceFile("shop.toml", shop(["write = true"]), on).service).toMatchObject({
+      write: true,
+      writeAllowance: false,
+    });
+    expect(recordedErrors(shop(["write_allowance = true"]))).toEqual([
+      "4 write_allowance: a recorded service has no standing allowance: each write asks",
+    ]);
+    expect(
+      parseServiceFile("shop.toml", shop(["write_allowance = false"]), on).service,
+    ).toMatchObject({ writeAllowance: false });
+  });
+
+  test("a recorded file with an error keeps what passed its own checks", () => {
+    const r = parseServiceFile("shop.toml", shop(['base = "https://shop.example"']), on);
+    expect(r.service).toBeNull();
+    expect(r.partial).toEqual({
+      spec: "shop.recorded.json",
+      base: "https://shop.example",
+      origin: "https://shop.example",
+      auth: "none",
+      tokenHeader: null,
+      tokenQuery: null,
+      only: ["get-api-products-p1"],
+      write: false,
+      writeAllowance: false,
+      proposed: false,
+      purpose: null,
+    });
+    const noSite = parseServiceFile("shop.toml", 'source = "recorded"\nsite = "shop"\n', on);
+    expect(noSite.partial).toMatchObject({ base: undefined, origin: undefined, only: undefined });
   });
 });

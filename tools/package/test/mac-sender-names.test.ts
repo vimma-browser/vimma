@@ -99,6 +99,8 @@ describe("patchHelpers", () => {
 });
 
 describe.skipIf(!canBuild)("MacApplicationDelegate-mm.patch's helpers, compiled", () => {
+  // Objective-C++ against Cocoa, the file's one slow step: the file took 2.5 s on one macOS
+  // runner and 5 s on a loaded one, half of a hook's 10 s default (#1873).
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "vimma-sender-names-"));
     writeFileSync(join(dir, "helpers.inc"), patchHelpers(readFileSync(PATCH, "utf8")));
@@ -113,7 +115,7 @@ describe.skipIf(!canBuild)("MacApplicationDelegate-mm.patch's helpers, compiled"
       { encoding: "utf8" },
     );
     if (cc.status !== 0) throw new Error(`the patch's helpers do not compile:\n${cc.stderr}`);
-  });
+  }, 60_000);
   afterAll(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });

@@ -37,12 +37,12 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §4      | [Opening URLs from untrusted text](04-opening-urls-from-untrusted-text.md)      | U1 to U8                               |
 | §5      | [Add-ons](05-add-ons.md)                                                        | A1 to A3                               |
 | §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C5                               |
-| §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O11                              |
-| §8      | [config.toml](08-config-toml.md)                                                | F1 to F10                              |
-| §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P12                              |
+| §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O12                              |
+| §8      | [config.toml](08-config-toml.md)                                                | F1 to F12                              |
+| §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P13                              |
 | §10     | [Firefox updates](10-firefox-updates.md)                                        | G1 to G15                              |
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                   |
-| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M86 |
+| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M90 |
 | §12     | [Agents (MCP): the built-in agent](12-agents-mcp-built-in-agent.md)             | M35 to M61, M74, M76 to M80            |
 | §13     | [Page modes](13-page-modes.md)                                                  | K1 to K16                              |
 | §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B23                              |
@@ -54,3 +54,4 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §20     | [The PDF viewer](20-pdf-viewer.md)                                              | V1 to V12                              |
 | §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D6                               |
 | §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG7                             |
+| §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA13                            |

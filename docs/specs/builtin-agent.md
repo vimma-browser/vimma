@@ -368,6 +368,24 @@ first, so that what the guide says a model can do is what the bench measured.
     `claude-code · Weekly groceries`, because the program that asks to pay is the CLI, and an
     MCP client's name that starts as such a label does (a CLI's id, then any character but a
     letter, digit, `-` or `_`) also gets ` (mcp)`, issue #1743.)
+    (Since changed: a question names the program and quotes the title apart,
+    `▲ claude-code ("Weekly groceries") wants to pay`, and the chat window's slot names the
+    program alone, `▲ claude-code wants to pay`, because a title made from the task's first words
+    read as part of the sentence, and the slot shows only its own conversation's questions.
+    Notices and `:mcp log` keep the label. Only a `builtin:` connection's label is split this
+    way, so an MCP client's name is always shown whole.)
+    (Since changed: the status-bar notices after an answer name the asker as the question
+    does, with no possessive after the name,
+    `stopped a request to example.com by claude-code ("Weekly groceries")`, because the whole
+    label with `'s` after it read
+    `stopped claude-code · Using the fixture API, create a's request to example.com`. An MCP
+    client's notices follow the same wording with its name whole, `denied vimma_open to
+claude-code` and `showing the tab of claude-code`. `:mcp log` and the desktop notification
+    keep the label.)
+    (Since changed: the desktop notification for a conversation's questions other than
+    checkpoints names the program alone, `claude-code asks to use Vimma's agent workspace (show you a page)`, because
+    it shows outside Vimma and carries no title (agent-chat-v2 V5). An MCP client's name stays
+    whole.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most

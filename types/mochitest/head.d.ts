@@ -210,6 +210,227 @@ declare const openStep: (url: string) => {
   };
 };
 
+// tests/browser/head_vimma_api_record_probe.js
+
+declare const API_REQUEST_ORIGIN: never;
+declare const ProbeWorkspaces: never;
+declare const ProbeNetUtil: any;
+/** The site of the probes: served over https by the mochitest server. */
+declare const PROBE_ORIGIN = "https://example.com";
+declare const PROBE_DIR: string;
+/** The fixture shop page, whose scripts call its JSON endpoints with fetch and XMLHttpRequest. */
+declare const PROBE_PAGE: string;
+/**
+ * The fixture endpoint's address for one case, with `params` in its query.
+ * @param {string} kind @param {Record<string, string>} [params]
+ */
+declare function probeUrl(kind: string, params?: Record<string, string>): string;
+/** The agent workspace's container, which every test of this folder has. */
+declare function agentContainer(): any;
+/**
+ * The container of a workspace of the user's own, made for the test and deleted after it.
+ * @param {string} name
+ */
+declare function otherContainer(name: string): any;
+/**
+ * Opens `url` in a background tab of the container `userContextId` and waits for its load.
+ * @param {number} userContextId @param {string} url
+ */
+declare function loadInContainer(userContextId: number, url: string): Promise<MozTabbrowserTab>;
+/** @param {number} userContextId */
+declare function clearProbeCookies(userContextId: number): void;
+/**
+ * The site's cookies in the container `userContextId`, by name and value.
+ * @param {number} userContextId
+ * @returns {Record<string, string>}
+ */
+declare function probeCookies(userContextId: number): Record<string, string>;
+/**
+ * Has the site set its `SameSite=Strict`, `Lax` and `None` cookies and its anti-forgery cookie
+ * in the container, by loading its page there, as signing in does; each value is `tag`.
+ * @param {number} userContextId @param {string} tag
+ */
+declare function setProbeCookies(userContextId: number, tag: string): Promise<void>;
+/**
+ * A principal by the name a probe gives it, in the container `userContextId`:
+ * `system`; `api`, the agent APIs' own request principal (api-net.mjs, REQUEST_ORIGIN);
+ * `site`, the probed site's origin; `elsewhere`, another site's origin.
+ * @param {"system" | "api" | "site" | "elsewhere"} kind @param {number} userContextId
+ */
+declare function probePrincipal(
+  kind: "system" | "api" | "site" | "elsewhere",
+  userContextId: number,
+): nsIPrincipal;
+type ParentRequest = {
+  url: string;
+  /**
+   * the container whose origin attributes the channel gets
+   */
+  userContextId: number;
+  method?: string;
+  body?: string | null;
+  contentType?: string;
+  /**
+   * set with setRequestHeader
+   */
+  headers?: Record<string, string>;
+  /**
+   * the loading principal
+   */
+  loading?: "system" | "site";
+  /**
+   * the triggering principal
+   */
+  triggering?: "system" | "api" | "site" | "elsewhere";
+  /**
+   * LOAD_ANONYMOUS, as the agent APIs send today
+   */
+  anonymous?: boolean;
+  /**
+   * a referrer set with referrerInfo
+   */
+  referrer?: string | null;
+  /**
+   * give the channel cookie jar settings made for the request's own
+   * site (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an
+   * extension starts (DownloadCore.sys.mjs): a channel made without a document gets settings
+   * that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
+   */
+  jar?: boolean;
+};
+/**
+ * @typedef {object} ParentRequest
+ * @property {string} url
+ * @property {number} userContextId  the container whose origin attributes the channel gets
+ * @property {string} [method]
+ * @property {string | null} [body]
+ * @property {string} [contentType]
+ * @property {Record<string, string>} [headers]  set with setRequestHeader
+ * @property {"system" | "site"} [loading]  the loading principal
+ * @property {"system" | "api" | "site" | "elsewhere"} [triggering]  the triggering principal
+ * @property {boolean} [anonymous]  LOAD_ANONYMOUS, as the agent APIs send today
+ * @property {string | null} [referrer]  a referrer set with referrerInfo
+ * @property {boolean} [jar]  give the channel cookie jar settings made for the request's own
+ *   site (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an
+ *   extension starts (DownloadCore.sys.mjs): a channel made without a document gets settings
+ *   that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
+ */
+/**
+ * Sends one request from the parent on a channel made as api-net.mjs's `send` makes its own
+ * (TYPE_OTHER, no caching, no service worker, no redirect, `Connection: close`, the address
+ * space `Public`), with the principals, LOAD_ANONYMOUS, the referrer and the cookie jar
+ * settings as given.
+ * @param {ParentRequest} request
+ * @returns {Promise<{ status: number, text: string }>}
+ */
+declare function parentRequest({
+  url,
+  userContextId,
+  method,
+  body,
+  contentType,
+  headers,
+  loading,
+  triggering,
+  anonymous,
+  referrer,
+  jar,
+}: ParentRequest): Promise<{
+  status: number;
+  text: string;
+}>;
+type ProbeRecord = {
+  url: string;
+  /**
+   * addRequestPostData's text
+   */
+  requestBody: string | null;
+  /**
+   * addResponseContent's response (its `text`
+   * is the decoded body)
+   */
+  response: {
+    text?: string;
+  } | null;
+  /**
+   * addResponseContentComplete's details
+   */
+  complete: {
+    truncated: boolean;
+  } | null;
+  /**
+   * addCacheDetails said the reply came from the HTTP cache
+   */
+  fromCache: boolean;
+  /**
+   * addCacheDetails said a service worker made the reply
+   */
+  fromServiceWorker: boolean;
+};
+/**
+ * @typedef {object} ProbeRecord  one request a NetworkObserver reported
+ * @property {string} url
+ * @property {string | null} requestBody  addRequestPostData's text
+ * @property {{ text?: string } | null} response  addResponseContent's response (its `text`
+ *   is the decoded body)
+ * @property {{ truncated: boolean } | null} complete  addResponseContentComplete's details
+ * @property {boolean} fromCache  addCacheDetails said the reply came from the HTTP cache
+ * @property {boolean} fromServiceWorker  addCacheDetails said a service worker made the reply
+ */
+/** The owner a NetworkObserver hands each request's details to, kept in a ProbeRecord. */
+declare class ProbeOwner {
+  record: ProbeRecord;
+  /** @param {ProbeRecord} record */
+  constructor(record: ProbeRecord);
+  /** @param {{ text: string }} data */
+  addRequestPostData(data: { text: string }): void;
+  /** @param {{ text?: string }} response */
+  addResponseContent(response: { text?: string }): void;
+  /** @param {{ truncated: boolean }} details */
+  addResponseContentComplete(details: { truncated: boolean }): void;
+  /** @param {{ fromCache: boolean, fromServiceWorker: boolean }} details */
+  addCacheDetails({
+    fromCache,
+    fromServiceWorker,
+  }: {
+    fromCache: boolean;
+    fromServiceWorker: boolean;
+  }): void;
+  addResponseCache(): void;
+  addEventTimings(): void;
+  addRawHeaders(): void;
+  addResponseStart(): void;
+  addSecurityInfo(): void;
+  addServerTimings(): void;
+  addServiceWorkerTimings(): void;
+}
+/**
+ * Starts a NetworkObserver that keeps the requests of the container `userContextId` outside
+ * private browsing, as the recorder's filter would (docs/specs/recorded-apis.md, Research):
+ * `records` gets each kept request with its bodies, and `ignored` the address of each request
+ * the filter turned away. The observer is destroyed when the test ends.
+ * @param {number} userContextId
+ */
+declare function recordContainer(userContextId: number): {
+  observer: any;
+  records: ProbeRecord[];
+  ignored: string[];
+};
+/**
+ * Calls the fixture page's function `name` in `tab` with `args` and returns what the page's
+ * script received: its status and its text.
+ * @param {MozTabbrowserTab} tab @param {string} name @param {unknown[]} args
+ * @returns {Promise<{ status: number, text: string }>}
+ */
+declare function callPage(
+  tab: MozTabbrowserTab,
+  name: string,
+  args: unknown[],
+): Promise<{
+  status: number;
+  text: string;
+}>;
+
 // tests/browser/head_vimma_apis.js
 
 /**

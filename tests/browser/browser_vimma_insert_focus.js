@@ -613,7 +613,7 @@ add_task(async function tab_right_before_esc_on_a_busy_page_is_blurred() {
   await withPage(async (browser) => {
     await pageFocuses(browser, "first");
     await waitForMode(browser, "insert");
-    // Where the Tab found focus: the content process usually runs input first, but not always.
+    // Where the Tab found focus: Esc's blur waits for it (behaviour 10).
     await SpecialPowers.spawn(browser, [], () => {
       const win = content.wrappedJSObject;
       content.addEventListener("keydown", (e) => {
@@ -623,15 +623,10 @@ add_task(async function tab_right_before_esc_on_a_busy_page_is_blurred() {
     await busyPage(browser);
     EventUtils.synthesizeKey("KEY_Tab");
     EventUtils.synthesizeKey("KEY_Escape");
-    await SpecialPowers.spawn(browser, [], () => {});
+    await waitForActive(browser, "");
     const from = await SpecialPowers.spawn(browser, [], () => content.wrappedJSObject.vimmaTabFrom);
+    Assert.equal(from, "first", "the Tab ran before the blur");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
-    if (from !== "first") {
-      // The blur ran first, so Tab started from nothing: this run tells nothing.
-      info(`the blur ran before the Tab (Tab from "${from}")`);
-      return;
-    }
-    Assert.equal(await activeId(browser), "", "nothing is focused in the page");
   });
 });
 
@@ -648,6 +643,147 @@ add_task(async function a_key_right_after_esc_on_a_busy_page_still_blurs() {
     Assert.ok((await pageKeys(browser)).includes("Shift"), "the page got the key");
     Assert.equal(await activeId(browser), "", "nothing is focused in the page");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
+  });
+});
+
+/**
+ * Keeps the page painting a frame that takes most of each refresh interval, until `stop()`: keys
+ * and Esc's blur then arrive while it paints, and wait there together. Within a refresh interval
+ * of its last paint the process runs messages, such as the blur, before input
+ * (InputTaskManager, GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment).
+ * @param {XULBrowserElement} browser
+ */
+async function busyFrames(browser) {
+  await SpecialPowers.spawn(browser, [], () => {
+    const win = content;
+    /** @type {{ vimmaBusyFrames?: boolean }} */ (win.wrappedJSObject).vimmaBusyFrames = true;
+    const frame = () => {
+      if (!(/** @type {{ vimmaBusyFrames?: boolean }} */ (win.wrappedJSObject).vimmaBusyFrames)) {
+        return;
+      }
+      const end = win.performance.now() + 12;
+      while (win.performance.now() < end) {
+        // busy
+      }
+      win.requestAnimationFrame(frame);
+    };
+    win.requestAnimationFrame(frame);
+  });
+  return {
+    stop: () =>
+      SpecialPowers.spawn(browser, [], () => {
+        /** @type {{ vimmaBusyFrames?: boolean }} */ (content.wrappedJSObject).vimmaBusyFrames =
+          false;
+      }),
+  };
+}
+
+// Keys typed right before Esc: on a busy page they and Esc's blur wait in the page's process
+// together, and the blur must not run before them, or the last letters typed are lost
+// (behaviour 10).
+add_task(async function keys_right_before_esc_on_a_busy_page_reach_the_field() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "second");
+    await waitForMode(browser, "insert");
+    const frames = await busyFrames(browser);
+    // At a refresh of this window, when the page starts painting the same one.
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    EventUtils.sendString("ab");
+    EventUtils.synthesizeKey("KEY_Escape");
+    // Esc's blur, which comes after the keys.
+    await waitForActive(browser, "");
+    await frames.stop();
+    Assert.equal(await fieldValue(browser, "second"), "ab", "the field got both keys");
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
+  });
+});
+
+// A Vimma key right after Esc (`j`, a message to the page as the blur is) waits behind the held
+// blur too: the keys typed before Esc are in first, then the blur, then the scroll.
+add_task(async function a_vimma_key_right_after_esc_on_a_busy_page_comes_after_the_keys() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "second");
+    await waitForMode(browser, "insert");
+    // Where the page was scrolled to as each key typed into the field.
+    await SpecialPowers.spawn(browser, [], () => {
+      const win = content.wrappedJSObject;
+      win.vimmaTypedAt = [];
+      content.document.getElementById("second")?.addEventListener("input", () => {
+        win.vimmaTypedAt.push(content.scrollY);
+      });
+    });
+    const frames = await busyFrames(browser);
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    EventUtils.sendString("ab");
+    EventUtils.synthesizeKey("KEY_Escape");
+    EventUtils.synthesizeKey("j");
+    await TestUtils.waitForCondition(
+      async () => (await pageScrollY(browser)) === STEP,
+      "j scrolls",
+    );
+    await waitForActive(browser, "");
+    await frames.stop();
+    Assert.equal(await fieldValue(browser, "second"), "ab", "the field got both keys");
+    const typedAt = await SpecialPowers.spawn(browser, [], () =>
+      Array.from(content.wrappedJSObject.vimmaTypedAt),
+    );
+    Assert.deepEqual(typedAt, [0, 0], "both before the scroll");
+  });
+});
+
+/**
+ * @typedef {{ sendAsyncMessage(name: string, data?: object): void,
+ *   sendQuery(name: string, data?: object): Promise<unknown> }} PageActor
+ */
+
+/**
+ * The parent's side of the page's actor, to send Esc's blur as the parent does, with `keys` above
+ * any count the page can have, so that the page holds it (behaviour 10).
+ * @param {XULBrowserElement} browser
+ * @returns {PageActor}
+ */
+function pageActor(browser) {
+  const actor = browser.browsingContext?.currentWindowGlobal?.getActor("Vimma");
+  return /** @type {PageActor} */ (/** @type {unknown} */ (actor));
+}
+
+/**
+ * Resolves once the page has painted two more frames: input tasks still waiting have run by then,
+ * since the page runs input ahead of a waiting refresh.
+ * @param {XULBrowserElement} browser
+ */
+function twoFrames(browser) {
+  return SpecialPowers.spawn(
+    browser,
+    [],
+    () =>
+      new Promise((resolve) =>
+        content.requestAnimationFrame(() => content.requestAnimationFrame(resolve)),
+      ),
+  );
+}
+
+// A blur that waited behind a held one runs in its turn: holding it again would put it behind the
+// messages after it, and `i` after two quick Escs would end with nothing focused (decision 23).
+add_task(async function a_blur_queued_behind_a_held_one_runs_before_the_messages_after_it() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "second");
+    await waitForMode(browser, "insert");
+    // A key still held down: no keyup, so a blur waits for its keypress.
+    EventUtils.synthesizeKey("a", { type: "keydown" });
+    await waitForPageKey(browser, ["a"]);
+    const frames = await busyFrames(browser);
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    const actor = pageActor(browser);
+    actor.sendAsyncMessage("Vimma:Blur", { gen: 1000, keys: 1000 });
+    actor.sendAsyncMessage("Vimma:Blur", { gen: 1001, keys: 1000 });
+    actor.sendAsyncMessage("Vimma:FocusInput", {});
+    await actor.sendQuery("Vimma:ScrollFraction");
+    await frames.stop();
+    await twoFrames(browser);
+    EventUtils.synthesizeKey("a", { type: "keyup" });
+    // `i` focuses the page's first field: the user was in none.
+    Assert.equal(await activeId(browser), "first", "i's focus stays");
   });
 });
 

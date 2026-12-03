@@ -162,6 +162,9 @@ async function withConversation(task) {
   }
 }
 
+/** The status bar's notice. */
+const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
+
 /** The oldest waiting question, once there is one. */
 async function question() {
   await until(() => AgentGate.waiting.length > 0, "a question waits");
@@ -219,7 +222,7 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
     Assert.equal(q.tool, "vimma_save", "a save asks, under the conversation's grant too");
     Assert.equal(
       textOf(q),
-      '▲ built-in · Weekly groceries wants to save a file: "prices.csv" text/csv (.csv) ' +
+      '▲ built-in ("Weekly groceries") wants to save a file: "prices.csv" text/csv (.csv) ' +
         `77 B, 2 rows, to ${q.what.dir}`,
       "the question shows the name, type, size, rows and folder",
     );
@@ -362,6 +365,11 @@ add_task(async function a_no_writes_nothing() {
     const { error } = await pending;
     Assert.equal(error?.code, "denied", "a no is a denial");
     Assert.deepEqual(await filesIn(), [], "nothing is written");
+    // builtin-agent Behaviour 31: the notice names the program, the title apart, as the question.
+    await until(
+      () => notice() === 'stopped a save of "notes.md" by built-in ("Weekly groceries")',
+      `the notice names the conversation as its question does: ${notice()}`,
+    );
   });
 });
 

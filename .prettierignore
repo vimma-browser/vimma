@@ -28,3 +28,7 @@ tools/upstream/test/fixtures/
 # recorded site snapshots: byte-exact as the recorder writes them (tools/sites/snapshot.ts)
 tests/e2e/fixtures/sites/*.html
 !tests/e2e/fixtures/sites/followed.html
+
+# recorded API descriptions: byte-exact as descriptionText writes them, which the round-trip test
+# compares (packages/vimma-core/test/recorded-description.test.ts)
+packages/vimma-core/test/fixtures/recorded/
