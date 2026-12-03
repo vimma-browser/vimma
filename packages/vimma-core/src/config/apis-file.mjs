@@ -172,6 +172,7 @@ const KEYS = [
   "sites",
   "proposed",
   "write_allowance",
+  "shared_sign_in",
   "purpose",
   "enabled",
   "headers",
@@ -202,6 +203,10 @@ const KEYS = [
  * @property {boolean} enabled     false: the user turned it off (behaviour 58)
  * @property {boolean} writeAllowance  false: a write's question never offers the standing
  *   allowance (behaviours 40 and 50)
+ * @property {boolean | null} [sharedSignIn]  a recorded service's `shared_sign_in`: true, every
+ *   conversation's calls use the agent workspace's sign-in; false, each its own; null, the line
+ *   is absent and the question may be asked (recorded-apis behaviours 41 and 42). A published
+ *   service has no such key.
  * @property {[string, string][]} headers  `[headers]` in file order: each name and value, sent
  *   with every request of the service (behaviour 52)
  */
@@ -608,6 +613,15 @@ function readService(raw, name, recordedOn) {
   if (own(raw, "site") !== undefined) {
     bad("site", 'site is for a recorded service (source = "recorded"); a published one has base');
   }
+  // recorded-apis behaviour 42: whose sign-in a conversation's calls use is a recorded
+  // service's question alone; a published service signs in with its token.
+  if (own(raw, "shared_sign_in") !== undefined) {
+    bad(
+      "shared_sign_in",
+      'shared_sign_in is for a recorded service (source = "recorded"): it says whose sign-in ' +
+        "a conversation's calls use",
+    );
+  }
 
   const rawSpec = own(raw, "spec");
   const spec = rawSpec === undefined ? null : checkSpec(rawSpec);
@@ -868,6 +882,11 @@ function readRecorded(raw, name, recordedOn, problems) {
 
   const { lists, rawMax, rawPurpose } = readCommon(raw, problems, true);
   const rawAllowance = own(raw, "write_allowance");
+  // Behaviour 42: true, false or absent, each told apart, since absent lets behaviour 41 ask.
+  const rawShared = own(raw, "shared_sign_in");
+  if (rawShared !== undefined && typeof rawShared !== "boolean") {
+    bad("shared_sign_in", "shared_sign_in is true or false");
+  }
 
   /** @param {string} key */
   const fine = (key) => !problems.some((p) => p.path[0] === key);
@@ -918,6 +937,7 @@ function readRecorded(raw, name, recordedOn, problems) {
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
       enabled: own(raw, "enabled") !== false,
       writeAllowance: rawAllowance !== false,
+      sharedSignIn: typeof rawShared === "boolean" ? rawShared : null,
       headers: [],
     },
   };
@@ -1133,6 +1153,7 @@ const EDITABLE = new Set([
   "proposed",
   "write",
   "write_allowance",
+  "shared_sign_in",
   "auth",
   "token_header",
   "enabled",
@@ -1145,8 +1166,8 @@ const EDITABLE = new Set([
 
 /**
  * One line of a service file set or removed by a command: `value` null removes the key's line.
- * @typedef {{ key: "proposed" | "write" | "write_allowance" | "auth" | "token_header" | "enabled"
- *   | "purpose" | "sites" | "max_chars" | "only" | "base",
+ * @typedef {{ key: "proposed" | "write" | "write_allowance" | "shared_sign_in" | "auth"
+ *   | "token_header" | "enabled" | "purpose" | "sites" | "max_chars" | "only" | "base",
  *   value: string | boolean | bigint | readonly string[] | null }} ServiceLineEdit
  */
 
@@ -1286,19 +1307,27 @@ function headersStart(text) {
  * @param {string} fileName  `<name>.toml`
  * @param {string} text
  * @param {readonly ServiceLineEdit[]} edits
- * @param {{ joinLists?: boolean }} [options]  `joinLists`: a list written over several lines
- *   becomes one line, for `:api keep` of a widening (behaviour 55), which writes the list the
- *   question showed; every other command refuses such a line (decision 50)
+ * @param {{ joinLists?: boolean, recorded?: boolean }} [options]  `joinLists`: a list written
+ *   over several lines becomes one line, for `:api keep` of a widening (behaviour 55), which
+ *   writes the list the question showed; every other command refuses such a line (decision 50).
+ *   `recorded`: as parseServiceFile takes it, so that a recorded service's file (its `write`,
+ *   `shared_sign_in`: recorded-apis behaviours 26 and 42) reads as a service while
+ *   vimma.feature.api_record is on
  * @returns {{ text: string } | { error: string }}
  */
-export function editServiceFile(fileName, text, edits, { joinLists = false } = {}) {
+export function editServiceFile(
+  fileName,
+  text,
+  edits,
+  { joinLists = false, recorded = false } = {},
+) {
   const file = `${APIS_DIR}/${fileName}`;
   for (const { key } of edits) {
     if (!EDITABLE.has(key))
       return { error: `${file}: ${key} is not set by a command; change it in the file` };
   }
   const before = parseToml(text, { integersAsBigInt: true });
-  if (!before.ok || !parseServiceFile(fileName, text).service) {
+  if (!before.ok || !parseServiceFile(fileName, text, { recorded }).service) {
     return { error: `${file} has an error (:api lists it); nothing was written` };
   }
   const want = structuredClone(before.value);
@@ -1353,7 +1382,11 @@ export function editServiceFile(fileName, text, edits, { joinLists = false } = {
     else want[key] = typeof value === "object" ? [...value] : value;
   }
   const after = parseToml(out, { integersAsBigInt: true });
-  if (!after.ok || !sameTomlValue(after.value, want) || !parseServiceFile(fileName, out).service) {
+  if (
+    !after.ok ||
+    !sameTomlValue(after.value, want) ||
+    !parseServiceFile(fileName, out, { recorded }).service
+  ) {
     return { error: `${file} would not read as a service with that change; nothing was written` };
   }
   return { text: out };

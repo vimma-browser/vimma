@@ -210,7 +210,7 @@ describe("parseServiceFile", () => {
       ]);
     }
     expect(errorsOf(oneEntry(['base = "https://a.example"', "bsae = 1"]))).toEqual([
-      "3 bsae: unknown key; a service has source, site, spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, purpose, enabled and headers",
+      "3 bsae: unknown key; a service has source, site, spec, base, auth, token_header, token_query, only, read_ops, write, max_chars, sites, proposed, write_allowance, shared_sign_in, purpose, enabled and headers",
     ]);
     expect(errorsOf(oneEntry(['base = "https://a.example"', "__proto__ = 1"]))).toEqual([
       expect.stringMatching(/^3 __proto__: unknown key/),
@@ -1149,6 +1149,7 @@ describe("source = recorded", () => {
       purpose: "weekly groceries",
       enabled: true,
       writeAllowance: true,
+      sharedSignIn: null,
       headers: [],
     });
   });
@@ -1304,6 +1305,61 @@ describe("source = recorded", () => {
     expect(broken(["write_allowance = false"])).toMatchObject({ writeAllowance: false });
     expect(broken([])).toMatchObject({ writeAllowance: true });
     expect(broken(['write_allowance = "yes"'])?.writeAllowance).toBeUndefined();
+  });
+
+  // Behaviour 42: the answer to behaviour 41's question, kept in the service's file.
+  test("shared_sign_in is true, false or absent in a recorded file", () => {
+    expect(parseServiceFile("shop.toml", shop([]), on).service).toMatchObject({
+      sharedSignIn: null,
+    });
+    expect(
+      parseServiceFile("shop.toml", shop(["shared_sign_in = true"]), on).service,
+    ).toMatchObject({ sharedSignIn: true });
+    expect(
+      parseServiceFile("shop.toml", shop(["shared_sign_in = false"]), on).service,
+    ).toMatchObject({ sharedSignIn: false });
+  });
+
+  test("it is an error in a published file and when it is not a boolean", () => {
+    for (const value of ['"yes"', "1", '["true"]']) {
+      expect(recordedErrors(shop([`shared_sign_in = ${value}`])), value).toEqual([
+        "4 shared_sign_in: shared_sign_in is true or false",
+      ]);
+    }
+    expect(errorsOf(oneEntry(['base = "https://a.example"', "shared_sign_in = true"]))).toEqual([
+      '3 shared_sign_in: shared_sign_in is for a recorded service (source = "recorded"): ' +
+        "it says whose sign-in a conversation's calls use",
+    ]);
+    // A published service has no such key at all.
+    expect(parseOne(GITHUB, "github.toml").service).not.toHaveProperty("sharedSignIn");
+  });
+
+  test("a command writes shared_sign_in to a recorded file and nothing else", () => {
+    const file = shop(["write = true"]);
+    const edit = (text: string, value: boolean | null) =>
+      editServiceFile("shop.toml", text, [{ key: "shared_sign_in", value }], { recorded: true });
+    const on1 = edit(file, true);
+    expect(on1).toEqual({
+      text: `${file}shared_sign_in = true
+`,
+    });
+    const off = edit((on1 as { text: string }).text, false);
+    expect(off).toEqual({
+      text: `${file}shared_sign_in = false
+`,
+    });
+    // Without recorded APIs on, a recorded file reads as an error, and nothing is written.
+    expect(editServiceFile("shop.toml", file, [{ key: "shared_sign_in", value: true }])).toEqual({
+      error: "apis/shop.toml has an error (:api lists it); nothing was written",
+    });
+    // In a published file the line would be an error, so it is not written.
+    expect(
+      editServiceFile("pets.toml", oneEntry(['base = "https://pets.example"']), [
+        { key: "shared_sign_in", value: true },
+      ]),
+    ).toEqual({
+      error: "apis/pets.toml would not read as a service with that change; nothing was written",
+    });
   });
 
   test("a recorded file with an error keeps what passed its own checks", () => {

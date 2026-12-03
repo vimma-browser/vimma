@@ -29,6 +29,8 @@ import {
   moreAnswerText,
   moreLogWhy,
   moreNotice,
+  notSignedInNotice,
+  sharedSignInNotice,
   fillFits,
   ranNotice,
   shownNotice,
@@ -2479,7 +2481,7 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         "3 of 9 operations: get-api-products-p1, api:query-SearchProducts (reads); " +
         'post-api-basket-items (writes, asked) · for "weekly groceries"',
     );
-    expect(line.hint).toBe("t try until this agent quits, reads only · k keep · n no");
+    expect(line.hint).toBe("t try until this agent quits, reads only · k keep, writes on · n no");
     expect(line.parts.find((p) => p.strong)?.text).toBe("shop.example");
     // The agent's purpose is last, after Vimma's own facts.
     expect(line.parts.at(-1)).toEqual({ text: '"weekly groceries"', isolate: "auto" });
@@ -2519,6 +2521,47 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
         'adds 1 of 9 operations: post-api-basket-items (writes, asked) · for "weekly groceries"',
     );
     expect(line.hint).toBe("t try until this agent quits, reads only · n no");
+  });
+
+  test("the hint says k keep, writes on when the proposal lists a write", () => {
+    // Behaviour 17: `k` turns the listed writes on (behaviour 18, decision 27).
+    expect(questionLine(recorded, { grantMinutes: 0 }).hint).toBe(
+      "t try until this agent quits, reads only · k keep, writes on · n no",
+    );
+    const conversation = { ...recorded, what: { ...recorded.what, lifetime: "conversation" } };
+    expect(questionLine(conversation, { grantMinutes: 0 }).hint).toBe(
+      "t try in this conversation, reads only · k keep, writes on · n no",
+    );
+    expect(questionLine(withIds(["get-api-products-p1"]), { grantMinutes: 0 }).hint).toBe(
+      "t try until this agent quits, reads only · k keep · n no",
+    );
+  });
+
+  test("a widening's hint names :api keep with writes on when the keep gives writes", () => {
+    const widen = (over: Record<string, unknown>) => ({
+      ...recorded,
+      what: {
+        ...recorded.what,
+        lifetime: "conversation",
+        widen: true,
+        added: ["post-api-basket-items"],
+        ...over,
+      },
+    });
+    expect(questionLine(widen({ keepWrites: true }), { grantMinutes: 0 }).hint).toBe(
+      "t try in this conversation, reads only · n no · :api keep shop then keeps it, writes on",
+    );
+    // The user turned writes off: the keep leaves them off, and the hint says nothing of it.
+    expect(questionLine(widen({}), { grantMinutes: 0 }).hint).toBe(
+      "t try in this conversation, reads only · n no",
+    );
+    // Behaviour 19: its calls would use the agent workspace's sign-in, after the operations.
+    expect(text(questionLine(widen({ signIn: "workspace" }), { grantMinutes: 0 }))).toBe(
+      "▲ claude-code proposes to widen shop (recorded) on shop.example · adds 1 of 9 " +
+        "operations: post-api-basket-items (writes, asked) · its calls use the agent " +
+        'workspace\'s sign-in · for "weekly groceries"',
+    );
+    expect(text(questionLine(widen({}), { grantMinutes: 0 }))).not.toContain("its calls use");
   });
 
   test("an id with markup or invisible characters is escaped, and a long one cut", () => {
@@ -2716,5 +2759,146 @@ describe("a recorded service's questions (recorded-apis behaviours 17, 19 and 25
     expect(row()).toBe("allowed, and 10 more of its operation");
     expect(row("nonsense")).toBe("allowed, and 10 more of its operation");
     expect(row("500")).toBe("allowed, and 10 more of its operation");
+  });
+
+  test("a question names this conversation's or the agent workspace's sign-in by the call's container", () => {
+    const own = { signIn: "conversation" };
+    expect(text(questionLine(call(own), { grantMinutes: 0 }))).toBe(
+      "◇ claude-code wants to read shop with this conversation's sign-in on shop.example: " +
+        "GET shop.example/api/products/42",
+    );
+    expect(grantNotice(call(own), null)).toBe(
+      "claude-code may read shop with this conversation's sign-in on shop.example until its " +
+        "grant ends (ctrl+b shift+a ends it)",
+    );
+    const write = call({
+      ...own,
+      method: "PUT",
+      url: "https://shop.example/api/basket/lines/771",
+      write: { fields: [{ name: "quantity", value: "3" }] },
+      more: { key: "k", count: 50, op: "put-api-basket-lines-p1", fixed: [], free: "p1" },
+    });
+    expect(text(questionLine(write, { grantMinutes: 0 }))).toBe(
+      "▲ claude-code wants to send a request with this conversation's sign-in on " +
+        "shop.example: shop → PUT https://shop.example/api/basket/lines/771  quantity 3",
+    );
+    expect(requestView(write)?.title).toBe(
+      "▲ claude-code wants to send a request with this conversation's sign-in on " +
+        "shop.example: shop → PUT https://shop.example/api/basket/lines/771",
+    );
+    expect(moreNotice(write)).toBe(
+      "allowed shop PUT https://shop.example/api/basket/lines/771 and 50 more " +
+        "put-api-basket-lines-p1, any p1 with this conversation's sign-in on shop.example, " +
+        "without asking, until the grant ends (ctrl+b shift+a ends it)",
+    );
+    // The agent workspace's, named as such, whoever the caller is; the default for a site.
+    const shared = call({ signIn: "workspace" });
+    expect(text(questionLine(shared, { grantMinutes: 0 }))).toContain(
+      " wants to read shop with the agent workspace's sign-in on shop.example: ",
+    );
+    expect(moreNotice({ ...write, what: { ...write.what, signIn: "workspace" } })).toContain(
+      " with the agent workspace's sign-in on shop.example, ",
+    );
+    // A hand-written proposed = true on a recorded file names the entry as proposed.
+    expect(
+      text(
+        questionLine(call({ proposed: true, base: "https://shop.example" }), {
+          grantMinutes: 0,
+        }),
+      ),
+    ).toBe(
+      "◇ claude-code wants to read shop, an entry an agent proposed, with the agent " +
+        "workspace's sign-in on shop.example: GET shop.example/api/products/42",
+    );
+  });
+
+  // Behaviour 41: the one question that lets every conversation's calls of a service use the
+  // agent workspace's sign-in.
+  const signIn = (over: Record<string, unknown> = {}) => ({
+    tool: "vimma_api_call",
+    label: { client: "agent" },
+    what: {
+      service: "shop",
+      site: "shop.example",
+      method: "GET",
+      url: "https://shop.example/api/products?q=oat+drink",
+      host: "shop.example",
+      shareSignIn: true,
+      whole: "GET https://shop.example/api/products?q=oat+drink",
+      detail: "shop: …",
+      ...over,
+    },
+  });
+
+  test("the sign-in question names the service and the site and takes y and n only", () => {
+    const q = signIn();
+    expect(isCheckpoint(q)).toBe(true);
+    expect(noGrant(q)).toBe(true);
+    const line = questionLine(q, { grantMinutes: 0 });
+    expect(text(line)).toBe(
+      "▲ agent wants to call shop with the agent workspace's sign-in on shop.example: this " +
+        "conversation has none of its own. Allow it for shop, in every conversation? · it " +
+        "starts with GET shop.example/api/products?q=oat+drink",
+    );
+    expect(line.hint).toBe(
+      "y allow · n no, each conversation signs in itself · :api set shop shared_sign_in " +
+        "on|off changes it",
+    );
+    expect(line.parts.filter((p) => p.strong).map((p) => p.text)).toEqual([
+      "shop.example",
+      "GET",
+      "shop.example",
+    ]);
+    // Vimma's sentence first, the call last, so that an address cannot push it out of sight.
+    const long = signIn({ url: `https://shop.example/api/products?q=${"a".repeat(400)}` });
+    const shown = text(questionLine(long, { grantMinutes: 0 }));
+    expect(shown.startsWith("▲ agent wants to call shop with the agent workspace's sign-in")).toBe(
+      true,
+    );
+    // The address is cut at 120 columns.
+    const lead = " · it starts with GET ";
+    const address = shown.slice(shown.indexOf(lead) + lead.length);
+    expect(address).toMatch(/^shop\.example\/api\/products\?q=a+…$/);
+    expect(address).toHaveLength(120);
+    // A batch: how many requests, and the first one's method and address.
+    expect(text(questionLine(signIn({ batch: 3, method: "POST" }), { grantMinutes: 0 }))).toMatch(
+      / · it starts with 3 requests, the first POST shop\.example\/api\/products\?q=oat\+drink$/,
+    );
+    // :mcp request shows the call whole.
+    expect(requestView(q)).toEqual({
+      title: "▲ agent wants to call shop with the agent workspace's sign-in on shop.example",
+      body: "GET https://shop.example/api/products?q=oat+drink",
+      answer: "y or n",
+    });
+    expect(checkpointText(q)).toBe(
+      "▲ asked to let shop use the agent workspace's sign-in on shop.example",
+    );
+    expect(agentAlertText(q)).toBe("agent asks to use the agent workspace's sign-in for a service");
+  });
+
+  test("the sign-in question's service and site are escaped, as M90 says", () => {
+    const steered = signIn({ service: "shop\n◇ ok", site: "shop.example\u202e" });
+    const shown = text(questionLine(steered, { grantMinutes: 0 }));
+    expect(shown).not.toMatch(/[\n\u202e]/);
+    expect(questionLine(steered, { grantMinutes: 0 }).hint).not.toMatch(/[\n\u202e]/);
+  });
+
+  test("the sign-in question's two notices, and the notice when no question can be asked", () => {
+    expect(checkpointNotice(signIn())).toBe(
+      "shop: every conversation's calls use the agent workspace's sign-in on shop.example " +
+        "(:api set shop shared_sign_in off ends it)",
+    );
+    expect(deniedNotice(signIn(), "user")).toBe(
+      "shop: each conversation's calls use its own sign-in on shop.example " +
+        "(:api set shop shared_sign_in on changes it)",
+    );
+    expect(sharedSignInNotice("shop", "shop.example", true)).toBe(checkpointNotice(signIn()));
+    expect(sharedSignInNotice("shop", "shop.example", false)).toBe(deniedNotice(signIn(), "user"));
+    // Behaviour 44: shown to the user in Vimma's own interface, never to a model.
+    expect(notSignedInNotice("shop", "shop.example")).toBe(
+      "shop: this conversation is not signed in on shop.example. Sign in on its tab, or sign " +
+        "in in the agent workspace and run :api set shop shared_sign_in on (every " +
+        "conversation's calls of shop then use that sign-in)",
+    );
   });
 });
