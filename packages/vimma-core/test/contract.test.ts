@@ -57,8 +57,12 @@ describe("Omarchy colors.toml", () => {
 
 // Service files (docs/specs/agent-apis.md, behaviours 2 to 4, 27 and 28) and the requests a
 // service and an operation make (behaviour 13): what a file written today must keep meaning, and
-// the exact address, content type and body the host will send.
+// the exact address, content type and body the host will send. Recorded services
+// (docs/specs/recorded-apis.md, behaviour 21) add two optional keys, `source` and `site`, that
+// change nothing a published file means, so they sit in v1; the fixtures are read with recorded
+// APIs on, and a recorded fixture is refused while they are off.
 describe("service files v1", () => {
+  const on = { recorded: true };
   const dir = new URL("apis/v1/", contract);
   const read = (name: string) => readFileSync(new URL(name, dir), "utf8");
   const expected: Record<string, { line: number | null; path: string }[]> = JSON.parse(
@@ -66,12 +70,25 @@ describe("service files v1", () => {
   );
   const valid = readdirSync(new URL("services/", dir)).filter((f) => f.endsWith(".toml"));
   const invalid = readdirSync(new URL("invalid/", dir)).filter((f) => f.endsWith(".toml"));
-  const services = valid.map((f) => parseServiceFile(f, read(`services/${f}`)));
+  const services = valid.map((f) => parseServiceFile(f, read(`services/${f}`), on));
 
   test.each(valid)("services/%s parses without errors", (name) => {
-    const r = parseServiceFile(name, read(`services/${name}`));
+    const r = parseServiceFile(name, read(`services/${name}`), on);
     expect(r.errors).toEqual([]);
     expect(r.service?.name).toBe(name.replace(/\.toml$/, ""));
+  });
+
+  test("a recorded fixture is refused while recorded APIs are off, a published one is not", () => {
+    for (const name of valid) {
+      const r = parseServiceFile(name, read(`services/${name}`));
+      const recorded = services.find((s) => s.service?.name === name.replace(/\.toml$/, ""))
+        ?.service?.source;
+      expect(
+        r.errors.map((e) => e.message),
+        name,
+      ).toEqual(recorded === "recorded" ? ["recorded APIs are off"] : []);
+    }
+    expect(valid).toContain("shop.toml");
   });
 
   test("each invalid fixture has its expected errors", () => {
@@ -84,7 +101,7 @@ describe("service files v1", () => {
   });
 
   test.each(invalid)("invalid/%s gives exactly the expected errors", (name) => {
-    const r = parseServiceFile(name, read(`invalid/${name}`));
+    const r = parseServiceFile(name, read(`invalid/${name}`), on);
     expect(r.service).toBeNull();
     expect(r.errors.map((e) => ({ line: e.line ?? null, path: e.path }))).toEqual(expected[name]);
   });
