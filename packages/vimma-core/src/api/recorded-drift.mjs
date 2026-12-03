@@ -62,8 +62,9 @@ function persistedQueryMissing(reply) {
  * another status class. A 429, a 529 and a reply with a Retry-After that reads as one are
  * back-off (agent-apis behaviour 48), never drift; a Retry-After that does not read is absent, as
  * behaviour 48 reads it, so that a malformed one on every reply hides no drift. The caller pauses
- * on backOffOf's other signals (spent rate headers) before it asks driftOf. A reply that is not JSON is "not-json" whatever its status, so that
- * the caller, which has the status, can tell a sign-in page or a challenge from a JSON error.
+ * on backOffOf's other signals (spent rate headers) before it asks driftOf. A 401 or a 403,
+ * JSON or not, is never drift either. A reply that is not JSON is "not-json" whatever its other
+ * status, so that the caller, which has the status, can tell a challenge from a JSON error.
  * @param {DriftShape} recorded
  * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
  * @returns {{ signal: DriftSignal, detail: string } | null}
@@ -71,6 +72,9 @@ function persistedQueryMissing(reply) {
 export function driftOf(recorded, reply) {
   if (reply.status === 429 || reply.status === 529) return null;
   if (retryAfterMs(reply.retryAfter, 0) !== null) return null;
+  // An expired or missing sign-in is no change of the site: the caller says to sign in on the
+  // site's pages (behaviour 29, gap G2).
+  if (reply.status === 401 || reply.status === 403) return null;
   /** @type {unknown} */
   let value;
   try {

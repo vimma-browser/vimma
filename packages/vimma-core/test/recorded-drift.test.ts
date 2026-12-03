@@ -74,6 +74,15 @@ describe("no drift", () => {
     expect(driftOf(SEARCH, reply(429, pq))).toBeNull();
   });
 
+  test("a 401 or a 403, JSON or not, is a sign-in matter, never drift", () => {
+    // Behaviour 29 as gap G2 settled it: the caller says to sign in on the site's pages, marks
+    // nothing and leaves its count of replies of another class as it is.
+    for (const status of [401, 403]) {
+      expect(driftOf(PRODUCT, reply(status, JSON.stringify({ error: "sign in" })))).toBeNull();
+      expect(driftOf(PRODUCT, reply(status, "<html>Sign in</html>", "text/html"))).toBeNull();
+    }
+  });
+
   test("a GraphQL reply with other errors, or data, is no persisted-query drift", () => {
     const other = JSON.stringify({ data: null, errors: [{ message: "term is too short" }] });
     expect(driftOf(SEARCH, reply(200, other))).toBeNull();
@@ -84,7 +93,7 @@ describe("no drift", () => {
 
 describe("status (behaviour 29: another status class)", () => {
   test("a reply of another class", () => {
-    for (const status of [101, 301, 404, 422, 401, 500]) {
+    for (const status of [101, 301, 404, 422, 500]) {
       expect(driftOf(PRODUCT, reply(status, "{}"))).toEqual({
         signal: "status",
         detail: `status ${status}, recorded ${PRODUCT.status}`,
@@ -125,8 +134,8 @@ describe("not-json (behaviour 29: an HTML page or a challenge)", () => {
   });
 
   test("not-json wins over the status class, so that the caller sees what came back", () => {
-    // A sign-in page or a challenge at 403: the caller has the status too.
-    expect(driftOf(PRODUCT, reply(403, "<html>", "text/html"))?.signal).toBe("not-json");
+    // A challenge or an error page at 503 without Retry-After: the caller has the status too.
+    expect(driftOf(PRODUCT, reply(503, "<html>", "text/html"))?.signal).toBe("not-json");
   });
 });
 
