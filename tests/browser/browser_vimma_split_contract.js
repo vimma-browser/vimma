@@ -868,6 +868,10 @@ async function rebuild(hostDeactivates) {
   await scrollPage(a.linkedBrowser, SCROLL_Y);
   await scrollPage(c.linkedBrowser, SCROLL_Y);
   gBrowser.selectedTab = c;
+  // The switch to c ends before the rebuild: its tab switcher would deactivate b once b left
+  // the split, and only its timing decided whether that came before the samples (#1873, the
+  // macOS runner).
+  await TestUtils.waitForCondition(() => !gBrowser._switcher, "the switch to c is done");
   /** @type {string[]} */
   const deactivates = [];
   /** @param {Event} e  tabsplitview.mjs fires it as a CustomEvent with the wrapper's tabs */
@@ -894,6 +898,11 @@ async function rebuild(hostDeactivates) {
   samples.tick = states();
   await nextFrame();
   samples.frames = states();
+  // Once Firefox's tab switcher is gone, nothing else turns a docshell on or off by itself: it
+  // deactivates every tab that leaves the visible ones (AsyncTabSwitcher, unloadNonRequiredTabs).
+  await TestUtils.waitForCondition(() => !gBrowser._switcher, "no tab switch under way");
+  await nextFrame();
+  samples.settled = states();
 
   window.removeEventListener("TabSplitViewDeactivate", onDeactivate);
   errors.stop();
@@ -926,6 +935,7 @@ add_task(
   async function a_rebuild_keeps_the_kept_members_active_and_the_host_deactivates_the_dropped_one() {
     const samples = await rebuild(true);
     Assert.equal(samples.frames[1], false, "b is inactive once the host deactivates it");
+    Assert.equal(samples.settled[1], false, "and stays so");
   },
 );
 
@@ -933,6 +943,7 @@ add_task(async function without_the_host_unsplitTabs_leaves_the_dropped_tab_acti
   // Measured, not wanted: this is why the host deactivates the dropped tab (spec: Leave).
   const samples = await rebuild(false);
   Assert.equal(samples.frames[1], true, "unsplitTabs alone leaves b's docshell active");
+  Assert.equal(samples.settled[1], true, "also once Firefox's tab switches are done");
 });
 
 add_task(

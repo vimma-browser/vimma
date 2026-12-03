@@ -118,14 +118,22 @@ function placesTitle(node) {
 
 /**
  * A Places folder's bookmarks and folders as the file names them: a second item of one name is
- * `name (2)` (open question 1, answer a). Separators are left out (D16).
+ * `name (2)` (open question 1, answer a). Separators are left out (D16). Names go first to the
+ * items still where the base has them under their base name, then to items moved in under
+ * their base name, then to items new or renamed in Places, each in Places' order: the item that
+ * changed is the one made unique. Otherwise an addition or a move above an existing bookmark of
+ * its title would read as that bookmark renamed to `name (2)`, which rewrites the file's line,
+ * retitles the bookmark in Places, and brings back a bookmark the file removed.
  * @param {readonly PlacesNode[]} children
+ * @param {string} here  the folder's guid
+ * @param {ReadonlyMap<string, { name: string, parent: string | null }>} inBase  guid → its name
+ *   and its parent's guid in the base
  */
-function placesNamed(children) {
+function placesNamed(children, here, inBase) {
   // Linear even for thousands of one title (Sync, an import): slice 4's shared namer.
   const unique = uniqueNamer();
-  /** @type {{ node: PlacesNode, kind: "bookmark" | "folder", name: string, url: string | null }[]} */
-  const out = [];
+  /** @type {{ node: PlacesNode, kind: "bookmark" | "folder", title: string, tier: number }[]} */
+  const items = [];
   for (const node of children) {
     const kind =
       node.typeCode === TYPE_BOOKMARK
@@ -134,10 +142,24 @@ function placesNamed(children) {
           ? "folder"
           : null;
     if (!kind || !node.guid) continue;
-    const name = unique(placesTitle(node), kind);
-    out.push({ node, kind, name, url: kind === "bookmark" ? normUrl(node.uri) : null });
+    const title = placesTitle(node);
+    const b = inBase.get(node.guid);
+    const tier = b?.name !== title ? 2 : b.parent === here ? 0 : 1;
+    items.push({ node, kind, title, tier });
   }
-  return out;
+  /** @type {string[]} */
+  const names = new Array(items.length);
+  for (let tier = 0; tier <= 2; tier++) {
+    items.forEach((i, k) => {
+      if (i.tier === tier) names[k] = unique(i.title, i.kind);
+    });
+  }
+  return items.map(({ node, kind }, k) => ({
+    node,
+    kind,
+    name: /** @type {string} */ (names[k]),
+    url: kind === "bookmark" ? normUrl(node.uri) : null,
+  }));
 }
 
 /**
@@ -389,6 +411,18 @@ export function mergeOutside(input) {
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
   const everyBaseGuid = new Set(base.tables.flatMap((t) => t.entries.map((e) => e.guid)));
+  /** @type {Map<string, { name: string, parent: string | null }>} guid → base name and parent */
+  const inBase = new Map();
+  for (const t of base.tables) {
+    const folderAt = new Map(
+      t.entries.filter((e) => e.kind === "folder").map((e) => [e.path.join("\0"), e.guid]),
+    );
+    for (const e of t.entries) {
+      const parent =
+        e.path.length === 1 ? t.folder : (folderAt.get(e.path.slice(0, -1).join("\0")) ?? null);
+      inBase.set(e.guid, { name: /** @type {string} */ (e.path.at(-1)), parent });
+    }
+  }
   const fileTables = new Map(s.tables.map((t) => [t.name, t]));
 
   /** @type {{ table: string, count: number, had: number }[]} */
@@ -631,7 +665,7 @@ export function mergeOutside(input) {
       }
       /** @type {string[]} */
       const list = [];
-      for (const k of placesNamed(kids)) {
+      for (const k of placesNamed(kids, id || t.folder, inBase)) {
         const g = /** @type {string} */ (k.node.guid);
         byReal.set(g, {
           kind: k.kind,

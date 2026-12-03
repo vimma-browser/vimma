@@ -265,7 +265,7 @@ describe("a batch's notices (behaviour 38)", () => {
     expect(checkpointNotice(q)).toBe(
       "allowed sending the 2 requests to api.github.com, one a second",
     );
-    expect(deniedNotice(q, "user")).toBe("stopped claude-code's 2 requests to api.github.com");
+    expect(deniedNotice(q, "user")).toBe("stopped 2 requests to api.github.com by claude-code");
     expect(checkpointText(q)).toBe("▲ asked to send 2 requests to api.github.com");
   });
 });

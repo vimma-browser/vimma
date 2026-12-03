@@ -280,7 +280,7 @@ addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_fra
   AgentGate.answer(q.id, { kind: "deny" });
   await c.response(id);
   await until(
-    () => noticeText() === "stopped claude-code's payment on example.org (in example.com)",
+    () => noticeText() === "stopped a payment on example.org (in example.com) by claude-code",
     "a no names both too",
   );
 });
@@ -439,7 +439,7 @@ addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
   AgentGate.answer((await question()).id, { kind: "deny" });
   await c.response(id);
   await until(
-    () => noticeText() === "stopped claude-code's payment on example.com",
+    () => noticeText() === "stopped a payment on example.com by claude-code",
     "a no says what it stopped",
   );
   Assert.equal(AgentGate.log[0].outcome, "checkpoint-no", ":mcp log: denied (checkpoint)");

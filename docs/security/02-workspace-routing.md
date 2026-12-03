@@ -52,8 +52,9 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   only, and unsets it when that event has no names or another event follows
   (`MacApplicationDelegate-mm.patch`).
   Any launch whose URL is an argument trusts `VIMMA_FROM`, since Vimma cannot tell `vimma-open`
-  from another launcher, and a value set with `launchctl setenv` reaches every such launch until
-  logout. The pid is the sender the system reports, which may be an overridden one, and a pid
+  (which starts Vimma that way on macOS, with `open -a` and `--env`, O12 in
+  [§7](07-omarchy-hook-and-vimma-open.md)) from another launcher, and a value set with
+  `launchctl setenv` reaches every such launch until logout. The pid is the sender the system reports, which may be an overridden one, and a pid
   reused between the event and its handling could name another app: the names stay a hint (R4).
   Spec: [app-routes](../specs/app-routes.md), decision 11. CI's macOS smoke
   ([tools/e2e/macos-app-routes.ts](../../tools/e2e/macos-app-routes.ts), run by `macos.yml`) has a

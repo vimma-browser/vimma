@@ -5,7 +5,11 @@ import { parseConfig } from "../../../packages/vimma-core/src/config/config.mjs"
 import { matchRoute, parseAppList } from "../../../packages/vimma-core/src/config/routes.mjs";
 import {
   BARE_EXE,
+  INHERITED_FROM,
   OPENER_EXE,
+  TERMINAL_CHAIN,
+  TERMINAL_PAGE,
+  vimmaOpenEnv,
   OPENER_ID,
   openerInfoPlist,
   refuseOutsideCi,
@@ -81,5 +85,44 @@ describe("stateShows", () => {
     expect(stateShows(state, { workspace: "admin", url: `${BASE}article.html` })).toBe(false);
     expect(stateShows(state, { workspace: "work", url: `${BASE}long.html` })).toBe(false);
     expect(stateShows(null, { workspace: "work", url: `${BASE}article.html` })).toBe(false);
+  });
+});
+
+// Sub-PR 4: vimma-open in the bundle, run from a chain of stub processes named after a terminal
+// and its shell, as a CLI's `BROWSER=vimma-open` runs it.
+describe("the vimma-open checks", () => {
+  it("run vimma-open under a stub terminal and shell, farthest first", () => {
+    expect(TERMINAL_CHAIN).toEqual(["ghostty", "zsh"]);
+  });
+
+  it("route the stub terminal's link to dev, whatever runs above the chain", () => {
+    // The smoke's node and the runner's processes sit above the stubs, past the terminal.
+    expect(routed(TERMINAL_PAGE(BASE), "zsh,ghostty,node,bash,runner.worker")).toBe("dev");
+    expect(routed(TERMINAL_PAGE(BASE), "zsh,ghostty")).toBe("dev");
+    expect(routed(TERMINAL_PAGE(BASE), "")).toBe("admin");
+    expect(routed(TERMINAL_PAGE(BASE), `${OPENER_ID},${OPENER_EXE}`)).toBe("admin");
+  });
+
+  it("give vimma-open the test profile, which a forwarded or started Vimma both take", () => {
+    expect(
+      vimmaOpenEnv("/tmp/p", { PATH: "/usr/bin:/bin", HOME: "/Users/x", VIMMA_FROM: "x" }),
+    ).toEqual({
+      PATH: "/usr/bin:/bin",
+      HOME: "/Users/x",
+      XRE_PROFILE_PATH: "/tmp/p",
+    });
+  });
+
+  it("give the cold start an inherited VIMMA_FROM that would not route the link to dev", () => {
+    // Shown in dev, the link proves vimma-open's names replaced the inherited ones (R7).
+    expect(INHERITED_FROM).toMatch(/^[a-z0-9][a-z0-9._+-]*$/);
+    expect(routed(TERMINAL_PAGE(BASE), INHERITED_FROM)).not.toBe("dev");
+    expect(
+      vimmaOpenEnv("/tmp/p", { PATH: "/usr/bin:/bin", VIMMA_FROM: "x" }, INHERITED_FROM),
+    ).toStrictEqual({
+      PATH: "/usr/bin:/bin",
+      VIMMA_FROM: INHERITED_FROM,
+      XRE_PROFILE_PATH: "/tmp/p",
+    });
   });
 });

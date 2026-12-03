@@ -162,6 +162,9 @@ async function withConversation(task) {
   }
 }
 
+/** The status bar's notice. */
+const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
+
 /** The oldest waiting question, once there is one. */
 async function question() {
   await until(() => AgentGate.waiting.length > 0, "a question waits");
@@ -362,6 +365,11 @@ add_task(async function a_no_writes_nothing() {
     const { error } = await pending;
     Assert.equal(error?.code, "denied", "a no is a denial");
     Assert.deepEqual(await filesIn(), [], "nothing is written");
+    // builtin-agent Behaviour 31: the notice names the program, the title apart, as the question.
+    await until(
+      () => notice() === 'stopped a save of "notes.md" by built-in ("Weekly groceries")',
+      `the notice names the conversation as its question does: ${notice()}`,
+    );
   });
 });
 
