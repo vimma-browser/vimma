@@ -101,7 +101,7 @@ function hasStem(word, stem) {
  * Whether the words hold `phrase` (one or more words), its last word with an ending.
  * @param {readonly string[]} words @param {string} phrase
  */
-function holds(words, phrase) {
+export function holds(words, phrase) {
   const parts = wordsOf(phrase);
   const last = parts.length - 1;
   for (let i = 0; i + last < words.length; i++) {
