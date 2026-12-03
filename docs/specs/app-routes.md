@@ -1,7 +1,6 @@
 # Spec: app-routes
 
-Status: implemented on Linux (sub-PRs 1 and 2) and for links from macOS apps (sub-PR 3), except
-sub-PR 4, `vimma-open` in the macOS app bundle, in #1549 · Area: `packages/vimma-core/src/routes.mjs`,
+Status: implemented · Area: `packages/vimma-core/src/routes.mjs`,
 `packages/vimma-core/src/config.mjs`; `src/browser/base/content/vimma/`
 (`workspaces/WorkspaceRouter.sys.mjs`, `workspaces/WindowWorkspaces.sys.mjs`,
 `host/route-ops.mjs`, `about/AboutVimma.sys.mjs`, `about/about.mjs`); `tools/package/vimma-open.sh`,
@@ -10,7 +9,8 @@ sub-PR 4, `vimma-open` in the macOS app bundle, in #1549 · Area: `packages/vimm
 patches: one new, `src/toolkit/xre/MacApplicationDelegate-mm.patch` (its ADR-003 register line is
 in decision 11) · ADR: none. No new dependency.
 
-Issue: [#635](https://github.com/vimma-browser/vimma/issues/635)
+Issues: [#635](https://github.com/vimma-browser/vimma/issues/635) (Linux, sub-PRs 1 and 2),
+[#1549](https://github.com/vimma-browser/vimma/issues/1549) (macOS, sub-PRs 3 and 4)
 
 Builds on [workspace-routing](workspace-routing.md), which added `[[routes]]` rules and their
 `app` key, and on [vimma-mcp](vimma-mcp.md) (decision 42: links from other apps never take the
@@ -181,7 +181,8 @@ Today none of these paths names the right program:
   `--env VAR` adds a variable for a launched application; `--args` passes the remaining arguments to
   a launched application's `main()`. The manual does not say what `--args` does for an application
   that is already running; LaunchServices does not deliver them to it, which sub-PR 4's smoke
-  confirms.
+  confirms. (Since changed: the smoke does not check it; `vimma-open` sends a running Vimma its
+  link through the bundle's `vimma`, never `--args`, so it does not depend on it.)
 
 ### macOS: what is known about the sender
 
@@ -433,7 +434,14 @@ macOS app ─ kAEGetURL ─▶ openURLs: (patch) ─▶ -vimma-from N, or VIMMA_
    shell's `read` builtin, so a step starts no process. On macOS it takes one listing,
    `/bin/ps -U "$(id -u)" -o pid=,ppid=,ucomm=`, and walks it in the shell; `-U` selects by real
    user, so the setuid `login` between Ghostty and the shell stays in it (observed), and `-A` is
-   left out because on macOS it widens the listing to every user's processes. Each name is
+   left out because on macOS it widens the listing to every user's processes. (Since changed:
+   `ps` prints a name as it is, so in a listing a name holding a newline makes lines of its own
+   and can forge a parent, or a second line for an ancestor's pid that hides an agent CLI's name.
+   Each step instead asks about one process, `/bin/ps -o ppid=,ucomm= -p <pid>`: what it prints
+   is that process's alone, and its first line holds the real parent, so a name holding a newline
+   is passed over as a name that is not a token, and the walk goes on by the real parent. `-p`
+   finds the setuid `login` too. Nothing printed ends the walk, as a parent that is gone does.
+   `ps` pads `ucomm` with spaces, which the walk drops.) Each name is
    lower-cased, and the walk:
    - skips openers and wrappers that are never the program meant (`xdg-open`, `gio`,
      `gio-launch-desktop`, `gtk-launch`, `kde-open*`, `kioclient*`, `exo-open`, `gnome-open`,
@@ -506,7 +514,10 @@ macOS app ─ kAEGetURL ─▶ openURLs: (patch) ─▶ -vimma-from N, or VIMMA_
      Apple Event for decision 11's patch to read. If Vimma starts between the check and the call,
      `--args` is dropped and the link is lost; if it quits between them, the forwarding process
      starts Vimma under the terminal. Both windows are a few milliseconds, and the smoke measures
-     the first.
+     the first. (Since changed: the smoke checks each path, running and cold, and that a cold
+     start makes Vimma launchd's child; it does not measure these windows. `VIMMA_FROM` is
+     unset in the environment `open` passes on, so only `--env` gives it. A `vimma-open` outside
+     an app bundle, as in a build from source, only forwards.)
 
    Reason: one non-blocking path per platform that carries the names, with no Apple Event sent by
    `vimma-open` itself, so no Automation (TCC) permission is needed. Rejected: sending the
@@ -752,7 +763,7 @@ at most eight, never two equal neighbours`.
     `stops at launchd and names the app below it`; `skips login, open and osascript`
   - `a daemonised tmux server ends the list at tmux, whatever its clients`;
     `a server under systemd --user ends the list too`; `maps tmux: server to tmux`;
-    `never runs tmux or herdr`; `walks one ps listing of the user's own processes` (macOS)
+    `never runs tmux or herdr`; `asks ps about each process on the chain, one at a time` (macOS)
   - `adds TERM_PROGRAM last when the walk ends at a name that is not a token` (VS Code: a chain
     ending at `code helper (plu` with `TERM_PROGRAM=vscode` gives `zsh,vscode`)
   - `a_detached_child_under_an_agent_cli_gets_no_TERM_PROGRAM_name`: a chain `node` whose parent

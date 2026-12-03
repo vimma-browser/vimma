@@ -24,6 +24,8 @@ on:
       - src/toolkit/xre/MacApplicationDelegate-mm.patch
       - tools/e2e/macos-app-routes.ts
       - tools/package/test/link-opener.swift
+      - tools/package/vimma-open.sh
+      - tools/package/test/process-stub.c
 
 permissions: {}
 
@@ -241,7 +243,9 @@ jobs:
       # Spec app-routes, sub-PR 3: a helper app opens links with Vimma through NSWorkspace, as
       # Slack or Ghostty do, and MacApplicationDelegate-mm.patch names it for [[routes]] app
       # rules, with Vimma running and from a cold start; a VIMMA_FROM inherited through `open`
-      # names nothing (R7). With windows: a headless start receives no Apple Events.
+      # names nothing (R7). Sub-PR 4: the bundle's vimma-open, under stub processes named after a
+      # terminal and its shell, names them, running and cold. With windows: a headless start
+      # receives no Apple Events.
       - name: Links from other apps name the app
         timeout-minutes: 10
         run: node tools/e2e/macos-app-routes.ts --app "$APP"
