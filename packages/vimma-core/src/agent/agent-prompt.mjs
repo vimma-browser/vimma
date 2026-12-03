@@ -130,7 +130,12 @@ function askerParts(q, slot) {
   return [program, { text: ' ("' }, title, { text: '")' }];
 }
 
-/** @param {Asked} q  who asks, as `:mcp request`'s title names it */
+/**
+ * Who asks, as `:mcp request`'s title and every notice name it (builtin-agent Behaviour 31):
+ * `claude-code ("Weekly groceries")`. Notices put no possessive after it, which would follow
+ * the closing bracket or, with the label whole, the title's last word.
+ * @param {Asked} q
+ */
 const askerText = (q) =>
   askerParts(q, false)
     .map((p) => p.text)
@@ -1169,12 +1174,12 @@ export function grantNotice(q, length, released = 0) {
         ? `read ${clean(w.service)}, which an agent proposed,`
         : "";
   if (!length) {
-    return `${clientName(q.label)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
+    return `${askerText(q)} may ${token || "go on"} until its grant ends (ctrl+b shift+a ends it)${also}`;
   }
   const { minutes, capped } = length;
   const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
   return (
-    `${clientName(q.label)} may use the agent workspace ` +
+    `${askerText(q)} may use the agent workspace ` +
     `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}` +
     `${token ? ` and ${token}` : ""}; ` +
     `${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
@@ -1194,7 +1199,7 @@ const fieldCount = (fields) => {
 export function ranNotice(q, until, now) {
   const left = Math.max(1, Math.ceil((until - now) / 60_000));
   const grant = `(grant${until === Infinity ? "" : `, ${left}m left`})`;
-  return `${clientName(q.label)} ${stepText(q)} ${grant}`;
+  return `${askerText(q)} ${stepText(q)} ${grant}`;
 }
 
 /**
@@ -1312,7 +1317,7 @@ export function checkpointText(q) {
  * @param {Asked} q @param {{ otherWindow: boolean, switched?: boolean }} where
  */
 export function shownNotice(q, { otherWindow, switched = true }) {
-  const whose = `${clientName(q.label)}'s tab`;
+  const whose = `the tab of ${askerText(q)}`;
   if (!switched) return otherWindow ? `showing ${whose} in the other window` : `showing ${whose}`;
   return otherWindow
     ? `showing ${whose}, shown in the other window · ctrl+^ there goes back`
@@ -1325,20 +1330,20 @@ export function shownNotice(q, { otherWindow, switched = true }) {
  */
 export function deniedNotice(q, why) {
   if (why === "timeout") return "agent request timed out (denied)";
-  const who = clientName(q.label);
+  const who = askerText(q);
   if (q.tool === FULL_CONTROL) return `denied ${who} full control`;
   const w = q.what ?? {};
   // mcp-checkpoints Behaviour 5: a no stops that step only, and `x` is a plain no there.
-  if (w.pay) return `stopped ${who}'s payment on ${paySite(w.pay)}`;
-  if (w.submit) return `stopped ${who}'s form to ${clean(w.submit.host)}`;
+  if (w.pay) return `stopped a payment on ${paySite(w.pay)} by ${who}`;
+  if (w.submit) return `stopped a form to ${clean(w.submit.host)} by ${who}`;
   if (q.tool === API_CALL && w.write && Array.isArray(w.batch)) {
-    return `stopped ${who}'s ${w.batch.length} requests to ${clean(w.host)}`;
+    return `stopped ${w.batch.length} requests to ${clean(w.host)} by ${who}`;
   }
-  if (q.tool === API_CALL && w.write) return `stopped ${who}'s request to ${clean(w.host)}`;
-  if (isProposal(q)) return `stopped ${who}'s proposal of "${clean(w.name)}"`;
-  if (q.tool === SAVE_TOOL) return `stopped ${who}'s save of "${cutTitle(w.name)}"`;
+  if (q.tool === API_CALL && w.write) return `stopped a request to ${clean(w.host)} by ${who}`;
+  if (isProposal(q)) return `stopped a proposal of "${clean(w.name)}" by ${who}`;
+  if (q.tool === SAVE_TOOL) return `stopped a save of "${cutTitle(w.name)}" by ${who}`;
   const muted = why === "mute" ? "; muted until it reconnects" : "";
-  return `denied ${who}'s ${q.tool}${muted}`;
+  return `denied ${q.tool} to ${who}${muted}`;
 }
 
 /**
@@ -1369,11 +1374,11 @@ export function checkpointNotice(q, here = false, choice = "keep") {
     return `allowed sending the request to ${clean(w.method)} ${clean(w.host)}`;
   }
   if (q.tool === API_PROPOSE && w.widen === true) {
-    return `allowed widening "${clean(w.name)}" for ${clientName(q.label)} (:api keep ${clean(w.name)} writes it to its file)`;
+    return `allowed widening "${clean(w.name)}" for ${askerText(q)} (:api keep ${clean(w.name)} writes it to its file)`;
   }
   if (q.tool === API_PROPOSE) {
     return choice === "try"
-      ? `allowed trying "${clean(w.name)}", read-only, for ${clientName(q.label)} (:api keep ${clean(w.name)} keeps it)`
+      ? `allowed trying "${clean(w.name)}", read-only, for ${askerText(q)} (:api keep ${clean(w.name)} keeps it)`
       : `allowed keeping "${clean(w.name)}" in apis/`;
   }
   if (q.tool === SAVE_TOOL) return `allowed saving "${cutTitle(w.name)}" to ${clean(w.dir)}`;
