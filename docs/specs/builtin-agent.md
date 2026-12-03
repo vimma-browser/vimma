@@ -374,6 +374,14 @@ first, so that what the guide says a model can do is what the bench measured.
     read as part of the sentence, and the slot shows only its own conversation's questions.
     Notices and `:mcp log` keep the label. Only a `builtin:` connection's label is split this
     way, so an MCP client's name is always shown whole.)
+    (Since changed: the status-bar notices after an answer name the asker as the question
+    does, with no possessive after the name,
+    `stopped a request to example.com by claude-code ("Weekly groceries")`, because the whole
+    label with `'s` after it read
+    `stopped claude-code · Using the fixture API, create a's request to example.com`. An MCP
+    client's notices follow the same wording with its name whole, `denied vimma_open to
+claude-code` and `showing the tab of claude-code`. `:mcp log` and the desktop notification
+    keep the label.)
 32. **One conversation is one connection, several may run.** Each conversation has its own gate
     connection, grant, rates and `:mcp log` rows, so a grant covers only the conversation it
     was given in, and a new conversation starts without one. At most

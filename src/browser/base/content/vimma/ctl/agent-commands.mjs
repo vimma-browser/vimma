@@ -2309,7 +2309,7 @@ const COMMANDS = {
       // Already on the agent workspace: only the tab changed, and ctrl+^ goes elsewhere.
       switched: before !== ww?.model?.active,
     };
-    AgentGate.notify(shownNotice({ tool: "vimma_show", label, what }, where));
+    AgentGate.notify(shownNotice({ tool: "vimma_show", conn, label, what }, where));
     return { shown: true };
   },
 

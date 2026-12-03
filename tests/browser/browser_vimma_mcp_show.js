@@ -170,7 +170,7 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   Assert.ok(page.hidden && pane.hidden, "main's split is parked");
   Assert.equal(view.panes, null, "the agent workspace shows one pane");
   await until(
-    () => noticeText() === "showing claude-code's tab · ctrl+^ goes back",
+    () => noticeText() === "showing the tab of claude-code · ctrl+^ goes back",
     "the notice says how to get back",
   );
   Assert.equal(AgentGate.log[0].tool, "vimma_show", "the show is in :mcp log");
@@ -180,7 +180,10 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   // goes back to main, and the notice does not claim the show is what it undoes.
   Assert.ok((await show(c, other)).ok, "a show of the other agent tab");
   Assert.equal(gBrowser.selectedTab, other, "selects it");
-  await until(() => noticeText() === "showing claude-code's tab", "with no ctrl+^ in the notice");
+  await until(
+    () => noticeText() === "showing the tab of claude-code",
+    "with no ctrl+^ in the notice",
+  );
 
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("^", { ctrlKey: true, shiftKey: true, code: "Digit6" });
@@ -331,7 +334,7 @@ add_task(async function test_show_never_focuses_a_window() {
   await until(
     () =>
       noticeText(front) ===
-      "showing claude-code's tab, shown in the other window · ctrl+^ there goes back",
+      "showing the tab of claude-code, shown in the other window · ctrl+^ there goes back",
     "the notice in front says the tab is shown in the other window",
   );
   c.close();
