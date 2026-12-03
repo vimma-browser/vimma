@@ -9,6 +9,7 @@
  * Core imports nothing from Firefox: the host passes the engines in.
  */
 import { closest } from "../keys/actions.mjs";
+import { tomlTypeName } from "./toml.mjs";
 
 /** @import { Path } from "./toml.mjs" */
 
@@ -77,16 +78,6 @@ export const toFirefoxTemplate = (url) => url.replace("%s", "{searchTerms}");
 /** @param {unknown} v */
 const isTable = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** @param {unknown} v */
-function typeName(v) {
-  if (typeof v === "bigint") return "an integer";
-  if (typeof v === "number") return "a float";
-  if (typeof v === "string") return "a string";
-  if (typeof v === "boolean") return "a boolean";
-  if (Array.isArray(v)) return "an array";
-  return "a table";
-}
-
 /**
  * A template's host, or null when it is not an http(s) URL with exactly one `%s`.
  * @param {string} value
@@ -126,7 +117,7 @@ export function validateSearch(search, unknownKey) {
   const engines = new Map();
   const table = search.aliases;
   if (table !== undefined && !isTable(table)) {
-    fail(["search", "aliases"], `expected a table, got ${typeName(table)}`);
+    fail(["search", "aliases"], `expected a table, got ${tomlTypeName(table)}`);
   } else if (table !== undefined) {
     for (const [key, v] of Object.entries(/** @type {Record<string, unknown>} */ (table))) {
       const path = ["search", "aliases", key];
@@ -141,7 +132,7 @@ export function validateSearch(search, unknownKey) {
         continue;
       }
       if (typeof v !== "string") {
-        fail(path, `expected a string, got ${typeName(v)}`);
+        fail(path, `expected a string, got ${tomlTypeName(v)}`);
         continue;
       }
       if (URL_LIKE.test(v)) {
@@ -168,7 +159,7 @@ export function validateSearch(search, unknownKey) {
   const d = search.default;
   const path = ["search", "default"];
   if (d === undefined) return problems;
-  if (typeof d !== "string") fail(path, `expected a string, got ${typeName(d)}`);
+  if (typeof d !== "string") fail(path, `expected a string, got ${tomlTypeName(d)}`);
   else if (d.startsWith("@")) {
     const alias = normalizeAlias(d);
     const target = aliases.get(alias);

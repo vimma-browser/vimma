@@ -7,7 +7,7 @@
  * See docs/specs/m5-core-config-and-theme.md § Theme tokens. The host applies them.
  */
 import { trimBlanks } from "../text/strings.mjs";
-import { formatPath, locateKeys, parseToml } from "./toml.mjs";
+import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
 
 /** @typedef {Record<string, string>} Palette  PALETTE_KEYS → "#rrggbb", plus mode */
 /** @typedef {Record<string, string>} Tokens   "--vimma-*" → CSS value */
@@ -488,15 +488,14 @@ export function contrastRatio(a, b) {
 }
 
 /**
- * A wrong value as an error names it: a string as written, anything else by its kind, in TOML's
- * words for the kinds `typeof` calls "object".
+ * A wrong value as an error names it: a string as written, anything else by its TOML kind. A
+ * number is "a number": colors.toml is read without integersAsBigInt, so its integers and floats
+ * are the same JavaScript type and `1.0` cannot be told from `1`.
  * @param {unknown} v
  */
 function describe(v) {
   if (typeof v === "string") return JSON.stringify(v);
-  if (Array.isArray(v)) return "an array";
-  if (v instanceof Date) return "a date";
-  return v !== null && typeof v === "object" ? "a table" : `a ${typeof v}`;
+  return typeof v === "number" ? "a number" : tomlTypeName(v);
 }
 
 /**

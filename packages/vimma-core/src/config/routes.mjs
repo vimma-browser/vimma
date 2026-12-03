@@ -10,6 +10,7 @@
  * host passes URLs as strings and the program names as parseAppList returns them.
  */
 import { closest } from "../keys/actions.mjs";
+import { tomlTypeName } from "./toml.mjs";
 
 /**
  * @typedef {object} RouteDomain
@@ -68,15 +69,6 @@ export function parseAppList(raw) {
     if (names.length === MAX_APPS) break;
   }
   return names;
-}
-
-/** @param {unknown} v */
-function typeName(v) {
-  if (Array.isArray(v)) return "an array";
-  if (typeof v === "bigint") return "an integer";
-  if (typeof v === "number") return "a float";
-  if (v !== null && typeof v === "object") return v instanceof Date ? "a date" : "a table";
-  return typeof v === "string" ? "a string" : "a boolean";
 }
 
 /**
@@ -160,11 +152,11 @@ export function validateRoutes(value) {
   /** @type {RouteProblem[]} */
   const problems = [];
   if (!Array.isArray(value)) {
-    return [{ path: [], message: `expected [[routes]] tables, got ${typeName(value)}` }];
+    return [{ path: [], message: `expected [[routes]] tables, got ${tomlTypeName(value)}` }];
   }
   value.forEach((rule, i) => {
     if (!isTable(rule)) {
-      problems.push({ path: [i], message: `expected a table, got ${typeName(rule)}` });
+      problems.push({ path: [i], message: `expected a table, got ${tomlTypeName(rule)}` });
       return;
     }
     const before = problems.length;
@@ -178,7 +170,7 @@ export function validateRoutes(value) {
           ...(suggestion ? { suggestion } : {}),
         });
       } else if (typeof v !== "string") {
-        problems.push({ path, message: `expected a string, got ${typeName(v)}` });
+        problems.push({ path, message: `expected a string, got ${tomlTypeName(v)}` });
       } else if (key === "domain" && !parseDomain(v)) {
         const suggestion = domainSuggestion(v);
         problems.push({ path, message: BAD_DOMAIN, ...(suggestion ? { suggestion } : {}) });
@@ -221,7 +213,8 @@ export function validateRoutes(value) {
  * @returns {RouteProblem[]}
  */
 export function validateRouting(value) {
-  if (!isTable(value)) return [{ path: [], message: `expected a table, got ${typeName(value)}` }];
+  if (!isTable(value))
+    return [{ path: [], message: `expected a table, got ${tomlTypeName(value)}` }];
   /** @type {RouteProblem[]} */
   const problems = [];
   for (const [key, v] of Object.entries(value)) {
@@ -233,7 +226,7 @@ export function validateRouting(value) {
         ...(suggestion ? { suggestion } : {}),
       });
     } else if (typeof v !== "string") {
-      problems.push({ path: [key], message: `expected a string, got ${typeName(v)}` });
+      problems.push({ path: [key], message: `expected a string, got ${tomlTypeName(v)}` });
     } else if ([...v].length < 1 || [...v].length > MAX_NAME) {
       problems.push({ path: [key], message: `workspace name must be 1 to ${MAX_NAME} characters` });
     } else if (hasControl(v)) {
