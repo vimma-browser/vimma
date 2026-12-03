@@ -37,7 +37,7 @@ export function budget(ms: number): number {
 // lowers its pair's ratio: a quadratic export once gave 8.5 under load, though 17 or more in
 // every other run.
 //
-// A full collection before each run (#1672): a large run leaves tens of MiB of dead objects
+// A full collection before each side (#1672): a large run leaves tens of MiB of dead objects
 // behind (102 MiB over the four large runs of budget.test.ts), and without a collection a later
 // run starts on them and pays for a mark-compact sized by the whole heap, not by its own work. On
 // Node 22 the export's ratios then climbed pair by pair (7.8, 9.2, 12.0, idle, on Linux) and gave
@@ -46,7 +46,7 @@ export function budget(ms: number): number {
 // CPUs, on Node 22 and 26; the busy runs read lower because the collector's helper threads slow
 // the small run that follows, which leans toward passing, as the smallest ratio already does. A
 // namer that scans every name taken so far (a quadratic part) still fails at 25.8 to 40.2. The
-// collection runs before `run` builds its input, outside the clock. `gc` comes as Jest's leak
+// collection runs before `prepare` builds inputs, outside the clock. `gc` comes as Jest's leak
 // detector takes it, from a context made after `--expose-gc` is set, rather than from vitest's
 // `execArgv`: Stryker's vitest runner uses worker threads, which refuse that flag at start.
 //
@@ -84,28 +84,28 @@ export function collector(): () => void {
 // outside the clock, as a reply read from the network arrives flat; the large runs then take no
 // fault.
 //
-// A run is timed by two clocks (#1844). The wall clock also runs while the scheduler gives the CPU
-// to another process, which happens to a run that outlasts its time slice. On two CPUs shared with
-// four busy loops, agent-markdown's large runs of `[]]]]]]]` (4.6 ms of CPU) were switched out once
-// or twice each and took 6.4 to 6.8 ms, while the small runs (0.6 ms) never were: the pairs read up
-// to 11.4 by the wall clock and at most 7.9 in CPU time. A macOS time slice is 10 ms, and its
-// runner gave 24.8, 15.9 and 21.7 for `[a]`. The process's CPU time (process.cpuUsage) leaves that
-// wait out but adds what V8's other threads (the compiler, the collector's helpers) and the
-// collector's pauses take. The pauses come off the wall clock alone: GCProfiler times them by the
-// wall clock, so taken off the CPU time they would also take off a wait inside a pause, and could
-// leave less than the run's own work, even below zero. Each reading can then only overcount the
-// run's own work; a quadratic part is work that both count. A pair is read by one clock, the one
-// that reads the large run lower, on both of its sides (#1873). Taking the smaller reading of each
-// side mixed the clocks: a large run that waited was read by the CPU time, with what the compiler's
-// and the collector's threads took meanwhile, against small runs read by the wall clock, without
-// it, and budget.test.ts's large run that sleeps read 10.2 to 19.0 against eight small runs on a
-// quiet machine. The smaller of the two clocks' ratios would read a quadratic part lower than
-// either: the openapi index with a scan of the operations found so far read 6.7 to 12.5 that way,
-// against 11.6 to 15.8 by one clock. process.threadCpuUsage would leave the other threads out, but
-// on Linux it moves only at the scheduler's ticks (0.0 ms for a 0.4 ms run), while the process's
-// reading is exact for the thread that asks. It counts one test file's threads only in a process of
-// its own, as Vitest's default `forks` pool and Stryker's single worker run them; in a `threads`
-// pool it would include other files' work, and the wall clock would count.
+// A run is timed by two clocks, and the smaller reading counts (#1844). The wall clock also runs
+// while the scheduler gives the CPU to another process, which happens to a run that outlasts its
+// time slice. On two CPUs shared with four busy loops, agent-markdown's large runs of `[]]]]]]]`
+// (4.6 ms of CPU) were switched out once or twice each and took 6.4 to 6.8 ms, while the small
+// runs (0.6 ms) never were: the pairs read up to 11.4 by the wall clock and at most 7.9 in CPU
+// time. A macOS time slice is 10 ms, and its runner gave 24.8, 15.9 and 21.7 for `[a]`. The
+// process's CPU time (process.cpuUsage) leaves that wait out but adds what V8's other threads
+// (the compiler, the collector's helpers) and the collector's pauses take. The pauses come off
+// the wall clock alone: GCProfiler times them by the wall clock, so taken off the CPU time they
+// would also take off a wait inside a pause, and could leave less than the run's own work, even
+// below zero. Each reading can then only overcount the run's own work, so the smaller is the
+// closer; a quadratic part is work that both count. Each side of a pair takes its own smaller
+// reading (#1873). Reading both sides by the clock that reads the large run lower counted a small
+// side's wait whenever only the small side waited: on two CPUs shared with four busy loops, a scan
+// of every key seen so far (a quadratic part) read 27.4 at its lowest that way, against 35.4 by
+// each side's own reading. Reading both by the CPU time whenever either side waited counted the
+// collector's work on its own threads: budget.test.ts's large run that collects read up to 590 in
+// one pair. process.threadCpuUsage would leave the other threads out, but on Linux it moves only
+// at the scheduler's ticks (0.0 ms for a 0.4 ms run), while the process's reading is exact for the
+// thread that asks. It counts one test file's threads only in a process of its own, as Vitest's
+// default `forks` pool and Stryker's single worker run them; in a `threads` pool it would include
+// other files' work, and the wall clock would count.
 
 /** `text` as one flat string, so that the code under test reads it without copying it first. */
 export function flat(text: string): string {
@@ -121,7 +121,7 @@ export function flat(text: string): string {
 // the openapi index's single pairs read 4.5 to 12.1 there (10th to 90th percentile of 45), 5 of
 // them over 12, and the smallest of three pairs was over 12 in about one run in 200, for the index
 // and for agent-markdown and page-parts alike. Eight small runs back to back, each on an input of
-// its own, last as long as the large run and meet the same slow spells: the same pairs read 5.7 to
+// its own, last as long as the large run and meet slow spells as often: the same pairs read 5.7 to
 // 9.9, 1 of 45 over 12. Both sides also allocate as much, so they collect as often, and the small
 // runs' results are kept until the eighth ends, as the large run keeps its own until it ends. The
 // ratio keeps its scale: eight times the large run over the eight small runs, about 8 for linear
@@ -152,6 +152,19 @@ export function flat(text: string): string {
 /** How many times the large size is the small one, and how many small runs stand against it. */
 const RUNS = 8;
 
+// Five pairs, and the smallest ratio counts (#1873). Eight small runs against one large run read
+// code close to its true growth, and some linear code grows a little faster than its input:
+// bookmarks-merge.test.ts's merge took 14.0 µs per bookmark at 2,000 and 17.3 µs at 16,000 on
+// Linux, and its pairs read 10.6 at the median on the macOS runner, 32 of 246 over 12. Those
+// pairs varied nearly independently within a call (all three over 11 in 5 of 82 calls, against
+// 2.7 expected), so the smallest of three would be over 12 in about one call in 450, and the
+// smallest of five in about one in 27,000. A quadratic part is slow in every pair: the openapi
+// index with a scan of the operations found so far read 14.2 to 26.8 in each of the 30 pairs of
+// six runs with 16 busy loops on 16 CPUs.
+
+/** How many pairs growth() times after its warm-up; the smallest ratio counts. */
+const PAIRS = 5;
+
 /**
  * How many times longer the code under test takes for `size` than for `size / 8`. `prepare(n)`
  * builds an input outside the clock (a string through flat()) and returns a call of the code
@@ -159,7 +172,7 @@ const RUNS = 8;
  * times back to back for `size / 8`, each on an input of its own. Each side starts from a
  * collected heap, and the collector's pauses during it and the time it waited for a CPU are left
  * out. One large run, then eight small ones, warm the JIT up (without them the first runs are the
- * slow ones), then three pairs run back to back; the smallest ratio counts, so one pair that load
+ * slow ones), then five pairs run back to back; the smallest ratio counts, so one pair that load
  * spared is enough, while a quadratic part is slow in every pair. `ratios` lists them all, for
  * the failure message.
  */
@@ -177,18 +190,15 @@ export function growth(prepare: (size: number) => () => unknown, size: number) {
     const wall = performance.now() - start;
     const used = process.cpuUsage(cpu);
     const paused = profiler.stop().statistics.reduce((sum, gc) => sum + gc.cost, 0) / 1000;
-    return { wall: wall - paused, cpu: (used.user + used.system) / 1000 };
+    return Math.min(wall - paused, (used.user + used.system) / 1000);
   };
   const small = Math.round(size / RUNS);
   timed(size, 1);
   timed(small, RUNS);
   const ratios: number[] = [];
-  for (let pair = 0; pair < 3; pair++) {
+  for (let pair = 0; pair < PAIRS; pair++) {
     const before = timed(small, RUNS);
-    const after = timed(size, 1);
-    // Both sides by the clock that reads the large run lower.
-    const wall = after.wall <= after.cpu;
-    ratios.push((RUNS * (wall ? after.wall : after.cpu)) / (wall ? before.wall : before.cpu));
+    ratios.push((RUNS * timed(size, 1)) / before);
   }
   return {
     smallest: Math.min(...ratios),

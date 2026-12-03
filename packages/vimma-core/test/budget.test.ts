@@ -17,13 +17,24 @@ function sumOf(items: number[], after?: () => void): number {
   return sum;
 }
 
+/** A quadratic part: each key compared with every key before it, as a lookup by scan is. */
+function scanSeen(keys: string[]): number {
+  const seen: string[] = [];
+  let hits = 0;
+  for (const key of keys) {
+    for (const s of seen) if (s === key) hits++;
+    seen.push(key);
+  }
+  return hits;
+}
+
 describe("growth()", () => {
   // Each large run below leaves its objects dead behind it. Without a collection between runs,
   // a later run starts on that garbage (102 MiB of it by the last run) and pays for collecting
   // it: the export's ratio reached 12.6 on the macOS runner, though its code is linear.
   // The heap is read as each side of a pair starts building its inputs, after its collection:
   // the first input after a run (the eight small runs share one collection).
-  test("starts each run from a collected heap, so no run pays for the runs before it", () => {
+  test("starts each side of a pair from a collected heap, so no run pays for earlier runs", () => {
     const starts: number[] = [];
     let sideStarts = true;
     growth((size) => {
@@ -79,7 +90,7 @@ describe("growth()", () => {
   // run: both sides last as long, and a slow spell weighs on both alike. The warm-up runs the
   // large size first, so that a path only the large input takes is optimized before the first
   // pair, not during its small runs.
-  test("warms up large first, then times eight small runs back to back against each large run", () => {
+  test("warms up large first, then times eight small runs against each large run", () => {
     const steps: string[] = [];
     growth((size) => {
       const side = size < 800_000 ? "s" : "L";
@@ -93,7 +104,21 @@ describe("growth()", () => {
     const small = [...Array<string>(8).fill("build s"), ...Array<string>(8).fill("run s")];
     const large = ["build L", "run L"];
     const pair = [...small, ...large];
-    expect(steps).toEqual([...large, ...small, ...pair, ...pair, ...pair]);
+    expect(steps).toEqual([...large, ...small, ...pair, ...pair, ...pair, ...pair, ...pair]);
+  });
+});
+
+describe("growth() and a quadratic part", () => {
+  // The checks above show only that linear code reads under the limit, which a measurement that
+  // reads all code low passes too: growth() with one small run per pair, timing a loop in a
+  // closure made in `prepare`, read the check that collects at 0.7 to 2.8, where linear code
+  // reads 8 (#1873).
+  test("reads a quadratic part over the limit", () => {
+    const g = growth((size) => {
+      const keys = Array.from({ length: size }, (_, i) => `k${i}`);
+      return () => scanSeen(keys);
+    }, 8000);
+    expect(g.smallest, g.ratios).toBeGreaterThan(LINEAR_GROWTH);
   });
 });
 
