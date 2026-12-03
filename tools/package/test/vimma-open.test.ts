@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defined } from "../../test/defined.ts";
 
 const LAUNCHER = fileURLToPath(new URL("../vimma-open.sh", import.meta.url));
@@ -948,18 +948,31 @@ mv "${dir}/calls.tmp" "${dir}/calls"
 const CC = process.platform === "darwin" && spawnSync("xcrun", ["--find", "cc"]).status === 0;
 
 describe.skipIf(!CC || !PYTHON)("vimma-open with real processes on macOS", () => {
-  it("BROWSER=vimma-open through CPython's webbrowser names the chain through ps", async () => {
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
+  let built = "";
+  // Compiling the stub is setup, not the behaviour under test, so it runs once here with its own
+  // budget. The whole test, compile included, took 1.1 s on one macOS runner and over the 5 s
+  // default on a loaded one (#1873); the processes it starts alone fit that default.
+  beforeAll(() => {
+    built = mkdtempSync(join(tmpdir(), "vimma-open-stub-"));
     // A minimum below the toolchain's own: a newer SDK's default can be newer than the Mac.
     const cc = spawnSync(
       "xcrun",
-      ["cc", "-mmacosx-version-min=13.0", "-O", "-o", join(dir, "stub"), PROCESS_STUB],
+      ["cc", "-mmacosx-version-min=13.0", "-O", "-o", join(built, "stub"), PROCESS_STUB],
       { encoding: "utf8" },
     );
-    expect(cc.stderr).toBe("");
+    if (cc.status !== 0 || cc.stderr !== "") {
+      throw new Error(`process-stub.c does not compile:\n${cc.stderr}`);
+    }
+  }, 60_000);
+  afterAll(() => {
+    if (built) rmSync(built, { recursive: true, force: true });
+  });
+
+  it("BROWSER=vimma-open through CPython's webbrowser names the chain through ps", async () => {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
     const stubs = ["hyprland", "ghostty", "zsh", "herdr", "zsh"];
-    for (const name of new Set(stubs)) copyFileSync(join(dir, "stub"), join(bin, name));
+    for (const name of new Set(stubs)) copyFileSync(join(built, "stub"), join(bin, name));
     for (const name of new Set(stubs)) chmodSync(join(bin, name), 0o755);
     const app = join(dir, "Vimma.app");
     mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
