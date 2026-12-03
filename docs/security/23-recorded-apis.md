@@ -134,6 +134,19 @@ container's origin attributes carries that container's cookies and no other's (M
   be fetched fresh for one call and **never** stored: the recorded description holds only where
   it comes from, a field of another recorded reply or a cookie's name. A call whose derived value
   cannot be fetched is a tool error that says to use the pages (behaviour 27, decision 12).
+  A header is described as derived only when, in every request of its operation that carried
+  it, its value equalled a cookie of that request or a string field of an earlier 2xx reply of
+  another callable read, whose shape already names that field; a value shorter than 8
+  characters is never matched, and a cookie or field name that reads as data is never named.
+  Tests so far (the description's half in core; fetching the value for a call waits on the
+  call):
+  [`a header that echoes a cookie of the same request`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a header that echoes a string field of an earlier reply of a read`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a header that matched once and not again is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a field whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`the description reads back and holds no value`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`no value of any traffic reaches the description (property)`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a value that cannot be a header's value as it is, is missing`](../../packages/vimma-core/test/recorded-derive.test.ts)
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716))
 - RA13. Recording a kept service again is your act, and a new recording replaces its
   description only on your `y` to the diff shown at the stop (operations added, gone and
@@ -153,6 +166,10 @@ container's origin attributes carries that container's cookies and no other's (M
   run together (`/api/createorder`); matching inside words would leave out `discard` and
   `border`. Such an
   operation still asks at each call as a write (M89), unless its method makes it a read (the limit above) or you relabel it as one.
+- A derived value the page changes before sending (encoded, signed, or a part of a longer
+  value), or one shorter than 8 characters, is not recognised as derived (RA12): its header
+  stays a name without a source, a call sends no value for it, and the site's refusal comes back
+  as any refusal does.
 - A site may treat any automated use as a breach of its terms, whatever the pace. Vimma says so
   before a recording starts; the risk to the account is yours
   ([11-out-of-scope-and-trust-boundaries.md](11-out-of-scope-and-trust-boundaries.md)).

@@ -20,11 +20,14 @@
  *   because those may hold the user's data, while the rest is the site's program text.
  *
  * Raw observations are read here and dropped at once: the instance keeps shapes and literal path
- * segments only. Pure: the recorder (services/ApiRecorder.sys.mjs) does the observing.
+ * segments, and DerivedTracker (recorded-derive.mjs) the header, cookie and reply values it
+ * compares to find where a derived value comes from, until clear(). Pure: the recorder
+ * (services/ApiRecorder.sys.mjs) does the observing.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { isHeaderName } from "../config/apis-file.mjs";
 import { holds, wordsOf } from "./api-allowance.mjs";
+import { DerivedTracker } from "./recorded-derive.mjs";
 import {
   DESCRIPTION_FORMAT,
   FIELD_NAME,
@@ -685,6 +688,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {number} seen
  * @property {boolean} uncallable
  * @property {boolean} write  a write whatever its method (GraphQL without a name)
+ * @property {Set<string>} keys  the keys of the observations merged into it, which name it to
+ *   DerivedTracker
  */
 
 /** @param {(string | null)[]} segments */
@@ -800,6 +805,7 @@ function heldOf(r) {
     seen: 1,
     uncallable,
     write,
+    keys: new Set(),
   };
 }
 
@@ -891,6 +897,7 @@ function combine(a, b) {
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
+    keys: new Set([...a.keys, ...b.keys]),
   };
 }
 
@@ -985,6 +992,7 @@ export class RecordingShapes {
   #excluded = 0;
   #observed = 0;
   /** @type {Held[] | null} */ #merged = null;
+  #derive = new DerivedTracker();
 
   /** @param {{ site: string, maxOperations?: number }} options */
   constructor({ site, maxOperations = MAX_RECORDED_OPERATIONS }) {
@@ -1010,6 +1018,8 @@ export class RecordingShapes {
       const h = heldOf(r);
       this.#observed++;
       const key = keyOf(h);
+      h.keys.add(key);
+      this.#compare(r, h, key);
       const old = this.#held.get(key);
       if (old) this.#held.set(key, combine(old, h));
       else if (this.#held.size < this.#max) this.#held.set(key, h);
@@ -1039,6 +1049,36 @@ export class RecordingShapes {
     );
   }
 
+  /**
+   * Hands one request's script-set headers, cookies and, for a read, its reply to the tracker.
+   * @param {NonNullable<ReturnType<typeof readObservation>>} r @param {Held} h @param {string} key
+   */
+  #compare(r, h, key) {
+    /** @type {[string, string][]} */
+    const headers = [];
+    /** @type {string[]} */
+    const cookies = [];
+    if (Array.isArray(r.o.requestHeaders)) {
+      for (const pair of r.o.requestHeaders) {
+        if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
+          continue;
+        }
+        const lower = pair[0].toLowerCase();
+        if (lower === "cookie") cookies.push(pair[1]);
+        else if (h.headers.get(lower) === pair[0] && !headers.some(([n]) => n === pair[0])) {
+          headers.push([pair[0], pair[1]]);
+        }
+      }
+    }
+    const read =
+      h.ok &&
+      (h.graphql
+        ? !h.write && !h.graphql.unknown && [...h.graphql.types].every((t) => t === "query")
+        : !h.write && (h.method === "GET" || h.method === "HEAD"));
+    const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
+    this.#derive.request({ op: key, read, headers, cookie: cookies.join("; "), reply });
+  }
+
   /** @returns {Held[]} */
   #ops() {
     this.#merged ??= mergeLiterals([...this.#held.values()]);
@@ -1061,13 +1101,15 @@ export class RecordingShapes {
 
   /**
    * The description of what was seen so far: shapes only. Callable while the recording runs and
-   * at its stop. `derived` is [] until D1 fills it here.
+   * at its stop. `derived` names where each derived value comes from, never the value.
    * @param {string} day  "YYYY-MM-DD" @returns {RecordedDescription}
    */
   description(day) {
     const held = [...this.#ops()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
     /** @type {Set<string>} */
     const ids = new Set();
+    /** @type {Map<string, string>} */
+    const idOf = new Map();
     /** @type {RecordedOperation[]} */
     let operations = held.map((h) => {
       const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
@@ -1077,8 +1119,11 @@ export class RecordingShapes {
         id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
       }
       ids.add(id);
+      for (const key of h.keys) idOf.set(key, id);
       return operationOf(h, id);
     });
+    const derived = this.#derive.sources(operations, idOf);
+    operations = operations.map((op) => ({ ...op, derived: derived.get(op.id) ?? [] }));
     operations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     let dropped = this.#dropped.size;
     /** @param {RecordedOperation[]} list @returns {RecordedDescription} */
@@ -1117,6 +1162,12 @@ export class RecordingShapes {
       operations = operations.slice(0, -1);
       dropped++;
     }
+    // A derived value whose source read was left out above cannot be fetched.
+    const kept = new Set(operations.map((op) => op.id));
+    operations = operations.map((op) => ({
+      ...op,
+      derived: op.derived.filter((d) => !("operation" in d.from) || kept.has(d.from.operation)),
+    }));
     return make(operations);
   }
 
@@ -1125,6 +1176,7 @@ export class RecordingShapes {
     this.#held.clear();
     this.#dropped.clear();
     this.#merged = null;
+    this.#derive.clear();
     this.#excluded = 0;
     this.#observed = 0;
   }
