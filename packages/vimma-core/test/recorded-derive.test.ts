@@ -3,9 +3,10 @@
 // earlier reply of a read, is described by its source; its value is never kept (behaviour 10).
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { RecordingShapes } from "../src/api/recorded-shape.mjs";
+import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.mjs";
 import type { Observation } from "../src/api/recorded-shape.mjs";
 import {
+  DerivedTracker,
   MAX_DERIVED_CHARS,
   MIN_DERIVED_CHARS,
   derivedHeaders,
@@ -211,11 +212,17 @@ describe("RecordingShapes finds where a derived value comes from", () => {
   });
 
   test("a cookie whose name reads as data is never named", () => {
-    const shapes = record(add([["X-T", TOKEN]], `sess_8f3a9c2e7b1d4f60=${TOKEN}`));
-    expect(derivedOf(shapes)).toEqual([]);
+    for (const name of [
+      "sess_8f3a9c2e7b1d4f60",
+      "tok-3f9a1c7e",
+      "john.smith",
+      "alice_smith_1987",
+    ]) {
+      expect(derivedOf(record(add([["X-T", TOKEN]], `${name}=${TOKEN}`)))).toEqual([]);
+    }
   });
 
-  test("a header Vimma may not set is never derived", () => {
+  test("a header the browser sets is never derived; Authorization may be", () => {
     const shapes = record(add([["Authorization", TOKEN]], `auth=${TOKEN}`));
     expect(derivedOf(shapes)).toEqual([{ header: "Authorization", from: { cookie: "auth" } }]);
     expect(derivedOf(record(add([["X-Forwarded-Host", TOKEN]], `r=${TOKEN}`)))).toEqual([]);
@@ -260,6 +267,15 @@ describe("RecordingShapes finds where a derived value comes from", () => {
     ]);
   });
 
+  test("an operation past the cap is never compared", () => {
+    const shapes = new RecordingShapes({ site: SITE, maxOperations: 1 });
+    shapes.observe(session());
+    shapes.observe(add([["X-CSRF-Token", TOKEN]], `csrf=${TOKEN}`));
+    const ids = shapes.description(DAY).operations.map((o) => o.id);
+    expect(ids).toEqual(["get-api-session"]);
+    expect(derivedOf(shapes, "get-api-session")).toEqual([]);
+  });
+
   test("clear() forgets every value compared", () => {
     const shapes = record(session());
     shapes.clear();
@@ -297,24 +313,62 @@ describe("RecordingShapes finds where a derived value comes from", () => {
   });
 
   test("no value of any traffic reaches the description (property)", () => {
-    const value = fc.stringMatching(/^[\x21-\x7e]{8,40}$/).filter((v) => !/[;,"\\]/.test(v));
+    const value = fc.stringMatching(/^[\x21-\x7e]{8,40}$/).filter((v) => !/[;,"\\=]/.test(v));
+    const name = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_.-]{0,19}$/);
     fc.assert(
-      fc.property(value, value, fc.constantFrom("csrfToken", "token", "x"), (a, b, field) => {
+      fc.property(value, value, name, name, (a, b, cookieName, field) => {
         const marker = `MARK${a}`;
         const shapes = record(
           { ...session(), replyBody: JSON.stringify({ [field]: marker, other: b }) },
-          add([["X-CSRF-Token", marker]], `c=${marker}; d=${b}`),
+          add([["X-CSRF-Token", marker]], `${cookieName}=${marker}; d=${b}`),
           add([["X-Other", b]], `d=${b}`),
         );
-        const text = descriptionText(shapes.description(DAY));
+        const description = shapes.description(DAY);
+        const text = descriptionText(description);
         expect(text).not.toContain(marker);
         if (!"get-api-session post-api-basket-items X-Other X-CSRF-Token".includes(b)) {
           expect(text).not.toContain(b);
         }
+        for (const op of description.operations) {
+          for (const d of op.derived) {
+            if ("cookie" in d.from) expect(looksLikeData(d.from.cookie)).toBe(false);
+            else
+              for (const part of d.from.field.split(".")) expect(looksLikeData(part)).toBe(false);
+          }
+        }
         expect("error" in readDescription(text)).toBe(false);
       }),
-      { numRuns: 200 },
+      { numRuns: 300 },
     );
+  });
+});
+
+describe("DerivedTracker stays bounded whatever a page sends", () => {
+  test("candidates per header, headers per operation and indexed values", () => {
+    const tracker = new DerivedTracker({ cookieName: () => true });
+    const cookie = Array.from({ length: 200 }, (_, i) => `c${"x".repeat(60)}${i}=${TOKEN}`).join(
+      "; ",
+    );
+    const headers = Array.from({ length: 300 }, (_, i): [string, string] => [`X-H${i}`, TOKEN]);
+    for (let i = 0; i < 50; i++) {
+      tracker.request({ op: "write", read: false, headers, cookie, reply: undefined });
+      tracker.request({
+        op: `read${i}`,
+        read: true,
+        headers: [],
+        cookie: "",
+        reply: Object.fromEntries(
+          Array.from({ length: 300 }, (_, j) => [`f${j}`, `value-${i}-${j}-padding`]),
+        ),
+      });
+    }
+    const size = tracker.size;
+    expect(size.operations).toBe(1);
+    expect(size.headers).toBeLessThanOrEqual(64);
+    expect(size.candidates).toBeLessThanOrEqual(64 * 8);
+    expect(size.values).toBeLessThanOrEqual(1024);
+    tracker.clear();
+    expect(tracker.size).toEqual({ operations: 0, headers: 0, candidates: 0, values: 0 });
   });
 });
 

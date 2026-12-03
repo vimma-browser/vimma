@@ -187,7 +187,7 @@ const isFieldName = (name) =>
  * and `productIdForCartLine` stay names.
  * @param {string} name
  */
-function looksLikeData(name) {
+export function looksLikeData(name) {
   if (name.includes(".")) return true;
   const digitRuns = name.match(/\d+/g) ?? [];
   if (digitRuns.length > 1 || digitRuns.join("").length > 2) return true;
@@ -992,7 +992,8 @@ export class RecordingShapes {
   #excluded = 0;
   #observed = 0;
   /** @type {Held[] | null} */ #merged = null;
-  #derive = new DerivedTracker();
+  // A cookie's name is held to the rule of field names: a dot or digits make it data.
+  #derive = new DerivedTracker({ cookieName: (name) => !looksLikeData(name) });
 
   /** @param {{ site: string, maxOperations?: number }} options */
   constructor({ site, maxOperations = MAX_RECORDED_OPERATIONS }) {
@@ -1019,11 +1020,12 @@ export class RecordingShapes {
       this.#observed++;
       const key = keyOf(h);
       h.keys.add(key);
-      this.#compare(r, h, key);
       const old = this.#held.get(key);
       if (old) this.#held.set(key, combine(old, h));
       else if (this.#held.size < this.#max) this.#held.set(key, h);
       else this.#dropped.add(key);
+      // A dropped operation can never be named, so its values are never compared or kept.
+      if (this.#held.has(key)) this.#compare(r, h, key);
       this.#merged = null;
       return "seen";
     } catch {

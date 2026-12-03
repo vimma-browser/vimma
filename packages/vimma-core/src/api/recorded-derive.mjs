@@ -47,26 +47,20 @@ const MAX_COOKIES = 128;
 /** The string fields of one reply that are indexed. */
 const MAX_REPLY_STRINGS = 256;
 /** The values indexed across the recording; the oldest go first. */
-const MAX_INDEXED = 4096;
-/** The sources one value keeps; a value many fields share names none of them well. */
+const MAX_INDEXED = 1024;
+/**
+ * The sources one value keeps, and the candidates one header keeps; a value many fields share
+ * names none of them well.
+ */
 const MAX_SOURCES = 8;
+/** The header names one operation's evidence keeps (recorded-shape.mjs's MAX_NAMES). */
+const MAX_HEADERS = 64;
 
 /** The separator of a candidate's parts; no name or key holds it. */
 const SEP = "\u0000";
 
 /** @param {unknown} value */
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * Whether a cookie's name reads as data rather than as the site's chosen name: more than four
- * digits, or a run of twelve hex characters with a digit (`sess_8f3a9c2e7b1d4f60`). Such a name
- * may hold an account's or a session's id, which the description must not.
- * @param {string} name
- */
-function nameLooksLikeData(name) {
-  if ((name.match(/\d/g) ?? []).length > 4) return true;
-  return [...name.matchAll(/[0-9a-fA-F]{12,}/g)].some((m) => /\d/.test(m[0]));
-}
 
 /**
  * The cookies of a Cookie header's text, name to value; the first of a name wins, as a server
@@ -139,12 +133,26 @@ function shapeAt(reply, field) {
 /**
  * The values a recording compares, and what each script-set header matched. Keyed by the
  * operation keys RecordingShapes gives at observe time; `sources` maps them to final ids.
+ * Bounded: RecordingShapes hands over only requests of operations it holds (at most
+ * MAX_RECORDED_OPERATIONS keys), each key keeps MAX_HEADERS headers of MAX_SOURCES candidates,
+ * and the reply index MAX_INDEXED values, so that a page's flood of requests cannot grow the
+ * parent process's memory.
  */
 export class DerivedTracker {
+  /** @type {(name: string) => boolean} */ #cookieName;
   /** operation key, then lower-case header name. @type {Map<string, Map<string, Evidence>>} */
   #evidence = new Map();
   /** A reply's string value to the sources that held it, latest last. @type {Map<string, string[]>} */
   #index = new Map();
+
+  /**
+   * @param {{ cookieName: (name: string) => boolean }} options  whether a cookie's name may be
+   *   named in a description: a name that reads as data (an account's id, a person's name) may
+   *   not, by the rule of the reply's field names (gap G6)
+   */
+  constructor({ cookieName }) {
+    this.#cookieName = (name) => COOKIE_NAME.test(name) && cookieName(name);
+  }
 
   /**
    * Takes one request of the recording, in the order observed.
@@ -165,13 +173,18 @@ export class DerivedTracker {
       const found = new Set();
       if (VALUE.test(value)) {
         for (const [cookieName, cookieValue] of cookies) {
-          if (cookieValue === value) found.add(`c${SEP}${cookieName}`);
+          if (found.size >= MAX_SOURCES) break;
+          if (cookieValue === value && this.#cookieName(cookieName)) {
+            found.add(`c${SEP}${cookieName}`);
+          }
         }
-        for (const source of this.#index.get(value) ?? []) found.add(`r${SEP}${source}`);
+        for (const source of this.#index.get(value) ?? []) {
+          if (found.size < MAX_SOURCES) found.add(`r${SEP}${source}`);
+        }
       }
       const old = forOp.get(lower);
       if (old) old.candidates = new Set([...old.candidates].filter((c) => found.has(c)));
-      else forOp.set(lower, { name, candidates: found });
+      else if (forOp.size < MAX_HEADERS) forOp.set(lower, { name, candidates: found });
     }
     if (forOp.size > 0) this.#evidence.set(op, forOp);
     if (!read) return;
@@ -269,7 +282,7 @@ export class DerivedTracker {
       const [kind, name] = c.split(SEP);
       if (kind !== "c") continue;
       const cookie = /** @type {string} */ (name);
-      if (COOKIE_NAME.test(cookie) && !nameLooksLikeData(cookie)) return { cookie };
+      if (this.#cookieName(cookie)) return { cookie };
     }
     for (const c of sorted) {
       const [kind, operation, field] = /** @type {[string, string, string]} */ (c.split(SEP));
@@ -281,6 +294,17 @@ export class DerivedTracker {
       return { operation, field };
     }
     return null;
+  }
+
+  /** What the tracker holds: operation keys, header entries, candidates and indexed values. */
+  get size() {
+    let headers = 0;
+    let candidates = 0;
+    for (const forOp of this.#evidence.values()) {
+      headers += forOp.size;
+      for (const e of forOp.values()) candidates += e.candidates.size;
+    }
+    return { operations: this.#evidence.size, headers, candidates, values: this.#index.size };
   }
 
   /** Drops every value compared. */
@@ -324,7 +348,9 @@ export function derivedReads(derived) {
  * value that cannot be had, or cannot be sent as it is, makes the whole call fail with its source.
  * @param {readonly DerivedValue[]} derived
  * @param {{ cookies: ReadonlyMap<string, string>, replies: ReadonlyMap<string, unknown> }} values
- *   cookies by name; each source read's parsed JSON reply by operation id
+ *   `cookies`: exactly the cookies the agent container's jar would send to the operation's URL,
+ *   in the browser's order, the first of a name kept, so that a cookie of the same name of
+ *   another host or path is never sent; `replies`: each source read's parsed JSON reply by id
  * @returns {[string, string][] | { missing: string }}
  */
 export function derivedHeaders(derived, { cookies, replies }) {
