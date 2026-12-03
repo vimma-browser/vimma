@@ -87,15 +87,19 @@ const ACCOUNT_WORDS = Object.freeze([
   "two factor",
   "user name",
 ]);
-/** Account names wordsOf cannot read, since it drops digits (`2fa` would be `fa`). */
-const ACCOUNT_RAW = /2fa|totp/i;
 /**
- * A value that may name the action (`"add"`, a GraphQL enum `REMOVE_ALL_LINES`, `köp`): one token
- * of letters, digits, `_`, `.` and `-`, up to 64 characters.
+ * Account names wordsOf cannot read, since it drops digits (`2fa` would be `fa`): at one end of
+ * a word at least, so that a hex id such as `8c2fa1d0` is not one.
+ */
+const ACCOUNT_RAW = /(?<![\p{L}\p{N}])(?:2fa|totp)|(?:2fa|totp)(?![\p{L}\p{N}])/iu;
+/**
+ * A value that may name the action (`"add"`, a GraphQL enum `REMOVE_ALL_LINES`, `cart:remove`,
+ * `köp`): once trimmed, up to 128 characters without a space. Its words are read for the lists
+ * and the payment phrases, not for the account words, which name fields, not actions.
  * Its words are read as an operation's are, so that `m` on an add never covers a remove; free
  * text, such as a note, holds spaces and is not read.
  */
-const ACTION_VALUE = /^[\p{L}\p{M}\p{N}_.-]{1,64}$/u;
+const ACTION_VALUE = /^\S{1,128}$/u;
 /**
  * Names that make a server read a request as another method (`_method=DELETE` in Laravel and
  * Rails, the override headers as a field): such a write is never covered, so that `m` cannot
@@ -202,6 +206,10 @@ export function readsAsLasting(op, request) {
     const words = wordsOf(text);
     return ACCOUNT_RAW.test(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
   };
+  const valuePhrase = (/** @type {string} */ text) => {
+    const words = wordsOf(text);
+    return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
+  };
   if ([op.id, op.path, op.summary].some((text) => lasting(text ?? ""))) return true;
   const rec = op.recorded;
   if (!rec) return false;
@@ -212,8 +220,11 @@ export function readsAsLasting(op, request) {
     const parts = recordedParts(op, request);
     if (parts.override) return true;
     // A path argument's, a query value's or a body value's word may name the action (review).
-    names.push(...parts.args.map((a) => decoded(a.value)), ...parts.values);
+    for (const a of parts.args) names.push(decoded(a.value));
     if (names.some(lasting)) return true;
+    // Values are read by phrase only: an irregular form (`bought`) is too common a value
+    // (`FREQUENTLY_BOUGHT`) to cost a question.
+    if (parts.values.some(valuePhrase)) return true;
     return [...names, ...parts.names].some(account);
   }
   return names.some(lasting) || names.some(account);
@@ -329,10 +340,14 @@ function recordedParts(op, request) {
   let overflow = false;
   /** @type {string[]} */
   // Every query value is read: they are short, and one may name the action whatever it holds.
-  const values = [...url.searchParams.values()];
+  const values = [...url.searchParams.values()].slice(0, FIELD_NAMES);
   /** @param {unknown} value @param {(string | number)[]} path */
   const walk = (value, path) => {
-    if (typeof value === "string" && ACTION_VALUE.test(value)) values.push(value);
+    if (typeof value === "string" && ACTION_VALUE.test(value.trim())) {
+      // Counted with the names: a list of 100,000 ids offers no `m` rather than stall.
+      if (values.length >= FIELD_NAMES) overflow = true;
+      else values.push(value.trim());
+    }
     if (overflow || path.length >= FIELD_DEPTH) {
       if (value !== null && typeof value === "object") overflow = true;
       return;

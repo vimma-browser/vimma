@@ -503,6 +503,7 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
       " add",
       "add%00",
       "add\u0000",
+      "add\u200b",
     ]) {
       expect(
         refusal(() => build(CART.id, { args: { p1 } }, {}, index)),

@@ -1403,7 +1403,24 @@ describe("a recorded service", () => {
     expect(
       offerLine({ productId: "123", quantity: 2, unit: "pcs", source: "search" }),
     ).not.toBeNull();
-    expect(offerLine({ productId: "123", notify: "EMAIL" })).toBeNull();
+    // An account word in a value names no field to change: read for the lists only.
+    expect(offerLine({ productId: "123", notify: "EMAIL" })).not.toBeNull();
+    expect(
+      offerLine({ productId: "8c2fa1d0-1111-4a2b-9c3d-123456789abc", source: "mobile" }),
+    ).not.toBeNull();
+    expect(offerLine({ productId: "123", source: "FREQUENTLY_BOUGHT" })).not.toBeNull();
+    for (const source of [
+      "cart/remove",
+      "cart:remove",
+      "remove,",
+      "remove ",
+      `${"x".repeat(60)}-remove`,
+    ]) {
+      expect(offerLine({ productId: "123", source }), source).toBeNull();
+    }
+    // A long list of ids offers no m rather than stall, and never throws.
+    const ids = Array.from({ length: 60_000 }, (_, i) => `id${i}`);
+    expect(offerLine({ productId: ids })).toBeNull();
     expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
   });
 

@@ -3111,13 +3111,15 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
     every depth and in a list's elements (up to eight levels and 2,000 names; a body deeper or
     larger offers no `m`), with `passwd`, `pwd`, `pass`, `pw`, `passcode`, `mobile`, `msisdn`,
     `telephone`, `tel`, `mail`, `login`, `username` (and `user name`), `otp`, `mfa`,
-    `twofactor` (and `two factor`), `2fa` and `totp` beside them. The words of the list, the
-    payment phrases and the account words are also read from every query value, and from each
-    body or variable value that is one token (letters of any script, digits, `.`, `-` and `_`,
-    up to 64 characters, such as `add`, a GraphQL enum `REMOVE_ALL_LINES` or `köp`), since such a
-    value may name the action; free text with spaces, such as a note, is not read. So a
-    one-word value such as `notify: "EMAIL"` or `CANCEL_LINE` withholds `m` too, a question
-    accepted for the action it may name.
+    `twofactor` (and `two factor`), `2fa` and `totp` beside them. The words of the list and the
+    payment phrases (not their irregular forms, nor the account words, which name fields) are
+    also read from the first 2,000 query values and from each body or variable value that,
+    trimmed, is up to 128 characters without a space (such as `add`, `cart:remove`, a GraphQL
+    enum `REMOVE_ALL_LINES` or `köp`), since such a value may name the action; free text with
+    spaces, such as a note, is not read, and a body with more than 2,000 such values offers
+    no `m`. So a one-word value such as `CANCEL_LINE` withholds `m` too, a question accepted
+    for the action it may name. `2fa` and `totp` count only at one end of a word, so that a
+    hex id is not read as one.
     A query or field name that overrides the method (`_method`, `X-HTTP-Method-Override`)
     withholds `m`, since it could make a covered write a `DELETE`. A derived value (RA12), a GraphQL operation
     of unknown type and a description older than 30 days do not withhold `m`.
@@ -3170,7 +3172,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   within what the sign-in reaches; on a site whose writes reach other people, each is one of
   those. An order or payment operation that RA7's word filter missed asks as a write, and
   repeats when the user answers its question with `m`. An action that a site names in a path
-  argument holding a digit, or in a body value with spaces, is free under an allowance. A recorded
+  argument holding a digit, or in a body value with a space or over 128 characters, is free under an allowance. A recorded
   path's arguments have no names, so the hint names the free one by its place (`any p1`); for a path whose only argument is a container (`/baskets/{p1}/lines`) that argument is the
   free one when it holds a digit. A `k` given to a proposal without reading its list leaves the
   listed writes on, each still asked before it is sent, and so does `:api keep` typed after
